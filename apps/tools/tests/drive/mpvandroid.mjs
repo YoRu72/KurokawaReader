@@ -674,6 +674,9 @@ async function fonts() {
     await sleep(800); const s0 = await shot('fonts-removed-undo');
     const hash = setHash('KT Drive Test');
     const gone = await until(() => { const f = subfonts(); return !f.includes('kt-KTDriveTest.ttf') && !f.some((x) => x.includes(hash)) ? f : null; }, 25000);
+    // (fonts.ts afterRemoval puts the choice back after the files go — once it has looked through the app's fonts and
+    // the folder's —: waited for.)
+    await until(async () => (await prefFont()) === '', 15000);
     const files = subfonts(); const pf = await prefFont(); const left = await appFonts(); const s1 = await shot('fonts-removed'); await closeSheets();
     const keep = ['kt-KTSeedProbe.ttf', 'kt-uthman.ttf'].filter((f) => was.includes(f) && !files.includes(f));
     proof('8g removed: KT Drive Test', [`before: ${was.join(', ')}`, `after: ${files.join(', ')}`, `prefs subFont: ${JSON.stringify(pf)}`]);
