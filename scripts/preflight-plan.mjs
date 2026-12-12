@@ -51,7 +51,6 @@ export function shardCount({ app, secs, staticSec = 0, quick = false, cap = Infi
   const min = quick ? 1 : rule.min;
   const max = Math.max(1, Math.min(rule.max, cap));
   const total = staticSec + secs.reduce((a, b) => a + b, 0);
-  if (quick) { const q = total > QUICK_TARGET_SEC ? 2 : 1; return { n: q, secs: shardSecs(secs, q, staticSec), why: `quick: planned ${(total / 60).toFixed(0)} min, 2 shards above 12, else 1` }; }
   const byRule = Math.max(Math.min(min, max), Math.min(max, Math.ceil(total / target)));
   let n = byRule;
   const longestAt = (k) => Math.max(...shardSecs(secs, k, staticSec));
@@ -74,6 +73,7 @@ export function planRun(lists, { quick = false, limitMin = 75, otherJobs = 0 } =
     for (let i = 1; i <= c.n; i++) include.push({ app: l.app, shard: i, of: c.n });
     const top = Math.max(...c.secs);
     lines.push(`${l.app}: ${c.n} shard(s), the longest planned ${(top / 60).toFixed(1)} min (${c.why})`);
+    c.secs.forEach((s, i) => { if (s + OVERHEAD_SEC > limitMin * 60) errors.push(`${l.app} ${i + 1}/${c.n} (${(s / 60).toFixed(1)} min)`); });
   }
   const atOnce = include.length + otherJobs;
   if (atOnce > MAX_JOBS) lines.push(`${atOnce} jobs want to start at once (${include.length} shards and ${otherJobs} other); GitHub runs ${MAX_JOBS} at a time for this account, so ${atOnce - MAX_JOBS} wait in the queue for a free machine`);

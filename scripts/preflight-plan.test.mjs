@@ -35,6 +35,14 @@ ok('reader full, 114 planned minutes: 5 (as before)', c.n === 5, c);
 c = shardCount({ app: 'reader', secs: even(400, 60) });
 ok('reader full, 400 planned minutes: capped at 8 (as before)', c.n === 8, c);
 
+// quick: one shard per 12 planned minutes, from 1, never the overflow of one shard
+c = shardCount({ app: 'tools', secs: even(8, 10), quick: true });
+ok('quick, a few tests: 1 shard', c.n === 1, c);
+c = shardCount({ app: 'tools', secs: even(137, 30), quick: true }); // 68.5 min: the night run's 137 tests
+ok('quick, 137 tests of 68 minutes: split by the same 12 minutes (6), not 2', c.n === 6, c);
+c = shardCount({ app: 'reader', secs: even(30, 60), quick: true });
+ok('quick reader, 30 minutes: 3 (12 minutes each, not 25)', c.n === 3, c);
+
 // both apps: Reader first by its rule, Tools takes what is left of 16
 let r = planRun([{ app: 'tools', tests: tests(even(236, 60)), staticSec: 20 }, { app: 'reader', tests: tests(even(114, 60)), staticSec: 15 }], { otherJobs: 5 });
 const n = (app) => r.include.filter((x) => x.app === app).length;
@@ -44,6 +52,13 @@ ok('all: the matrix numbers every shard i/n', r.include.filter((x) => x.app === 
 r = planRun([{ app: 'tools', tests: tests(even(236, 60)), staticSec: 20 }], { otherJobs: 3 });
 ok('tools alone: no queue line when 20 or fewer jobs start', !r.lines.some((l) => /queue/.test(l)) && !r.error, r.lines);
 
+// the time limit: a shard that cannot fit fails the plan, with the reason
+r = planRun([{ app: 'tools', tests: tests([80 * 60, 60]), staticSec: 20 }], { limitMin: 75 });
+ok('a shard planned beyond the job\'s limit is an error naming it', /tools \d+\/\d+ \(80\.0 min\)/.test(r.error || ''), r);
+r = planRun([{ app: 'tools', tests: tests([80 * 60, 60]), staticSec: 20 }], { quick: true, limitMin: 75 });
+ok('the same on a quick run', !!r.error, r);
+r = planRun([{ app: 'tools', tests: tests(even(236, 60)), staticSec: 20 }], { limitMin: 75 });
+ok('an ordinary plan fits', !r.error, r);
 r = planRun([{ app: 'tools', tests: [], staticSec: 0 }]);
 ok('an app whose list failed still gets its minimum (4 on a full run)', r.include.length === 4 && !r.error, r);
 
@@ -54,5 +69,7 @@ fs.writeFileSync(path.join(tmp, 'list-tools.json'), list.stdout);
 let cli = spawnSync(process.execPath, [path.join(HERE, 'preflight-plan.mjs'), '--limit-min', '75', '--other-jobs', '3', path.join(tmp, 'list-tools.json')], { encoding: 'utf8' });
 let out = {}; try { out = JSON.parse(cli.stdout); } catch {}
 ok('the command line plans the real Tools run within 4..16 shards and exits 0', cli.status === 0 && out.include && out.include.length >= 4 && out.include.length <= 16, cli.stdout.slice(0, 300) + cli.stderr);
+cli = spawnSync(process.execPath, [path.join(HERE, 'preflight-plan.mjs'), '--limit-min', '5', path.join(tmp, 'list-tools.json')], { encoding: 'utf8' });
+ok('the command line exits 1 when a shard cannot fit', cli.status === 1 && /beyond the shard job/.test(cli.stdout), cli.stdout.slice(0, 300));
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

@@ -11,7 +11,7 @@ name: Preflight
 #     (one whose apps/*/package.json version differs from main's: the merged commit then has its green full verdict).
 # The tests of an app are split over parallel machines (shards: scripts/preflight.mjs --shard i/n, split by the measured
 # seconds in scripts/preflight.timings.json; scripts/preflight-plan.mjs chooses how many: Tools one per 12 planned minutes, up to
-# 16, the Reader one per 25, 4 to 8; 1 or 2 on a quick one). The job «Preflight verdict»
+# 16, the Reader one per 25, 4 to 8, a quick run one per 12; the Plan stops a split that would not fit a shard's time limit). The job «Preflight verdict»
 # waits for every shard, merges their results into ONE table in the run's summary, and is the single result to look at (and
 # to require). A quick run (no «[full]») chooses its tests by what THIS push changed (the last push, plus the smoke set); a new
 # branch, a forced history, «[full]» and a manual run choose as before. Every shard keeps the whole output of each failing or
@@ -187,8 +187,9 @@ jobs:
           if [ $full != true ]; then out rust_android false; else case "$REF" in work-tt-p5|work-tauri|work-and-all) out rust_android false;; *) out rust_android $(tf has "$B" '^apps/tools/(core|native)/');; esac; fi
       # The shards: what each app's run plans (scripts/preflight.mjs --list, nothing is run), and how many machines that needs
       # (scripts/preflight-plan.mjs): Tools one per 12 planned minutes (4 to 16 on a full run), the Reader one per 25 (4 to 8),
-      # a quick run 2 when its planned tests take more than 12 minutes, else 1; then the fewest that are no slower (the longest
-      # test sets a floor); Reader + Tools shards at most 16 in one run.
+      # a quick run one per 12 (1 up to the same caps); then the fewest that are no slower (the longest test sets a floor);
+      # Reader + Tools shards at most 16 in one run. The Plan fails here, with the reason, when a shard's planned time does not
+      # fit in the shard job's time limit (timeout-minutes below), instead of a shard being cancelled at its limit.
       - id: m
         shell: bash
         env:
@@ -233,7 +234,7 @@ jobs:
     if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
     # (Each shard is a part of the run: on a full run some 12 (Tools) or 25 (Reader) planned minutes of tests; 75 leaves room for
-    # a slow machine.)
+    # a slow machine, and the Plan refuses a split whose shard would not fit in it — keep the two numbers together.)
     timeout-minutes: 75
     strategy:
       fail-fast: false
