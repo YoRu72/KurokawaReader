@@ -166,6 +166,9 @@ const shoot = async (p, name, kept = false) => {
     ok(`${label}: … chosen in the list (in its own face) and listed among the downloaded fonts with a remove button of a finger's size`, L.buttons.some((b) => b.pressed === 'true' && /Stub Serif/.test(b.font)) && L.kept.some((k) => k.id === 'stubserif' && k.h >= 48 && k.w >= 48) && L.text.includes(S('fontExtrasKept')), L.kept);
     await clickExtra(p, 'stubnaskh');
     await until(p, () => JSON.parse(localStorage.getItem('kr.visual') || '{}').arabicFont === 'extra:stubnaskh');
+    // (The text is laid out again after the pick: wait for the Arabic paragraph to be back in its new face, and for the
+    // face itself — asked at once, the paragraph was sometimes not there yet and the check failed on a good run.)
+    await until(p, () => { const el = [...document.querySelectorAll('.reader-flow .kr-content p')].find((x) => x.matches('[dir=rtl]')); return !!el && /Stub Naskh/.test(getComputedStyle(el).fontFamily) && [...document.fonts].some((f) => f.family.replace(/^['"]|['"]$/g, '') === 'Stub Naskh' && f.status === 'loaded'); }, undefined, 10000);
     const fa = await textFont(p, '[dir=rtl]');
     ok(`${label}: an Arabic one picked: applied to the Arabic text`, /Stub Naskh/.test(fa) && (await loaded(p, 'Stub Naskh')), fa);
     await shoot(p, `fonts-${label}-downloaded`, true);
