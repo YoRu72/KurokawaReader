@@ -16,6 +16,8 @@ import type { SubQuery, SubResult, RankedSub } from './search';
 
 /** The score a result must reach (this episode, 100, and a language on the list, 20 or more). */
 export const AUTO_FLOOR = 120;
+/** (A film, or a file with no episode number: no episode part in its score — rankForEpisode — nor in the floor.) */
+const NO_EPISODE = 100;
 // (Any installed source counts — the Subtitles add-on's, or a manifest add-on that serves subtitles —; with none, the
 // player says so once and offers them.)
 export const autoOn = (): boolean => !!getPrefs().autoSubs;
@@ -50,14 +52,14 @@ export async function autoFind(o: AutoAsk): Promise<AutoResult> {
   return out;
 }
 const langOf = (x: RankedSub, M: typeof import('../player/subMatch')) => x.r.language ?? M.langOfName(x.r.title);
-async function choose(cands: RankedSub[], query: SubQuery, o: AutoAsk, langs: string[]): Promise<AutoResult['applied']> {
+export async function choose(cands: RankedSub[], query: SubQuery, o: AutoAsk, langs: string[]): Promise<AutoResult['applied']> {
   const M = await import('../player/subMatch'); const { fetchResult } = await import('./findSheet');
   const mine = getSettings().subAutoOnly !== false;
   const li = (x: RankedSub) => { const i = langRankOf(langOf(x, M), langs); return i >= 999 ? (mine ? -1 : langs.length) : i; };
   // (Each language in the user's order; the next only when this one has nothing confident.)
   const order = [...new Set(cands.map(li).filter((i) => i >= 0))].sort((a, b) => a - b);
   for (const L of order) {
-    const sure = cands.filter((x) => li(x) === L && !x.pack && !x.r.partial && (o.episode === undefined || (x.r.episode ?? M.subEpisode(`${x.r.title}.srt`).episode) === o.episode) && x.score >= AUTO_FLOOR - (L >= langs.length ? 60 : 0));
+    const sure = cands.filter((x) => li(x) === L && !x.pack && !x.r.partial && (o.episode === undefined || (x.r.episode ?? M.subEpisode(`${x.r.title}.srt`).episode) === o.episode) && x.score >= AUTO_FLOOR - (o.episode === undefined ? NO_EPISODE : 0) - (L >= langs.length ? 60 : 0));
     if (sure.length) {
       const close = sure.filter((x) => x.score >= sure[0].score - 5).slice(0, 2); let best: AutoResult['applied'];
       for (const x of close) {

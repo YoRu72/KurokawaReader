@@ -21,6 +21,10 @@ export const BLOCK_WORDS = ['commentary'];
 
 const words = (c: SubCand) => `${c.title ?? ''} ${c.name ?? ''}`;
 export const isForcedTrack = (c: SubCand): boolean => !!c.forced || /\bforced\b/i.test(words(c));
+/** «Signs & Songs», «Signs», «S&S» by title (no flag): signs only, unless the title says it is the full dialogue too —
+ *  behind a full track of its language, still taken when it is the language's only one. */
+const SIGNS = /\bsigns?\b|\bsongs\b|\bS\s?&\s?S\b/i, FULL = /\bfull\b|\bdialog(?:ue)?s?\b|\bcomplete\b/i;
+export const isSignsTrack = (c: SubCand): boolean => isForcedTrack(c) || (SIGNS.test(words(c)) && !FULL.test(words(c)));
 const blocked = (c: SubCand, block: string[]) => { const w = words(c).toLowerCase(); return block.some((b) => b && w.includes(b)); };
 
 /** How well `lang` fits the reader's order: (n − i)·2 for the i-th language, one less for the same base language
@@ -54,8 +58,9 @@ export function pickSubtitle<T extends SubCand>(tracks: T[], preferred: string[]
     return [...inLang].sort((a, b) =>
       langScore(b.lang, preferred) - langScore(a.lang, preferred)
       || (opts.preferEmbedded ? Number(!b.external) - Number(!a.external) : 0)
+      // (A full track before a forced one even when the file flags the signs default: signs only when alone.)
+      || Number(!isSignsTrack(b)) - Number(!isSignsTrack(a))
       || Number(!!b.default) - Number(!!a.default)
-      || Number(!isForcedTrack(b)) - Number(!isForcedTrack(a))
       || Number(!!b.styled) - Number(!!a.styled)
       || Number(!b.external) - Number(!a.external))[0];
   }
@@ -64,7 +69,7 @@ export function pickSubtitle<T extends SubCand>(tracks: T[], preferred: string[]
 }
 /** The forced (signs) track to show when the audio is already in a language the reader reads. */
 export function pickForced<T extends SubCand>(tracks: T[], preferred: string[]): T | null {
-  return tracks.filter((c) => isForcedTrack(c) && !c.foreignOnly).sort((a, b) => langScore(b.lang, preferred) - langScore(a.lang, preferred))[0] ?? null;
+  return tracks.filter((c) => isSignsTrack(c) && !c.foreignOnly).sort((a, b) => langScore(b.lang, preferred) - langScore(a.lang, preferred))[0] ?? null;
 }
 /** The reader's order with the show's remembered language put first. */
 export function langsFor(preferred: string[], showLang?: string): string[] {

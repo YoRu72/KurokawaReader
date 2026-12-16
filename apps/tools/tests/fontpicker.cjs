@@ -1,7 +1,7 @@
 // node tests/fontpicker.cjs [--shots <dir>] — PLY2 F2–F3 on the page's path (a plain subtitle drawn by the page): the
 // subtitle font picker's rows grow with their note (the default's «Comes with the app» never overlaps the row below;
 // every row ≥ 48 px); a font added and chosen keeps the subtitle on screen and shows it in the new face within 1 s; a
-// font that cannot be loaded keeps the old face, with a toast. (The phone's mpv path: tests/mpvsubfont.cjs.)
+// font that cannot be loaded keeps the old face, with a toast; Amiri (an old choice of it) never offered. (The phone's mpv path: tests/mpvsubfont.cjs.)
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
 const DIST = path.join(__dirname, '..', 'dist'); const FONT = path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf');
 const LANG = process.argv.includes('ar') ? 'ar' : 'en';
@@ -19,7 +19,7 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
     res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webm': 'video/webm' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
   }).listen(0); const port = web.address().port; const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 412, height: 915 }, colorScheme: 'dark' });
-  await ctx.addInitScript((LANG) => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang: LANG, uiMode: 'dark' })); localStorage.setItem('kr.lang', LANG); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }, LANG);
+  await ctx.addInitScript((LANG) => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang: LANG, uiMode: 'dark' })); localStorage.setItem('kr.lang', LANG); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.player', JSON.stringify({ subFont: 'Amiri' })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }, LANG);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForTimeout(800);
   await p.evaluate((port) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `http://127.0.0.1:${port}/v.webm`, name: 'Clip.webm', subs: [`http://127.0.0.1:${port}/sub.srt`] } })), port);
@@ -43,6 +43,10 @@ fs.writeFileSync(BROKEN, Buffer.from('this is not a font file at all, only words
   }
   await p.setViewportSize({ width: 412, height: 915 });
   await openPicker();
+  // (The owner's rule: Amiri never offered — here an old choice of it; the same goes for the added fonts and the fonts folder.)
+  const amiri = async () => p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].filter((r) => /amiri/i.test(`${r.dataset.font} ${r.textContent}`)).length);
+  ok('Amiri, the old choice, is not offered in the picker', (await amiri()) === 0, await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].map((r) => r.dataset.font)));
+  await p.fill('.sheet input[type="search"]', 'ami'); await p.waitForTimeout(300); ok('… nor found by searching «ami»', (await amiri()) === 0); await p.fill('.sheet input[type="search"]', ''); await p.waitForTimeout(300);
   const geo = await p.evaluate(() => [...document.querySelectorAll('.sub-font-row')].map((r) => { const b = r.getBoundingClientRect(); const kids = [...r.querySelectorAll('*')].filter((k) => k.getClientRects().length && k.textContent.trim()).map((k) => k.getBoundingClientRect()); return { top: b.top, bottom: b.bottom, h: b.height, inside: kids.every((k) => k.top >= b.top - 1 && k.bottom <= b.bottom + 1) }; }));
   ok('every font row holds its name and note (nothing spills out)', geo.length && geo.every((g) => g.inside), geo);
   ok('rows never overlap, each ≥ 48 px', geo.every((g, i) => g.h >= 48 && (i === 0 || g.top >= geo[i - 1].bottom - 1)), geo);
