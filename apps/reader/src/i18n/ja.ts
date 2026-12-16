@@ -1115,4 +1115,12 @@ export const ja: Partial<Strings> = {
   fontExtraGetting: "{name}：ダウンロード中…",
   fontExtraFailed: "フォントをダウンロードできませんでした（オフライン？）。本文は元のフォントのままです。",
   fontExtraRemove: "{name} をこの端末から削除",
+  snapReading: "自分の読書設定を使う",
+  snapReadingHint: "フォント・サイズ・間隔・揃え・色をページの表示どおりに。",
+  snapBookFormatReadHint: "本の太字・斜体・段落を使います。オフ: プレーンテキスト。",
+  justifyGap: "語間の最大幅",
+  justifyGapTight: "狭い",
+  justifyGapMedium: "標準",
+  justifyGapLoose: "広い",
+  justifyGapHint: "両端揃えの行をどこまで広げるか。狭いほど語が詰まり、それでも語間が広がる段落は行頭揃えにします。",
 };

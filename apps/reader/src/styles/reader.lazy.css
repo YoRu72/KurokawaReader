@@ -46,6 +46,12 @@
 .reader[data-align='book'] .kr-content [data-kr-align='justify'] { text-align: justify; }
 .reader:is([data-align='smart'], [data-align='book']) .kr-content [data-kr-rag] { text-align: start !important; }
 .reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(td, th) { text-align: start; }
+/* «Largest word gap» (settings justifyGap): justified spaces a little narrower, so a line takes in another word before it
+   is stretched and its gaps stay closer to a space. Not in a paragraph set ragged or tried with its spaces as they are
+   (data-kr-loose, src/ui/smartjustify.ts settle), a centred or right-aligned block, or
+   Japanese, Chinese and Korean text (justified between letters). */
+.reader:is([data-align='smart'], [data-align='justify']) .kr-content :is(p, li, dd, blockquote):not([data-kr-rag], [data-kr-loose], [data-kr-align]:not([data-kr-align='justify']), :lang(ja), :lang(zh), :lang(ko)),
+.reader[data-align='book'] .kr-content [data-kr-align='justify']:not([data-kr-rag], [data-kr-loose], :lang(ja), :lang(zh), :lang(ko)) { word-spacing: calc(var(--r-word-n, 0em) + var(--r-justify-ws, 0em)); }
 .reader.book-format .kr-content p:has(> img:only-child), .reader.book-format .kr-content p.center, .reader.book-format .kr-content [style*='text-align: center'] { text-indent: 0; }
 .reader.book-format .kr-content p + p { margin-block-start: 0; }
 /* … but not inside list items, table cells or captions (no indent, table cells not justified), and not in Japanese, Chinese or

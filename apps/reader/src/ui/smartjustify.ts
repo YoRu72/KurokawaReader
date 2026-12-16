@@ -34,7 +34,8 @@ export function gapReport(p: HTMLElement): { max: number; limit: number; spaces:
     natural.set(font, w);
   }
   const ws = parseFloat(cs.wordSpacing) || 0, ls = parseFloat(cs.letterSpacing) || 0;
-  const limit = w + ws + ls + MAX_EXTRA_EM * size;
+  // (The stretch allowed: the reader's «Largest word gap», src/settings.ts --r-gap-max.)
+  const limit = w + ws + ls + (parseFloat(cs.getPropertyValue('--r-gap-max')) || MAX_EXTRA_EM) * size;
   range ??= document.createRange();
   let max = 0, spaces = 0;
   const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
@@ -51,15 +52,21 @@ export function gapReport(p: HTMLElement): { max: number; limit: number; spaces:
   return { max, limit, spaces };
 }
 
-/** Whether `p` is to be set ragged: justified now (its mark taken off first) and some gap too wide. */
-function judge(p: HTMLElement): void {
-  judged.set(p, gen);
-  if (!p.isConnected) return;
-  p.removeAttribute('data-kr-rag');
+/** Whether `p` is to be set ragged: justified now (its marks taken off first) and some gap too wide. Justified words
+ *  are set a little closer («Largest word gap», src/styles/reader.lazy.css): where that breaks the lines so that one
+ *  still opens too wide a gap, the paragraph is tried again with its spaces as they are (data-kr-loose) before it is
+ *  set ragged. (Also for «Text as image», src/ui/textcard.ts: the words set again beside the page.) */
+export function settle(p: HTMLElement): void {
+  p.removeAttribute('data-kr-rag'); p.removeAttribute('data-kr-loose');
   const cs = getComputedStyle(p);
   if (cs.textAlign !== 'justify' || /^(ja|zh|ko)/.test(p.closest('[lang]')?.getAttribute('lang') ?? '')) return;
-  const g = gapReport(p);
-  if (g.max > g.limit) p.setAttribute('data-kr-rag', '');
+  let g = gapReport(p);
+  if (g.max > g.limit && (parseFloat(cs.getPropertyValue('--r-justify-ws')) || 0) < 0) { p.setAttribute('data-kr-loose', ''); g = gapReport(p); }
+  if (g.max > g.limit) { p.removeAttribute('data-kr-loose'); p.setAttribute('data-kr-rag', ''); }
+}
+function judge(p: HTMLElement): void {
+  judged.set(p, gen);
+  if (p.isConnected) settle(p);
 }
 
 const near = new Set<HTMLElement>();

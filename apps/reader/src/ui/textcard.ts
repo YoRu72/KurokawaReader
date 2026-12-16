@@ -13,7 +13,10 @@ export interface TextCardOptions { text: string; title: string; author?: string;
   /** The words as the book sets them (styledBlocks), drawn so when `bookFormat` is on; else the plain text in the reader's look. */
   blocks?: SnapBlock[]; bookFormat?: boolean;
   /** A picture the selection touched (see pictureNear): drawn before the text, after it, or between its two parts. */
-  picture?: PictureNear; pictureOn?: boolean }
+  picture?: PictureNear; pictureOn?: boolean;
+  /** The words as the page holds them (pageSnap): set again beside the page, so the picture reads like the page, when
+   *  `reading` is on («Use my reading settings»). */
+  page?: PageSnap; reading?: boolean }
 /** A picture beside the words picked: inside the selection (the words before it and after it apart), right after
  *  them, or right before them — with whether it is shown unasked: yes unless it only comes before. */
 export interface PictureNear { img: HTMLImageElement; where: 'inside' | 'after' | 'before'; before?: string; after?: string }
@@ -76,9 +79,150 @@ export function styledBlocks(range: Range | undefined, base: number): SnapBlock[
   return out.filter((bl) => bl.runs.some((r) => r.text.trim()));
 }
 
+/** The words picked, kept to be set again as the page sets them (setAsPage): a copy of them with the book's own
+ *  markup (bold, italic, paragraphs, its alignment marks), and the block on the page they came from — the copy is laid
+ *  out beside it, at its width, so the reader's settings and the book's styles reach it as they reach the page. */
+export interface PageSnap { copy: HTMLElement; block: HTMLElement; text: string; dropCapGuard: boolean }
+export function pageSnap(range: Range | undefined, text: string): PageSnap | undefined {
+  if (!range || range.collapsed) return undefined;
+  const c = range.commonAncestorContainer; const el = (c.nodeType === 1 ? c : c.parentElement) as HTMLElement | null;
+  const block = el?.closest<HTMLElement>(BLOCK);
+  if (!el || !block || !block.closest('.kr-content')) return undefined;
+  // (The copy: the block and the elements between it and the words, each without its other children, around the words.)
+  const copy = block.cloneNode(false) as HTMLElement; let inner: HTMLElement = copy;
+  const chain: HTMLElement[] = []; for (let e: HTMLElement | null = el; e && e !== block; e = e.parentElement) chain.unshift(e);
+  for (const e of chain) inner = inner.appendChild(e.cloneNode(false) as HTMLElement);
+  inner.append(range.cloneContents());
+  // (A first paragraph of the chapter not in the words: the copy's first paragraph is not given the drop cap.)
+  const fp = block.tagName === 'P' ? null : block.querySelector('p');
+  return { copy, block, text, dropCapGuard: !!fp && !range.intersectsNode(fp) };
+}
+
+/** A piece of text set by the page: where its box starts and its baseline (CSS px, from the copy's content box), how. */
+interface Placed { text: string; x: number; base: number; top: number; bottom: number; font: string; size: number; color: string; ls: number; rtl: boolean }
+interface PageSet { items: Placed[]; w: number; h: number; pic?: { x: number; y: number; w: number; h: number } }
+// (A piece: one Japanese, Chinese or Korean letter — justified between letters —, or the letters between two spaces.)
+const SEG = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]|[^\s\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]+/g;
+const NO_HYPHEN_AFTER = /[-\u2010-\u2015/\u00AD]$/;
+/** The words set by the page itself: the copy (or, without the book's formatting, its words as plain paragraphs) put
+ *  beside the block it came from, hidden, at its width — so the reader's face, size, line height, alignment, indent,
+ *  paragraph spacing, hyphenation, word and letter spacing, direction and colours, and smart justify's judgement, all
+ *  apply — read word by word, and taken away again in the same task (never painted). */
+async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | null, maxLines = 60): Promise<PageSet | null> {
+  if (!ps.block.isConnected) return null;
+  const sj = await import('./smartjustify');
+  if (!ps.block.isConnected) return null;
+  let host: HTMLElement;
+  if (bookFormat) host = ps.copy.cloneNode(true) as HTMLElement;
+  else {
+    // (The copy's own words, block by block: its no-break spaces kept — a one-letter word held to the next as on the page.)
+    host = ps.block.cloneNode(false) as HTMLElement;
+    const leaves = [...ps.copy.querySelectorAll(BLOCK)].filter((e) => !e.querySelector(BLOCK));
+    const flat = (x: string) => x.replace(/[ \t\n\r\f]+/g, ' ').trim();
+    const words = (e: Element) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('rt, rp, script, style').forEach((x) => x.remove()); return c.textContent ?? ''; };
+    // (… and the picture drawn inside the words kept in its place between them.)
+    const isPic = (e: Element) => pic?.where === 'inside' && e instanceof HTMLImageElement && (pic.img.id ? e.id === pic.img.id : e.getAttribute('src') === pic.img.getAttribute('src'));
+    let paras: (string | Element)[] = leaves.length ? [...ps.copy.querySelectorAll(`${BLOCK}, img`)].flatMap((e): (string | Element)[] => (e.tagName === 'IMG' ? (isPic(e) ? [e.cloneNode(false) as Element] : []) : leaves.includes(e) ? [flat(words(e))] : [])) : [flat(words(ps.copy))];
+    paras = paras.filter(Boolean);
+    if (!paras.some((x) => typeof x === 'string')) paras = ps.text.replace(/\r/g, '').split(/\n+/).map(flat).filter(Boolean);
+    if (/^(P|LI|DD|DT|H[1-6]|FIGCAPTION|TD|TH|PRE|BLOCKQUOTE)$/.test(host.tagName)) host.textContent = paras.filter((x) => typeof x === 'string').join(' ');
+    else for (const x of paras) host.append(typeof x === 'string' ? Object.assign(document.createElement('p'), { textContent: x }) : x);
+  }
+  if (ps.dropCapGuard) host.prepend(document.createElement('p'));
+  const bcs = getComputedStyle(ps.block);
+  const width = parseFloat(bcs.width) || ps.block.clientWidth;
+  // (Pictures in the words: the one drawn inside them keeps its place, the others are left out.)
+  let slot: HTMLElement | null = null;
+  for (const im of host.querySelectorAll<HTMLElement>('img, svg, video, canvas, picture')) {
+    if (!slot && pic?.where === 'inside' && im instanceof HTMLImageElement && (pic.img.id ? im.id === pic.img.id : im.getAttribute('src') === pic.img.getAttribute('src'))) {
+      const ratio = pic.img.naturalHeight / Math.max(1, pic.img.naturalWidth);
+      slot = document.createElement('div'); slot.style.cssText = `display:block !important;width:100% !important;height:${Math.round(Math.min(width * ratio, width * 1.6))}px !important;margin:.4em 0 !important;padding:0 !important`;   // (!important: the book's and the reader's rules for empty blocks)
+      im.replaceWith(slot);
+    } else im.style.display = 'none';
+  }
+  // (Its ids taken off: the page's own are the ones looked up.)
+  host.removeAttribute('id'); host.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+  Object.assign(host.style, { position: 'absolute', visibility: 'hidden', pointerEvents: 'none', left: '0', top: '0', margin: '0', boxSizing: bcs.boxSizing, width: bcs.width, maxWidth: 'none', height: 'auto', maxHeight: 'none', overflow: 'visible', columnCount: 'auto', transform: 'none' });
+  ps.block.after(host);
+  try {
+    // (Smart justify judges the copy as it would the page: a paragraph set again from the middle has other lines.)
+    const align = document.querySelector<HTMLElement>('.reader')?.dataset.align;
+    const paras = [host, ...host.querySelectorAll<HTMLElement>('p, li, blockquote, dd')];
+    for (const p of paras) { p.removeAttribute('data-kr-rag'); p.removeAttribute('data-kr-loose'); }
+    if (align === 'smart' || align === 'book') for (const p of paras) sj.settle(p);
+    const hcs = getComputedStyle(host); const hr = host.getBoundingClientRect();
+    const left = hr.left + (parseFloat(hcs.borderLeftWidth) || 0) + (parseFloat(hcs.paddingLeft) || 0);
+    const cw = host.clientWidth - (parseFloat(hcs.paddingLeft) || 0) - (parseFloat(hcs.paddingRight) || 0);
+    const meter = document.createElement('canvas').getContext('2d')!;
+    const items: Placed[] = []; const rg = document.createRange();
+    const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+      const el = n.parentElement; if (!el || el.closest('script, style') || !n.data.trim()) continue;
+      const cs = getComputedStyle(el); if (cs.display === 'none') continue;
+      const size = parseFloat(cs.fontSize) || 16;
+      const font = `${cs.fontStyle === 'normal' ? '' : 'italic '}${cs.fontWeight} SIZEpx ${cs.fontFamily}`;
+      meter.font = font.replace('SIZE', String(size));
+      const ls = cs.direction === 'rtl' ? 0 : parseFloat(cs.letterSpacing) || 0;
+      const tt = cs.textTransform; const tx = (x: string) => (tt === 'uppercase' ? x.toUpperCase() : tt === 'lowercase' ? x.toLowerCase() : x).replace(/\u00AD/g, '');
+      const put = (text: string, r: DOMRect, right?: number) => {
+        if (!text) return; const m = meter.measureText(text);
+        // (A part ending a line with its hyphen: set so it ends where the page's hyphen ends.)
+        const x = right === undefined ? r.left : right - m.width - ls * [...text].length;
+        items.push({ text, x: x - left, top: r.top - hr.top, bottom: r.bottom - hr.top, base: r.top - hr.top + (m.fontBoundingBoxAscent || size * 0.8), font, size, color: cs.color, ls, rtl: cs.direction === 'rtl' });
+      };
+      SEG.lastIndex = 0;
+      for (let m = SEG.exec(n.data); m; m = SEG.exec(n.data)) {
+        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+        const rs = [...rg.getClientRects()].filter((r) => r.width > 0 || r.height > 0); if (!rs.length) continue;
+        if (rs.every((r) => Math.abs(r.top - rs[0].top) < rs[0].height / 2)) {
+          const r = rs.reduce((a, b) => (b.left < a.left ? b : a)); put(tx(m[0]), new DOMRect(r.left, r.top, 0, r.height)); continue;
+        }
+        // (A word broken at a line's end — hyphenation —: each part where it is, a hyphen after the first.)
+        const parts: { text: string; r: DOMRect }[] = []; let i = 0;
+        for (const ch of m[0]) {
+          rg.setStart(n, m.index + i); rg.setEnd(n, m.index + i + ch.length); i += ch.length;
+          // (The letter's own box, the last: the first letter after the break also has the box of the hyphen the page drew before it.)
+          const cr = [...rg.getClientRects()].filter((x) => x.height > 0); const r = cr[cr.length - 1] ?? rg.getBoundingClientRect(); const last = parts[parts.length - 1];
+          if (!r.height || (last && Math.abs(r.top - last.r.top) < r.height / 2)) { if (last) last.text += ch; continue; }
+          parts.push({ text: ch, r });
+        }
+        parts.forEach((pt, k) => {
+          let t = tx(pt.text); let right: number | undefined;
+          if (k < parts.length - 1 && !NO_HYPHEN_AFTER.test(pt.text) && cs.direction !== 'rtl') { t += '-'; right = Math.max(...rs.filter((r) => Math.abs(r.top - pt.r.top) < pt.r.height / 2).map((r) => r.right)); }
+          put(t, pt.r, right);
+        });
+      }
+    }
+    if (!items.length) return null;
+    // (At most `maxLines` lines of the reader's size: a long passage cut at a line.)
+    const lineH = (parseFloat(hcs.lineHeight) || (parseFloat(hcs.fontSize) || 16) * 1.5);
+    const top = Math.min(...items.map((x) => x.top));
+    const cut = top + lineH * maxLines;
+    const kept = items.filter((x) => x.top < cut);
+    let bottom = Math.max(...kept.map((x) => x.bottom));
+    let picBox: PageSet['pic'];
+    if (slot) { const r = slot.getBoundingClientRect(); picBox = { x: r.left - left, y: r.top - hr.top - top, w: r.width, h: r.height }; if (r.top - hr.top < cut) bottom = Math.max(bottom, r.bottom - hr.top); }
+    for (const x of kept) { x.top -= top; x.bottom -= top; x.base -= top; }
+    return { items: kept, w: cw, h: bottom - top, pic: picBox };
+  } finally { host.remove(); }
+}
+
+/** Draws what setAsPage set, `sc` times its size, its top left at (x, y). */
+function drawPage(ctx: CanvasRenderingContext2D, ps: PageSet, x: number, y: number, sc: number, pic: HTMLImageElement | null): void {
+  ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  for (const it of ps.items) {
+    ctx.font = it.font.replace('SIZE', String(Math.round(it.size * sc)));
+    ctx.fillStyle = it.color; ctx.direction = it.rtl ? 'rtl' : 'ltr';
+    if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${it.ls * sc}px`;
+    ctx.fillText(it.text, x + it.x * sc, y + it.base * sc);
+  }
+  if (ps.pic && pic) { const b = ps.pic; ctx.beginPath(); ctx.roundRect(x + b.x * sc, y + b.y * sc, b.w * sc, b.h * sc, 18); ctx.clip(); try { ctx.drawImage(pic, x + b.x * sc, y + b.y * sc, b.w * sc, b.h * sc); } catch { /* tainted: skipped */ } }
+  ctx.restore();
+}
+
 interface Piece { text: string; font: string; w: number }
 interface Word { pieces: Piece[]; w: number }
-interface SetLine { words: Word[]; w: number; size: number; last: boolean; first: boolean; block: SnapBlock }
+interface SetLine { words: Word[]; w: number; size: number; last: boolean; first: boolean; block: SnapBlock; space: number }
 const fontOf = (r: SnapRun, size: number) => `${r.italic ? 'italic ' : ''}${r.bold ? '700 ' : ''}${Math.round(size * r.scale)}px ${r.family}`;
 /** Each block's lines, words kept whole (a word whose pieces differ in weight or slant one word). */
 function setBlocks(ctx: CanvasRenderingContext2D, blocks: SnapBlock[], maxW: number, size: number, maxLines = 60): SetLine[][] {
@@ -93,22 +237,26 @@ function setBlocks(ctx: CanvasRenderingContext2D, blocks: SnapBlock[], maxW: num
       cur.pieces.push(pc); cur.w += pc.w;
     }
     const sizeOf = (ws: Word[]) => Math.max(size, ...ws.flatMap((x) => x.pieces.map((p) => parseFloat(/(\d+)px/.exec(p.font)?.[1] ?? '0'))));
-    ctx.font = `${size}px serif`; const space = ctx.measureText(' ').width;
-    const lines: SetLine[] = []; let line: Word[] = [], lw = 0;
+    // (The space of the block's own face, not a generic serif's: wider there, it opened every gap.)
+    ctx.font = words[0]?.pieces[0]?.font ?? `${size}px serif`; const space = ctx.measureText(' ').width;
+    // (Justified, a line takes in one more word if its spaces may close to 80 %: fewer lines stretched far.)
+    const minSpace = bl.align === 'justify' ? space * 0.8 : space;
+    const lines: SetLine[] = []; let line: Word[] = [], ww = 0;
     const indent = Math.max(0, bl.indent * size);
+    const end = (last: boolean) => { lines.push({ words: line, w: ww + space * (line.length - 1), size: sizeOf(line), last, first: !lines.length, block: bl, space }); line = []; ww = 0; };
     for (const wd of words) {
       const room = maxW - (lines.length ? 0 : indent);
-      if (line.length && lw + space + wd.w > room) { lines.push({ words: line, w: lw, size: sizeOf(line), last: false, first: !lines.length, block: bl }); line = []; lw = 0; }
-      lw += (line.length ? space : 0) + wd.w; line.push(wd);
+      if (line.length && ww + wd.w + minSpace * line.length > room) end(false);
+      ww += wd.w; line.push(wd);
     }
-    if (line.length) lines.push({ words: line, w: lw, size: sizeOf(line), last: true, first: !lines.length, block: bl });
+    if (line.length) end(true);
     count += lines.length; all.push(lines);
     if (count >= maxLines) break;
   }
   return all;
 }
 
-interface Look { bg: string; fg: string; dim: string; rule: string; font: string; fontRtl: string; size: number; lh: number; align: string }
+interface Look { bg: string; fg: string; dim: string; rule: string; font: string; fontRtl: string; size: number; lh: number; align: string; gapMax: number }
 
 function look(): Look {
   const el = document.querySelector('.reader') as HTMLElement | null;
@@ -117,7 +265,7 @@ function look(): Look {
   return {
     bg: get('--r-bg', '#1b1b1b'), fg: get('--r-fg', '#d2d2d2'), dim: get('--r-dim', '#8f8f8f'), rule: get('--r-rule', '#303030'),
     font: get('--r-font', "'Merriweather', serif"), fontRtl: get('--r-font-rtl', "'Uthman TN1', serif"),
-    size: parseFloat(get('--r-size', '19')) || 19, lh: parseFloat(get('--r-lh', '1.7')) || 1.7, align: get('--r-align', 'start'),
+    size: parseFloat(get('--r-size', '19')) || 19, lh: parseFloat(get('--r-lh', '1.7')) || 1.7, align: get('--r-align', 'start'), gapMax: parseFloat(get('--r-gap-max', '0.8')) || 0.8,
   };
 }
 
@@ -191,11 +339,17 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
   const measure = document.createElement('canvas').getContext('2d')!;
   measure.font = `${fontSize}px ${family}`;
   const pic = o.picture && o.pictureOn ? o.picture : null;
-  const set = o.bookFormat && o.blocks?.length ? setBlocks(measure, o.blocks, W - pad * 2, fontSize) : null;
+  // («Use my reading settings»: the words set by the page itself, the picture the page at the text's width — or, the
+  // page gone, set here as before.)
+  const page = o.reading && o.page ? await setAsPage(o.page, !!o.bookFormat && !!o.blocks?.length, pic).catch(() => null) : null;
+  // (Scaled so the reader's size comes out whole, the column centred in the picture's text width.)
+  const sc = page ? Math.max(1, Math.round(L.size * ((W - pad * 2) / page.w))) / L.size : 1;
+  const pageLeft = page ? pad + ((W - pad * 2) - page.w * sc) / 2 : pad;
+  const set = !page && o.bookFormat && o.blocks?.length ? setBlocks(measure, o.blocks, W - pad * 2, fontSize) : null;
   // (With a picture inside the words: the words before it and after it as two runs, the picture between.)
   const runs: (string[] | 'pic')[] = [];
   const wrapText = (tx: string) => { const ls = wrap(measure, tx.trim(), W - pad * 2); const maxLines = 60; const out = ls.slice(0, maxLines); if (ls.length > maxLines) out[maxLines - 1] += ' …'; return out; };
-  if (set) { if (pic?.where === 'before') runs.push('pic'); runs.push([]); if (pic && pic.where !== 'before') runs.push('pic'); }
+  if (set || page) { if (pic?.where === 'before') runs.push('pic'); runs.push([]); if (pic && pic.where !== 'before' && !(page && pic.where === 'inside')) runs.push('pic'); }
   else if (pic?.where === 'inside') { if (pic.before) runs.push(wrapText(pic.before)); runs.push('pic'); if (pic.after) runs.push(wrapText(pic.after)); }
   else if (pic?.where === 'before') { runs.push('pic', wrapText(o.text)); }
   else { runs.push(wrapText(o.text)); if (pic) runs.push('pic'); }
@@ -205,7 +359,8 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
   // (Set as the book sets it: each line as high as its largest letters, a paragraph's breath between blocks.)
   const lineH = (ln: SetLine) => Math.round(ln.size * L.lh);
   const setH = set ? set.reduce((n, ls, i) => n + ls.reduce((m, ln) => m + lineH(ln), 0) + (i ? Math.round(fontSize * 0.5) : 0), 0) - (lh - fontSize) : 0;
-  const textH = runs.reduce((n, r, i) => n + (r === 'pic' ? picH : set ? setH : r.length * lh - (lh - fontSize)) + (i ? gap : 0), 0);
+  const pageH = page ? Math.round(page.h * sc) : 0;
+  const textH = runs.reduce((n, r, i) => n + (r === 'pic' ? picH : page ? pageH : set ? setH : r.length * lh - (lh - fontSize)) + (i ? gap : 0), 0);
   const H = plain ? pad * 2 + textH : pad * 2 + 110 + textH + 150;
   const c = document.createElement('canvas');
   c.width = W; c.height = H; c.dataset.text = o.text; c.dataset.dir = rtl ? 'rtl' : 'ltr';   // (what it was given: for the tests)
@@ -233,7 +388,8 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
       const top = y - fontSize; ctx.save(); ctx.beginPath(); const rad = 18; ctx.roundRect(pad, top, picW, picH, rad); ctx.clip();
       try { ctx.drawImage(pic!.img, pad, top, picW, picH); } catch { /* tainted: skipped */ } ctx.restore(); y += picH; continue;
     }
-    if (set) { y = drawSet(ctx, set, y, pad, W - pad * 2, fontSize, lineH, L.fg) + fontSize; ctx.font = `${fontSize}px ${family}`; continue; }
+    if (page) { const top = y - fontSize; drawPage(ctx, page, pageLeft, top, sc, pic?.img ?? null); y = top + pageH + fontSize; ctx.font = `${fontSize}px ${family}`; ctx.fillStyle = L.fg; continue; }
+    if (set) { y = drawSet(ctx, set, y, pad, W - pad * 2, fontSize, lineH, L.fg, L.gapMax) + fontSize; ctx.font = `${fontSize}px ${family}`; continue; }
     for (const line of r) { ctx.fillText(line, x, y); y += lh; }
     y -= lh - fontSize;
   }
@@ -255,20 +411,23 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
 
 /** Draws the set lines from `y` (the first baseline); returns the last baseline. Justified lines are spread only while a
  *  gap stays within a word space and 0.8 em (as src/ui/smartjustify.ts): a line that would open a river is left at the start. */
-function drawSet(ctx: CanvasRenderingContext2D, set: SetLine[][], y: number, left: number, maxW: number, size: number, lineH: (l: SetLine) => number, fg: string): number {
+function drawSet(ctx: CanvasRenderingContext2D, set: SetLine[][], y: number, left: number, maxW: number, size: number, lineH: (l: SetLine) => number, fg: string, maxExtra = 0.8): number {
   ctx.fillStyle = fg; ctx.textBaseline = 'alphabetic';
-  ctx.font = `${size}px serif`; const space = ctx.measureText(' ').width;
   let first = true;
+  const extraOf = (ln: SetLine) => { const gaps = ln.words.length - 1; return gaps > 0 ? (maxW - (ln.first ? Math.max(0, ln.block.indent * size) : 0) - ln.w) / gaps : 0; };
   set.forEach((lines, bi) => {
     if (bi) y += Math.round(size * 0.5);
+    // (A paragraph one of whose lines would open a river is set ragged whole, as smart justify sets it on the page: not
+    // one short line left among justified ones.)
+    const rag = lines.some((ln) => ln.block.align === 'justify' && !ln.last && extraOf(ln) > maxExtra * size);
     for (const ln of lines) {
       if (!first) y += lineH(ln);
       first = false;
-      const { align, rtl } = ln.block;
+      const { align, rtl } = ln.block; const space = ln.space;
       const indent = ln.first ? Math.max(0, ln.block.indent * size) : 0;
       const room = maxW - indent; const gaps = ln.words.length - 1;
       let gapW = space;
-      if (align === 'justify' && !ln.last && gaps > 0) { const extra = (room - ln.w) / gaps; if (extra > 0 && extra <= 0.8 * size) gapW = space + extra; }
+      if (align === 'justify' && gaps > 0) { const ex = extraOf(ln); if (ex < 0 || (!rag && !ln.last)) gapW = space + ex; }
       const used = ln.w + (gapW - space) * gaps;
       let pos = indent + (align === 'center' ? (room - used) / 2 : align === 'end' ? room - used : 0);
       ctx.direction = rtl ? 'rtl' : 'ltr'; ctx.textAlign = rtl ? 'right' : 'left';
@@ -296,7 +455,7 @@ export interface SnapNames { title: string; author: string; change(title: string
 export interface SnapChoice { kind: SnapKind; kinds: SnapKind[]; draw(kind: SnapKind): Promise<HTMLCanvasElement>; options(kind: SnapKind, redraw: () => void): HTMLElement | null; picked(kind: SnapKind): void }
 
 /** Preview the snapshot with Save / Share / Copy and a style switch (and, with `choice`, the kinds to choose from). */
-export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title: string, rerender: (style: 'plain' | 'card', pictureOn?: boolean, bookFormat?: boolean) => Promise<HTMLCanvasElement>, picture?: { has: boolean; on: boolean }, choice?: SnapChoice, format?: { has: boolean }, names?: SnapNames): void {
+export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title: string, rerender: (style: 'plain' | 'card', pictureOn?: boolean, bookFormat?: boolean, reading?: boolean) => Promise<HTMLCanvasElement>, picture?: { has: boolean; on: boolean }, choice?: SnapChoice, format?: { has: boolean }, names?: SnapNames, reading?: { has: boolean }): void {
   const sheet = openSheet(t('textAsImage'), t('close'));
   sheet.el.classList.add('snap-sheet');
   sheet.body.style.fontFamily = 'var(--font-ui)';
@@ -308,7 +467,7 @@ export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title:
   let kind: SnapKind = choice?.kind ?? 'card';
   const opts = h('div', { class: 'snap-options' });
   let seq = 0;
-  const redraw = async () => { const my = ++seq; const c = kind === 'card' ? await rerender(getSettings().snapStyle, picOn, fmtOn) : await choice!.draw(kind); if (my === seq) mount(c); else c.width = c.height = 0; };
+  const redraw = async () => { const my = ++seq; const c = kind === 'card' ? await rerender(getSettings().snapStyle, picOn, fmtOn, readOn) : await choice!.draw(kind); if (my === seq) mount(c); else c.width = c.height = 0; };
   const fillOpts = () => { opts.replaceChildren(); const o = choice?.options(kind, () => void redraw().catch((e) => toast(String((e as Error).message ?? e), 'error'))); if (o) opts.append(o); };
   if (choice && choice.kinds.length > 1) {
     const seg = h('div', { class: 'segmented snap-kind', role: 'radiogroup', 'aria-label': t('textAsImage') });
@@ -322,19 +481,31 @@ export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title:
   let picOn = picture?.on ?? false;
   // (The book's own formatting, or the plain text in the reader's look: the choice remembered — settings snapBookFormat.)
   let fmtOn = !!format?.has && getSettings().snapBookFormat;
+  // (Set as the reader's own page sets it, or in the picture's own look: remembered — settings snapReading, on at first.)
+  let readOn = !!reading?.has && getSettings().snapReading !== false;
   // (A picture the words touched: shown with them, or not — on unless it only came before the words.)
   if (picture?.has) {
     const box = h('input', { type: 'checkbox', checked: picOn }) as HTMLInputElement;
-    box.addEventListener('change', async () => { picOn = box.checked; mount(await rerender(getSettings().snapStyle, picOn, fmtOn)); });
+    box.addEventListener('change', async () => { picOn = box.checked; mount(await rerender(getSettings().snapStyle, picOn, fmtOn, readOn)); });
     sheet.body.appendChild(h('div', { class: 'options-grid snap-pic' }, h('label', { class: 'row snap-pic-row' }, h('span', { class: 'label' }, t('snapIncludePicture')), h('span', { class: 'switch' }, box, h('i')))));
+  }
+  // (Two switches, one line each: how the page is set — the reader's settings —, and what of the book's own markup is kept.)
+  let fmtHint: HTMLElement | null = null;
+  if (reading?.has) {
+    const box = h('input', { type: 'checkbox', checked: readOn }) as HTMLInputElement;
+    box.addEventListener('change', async () => { readOn = box.checked; updateSettings({ snapReading: readOn }); if (fmtHint) fmtHint.textContent = t(readOn ? 'snapBookFormatReadHint' : 'snapBookFormatHint'); mount(await rerender(getSettings().snapStyle, picOn, fmtOn, readOn)); });
+    sheet.body.appendChild(h('div', { class: 'options-grid snap-read', style: { marginTop: '14px' } },
+      h('label', { class: 'row snap-read-row' }, h('span', { class: 'label' }, t('snapReading')), h('span', { class: 'switch' }, box, h('i'))),
+      h('p', { class: 'hint', style: { marginTop: '-16px' } }, t('snapReadingHint'))));
   }
   if (format?.has) {
     // (The app's own switch row — its name and a line under it, the switch at the end — as in the Visual Options.)
     const box = h('input', { type: 'checkbox', checked: fmtOn }) as HTMLInputElement;
-    box.addEventListener('change', async () => { fmtOn = box.checked; updateSettings({ snapBookFormat: fmtOn }); mount(await rerender(getSettings().snapStyle, picOn, fmtOn)); });
+    box.addEventListener('change', async () => { fmtOn = box.checked; updateSettings({ snapBookFormat: fmtOn }); mount(await rerender(getSettings().snapStyle, picOn, fmtOn, readOn)); });
+    fmtHint = h('p', { class: 'hint', style: { marginTop: '-16px' } }, t(readOn ? 'snapBookFormatReadHint' : 'snapBookFormatHint'));
     sheet.body.appendChild(h('div', { class: 'options-grid snap-fmt', style: { marginTop: '14px' } },
       h('label', { class: 'row snap-fmt-row' }, h('span', { class: 'label' }, t('snapBookFormat')), h('span', { class: 'switch' }, box, h('i'))),
-      h('p', { class: 'hint', style: { marginTop: '-16px' } }, t('snapBookFormatHint'))));
+      fmtHint));
   }
   // The card's title and author lines: two small fields, applied to the picture as they are typed (only where the
   // card carries them: the card with title and author, not the page cut or the plain look).
@@ -359,7 +530,7 @@ export function showSnapshot(canvas: HTMLCanvasElement, filename: string, title:
     const next = getSettings().snapStyle === 'plain' ? 'card' : 'plain';
     updateSettings({ snapStyle: next });
     styleBtn.textContent = t(next === 'plain' ? 'snapCard' : 'snapPlain'); showNames();
-    mount(await rerender(next, picOn, fmtOn));
+    mount(await rerender(next, picOn, fmtOn, readOn));
   });
   const copy = h('button', { class: 'btn small', type: 'button', onclick: async () => { if (await copyImage(await png())) toast(t('copied')); } }, icon('copy'), t('copyImage'));
   const share = h('button', { class: 'btn small', type: 'button', onclick: async () => { const b = await png(); sheet.close(); void shareFile(b, filename, title); } }, icon('share'), t('shareText'));

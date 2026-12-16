@@ -1115,4 +1115,12 @@ export const ko: Partial<Strings> = {
   fontExtraGetting: "{name}: 다운로드 중…",
   fontExtraFailed: "글꼴을 받지 못했습니다(오프라인인가요?). 본문은 이전 글꼴을 유지합니다.",
   fontExtraRemove: "이 기기에서 {name} 삭제",
+  snapReading: "내 읽기 설정 사용",
+  snapReadingHint: "글꼴·크기·간격·정렬·색을 페이지에 보이는 그대로.",
+  snapBookFormatReadHint: "책의 굵게·기울임·문단 그대로. 끄면 일반 텍스트.",
+  justifyGap: "최대 단어 간격",
+  justifyGapTight: "좁게",
+  justifyGapMedium: "보통",
+  justifyGapLoose: "넓게",
+  justifyGapHint: "양쪽 정렬한 줄을 얼마나 늘릴지. 좁을수록 단어가 가까워지고, 그래도 간격이 넓은 문단은 기본 정렬로 둡니다.",
 };

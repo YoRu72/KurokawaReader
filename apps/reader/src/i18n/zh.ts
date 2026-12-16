@@ -1115,4 +1115,12 @@ export const zh: Partial<Strings> = {
   fontExtraGetting: "{name}：正在下载…",
   fontExtraFailed: "无法下载该字体（是否离线？）。正文保持原来的字体。",
   fontExtraRemove: "从本设备删除 {name}",
+  snapReading: "使用我的阅读设置",
+  snapReadingHint: "字体、字号、间距、对齐和颜色与页面显示一致。",
+  snapBookFormatReadHint: "按原书的粗体、斜体和段落；关闭时为纯文本。",
+  justifyGap: "最大词距",
+  justifyGapTight: "紧",
+  justifyGapMedium: "中",
+  justifyGapLoose: "松",
+  justifyGapHint: "两端对齐的行最多拉伸多少：越紧词越靠近；仍会出现大词距的段落改为行首对齐。",
 };

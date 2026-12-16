@@ -61,6 +61,9 @@ export interface VisualSettings {
   /** «book»: as the book sets each block; «smart»: justified, a paragraph whose stretched gaps would be too wide set
    *  ragged (src/ui/smartjustify.ts); «justify»: justified whatever the gaps. */
   align: 'book' | 'smart' | 'justify' | 'start' | 'center';
+  /** «Largest word gap» of justified text: the spaces set a little narrower (tight, medium) so a line takes in another
+   *  word before it is stretched, and the stretch a paragraph may open before smart justify sets it ragged. */
+  justifyGap: 'tight' | 'medium' | 'loose';
   publisherStyles: boolean;
   dimImages: boolean;
   hyphenate: boolean;      // words broken at line ends (with or without book formatting)
@@ -168,6 +171,8 @@ export interface VisualSettings {
   snapWatermark: boolean;
   /** «Text as image» drawn with the book's own formatting (its paragraphs, alignment, bold, italic, sizes), not plain. */
   snapBookFormat: boolean;
+  /** «Text as image» set as the reader's own page sets it (font, size, spacing, alignment, colours): on by default. */
+  snapReading: boolean;
   pdfSnapKind: 'page' | 'card';      // «Text as image» on a PDF: the page itself cut out, or the words set again on a card
   pdfSnapCut: 'column' | 'words';    // the cut: whole lines across the text column, or only the words picked (the rest masked)
   pdfSnapCaption: boolean;           // the book's title and the page number under the cut
@@ -419,7 +424,7 @@ export const DEFAULTS: VisualSettings = {
   importMode: 'link',
   translator: 'builtin',
   snapStyle: 'plain',
-  snapWatermark: false, snapBookFormat: false,
+  snapWatermark: false, snapBookFormat: false, snapReading: true, justifyGap: 'medium',
   pdfSnapKind: 'page',
   pdfSnapCut: 'column',
   pdfSnapCaption: true,
@@ -894,6 +899,10 @@ export function warmFonts(s: VisualSettings = current): void {
   const fam = LATIN[s.latinFont]; if (!fam || /^(serif|sans|publisher|classic)$/.test(s.latinFont)) return;
   void ensureFont(fam).then((ok) => { if (!ok) window.dispatchEvent(new CustomEvent('kr:font-missing', { detail: fam })); });
 }
+/** «Largest word gap»: [how much narrower a space in justified text is (em), the widest stretch beyond a space (em)].
+ *  «Medium» keeps the stretch of old (0.8 em) with the words set a little closer; «Tight» sets them closer still and
+ *  sets ragged sooner; «Loose» leaves spaces as they are and lets a line stretch further before it is set ragged. */
+const JUSTIFY_GAP: Record<VisualSettings['justifyGap'], [number, number]> = { tight: [-0.08, 0.55], medium: [-0.04, 0.8], loose: [0, 1] };
 export function applySettings(root: HTMLElement, s: VisualSettings = current): void {
   root.dataset.theme = themeNow(s);
   root.dataset.dimImages = String(s.dimImages);
@@ -950,6 +959,11 @@ export function applySettings(root: HTMLElement, s: VisualSettings = current): v
   root.dataset.align = s.align;
   root.style.setProperty('--r-align', s.align === 'smart' || s.align === 'justify' ? 'justify' : s.align === 'center' ? 'center' : 'start');
   root.style.setProperty('--r-word', s.wordSpacing ? `${s.wordSpacing}em` : 'normal');
+  // (Justified text: its spaces this much narrower, and the widest stretch beyond a space allowed — src/ui/smartjustify.ts.)
+  const gap = JUSTIFY_GAP[s.justifyGap] ?? JUSTIFY_GAP.medium;
+  root.style.setProperty('--r-word-n', `${s.wordSpacing || 0}em`);
+  root.style.setProperty('--r-justify-ws', `${gap[0]}em`);
+  root.style.setProperty('--r-gap-max', String(gap[1]));
   root.style.setProperty('--r-letter', s.letterSpacing ? `${s.letterSpacing}em` : 'normal');
   root.style.setProperty('--r-hyphens', s.hyphenate ? 'auto' : 'manual');
   root.classList.toggle('publisher-styles', s.publisherStyles);
