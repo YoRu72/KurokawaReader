@@ -37,7 +37,7 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
   answer = chain([{ from: 'https://a.example.test/x', to: '/y' }, { from: 'https://a.example.test/y', to: 'https://b.example.test/z' }]);
   let r = await H.pluginFetch({ url: 'https://a.example.test/x', method: 'GET', headers: { 'X-One': '1' } });
   ok('redirects followed here, one hop at a time, to the end', r.status === 200 && r.url === 'https://b.example.test/z' && asked.map((x) => x.u).join(' ') === 'https://a.example.test/x https://a.example.test/y https://b.example.test/z', asked.map((x) => x.u));
-  ok('every hop asked with redirects off, the size cap and a time limit', asked.every((x) => x.i.noRedirect === true && x.i.maxBytes === H.PLUGIN_BODY_CAP && x.i.timeoutMs > 0 && x.i.binary === true), asked.map((x) => x.i));
+  ok('every hop asked with redirects off, the size cap, a time limit and none of the app\'s cookies', asked.every((x) => x.i.noRedirect === true && x.i.maxBytes === H.PLUGIN_BODY_CAP && x.i.timeoutMs > 0 && x.i.binary === true && x.i.isolated === true), asked.map((x) => x.i));
   ok('the plugin\'s own header carried on each hop', asked.every((x) => x.i.headers['X-One'] === '1'));
 
   const bad = ['http://127.0.0.1/a', 'http://localhost/a', 'http://10.1.2.3/a', 'http://192.168.0.5/a', 'http://172.20.0.1/a', 'http://169.254.169.254/latest', 'http://100.64.0.1/a', 'http://[::1]/a', 'http://[fd00::1]/a', 'http://[fe80::1]/a', 'http://[::ffff:127.0.0.1]/a', 'http://[::ffff:7f00:1]/a', 'http://printer.local/a', 'http://intranet/a', 'https://app.example.test/a', 'ftp://files.example.test/a', 'file:///etc/passwd'];

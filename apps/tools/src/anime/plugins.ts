@@ -10,6 +10,7 @@ import { nativePlatform } from '../native';
 import { noteHealth, forgetHealth } from './addonHealth';
 import { providers, saveProviders, logoOf, type ProviderEntry, type TorrentResult, type AnimeQuery } from './providers';
 import { callPlugin } from './pluginHost';
+import { SIZE_NUM, sizeNumber } from '../streams/parse';
 
 export const PLUGIN_REFRESH_MS = 6 * 3600_000;
 export const PLUGIN_CALL_MS = 60_000;
@@ -152,7 +153,7 @@ class Malformed extends Error {}
 function headersOf(v: unknown): Record<string, string> | undefined {
   if (v === undefined || v === null || !isObj(v)) return undefined;
   const out: Record<string, string> = {};
-  for (const [k, x] of Object.entries(v)) { if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') out[k] = String(x); else if (x !== null && x !== undefined) throw new Malformed('headers'); }
+  for (const [k, x] of Object.entries(v)) { if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') { if (!/[\r\n]/.test(k + String(x))) out[k] = String(x); } else if (x !== null && x !== undefined) throw new Malformed('headers'); }
   return Object.keys(out).length ? out : undefined;
 }
 /** A plugin's answer (JSON text) read the way the format reads it; null when it is not a list or cannot be read. */
@@ -164,8 +165,10 @@ export function parsePluginStreams(json: string): PluginStream[] | null {
     for (const it of raw) {
       if (!isObj(it)) continue;
       const u = typeof it.url === 'string' ? it.url : isObj(it.url) && typeof it.url.url === 'string' ? it.url.url : '';
-      if (!u.trim() || junk(u)) continue;
-      const subs = Array.isArray(it.subtitles) ? it.subtitles.filter(isObj).flatMap((s): PluginSub[] => { const su = typeof s.url === 'string' ? s.url : ''; if (!su.trim()) return []; return [{ url: su, language: text(s.language) ?? 'Unknown', name: text(s.name), headers: headersOf(s.headers) }]; }) : [];
+      // (Only what the plugin's own fetch may reach goes to the player and the downloader: a magnet, or http(s) to a
+      // public host — never a file, this device or the local network.)
+      if (!u.trim() || junk(u) || (!/^magnet:/i.test(u.trim()) && forbiddenUrl(u.trim()))) continue;
+      const subs = Array.isArray(it.subtitles) ? it.subtitles.filter(isObj).flatMap((s): PluginSub[] => { const su = typeof s.url === 'string' ? s.url : ''; if (!su.trim() || forbiddenUrl(su.trim())) return []; return [{ url: su, language: text(s.language) ?? 'Unknown', name: text(s.name), headers: headersOf(s.headers) }]; }) : [];
       out.push({ url: u.trim(), title: text(it.title) ?? text(it.name) ?? 'Unknown', name: text(it.name), quality: text(it.quality), size: text(it.size), language: text(it.language), provider: text(it.provider), type: text(it.type), infoHash: text(it.infoHash),
         seeders: int(it.seeders), peers: int(it.peers), headers: headersOf(it.headers), subtitles: subs.length ? subs : undefined });
     }
@@ -174,7 +177,8 @@ export function parsePluginStreams(json: string): PluginStream[] | null {
 }
 const UNITS: Record<string, number> = { b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 };
 /** «1.4 GB» as bytes (decimal units; KiB-style binary ones), 0 when it is not a size. */
-export function parseSize(s?: string): number { const m = /([\d.,]+)\s*(t|g|m|k)?(i)?b\b/i.exec(s ?? ''); if (!m) return 0; const unit = `${(m[2] ?? '').toLowerCase()}${m[3] ? 'i' : ''}b`; return Math.round(Number(m[1].replace(',', '.')) * (UNITS[unit] ?? 1)); }
+const PSIZE = new RegExp(`(${SIZE_NUM})\\s*(t|g|m|k)?(i)?b\\b`, 'i');
+export function parseSize(s?: string): number { const m = PSIZE.exec(s ?? ''); if (!m) return 0; const unit = `${(m[2] ?? '').toLowerCase()}${m[3] ? 'i' : ''}b`; return Math.round(sizeNumber(m[1]) * (UNITS[unit] ?? 1)); }
 const resolutionOf = (s: string): string | undefined => (/\b(2160p?|4k|uhd)\b/i.test(s) ? '2160p' : /\b(\d{3,4})p\b/i.exec(s)?.[1]?.concat('p'));
 /** One result as a release in the stream lists: labelled with the plugin's name; the headers it needs kept for the
  *  player (blank ones and a Range header dropped). */
@@ -247,11 +251,12 @@ export async function peekPluginRepo(raw: string): Promise<{ url: string; manife
   if (!looksLikePluginManifest(j)) return null;
   return { url, manifest: parsePluginManifest(j) };
 }
-/** A plugin's record from its manifest entry (the user's switch kept; a manifest that turns it off wins). */
+/** A plugin's record from its manifest entry (the user's switch kept; a manifest that turns it off wins through
+ *  manifestEnabled, never by overwriting the switch — older records forced off that way are switched back on). */
 function entryOf(repoUrl: string, s: PluginScraper, old?: ProviderEntry): ProviderEntry {
   return { id: pluginId(repoUrl, s.id), name: s.name, description: s.description, version: s.version, format: 'plugin', icon: s.logo ? logoOf(s.logo, repoUrl) : undefined,
     code: pluginScriptUrl(repoUrl, s.filename), repo: repoUrl, languages: s.contentLanguage, pluginTypes: s.supportedTypes.map((x) => x.toLowerCase()),
-    hasSettings: s.hasSettings, manifestEnabled: s.enabled, enabled: !s.enabled ? false : old ? old.enabled : true, ...(s.formats ? { formats: s.formats } : {}) };
+    hasSettings: s.hasSettings, manifestEnabled: s.enabled, enabled: old ? (old.manifestEnabled === false && s.enabled ? true : old.enabled) : true, ...(s.formats ? { formats: s.formats } : {}) };
 }
 /** A plugin's downloaded script applied: its first copy stored (trusted, once); the same bytes again change
  *  nothing; other bytes kept aside, the pinned copy still used, the plugin marked for review. */

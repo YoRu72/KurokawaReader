@@ -419,7 +419,15 @@ async fn http_checked(o: &Value, no_redirect: bool, max: Option<usize>) -> Resul
     let m = text_of(o, "method");
     let m = if m.is_empty() { "GET".to_string() } else { m.to_uppercase() };
     let method = reqwest::Method::from_bytes(m.as_bytes()).map_err(|e| e.to_string())?;
-    let client = if no_redirect { net::client_no_redirect()? } else { net::client()? };
+    // (`isolated`: a plugin's request — no cookie of the app's sent or kept.)
+    let isolated = o.get("isolated").and_then(|v| v.as_bool()).unwrap_or(false);
+    let client = if no_redirect && isolated {
+        net::client_isolated_no_redirect()?
+    } else if no_redirect {
+        net::client_no_redirect()?
+    } else {
+        net::client()?
+    };
     let mut rb = client.request(method, url.as_str());
     if let Some(ms) = o.get("timeoutMs").and_then(|v| v.as_f64()).filter(|m| *m > 0.0) {
         rb = rb.timeout(std::time::Duration::from_millis(ms.min(600_000.0) as u64));

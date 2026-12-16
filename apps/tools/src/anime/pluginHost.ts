@@ -71,7 +71,7 @@ export async function pluginFetch(q: FetchReq): Promise<FetchRes> {
   try {
     for (let hop = 0; ; hop++) {
       const why = forbiddenUrl(url, own); if (why) return failed(`blocked: ${why}`);
-      const r = await request(url, { method, headers: { ...headers }, body, bodyBase64: b64, binary: true, timeoutMs: PLUGIN_FETCH_MS, noRedirect: true, maxBytes: PLUGIN_BODY_CAP });
+      const r = await request(url, { method, headers: { ...headers }, body, bodyBase64: b64, binary: true, timeoutMs: PLUGIN_FETCH_MS, noRedirect: true, maxBytes: PLUGIN_BODY_CAP, isolated: true });
       // (A layer that followed anyway — an older shell —: where it ended is checked as the last line.)
       const end = r.url || url; const whyEnd = forbiddenUrl(end, own); if (whyEnd) return failed(`blocked: ${whyEnd}`);
       const loc = r.status >= 300 && r.status < 400 ? (r.headers?.location ?? r.headers?.Location) : undefined;
