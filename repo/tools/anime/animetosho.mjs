@@ -39,37 +39,56 @@ async function page(q, path) {
   let last;
   for (let i = 0; i < 2; i++) {
     try {
-      const r = await q.fetch(`${BASE}${path}`); const body = await r.text();
+      // (Each request has its own 15 s, so a hung one leaves room for the second try inside the app's 35 s.)
+      const sig = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
+      const r = await q.fetch(`${BASE}${path}`, sig ? { signal: sig } : undefined); const body = await r.text();
       if (r.status === 404) return null;
       if (r.ok) return readList(body);
       last = new Error(r.status === 429 ? 'AnimeTosho is limiting requests right now; try again in a minute' : /Feed disabled/i.test(body) ? 'AnimeTosho switched this off' : `AnimeTosho answered HTTP ${r.status}`);
       if (r.status !== 429 && r.status < 500) break;
-    } catch (e) { if (e instanceof Changed) throw e; last = new Error(`AnimeTosho could not be reached (${e?.message || e})`); }
+    } catch (e) { if (e instanceof Changed) throw e; last = new Error(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'AnimeTosho did not answer in time' : `AnimeTosho could not be reached (${e?.message || e})`); }
     await new Promise((ok) => setTimeout(ok, 1500));
   }
   throw last;
 }
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-const title = (q) => (q.query || q.titles?.[0] || '').replace(/["*|()-]/g, ' ').replace(/\s+/g, ' ').trim();
+const clean = (t) => (t || '').replace(/["*|()-]/g, ' ').replace(/\s+/g, ' ').trim();
+// (The names asked by: what was typed, else the show's first name and, when that finds nothing, its English one —
+// a romaji name with «2nd Season» in it can find nothing where the English one finds the releases.)
+const names = (q) => (q.query ? [clean(q.query)] : [...new Set([q.titles?.[0], q.media?.titleEnglish ?? q.titles?.[1]].map(clean).filter(Boolean))]);
+async function byName(q, words, order, keep = () => true) {
+  for (const t of names(q)) { const p = await page(q, `/search?${qs({ q: words(t), order })}`); const xs = (p?.items ?? []).filter(keep); if (xs.length) return xs; }
+  return [];
+}
+// (A range of episodes — «01-12», «(01 ~ 12)» —, not a name ending in a number — «Mob Psycho 100 - 05», «86 - 05» —
+// nor a date.)
+const ranged = (t) => [...t.matchAll(/(?<![\d.\-])\b(\d{1,3})(\s*[-~～]\s*)(\d{1,3})\b(?![\-.]\d)/g)].some((m) => Number(m[3]) > Number(m[1]) && (!/\s/.test(m[2]) || !m[2].includes('-') || m[1][0] === '0'));
 // (A release that holds several episodes' files — not one episode with its extras or a subtitle file —, or says so in
-// its name: a batch.)
-const isBatch = (r) => r.files > 3 || /\b(batch|complete)\b|\b\d{1,4}\s*[-~]\s*\d{1,4}\b/i.test(r.title);
+// its name: «batch», «complete», a range, a season named with no episode in it.)
+const isBatch = (r) => r.files > 3 || /\b(batch|complete)\b/i.test(r.title) || ranged(r.title) || (/\bS\d{1,2}\b|\bSeason\s*\d{1,2}\b/i.test(r.title) && !/\bS\d{1,2}\s?E\d|\s[-–]\s\d{1,4}(?:v\d)?\b|\[\d{1,4}(?:v\d)?\]|\bE(?:p|pisode)?\s?\d{1,4}\b/i.test(r.title));
+// (AnimeTosho added its last releases on 9 May 2026: a show that started later cannot be there, said in words
+// without asking — an empty list would read as a broken source.)
+const FROZE = 20260509;
+function tooNew(q) {
+  const d = q.media?.startDate; if (q.query || !d?.year || !d.month) return;
+  if (d.year * 10000 + d.month * 100 + (d.day || 1) > FROZE) throw new Error('AnimeTosho stopped adding releases on 9 May 2026, before this show started: it has nothing for it');
+}
 const strip = ({ page: _p, files: _f, ...r }) => r;
 
 export default {
   async test(q = {}) { const r = await (q.fetch || fetch)(BASE); return r.ok; },
   async single(q) {
+    tooNew(q);
     if (q.anidbEid && !q.query) { const p = await page(q, `/episode/${q.anidbEid}`); if (p?.items.length) return p.items.map((r) => strip({ ...r, accuracy: 'high' })); }
     if (q.anidbAid && !q.query) {
       // (Inside the show by the episode's number — its search finds «- 05» and «S02E05» alike —, then by the number
       // counted from the first season when the first finds nothing; «05 | 33» in one search finds less than either.)
       for (const n of [q.episode, q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0].filter(Boolean)) { const p = await page(q, `/search?${qs({ q: pad(n), aids: q.anidbAid })}`); if (p?.items.length) return p.items.map(strip); }
     }
-    const t = title(q); if (!t) return [];
-    const p = await page(q, `/search?${qs({ q: `${t} ${pad(q.episode)}` })}`);
-    return (p?.items ?? []).map((r) => strip({ ...r, accuracy: 'low' }));
+    return (await byName(q, (t) => `${t} ${pad(q.episode)}`)).map((r) => strip({ ...r, accuracy: 'low' }));
   },
   async batch(q) {
+    tooNew(q);
     let items = [];
     if (q.anidbAid && !q.query) {
       // (The show's page, largest first: its season packs lead; a second page only when the first held none. «/series/AID»
@@ -83,14 +102,11 @@ export default {
       }
       if (items.length) return items.map((r) => strip({ ...r, type: 'batch' }));
     }
-    const t = title(q); if (!t) return [];
-    const p = await page(q, `/search?${qs({ q: t, order: 'size-d' })}`);
-    return (p?.items ?? []).filter(isBatch).map((r) => strip({ ...r, type: 'batch', accuracy: 'low' }));
+    return (await byName(q, (t) => t, 'size-d', isBatch)).map((r) => strip({ ...r, type: 'batch', accuracy: 'low' }));
   },
   async movie(q) {
+    tooNew(q);
     if (q.anidbAid && !q.query) { const p = await page(q, `/series/${q.anidbAid}`); if (p?.items.length) return p.items.map(strip); }
-    const t = title(q); if (!t) return [];
-    const p = await page(q, `/search?${qs({ q: t })}`);
-    return (p?.items ?? []).map((r) => strip({ ...r, accuracy: 'low' }));
+    return (await byName(q, (t) => t)).map((r) => strip({ ...r, accuracy: 'low' }));
   },
 };

@@ -98,15 +98,34 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     f = fake(pages); rs = await A.single({ ...SHOW, anidbEid: 999, anidbAid: 4242, fetch: f });
     ok('AnimeTosho: an unknown episode (404) → a search inside the show', f.asked.length === 2 && /search\?q=05&aids=4242/.test(f.asked[1]) && rs.length === 2 && rs[0].accuracy === 'medium', f.asked);
     f = fake(pages); rs = await A.single({ ...SHOW, fetch: f });
-    ok('AnimeTosho: by name when no id; nothing found is an empty list', f.asked.length === 1 && /search\?q=Hoshizora%20Bakery%202nd%20Season%2005$/.test(f.asked[0]) && rs.length === 0, f.asked);
+    ok('AnimeTosho: by name when no id (the first name, then the second); nothing found is an empty list', f.asked.length === 2 && /search\?q=Hoshizora%20Bakery%202nd%20Season%2005$/.test(f.asked[0]) && /search\?q=Starlit%20Bakery%20Season%202%2005$/.test(f.asked[1]) && rs.length === 0, f.asked);
     f = fake(pages); rs = await A.batch({ ...SHOW, episode: 0, anidbAid: 4242, fetch: f });
     // (The site's «/series/AID» redirects to «/series/slug.AID» and drops the query: the slug is read, then asked sorted.)
     ok('AnimeTosho batch: the show\'s page largest first, only packs', /series\/4242$/.test(f.asked[0]) && /series\/hoshizora\.4242\?order=size-d$/.test(f.asked[1]) && rs.length === 1 && rs[0].type === 'batch' && rs[0].hash === HEX('4'), [f.asked, rs]);
     ok('AnimeTosho: a release with no magnet left out; paging seen', readList(data('tosho-series.html')).items.length === 2 && readList(data('tosho-series.html')).more === true);
     f = fake(() => ({ body: '<html><body><h1>Welcome to the new site</h1></body></html>' })); await throwsWords('AnimeTosho: a changed page', A.single({ ...SHOW, fetch: f }), /not what this source knows/);
     f = fake(() => ({ status: 403, body: '<div class="errorbox"><h2>Feed disabled</h2></div>' })); await throwsWords('AnimeTosho: refused', A.single({ ...SHOW, fetch: f }), /switched this off/);
+    {
+      // (The first name finds nothing → the English one, in the same form; nothing asked a third time.)
+      const named = (u) => ({ body: /Starlit/.test(decodeURIComponent(u)) ? data('tosho-search-names.html') : data('tosho-empty.html') });
+      const EN = { ...SHOW, media: { titleEnglish: 'Starlit Bakery Season 2' } };
+      f = fake(named); rs = await A.single({ ...EN, fetch: f });
+      ok('AnimeTosho: by name, the English name when the first finds nothing', f.asked.length === 2 && qOf(f.asked[0]) === 'Hoshizora Bakery 2nd Season 05' && qOf(f.asked[1]) === 'Starlit Bakery Season 2 05' && rs.length === 5 && rs.every((r) => r.accuracy === 'low'), f.asked);
+      f = fake(named); rs = await A.batch({ ...EN, episode: 0, fetch: f });
+      ok('AnimeTosho batch by name: a range and a season named with no episode are packs; «100 - 05», a date and «S02E05» are not', f.asked.length === 2 && new URL(f.asked[1]).searchParams.get('order') === 'size-d' && JSON.stringify(rs.map((r) => r.hash[0]).sort()) === '["7","9"]' && rs.every((r) => r.type === 'batch'), [f.asked, rs.map((r) => r.title)]);
+      f = fake(named); rs = await A.single({ ...EN, query: 'Hoshizora', fetch: f });
+      ok('AnimeTosho: what was typed is the only name asked', f.asked.length === 1 && qOf(f.asked[0]) === 'Hoshizora 05' && rs.length === 0, f.asked);
+      f = fake(named); await throwsWords('AnimeTosho: a show started after the archive froze', A.single({ ...EN, anidbAid: 4242, media: { ...EN.media, startDate: { year: 2026, month: 10, day: 3 } }, fetch: f }), /stopped adding releases on 9 May 2026/); ok('AnimeTosho: … said without asking', f.asked.length === 0, f.asked);
+      f = fake(named); rs = await A.single({ ...EN, media: { ...EN.media, startDate: { year: 2026, month: 5 } }, fetch: f });
+      ok('AnimeTosho: a start in May 2026 with no day is still asked', f.asked.length === 2 && rs.length === 5, f.asked);
+      f = fake((u, n) => { if (n === 1) throw new DOMException('The operation timed out.', 'TimeoutError'); return named(u); }); rs = await A.single({ ...EN, query: 'Starlit Bakery', fetch: f });
+      ok('AnimeTosho: a request past its time asked once more', f.asked.length === 2 && rs.length === 5, f.asked);
+      f = fake(() => { throw new DOMException('The operation timed out.', 'TimeoutError'); }); await throwsWords('AnimeTosho: no answer in time', A.single({ ...EN, query: 'Starlit Bakery', fetch: f }), /did not answer in time/);
+    }
     const S = (await mod('subs/animetosho.mjs')).default; f = fake(() => ({ status: 500 }));
     await throwsWords('AnimeTosho subtitles: the closed store said, nothing asked', S.search({ anilistId: 1, title: 'x', languages: [], fetch: f }), /no longer offers subtitles/); ok('AnimeTosho subtitles: no request', f.asked.length === 0);
+    f = fake(() => ({ status: 500 })); ok('AnimeTosho subtitles: a film or a series is not its own: nothing, no failure, no request', JSON.stringify(await S.search({ kind: 'movie', title: 'x', languages: ['en'], fetch: f })) === '[]' && JSON.stringify(await S.search({ kind: 'series', title: 'x', languages: ['en'], fetch: f })) === '[]' && f.asked.length === 0);
+    await throwsWords('AnimeTosho subtitles: an anime still told', S.search({ kind: 'anime', anilistId: 1, title: 'x', languages: ['en'], fetch: f }), /no longer offers subtitles/);
   }
   /* ---------- nekoBT ---------- */
   {

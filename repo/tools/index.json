@@ -688,10 +688,10 @@
       "descriptions": {
         "ar": "أرشيف AnimeTosho مقروءًا من صفحاته (أُوقفت خلاصته): الإصدارات حتى 9 مايو 2026 حين توقّف الموقع عن التحديث — للأعمال الأقدم لا للحلقات الجديدة. بمعرّف AniDB حين يُعرف."
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "anime/animetosho.mjs",
-      "sha256": "4af996ca63dca56257afbd31457738a5e8bcc055602424fe631bd9618099063c",
-      "size": 7195,
+      "sha256": "a8ce02638504b0ef62b9ca6cf6ad8b9cb19ee48476ef2890877f5b098b27a91d",
+      "size": 8972,
       "icon": "magnet"
     },
     {
@@ -926,10 +926,10 @@
       "descriptions": {
         "ar": "لم يعد يعمل: أغلق AnimeTosho المخزن الذي كان يحفظ ملفات الترجمة المرفقة (أكتوبر 2026)؛ فيقول ذلك بدل أن يبحث."
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "module": "subs/animetosho.mjs",
-      "sha256": "72116e07fed54d2f955886afce6fd373d897422e273b6d5744a9b4e899200e20",
-      "size": 645,
+      "sha256": "105813b8351ab710cdda094769a24d4d08e69531549718e0e1095ff4dd4ce722",
+      "size": 848,
       "icon": "subtitles"
     },
     {
