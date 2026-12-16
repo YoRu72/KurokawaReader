@@ -1108,9 +1108,13 @@ public class KtPlugin extends Plugin {
                     // (A file the app can read where it is — shared storage, with the access it has — is used there: an
                     // archive or an app is read in place, the HatchZip way, not copied first.)
                     File real = realFile(u); if (real != null) { paths.put(real.getAbsolutePath()); continue; }
-                    File dir = new File(engine().defaultDir(), "Archives"); dir.mkdirs(); File out = new File(dir, name);
+                    // (The provider's name cleaned and never over another file; copied whole under a temporary name first,
+                    // so a copy cut off half-way leaves nothing that looks like the file.)
+                    File dir = new File(engine().defaultDir(), "Archives"); dir.mkdirs(); File out = KtFiles.keepBoth(new File(dir, KtNameSafe.plainName(name))); File part = new File(out.getPath() + KtNameSafe.TEMP_SUFFIX);
                     // (A file already in the app's folders is used where it is; anything else is copied in.)
-                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(out)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) throw new java.io.IOException("cannot read"); byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    catch (Exception e) { part.delete(); throw e; }
+                    if (!part.renameTo(out)) { part.delete(); throw new java.io.IOException("rename"); }
                     paths.put(out.getAbsolutePath());
                 }
                 JSObject r = new JSObject(); r.put("paths", paths); call.resolve(r);
