@@ -571,7 +571,7 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /* ---------- «Sync to speech» (subsync.ts, subsyncRun.ts): the delay (and scale) that lines the subtitle up with the voices ---------- */
   type SyncState = { kind: 'idle' | 'insync' | 'fail' | 'picture' | 'wrong' | 'error' } | { kind: 'working'; done: number; of: number } | { kind: 'moved'; by: number; scaled: boolean; was: [number, number]; now: [number, number] }
-    /** (A computer: a peak only a little above the next — offered, not applied.) */ | { kind: 'offer'; by: number; scaled: boolean; was: [number, number]; now: [number, number] };
+    /** (A computer: a peak only a little above the next — offered, not applied.) */ | { kind: 'offer'; by: number; scaled: boolean; was: [number, number]; now: [number, number]; /** The subtitle it was worked out for (timingKey). */ slot?: string };
   let syncState: SyncState = { kind: 'idle' }; let syncPaint: (() => void) | null = null; let syncFor = '';
   /** The delay and scale set outright (a sync, its Undo, the video's memory), the sheet's box told. */
   function setTiming(d: number, k: number, keep = true, track?: string) {
@@ -590,11 +590,18 @@ export function subtitlesPart(c: SubsCtx) {
   const autoSynced = new Set<string>();
   function maybeAutoSync(tr: SubTrack): void {
     if (!subPrefs().autoSync || tr.embedded || ownTracks.has(tr.id) || tr.id.includes('→') || autoSynced.has(tr.id) || !src.localPath) return; autoSynced.add(tr.id);
-    void (async () => { await firstFrame; if (c.gone() || current !== tr || !(await canSync())) return; await syncToSpeech(true); })();
+    void (async () => {
+      await firstFrame;
+      // (Another subtitle's run still going — its result then dropped, being for another track —: this one's after it.)
+      while (syncState.kind === 'working' && !c.gone() && current === tr) await new Promise((ok) => window.setTimeout(ok, 500));
+      if (c.gone() || current !== tr || !(await canSync())) return; await syncToSpeech(true);
+    })();
   }
   /** The offer taken (the panel's «Sync», the phone's «Apply», the toast's). */
   function applyOffer(): void {
-    const st = syncState; if (st.kind !== 'offer') return; setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); sayDelay();
+    const st = syncState; if (st.kind !== 'offer') return;
+    if (st.slot !== undefined && st.slot !== timingKey()) { syncState = { kind: 'idle' }; syncPaint?.(); return; }   // (worked out for a subtitle no longer on)
+    setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); sayDelay();
     offerUndo(t('subSyncMoved', { s: (subsyncSigned ?? String)(st.by) }), () => { setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; syncPaint?.(); }, () => { setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); }, { scope: 'player' });
   }
   async function syncToSpeech(auto = false): Promise<void> {
@@ -616,10 +623,12 @@ export function subtitlesPart(c: SubsCtx) {
         if (got === 'picture') { paint({ kind: 'picture' }); return; } if (!got) { paint({ kind: 'fail' }); return; }
         lines = got.cues; assText = got.ass; syncFor = `mpv:${ms.id}`;
       } else { paint({ kind: 'idle' }); return; }
+      // (The subtitle switched while the voices are read: the result is for the one it was worked out on, not set on another.)
+      const slot = timingKey(); const moved = () => timingKey() !== slot;
       const sp = S.dialogueSpans(lines, assText);
       const at = mpv ? mpv.tracks().filter((x) => x.type === 'audio').findIndex((x) => x.selected) : (() => { const a = (video as HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }).audioTracks; if (!a) return 0; for (let i = 0; i < a.length; i++) if (a[i].enabled) return i; return 0; })();
       const ws = await R.readSpeech(src.localPath, video.duration, sp, Math.max(0, at), (done, of) => paint({ kind: 'working', done, of }), c.gone);
-      if (c.gone()) return;
+      if (c.gone()) return; if (moved()) { paint({ kind: 'idle' }); return; }
       await new Promise((ok) => window.setTimeout(ok, 30));
       const r = ws.length ? S.alignSpeech(ws, sp) : ({ ok: false, why: 'no-speech' } as const);
       const now = { delay: subDelay, scale: speedNow() }; const fitNow = ws.length && r.ok ? S.fitOf(ws, sp, now.scale, now.delay) : 0; const v = S.verdictOf(r, now, fitNow);
@@ -634,8 +643,9 @@ export function subtitlesPart(c: SubsCtx) {
       const both = sig.lvl >= 0.15 && sig.ons >= 0.15 ? 2 : 1; const conflict = Math.max(0, Math.min(1, -Math.min(sig.lvl, sig.ons) * 2));
       const gate = G.evaluateGate({ offsetSec: v.delay - now.delay, ratio: v.scale, score: r.score, second: r.second, ok: true, agreeing: both + G.consensusOf(v.delay, v.scale, agree), conflict, fitBefore: fitNow, fitAfter: r.score, coverage: S.coverageOf(ws, sp, v.scale, v.delay), format: assText ? 'ass' : 'srt', applyAuto: !auto || subPrefs().autoSyncApply });
       const scaled = Math.abs(v.scale - 1) > 1e-4; const was: [number, number] = [subDelay, subScale]; const to: [number, number] = [v.delay, v.scale];
+      if (moved()) { paint({ kind: 'idle' }); return; }
       if (gate.decision === 'refuse') { paint({ kind: gate.rule === 'already-good' || gate.rule === 'never-worse' ? 'insync' : (await mismatchNow()) ? 'wrong' : 'fail' }); return; }
-      if (gate.decision === 'offer') { paint({ kind: 'offer', by: v.by, scaled, was, now: to }); if (auto) toast(`${t('psMaybeOff')} · ${t('psBestGuess')} ${S.signed(v.by)} s`, 'info', 12000, { label: t('psSync'), run: applyOffer }); return; }
+      if (gate.decision === 'offer') { paint({ kind: 'offer', by: v.by, scaled, was, now: to, slot }); if (auto) toast(`${t('psMaybeOff')} · ${t('psBestGuess')} ${S.signed(v.by)} s`, 'info', 12000, { label: t('psSync'), run: applyOffer }); return; }
       setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled, was, now: to }); if (auto) sayDelay();
       offerUndo(t('subSyncMoved', { s: S.signed(v.by) }), () => { setTiming(was[0], was[1]); paint({ kind: 'idle' }); }, () => { setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled, was, now: to }); }, { scope: 'player' });
     } catch { paint({ kind: pc() ? 'error' : 'fail' }); }
