@@ -59,8 +59,8 @@ const away = (p) => p.mouse.move(5, 5);
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
     const AR = lang === 'ar';
-    const L = AR ? { wl: /قائمة المشاهدة/, wlOff: /إزالة من قائمة/, all: /تعليم الكل/, un: /غير مُشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, plan: /إضافة إلى المخطَّط/, resume: /استئناف م١ ح٢|استئناف م1 ح2/ }
-      : { wl: /Add to the watchlist/, wlOff: /Remove from the watchlist/, all: /Mark all watched/, un: /Mark as unwatched/, auto: /Auto-download new episodes/, stop: /Stop auto-downloading/, web: /Open in the browser/, share: /Share as link/, stream: /Copy stream link/, plan: /Add to Planning/, resume: /Resume S1 E2/ };
+    const L = AR ? { wl: /قائمة المشاهدة/, wlOff: /إزالة من قائمة/, all: /تعليم الكل/, un: /غير مُشاهَد/, auto: /تنزيل الحلقات الجديدة/, stop: /إيقاف التنزيل/, web: /المتصف/, share: /مشاركة كرابط/, stream: /نسخ رابط البث/, plan: /إضافة إلى المخطَّط/, resume: /استئناف م١ ح٢|استئناف م1 ح2/, queue: /إضافة إلى الطابور/, bg: /تعيينها خلفية/ }
+      : { wl: /Add to the watchlist/, wlOff: /Remove from the watchlist/, all: /Mark all watched/, un: /Mark as unwatched/, auto: /Auto-download new episodes/, stop: /Stop auto-downloading/, web: /Open in the browser/, share: /Share as link/, stream: /Copy stream link/, plan: /Add to Planning/, resume: /Resume S1 E2/, queue: /Add to queue/, bg: /Set as background/ };
     // ================= the computer: the menu
     {
       const tag = `${lang} pc1258`;
@@ -70,11 +70,11 @@ const away = (p) => p.mouse.move(5, 5);
       const card = '.dc-k-land >> nth=0 >> .dc-land >> nth=0';
       const id = await p.getAttribute(card, 'data-key');
       let r = await menuOf(p, card);
-      ok(`${tag}: a series card's menu: open, add to collection, watchlist, mark all watched, auto-download, browser, share`, r.length === 7 && L.wl.test(r[2]) && L.all.test(r[3]) && L.auto.test(r[4]) && L.web.test(r[5]) && L.share.test(r[6]), r);
+      ok(`${tag}: a series card's menu: open, add to collection, add to queue, watchlist, mark all watched, auto-download, browser, share, set as background`, r.length === 9 && L.queue.test(r[2]) && L.wl.test(r[3]) && L.all.test(r[4]) && L.auto.test(r[5]) && L.web.test(r[6]) && L.share.test(r[7]) && L.bg.test(r[8]), r);
       await shot(p, `menu-pc1258-${lang}`);
       await pick(p, L.wl);
       ok(`${tag}: «Add to the watchlist» puts it there`, ((await store(p, 'kt.tv.watchlist')) ?? []).some((x) => x.id === id));
-      r = await menuOf(p, card); ok(`${tag}: then the row is «Remove from the watchlist»`, L.wlOff.test(r[2]), r);
+      r = await menuOf(p, card); ok(`${tag}: then the row is «Remove from the watchlist»`, L.wlOff.test(r[3]), r);
       await pick(p, L.all);
       const seen = (await store(p, 'kt.tv.seen')) ?? {};
       ok(`${tag}: «Mark all watched»: the series and its three aired episodes (not the one to come)`, seen[id] && seen[`${id}:1:1`] && seen[`${id}:1:3`] && !seen[`${id}:1:4`], seen);
@@ -107,12 +107,12 @@ const away = (p) => p.mouse.move(5, 5);
       // anime: without an account, then with one
       await p.goto(`${base}#/anime?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
       r = await menuOf(p, '.dc-k-land >> nth=0 >> .dc-land >> nth=0');
-      ok(`${tag}: an anime without an account: auto-download, AniList's page, share (nothing for the list)`, r.length === 5 && L.auto.test(r[2]) && L.web.test(r[3]) && L.share.test(r[4]), r);
+      ok(`${tag}: an anime without an account: add to queue, auto-download, AniList's page, share, set as background (nothing for the list)`, r.length === 7 && L.queue.test(r[2]) && L.auto.test(r[3]) && L.web.test(r[4]) && L.share.test(r[5]) && L.bg.test(r[6]), r);
       await p.keyboard.press('Escape');
       await p.evaluate(() => { localStorage.setItem('kt.anilist.token', 'x'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 1, name: 'me', scoreFormat: 'POINT_10' })); });
       await p.reload(); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
       r = await menuOf(p, '.dc-k-land >> nth=0 >> .dc-land >> nth=0');
-      ok(`${tag}: with an account: «Add to Planning» and «Mark as watched» too`, r.some((x) => L.plan.test(x)) && r.length === 7, r);
+      ok(`${tag}: with an account: «Add to Planning» and «Mark as watched» too`, r.some((x) => L.plan.test(x)) && r.length === 9, r);
       if (AR) await shot(p, `menu-anime-pc1258-${lang}`);
       await pick(p, L.plan); await p.waitForTimeout(400);
       ok(`${tag}: «Add to Planning» sends PLANNING to AniList`, p.sent.some((v) => v.status === 'PLANNING'), p.sent);
