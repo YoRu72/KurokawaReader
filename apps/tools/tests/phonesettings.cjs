@@ -41,6 +41,15 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     check(L('the first page lists the bands in the rail\'s order, the search on top, no page beside them'), ids.length >= 8 && ids.every((x, i) => i === 0 || ORDER.indexOf(x) > ORDER.indexOf(ids[i - 1])) && home.search && !home.body && (await title()) !== '', ids);
     check(L('each band: its glyph first, its name over its pages\' names, a chevron, 48 px at least'), home.bands.every((b) => b.glyph && b.iconStart && b.name && b.pages && b.flip && b.h >= 48), home.bands);
     check(L(AR ? 'right to left, the chevrons mirrored' : 'left to right, the chevrons as drawn'), AR ? home.dir === 'rtl' && home.bands.every((b) => /^matrix\(-1/.test(b.flip)) : home.dir === 'ltr' && home.bands.every((b) => b.flip === 'none'), home.bands.map((b) => b.flip));
+    // (REX-style home: the bands as cards under small group captions in the accent, each a line of what is inside.)
+    const grp = await p.evaluate(() => ({ caps: [...document.querySelectorAll('.kset-rail .kset-phone-cap')].map((c) => ({ t: c.textContent, col: getComputedStyle(c).color, next: c.nextElementSibling?.className })),
+      loose: [...document.querySelectorAll('.kset-rail-nav > .kset-rail-band')].length, body: getComputedStyle(document.body).color,
+      cards: [...document.querySelectorAll('.kset-phone-group .kset-rail-category')].map((b) => { const c = getComputedStyle(b); return { bg: c.backgroundColor, r: parseFloat(c.borderTopLeftRadius) + parseFloat(c.borderBottomLeftRadius) }; }) }));
+    check(L('the bands in five groups under captions (accent-coloured), none loose; each band a card'), grp.caps.length === 5 && grp.caps.every((c) => c.t && c.next === 'kset-phone-group' && c.col !== grp.body) && grp.loose === 0 && grp.cards.every((c) => c.bg !== 'rgba(0, 0, 0, 0)' && c.r > 0), grp);
+    const word = AR ? 'ترجم' : 'subtitle'; await p.fill('.settings-search', word); await p.waitForTimeout(300);
+    const finds = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (e) => e.map((x) => x.textContent));
+    check(L(`one word («${word}») finds settings rows that hold it`), finds.length >= 3 && finds.filter((x) => x.toLowerCase().includes(word)).length >= 2, finds.slice(0, 6));
+    await p.fill('.settings-search', ''); await p.waitForTimeout(250);
     check(L('none of the old folding list left (bar of tabs, chips, folded cards, «jump to» list)'), home.old === 0, home.old);
     // 2. Into a band, into a page, back up with the arrow and with Android's back; the list's scroll kept.
     const devices = home.bands.find((b) => b.sec); check(L('a band of one page goes straight to it'), !!devices, home.bands);

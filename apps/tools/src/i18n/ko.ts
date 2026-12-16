@@ -2,6 +2,7 @@ import type { Strings } from './en';
 export const ko: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "계정 및 설정", setBandPlayback: "재생", setBandLanguages: "언어", setBandAddons: "애드온 및 소스", setBandDownloads: "다운로드", setBandAppearance: "모양", setBandDevices: "조작 및 기기", setBandSystem: "시스템", setBandUpdates: "업데이트 및 백업", setBandHelp: "도움말 및 정보",
+  setCapYou: "나와 라이브러리", setCapPlay: "재생 및 언어", setCapSources: "소스 및 다운로드", setCapLook: "모양 및 조작", setCapSystem: "시스템 및 정보", setSumSetup: "일반, 프로필, 라이브러리, 동기화, AniList", setSumPlayback: "플레이어, 제스처, 자막, 스트리밍", setSumLanguages: "선호하는 자막 언어", setSumAddons: "애드온, 애니메이션, TV, 동영상, AI 모델", setSumDownloads: "폴더, 연결, aria2, 바이러스 검사", setSumAppearance: "테마, 소리, 알림", setSumDevices: "단축키, 화면, 배터리", setSumSystem: "저장공간, 개인정보, 고급 설정", setSumUpdates: "앱 업데이트, 백업, 다른 앱", setSumHelp: "버전, 라이선스, 도움말", optLayout: "레이아웃", optFields: "표시 항목", fmFolderSizes: "폴더 크기",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "타이밍",
   wsTranslation: "번역",

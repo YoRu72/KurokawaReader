@@ -31,6 +31,7 @@ import { getEngine, onEngineChange } from './engine';
 import type { Task } from './engine/types';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
+import './styles/phonesheets.css';
 import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';

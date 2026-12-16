@@ -2,6 +2,7 @@ import type { Strings } from './en';
 export const zh: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "账户与设置", setBandPlayback: "播放", setBandLanguages: "语言", setBandAddons: "附加组件与来源", setBandDownloads: "下载", setBandAppearance: "外观", setBandDevices: "控制与设备", setBandSystem: "系统", setBandUpdates: "更新与备份", setBandHelp: "帮助与关于",
+  setCapYou: "个人与媒体库", setCapPlay: "播放与语言", setCapSources: "来源与下载", setCapLook: "外观与控制", setCapSystem: "系统与关于", setSumSetup: "常规、个人资料、媒体库、同步和 AniList", setSumPlayback: "播放器、手势、字幕和串流", setSumLanguages: "首选字幕语言", setSumAddons: "附加组件、动画、电视、视频和 AI 模型", setSumDownloads: "文件夹、连接、aria2 和杀毒", setSumAppearance: "主题、声音和通知", setSumDevices: "快捷键、屏幕和电池", setSumSystem: "存储、隐私和高级选项", setSumUpdates: "应用更新、备份和其他应用", setSumHelp: "版本、许可和帮助", optLayout: "布局", optFields: "显示字段", fmFolderSizes: "文件夹大小",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "时间轴",
   wsTranslation: "翻译",

@@ -1,0 +1,83 @@
+/* The phone's options sheets as grouped cards (views/optCards.ts: Downloads and Files), and Settings' first page as
+   cards under small group captions (views/settingsPc.ts, phone branch). A phone only: a computer keeps its own. */
+
+/* ---- the sheets' cards */
+html:not(.pc) .opt-sheet > .sheet-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 18px; font-family: inherit; font-size: 15px; line-height: 1.4; }
+html:not(.pc) .opt-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; border-radius: 22px; background: var(--md-surface-container-high); }
+html:not(.pc) .opt-card-head { display: flex; align-items: center; gap: 8px; min-block-size: 40px; padding: 0 4px; }
+html:not(.pc) .opt-card-title { flex: 1 1 auto; margin: 0; font-size: 16px; font-weight: 500; color: var(--md-on-surface); letter-spacing: 0; }
+html:not(.pc) .opt-sub { display: block; margin: 6px 4px 2px; font-size: 12.5px; font-weight: 500; color: var(--md-on-surface-variant); }
+html:not(.pc) .opt-line { margin: 8px 4px; border: 0; border-block-start: 1px solid var(--md-outline-variant); }
+
+/* Icon tiles: an icon in a rounded box over its name; the one chosen filled, its name in the accent. */
+html:not(.pc) .opt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 2px; }
+html:not(.pc) .opt-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-block-size: 76px; min-inline-size: 48px; padding: 6px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 12.5px; line-height: 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html:not(.pc) .opt-tile-ic { display: grid; place-items: center; inline-size: 52px; block-size: 48px; border-radius: 16px; color: var(--md-on-surface); transition: background-color .2s, color .2s; }
+html:not(.pc) .opt-tile-ic > svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+html:not(.pc) .opt-tile-label { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:not(.pc) .opt-tile[aria-pressed="true"] { color: var(--md-primary); font-weight: 600; }
+html:not(.pc) .opt-tile[aria-pressed="true"] > .opt-tile-ic { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+html:not(.pc) .opt-tile:active > .opt-tile-ic { background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); }
+html:not(.pc) .opt-tile:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+
+/* Two groups of tiles side by side (the view | the rows), a line between. */
+html:not(.pc) .opt-pair { display: flex; align-items: stretch; }
+html:not(.pc) .opt-pair-part { flex: 3 1 0; min-inline-size: 0; }
+html:not(.pc) .opt-pair-b { flex: 2 1 0; padding-inline-start: 8px; margin-inline-start: 8px; border-inline-start: 1px solid var(--md-outline-variant); }
+html:not(.pc) .opt-pair-b[hidden] { display: none; }
+
+/* The direction's chip at the card's corner (and «Clear filters», the same shape). */
+html:not(.pc) .opt-dir { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; position: relative; }
+html:not(.pc) .opt-dir::after { content: ""; position: absolute; inset: -6px 0; }  /* (48 px to the finger) */
+html:not(.pc) .opt-dir > span { display: inline-block; }
+html:not(.pc) .opt-dir > span::first-letter { text-transform: uppercase; }
+html:not(.pc) .opt-dir > svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Switch rows inside a card. */
+html:not(.pc) .opt-card > .opt-sw { min-block-size: 52px; padding: 4px 4px; font-size: 15px; }
+
+/* Toggle chips: what a row shows, the filters. */
+html:not(.pc) .opt-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 2px 2px; }
+html:not(.pc) .opt-chip { display: inline-flex; align-items: center; gap: 6px; min-block-size: 40px; padding: 0 14px; border: 1px solid var(--md-outline-variant); border-radius: 12px; background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 13.5px; cursor: pointer; position: relative; }
+html:not(.pc) .opt-chip::after { content: ""; position: absolute; inset: -4px 0; }
+html:not(.pc) .opt-chip > svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html:not(.pc) .opt-chip > small { font-size: 12px; opacity: .75; }
+html:not(.pc) .opt-chip[aria-pressed="true"] { border-color: transparent; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 500; }
+
+/* The card that folds. */
+html:not(.pc) .opt-fold-head { inline-size: 100%; min-block-size: 48px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+html:not(.pc) .opt-fold-chev { display: grid; place-items: center; color: var(--md-on-surface-variant); transition: transform .2s; }
+html:not(.pc) .opt-fold-chev > svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html:not(.pc) .opt-fold.open .opt-fold-chev { transform: rotate(180deg); }
+html:not(.pc) .opt-fold-body[hidden] { display: none; }
+
+/* Files' sheet: its folder actions below the cards, as cards too. */
+html:not(.pc) .opt-sheet.files-menu .files-menu-label { margin: 8px 8px 0; }
+html:not(.pc) .opt-sheet.files-menu .files-menu-rows { border-radius: 22px; background: var(--md-surface-container-high); padding: 4px 0; }
+
+/* ---- Settings, a phone's first page: captions over the bands, each band a card. */
+.kset-phone-cap { margin: 14px 24px 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--md-primary); letter-spacing: .01em; }
+.kset-rail-phone .kset-phone-group { display: flex; flex-direction: column; gap: 4px; margin-inline: 12px; }
+.kset-rail-phone .kset-phone-group > .kset-rail-band { margin-inline: 0; }
+.kset-rail-phone .kset-phone-group > .kset-rail-band + .kset-rail-band { margin-block-start: 0; }
+.kset-rail-phone .kset-phone-group .kset-rail-category.is-flat { background: var(--md-surface-container); border-radius: 6px; }
+.kset-rail-phone .kset-phone-group > .kset-rail-band:first-child .kset-rail-category { border-start-start-radius: 22px; border-start-end-radius: 22px; }
+.kset-rail-phone .kset-phone-group > .kset-rail-band:last-child .kset-rail-category { border-end-start-radius: 22px; border-end-end-radius: 22px; }
+.kset-rail-phone .kset-phone-group .kset-rail-category:active { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container)); }
+@media (hover: none) { .kset-rail-phone .kset-phone-group .kset-rail-category:hover { background: var(--md-surface-container); } }
+.kset-rail-phone > .kset-rail-me { margin: 0 12px 4px; background: var(--md-surface-container); border-radius: 22px; }
+/* A band's pages and a search's finds: one card of rows. */
+.kset-rail-phone .kset-category-pages, .kset-rail-phone .kset-rail-results { margin-inline: 12px; padding: 4px 0; border-radius: 22px; background: var(--md-surface-container); }
+.kset-rail-phone .kset-rail-results > .kset-rail-band-title { margin: 10px 16px 4px; color: var(--md-primary); }
+/* (A band's line of what is inside: up to two lines, never cut short mid-word on a narrow phone.) */
+.kset-rail-phone .kset-phone-group .kset-rail-where { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* (Sort keys: four to a row, a long name on two lines; two groups side by side keep each group on one row.) */
+html:not(.pc) .opt-tiles[data-seg="sort"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html:not(.pc) .opt-tile-label { white-space: normal; text-align: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html:not(.pc) .opt-pair .opt-tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+html:not(.pc) .opt-pair .opt-sub { margin: 8px 4px 6px; font-size: 16px; font-weight: 500; color: var(--md-on-surface); }
+html:not(.pc) .opt-sheet.files-menu .opt-pair-b.files-menu-sub { margin-top: 0; display: block; }
+html:not(.pc) .opt-pair-b .opt-tile { font-size: 12px; }
+html:not(.pc) .opt-pair-part:first-child { flex: 3 1 0; } /* (A 360 px phone: «Comfortable» whole — the rows' part a little wider, the line closer.) */ html:not(.pc) .opt-pair-b { flex: 2.85 1 0; padding-inline-start: 4px; margin-inline-start: 4px; }
+html:not(.pc) .opt-pair .opt-tile { padding-inline: 0; }

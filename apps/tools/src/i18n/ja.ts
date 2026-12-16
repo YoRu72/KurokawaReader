@@ -2,6 +2,7 @@ import type { Strings } from './en';
 export const ja: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "アカウントと設定", setBandPlayback: "再生", setBandLanguages: "言語", setBandAddons: "アドオンとソース", setBandDownloads: "ダウンロード", setBandAppearance: "外観", setBandDevices: "操作とデバイス", setBandSystem: "システム", setBandUpdates: "アップデートとバックアップ", setBandHelp: "ヘルプと情報",
+  setCapYou: "あなたとライブラリ", setCapPlay: "再生と言語", setCapSources: "ソースとダウンロード", setCapLook: "外観と操作", setCapSystem: "システムと情報", setSumSetup: "一般、プロフィール、ライブラリ、同期、AniList", setSumPlayback: "プレーヤー、ジェスチャー、字幕、ストリーミング", setSumLanguages: "優先する字幕の言語", setSumAddons: "アドオン、アニメ、TV、動画、AI モデル", setSumDownloads: "フォルダ、接続、aria2、ウイルス対策", setSumAppearance: "テーマ、サウンド、通知", setSumDevices: "ショートカット、画面、バッテリー", setSumSystem: "ストレージ、プライバシー、詳細設定", setSumUpdates: "アプリの更新、バックアップ、ほかのアプリ", setSumHelp: "バージョン、ライセンス、ヘルプ", optLayout: "レイアウト", optFields: "表示項目", fmFolderSizes: "フォルダのサイズ",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "タイミング",
   wsTranslation: "翻訳",
