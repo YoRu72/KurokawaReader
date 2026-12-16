@@ -32,14 +32,18 @@ export function shortcutRows(): HTMLElement {
       if (r.conflict) { warn = { id, combo, slot, other: r.conflict }; draw(); const c = list.querySelector<HTMLButtonElement>(`.kt-key-row[data-action="${id}"] .kt-key-chip[data-slot="${slot}"]`); if (c) capture(c, id, slot); return; }
       save(r.custom);
     };
+    // (Settings left with the mouse while a chip waits: the capture ends and the key goes where it was meant to, not
+    // into a shortcut no one sees.)
+    const gone = () => { if (box.isConnected) return false; stop(); return true; };
     const onDown = (e: KeyboardEvent) => {
+      if (gone()) return;
       e.preventDefault(); e.stopPropagation();
       if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey) { stop(); warn = null; draw(); return; }
       if (e.key === 'Backspace' && !e.ctrlKey && !e.shiftKey && !e.altKey) { stop(); save(KT.clearKey(custom, id, slot)); return; }
       const c = KT.comboOf(e); if (c) { if (/PrintScreen$/.test(c)) try { localStorage.setItem('kt.player.printSeen', '1'); } catch { /* private */ } take(c); }
     };
     // (PrintScreen: often only its key-up reaches the page.)
-    const onUp = (e: KeyboardEvent) => { if (e.key !== 'PrintScreen' && e.code !== 'PrintScreen') return; e.preventDefault(); const c = KT.comboOf(e); if (c) { try { localStorage.setItem('kt.player.printSeen', '1'); } catch { /* private */ } take(c); } };
+    const onUp = (e: KeyboardEvent) => { if (gone()) return; if (e.key !== 'PrintScreen' && e.code !== 'PrintScreen') return; e.preventDefault(); const c = KT.comboOf(e); if (c) { try { localStorage.setItem('kt.player.printSeen', '1'); } catch { /* private */ } take(c); } };
     window.addEventListener('keydown', onDown, true); window.addEventListener('keyup', onUp, true); capturing = () => { stop(); };
   };
   const draw = () => {

@@ -24,8 +24,22 @@ async function applyDevice(m: MpvControl, want: string): Promise<string> {
 }
 
 export function watchAudioOut(m: MpvControl, o: { device: string; windows: boolean; live: () => boolean }): { devicesChanged(json: string): void; stop(): void } {
-  let applied = o.device && o.device !== 'auto' ? o.device : 'auto';
-  if (applied !== 'auto') void applyDevice(m, applied).then((t) => { applied = t; });
+  // (Every application asks for the choice itself, not the last device used: once it has fallen back to the system's,
+  // the chosen one is taken again as soon as it is back in the list.)
+  const want = o.device && o.device !== 'auto' ? o.device : 'auto';
+  const selectedAudio = () => m.tracks().find((t) => t.type === 'audio' && t.selected)?.id ?? null;
+  /** The audio track last playing, kept so a track mpv has dropped can be put back. */
+  let lastAid = selectedAudio();
+  if (want !== 'auto') void applyDevice(m, want).then(async (t) => {
+    if (t === want) return;
+    // (Opened on a device that is gone: mpv's output failed to start and dropped the audio track, and a new device
+    // alone does not start it again — the output reloaded and the track put back.)
+    const a = m.tracks().filter((x) => x.type === 'audio');
+    const id = selectedAudio() ?? (a.find((x) => x.default) ?? a[0])?.id ?? null;
+    lastAid = id ?? lastAid;
+    await m.exec('ao-reload').catch(() => undefined);
+    await m.put('aid', id ? String(id) : 'auto').catch(() => undefined);
+  }).catch(() => undefined);
   let timer = 0; let lastList: string | null = null;
   const reload = () => {
     if (!o.windows || !o.live()) return;
@@ -34,8 +48,8 @@ export function watchAudioOut(m: MpvControl, o: { device: string; windows: boole
       timer = 0;
       void (async () => {
         // (mpv drops the audio track when the output fails to start: put back after the reload.)
-        const aid = m.tracks().find((t) => t.type === 'audio' && t.selected)?.id ?? null;
-        applied = await applyDevice(m, applied).catch(() => applied);
+        const aid = selectedAudio() ?? lastAid; lastAid = aid;
+        await applyDevice(m, want).catch(() => undefined);
         await m.exec('ao-reload').catch(() => undefined);
         if (aid) await m.put('aid', String(aid)).catch(() => undefined);
         if (/dynaudnorm/.test((await m.get('af')) ?? '')) await m.exec('seek', '0', 'relative+exact').catch(() => undefined);
