@@ -13,6 +13,7 @@ import { tally, type KeepResult } from './keep';
 import { isPhone } from '../fontDir';
 import { keepMode, saveToFolder, installFonts, installedBySha, uninstallFonts } from './keepNative';
 import { openMenu } from '../menu/host';
+import { GROUPS, groupOf, type Group } from './source';
 
 type Prefs = NonNullable<ReturnType<typeof getSettings>['onlineFonts']>;
 const prefs = (): Prefs => getSettings().onlineFonts ?? {};
@@ -59,7 +60,7 @@ export async function installAndSay(list: StoredFont[]): Promise<string> { retur
 /** The words for a family's online state (none for one still to be asked). */
 function stateWords(s: N.FamilyState): string {
   switch (s.state) {
-    case 'searching': return t('fnSearching');
+    case 'searching': return s.progress?.total ? `${t('fnSearching')} · ${t('fnAsked', { n: localDigits(s.progress.done), m: localDigits(s.progress.total) })}` : t('fnSearching');
     case 'saved': case 'present': return s.source ? fetchedLine(s.source) + (s.arabicIn ? ` · ${t('fnArabicIn', { x: s.arabicIn })}` : '') : t('fontsAtApp');
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
@@ -130,7 +131,9 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   const draw = () => {
     const r = o.report(); if (!sh.el.isConnected) return;
     if (!r) { count.textContent = ''; list.replaceChildren(); return; }
-    const rows = fontRowsOf(r); count.textContent = t('fontsForSub', { n: localDigits(foundOf(r).found), m: localDigits(rows.length) });
+    const rows = fontRowsOf(r); const looking = rows.filter((x) => x.place === 'missing' && N.stateOf(x.name)?.state === 'searching').length;
+    // (While fonts are looked up online, the line says so, with how many.)
+    count.textContent = t('fontsForSub', { n: localDigits(foundOf(r).found), m: localDigits(rows.length) }) + (looking ? ` · ${t('fnLookingN', { n: localDigits(looking) })}` : '');
     const on = enabled(); const checkShown = new Set<string>();
     list.replaceChildren(...rows.map((x) => {
       const st = N.stateOf(x.name); const kept = stored.get(norm(x.name));
@@ -178,19 +181,63 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   let busy = false;
   const doing = async (run: () => Promise<void>) => { if (busy) return; busy = true; box.classList.add('kt-fn-busy'); try { await run(); } finally { busy = false; box.classList.remove('kt-fn-busy'); } };
   const order = (): { id: string; on: boolean }[] => N.sourceOrder(prefs().sources ?? [], N.sourceDefs());
+  // (FONTNET-100: over a hundred sources) A search box; the sources by section (every script, Arabic, Latin, CJK,
+  // other), each section folded with its count and a switch for all of it; each source with its last answer and a
+  // «Test». Opened sections and the search are kept while the list is drawn again.
+  const openGroups = new Set<string>(); let query = ''; const testing = new Set<string>();
+  const search = h('input', { type: 'search', class: 'search-input small kt-fn-q', dir: 'auto', placeholder: t('fnSearchSources'), 'aria-label': t('fnSearchSources'), enterkeyhint: 'search', autocomplete: 'off', oninput: () => { query = search.value.trim().toLowerCase(); drawList(); } }) as HTMLInputElement;
+  const listBox = h('div', { class: 'kt-fn-srcs', role: 'list' }); const total = h('small', { class: 'src kt-fn-total' });
+  const secs = (ms: number) => t('fnSecs', { s: localDigits((ms / 1000).toFixed(ms < 10_000 ? 1 : 0)) });
+  const resWord = (r: string): string => (r === 'saved' || r === 'found' ? t('fnResFound') : r === 'challenge' || r === 'paused' ? t('fnResCheck') : r === 'offline' ? t('fnOffline') : r === 'notFound' || r === 'ok' || r === 'wrongFont' || r === 'unsupported' || r === 'tooBig' ? t('fnResAnswers') : t('fnResFailed'));
+  const lastLine = (id: string): string => {
+    if (testing.has(id)) return t('fnTesting');
+    const st = N.sourceStats()[id]; if (!st) return '';
+    if (N.sourceResting(id)) return t('fnResting', { time: new Date(st.rest).toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' }) });
+    const x = st.test && (!st.last || st.test.at >= st.last.at) ? st.test : st.last; if (!x) return '';
+    const bits = [`${st.test === x ? `${t('fnTest')}: ` : ''}${resWord(x.r)}`, x.ms ? secs(x.ms) : '']; if (st.asks) bits.push(t('fnHitRate', { n: localDigits(st.hits), m: localDigits(st.asks) }));
+    return bits.filter(Boolean).join(' · ');
+  };
+  const SCRIPT_KEY = { all: 'fnForAll', arabic: 'fnForArabic', latin: 'fnForLatin', cjk: 'fnForCjk', cyrillic: 'fnForCyrillic', greek: 'fnForGreek', hebrew: 'fnForHebrew', thai: 'fnForThai', indic: 'fnForIndic', other: 'fnForOther' } as const;
+  const GROUP_KEY = { open: 'fnGroupOpen', arabic: 'fnGroupArabic', latin: 'fnGroupLatin', cjk: 'fnGroupCjk', other: 'fnGroupOther' } as const;
+  const scriptWord = (x: string): string => t(SCRIPT_KEY[x as keyof typeof SCRIPT_KEY] ?? 'fnForOther');
+  const groupWord = (g: Group): string => t(GROUP_KEY[g]);
+  const setOn = (ids: Set<string>, on: boolean) => { const n = order().map((x) => (ids.has(x.id) ? { ...x, on } : x)); void setPref({ sources: n }).then(drawList); };
+  const drawList = () => {
+    const o = order(); const defs = new Map(N.sourceDefs().map((d) => [d.id, d])); const top = listBox.scrollTop;
+    total.textContent = t('fnOnCount', { n: localDigits(o.filter((x) => x.on).length), m: localDigits(o.length) });
+    // (Up and down move a source past the next one of its own section: the order asked, as before.)
+    const move = (id: string, dir: number) => {
+      const g = groupOf(defs.get(id) ?? {}); const n = [...o]; const i = n.findIndex((x) => x.id === id); let j = i + dir;
+      while (j >= 0 && j < n.length && groupOf(defs.get(n[j].id) ?? {}) !== g) j += dir; if (j < 0 || j >= n.length) return;
+      [n[i], n[j]] = [n[j], n[i]];
+      void setPref({ sources: n }).then(() => { drawList(); const row = listBox.querySelector<HTMLElement>(`[data-src="${id}"]`); row?.scrollIntoView({ block: 'nearest' }); row?.querySelector<HTMLElement>(dir < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]')?.focus({ preventScroll: true }); });
+    };
+    const sections = GROUPS.map((g) => {
+      const members = o.map((s, i) => ({ s, i, d: defs.get(s.id)! })).filter((x) => x.d && groupOf(x.d) === g); if (!members.length) return null;
+      const shown = query ? members.filter((x) => `${x.d.label} ${sourceName(x.s.id)} ${(x.d.scripts ?? []).map(scriptWord).join(' ')}`.toLowerCase().includes(query)) : members;
+      if (query && !shown.length) return null;
+      const open = !!query || openGroups.has(g); const onN = members.filter((x) => x.s.on).length;
+      const head = h('button', { type: 'button', class: 'kt-fn-gh', 'aria-expanded': String(open), 'data-act': 'fn-group', onclick: () => { if (openGroups.has(g)) openGroups.delete(g); else openGroups.add(g); drawList(); } },
+        icon(open ? 'chevronDown' : 'chevronRight'), h('span', { class: 'grow kt-fn-gname' }, groupWord(g), h('small', { class: 'src' }, t('fnOnCount', { n: localDigits(onN), m: localDigits(members.length) }))));
+      const all = h('label', { class: 'kt-fn-src-sw kt-fn-gsw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': t('fnGroupAll', { group: groupWord(g) }), checked: onN === members.length, onchange: (e: Event) => setOn(new Set(members.map((x) => x.s.id)), (e.target as HTMLInputElement).checked) }));
+      const rows = open ? shown.map(({ s, i, d }, k) => {
+        const name = sourceName(s.id); const sc = (d.scripts ?? []).map(scriptWord).join(' · '); const line = lastLine(s.id);
+        const up = iconButton('chevronUp', t('fnUp'), () => move(s.id, -1)); up.dataset.act = 'fn-up'; up.disabled = !!query || k === 0;
+        const down = iconButton('chevronDown', t('fnDown'), () => move(s.id, 1)); down.dataset.act = 'fn-down'; down.disabled = !!query || k === shown.length - 1;
+        const test = iconButton('gauge', `${t('fnTest')}: ${name}`, () => { testing.add(s.id); drawList(); void N.testSource(s.id).finally(() => { testing.delete(s.id); drawList(); }); }); test.dataset.act = 'fn-test'; test.disabled = testing.has(s.id);
+        return h('div', { class: 'switch-row kt-fn-src', role: 'listitem', 'data-src': s.id, 'data-resting': N.sourceResting(s.id) ? '1' : null },
+          h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), h('span', { class: 'kt-fn-src-text' }, h('span', { class: 'kt-fn-src-label', dir: 'ltr' }, name), sc ? h('small', { class: 'src kt-fn-src-covers' }, sc) : null, line ? h('small', { class: 'src kt-fn-src-last', dir: 'auto' }, testing.has(s.id) ? ring() : null, line) : null)),
+          h('div', { class: 'kt-fn-move' }, test, up, down),
+          h('label', { class: 'kt-fn-src-sw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }).then(drawList); } })));
+      }) : [];
+      return h('div', { class: 'kt-fn-sec', 'data-group': g, 'data-open': open ? '1' : null }, h('div', { class: 'switch-row kt-fn-ghead' }, head, all), ...rows);
+    }).filter((x) => !!x) as HTMLElement[];
+    listBox.replaceChildren(...(sections.length ? sections : [h('p', { class: 'empty small kt-fn-none' }, t('fnNoMatch'))]));
+    listBox.scrollTop = top;
+  };
   const drawSources = () => {
-    const o = order();
-    const move = (i: number, d: number) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; const top = srcBox.querySelector('.kt-fn-srcs')?.scrollTop ?? 0; void setPref({ sources: n }).then(() => { drawSources(); const box = srcBox.querySelector<HTMLElement>('.kt-fn-srcs'); if (box) { box.scrollTop = top; srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.scrollIntoView({ block: 'nearest' }); } (srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>(d < 0 ? '[data-act="fn-up"]' : '[data-act="fn-down"]') ?? srcBox.querySelectorAll<HTMLElement>('.kt-fn-src')[j]?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }); }); };
-    const defs = new Map(N.sourceDefs().map((d) => [d.id, d]));
-    srcBox.replaceChildren(h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint'))), h('div', { class: 'kt-fn-srcs', role: 'list' }, ...o.map((s, i) => {
-      const up = iconButton('chevronUp', t('fnUp'), () => move(i, -1)); up.dataset.act = 'fn-up'; up.disabled = i === 0;
-      const down = iconButton('chevronDown', t('fnDown'), () => move(i, 1)); down.dataset.act = 'fn-down'; down.disabled = i === o.length - 1;
-      const name = sourceName(s.id); const sc = defs.get(s.id)?.scripts ?? [];
-      const covers = sc.map((x) => t(x === 'arabic' ? 'fnForArabic' : 'fnForLatin')).join(' · ');
-      return h('div', { class: 'switch-row kt-fn-src', role: 'listitem', 'data-src': s.id }, h('span', { class: 'grow kt-fn-src-name' }, h('span', { class: 'kt-fn-pos' }, localDigits(i + 1)), h('span', { class: 'kt-fn-src-text' }, h('span', { class: 'kt-fn-src-label', dir: 'ltr' }, name), covers ? h('small', { class: 'src kt-fn-src-covers' }, covers) : null)),
-        ...(o.length > 1 ? [h('div', { class: 'kt-fn-move' }, up, down)] : []),
-        h('label', { class: 'kt-fn-src-sw' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: s.on, onchange: (e: Event) => { const n = order().map((x) => (x.id === s.id ? { ...x, on: (e.target as HTMLInputElement).checked } : x)); void setPref({ sources: n }); } })));
-    })));
+    srcBox.replaceChildren(h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint')), total), search, listBox);
+    drawList();
   };
   const drawStore = async () => {
     const all = await N.fetchedFonts().catch(() => [] as StoredFont[]); const size = all.reduce((a, x) => a + x.size, 0);

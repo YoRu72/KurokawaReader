@@ -76,7 +76,7 @@ function makeZip(entries) {
   const hostOf = (def, i = 0) => def.hosts[i];
 
   // ---- the definitions
-  ok(`eleven sources, ids unique, hosts plain names, each with its scripts; the split catalogue last (${M.Defs.SOURCES.map((s) => s.id).join(' ')})`, M.Defs.SOURCES.length === 11 && new Set(M.Defs.SOURCES.map((s) => s.id)).size === 11 && M.Defs.SOURCES.every((s) => s.hosts.length && s.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && s.scripts?.length) && M.Defs.SOURCES.at(-1).split === true);
+  ok(`${M.Defs.SOURCES.length} sources (over 120), ids unique, hosts plain names, each with its scripts; the split catalogue last`, M.Defs.SOURCES.length >= 120 && new Set(M.Defs.SOURCES.map((s) => s.id)).size === M.Defs.SOURCES.length && M.Defs.SOURCES.every((s) => s.hosts.length && s.hosts.every((h) => /^[a-z0-9.-]+$/.test(h)) && s.scripts?.length) && M.Defs.SOURCES.at(-1).split === true);
   ok('at least three sources for Arabic and four more for Latin', M.Defs.SOURCES.filter((s) => s.scripts.includes('arabic')).length >= 4 && M.Defs.SOURCES.filter((s) => s.scripts.includes('latin')).length >= 6);
 
   // ---- a generic index source (made-up host)

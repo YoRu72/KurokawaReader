@@ -6,8 +6,9 @@
 // must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
-import type { CatalogueSourceDef, IndexSourceDef, PageSourceDef, SourceDef } from './source';
+import type { CatalogueSourceDef, IndexSourceDef, IndexStep, PageSourceDef, SourceDef } from './source';
 import { baseName, isBlocked, normFamily, weightOf } from './normalise';
+import { aliasesOf } from './aliases';
 import { asFamily, faceStyle, libassNames } from '../fontSet';
 
 /** The network as the fetcher sees it. `location` / `url`: a redirect handed back unfollowed, or the address that
@@ -123,13 +124,23 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
 }
 
 /** The whole walk of one source for one family. */
-export async function fetchFrom(def: SourceDef, family: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
+export async function fetchFrom(def: SourceDef, family: string, net: Net, o: FetchOpts, alias = true): Promise<FetchOutcome> {
   if (isBlocked(family)) return { result: 'notFound' };
   const walk = (q: string) => (def.kind === 'catalogue' ? fetchCatalogue(def, family, q, net, o) : def.kind === 'index' ? fetchIndex(def, family, q, net, o) : fetchPages(def, family, q, net, o));
   // (A name with a weight in it — «Roboto Medium» — asked as it is, then by its family alone; the face of that weight
   // is kept either way: forLibass.)
   const r = await walk(family.trim()); const base = baseName(family);
-  return r.result === 'notFound' && base && base !== family.trim() ? walk(base) : r;
+  const r2 = r.result === 'notFound' && base && base !== family.trim() ? await walk(base) : r;
+  if (r2.result !== 'notFound' || !alias) return r2;
+  // (Another name the same family goes by — a localised name, a renamed release: asked by it and verified as it, the
+  // faces then named as the subtitle asks for them.)
+  for (const alt of aliasesOf(family)) {
+    if (isBlocked(alt)) continue;
+    const a = await fetchFrom(def, alt, net, o, false).catch((): FetchOutcome => ({ result: 'failed' }));
+    if (a.result === 'saved' && a.files?.length) { const files = forLibass(a.files, family.trim()); if (files.length) return { ...a, files }; }
+    if (a.result !== 'notFound') return a.result === 'saved' ? { ...a, result: 'wrongFont' } : a;
+  }
+  return r2;
 }
 async function fetchPages(def: PageSourceDef, family: string, query: string, net: Net, o: FetchOpts): Promise<FetchOutcome> {
   const origin = o.origin ?? def.origin;
@@ -313,7 +324,8 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
   let url = ''; if (!pick) try { url = new URL(at, origin).href; } catch { return { result: 'failed', host, why: 'address' }; }
   for (let n = 0; n < Math.max(1, def.steps ?? 3) && !pick; n++) {
     const a = await get(url, allowed, text); if (!a.ok) return { ...a.out, host: a.out.host ?? host };
-    if (a.r.status !== 200 && a.r.status !== 404) return { result: 'failed', host, why: `index ${a.r.status}` };
+    // (A plain «no such name» — 400, 404, 410 — is the definition's to read; a busy or refusing answer ends the attempt.)
+    if (a.r.status !== 200 && a.r.status !== 400 && a.r.status !== 404 && a.r.status !== 410) return { result: 'failed', host, why: `index ${a.r.status}` };
     let s: ReturnType<IndexSourceDef['step']>; try { s = def.step({ status: a.r.status, body: a.r.body }, query, n, a.url, family); } catch { s = null; }
     if (!s) return { result: 'notFound', host };
     try {
@@ -329,6 +341,8 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
     const room = Math.min(o.maxBytes, CAT_BYTES - bytesIn); if (room <= 0) break;
     const b = await get(f, allowed, (u: string) => net.bytes(u, room + 1));
     if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, host }; seen.add(b.out.result); continue; }
+    // (A file guessed by its name that is not there: the family is not here — not the source failing.)
+    if (b.r.status === 404 || b.r.status === 410) continue;
     if (b.r.status !== 200) { seen.add('failed'); continue; }
     if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
     const v = await verifyDownload(b.r.bytes, b.url, family, o);
@@ -343,4 +357,36 @@ async function fetchIndex(def: IndexSourceDef, family: string, query: string, ne
   if (lacking.length) return { result: 'wrongFont', why: 'script', files: lacking, host };
   const order: FetchResult[] = ['refused', 'wrongFont', 'tooBig', 'unsupported', 'failed'];
   return { result: order.find((r) => seen.has(r)) ?? 'notFound', host };
+}
+
+/* ---------- the settings' test of one source ---------- */
+export type ProbeResult = 'found' | 'ok' | 'challenge' | 'failed' | 'offline' | 'refused';
+/** A source asked for one family's first answers only (its search or index — never a font file in full): 'found' when
+ *  it lists the family, 'ok' when it answers without it, else why not. Only the family's name is sent. */
+export async function probe(def: SourceDef, family: string, net: Net, origin?: string): Promise<ProbeResult> {
+  const org = origin ?? def.origin; const allowed = new Set(def.hosts.map((h) => h.toLowerCase())); try { allowed.add(new URL(org).host.toLowerCase()); } catch { return 'failed'; }
+  const text = (u: string) => net.text(u);
+  const ask = async (u: string): Promise<{ ok: false; r: ProbeResult } | { ok: true; status: number; body: string; url: string }> => {
+    const a = await get(u, allowed, text); if (!a.ok) return { ok: false, r: a.out.result === 'offline' ? 'offline' : a.out.result === 'refused' ? 'refused' : 'failed' };
+    if (isChallenge(a.r.status, a.r.body)) return { ok: false, r: 'challenge' };
+    return { ok: true, status: a.r.status, body: a.r.body, url: a.url };
+  };
+  try {
+    if (def.kind === 'catalogue') { const a = await ask(new URL(def.list(family), org).href); if (!a.ok) return a.r; const j = json(a.body); return Array.isArray(j) && j.some((x) => isObj(x) && typeof x.family === 'string' && normFamily(x.family) === normFamily(family)) ? 'found' : a.status < 500 ? 'ok' : 'failed'; }
+    if (def.kind === 'index') {
+      const direct = def.direct?.(family);
+      if (direct?.files.length) { const u = new URL(direct.files[0], org).href; const b = await get(u, allowed, (x: string) => net.bytes(x, 16)); if (!b.ok) return b.out.result === 'offline' ? 'offline' : b.out.result === 'refused' ? 'refused' : 'failed'; return b.r.status === 200 ? 'found' : b.r.status === 404 ? 'ok' : 'failed'; }
+      const at = def.first(family); if (at === null) return 'ok';
+      let url = new URL(at, org).href;
+      for (let n = 0; n < Math.max(1, def.steps ?? 3); n++) {
+        const a = await ask(url); if (!a.ok) return a.r; if (a.status !== 200 && a.status !== 404) return a.status >= 500 ? 'failed' : 'ok';
+        let s: IndexStep = null; try { s = def.step({ status: a.status, body: a.body }, family, n, a.url, family); } catch { s = null; }
+        if (!s) return 'ok'; if ('files' in s) return 'found'; url = new URL(s.next, a.url).href;
+      }
+      return 'ok';
+    }
+    const a = await ask(new URL(def.search(family, 1), org).href); if (!a.ok) return a.r;
+    if (a.status !== 200 && a.status !== 404) return 'failed';
+    return a.status === 200 && def.pickResult(a.body, family, a.url) ? 'found' : 'ok';
+  } catch { return 'failed'; }
 }

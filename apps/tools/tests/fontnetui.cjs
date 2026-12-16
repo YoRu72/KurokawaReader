@@ -6,7 +6,7 @@
 // state; a state told while the list is open redraws it; «Search again» asks again though the day's miss is kept; the
 // switch turned off → no request, no «Search again»; opened and closed 10× → the engine's listeners and the window's
 // listeners as before. Settings → Player → Subtitles → «Online fonts» (phone and computer): the switch, three sources
-// moved up/down, eleven sources scrolling in their own box (each with its switch and scripts; the last moved up stays in view), «Wi-Fi only» on the phone only, nothing phone-worded on a computer, the fetched fonts listed with the
+// moved up/down, «Test» on one, a section's switch, then every source the app has by folded section (one opened scrolls in its own box, each row with its switch, scripts and «Test»; the last moved up stays in view; the search finds one), «Wi-Fi only» on the phone only, nothing phone-worded on a computer, the fetched fonts listed with the
 // cache line, «Clear» empties them, the switch off hides the rest. No page errors. Made-up font names only.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = process.env.KT_DIST || path.join(__dirname, '..', 'dist'); const FONT = path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf');
@@ -82,7 +82,8 @@ const layoutCheck = (p, sel, min) => p.evaluate(([sel, min]) => {
 
 async function player(br, port, lang, kind) {
   const L = `${kind} ${lang} list:`; const T = (en, ar) => (lang === 'ar' ? ar : en);
-  const ctx = await ctxOf(br, kind); await ctx.addInitScript(init, [port, lang, kind, fonts64, {}]);
+  // (Only the first source on: it is answered by its paths alone, so «not found» comes once it has answered.)
+  const ctx = await ctxOf(br, kind); await ctx.addInitScript(init, [port, lang, kind, fonts64, { onlineFonts: { sources: SOURCE_IDS.map((id) => ({ id, on: id === 's1' })) } }]);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 });
   await p.evaluate((lbl) => document.querySelector(`.task-card button[aria-label="${lbl}"]`).click(), T('Play', 'تشغيل')); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
@@ -181,7 +182,7 @@ async function settingsGroup(br, port, lang, kind) {
   const go = async () => {
     await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
     const open = await p.evaluate(() => document.querySelector('.set-sub[data-sub="subtitles"]')?.classList.contains('open')); if (!open) await p.evaluate(() => document.querySelector('.set-sub-head[data-sub="subtitles"]').click());
-    await p.waitForSelector('.kt-fn-group .kt-fn-src', { state: 'attached', timeout: 8000 }); await p.waitForTimeout(300);
+    await p.waitForSelector('.kt-fn-group .kt-fn-sec', { state: 'attached', timeout: 8000 }); await p.waitForTimeout(300);
   };
   await go();
   // Two fonts fetched (the first source, answered here), three sources defined.
@@ -191,6 +192,8 @@ async function settingsGroup(br, port, lang, kind) {
   await p.evaluate(() => { const N = window.__ktFontNet; window.__realDefs = N.sourceDefs(); const s1 = N.sourceDefs().find((x) => x.id === 's1'); N._configure({ sources: [s1, { ...s1, id: 's2', label: 'Source 2' }, { ...s1, id: 's3', label: 'Source 3' }] }); });
   // (Turned off and on: the group drawn again from the engine as it is now.)
   for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300); }
+  // (The sources come folded by section: the one section here opened.)
+  await p.evaluate(() => document.querySelector('.kt-fn-sec [data-act="fn-group"]').click()); await p.waitForTimeout(200);
   await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-src').length === 3 && document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 2, null, { timeout: 8000 }).catch(() => undefined);
   const g = await p.evaluate(() => { const b = document.querySelector('.kt-fn-group'); return { text: b.innerText, srcs: [...b.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src), fonts: b.querySelectorAll('.kt-fn-font').length, wifi: !!b.querySelector('[data-fn="wifi"]'), skip: !!b.querySelector('[data-fn="skip"]'), keep: b.querySelector('[data-fn="keep"] input')?.checked, on: b.querySelector('[data-fn="enabled"] input')?.checked, cache: b.querySelector('.kt-fn-cache-text')?.textContent, switches: b.querySelectorAll('input[type=checkbox][role=switch]').length, boxes: [...b.querySelectorAll('input[type=checkbox]')].filter((x) => getComputedStyle(x).appearance !== 'none').length }; });
   ok(`${L} on, three sources in order, no licence switch, «keep» off by default where it is offered`, g.on && !g.skip && g.keep !== true && g.srcs.join() === 's1,s2,s3', g);
@@ -215,20 +218,41 @@ async function settingsGroup(br, port, lang, kind) {
   ok(`${L} «Move down»: order saved (${ord.saved})`, ord.dom === 's2,s1,s3' && ord.saved === 's2,s1,s3', ord);
   await p.evaluate(() => document.querySelector('.kt-fn-src[data-src="s3"] input').click()); await p.waitForTimeout(300);
   ok(`${L} a source switched off is saved`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).onlineFonts.sources.find((x) => x.id === 's3')?.on === false));
-  // Ten sources: the list scrolls in its own box, each row with its switch and the scripts it covers; the last moved up
-  // stays in view and is saved.
-  // (The app's own ten definitions: their names and scripts as the user sees them; nothing is asked of them here.)
+  // «Test» on one source (answered by this test's stub): its result in its row; the rest of the row as it was.
+  await p.evaluate(() => document.querySelector('.kt-fn-src[data-src="s2"] [data-act="fn-test"]').click());
+  await p.waitForFunction(() => { const l = document.querySelector('.kt-fn-src[data-src="s2"] .kt-fn-src-last'); return l && !l.querySelector('.kt-fn-ring') && /\S/.test(l.textContent); }, null, { timeout: 8000 }).catch(() => undefined);
+  const tl = await p.evaluate(() => ({ line: document.querySelector('.kt-fn-src[data-src="s2"] .kt-fn-src-last')?.textContent ?? '', stat: window.__ktFontNet.sourceStats?.().s2?.test?.r }));
+  ok(`${L} «Test» on a source: its result in its row (${tl.line})`, !!tl.line && !!tl.stat, tl);
+  // The section's own switch (one of the three is off, so it shows off): all of it on, then all off; saved.
+  const flip = async () => { await p.evaluate(() => document.querySelector('.kt-fn-sec .kt-fn-gsw input').click()); await p.waitForTimeout(400); return p.evaluate(() => ({ sw: document.querySelector('.kt-fn-sec .kt-fn-gsw input').checked, saved: (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts.sources ?? []).filter((x) => ['s1', 's2', 's3'].includes(x.id)).map((x) => x.on) })); };
+  const f1 = await flip(); const f2 = await flip();
+  ok(`${L} a section's switch turns all of it on, then off (saved)`, f1.sw && f1.saved.length === 3 && f1.saved.every((x) => x === true) && !f2.sw && f2.saved.every((x) => x === false), [f1, f2]);
+  await flip();
+  // Every source the app has: by section, each folded with its count; one opened scrolls in its own box, each row with
+  // its switch and the scripts it covers; the last moved up stays in view, saved; the search finds a source by its name.
+  // (The app's own definitions: their names and scripts as the user sees them; nothing is asked of them here.)
   const ids = await p.evaluate(() => { window.__ktFontNet._configure({ sources: window.__realDefs }); return window.__realDefs.map((x) => x.id); });
   for (let i = 0; i < 2; i++) { await p.evaluate(() => document.querySelector('.kt-fn-group [data-fn="enabled"] input').click()); await p.waitForTimeout(300); }
-  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-src').length === 11, null, { timeout: 8000 }).catch(() => undefined);
-  const ten = await p.evaluate(() => { const box = document.querySelector('.kt-fn-srcs'); const rows = [...box.querySelectorAll('.kt-fn-src')]; return { n: rows.length, scrolls: box.scrollHeight > box.clientHeight + 8 && /(auto|scroll)/.test(getComputedStyle(box).overflowY), switches: rows.filter((r) => r.querySelector('input[role="switch"]')).length, covers: rows.filter((r) => r.querySelector('.kt-fn-src-covers')?.textContent).length, h: box.clientHeight }; });
-  ok(`${L} eleven sources: the list scrolls in its own box (${ten.h}px), each with its switch and the scripts it covers`, ids.length === 11 && ten.n === 11 && ten.scrolls && ten.switches === 11 && ten.covers === 11, ten);
+  await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-sec').length === 5, null, { timeout: 8000 }).catch(() => undefined);
+  const secs = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-sec')].map((x) => ({ g: x.dataset.group, rows: x.querySelectorAll('.kt-fn-src').length, head: x.querySelector('.kt-fn-gname small')?.textContent })));
+  const total = await p.evaluate(() => document.querySelector('.kt-fn-total')?.textContent ?? '');
+  ok(`${L} ${ids.length} sources in five sections, each with its count (${total}); only the one opened before shows its rows`, ids.length >= 120 && secs.length === 5 && secs.every((x) => (x.g === 'arabic' || x.rows === 0) && /\S/.test(x.head || '')), secs);
+  await p.evaluate(() => document.querySelector('.kt-fn-sec[data-group="latin"] [data-act="fn-group"]').click()); await p.waitForTimeout(400);
+  const ten = await p.evaluate(() => { const box = document.querySelector('.kt-fn-srcs'); const rows = [...box.querySelectorAll('.kt-fn-sec[data-group="latin"] .kt-fn-src')]; return { n: rows.length, scrolls: box.scrollHeight > box.clientHeight + 8 && /(auto|scroll)/.test(getComputedStyle(box).overflowY), switches: rows.filter((r) => r.querySelector('input[role="switch"]')).length, covers: rows.filter((r) => r.querySelector('.kt-fn-src-covers')?.textContent).length, tests: rows.filter((r) => r.querySelector('[data-act="fn-test"]')).length, h: box.clientHeight }; });
+  ok(`${L} the Latin section opened: ${ten.n} rows scroll in their box (${ten.h}px), each with its switch, scripts and «Test»`, ten.n >= 30 && ten.scrolls && ten.switches === ten.n && ten.covers === ten.n && ten.tests === ten.n, ten);
   if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-fn-sources').scrollIntoView({ block: 'center', behavior: 'instant' })); await p.waitForTimeout(500); const clip = await p.evaluate(() => { const e = document.querySelector('.kt-fn-sources'); const r = e.getBoundingClientRect(); return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: Math.min(r.height + 16, innerHeight - Math.max(0, r.top - 8)) }; }); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `sources-${kind === 'phone' ? 'p412' : 'pc'}-${lang}.png`), clip }); }
   await p.evaluate(() => { const b = document.querySelector('.kt-fn-srcs'); b.scrollTop = b.scrollHeight; }); await p.waitForTimeout(200);
-  const last = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-src')].at(-1).dataset.src); const prev = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-src')].at(-2).dataset.src);
+  const sel = '.kt-fn-sec[data-group="latin"] .kt-fn-src';
+  const last = await p.evaluate((q) => [...document.querySelectorAll(q)].at(-1).dataset.src, sel); const prev = await p.evaluate((q) => [...document.querySelectorAll(q)].at(-2).dataset.src, sel);
   await p.evaluate((id) => document.querySelector(`.kt-fn-src[data-src="${id}"] [data-act="fn-up"]`).click(), last); await p.waitForTimeout(500);
-  const mv = await p.evaluate((id) => { const box = document.querySelector('.kt-fn-srcs'); const row = box.querySelector(`.kt-fn-src[data-src="${id}"]`); const a = box.getBoundingClientRect(), b = row.getBoundingClientRect(); return { dom: [...box.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src).slice(-2).join(), saved: (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts?.sources ?? []).map((x) => x.id).slice(-2).join(), inView: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, focus: document.activeElement?.closest('.kt-fn-src')?.dataset.src }; }, last);
-  ok(`${L} eleven sources: the last moved up — saved, still in view in its box, focus kept on it`, mv.dom === `${last},${prev}` && mv.saved === `${last},${prev}` && mv.inView && mv.focus === last, mv);
+  const mv = await p.evaluate(([id, prev, q]) => { const box = document.querySelector('.kt-fn-srcs'); const row = box.querySelector(`.kt-fn-src[data-src="${id}"]`); const a = box.getBoundingClientRect(), b = row.getBoundingClientRect(); const saved = (JSON.parse(localStorage.getItem('kt.settings')).onlineFonts?.sources ?? []).map((x) => x.id); return { dom: [...box.querySelectorAll(q)].map((x) => x.dataset.src).slice(-2).join(), saved: saved.indexOf(id) < saved.indexOf(prev), inView: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, focus: document.activeElement?.closest('.kt-fn-src')?.dataset.src }; }, [last, prev, sel]);
+  ok(`${L} the section's last moved up — saved, still in view in its box, focus kept on it`, mv.dom === `${last},${prev}` && mv.saved && mv.inView && mv.focus === last, mv);
+  const label = await p.evaluate(() => document.querySelector('.kt-fn-sec[data-group="cjk"]') && [...document.querySelectorAll('.kt-fn-sec')].length && window.__realDefs.find((d) => d.id === 'm86')?.label);
+  await p.fill('.kt-fn-q', label.slice(0, 6)); await p.waitForTimeout(300);
+  const found = await p.evaluate(() => [...document.querySelectorAll('.kt-fn-src')].map((x) => x.dataset.src));
+  await p.fill('.kt-fn-q', 'zzqq-none'); await p.waitForTimeout(300); const nothing = await p.evaluate(() => !!document.querySelector('.kt-fn-srcs .kt-fn-none') && !document.querySelector('.kt-fn-src'));
+  await p.fill('.kt-fn-q', ''); await p.waitForTimeout(300);
+  ok(`${L} the search: a source found by part of its name, its section opened (${found.join(' ')}); nothing for a made-up word`, found.includes('m86') && found.length < 10 && nothing, { found, nothing });
   // Clear: asked, then empty.
   await p.evaluate(() => document.querySelector('[data-act="fn-clear"]').click()); await p.waitForSelector('.confirm-sheet .btn.primary', { timeout: 5000 }); await p.evaluate(() => document.querySelector('.confirm-sheet .btn.primary').click());
   await p.waitForFunction(() => document.querySelectorAll('.kt-fn-group .kt-fn-font').length === 0, null, { timeout: 5000 }).catch(() => undefined);
@@ -241,7 +265,10 @@ async function settingsGroup(br, port, lang, kind) {
   await ctx.close();
 }
 
+/** The ids of the app's sources (read from its definitions: their names are never written here). */
+let SOURCE_IDS = [];
 (async () => {
+  { const out = require('esbuild').buildSync({ stdin: { contents: "export { SOURCES } from './sources';", resolveDir: path.join(__dirname, '..', 'src', 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); SOURCE_IDS = m.exports.SOURCES.map((d) => d.id); }
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
   for (const lang of LANGS) for (const kind of KINDS) { await player(br, port, lang, kind); await settingsGroup(br, port, lang, kind); }
   await br.close(); web.close();

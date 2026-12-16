@@ -124,7 +124,7 @@ async function device(br, port, lang, kind) {
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(`http://127.0.0.1:${port}/#/settings/player`); await p.waitForSelector('#player .set-subs', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(400);
   if (!(await p.evaluate(() => document.querySelector('.set-sub[data-sub="subtitles"]')?.classList.contains('open')))) await p.evaluate(() => document.querySelector('.set-sub-head[data-sub="subtitles"]').click());
-  await p.waitForSelector('.kt-fn-group .kt-fn-src', { state: 'attached', timeout: 8000 });
+  await p.waitForSelector('.kt-fn-group .kt-fn-sec', { state: 'attached', timeout: 8000 });
   await p.waitForFunction(() => !!window.__ktFontNet, null, { timeout: 8000 }).catch(() => undefined);
   const got = await p.evaluate(() => window.__ktFontNet.ensureFonts(['Hazel Made Up', 'Ivy Made Up']));
   ok(`${L} two made-up fonts fetched`, got['Hazel Made Up'] === 'saved' && got['Ivy Made Up'] === 'saved', got);

@@ -769,6 +769,23 @@ html:not(.pc) .kt-fn-src > .kt-fn-src-name { flex: 1 1 100%; }
 .kt-fn-move > .icon-btn { width: 48px; height: 48px; }
 .kt-fn-move > .icon-btn:disabled { opacity: .38; }
 html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
+/* (FONTNET-100) The search, the sections (folded: their name, count and a switch for all), each source's last answer. */
+.kt-fn-q { width: 100%; min-height: 48px; box-sizing: border-box; } html.pc .kt-fn-q { min-height: 40px; }
+.kt-fn-total { display: block; color: var(--md-on-surface-variant); font-weight: 400; }
+.kt-fn-group .kt-fn-srcs { max-height: min(560px, 70vh); }
+.kt-fn-sec { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.kt-fn-group .kt-fn-ghead { display: flex; flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 56px; padding: 4px 12px 4px 4px; padding-inline: 4px 12px; border-radius: 14px; background: var(--md-surface-container-highest); }
+.kt-fn-gh { display: flex; align-items: center; gap: 12px; flex: 1 1 0; min-width: 0; min-height: 48px; padding: 4px 8px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; border-radius: 12px; }
+.kt-fn-gh:focus-visible { outline: 2px solid var(--md-primary); }
+.kt-fn-gh > svg { width: 24px; height: 24px; flex: none; }
+.kt-fn-gname { flex: 1 1 auto; }
+html[dir="rtl"] .kt-fn-gh > svg { transform: scaleX(-1); }
+.kt-fn-gname { display: flex; flex-direction: column; min-width: 0; } .kt-fn-gname > small { font-weight: 400; color: var(--md-on-surface-variant); }
+.kt-fn-sec[data-open] > .kt-fn-src { margin-inline-start: 8px; }
+.kt-fn-src-last { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
+.kt-fn-src-last > .kt-fn-ring { flex: none; }
+.kt-fn-src[data-resting] .kt-fn-src-last { color: var(--md-error); }
+.kt-fn-move > .icon-btn[data-act="fn-test"]:disabled { opacity: .6; }
 .kt-fn-cache { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .kt-fn-cache-text { flex: 1 1 180px; min-width: 0; }
 .kt-fn-clear { min-height: 48px; } html.pc .kt-fn-clear { min-height: 40px; height: 40px; }
