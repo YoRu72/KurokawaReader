@@ -32,14 +32,14 @@
       "kind": "torrent-search",
       "parent": "torrent-search",
       "name": "Nyaa",
-      "description": "Anime torrents from nyaa.si, seeders first: a picked work asked by all its names in one request, its episode with them; a mirror, a category and a filter to choose.",
+      "description": "Anime torrents from nyaa.si, seeders first: a picked work asked by all its names in one request, its episode with them (and its season's «S02E05», «S2 - 05»); a mirror, a category and a filter to choose.",
       "descriptions": {
-        "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
+        "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته (وصيغ موسمه «S02E05» و«S2 - 05»)؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.2.0",
+      "version": "0.3.0",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "9ebd1026064d16b0c9ce336481119701508a33d8768fccca59c64401b5d688ea",
-      "size": 3602,
+      "sha256": "08d30b4e2ae814e0f980c7bb4d7bd533e9bb018d6469af783de3e28c243a5edb",
+      "size": 5233,
       "icon": "magnet",
       "settings": [
         {
@@ -265,13 +265,16 @@
       "descriptions": {
         "ar": "تبويب للأنمي: بحث AniList، وقائمتك مع التتبّع، وجدول الموسم بالعدّ التنازلي، وجدول الأسبوع، وكل حلقة تُوجد تورنتًا عبر المصادر أدناه — أو عبر مستودعات امتدادات تضيفها."
       },
-      "version": "0.1.0",
+      "version": "0.2.0",
       "icon": "tv",
       "children": [
         "anime-nyaa",
         "anime-torrentio",
         "anime-seadex",
-        "anime-animetosho"
+        "anime-nekobt",
+        "anime-subsplease",
+        "anime-animetosho",
+        "anime-mikan"
       ]
     },
     {
@@ -279,14 +282,14 @@
       "kind": "anime-provider",
       "parent": "anime",
       "name": "Nyaa (anime)",
-      "description": "Episodes and batches from nyaa.si.",
+      "description": "Episodes and batches from nyaa.si: every name of the show and every way releases write the episode («- 05», «S02E05», «S2 - 05», the number from the first season) asked in one request; only real batches answer a batch; a mirror, a section and a filter to choose.",
       "descriptions": {
-        "ar": "الحلقات والحزم من nyaa.si."
+        "ar": "الحلقات والحزم من nyaa.si: كل أسماء العمل وكل صيغ كتابة الحلقة في الإصدارات («- 05» و«S02E05» و«S2 - 05» والرقم من الموسم الأول) في طلبٍ واحد؛ ولا يُجاب طلب الحزمة إلا بحزمٍ حقيقية؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.2.0",
+      "version": "0.3.0",
       "module": "anime/nyaa.mjs",
-      "sha256": "7dff9486b5b73e97df29c7ab933a21d44eb473ee77539e6b0c8158615375d39a",
-      "size": 3331,
+      "sha256": "1a573f96b490bf6904dc596bdc5a0ee92b1b556a2dea7a7dfc0c22efae12bc38",
+      "size": 11403,
       "icon": "magnet",
       "settings": [
         {
@@ -297,6 +300,22 @@
           },
           "type": "text",
           "value": "https://nyaa.si"
+        },
+        {
+          "id": "category",
+          "label": "Section (auto: English-translated when your subtitle languages are English only, all anime otherwise; 1_0 all anime, 1_2 English-translated, 1_3 other languages, 1_4 raw)",
+          "labels": {
+            "ar": "القسم (auto: المترجَم إلى الإنجليزية إن كانت لغات ترجمتك الإنجليزية وحدها، وكل الأنمي غير ذلك؛ 1_0 كل الأنمي، 1_2 مترجَم إلى الإنجليزية، 1_3 بلغات أخرى، 1_4 خام)"
+          },
+          "type": "select",
+          "options": [
+            "auto",
+            "1_0",
+            "1_2",
+            "1_3",
+            "1_4"
+          ],
+          "value": "auto"
         },
         {
           "id": "filter",
@@ -381,19 +400,77 @@
       "icon": "star"
     },
     {
+      "id": "anime-nekobt",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "nekoBT",
+      "description": "Episodes and batches from nekoBT, an anime tracker whose answers say the size, seeders and which releases are batches.",
+      "descriptions": {
+        "ar": "الحلقات والحزم من nekoBT، متتبّع أنمي تذكر إجاباته الحجم والباذرين وأيّ الإصدارات حزم.",
+        "ja": "アニメ専門トラッカー nekoBT のエピソードとまとめ。サイズ・シーダー数・まとめかどうかが分かります。",
+        "ko": "애니메이션 트래커 nekoBT의 에피소드와 묶음. 크기, 시더 수, 묶음 여부를 알려 줍니다.",
+        "zh": "来自动漫种子站 nekoBT 的单集与合集，附大小、做种数，并标明哪些是合集。"
+      },
+      "version": "0.1.0",
+      "module": "anime/nekobt.mjs",
+      "sha256": "dd5d91a542c16507887427fd42166b3046c605a0b7fc8c6d2d49b78dd5dfc6ad",
+      "size": 3887,
+      "icon": "magnet"
+    },
+    {
+      "id": "anime-subsplease",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "SubsPlease",
+      "description": "This season's simulcasts with English subtitles, each episode in 1080p, 720p and 480p, straight from SubsPlease's own list.",
+      "descriptions": {
+        "ar": "أعمال الموسم المعروضة الآن بترجمة إنجليزية، كل حلقة بدقة 1080p و720p و480p، من قائمة SubsPlease نفسها.",
+        "ja": "今期の同時配信作品（英語字幕）。各話 1080p・720p・480p を SubsPlease の一覧から。",
+        "ko": "이번 분기 동시 방영작(영어 자막). 각 화 1080p·720p·480p를 SubsPlease 목록에서 바로.",
+        "zh": "本季同步播出的英文字幕作品，每集提供 1080p、720p、480p，直接取自 SubsPlease 的列表。"
+      },
+      "version": "0.1.0",
+      "module": "anime/subsplease.mjs",
+      "sha256": "dfe7f5ea7c125a478b862015935b7e344de45ac7fb904a7f362f95815f1f37c8",
+      "size": 6040,
+      "icon": "magnet"
+    },
+    {
       "id": "anime-animetosho",
       "kind": "anime-provider",
       "parent": "anime",
       "name": "AnimeTosho",
-      "description": "AnimeTosho's feed, by AniDB id when known.",
+      "description": "AnimeTosho's archive, read from its pages (its feed is switched off): releases up to 9 May 2026, when the site stopped updating — older shows, not new episodes. By AniDB id when known.",
       "descriptions": {
-        "ar": "خلاصة AnimeTosho، بمعرّف AniDB حين يُعرف."
+        "ar": "أرشيف AnimeTosho مقروءًا من صفحاته (أُوقفت خلاصته): الإصدارات حتى 9 مايو 2026 حين توقّف الموقع عن التحديث — للأعمال الأقدم لا للحلقات الجديدة. بمعرّف AniDB حين يُعرف."
       },
-      "version": "0.1.1",
+      "version": "0.2.0",
       "module": "anime/animetosho.mjs",
-      "sha256": "65501d9b46b796307c6d7dccd39c85eb944cc7b69d0fc6a8ab8c5bcd3a4f8b89",
-      "size": 2460,
+      "sha256": "320c02d989d76a3ccb3daf6a86f41093052122324ef94ef44d7c1b98cd40e35e",
+      "size": 6657,
       "icon": "magnet"
+    },
+    {
+      "id": "anime-mikan",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Mikan",
+      "description": "Releases of the Chinese fansub groups from Mikan Project. On at first only when Chinese is among your subtitle languages or is the app's language.",
+      "descriptions": {
+        "ar": "إصدارات فرق الترجمة الصينية من Mikan Project. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ja": "Mikan Project の中国語字幕グループのリリース。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
+        "ko": "Mikan Project의 중국어 자막 그룹 릴리스. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
+        "zh": "来自蜜柑计划（Mikan Project）的中文字幕组发布。仅当字幕语言或应用语言包含中文时默认开启。"
+      },
+      "version": "0.1.0",
+      "module": "anime/mikan.mjs",
+      "sha256": "1d451cd0784f3b4dc50a277e2424933b02c47925435c9c087a39cd4f5fec44fa",
+      "size": 4600,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "zh"
+      ]
     },
     {
       "id": "subtitles",
@@ -538,14 +615,14 @@
       "kind": "subtitle-source",
       "parent": "subtitles",
       "name": "AnimeTosho",
-      "description": "Subtitles pulled out of anime releases (anime only); no key.",
+      "description": "No longer works: AnimeTosho shut down the store that held its subtitle attachments (October 2026); it says so instead of searching.",
       "descriptions": {
-        "ar": "ترجمات مستخرجة من إصدارات الأنمي (للأنمي فقط)؛ بلا مفتاح."
+        "ar": "لم يعد يعمل: أغلق AnimeTosho المخزن الذي كان يحفظ ملفات الترجمة المرفقة (أكتوبر 2026)؛ فيقول ذلك بدل أن يبحث."
       },
-      "version": "0.2.1",
+      "version": "0.3.0",
       "module": "subs/animetosho.mjs",
-      "sha256": "1755d1827a5b7d2027eea1f1431b6ada6d8ca963cf1aa001782dd8c989424301",
-      "size": 3915,
+      "sha256": "72116e07fed54d2f955886afce6fd373d897422e273b6d5744a9b4e899200e20",
+      "size": 645,
       "icon": "subtitles"
     },
     {
