@@ -7,6 +7,7 @@ import { t, localDigits, dateLocale } from '../i18n';
 import { navigate } from '../router';
 import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
+import { netReason } from '../ui/netReason';
 import { watchlist, watchingIds } from '../tv/library';
 
 interface MazeShow { id: number; name: string; image?: { medium?: string } | null; externals?: { imdb?: string | null }; network?: { name: string } | null; webChannel?: { name: string } | null; type?: string; language?: string | null }
@@ -65,7 +66,7 @@ export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
       if (!rows.length && got.every((x) => !x.length)) throw new Error('TVmaze: nothing came back');
       await paint();
       timer = window.setInterval(() => void paint(), 60_000);
-    } catch (e) { if (live()) list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error)?.message ?? e))); }
+    } catch (e) { if (live()) list.replaceChildren(h('p', { class: 'empty small', dir: 'auto' }, netReason(e))); }
   })();
   return () => window.clearInterval(timer);
 }

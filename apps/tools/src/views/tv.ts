@@ -11,6 +11,7 @@ import { markWatched, skeletonGrid, withRating } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { withMenu } from './libraryUi';
+import { netReason } from '../ui/netReason';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
@@ -35,7 +36,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
   let token = 0;
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark']];
   const spinner = () => skeletonGrid();
-  const fail = (e: unknown) => h('p', { class: 'empty small' }, String((e as Error)?.message ?? e));
+  const fail = (e: unknown) => h('p', { class: 'empty small', dir: 'auto' }, netReason(e));
   const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
   /** «Continue watching»: the series you are in whose next episode is out. */

@@ -18,6 +18,7 @@ import { offerUndo as undoOffer } from '../ui/undo';
 import { layout } from '../library/homeLayout';
 import { genreLog } from '../tv/alerts';
 import { pickedForYou } from '../tv/extras';
+import { netReason } from '../ui/netReason';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const PREF_KEY = 'kt.tv.discover'; const ART_KEY = 'kt.tv.art';
@@ -111,7 +112,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
   // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
   for (const row of rows) {
-    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); drawPicked(); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(String((e as Error)?.message ?? e), e); });
+    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); drawPicked(); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(netReason(e), e); });
     row.r.reload = ask; ask();
   }
   void cm.catalog('movie', 'top', 'Animation').then((r) => { if (o.live()) anim.fill(visible(r.metas).slice(0, 24).map((m) => card(m))); }).catch(() => { anim.el.hidden = true; });
@@ -182,7 +183,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
           if (!cards.length) { r.el.hidden = true; return; }
           shown = Math.min(cards.length, shown + 18); r.fill(pg.done && shown >= cards.length ? cards : [...cards.slice(0, shown), more]);
         }
-        catch (e) { if (o.live() && !cards.length) r.fail(`${d.addon.name}: ${String((e as Error)?.message ?? e)}`, e); }
+        catch (e) { if (o.live() && !cards.length) r.fail(`${d.addon.name}: ${netReason(e)}`, e); }
         finally { more.disabled = false; }
       };
       more.addEventListener('click', () => void load());
