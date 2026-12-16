@@ -35,12 +35,13 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
     'sub-fps': String(subtitleFpsToMpvValue(cleanSubFps(P.subFps), null)) };
   // (A1: the phone's subtitle style before the file loads — the same rows written live, subtitles.ts applySubStyle.)
   if (!desk) for (const [k, v] of phoneStyleRows(P)) o[k] = typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
-  else { o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100)))); o['sub-ass-override'] = subPrefs().assMode; }
+  else { o['sub-pos'] = String(Math.max(0, Math.min(150, Math.round(P.subPos ?? 100)))); o['sub-ass-override'] = subPrefs().assMode; o['sub-codepage'] = (P.subCodepage ?? '').trim() || 'auto'; }
   // (The reader's own mpv.conf lines, «key=value», last — they win over the choices above; comments and blanks skipped.)
   // (Only names the phone's mpv takes at open — mpvOptions.ts MPV_OPEN_OPTIONS —: any other is dropped here, not sent.)
   for (const line of (P.mpvConf ?? '').split('\n')) { const l = line.trim(); if (!l || l.startsWith('#')) continue; const i = l.indexOf('='); if (i <= 0) { o[l] = 'yes'; continue; } o[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
-  // (A computer's mpv also takes the timing to the screen's rate, «video-sync» — the phone sets its screen's mode instead.)
-  return desk && o['video-sync'] ? { ...openOptionsOnly(o, false), 'video-sync': o['video-sync'] } : openOptionsOnly(o, !desk);
+  // (A computer's mpv also takes the timing to the screen's rate, «video-sync» — the phone sets its screen's mode instead —
+  // and the reader's subtitle encoding, of the phone's style rows the only one a computer's page does not draw itself.)
+  return desk ? { ...openOptionsOnly(o, false), ...(o['video-sync'] ? { 'video-sync': o['video-sync'] } : {}), 'sub-codepage': o['sub-codepage'] } : openOptionsOnly(o, true);
 };
 /** (A1) The phone's subtitle style as mpv's rows: the shared look (assStyle.ts) and the phone's own (subStyle.ts). */
 export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean; assScale?: number | null } = {}): [string, string | number | boolean][] {

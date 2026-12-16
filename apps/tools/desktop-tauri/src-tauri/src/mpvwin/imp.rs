@@ -516,7 +516,10 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, host: &Host) -> Result<(), String>
     set("osd-level", "0");
     set("cursor-autohide", "200");
     set("volume-max", "600");
-    set("sub-codepage", "utf-8");
+    // (mpv's own auto-detection: a file that reads as UTF-8 stays UTF-8, any other is guessed — a fixed utf-8 made
+    // an Arabic Windows-1256 file garbage. The page's «Encoding» choice comes after this as an open option and live,
+    // as on the phone; without a «+» it still leaves a UTF-8 file as it is.)
+    set("sub-codepage", "auto");
     let _ = mpv.set_option("background-color", "#000000");
     let _ = mpv.set_option("background", "color");
     let _ = mpv.set_option("media-controls", "no");

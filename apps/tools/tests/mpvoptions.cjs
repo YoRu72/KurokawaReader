@@ -97,6 +97,19 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   const jPairs = {}; for (const m of blk.matchAll(/\{\s*"([^"]+)",\s*(null|"([^"]*)")\s*\}/g)) jPairs[m[1]] = m[2] === 'null' ? null : m[3];
   ok('KtMpv.java\'s open list has the very pairs of MPV_OPEN_OPTIONS (names and reset values)', eq(jPairs, M.MPV_OPEN_OPTIONS), { java: jPairs, ts: M.MPV_OPEN_OPTIONS });
   ok('KtMpv.java applies the open list (no second, shorter list of names)', /for \(String\[\] kv : OPEN_OPTIONS\)/.test(java) && !/new String\[\] \{ "aid", "sid"/.test(java));
+  // (subtitles-2: the computer's subtitle encoding — the shell's default mpv's own auto-detection (UTF-8 first), never a
+  // fixed utf-8; the reader's «Encoding» sent at open, taken by the shell's open list, and live through the property bridge.)
+  { const imp = fs.readFileSync(path.join(__dirname, '..', 'desktop-tauri/src-tauri/src/mpvwin/imp.rs'), 'utf8');
+    const rules = fs.readFileSync(path.join(__dirname, '..', 'core/kt-core/src/mpvrules.rs'), 'utf8');
+    const cps = [...imp.matchAll(/set\("sub-codepage", "([^"]*)"\)/g)].map((m) => m[1]);
+    ok('Windows shell: sub-codepage «auto» at start (a file in UTF-8 stays UTF-8, another is guessed), no fixed utf-8', eq(cps, ['auto']), cps);
+    const openList = JSON.parse('[' + /pub const OPEN_OPTIONS: &\[&str\] = &\[([^\]]*)\]/.exec(rules)[1].replace(/,\s*$/, '') + ']');
+    ok('Windows shell: the page\'s sub-codepage is an open option it takes, and not a blocked property', openList.includes('sub-codepage') && !/"sub-codepage"|"sub-code/.test(/BLOCKED: &\[&str\] = &\[([^\]]*)\]/.exec(rules)[1]));
+    const desk = (p) => { globalThis.window = { kurokawaTools: {} }; try { return E.mpvExtra({ ...P0, ...p }); } finally { delete globalThis.window; } };
+    ok('computer: the encoding sent at open — «auto» by default, the reader\'s choice when made, the mpv.conf line last', desk({})['sub-codepage'] === 'auto' && desk({ subCodepage: 'windows-1256' })['sub-codepage'] === 'windows-1256' && desk({ subCodepage: 'windows-1256', mpvConf: 'sub-codepage=cp1251' })['sub-codepage'] === 'cp1251', [desk({}), desk({ subCodepage: 'windows-1256' })]);
+    ok('computer: of the phone\'s style rows only the encoding is sent at open', M.PHONE_STYLE_OPEN_KEYS.filter((k) => k in desk({}) && k !== 'sub-pos').join() === 'sub-codepage', Object.keys(desk({})));
+    const subs = fs.readFileSync(path.join(__dirname, '..', 'src/player/subtitles.ts'), 'utf8');
+    ok('computer: the encoding written live as the style is applied (the property bridge)', /if \(mpv && !phoneMpv\) \{[^}]*mpv\.set\('sub-codepage'/.test(subs)); }
   const B = await load('player/buffer.ts');
   const sent = new Set(['start', 'paused', 'alang', 'slang', 'speed', 'http-header-fields']);
   const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssRes: 'video', mpvAssScale: true }];

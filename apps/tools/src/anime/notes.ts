@@ -8,6 +8,7 @@
 //     notes go as lines, as in AniList's list notes.
 import { db, uid } from '../db';
 import * as al from '../anilist';
+import { activeId } from '../library/profiles';
 
 export type NoteMode = 'local' | 'activity' | 'notes';
 export interface ShowNote {
@@ -22,7 +23,8 @@ export const REVIEW_MIN = 2200; export const SUMMARY_MIN = 20; export const SUMM
 /** Characters as AniList's rule counts them (each letter once, whatever its bytes). */
 export const chars = (s: string): number => [...s.trim()].length;
 
-const key = (show: number) => `anime-notes:${show}`;
+// (Per profile: the first keeps the key the notes always had — nothing moves, nothing is lost —, another's are its own.)
+const key = (show: number, id = activeId()) => (id === 'p1' ? `anime-notes:${show}` : `p.${id}.anime-notes:${show}`);
 export async function notesOf(show: number): Promise<ShowNote[]> { try { return ((await db.getMeta<ShowNote[]>(key(show))) ?? []).slice().sort((a, b) => (a.review ? -1 : 0) - (b.review ? -1 : 0) || a.ep - b.ep || a.at - b.at); } catch { return []; } }
 async function keepAll(show: number, xs: ShowNote[]): Promise<void> { if (xs.length) await db.setMeta(key(show), xs); else await db.deleteMeta(key(show)); }
 /** A note written or changed (saved here only). */
