@@ -53,7 +53,13 @@ export function fabMenu(anchor: HTMLElement): void {
   window.addEventListener('keydown', onKey); closeOpen = close;
   // (Back closes the menu, as Escape and a tap outside do.)
   const unBack = pushLayer({ kind: 'menu', name: 'add menu', back: () => { close(); return true; } });
-  menu.scrollTop = menu.scrollHeight; (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
+  // (Too tall: the hints go, as on a short screen; still too tall, the top item is a whole one, never cut in half.)
+  const over = () => menu.scrollHeight > menu.clientHeight + 1;
+  if (over()) menu.classList.add('tight');
+  menu.scrollTop = menu.scrollHeight;
+  if (over()) { const st = menu.scrollTop; const cut = ([...menu.children] as HTMLElement[]).find((c) => c.offsetTop + c.offsetHeight > st); if (cut && cut.offsetTop < st) menu.scrollTop = cut.offsetTop - 6; }
+  const fade = () => menu.classList.toggle('more-up', menu.scrollTop > 1); fade(); menu.addEventListener('scroll', fade, { passive: true });
+  (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
   if (videoEnabled()) void videoVersion().then((v) => { ytdlp.textContent = v ? t('videoYtdlpReady', { v }) : t('videoYtdlpFirstUse'); });
   function close() { unBack(); open?.remove(); open = null; closeOpen = null; anchor.classList.remove('open'); anchor.setAttribute('aria-expanded', 'false'); window.removeEventListener('keydown', onKey); }
 }
