@@ -439,6 +439,10 @@ html[data-card-look='list'] .book-card:hover .cover { transform: none; }
 .empty .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 
 .drop-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, var(--md-surface) 88%, transparent); border: 3px dashed var(--md-primary); margin: 14px; border-radius: var(--sh-xxl); font-size: 22px; font-weight: 600; color: var(--md-primary); pointer-events: none; }
+/* A file handed over by another app being opened (src/native.ts showOpening): over every view until its book shows; under
+   sheets and toasts (a question it asks, its error). */
+.opening-file { position: fixed; inset: 0; z-index: 65; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px; background: var(--md-surface); color: var(--md-on-surface-dim); font: 500 16px var(--font-ui); text-align: center; animation: fade var(--dur-med) ease; }
+.opening-file p { margin: 0; max-width: 32ch; overflow-wrap: anywhere; }
 
 /* Selection action bar — floating toolbar */
 .selection-bar {

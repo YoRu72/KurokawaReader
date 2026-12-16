@@ -1292,6 +1292,18 @@ public class KurokawaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** A document handed over by another app (open with / share), kept by MainActivity until the page takes it at its
+     *  start (src/native.ts launchUrl) — the page may not be listening yet when it comes — and taken once. */
+    public static volatile String pendingOpen = null;
+    @PluginMethod
+    public void takeOpened(PluginCall call) {
+        String u = pendingOpen;
+        pendingOpen = null;
+        JSObject ret = new JSObject();
+        if (u != null) ret.put("url", u);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void setVolumeKeys(PluginCall call) {
         volumeKeys = Boolean.TRUE.equals(call.getBoolean("on", false));

@@ -89,7 +89,7 @@ export const en = {
   pages: 'Pages',
 
   // Reader
-  loading: 'Loading…',
+  loading: 'Loading…', openingFile: 'Opening {name}…',
   contents: 'Contents',
   bookmarks: 'Bookmarks',
   search: 'Search',

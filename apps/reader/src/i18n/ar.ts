@@ -94,7 +94,7 @@ export const ar: Strings = {
   pages: 'الصفحات',
 
   // القارئ
-  loading: 'لحظة…',
+  loading: 'لحظة…', openingFile: 'يُفتح {name}…',
   contents: 'الفهرس',
   bookmarks: 'العلامات',
   search: 'البحث',

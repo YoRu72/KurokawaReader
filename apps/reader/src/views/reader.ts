@@ -177,7 +177,11 @@ export function readerView(ids: string[]): HTMLElement {
     // (A series kept in the library without its volumes opens on its source, where its volumes are.)
     if (books[0].format === 'series' && books[0].remote?.link) { diagLeaveIntent('series'); navigate(books[0].remote.link, true); return; }
     // (The opening timed for the Performance page — its kind and rounded size only: src/diag.ts.)
-    const op = diagOpen(books[0].format, books.length);
+    // (Its first content on screen — or its failure — also told to the page: the «Opening…» screen of a file handed
+    // over by another app goes then — src/native.ts.)
+    const said = () => document.dispatchEvent(new CustomEvent('kr:book-shown'));
+    const rec = diagOpen(books[0].format, books.length);
+    const op: DiagOpen = { ...rec, shown: () => { rec.shown(); said(); }, placed: () => { rec.placed(); said(); }, failed: (what) => { rec.failed(what); said(); } };
     setActiveBook(books[0].id); onDispose(() => setActiveBook(null));
     if (books[0].format === 'anki') { const { mountAnki } = await import('./anki'); await mountAnki(root, books[0], onDispose); op.placed(); return; }
     if (books.every((b) => b.format === 'audio')) { const { mountAudio } = await import('./audio'); await mountAudio(root, books, onDispose); op.placed(); return; }
@@ -189,7 +193,7 @@ export function readerView(ids: string[]): HTMLElement {
     if (pdfs.length && (flows.length || pdfs.length > 1)) toast(t('fmtPdf') + ' · ' + t('open'), 'info', 3000);
     if (pdfs.length && !flows.length) await mountPdf(root, pdfs[0], onDispose, gone, op);
     else await mountFlow(root, flows.length ? flows : pdfs, onDispose, gone, op);
-  })().catch((err) => { console.error(err); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 6000); });
+  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 6000); });
 
   (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (disposed) return; disposed = true; cleanups.splice(0).forEach(run); };
   return root;
