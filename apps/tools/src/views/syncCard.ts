@@ -120,13 +120,17 @@ function serviceBlock(svc: SvcId, redraw: () => void, syncing: (s: SvcId) => boo
 export function syncCard(card: (id: string, title: string, ...kids: (Node | null)[]) => HTMLElement): HTMLElement {
   const inner = h('div', { class: 'sync-body' });
   let syncing: (s: SvcId) => boolean = () => false;
+  // (The Stremio account, a module of its own: a place kept for it until it is here.)
+  let stremio: ((redraw: () => void) => HTMLElement) | null = null;
   const draw = () => {
     inner.replaceChildren(
       h('p', { class: 'hint sync-hint' }, t('syncHint')),
       ...SERVICES.map((s) => serviceBlock(s, draw, syncing)),
+      stremio ? stremio(draw) : h('div', { class: 'sync-svc', 'data-svc': 'stremio', 'aria-busy': 'true' }),
       h('div', { class: 'sync-all' }, sw(t('syncRewatch'), store.rewatchNew(), (v) => store.setRewatchNew(v), 'sync-sw-rewatch', t('syncRewatchHint'))));
   };
   void import('../sync/run').then((m) => { syncing = m.syncing; });
+  void import('./stremioBlock').then((m) => { stremio = m.stremioBlock; if (el.isConnected) now(); else draw(); });
   const el = card('sync', t('syncTitle'), inner);
   // (Redrawn on a change, unless a field of it is being typed in: then when it is left.)
   let seen = false; let off: (() => void) | null = null;

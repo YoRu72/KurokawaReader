@@ -163,6 +163,16 @@ export function remember(key: string, m: Partial<VideoMemory>): void {
   const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
   try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ }
 }
+/** A place brought from another app (sync/stremio.ts) with its own time: kept only where nothing newer is remembered
+ *  for the same film or episode. */
+export function bringMemory(key: string, m: Pick<VideoMemory, 'pos' | 'duration' | 'at' | 'imdbId' | 'season' | 'episode' | 'show' | 'cover'>): boolean {
+  const all = memory(); const same = (x: VideoMemory) => x.imdbId === m.imdbId && x.season === m.season && x.episode === m.episode;
+  if (Object.values(all).some((x) => same(x) && x.at >= m.at)) return false;
+  // (Watched again there since: no longer finished here.)
+  all[key] = { ...(all[key] ?? {}), ...m, watched: false };
+  const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
+  try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ } return true;
+}
 /** The track a video's remembered delay and scale belong to: the one they were set on, else (older memories) the one
  *  «Sync to speech» measured, else the subtitle that was chosen; undefined — nothing to go by. */
 export const timingTrackOf = (m: Pick<VideoMemory, 'subTimingTrack' | 'subSyncTrack' | 'sub'> | undefined): string | undefined => m?.subTimingTrack ?? m?.subSyncTrack ?? m?.sub;

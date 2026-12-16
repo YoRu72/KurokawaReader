@@ -39,3 +39,6 @@ html:not(.pc) .sync-svc { padding: 12px; }
 @media (max-width: 420px) { .sync-code .sync-btns { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .sync-code .sync-btns > .btn.sync-cancel { grid-column: 1 / -1; } .sync-error { flex-wrap: wrap; } .sync-error .btn.sync-retry { width: 100%; justify-content: center; } }
 .sync-user > svg, .sync-error > svg, .sync-error-line > svg { width: 22px; height: 22px; flex: none; }
 .sync-user .grow { flex: 1 1 auto; min-width: 0; }
+/* The Stremio account's add-ons sheet: its button as tall as the card's. */
+.stremio-addons-sheet .sheet-actions .btn, .stremio-addons-sheet .btn.stremio-add { min-height: 40px; }
+html:not(.pc) .stremio-addons-sheet .btn.stremio-add { min-height: 48px; }
