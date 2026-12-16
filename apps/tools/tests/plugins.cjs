@@ -111,6 +111,10 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   ok('release: headers kept for the player, Range and blank ones dropped', eq(r0.headers, { Referer: 'https://site.test/', N: '5' }), r0.headers);
   ok('release: a magnet keeps its hash and is no direct URL; 4K is 2160p', r2.hash === '0123456789abcdef0123456789abcdef01234567' && r2.url === undefined && r2.resolution === '2160p');
 
+  const unsafe = P.parsePluginStreams(JSON.stringify([{ url: 'file:///sdcard/x.mkv' }, { url: 'content://media/1' }, { url: 'http://192.168.1.1/a' }, { url: 'http://127.0.0.1:8977/a' }, { url: 'http://localhost/a' },
+    { url: 'https://cdn.example.com/a.mkv', headers: { Referer: 'https://a.test/', 'X-Bad': 'a\r\nHost: evil' }, subtitles: [{ url: 'file:///etc/x.srt' }, { url: 'http://10.0.0.2/s.vtt' }, { url: 'https://cdn.example.com/s.vtt' }] }, { url: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }]));
+  ok('results: files, this device and the local network dropped (streams and subtitles), a header with a line break dropped; public http(s) and magnets kept',
+    eq(unsafe.map((x) => x.url), ['https://cdn.example.com/a.mkv', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567']) && eq(unsafe[0].subtitles.map((x) => x.url), ['https://cdn.example.com/s.vtt']) && eq(unsafe[0].headers, { Referer: 'https://a.test/' }), unsafe);
   ok('size: thousands commas, a comma decimal, a bare decimal, binary units', P.parseSize('1,234.5 MB') === 1234500000 && P.parseSize('1,536 MB') === 1536000000 && P.parseSize('1,5 GB') === 1500000000 && P.parseSize('.5 GB') === 500000000 && P.parseSize('2 GiB') === 2147483648 && P.parseSize('x264.1.4GB') === 1400000000 && P.parseSize('none') === 0,
     ['1,234.5 MB', '1,536 MB', '1,5 GB', '.5 GB', 'x264.1.4GB'].map((x) => P.parseSize(x)));
 

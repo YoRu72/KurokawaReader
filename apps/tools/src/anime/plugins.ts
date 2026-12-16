@@ -153,7 +153,7 @@ class Malformed extends Error {}
 function headersOf(v: unknown): Record<string, string> | undefined {
   if (v === undefined || v === null || !isObj(v)) return undefined;
   const out: Record<string, string> = {};
-  for (const [k, x] of Object.entries(v)) { if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') out[k] = String(x); else if (x !== null && x !== undefined) throw new Malformed('headers'); }
+  for (const [k, x] of Object.entries(v)) { if (typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean') { if (!/[\r\n]/.test(k + String(x))) out[k] = String(x); } else if (x !== null && x !== undefined) throw new Malformed('headers'); }
   return Object.keys(out).length ? out : undefined;
 }
 /** A plugin's answer (JSON text) read the way the format reads it; null when it is not a list or cannot be read. */
@@ -165,8 +165,10 @@ export function parsePluginStreams(json: string): PluginStream[] | null {
     for (const it of raw) {
       if (!isObj(it)) continue;
       const u = typeof it.url === 'string' ? it.url : isObj(it.url) && typeof it.url.url === 'string' ? it.url.url : '';
-      if (!u.trim() || junk(u)) continue;
-      const subs = Array.isArray(it.subtitles) ? it.subtitles.filter(isObj).flatMap((s): PluginSub[] => { const su = typeof s.url === 'string' ? s.url : ''; if (!su.trim()) return []; return [{ url: su, language: text(s.language) ?? 'Unknown', name: text(s.name), headers: headersOf(s.headers) }]; }) : [];
+      // (Only what the plugin's own fetch may reach goes to the player and the downloader: a magnet, or http(s) to a
+      // public host — never a file, this device or the local network.)
+      if (!u.trim() || junk(u) || (!/^magnet:/i.test(u.trim()) && forbiddenUrl(u.trim()))) continue;
+      const subs = Array.isArray(it.subtitles) ? it.subtitles.filter(isObj).flatMap((s): PluginSub[] => { const su = typeof s.url === 'string' ? s.url : ''; if (!su.trim() || forbiddenUrl(su.trim())) return []; return [{ url: su, language: text(s.language) ?? 'Unknown', name: text(s.name), headers: headersOf(s.headers) }]; }) : [];
       out.push({ url: u.trim(), title: text(it.title) ?? text(it.name) ?? 'Unknown', name: text(it.name), quality: text(it.quality), size: text(it.size), language: text(it.language), provider: text(it.provider), type: text(it.type), infoHash: text(it.infoHash),
         seeders: int(it.seeders), peers: int(it.peers), headers: headersOf(it.headers), subtitles: subs.length ? subs : undefined });
     }
