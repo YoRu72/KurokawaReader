@@ -137,6 +137,8 @@ export interface Settings {
   /** Picking a stream by itself and going on to the next when one does not start (src/streams/pick.ts), and what the
    *  stream list keeps of each source (src/streams/filters.ts); unset fields take their defaults. */
   streamPick?: Partial<import('./streams/pick').PickPrefs>; streamChoice?: Partial<import('./streams/filters').ChoicePrefs>;
+  /** (src/streams/customFilters.ts) */
+  streamFilterList?: import('./streams/customFilters').StreamFilter[]; streamFilterOn?: string;
   /** A metadata-service (TMDB) key the user gives the plugins, empty by default. */
   pluginTmdbKey?: string;
   /** Auto-download rules (anime/auto.ts): a show's choices and the next episode to fetch. */

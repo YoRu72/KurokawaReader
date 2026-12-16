@@ -11,18 +11,21 @@ import { request } from '../http';
 import { getSettings } from '../settings';
 import { providers, syncBuiltins, runProvider, servesStreams, type AnimeQuery, type ProviderEntry } from '../anime/providers';
 import { noteHealth } from '../anime/addonHealth';
-import { applyChoice, normalizeChoice, type ChoicePrefs } from './filters';
+import { applyChoice, normalizeChoice, addonTimeoutMs, type ChoicePrefs } from './filters';
 import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, type StreamItem, type SourceKind } from './parse';
 import { streamHooks } from './hooks';
 import type { Debrid, DebridId } from '../debrid';
 
 export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number;
   /** The title's name and year (the torrent sites that search by name, streams/sites.ts). */
-  name?: string; year?: number }
+  name?: string; year?: number;
+  /** Its release date (ISO) and length as the catalogue writes it («2h 15min», «135 min»), for the best pick's
+   *  sanity checks (./score.ts). */
+  released?: string; runtime?: string }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
 export type Target = TitleTarget | AnimeTarget;
 export interface Group { id: string; name: string; kind: SourceKind; order: number; state: 'loading' | 'done' | 'failed'; error?: string; items: StreamItem[] }
-export interface Source { id: string; name: string; kind: SourceKind; order: number; run: () => Promise<StreamItem[]>; skip?: string }
+export interface Source { id: string; name: string; kind: SourceKind; order: number; run: () => Promise<StreamItem[]>; skip?: string; timeoutMs?: number }
 export interface Session {
   readonly key: string; readonly target: Target; readonly groups: Group[];
   /** Nothing to ask: no source at all, or none that serves this title. */
@@ -94,10 +97,10 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
     if (p.format === 'stremio' && p.enabled && servesStreams(p)) has.any = true;
     if (pluginOk(p)) has.any = true;
     if (p.format === 'stremio' && p.enabled && servesStreams(p) && scope !== 'plugins' && supportsStream(p, t.type, id)) {
-      const src = { id: p.id, name: p.name, kind: 'addon' as const };
-      out.push({ ...src, order: i, run: async () => {
+      const src = { id: p.id, name: p.name, kind: 'addon' as const }; const tm = addonTimeoutMs(p, choicePrefs().timeoutSec);
+      out.push({ ...src, order: i, timeoutMs: tm, run: async () => {
         let body: string;
-        try { const r = await request(streamUrl(p, t.type, id), { timeoutMs: SOURCE_TIMEOUT }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); body = r.body; }
+        try { const r = await request(streamUrl(p, t.type, id), { timeoutMs: tm }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); body = r.body; }
         catch (e) { noteHealth(p.id, e); throw e; }
         let raw: unknown; try { raw = (JSON.parse(body) as { streams?: unknown }).streams; } catch { noteHealth(p.id, 'not JSON'); throw new Error('not JSON'); }
         noteHealth(p.id);
@@ -203,7 +206,7 @@ function start(t: Target, key: string, sources: Source[], empty: Session['empty'
   const done = Promise.all(sources.map(async (x, i) => {
     const g = groups.find((y) => y.id === x.id) ?? groups[i];
     if (x.skip) { finish(g, null, x.skip); return; }
-    try { finish(g, await withTimeout(x.run(), SOURCE_TIMEOUT + 5000, x.name)); } catch (e) { finish(g, null, e); }
+    try { finish(g, await withTimeout(x.run(), (x.timeoutMs ?? SOURCE_TIMEOUT) + 5000, x.name)); } catch (e) { finish(g, null, e); }
   })).then(() => undefined);
   sort();
   const self: Session = {

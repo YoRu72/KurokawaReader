@@ -17,6 +17,11 @@
 //   cached — the same picker with a TorBox key (PC 1280×720 dark, phone 360×800 light, scale 2): the service's answer
 //   puts «TB» under the row's icon at its start (the right in Arabic) while a source is still loading, nothing moved;
 //   a row the service does not hold has none; an add-on's own «[RD+]» marker shows «RD» (outlined); readable.
+//   recommend — the same picker with made-up releases of every kind (PC 1258, phone 390, scale 2): «Recommended» on top
+//   (the best by score: its star, its tier, a film's kind of copy; the best of other tiers under it), quality tags on
+//   every row (a cam plain and outlined), the user's own filter made in its sheet and kept as a chip (only what it
+//   lets through; a filter nothing passes shows everything, said), «peer to peer» only torrents; Settings → Streaming's
+//   new rows (kind of stream, source order, speed, each add-on's wait, streams that failed with Clear, my filters).
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
@@ -276,6 +281,73 @@ async function streamWalk(br, base, lang) {
   }
 }
 
+const RSTREAMS = [
+  { name: 'Good 2160p', title: 'Test Film 2001 2160p WEB-DL DV HDR10 Atmos 5.1 HEVC\n💾 14 GB', url: 'https://good.example.test/v2160.mkv' },
+  { name: 'Good 1080p', title: 'Test Film 2001 1080p BluRay x264 DTS\n💾 9 GB', url: 'https://good.example.test/v1080.mkv' },
+  { name: 'Good 720p', title: 'Test Film 2001 720p WEBRip AAC ENG\n💾 1.4 GB', url: 'https://good.example.test/v720.mp4' },
+  { name: 'Good CAM', title: 'Test Film 2001 HDCAM 720p\n💾 1.1 GB', url: 'https://good.example.test/cam.mp4' },
+];
+async function recommendWalk(br, base, lang) {
+  const vps = lang === 'ar' ? [{ n: 'phone390', w: 390, h: 844, dpr: 2 }] : [{ n: 'pc1258', pc: true, w: 1258, h: 860, dpr: 2 }, { n: 'phone390', w: 390, h: 844, dpr: 2 }];
+  for (const vp of vps) {
+    const tag = `${lang} ${vp.n} recommend`; const { ctx, p } = await openPage(br, { ...vp, lang, settings: { addons: ['player', 'anime', 'tv'], playerWith: 'app' } });
+    const rshot = async (name) => { if (!SHOTS) return; await p.waitForTimeout(700); await p.screenshot({ path: path.join(SHOTS, `${name}-${vp.n}-${lang}.png`) }); };
+    await ctx.route(/example\.test\//, (r) => { const u = new URL(r.request().url()); if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: { id: 'test.good', name: 'Good source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } }); return r.fulfill({ headers: F.cors, json: { streams: RSTREAMS } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: TORRENTS } }));
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001', runtime: '101 min' } } }));
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    await p.fill('.repo-add input', 'https://good.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Good source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+    const open = async (src = 'stremio:test.good') => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector(`.stream-group[data-source="${src}"] .result-row`, { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    await open();
+    const rec = await p.evaluate(() => { const g = document.querySelector('.stream-list > .stream-group'); const rows = [...g.querySelectorAll('.result-row')]; return { first: g.classList.contains('stream-rec'), n: rows.length, title: rows[0]?.querySelector('.result-title').textContent, star: !!rows[0]?.querySelector('.t-rec svg'), tiers: rows.map((r) => r.querySelector('.t-tier')?.textContent), confirm: rows[0]?.querySelector('.stream-confirm')?.textContent, recs: g.querySelectorAll('.t-rec').length }; });
+    ok(`${tag}: «Recommended» first — the 4K Dolby Vision web copy, starred, its tier and «2001 · Web release»`, rec.first && /2160p/.test(rec.title) && rec.star && rec.recs === 1 && rec.tiers[0] === '4K · Dolby Vision' && /2001|٢٠٠١/.test(rec.confirm) && rec.confirm.includes(lang === 'ar' ? 'إصدار ويب' : 'Web release'), rec);
+    ok(`${tag}: under it the best of other tiers (1080p, 720p), each with its tier, at most four rows`, rec.n >= 3 && rec.n <= 4 && rec.tiers.includes('1080p') && rec.tiers.includes('720p'), rec.tiers);
+    const tags = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (rs) => rs.map((r) => [...r.querySelectorAll('.rel-tag')].map((x) => x.className.replace('rel-tag ', '') + ':' + x.textContent).join(' ')));
+    ok(`${tag}: quality tags from the text — DV, WEB-DL, Atmos; BluRay, DTS; a cam plainly «CAM»`, /t-hdr:DV/.test(tags[0]) && /t-src:WEB-DL/.test(tags[0]) && /t-audio:Atmos/.test(tags[0]) && /t-src:BluRay/.test(tags[1]) && /t-audio:DTS/.test(tags[1]) && /t-rough:CAM/.test(tags[3]), tags);
+    const camFg = await p.$eval('.t-rough', (e) => getComputedStyle(e).color); const err = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-error').trim());
+    ok(`${tag}: no yellow, amber or orange in the new tags`, await p.evaluate(() => [...document.querySelectorAll('.t-rec, .t-tier, .t-rough, .t-hdr, .t-src, .t-audio')].every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor].every((v) => { const [r, g, b] = (v.match(/[\d.]+/g) || [0, 0, 0]).map(Number); return !(r > 180 && g > 90 && b < 90 && r > g); }); })), { camFg, err });
+    { const f = await G.check(p, { pc: !!vp.pc, rtl: lang === 'ar' }); for (const x of f) console.log(`GAP ${tag} | ${x}`); ok(`${tag}: no controls touching`, !f.length, f); }
+    ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await rshot('recommended');
+    if (lang === 'ar') { ok(`${tag}: the page mirrored`, await p.evaluate(() => document.documentElement.dir === 'rtl')); ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs); await ctx.close(); continue; }
+    // (A filter of one's own: «+», a name, 4K, saved — the chip on, only 4K rows.)
+    const add = await p.$eval('.user-filter-add', (b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: b.textContent }; });
+    ok(`${tag}: «New filter» at the head of the chips (${vp.pc ? 'its words' : '48 px wide at least'})`, add.t === 'New filter' && add.h >= (vp.pc ? 28 : 40), add);
+    await p.click('.user-filter-add'); await p.waitForSelector('.stream-filter-sheet'); await p.waitForTimeout(400);
+    const sw = await p.$$eval('.stream-filter-sheet input[type=checkbox]', (xs) => xs.map((x) => x.getAttribute('role')));
+    ok(`${tag}: the filter sheet's on/off choices are switches`, sw.length === 2 && sw.every((r) => r === 'switch'), sw);
+    await p.click('.stream-filter-sheet .btn.primary'); await p.waitForTimeout(200);
+    ok(`${tag}: no name — not saved, said`, !!(await p.$('.stream-filter-sheet')) && (await p.evaluate(() => document.body.innerText.includes('Give the filter a name'))));
+    await p.fill('.stream-filter-name', '4K only'); await p.locator('.stream-filter-sheet .stream-filter-part').first().locator('.chip', { hasText: '4K' }).click();
+    await p.locator('.stream-filter-sheet .stream-filter-part').nth(2).locator('.chip', { hasText: 'HEVC' }).click(); await p.waitForTimeout(200);
+    ok(`${tag}: the sheet sums the filter up`, (await p.textContent('.stream-filter-summary')) === '4K / HEVC', await p.textContent('.stream-filter-summary'));
+    await rshot('filter-sheet');
+    await p.click('.stream-filter-sheet .btn.primary'); await p.waitForTimeout(400);
+    const after = await p.evaluate(() => ({ chip: document.querySelector('.user-filter.on')?.textContent, rows: [...document.querySelectorAll('.stream-list .result-row .t-res')].map((x) => x.textContent), kept: JSON.parse(localStorage.getItem('kt.settings')).streamFilterList }));
+    ok(`${tag}: saved, its chip on, only the 4K HEVC row shown; kept in the settings`, after.chip === '4K only' && after.rows.length === 1 && after.rows[0] === '4K' && after.kept?.[0]?.name === '4K only', after);
+    await rshot('filter-on');
+    // (A filter nothing passes: everything shown, and said.)
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.streamFilterList.push({ id: 'none1', name: 'Only SD', resolution: ['SD'] }); localStorage.setItem('kt.settings', JSON.stringify(s)); });
+    await keepReload(p, { streamFilterOn: 'none1' }); await open();
+    const fell = await p.evaluate(() => ({ note: document.querySelector('.stream-filter-fell').textContent, rows: document.querySelectorAll('.stream-group[data-source="stremio:test.good"] .result-row').length }));
+    ok(`${tag}: a filter nothing passes shows every stream and says so`, fell.rows === 4 && /Only SD/.test(fell.note), fell);
+    // (Peer to peer only: the torrents alone.)
+    await p.keyboard.press('Escape'); await keepReload(p, { streamFilterOn: '', streamPick: { streamMode: 'p2p' } }); await open('builtin:torrents');
+    const p2p = await p.evaluate(() => [...document.querySelectorAll('.stream-list .stream-group:not(.stream-rec) .result-row')].map((r) => r.querySelector('.result-title').textContent));
+    ok(`${tag}: «Peer to peer» — only the torrents listed`, p2p.length === 2 && p2p.every((x) => /Test\.Film/.test(x)), p2p);
+    // (Settings → Streaming's new rows.)
+    await p.keyboard.press('Escape'); await p.goto(`${base}#/settings/streaming`); await p.waitForSelector('#streaming .stream-filter-row', { timeout: 15000 }); await p.waitForTimeout(400);
+    const st = await p.evaluate(() => { const box = document.querySelector('#streaming'); const txt = box.innerText; return { kind: txt.includes('Kind of stream'), follow: txt.includes('Follow my source order'), speed: txt.includes('Connection speed'), wait: txt.includes('Wait for each add-on'), failed: txt.includes('Streams that failed lately'), clear: box.querySelector('.stream-dead-clear')?.disabled, filters: [...box.querySelectorAll('.stream-filter-row b')].map((b) => b.textContent), sw: box.querySelector('.switch-row input')?.getAttribute('role') }; });
+    ok(`${tag}: Settings → Streaming: kind, order, speed, add-on wait, failed streams (Clear off with none), my filters`, st.kind && st.follow && st.speed && st.wait && st.failed && st.clear === true && st.filters.join() === '4K only,Only SD' && st.sw === 'switch', st);
+    await p.evaluate(() => localStorage.setItem('kt.streams.dead', JSON.stringify({ 'u:https://x.test/a': { ts: Date.now(), reason: 'stub' } }))); await keepReload(p); await p.waitForSelector('#streaming .stream-dead-clear', { timeout: 15000 });
+    ok(`${tag}: a failed stream counted; Clear forgets it`, await p.evaluate(() => !document.querySelector('.stream-dead-clear').disabled)); await p.click('.stream-dead-clear'); await p.waitForTimeout(300);
+    ok(`${tag}: …cleared`, await p.evaluate(() => !localStorage.getItem('kt.streams.dead')));
+    await p.locator('#streaming .stream-filter-rows').scrollIntoViewIfNeeded(); await rshot('settings');
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 const CTORRENTS = [
   { name: 'Torrent\n1080p', title: 'Test.Film.2001.1080p.BluRay\n👤 40 💾 1.8 GB ⚙️ SiteA', infoHash: 'a'.repeat(40) },
   { name: 'Torrent\n720p', title: 'Test.Film.2001.720p.WEB\n👤 12 💾 900 MB ⚙️ SiteB', infoHash: 'b'.repeat(40) },
@@ -332,6 +404,7 @@ async function cachedWalk(br, base, lang) {
     if (on('reorder')) await reorderWalk(br, base, lang);
     if (on('streams')) await streamWalk(br, base, lang);
     if (on('cached')) await cachedWalk(br, base, lang);
+    if (on('recommend')) await recommendWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

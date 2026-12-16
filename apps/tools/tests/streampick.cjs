@@ -22,6 +22,8 @@ const STUBS = {
   engine: `export const getEngine = () => ({});`, http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const header = (r, n) => { for (const k of Object.keys(r.headers || {})) if (k.toLowerCase() === n.toLowerCase()) return r.headers[k]; };`, 'views/player': `export const canPlayExternally = () => false; export const openPlayer = async () => {};`,
   'streams/gather': `export const gather = async () => { throw new Error('not here'); };`,
   'player/starting': `export const openStart = () => ({ status() {}, fail() {}, close() {}, cancelled: false });`, 'anime/stream': `export const playableUrl = async (s) => s.url;`, 'streams/resolve': `export const streamServices = async () => [];`,
+  debrid: `export const debridMessage = () => ''; export const debridServices = async () => []; export const magnetFromHash = (h) => 'magnet:?xt=urn:btih:' + h;`,
+  'debrid/prepare': `export const dropPrepared = () => {}; export const preparationSignature = () => ''; export const prepareCached = async () => {}; export const preparedLink = async () => null;`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {
   b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
@@ -32,9 +34,9 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
 globalThis.window = globalThis;
 
 (async () => {
-  const entry = `export * as K from './streams/pick'; export * as R from './streams/regexMatch'; export * as S from './streams/parse'; export { waitForPick } from './streams/autoplay'; export * as PF from './streams/preflight'; export * as T from './streams/trust'; export * as SC from './streams/score';`;
+  const entry = `export * as K from './streams/pick'; export * as R from './streams/regexMatch'; export * as S from './streams/parse'; export { waitForPick } from './streams/autoplay'; export * as PF from './streams/preflight'; export * as T from './streams/trust'; export * as SC from './streams/score'; export * as M from './streams/mode'; export * as DD from './streams/dead'; export * as L from './streams/langs'; export * as CF from './streams/customFilters'; export * as FI from './streams/filters';`;
   const out = await esb.build({ stdin: { contents: entry, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { K, R, S, waitForPick, PF, T, SC } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const { K, R, S, waitForPick, PF, T, SC, M, DD, L, CF, FI } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   // (A worker as the page has one: its own thread, running the module's own worker code.)
   globalThis.Worker = class {
     constructor() { this.w = new NodeWorker(`const { parentPort } = require('node:worker_threads'); const self = { postMessage: (m) => parentPort.postMessage(m) }; ${R.WORKER_SOURCE}; parentPort.on('message', (d) => self.onmessage({ data: d }));`, { eval: true }); this.w.on('message', (d) => this.onmessage?.({ data: d })); this.w.on('error', (e) => this.onerror?.({ message: e.message, preventDefault() {} })); }
@@ -191,6 +193,60 @@ globalThis.window = globalThis;
   ok('best: failing over takes the next by score (one listed before the failed one too)', nxt?.name === 'Direct 720p', nxt?.name);
   ok('best: kept by the settings', N({ streamAutoPlayMode: 'BEST' }).streamAutoPlayMode === 'BEST');
 
+  // ---------- Harbor's leftovers: languages, sanity checks, add-on order, kind of stream, dead marks, own filters ----------
+  ok('languages: words, flags, two-letter tags; several make «multi», MULTI/DUAL alone too', eq(L.audioLangsOf('Film.2020.1080p.ENG.WEB'), ['en']) && eq(L.audioLangsOf('Film 🇫🇷 🇬🇧'), ['multi', 'fr', 'en']) && eq(L.audioLangsOf('Film.2020.[AR].1080p'), ['ar']) && eq(L.audioLangsOf('Film MULTI 1080p'), ['multi']) && eq(L.audioLangsOf('Film 1080p WEB'), []), [L.audioLangsOf('Film 🇫🇷 🇬🇧'), L.audioLangsOf('Film.2020.[AR].1080p')]);
+  const sco = (o, x) => SC.scoreStream({ resolution: 0, cached: {}, ...o }, x).score;
+  ok('language: +12 the user\'s, +4 several, −14 another, −3 not said; nothing when no language is set', sco({ name: 'Film ENG' }, { langs: ['en'] }) === 12 && sco({ name: 'Film MULTI' }, { langs: ['en'] }) === 4 && sco({ name: 'Film ITA' }, { langs: ['en'] }) === -14 && sco({ name: 'Film' }, { langs: ['en'] }) === -3 && sco({ name: 'Film ITA' }) === 0);
+  ok('add-ons: MediaFusion/Comet +8, Torrentio +4; the user\'s order 12/8/4/0', sco({ sourceName: 'Comet | RD' }) === 8 && sco({ sourceName: 'Torrentio' }) === 4 && sco({}, { priority: 0 }) === 12 && sco({}, { priority: 2 }) === 4 && sco({}, { priority: 5 }) === 0);
+  const GB = 1024 ** 3;
+  ok('size: a 1080p film of 100 min under a quarter of 1.8 GB −120, under half −60, under ¾ −20; a YTS encode or a cam not', sco({ resolution: 1080, size: 300 * MB }, { runtime: 100 }) === 20 - 120 && sco({ resolution: 1080, size: 800 * MB }, { runtime: 100 }) === 20 - 60 && sco({ resolution: 1080, size: 1.2 * GB }, { runtime: 100 }) === 20 - 20 && sco({ resolution: 1080, size: 3 * GB }, { runtime: 100 }) === 20
+    && sco({ resolution: 1080, size: 300 * MB, filename: 'Film.2020.1080p.WEBRip-YTS.mp4' }, { runtime: 100 }) === 20 - 0 + 0);
+  ok('a «1080p WEB» whose description says HDCAM is a cinema copy (−80, ROUGH)', sco({ resolution: 1080, name: 'Film 1080p WEB', description: 'hdcam audio' }) === 20 - 80 && SC.scoreStream({ resolution: 1080, cached: {}, name: 'Film 1080p WEB', description: 'hdcam audio' }).tier === 'ROUGH');
+  const now = Date.parse('2026-06-01T00:00:00Z'); const ago = (d) => new Date(now - d * 86400e3).toISOString();
+  ok('a film out 20 days: a «4K» of 4 GB −250 (and −10 fresh), a 1080p of 200 MB −200 −250 (and −10); a series never', sco({ resolution: 2160, size: 4 * GB, name: 'x' }, { released: ago(20), kind: 'movie', now }) === 25 - 250 - 10 && sco({ resolution: 1080, size: 200 * MB }, { released: ago(20), kind: 'movie', now }) === 20 - 200 - 250 - 10 && sco({ resolution: 2160, size: 4 * GB }, { released: ago(20), kind: 'series', now }) === 25);
+  const cams = [0, 1, 2, 3].map((i) => mk({ name: `Cam ${i}`, url: `https://c.test/${i}`, description: 'Film 2026 HDCAM' }));
+  const corpus = SC.corpusOf([...cams, mk({ name: 'Web', url: 'https://c.test/w', resolution: 1080, description: 'Film 2026 1080p WEB-DL' })]);
+  ok('in cinemas (most copies cams): a cam +95, a «web 1080p» a fake −45 / −90 in its first two weeks', corpus.tracked === 5 && corpus.theater === 4 && SC.scoreStream({ resolution: 0, cached: {}, name: 'HDCAM' }, { released: ago(20), kind: 'movie', now }, corpus).score === -80 + 95 && SC.scoreStream({ resolution: 1080, cached: {}, name: 'Film WEB-DL 1080p' }, { released: ago(20), kind: 'movie', now }, corpus).score === 20 - 45 && SC.scoreStream({ resolution: 1080, cached: {}, name: 'Film WEB-DL 1080p' }, { released: ago(5), kind: 'movie', now }, corpus).score === 20 - 90, corpus);
+  ok('bandwidth: 25 Mbps — a 60 GB film of 100 min (80 Mbps) −120, a 4K with no size −60 (−30 cached)', sco({ resolution: 2160, size: 60 * GB }, { bandwidth: 25, runtime: 100 }) === 25 - 120 && sco({ resolution: 2160 }, { bandwidth: 10 }) === 25 - 60 && sco({ resolution: 2160, infoHash: 'c'.repeat(40), cached: { torbox: true } }, { bandwidth: 10 }) === 60 + 25 - 30);
+  ok('runtime: «2h 15min» 135, «101 min» 101, «45» 45', SC.runtimeMinutes('2h 15min') === 135 && SC.runtimeMinutes('101 min') === 101 && SC.runtimeMinutes('45') === 45 && SC.runtimeMinutes('') === undefined);
+  // (The order of sources weighs only with «follow my order» on: then +12/+8 by place, and the first source's comes first.)
+  const ord = [mk({ name: 'A 720p', url: 'https://o.test/a', resolution: 720, src: 's1', srcName: 'One' }), mk({ name: 'B 1080p', url: 'https://o.test/b', resolution: 1080, src: 's2', srcName: 'Two' })];
+  let rb = SC.rankBest(ord);
+  ok('order off: no points for an add-on\'s place — the 1080p best by quality', rb.primary.name === 'B 1080p' && !rb.all.some((x) => x.reasons.some(([w]) => w.startsWith('addon-priority'))), rb.all.map((x) => [x.s.name, x.score]));
+  rb = SC.rankBest(ord, { byOrder: true });
+  ok('follow my order: the first source +12, its stream picked and listed first', rb.primary.name === 'A 720p' && rb.all[0].s.name === 'A 720p' && rb.all[0].reasons.some(([w, n]) => w === 'addon-priority-0' && n === 12));
+  ok('tiers: the best of each, a cached one first', rb.byTier['1080p']?.name === 'B 1080p' && rb.byTier['720p']?.name === 'A 720p');
+  br = await K.pickStream(ord, bctx({ prefs: N({ streamAutoPlayMode: 'BEST', streamFollowOrder: true }) }));
+  ok('best pick with «follow my order» on', br.pick?.name === 'A 720p', br.pick?.name);
+  // (The kind of stream.)
+  const tor = mk({ name: 'T', infoHash: '1'.repeat(40) }); const dir = mk({ name: 'D', url: 'https://d.test/v.mkv' }); const page = mk({ name: 'P', url: 'https://d.test/watch' }); const rdTag = mk({ name: '[RD+] T', infoHash: '2'.repeat(40) });
+  ok('mode: peer to peer — only the torrents not cached', eq(M.byMode([tor, dir, rdTag], 'p2p').map((x) => x.name), ['T']) && M.isP2p(tor) && !M.isP2p(rdTag) && !M.isP2p({ ...tor, cached: { torbox: true } }));
+  ok('mode: direct and debrid — the torrents out; a watch page alone keeps everything; none of a kind keeps everything', eq(M.byMode([tor, dir, rdTag], 'addons').map((x) => x.name), ['D', '[RD+] T']) && M.byMode([tor, page], 'addons').length === 2 && M.byMode([dir], 'p2p').length === 1 && M.byMode([tor, dir], 'both').length === 2);
+  br = await K.pickStream([tor, dir], bctx({ prefs: N({ streamAutoPlayMode: 'FIRST_STREAM', streamMode: 'addons' }) }));
+  ok('mode applies to the pick (the torrent first in the list passed by)', br.pick?.name === 'D' && N({ streamMode: 'x' }).streamMode === 'both' && N({ streamMode: 'p2p' }).streamMode === 'p2p');
+  ok('bandwidth snaps to its steps (0 when unknown)', N({ streamBandwidthMbps: 25 }).streamBandwidthMbps === 25 && N({ streamBandwidthMbps: 7 }).streamBandwidthMbps === 0);
+  // (Dead marks.)
+  DD.clearDead(); const t0d = 1_000_000;
+  DD.markDead(dir, 'load-failed', DD.STUB_TTL_MS, t0d); DD.markDead({ infoHash: '3'.repeat(40) }, 'gone', undefined, t0d);
+  ok('dead: a marked link is dead until its time is up; a whole torrent counts for each of its files', DD.isDead(dir, t0d + 3600e3) && !DD.isDead(dir, t0d + DD.STUB_TTL_MS + 1) && DD.isDead({ infoHash: '3'.repeat(40), fileIdx: 4 }, t0d + 3600e3) && !DD.isDead(tor, t0d));
+  ok('dead: an expired mark is dropped; the count; Clear', DD.deadCount() === 1 && (DD.clearDead(), DD.deadCount() === 0));
+  DD.markDead(dir, 'stub', DD.STUB_TTL_MS);
+  br = await K.pickStream([dir, mk({ name: 'D2', url: 'https://d.test/w.mkv' })], bctx({ prefs: N({ streamAutoPlayMode: 'FIRST_STREAM' }) }));
+  ok('dead: the pick passes a dead stream by', br.pick?.name === 'D2'); DD.clearDead();
+  ok('a short play is a stub: under 3 min of a 100-min film; not a 1-min short, not an anime of unknown length, not a file under 100 MB', DD.shortIsStub({ durationSec: 60, runtimeMinutes: 100 }) && !DD.shortIsStub({ durationSec: 200, runtimeMinutes: 100 }) && !DD.shortIsStub({ durationSec: 50, runtimeMinutes: 1 }) && !DD.shortIsStub({ durationSec: 60, anime: true }) && DD.shortIsStub({ durationSec: 60, anime: true, runtimeMinutes: 24 }) && !DD.shortIsStub({ durationSec: 60, bytes: 50 * MB }));
+  // (Own filters.)
+  const fs4k = { id: 'a', name: '4K remux', resolution: ['4K'], source: ['REMUX'] };
+  ok('own filter: resolution and release', CF.matchesFilter(mk({ resolution: 2160, name: 'Film 2160p Remux' }), fs4k) && !CF.matchesFilter(mk({ resolution: 2160, name: 'Film 2160p WEB' }), fs4k) && !CF.matchesFilter(mk({ resolution: 1080, name: 'Film Remux' }), fs4k));
+  ok('own filter: HDR, cached, seeders, size, codec, audio', CF.matchesFilter(mk({ name: 'DV' }), { id: 'h', name: 'h', hdr: true }) && !CF.matchesFilter(mk({ name: 'SDR' }), { id: 'h', name: 'h', hdr: true })
+    && CF.matchesFilter(rdTag, { id: 'c', name: 'c', cachedOnly: true }) && !CF.matchesFilter(tor, { id: 'c', name: 'c', cachedOnly: true })
+    && CF.matchesFilter(mk({ seeders: 60 }), { id: 's', name: 's', minSeeders: 50 }) && !CF.matchesFilter(mk({}), { id: 's', name: 's', minSeeders: 50 })
+    && !CF.matchesFilter(mk({ size: 9 * GB }), { id: 'z', name: 'z', maxSizeGb: 8 }) && CF.matchesFilter(mk({ size: 0 }), { id: 'z', name: 'z', maxSizeGb: 8 })
+    && CF.matchesFilter(mk({ codec: 'hevc' }), { id: 'k', name: 'k', codec: ['HEVC'] }) && CF.matchesFilter(mk({ name: 'Atmos' }), { id: 'u', name: 'u', audio: ['Atmos'] }) && !CF.matchesFilter(mk({ name: 'AAC' }), { id: 'u', name: 'u', audio: ['Atmos'] }));
+  const nf = CF.normalizeFilters([{ id: 'x', name: '  Mine  ', resolution: ['4K', '8K'], source: ['CAM'], minSeeders: '12', maxSizeGb: -3 }, { name: 'no id' }, 5]);
+  ok('own filters stored cleaned: unknown values out, names trimmed, bad entries dropped; empty and summary', nf.length === 1 && nf[0].name === 'Mine' && eq(nf[0].resolution, ['4K']) && nf[0].minSeeders === 12 && nf[0].maxSizeGb === undefined && CF.isEmptyFilter({ id: 'e', name: 'e' }) && CF.summarizeFilter(fs4k, { hdr: 'HDR', cached: 'C', seeds: (n) => `${n}+`, size: (n) => `≤${n}` }) === '4K / REMUX', nf);
+  // (Each add-on's wait.)
+  ok('add-on wait: the setting, but 22 s at least for a slow add-on and 8 for any', FI.addonTimeoutMs({ name: 'Torrentio', id: 't', code: '' }, 8) === 22000 && FI.addonTimeoutMs({ name: 'Mine', id: 'm', code: '' }, 8) === 8000 && FI.addonTimeoutMs({ name: 'Mine', id: 'm', code: '' }, 35) === 35000 && FI.normalizeChoice({ timeoutSec: 9 }).timeoutSec === 35 && FI.normalizeChoice({}).timeoutSec === 35);
+
   // ---------- the wait ----------
   const fake = () => { const fns = new Set(); const s = { groups: [{ state: 'loading', items: [] }, { state: 'loading', items: [] }], get loading() { return s.groups.some((g) => g.state === 'loading'); }, items: () => s.groups.flatMap((g) => g.items), subscribe(f) { fns.add(f); f(s); return () => fns.delete(f); }, arrive(i, xs) { s.groups[i] = { state: 'done', items: xs }; for (const f of [...fns]) f(s); } }; return s; };
   const wctx = (p) => ({ prefs: N({ streamAutoPlayMode: 'FIRST_STREAM', ...p }), torrents: false });
@@ -215,6 +271,25 @@ globalThis.window = globalThis;
   ok('the release group\'s match starts before the wait is over', (await w)?.name === 'Direct 1080p' && Date.now() - at < 1000);
   fs = fake(); w = waitForPick(fs, wctx({ streamAutoPlayTimeoutSeconds: 5 }), undefined, () => true);
   ok('cancelled: nothing picked', (await w) === null);
+
+  // ---------- the debrid link checks and streak (the real resolve.ts, its services stood in) ----------
+  const out2 = await esb.build({ stdin: { contents: `export * as RS from './streams/resolve';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [{ name: 'stubs2', setup(b) {
+    b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return rel !== 'streams/resolve' && STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } }], logLevel: 'error' });
+  const { RS } = await import('data:text/javascript;base64,' + Buffer.from(out2.outputFiles[0].text).toString('base64'));
+  const MiB = 1024 ** 2;
+  ok('link: under 80 MiB refused unless the stream said it was that small; under 40 % of a stream over 100 MB refused', !RS.validateLink({ size: 50 * MiB }) && RS.validateLink({ size: 50 * MiB }, 60 * MiB) && !RS.validateLink({ size: 900 * MiB }, 4000 * MiB) && RS.validateLink({ size: 1700 * MiB }, 4000 * MiB) && RS.validateLink({ size: 900 * MiB }, 90 * MiB) && RS.validateLink({}, 4000 * MiB));
+  const svc = { id: 'torbox', name: 'TorBox' }; let calls = 0;
+  const sized = { ...svc, playableUrl: async () => { calls++; return { ok: true, data: { url: 'https://cdn.test/e.mkv', name: 'e.mkv', size: 500 * MiB } }; } };
+  const rr = await RS.resolveViaDebrids({ infoHash: 'a'.repeat(40), cached: { torbox: true }, size: 4000 * MiB }, [sized], new AbortController().signal);
+  ok('resolve: a link far smaller than the stream said is another file (stub-or-error-video)', !rr.ok && rr.code === 'stub-or-error-video' && calls === 1, rr);
+  const pack = await RS.resolveViaDebrids({ infoHash: 'a'.repeat(40), cached: { torbox: true }, size: 4000 * MiB, release: { packSize: 4000 * MiB } }, [sized], new AbortController().signal);
+  ok('resolve: a size that is the whole pack\'s is not held against one episode\'s file', pack.ok);
+  let clock = 0; const st = new RS.DebridStreak(600000, () => clock); const sbad = { ok: false, code: 'upstream-unavailable', tried: [] }; const key = { ok: false, code: 'unauthorized', tried: [{ debrid: svc, fail: { code: 'unauthorized' } }] };
+  ok('streak: a refused key is not the service down; two service failures in a row are', !st.note(key) && !st.note(sbad) && !st.down && st.note(sbad) && st.down);
+  clock = 600001; ok('streak: down for ten minutes, then asked again; a success sets it back', !st.down && (st.note(sbad), !st.note({ ok: true }) && st.streak === 0));
+  ok('streak: a failure of another kind between two service failures breaks the run', (st.note(sbad), !st.note(key) && !st.note(sbad) && !st.down));
+  ok('a failure on the service\'s side (5xx, network, an error video) is tried once more; an account one is not', RS.debridSide(sbad) && RS.debridSide({ ok: false, code: 'http-502', tried: [] }) && !RS.debridSide(key) && !RS.debridSide({ ok: false, code: 'aborted', tried: [] }));
 
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

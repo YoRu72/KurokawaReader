@@ -48,7 +48,12 @@ export function attachRecovery(o: RecoverHost): Recover {
   // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the failure screen.)
   const deskMpv = plat === 'desktop' && !!mpv;
   const pictured = () => !deskMpv || video.videoWidth > 0 || SOUND_EXT.test(src.localPath ?? src.name ?? '') || (mpv!.tracksKnown() && !mpv!.tracks().some((x) => x.type === 'video'));
-  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };
+  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); stubCheck(); } };
+  // (A stream picked by itself that turns out only a few minutes long — an add-on's «not available» clip — gives way
+  // to the next, as a start that failed does.)
+  let stubChecked = false;
+  const stubCheck = () => { const d = video.duration; if (stubChecked || !src.startup?.stub || !R.started || !(d > 0) || !isFinite(d) || R.done) return; stubChecked = true; if (!src.startup.stub(d)) return; R.done = true; chain({ kind: 'error', why: t('streamStubShort'), startup: false }); };
+  if (src.startup?.stub) video.addEventListener('durationchange', stubCheck);
   const onCanPlay = () => { waiting = false; };
   const onPicture = () => { if (!R.started && !video.paused && pictured()) onPlaying(); };
   video.addEventListener('waiting', onWaiting); video.addEventListener('playing', onPlaying); video.addEventListener('canplay', onCanPlay);
@@ -119,7 +124,7 @@ export function attachRecovery(o: RecoverHost): Recover {
     lastGood: () => R.lastGood,
     stop(leaving: boolean): void {
       stopped = true; window.clearInterval(timer); screen?.close(); screen = null;
-      video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay); video.removeEventListener('durationchange', stubCheck);
       video.removeEventListener('resize', onPicture); video.removeEventListener('tracks', onPicture);
       if (leaving) forgetTried(key);
     },

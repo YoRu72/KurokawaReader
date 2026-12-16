@@ -21,7 +21,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   another?: () => void;
   /** A stream picked by itself (src/streams/autoplay.ts): told when it does not start — an error before its first data,
    *  or no first data within `ms` —; true when the next stream is taken (this player then closes quietly). */
-  startup?: { ms: number; fail: (why: string) => boolean };
+  startup?: { ms: number; fail: (why: string) => boolean;
+    /** Told the length once it plays: true when so short a stream is a stub (src/streams/dead.ts), the next taken. */
+    stub?: (durationSec: number) => boolean };
   /** Recovery (recovery.ts) carried into a player it reopened: the retries used, the engine switched once for this
    *  source already, the outside player tried already. */
   retries?: number; switched?: boolean;

@@ -34,7 +34,7 @@ export async function askServices(items: Item[], services: Debrid[], signal: Abo
 export async function resolveBestDownload<T extends Item>(items: T[], o: { allowP2p: boolean; maxHeight?: number | null; hint?: EpisodeHint; services?: Debrid[]; signal?: AbortSignal; /** The items' own order kept (a rule ranked them), not the score's. */ ordered?: boolean; /** A pack with no file named is not fetched whole by torrent (one episode wanted, not its season). */ noWholePacks?: boolean }): Promise<DownloadPick<T> | null> {
   const signal = o.signal ?? new AbortController().signal;
   const kept = items.filter((s) => passesMaxHeight(s, o.maxHeight) && !isStubFile(s) && !untrusted(s));
-  const cands = o.ordered ? kept : kept.map(scoreStream).sort((a, b) => b.score - a.score).map((x) => x.s);
+  const cands = o.ordered ? kept : kept.map((s) => scoreStream(s)).sort((a, b) => b.score - a.score).map((x) => x.s);
   const services = o.services ?? (await downloadServices());
   if (services.length) await askServices(cands, services, signal).catch(() => undefined);
   // (Cached: held by a service asked here, or a direct link its add-on marks cached — a debrid key in the add-on.)

@@ -49,7 +49,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
       if (who === 'slow') { await new Promise((ok2) => setTimeout(ok2, slowMs)); return r.fulfill({ headers: cors, json: { streams: SLOW } }); }
       return r.fulfill({ headers: cors, json: { streams: GOOD } });
     }
-    if (/\/meta\/movie\/tt0000777\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } });
+    if (/\/meta\/movie\/tt0000777\.json$/.test(u.pathname)) return r.fulfill({ headers: cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001', runtime: '1 min' } } });
     if (/\/stream\/movie\//.test(u.pathname)) return r.fulfill({ headers: cors, json: { streams: [] } });
     return r.fulfill({ status: 404, headers: cors, body: '' });
   });
@@ -78,9 +78,9 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   ok('the slow source still asking: its group grey (skeleton rows)', /s-loading/.test(g(/Slow source/).cls) && g(/Slow source/).skel === 2, g(/Slow source/));
   ok('the failing source: its group with the reason', /s-failed/.test(g(/Failing source/).cls) && /HTTP 500/.test(g(/Failing source/).head), g(/Failing source/));
   ok('the good source: its three rows already', g(/Good source/).rows === 3, g(/Good source/));
-  ok('groups in the sources\' order (the built-in torrents first)', early.map((x) => x.head.split(' ')[0]).join(',').replace(/^Built-in,/, '') === 'Slow,Failing,Good', early.map((x) => x.head));
-  const badges = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (es) => es.map((e) => [...e.querySelectorAll('.rel-tag')].map((x) => x.textContent).join(',')));
-  ok('badges: quality, size, codec', badges[0] === '720p,700 MB,H.264' && /^1080p,1\.5 GB,HEVC$/.test(badges[1]) && /^1080p,1\.4 GB$/.test(badges[2]), badges);
+  ok('«Recommended» first, then the groups in the sources\' order (the built-in torrents first)', /stream-rec/.test(early[0]?.cls ?? '') && early.filter((x) => !/stream-rec/.test(x.cls)).map((x) => x.head.split(' ')[0]).join(',').replace(/^Built-in,/, '') === 'Slow,Failing,Good', early.map((x) => x.head));
+  const badges = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (es) => es.map((e) => [...e.querySelectorAll('.rel-tag')].map((x) => x.textContent).filter(Boolean).join(',')));
+  ok('badges: quality, release, size, codec', badges[0] === '720p,700 MB,H.264' && /^1080p,WEB-DL,1\.5 GB,HEVC$/.test(badges[1]) && /^1080p,WEB-DL,1\.4 GB$/.test(badges[2]), badges);
   ok('chips: every source and each quality', (await p.$$eval('.stream-src-chips .chip', (es) => es.map((e) => e.textContent))).join('|').includes('Good source') && (await p.$$('.stream-qual-chips .chip')).length === 5);
   await p.click('.stream-qual-chips .chip:has-text("720p")');
   ok('the quality chip shows only that quality', (await p.$$eval('.stream-list .result-row', (es) => es.length)) === 1);
@@ -88,7 +88,7 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
   await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 });
   ok('the slow source\'s row comes in when it answers', (await p.$$('.stream-group[data-source="stremio:test.slow"] .result-row')).length === 1);
   await p.click('.stream-src-chips .chip:has-text("Good source")');
-  ok('a source chip shows only that source', (await p.$$eval('.stream-group', (es) => es.length)) === 1);
+  ok('a source chip shows only that source', (await p.$$eval('.stream-group:not(.stream-rec)', (es) => es.length)) === 1);
   await p.click('.stream-src-chips .chip:has-text("All sources")');
   const lastRow = await p.$eval('.stream-list', (e) => { e.lastElementChild.scrollIntoView({ block: 'end' }); const r = e.lastElementChild.getBoundingClientRect(); const sh = e.closest('.sheet'); const act = sh?.querySelector('.sheet-actions'); return { bottom: r.bottom, actTop: act ? act.getBoundingClientRect().top : Infinity, scroll: sh ? sh.scrollHeight : 0 }; });
   ok('the last row is not under the sheet\'s footer', lastRow.bottom <= lastRow.actTop + 1 || lastRow.actTop === Infinity, lastRow);

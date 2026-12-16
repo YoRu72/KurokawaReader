@@ -17,7 +17,7 @@ type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?
   /** Called when the player is left (back, the end): the chooser the stream was picked in is put back. */ after?: () => void;
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
   /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
-  /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean } };
+  /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean; stub?: (durationSec: number) => boolean } };
 export type PlayWith = 'ask' | 'app' | 'external';
 export const canPlayExternally = (): boolean => { const p = nativePlatform(); return p === 'android' || p === 'desktop'; };
 
