@@ -224,7 +224,7 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     const first = (f: SP.PackFile) => f.eps.length ? Math.min(...f.eps) : 1e9;
     return packFs.filter((f) => f.video).sort((a, b) => first(a) - first(b) || a.path.localeCompare(b.path, undefined, { numeric: true })).map((f) => {
       const had = SP.fileHad(f, have); const on = SP.fileOn(f, choice, have); if (!had) shownRows.push({ file: f });
-      const ns = [...f.eps].sort((a, b) => a - b); const num = ns.length ? (ns.length > 1 ? `${n$(ns[0])}–${n$(ns[ns.length - 1])}` : n$(ns[0])) : '·';
+      const ns = [...f.eps].sort((a, b) => a - b); const num = ns.length ? (ns.length > 1 ? `${n$(ns[0])}–${n$(ns[ns.length - 1])}` : n$(ns[0])) : '—';
       return pickRow(h('div', { class: 'sp-ep sp-file' + (had ? ' had' : '') + (f.extra || !ns.length ? ' aside' : ''), 'data-file': String(f.index), title: f.path },
         tick(on, f.name, flipFile(f), had), h('span', { class: 'sp-ep-n' }, num),
         h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-file-name', dir: 'ltr' }, f.name),

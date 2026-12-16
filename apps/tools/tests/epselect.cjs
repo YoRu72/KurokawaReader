@@ -23,7 +23,7 @@ const BATCH = Array.from({ length: 5 }, (_, i) => ({ index: i, path: `[Made Up] 
   web.listen(0); const BASE = `http://127.0.0.1:${web.address().port}`;
   const br = await chromium.launch();
   const mk = async (viewport, phone) => {
-    const ctx = await br.newContext({ viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message));
+    const ctx = await br.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) }); const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message));
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
     await p.exposeFunction('__http', (o) => {
       if (/graphql\.anilist\.co/.test(o.url)) { const q = JSON.parse(o.body || '{}').query || ''; if (/Media\(id/.test(q)) return { status: 200, headers: {}, body: JSON.stringify({ data: { Media: MEDIA_AL } }) }; return { status: 200, headers: {}, body: JSON.stringify({ data: { Page: { pageInfo: { hasNextPage: false }, media: [MEDIA_AL] }, MediaListCollection: { lists: [] } } }) }; }
