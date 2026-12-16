@@ -13,16 +13,20 @@ export function sniffFormat(name: string, text: string): SubFormat {
   const ext = name.toLowerCase().split('.').pop(); return ext === 'ass' || ext === 'ssa' ? 'ass' : ext === 'vtt' ? 'vtt' : ext === 'srt' ? 'srt' : 'unknown';
 }
 export interface DecodeResult { text: string; encoding: string; health: number; healthy: boolean }
-/** The text of a subtitle file: the code page picked by hand; a BOM; UTF-8; else the best of the legacy code pages
+/** The text of a subtitle file: a BOM; UTF-8; the code page picked by hand («+page»: that page first, always); else the best of the legacy code pages
  *  that fit — the one its bytes look like (guessCodepage), the one its language usually has, Arabic's two —, each
  *  scored on how readable it comes out (the first wins a tie). */
 export function decodeSubtitle(bytes: Uint8Array, codepage?: string, lang?: string): string { return decodeSubtitleDetailed(bytes, codepage, lang).text; }
 export function decodeSubtitleDetailed(bytes: Uint8Array, codepage?: string, lang?: string): DecodeResult {
   const done = (text: string, encoding: string): DecodeResult => { const s = healthOf(text, encoding, lang, encoding.startsWith('utf')); return { text, encoding, health: s, healthy: s >= HEALTHY && !/\uFFFD/.test(text) }; };
-  if (codepage) { try { return done(new TextDecoder(codepage).decode(bytes), codepage); } catch { /* unknown label */ } }
+  // (As mpv's sub-codepage: a page picked by hand is for files that are not UTF-8 — the pick is one setting kept for
+  // every later file, and a UTF-8 one read through it comes out as mojibake —; «+page» forces it on every file.)
+  const forced = codepage?.startsWith('+') ? codepage.slice(1) : '';
+  if (forced) { try { return done(new TextDecoder(forced).decode(bytes), forced); } catch { /* unknown label */ } }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return done(new TextDecoder('utf-16le').decode(bytes.subarray(2)), 'utf-16le');
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return done(new TextDecoder('utf-16be').decode(bytes.subarray(2)), 'utf-16be');
   try { return done(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 'utf-8'); } catch { /* not UTF-8 */ }
+  if (codepage && !forced) { try { return done(new TextDecoder(codepage).decode(bytes), codepage); } catch { /* unknown label */ } }
   const arabic = /^(ar|ara|arabic)(\b|[-_])/i.test(lang ?? '');
   const cands = [...new Set([guessCodepage(bytes), legacyCodepageFor(lang), ...(arabic ? ['windows-1256', 'iso-8859-6'] : [])].filter((x): x is string => !!x))];
   let best: DecodeResult | null = null; const seen: DecodeResult[] = [];

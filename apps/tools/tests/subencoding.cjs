@@ -25,6 +25,11 @@ const ARABIC_SRT = '1\n00:00:01,000 --> 00:00:03,000\nسلام\n';
   const fr = new Uint8Array([...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:03,000\ncaf'), 0xe9, 0x0a]);
   r = S.decodeSubtitleDetailed(fr, undefined, 'fr'); ok('a declared French track keeps Windows-1252 (Arabic candidates never displace it)', r.encoding === 'windows-1252' && /café/.test(r.text), r.encoding);
   for (const le of [true, false]) { const body = []; for (const ch of ARABIC_SRT) { const c = ch.charCodeAt(0); body.push(le ? c & 255 : c >> 8, le ? c >> 8 : c & 255); } const b = Uint8Array.from([...(le ? [0xff, 0xfe] : [0xfe, 0xff]), ...body]); r = S.decodeSubtitleDetailed(b, undefined, 'ar'); ok(`UTF-16${le ? 'LE' : 'BE'} BOM is authoritative`, r.encoding === (le ? 'utf-16le' : 'utf-16be') && r.text === ARABIC_SRT, r.encoding); }
+  // (A page picked by hand is one setting kept for every later file: a UTF-8 or BOM file is still read as such, as mpv does; «+page» forces it.)
+  r = S.decodeSubtitleDetailed(new TextEncoder().encode(dialogue), 'windows-1256', 'ar'); ok('a picked Windows-1256 leaves a UTF-8 file UTF-8', r.encoding === 'utf-8' && r.text === dialogue, r.encoding);
+  { const body = []; for (const ch of ARABIC_SRT) { const c = ch.charCodeAt(0); body.push(c & 255, c >> 8); } r = S.decodeSubtitleDetailed(Uint8Array.from([0xff, 0xfe, ...body]), 'windows-1256', 'ar'); ok('a picked Windows-1256 leaves a UTF-16LE BOM file UTF-16LE', r.encoding === 'utf-16le' && r.text === ARABIC_SRT, r.encoding); }
+  r = S.decodeSubtitleDetailed(enc(dialogue, 'windows-1256'), 'windows-1256', 'ar'); ok('a picked Windows-1256 still reads Windows-1256 bytes', r.encoding === 'windows-1256' && r.text === dialogue, r.encoding);
+  r = S.decodeSubtitleDetailed(new TextEncoder().encode(dialogue), '+windows-1256', 'ar'); ok('«+windows-1256» forces the page on UTF-8 bytes', r.encoding === 'windows-1256' && r.text !== dialogue, r.encoding);
   r = S.decodeSubtitleDetailed(new TextEncoder().encode(`${ARABIC_SRT}\uFFFD\u0001`), undefined, 'ar'); ok('replacement and control damage lowers health', r.encoding === 'utf-8' && r.healthy === false, r.health);
   // (The language hint: Greek and Turkish have code pages the byte guess has no rule for.)
   const greek = srt(['Αυτή η λεπίδα έχει σκοτεινό παρελθόν.', 'Έχυσε πολύ αθώο αίμα.', 'Τι ψάχνεις;']);
