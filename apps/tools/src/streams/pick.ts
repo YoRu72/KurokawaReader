@@ -6,7 +6,8 @@ import { getSettings } from '../settings';
 import { matchTexts } from './regexMatch';
 import { playbackId, type StreamItem } from './parse';
 import { untrusted } from './trust';
-import { rankBest, type ScoreOpts } from './score';
+import { rankBest, bluRayPick, streamText, type ScoreOpts } from './score';
+import { bluRayFirst } from './bluray';
 import { byMode, type StreamMode } from './mode';
 import { isDead } from './dead';
 
@@ -70,6 +71,8 @@ export function normalizePick(p: Partial<PickPrefs> | undefined): PickPrefs {
   };
 }
 export const pickPrefs = (): PickPrefs => normalizePick(getSettings().streamPick);
+/** «Blu-ray first» (Settings → Streaming; the anime settings show the same switch). */
+export const bluRayFirstSetting = (): boolean => { try { return !!getSettings().bluRayFirst; } catch { return false; } };
 
 /* ---------- the pattern ---------- */
 export const REGEX_MAX = 300;
@@ -182,6 +185,8 @@ export interface PickCtx {
   stub?: (s: StreamItem) => Promise<boolean>;
   /** What the best pick knows of the title and the user (its kind, date, length; the audio languages). */
   score?: ScoreOpts;
+  /** «Blu-ray first» (the setting by default): a Blu-ray stream picked when one may be, the others after. */
+  bluRay?: boolean;
 }
 export interface PickResult { pick: StreamItem | null; ready: StreamItem[]; why?: 'manual' | 'none' | 'invalid' | 'slow'; binge?: boolean }
 /** The stream to start among those gathered so far, by the settings; `pick` null when none may be (the list then). */
@@ -206,15 +211,17 @@ export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matc
   if (bingeHit) return { pick: bingeHit, ready: [bingeHit], binge: true };
   if (bingeOnly) return { pick: null, ready: [], why: 'none', binge: true };
   if (p.streamAutoPlayMode === 'MANUAL') return { pick: null, ready: [], why: 'manual' };
-  if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands, { ...ctx.score, bandwidth: p.streamBandwidthMbps, byOrder: p.streamFollowOrder }); const ready = r.primary ? [r.primary, ...r.all.map((x) => x.s).filter((x) => x !== r.primary)] : []; return { pick: r.primary, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
-  if (p.streamAutoPlayMode === 'FIRST_STREAM') return { pick: cands[0] ?? null, ready: cands, ...(cands.length ? {} : { why: 'none' as const }) };
+  // («Blu-ray first»: the Blu-ray streams moved ahead of the others, each side in the order the mode gives.)
+  const bd = ctx.bluRay ?? bluRayFirstSetting(); const disc = <T extends StreamItem>(xs: T[]) => (bd ? bluRayFirst(xs, streamText) : xs);
+  if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands, { ...ctx.score, bandwidth: p.streamBandwidthMbps, byOrder: p.streamFollowOrder }); const top = bd ? bluRayPick(r) : r.primary; const ready = top ? [top, ...disc(r.all.map((x) => x.s).filter((x) => x !== top))] : []; return { pick: top, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
+  if (p.streamAutoPlayMode === 'FIRST_STREAM') { const xs = disc(cands); return { pick: xs[0] ?? null, ready: xs, ...(xs.length ? {} : { why: 'none' as const }) }; }
   if (!regexConfigured(p.streamAutoPlayRegex)) return { pick: null, ready: [], why: 'invalid' };
   let hits: boolean[];
   try { hits = await match(p.streamAutoPlayRegex.trim(), cands.map(searchText)); }
   catch (e) { return { pick: null, ready: [], why: String((e as Error)?.message) === 'slow' ? 'slow' : 'invalid' }; }
   const words = exclusionWords(p.streamAutoPlayRegex);
   const wordRe = words.length ? new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'iu') : null;
-  const ready = cands.filter((s, i) => hits[i] && !(wordRe && wordRe.test(searchText(s))));
+  const ready = disc(cands.filter((s, i) => hits[i] && !(wordRe && wordRe.test(searchText(s)))));
   return { pick: ready[0] ?? null, ready, ...(ready.length ? {} : { why: 'none' as const }) };
 }
 

@@ -12,6 +12,7 @@ import type { StreamItem } from './parse';
 import { cachedBadge } from './cached';
 import { releaseGroupOf } from './trust';
 import { audioLangsOf } from './langs';
+import { BLURAY_RX, isBluRay } from './bluray';
 
 export type Source = 'CAM' | 'HDTS' | 'TS' | 'TC' | 'SCR' | 'REMUX' | 'BluRay' | 'WEB-DL' | 'WEBRip' | 'HDRip' | 'DVDRip' | 'HDTV' | 'Other';
 export type Tier = '4K_DV' | '4K_HDR' | '4K' | '1080p_HDR' | '1080p' | '720p' | 'SD' | 'ROUGH';
@@ -34,7 +35,7 @@ const SOURCE_RX: [RegExp, Source][] = [
   [/\bTELESYNC\b|\bTS[\s._-]?Rip\b|\bPDVDRip\b|\bTS\b(?=[\s._-]\d{3,4}[pi]\b)|(?<=\b(?:19|20)\d{2}[\s._-])TS\b/i, 'TS'],
   [/\bTELECINE\b|\bHD[\s._-]?TC\b|\bTC\b(?=[\s._-]\d{3,4}[pi]\b)|(?<=\b(?:19|20)\d{2}[\s._-])TC\b/i, 'TC'],
   [/\bSCREENER\b|\bDVDSCR\b|\bDVDScreener\b|\bBDSCR\b|\bWEB[\s._-]?SCR\b|\bSCR\b/i, 'SCR'],
-  [/\bRemux\b/i, 'REMUX'], [/\bBluRay\b|\bBDRip\b|\bBRRip\b/i, 'BluRay'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEBRip\b|\bWEB-Rip\b/i, 'WEBRip'],
+  [/\b(?:BD[\s._-]?)?Remux\b/i, 'REMUX'], [BLURAY_RX, 'BluRay'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEBRip\b|\bWEB-Rip\b/i, 'WEBRip'],
   [/\bHDRip\b/i, 'HDRip'], [/\bDVDRip\b/i, 'DVDRip'], [/\bHDTV\b/i, 'HDTV'], [/\bWEB\b/i, 'WEB-DL'],
 ];
 const HDR_RX: [RegExp, Hdr][] = [
@@ -50,6 +51,8 @@ const TRUSTED_GROUPS = new Set(['FRDS', 'FRAMESTOR', 'FORM', 'EVO', 'RARBG', 'ET
   'SUBSPLEASE', 'ERAI', 'ERAIRAWS', 'JUDAS', 'ASW', 'EMBER', 'ANE', 'CLEO', 'BEATRICERAWS', 'AKIHITO', 'VODES', 'NANDESUKA', 'SMOL', 'TENRAISENSEI', 'GST', 'ANIMEKAIZOKU', 'REINFORCE', 'RAWS', 'OZR', 'PURGATORY', 'SHK', 'KOTUWA', 'KIRION', 'COMMIE', 'DAMEDESUYO', 'MTBB', 'GJM', 'SOFCJ']);
 const first = <T>(rx: [RegExp, T][], text: string): T | null => { for (const [re, v] of rx) if (re.test(text)) return v; return null; };
 const textOf = (s: Scorable): string => [s.filename, s.name, s.title, s.description].filter(Boolean).join(' ');
+/** A stream's own words (file name, name, label, description): what its source and «Blu-ray» are read from. */
+export const streamText = textOf;
 /** The release's group: a scene name's «-GROUP», else an anime release's leading «[Group]». */
 const groupOf = (s: Scorable): string => releaseGroupOf(s.filename || (s.title ?? '').split('\n')[0] || '') || (/^\s*\[([^\]]{2,24})\]/.exec(s.filename || s.title || '')?.[1] ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -183,4 +186,9 @@ export function rankBest<T extends Scorable>(items: T[], o: ScoreOpts & { byOrde
   for (const x of all) if (!byTier[x.tier] && cachedBadge(x.s)) byTier[x.tier] = x.s;
   for (const x of all) if (!byTier[x.tier]) byTier[x.tier] = x.s;
   return { primary: primary?.s ?? null, all, byTier };
+}
+/** «Blu-ray first» over a ranking: the first Blu-ray release in its order (so cached first, the user's source order
+ *  kept) that is not a cinema copy; the ranking's own pick when there is none. */
+export function bluRayPick<T extends Scorable>(r: { primary: T | null; all: Scored<T>[] }): T | null {
+  return r.all.find((x) => !isTheater(x.source) && x.source !== 'SCR' && isBluRay(textOf(x.s)))?.s ?? r.primary;
 }

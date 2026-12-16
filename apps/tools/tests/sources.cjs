@@ -277,9 +277,9 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
       'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`, 'anime/addonHealth': `export const noteHealth = () => {};`,
     };
     const stubPlugin = { name: 'stubs', setup(b) {
-      // (Everything but the module under test and the name reader is a stub; one not listed is empty — only reached by
+      // (Everything but the module under test, the name reader and the Blu-ray detector is a stub; one not listed is empty — only reached by
       // the dynamic imports this test does not take.)
-      b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return rel === 'anime/anitomy' ? undefined : { path: rel, namespace: 'stub' }; });
+      b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return rel === 'anime/anitomy' || rel === 'streams/bluray' ? undefined : { path: rel, namespace: 'stub' }; });
       b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] ?? 'export {};', loader: 'js' }));
     } };
     const out = path.join(__dirname, '.sources-providers.mjs');

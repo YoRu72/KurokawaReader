@@ -5407,4 +5407,11 @@ export const ja: Partial<Strings> = {
   uiCornersPill: "とても丸い",
   uiDensityRow: "間隔",
   uiDensityHint: "どのテーマでも、カードと行をゆったり、または詰めて表示します。",
+  bdChip: "Blu-ray",
+  bdOnlyHint: "Blu-rayのリリースだけ",
+  bdNone: "ここにはBlu-rayのリリースがありません。",
+  bdShowAll: "すべてのリリースを表示",
+  bdSearch: "Blu-rayだけを検索",
+  bdFirst: "Blu-rayを優先",
+  bdFirstHint: "Blu-rayのリリースを先に並べ、自動選択でもあればBlu-rayを選びます。",
 };

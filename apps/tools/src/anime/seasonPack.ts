@@ -10,6 +10,7 @@
 // before, as a list of signals with their points (harbor-core scoring.rs score_stream, size_mislabel_penalty).)
 import { parseFilename, similar, audioOf, subFit } from './anitomy';
 import { codecOf, resolutionOf } from '../streams/parse';
+import { BLURAY_RX, isBluRay, bluRayFirst } from '../streams/bluray';
 import { fileEpsOf, mapFile, isVideoName, type ShowRef } from './epIndex';
 import type { TorrentResult } from './providers';
 import type { Anime } from '../anilist';
@@ -42,6 +43,8 @@ export interface PackOptions {
   subLangs?: string[]; audioLangs?: string[];
   /** Groups the reader took a season or episodes from before (keys, any spelling): a modest bonus. */
   learned?: string[];
+  /** «Blu-ray first»: among the lines that meet the same wishes, the Blu-ray ones first; a Blu-ray batch first. */
+  bluRay?: boolean;
 }
 
 /* ---------- a release read ---------- */
@@ -115,7 +118,7 @@ export function groupOf(title: string): string | undefined {
 /* ---------- what a name says ---------- */
 const SERVICE = /\b(CR|AMZN|NF|DSNP|HIDI|HIDIVE|ADN|BILI|B-Global|HULU|ABEMA|U-NEXT|BAHA|FUNI|VRV|IQIYI|YT)\b/;
 // (Harbor parser.rs SOURCE_RX, the ones a fansub or web release carries.)
-const SOURCE: [RegExp, string][] = [[/\bRemux\b/i, 'BD Remux'], [/\b(BluRay|Blu-Ray|BDRip|BRRip|BD)\b/i, 'BD'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEB-?Rip\b/i, 'WEBRip'], [/\bHDTV\b/i, 'HDTV'], [/\bDVDRip\b/i, 'DVD'], [/\bWEB\b/i, 'WEB']];
+const SOURCE: [RegExp, string][] = [[/\bRemux\b/i, 'BD Remux'], [BLURAY_RX, 'BD'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEB-?Rip\b/i, 'WEBRip'], [/\bHDTV\b/i, 'HDTV'], [/\bDVDRip\b/i, 'DVD'], [/\bWEB\b/i, 'WEB']];
 const REPACK = /\b(REPACK|PROPER)(\d+)?\b/i;
 /** The source as shown: the streaming service and the kind («CR WEB-DL», «BD»), '' when the name says neither. */
 export function sourceOf(title: string): { source: string; service?: string } {
@@ -389,7 +392,8 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   const tiers = [an.lines.filter((l) => wantRes(l) && wantHevc(l)), an.lines.filter((l) => wantRes(l)), an.lines.filter((l) => wantHevc(l)), an.lines];
   const wishTier = (l: LineInfo) => tiers.findIndex((t) => t.includes(l));
   let order: LineInfo[] = [];
-  for (const t of tiers) for (const l of rankLines(t, scores)) if (!order.includes(l)) order.push(l);
+  const disc = (l: LineInfo) => (o.bluRay && l.picks.filter((x) => isBluRay(x.title)).length * 2 > l.picks.length ? 'BD' : '');
+  for (const t of tiers) for (const l of bluRayFirst(rankLines(t, scores), disc)) if (!order.includes(l)) order.push(l);
   // (Typed groups first, in their order — each group's lines in the order above —, then the rest as ranked.)
   const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups));
   if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
@@ -433,7 +437,7 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   const segments: Segment[] = [];
   for (const e of entries) { const s = segments[segments.length - 1]; if (s && s.line === e.release.line && s.to === e.episode - 1) s.to = e.episode; else segments.push({ from: e.episode, to: e.episode, group: e.group, groupKey: e.release.groupKey, line: e.release.line }); }
   const mine = (b: PackBatch) => !manualKey || manualKeys.includes(b.groupKey) || b.groupKey === manualKey;
-  const full = an.batches.filter((b) => b.covers && mine(b));
+  const full = bluRayFirst(an.batches.filter((b) => b.covers && mine(b)), (b) => (o.bluRay ? b.title : ''));
   // (A batch of 1–N with the rest out one by one: every later episode must be in the plan.)
   let batchPlus: SeasonPlan['batchPlus'] = null;
   if (!full.length) {

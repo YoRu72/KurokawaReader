@@ -5407,4 +5407,11 @@ export const ko: Partial<Strings> = {
   uiCornersPill: "아주 둥글게",
   uiDensityRow: "간격",
   uiDensityHint: "어떤 테마에서든 카드와 행을 여유 있게 또는 촘촘하게 표시합니다.",
+  bdChip: "블루레이",
+  bdOnlyHint: "블루레이 릴리스만",
+  bdNone: "여기에는 블루레이 릴리스가 없습니다.",
+  bdShowAll: "모든 릴리스 보기",
+  bdSearch: "블루레이만 검색",
+  bdFirst: "블루레이 우선",
+  bdFirstHint: "블루레이 릴리스를 먼저 보여 주고, 자동 선택도 있으면 블루레이를 고릅니다.",
 };

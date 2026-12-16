@@ -5407,4 +5407,11 @@ export const zh: Partial<Strings> = {
   uiCornersPill: "很圆",
   uiDensityRow: "间距",
   uiDensityHint: "在任何主题上让卡片和行宽松或紧凑。",
+  bdChip: "蓝光",
+  bdOnlyHint: "只看蓝光版本",
+  bdNone: "这里没有蓝光版本。",
+  bdShowAll: "显示全部版本",
+  bdSearch: "只搜索蓝光",
+  bdFirst: "蓝光优先",
+  bdFirstHint: "蓝光版本排在前面；自动选择时有蓝光就选蓝光。",
 };

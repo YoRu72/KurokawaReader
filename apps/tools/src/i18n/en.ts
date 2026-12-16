@@ -6469,6 +6469,13 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   uiCornersPill: "Very rounded",
   uiDensityRow: "Spacing",
   uiDensityHint: "Comfortable or compact cards and rows, over any theme.",
+  bdChip: "Blu-ray",
+  bdOnlyHint: "Only Blu-ray releases",
+  bdNone: "No Blu-ray releases here.",
+  bdShowAll: "Show all releases",
+  bdSearch: "Search Blu-ray only",
+  bdFirst: "Blu-ray first",
+  bdFirstHint: "Blu-ray releases are listed first, and picking by itself takes one when there is one.",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

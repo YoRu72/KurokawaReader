@@ -65,6 +65,7 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
   out.push(h('h4', null, t('streamListTitle')), h('p', { class: 'hint' }, t('streamListHint')),
     pick<StreamMode>(t('streamModeKind'), [['both', t('streamModeBoth')], ['addons', t('streamModeAddons')], ['p2p', t('streamModeP2p')]], p.streamMode, (v) => setPick({ streamMode: v }), t('streamModeKindHint')),
     toggle(t('streamFollowOrder'), p.streamFollowOrder, (v) => setPick({ streamFollowOrder: v }), t('streamFollowOrderHint')),
+    toggle(t('bdFirst'), !!getSettings().bluRayFirst, (v) => updateSettings({ bluRayFirst: v }), t('bdFirstHint')),
     pick(t('streamBandwidth'), BANDWIDTH_STEPS.map((n) => [String(n), n ? t('streamMbps', { n: localDigits(n) }) : t('streamBandwidthOff')] as [string, string]), String(p.streamBandwidthMbps), (v) => setPick({ streamBandwidthMbps: Number(v) }), t('streamBandwidthHint')),
     pick(t('streamAddonWait'), TIMEOUT_SEC_STEPS.map((n) => [String(n), t('secShort', { n: localDigits(n) })] as [string, string]), String(c.timeoutSec), (v) => setChoice({ timeoutSec: Number(v) }), t('streamAddonWaitHint')),
     row(t('streamFailedLately'), h('button', { type: 'button', class: 'btn tonal small stream-dead-clear', disabled: !dead, onclick: () => { clearDead(); rerender(); } }, t('streamDeadClear')), dead ? t('streamDeadN', { n: localDigits(dead) }) : t('streamDeadNone')),

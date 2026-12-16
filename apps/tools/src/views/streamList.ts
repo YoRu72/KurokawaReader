@@ -21,9 +21,11 @@ import { DEBRID_NAMES } from '../debrid';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 import { streamDl, completedFor } from '../streams/localFirst';
-import { rankBest, traitsOf, isCinemaCopy, runtimeMinutes, type Tier, type Source } from '../streams/score';
+import { rankBest, bluRayPick, streamText, traitsOf, isCinemaCopy, runtimeMinutes, type Tier, type Source } from '../streams/score';
+import { isBluRay, bluRayFirst, bdOnly, setBdOnly } from '../streams/bluray';
+import { bdChip, bdEmpty } from './bdChip';
 import { byMode } from '../streams/mode';
-import { pickPrefs } from '../streams/pick';
+import { pickPrefs, bluRayFirstSetting } from '../streams/pick';
 import { matchesFilter, type StreamFilter } from '../streams/customFilters';
 
 export interface StreamListOpts {
@@ -81,13 +83,13 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   let sort: SortBy = normalizeChoice(getSettings().streamChoice).sort;
   const sortBtn = pickButton<SortBy>(t('streamSort'), [['default', t('streamSortDefault')], ['quality', t('tvSortQuality')], ['size', t('sortSize')]], sort, (v) => { sort = v; updateSettings({ streamChoice: { ...normalizeChoice(getSettings().streamChoice), sort: v } }); draw(); }, t('close'));
   sortBtn.classList.add('stream-sort'); sortBtn.setAttribute('aria-label', t('streamSort'));
-  const userChips = h('div', { class: 'stream-chipset stream-user-chips' });
-  const filters = h('div', { class: 'stream-filters', role: 'toolbar', 'aria-label': t('streamFilters') }, userChips, srcChips, qualChips, sizeChips, langChips);
+  const userChips = h('div', { class: 'stream-chipset stream-user-chips' }); const bdChips = h('div', { class: 'stream-chipset stream-bd-chips' });
+  const filters = h('div', { class: 'stream-filters', role: 'toolbar', 'aria-label': t('streamFilters') }, bdChips, userChips, srcChips, qualChips, sizeChips, langChips);
   // (Played from where it was left: the stream used last, the player taking it from there.)
   const resume = o.last && o.resume && o.resume > 5 ? h('button', { type: 'button', class: 'stream-resume', onclick: () => { sh.close(); o.onPlay(o.last!.item); } }, icon('play'), h('span', { class: 'grow' }, t('streamResumeFrom', { time: fmtTime(o.resume) })), o.last.pct ? h('small', { class: 'src' }, `${localDigits(o.last.pct)}%`) : null) : null;
   sh.body.append(...(resume ? [resume] : []), ...(o.head ?? []), h('div', { class: 'stream-tools' }, filters, sortBtn, refresh), note, fellNote, list);
   if (!document.documentElement.classList.contains('pc')) fadeEdges(filters);
-  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; const extra: Group[] = [];
+  let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; let bd = bdOnly('streams'); const extra: Group[] = [];
   const fold = folded();
   // (The player's audio languages, for the recommended row's language points.)
   let recLangs: string[] = []; void import('../player/prefs').then((P) => { recLangs = (P.getPrefs().audioLangs ?? []).map((x) => x.slice(0, 2).toLowerCase()); if (recLangs.length) draw(); }).catch(() => undefined);
@@ -104,6 +106,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (s.resolution && !noRes) tag('t-res', s.resolution === 2160 ? '4K' : `${s.resolution}p`);
     if (tr.hdr) tag('t-hdr', tr.hdr === 'DV+HDR10' || tr.hdr === 'DV' ? 'DV' : tr.hdr === 'HDR10' ? 'HDR' : tr.hdr);
     if (tr.source === 'REMUX' || tr.source === 'BluRay' || tr.source === 'WEB-DL' || tr.source === 'WEBRip') tag('t-src', tr.source);
+    else if (isBluRay(streamText(s))) tag('t-src t-bd', 'BD');
     const sz = sizeBadge(s.size); if (sz) tag('t-size', localDigits(sz));
     const pack = (s.release as { packSize?: number }).packSize; if (pack && pack !== s.size) tag('t-pack', `${t('tvPack')} ${localDigits(sizeBadge(pack))}`);
     if (s.codec) tag('t-codec', s.codec === 'hevc' ? 'HEVC' : s.codec === 'av1' ? 'AV1' : 'H.264');
@@ -179,10 +182,16 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (The kind of stream wanted — Settings → Streaming —: the others left out, unless that would leave none.)
     const kept = new Set(byMode(all, pickPrefs().streamMode));
     const passUf = uf ? all.filter((s) => kept.has(s) && matchesFilter(s, uf)) : null; const ufFell = !!uf && !passUf!.length;
-    const fits = (s: StreamItem) => kept.has(s) && (!uf || ufFell || matchesFilter(s, uf)) && (!qual || s.resolution === qual) && (!size || !!SIZES.find((x) => x[0] === size)?.[1](s.size ?? 0)) && (!lang || langsOf(s).includes(lang));
+    const fitsBut = (s: StreamItem) => kept.has(s) && (!uf || ufFell || matchesFilter(s, uf)) && (!qual || s.resolution === qual) && (!size || !!SIZES.find((x) => x[0] === size)?.[1](s.size ?? 0)) && (!lang || langsOf(s).includes(lang));
+    // (Blu-ray: one chip with how many of what the other filters show are Blu-ray releases; kept for the stream list.)
+    const isBd = (s: StreamItem) => isBluRay(streamText(s));
+    const fits = (s: StreamItem) => fitsBut(s) && (!bd || isBd(s));
     fellNote.textContent = ufFell ? t('streamFilterNone', { name: uf!.name }) : '';
-    const order = (items: StreamItem[]) => (sort === 'default' ? items : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))));
+    const bdFirst = bluRayFirstSetting();
+    const order = (items: StreamItem[]) => { const x = sort === 'default' ? items : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))); return bdFirst ? bluRayFirst(x, streamText) : x; };
     const shown = groups.filter((g) => !only || g.id === only);
+    const bdN = shown.reduce((n, g) => n + g.items.filter((x) => fitsBut(x) && isBd(x)).length, 0);
+    bdChips.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; setBdOnly('streams', bd); draw(); })] : []));
     const els: HTMLElement[] = [];
     // (Recommended — Harbor's primary card —: the best by score of what is shown, then the best of up to three other
     // tiers, each with its tier; a film's row says what kind of copy it is.)
@@ -190,7 +199,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (o.target.kind === 'title' && pool.length > 1) {
       const tg = o.target; const r = rankBest(pool, { kind: tg.type, released: tg.released, runtime: runtimeMinutes(tg.runtime), langs: recLangs, byOrder: pickPrefs().streamFollowOrder, bandwidth: pickPrefs().streamBandwidthMbps });
       const tierOf = new Map(r.all.map((x) => [x.s, x] as const));
-      const pick = r.primary;
+      const pick = bdFirst ? bluRayPick(r) : r.primary;
       if (pick) {
         const others = TIERS.map((k) => r.byTier[k]).filter((x): x is StreamItem => !!x && x !== pick && tierOf.get(x)!.tier !== tierOf.get(pick)!.tier).slice(0, 3);
         const rec = (x: StreamItem, top: boolean) => { const sc = tierOf.get(x)!; return row(x, [...(top ? [h('span', { class: 'rel-tag t-rec' }, icon('star'), t('streamRecommended'))] : []), h('span', { class: `rel-tag t-tier${sc.tier === 'ROUGH' ? ' rough' : ''}` }, tierLabel(sc.tier))], tg.type === 'movie' ? confirmation(tg, sc.source) : ''); };
@@ -204,6 +213,8 @@ export function streamListSheet(o: StreamListOpts): StreamList {
         onFold: () => { if (fold.has(g.id)) fold.delete(g.id); else fold.add(g.id); setFolded(fold); draw(); } });
     }));
     const anyItems = groups.some((g) => g.items.length); const loading = !!session?.loading;
+    // (Only Blu-ray and none here: said in words, with the way back to every release.)
+    if (bd && anyItems && !bdN && !shown.some((g) => g.state === 'loading')) els.unshift(bdEmpty(() => { bd = false; setBdOnly('streams', false); draw(); }));
     if (!anyItems && !loading) {
       const why = session?.empty === 'none' ? t('streamNoSources') : session?.empty === 'incompatible' ? t('streamNoCompatible') : groups.length && groups.every((g) => g.state === 'failed') ? t('streamAllFailed') : t('noResults');
       els.push(h('p', { class: 'empty small' }, why));

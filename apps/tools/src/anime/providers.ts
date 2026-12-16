@@ -14,6 +14,7 @@ import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
 import { parseFilename } from './anitomy';
+import { isBluRay } from '../streams/bluray';
 import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
@@ -432,7 +433,7 @@ export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] 
   if (r.type === 'best') add('best', best, true);
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
-  if (/\b(bd|bdrip|blu-?ray|bdremux)\b/i.test(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
+  if (isBluRay(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
   if (/\bremux\b/i.test(n)) add('remux', 'Remux', true);
   if (/\b(hevc|x265|h\.?265)\b/i.test(n)) add('hevc', 'HEVC'); else if (/\bav1\b/i.test(n)) add('av1', 'AV1'); else if (/\b(avc|x264|h\.?264)\b/i.test(n)) add('avc', 'AVC');
   if (/\b(10.?bit|hi10p?)\b/i.test(n)) add('10bit', '10-bit');
@@ -455,9 +456,14 @@ export function releaseScore(r: TorrentResult): number {
 }
 /** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
  *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */
-export function rank(rs: TorrentResult[], want: string): TorrentResult[] {
+export function rank(rs: TorrentResult[], want: string, bd = bluRayFirstOn()): TorrentResult[] {
   const acc = { high: 2, medium: 1, low: 0 }; const res = (r: TorrentResult) => (want && r.resolution?.startsWith(want) ? 1 : 0);
   const sc = new Map(rs.map((r) => [r, releaseScore(r)]));
   const alive = (r: TorrentResult) => (r.seeders > 0 ? 1 : 0); const anyAlive = rs.some((r) => r.seeders > 0);
-  return [...rs].sort((a, b) => (b.type === 'best' ? 1 : 0) - (a.type === 'best' ? 1 : 0) || (anyAlive ? alive(b) - alive(a) : 0) || acc[b.accuracy] - acc[a.accuracy] || res(b) - res(a) || sc.get(b)! - sc.get(a)! || b.seeders - a.seeders);
+  // («Blu-ray first»: a Blu-ray release ahead of the others once it is seeded and is this episode as surely — a dead
+  // or doubtful disc release first would be picked by itself and not play.)
+  const disc = new Map(rs.map((r) => [r, bd && isBluRay(r.title) ? 1 : 0]));
+  return [...rs].sort((a, b) => (b.type === 'best' ? 1 : 0) - (a.type === 'best' ? 1 : 0) || (anyAlive ? alive(b) - alive(a) : 0) || acc[b.accuracy] - acc[a.accuracy] || disc.get(b)! - disc.get(a)! || res(b) - res(a) || sc.get(b)! - sc.get(a)! || b.seeders - a.seeders);
 }
+/** «Blu-ray first» (Settings → Streaming, the anime settings); off where the settings cannot be read. */
+export function bluRayFirstOn(): boolean { try { return !!getSettings().bluRayFirst; } catch { return false; } }

@@ -38,6 +38,8 @@ export function animeSettingsCard(rerender: () => void): HTMLElement {
   const parts = h('div', { class: 'spoiler-parts', hidden: !s.animeHideSpoilers }, part('thumb', t('spoilerPartThumb')), part('title', t('spoilerPartTitle')), part('desc', t('spoilerPartDesc')), part('skipNext', t('spoilerSkipNext'), t('spoilerSkipNextHint')));
   const prefs = [
     row(t('animeQuality'), pickButton(t('animeQuality'), [['', t('unlimited')], ['2160', '2160p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], s.animeQuality, (v) => updateSettings({ animeQuality: v as '' }), t('close'))),
+    // (The same switch as Settings → Streaming's: the release lists, the season download and the auto picks.)
+    toggle(t('bdFirst'), !!s.bluRayFirst, (v) => updateSettings({ bluRayFirst: v }), t('bdFirstHint')),
     h('label', { class: 'row switch-row' }, h('span', null, t('animePreloadNext'), h('small', { class: 'src' }, t('animePreloadNextHint'))), h('input', { type: 'checkbox', role: 'switch', checked: getSettings().animePreloadNext !== false, onchange: (e: Event) => updateSettings({ animePreloadNext: (e.target as HTMLInputElement).checked }) })),
     h('label', { class: 'row switch-row' }, h('span', null, t('hideSpoilers'), h('small', { class: 'src' }, t('hideSpoilersHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!s.animeHideSpoilers, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; updateSettings({ animeHideSpoilers: on }); parts.hidden = !on; } })),
     parts,

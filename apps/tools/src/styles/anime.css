@@ -1864,3 +1864,11 @@ html:not(.pc) .stream-filter-sheet .chip.small { min-height: 44px; padding-inlin
 .stream-filter-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; text-align: start; }
 .stream-filter-row .grow { display: flex; flex-direction: column; flex: 1; min-width: 0; align-items: flex-start; }
 .stream-filter-add { align-self: flex-start; margin-top: 4px; min-height: 44px; }
+/* The «Blu-ray» chip (stream list, anime releases, torrent search): its disc and its count; a full tap target on phones. */
+.chip.bd-chip { display: inline-flex; align-items: center; gap: 5px; }
+.chip.bd-chip svg { width: 15px; height: 15px; flex: none; }
+.chip.bd-chip .bd-n { font-variant-numeric: tabular-nums; opacity: .8; }
+html:not(.pc) .chip.small.bd-chip, html:not(.pc) .stream-filters .chip.small.bd-chip { min-height: 48px; height: 48px; padding-inline: 14px; }
+.bd-box { display: contents; }
+.bd-empty .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+html:not(.pc) .bd-empty .btn { min-height: 48px; }

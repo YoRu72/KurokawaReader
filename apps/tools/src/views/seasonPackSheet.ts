@@ -52,7 +52,7 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
   const named = { ...a, title: titleOf(a) } as Anime;
   const typedOf = (s: string) => s.split(/[,،、，]/).map((x) => x.trim()).filter(Boolean);
   const learnedKeys = () => Object.keys(getSettings().seasonLearned ?? {});
-  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: getSettings().seasonGroups ?? [], subLangs: getSettings().subLangs ?? [], audioLangs: (() => { try { return getPrefs().audioLangs ?? []; } catch { return []; } })(), learned: learnedKeys() };
+  const opts: PackOptions = { group: 'auto', hevc: false, perEpisode: {}, prefer: getSettings().seasonGroups ?? [], subLangs: getSettings().subLangs ?? [], audioLangs: (() => { try { return getPrefs().audioLangs ?? []; } catch { return []; } })(), learned: learnedKeys(), bluRay: !!getSettings().bluRayFirst };
   // (A group taken or picked by hand: remembered with when; the oldest dropped past LEARN_MAX.)
   const learn = (keys: string[]) => { const m = { ...(getSettings().seasonLearned ?? {}) }; const now = Date.now(); for (const k of keys) if (k && k !== 'auto') m[k] = now;
     updateSettings({ seasonLearned: Object.fromEntries(Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, LEARN_MAX)) }); opts.learned = learnedKeys(); };

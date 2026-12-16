@@ -47,6 +47,7 @@ export function fitsFor(rs: TorrentResult[], ep: number, c: Choices, allowBatch 
   // (Subtitles in the reader's language, multi-subs or English first; a release with only foreign subtitles last.)
   let langs = c.subLangs; if (!langs) try { langs = getSettings().subLangs ?? []; } catch { langs = []; }
   const L = langs; const ranked = rank(ok, c.resolution); const fit = new Map(ranked.map((r) => [r, subFit(r.title, L)]));
+  // («Blu-ray first» is in rank's order already: within the same subtitle fit a Blu-ray release comes first.)
   return ranked.map((r, i) => ({ r, i })).sort((x, y) => fit.get(y.r)! - fit.get(x.r)! || x.i - y.i).map((x) => x.r);
 }
 /** Episodes of a show already among the downloads (by the show and episode they were added with). */
