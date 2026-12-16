@@ -2,6 +2,7 @@
 // the next one when it is out, when it airs if it is not); what is trending today, ranked; what is airing — new
 // episodes, new series, new seasons marked —; this season; the studios (each a page of its works); the genres, the
 // seasons and the decades as picture tiles that open the search on them; the best rated; the popular films.
+import { SOURCES as AWARD_SOURCES, type AwardSource } from '../anime/awardSources';
 import { h } from '../ui/dom';
 import { t, localDigits, countMinutes, countEpisodes } from '../i18n';
 import { navigate } from '../router';
@@ -101,6 +102,9 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const genres = rail(t('dcGenres'), 'grid', { kind: 'tile' });
   const seasons = rail(t('dcSeasons'), 'calendar', { kind: 'tile', count: 4 });
   const decades = rail(t('dcDecades'), 'clock', { kind: 'tile' });
+  // (The anime awards, one tile each: its winners year by year — views/awardsUi.ts.)
+  const awards = rail(t('awardsRow'), 'star', { kind: 'tile' }); awards.row.classList.add('dc-awards');
+  awards.fill((Object.keys(AWARD_SOURCES) as AwardSource[]).map((s) => tile({ key: `award:${s}`, label: AWARD_SOURCES[s].name, sub: t('awardsWinners'), color: hueOf(s), onClick: () => void import('./awardsUi').then((m) => m.awardSheet(s)) })));
   const top10 = rail(t('dcTopRated'), 'star', { kind: 'land', seeAll: () => { presetSearch({ sort: 'SCORE_DESC' }); o.goTab('search'); } });
   const movies = rail(t('dcMovies'), 'film', { kind: 'land', seeAll: () => { presetSearch({ formats: ['MOVIE'] }); o.goTab('search'); } });
   // (The first row of big tiles: the page's own rows — each goes to it —, the schedule and the list, then the genres.)
@@ -109,11 +113,11 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   cats.fill([toRow(trending, 'flash', 'trending'), toRow(airing, 'tv', 'airing'), toRow(season, 'calendar', 'season'), toRow(top10, 'star', 'top'), toRow(movies, 'film', 'movies'), toRow(studios, 'apps', 'studios'),
     { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
     ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
-  body.append(top, cont.el, newEps.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
+  body.append(top, cont.el, newEps.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, awards.el, top10.el, movies.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
   // ---- the profile's layout (a computer): order, rows shown, hero, density; its collections as rows
-  const homeRows: HomeRow[] = ([['cont', cont], ['newEps', newEps], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
+  const homeRows: HomeRow[] = ([['cont', cont], ['newEps', newEps], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['awards', awards], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
   // («Surprise me», views/surprise.ts: a trending show at random, one not on the list.)
   const surprise = h('div', { class: 'dc-surprise-box' }); season.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === 'season') + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') });
   let pagePool: Anime[] = []; let surpriseEl: import('./surprise').SurpriseEl | null = null;

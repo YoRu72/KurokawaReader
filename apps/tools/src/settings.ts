@@ -81,6 +81,8 @@ export interface Settings {
   navMain?: string[];
   /** A page swiped sideways goes to the bottom bar's next or previous place (on by default). */
   swipeTabs?: boolean;
+  /** The screensaver after a while with no touch, key or pointer (ui/screensaver.ts): on, after how many minutes, of what. */
+  screensaver?: boolean; screensaverMin?: number; screensaverShow?: 'backdrops' | 'mine';
   /** The + menu's entries in the reader's order, and those left off. */
   fabOrder?: string[]; fabHidden?: string[];
   /** Connections per file download (0: the app decides; fewer suit a weak phone link, more a fast one). */

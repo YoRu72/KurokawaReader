@@ -1,6 +1,7 @@
 // The TV & Movies tab (the add-on of that name): Discover — the catalogue's popular, new and best-rated films and
 // series, by genre —, Search, the Watchlist, and «Continue watching» (the next episode of what you are in). Each
 // card leads to the title's page, where episodes and films are watched now or downloaded from the stream service.
+import { myRateMark } from '../ratings/peek';
 import { h, icon, iconButton, debounce } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
@@ -20,7 +21,7 @@ export function tvCard(m: { id: string; type: TvKind; name: string; poster?: str
   // (In the watchlist, or being watched: marked on the card.)
   const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
   const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
-    h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film')),
+    h('span', { class: 'anime-cover kc-pic' }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film'), myRateMark(m.id)),
     h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
   if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
   // (Its menu: open, add to a collection.)

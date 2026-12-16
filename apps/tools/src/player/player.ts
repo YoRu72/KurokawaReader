@@ -86,6 +86,10 @@ export function openPlayer(src: PlayerSource): void {
   const { video, mpv } = makeVideo(src, P, mem, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
   // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
   let scr: { watched(): void; close(): void } | null = null;
+  // (Parental controls' daily limit, when the profile has one: the seconds played counted, the player closed once it is
+  // reached and the lock shown — views/parental.ts.)
+  let curf: { close(): void } | null = null;
+  if (localStorage.getItem('kt.parental')) void import('../views/parental').then((m) => { if (!playerGone) curf = m.attachCurfew(video, () => close()); }).catch(() => undefined);
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
   let srvRep: { close(): void } | null = null;
   if (src.server) { const sp = src.server; void import('../video/mediaServer').then((m) => { if (!playerGone) srvRep = m.attachServerReport(video, sp); }).catch(() => undefined); }
@@ -1782,6 +1786,7 @@ export function openPlayer(src: PlayerSource): void {
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
     scr?.close(); scr = null; srvRep?.close(); srvRep = null;
+    curf?.close(); curf = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off(); if (qx) Q.setPlaying(null, history());

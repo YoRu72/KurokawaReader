@@ -187,6 +187,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const winCard = (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri' && typeof (window.kurokawaTools as unknown as { winPrefs?: unknown } | undefined)?.winPrefs === 'function'
       ? (() => { const c = card('window', t('winSection')); void import('./deskWindow').then((m) => m.windowRows(c)).catch(() => undefined); return c; })() : null;
     const appearance = appearanceCard(rerender);
+    // (The screensaver after a while idle — ui/screensaver.ts; its preview shown at once.)
+    appearance.append(h('div', { class: 'ss-set', id: 'screensaver' }, toggle(t('ssOn'), !!s.screensaver, (v) => { updateSettings({ screensaver: v }); rerender(); }, t('ssHint')),
+      ...(s.screensaver ? [row(t('ssAfter'), pickButton(t('ssAfter'), (['1', '2', '5', '10', '15', '30', '60'] as const).map((m) => [m, t('parentalMinutes', { n: localDigits(Number(m)) })] as [string, string]), String(s.screensaverMin ?? 5), (v) => updateSettings({ screensaverMin: Number(v) }), t('close'))),
+        row(t('ssShow'), pickButton(t('ssShow'), [['backdrops', t('ssBackdrops'), t('ssBackdropsHint')], ['mine', t('ssMine'), t('ssMineHint')]], s.screensaverShow ?? 'backdrops', (v) => updateSettings({ screensaverShow: v as 'backdrops' | 'mine' }), t('close')))] : []),
+      row(t('ssPreview'), h('button', { type: 'button', class: 'btn tonal small ss-preview', onclick: () => void import('../ui/screensaver').then((m) => m.show(true)) }, icon('moon'), t('ssPreviewBtn')))));
     if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
     const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));

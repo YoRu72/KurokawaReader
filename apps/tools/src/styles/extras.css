@@ -1,0 +1,150 @@
+/* (hl-extras) The profile's ratings, the year in review, anime awards, film lists, parental controls, the screensaver
+   and the detail pages' layout. The stars take the theme's primary colour. */
+
+/* ---------- ratings ---------- */
+.rate-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-block: 8px 12px; }
+.rate-stars { display: flex; gap: 0; min-block-size: 48px; align-items: center; touch-action: none; cursor: pointer; border-radius: 12px; outline-offset: 4px; user-select: none; }
+.rate-star { display: grid; place-items: center; inline-size: 34px; block-size: 48px; color: var(--md-outline-variant); }
+.rate-star svg { inline-size: 28px; block-size: 28px; }
+.rate-star.on { color: var(--md-primary); }
+.rate-star.on svg { fill: currentColor; }
+.rate-num { font-size: 18px; }
+.rate-review { inline-size: 100%; min-block-size: 72px; resize: vertical; }
+.my-rate-chip { color: var(--md-primary); font-weight: 600; }
+.my-rate-chip svg, .my-rate svg { fill: currentColor; }
+.tv-act-grid .rate-btn.on { color: var(--md-on-primary-container); background: var(--md-primary-container); }
+.tv-act-grid .rate-btn.on svg { fill: currentColor; }
+.my-rate { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--md-on-primary); background: var(--md-primary); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.my-rate svg { inline-size: 12px; block-size: 12px; }
+.tv-card .anime-cover, .dc-poster-pic { position: relative; }
+.lib-extras { margin-block-end: 10px; gap: 8px; }
+.lib-extras .btn { min-block-size: 40px; }
+.ratings-head { display: flex; flex-direction: column; gap: 10px; margin-block-end: 10px; }
+.ratings-list { display: flex; flex-direction: column; gap: 6px; }
+.rating-row { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 14px; background: var(--md-surface-container-low); }
+.rating-open { display: flex; align-items: center; gap: 10px; flex: 1; min-inline-size: 0; min-block-size: 56px; text-align: start; background: none; border: 0; color: inherit; padding: 4px; border-radius: 10px; cursor: pointer; }
+.rating-open .grow { display: flex; flex-direction: column; min-inline-size: 0; }
+.rating-pic { flex: none; inline-size: 40px; block-size: 60px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--md-surface-container-high); }
+.rating-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.rating-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rating-words { color: var(--md-on-surface-variant); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rating-score { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--md-primary); flex: none; }
+.rating-score svg { inline-size: 16px; block-size: 16px; fill: currentColor; }
+.ratings-src { gap: 10px; align-items: center; }
+.ratings-src .grow { display: flex; flex-direction: column; min-inline-size: 0; }
+.ratings-src-ic { display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: 12px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); flex: none; }
+.ratings-src .btn { min-block-size: 48px; }
+.ratings-key { inline-size: 100%; margin-block: 2px 8px; }
+.ratings-import .sheet-body.busy .btn { pointer-events: none; opacity: .6; }
+.ratings-status:empty { display: none; }
+
+/* ---------- year in review ---------- */
+.wrap-years { margin-block-end: 10px; }
+.wrap-cards { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .wrapped-sheet { inline-size: min(980px, 92vw); max-inline-size: none; } .wrap-cards { grid-template-columns: 1fr 1fr; } .wrap-cards > .wrap-type, .wrap-cards > .hint { grid-column: 1 / -1; } }
+.wrap-card { padding: 16px; border-radius: 20px; background: var(--md-surface-container-low); }
+.wrap-card h3 { margin: 0 0 10px; font-size: 16px; }
+.wrap-type { background: linear-gradient(135deg, var(--md-primary-container), var(--md-surface-container-low)); color: var(--md-on-primary-container); }
+.wrap-type h2 { margin: 4px 0; font-size: 28px; line-height: 1.15; }
+.wrap-type p { margin: 0; opacity: .9; }
+.wrap-split { display: flex; flex-direction: column; gap: 8px; }
+.wrap-split-row { display: flex; align-items: center; gap: 8px; }
+.wrap-split-row .grow { flex: 0 0 7em; }
+.wrap-split-row i { block-size: 10px; border-radius: 6px; background: var(--md-primary); min-inline-size: 4px; }
+.wrap-split-row.k-series i { background: var(--md-secondary, #7aa2d6); }
+.wrap-split-row.k-anime i { background: var(--md-tertiary, #9b8cf0); }
+.wrap-top { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.wrap-top-row { display: flex; align-items: center; gap: 10px; inline-size: 100%; min-block-size: 56px; padding: 4px; text-align: start; background: none; border: 0; color: inherit; border-radius: 12px; cursor: pointer; }
+.wrap-top-row:hover { background: var(--md-surface-container); }
+.wrap-top-row .grow { display: flex; flex-direction: column; min-inline-size: 0; }
+.wrap-top-pic { flex: none; inline-size: 40px; block-size: 56px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--md-surface-container-high); }
+.wrap-top-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.wrap-top-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- parental controls ---------- */
+.par-intro { display: flex; gap: 12px; align-items: flex-start; }
+.par-ic, .curfew-ic { display: grid; place-items: center; inline-size: 48px; block-size: 48px; border-radius: 16px; flex: none; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.par-h { margin: 14px 0 2px; font-size: 15px; }
+.par-row { min-block-size: 48px; align-items: center; gap: 10px; cursor: pointer; }
+.par-limits .chip { min-block-size: 40px; }
+.par-actions { margin-block-start: 14px; gap: 8px; }
+.par-actions .btn { min-block-size: 44px; }
+.prof-parental-row { margin-block-start: 10px; }
+.par-locked { padding-block: 48px; text-align: center; }
+.par-locked .row-actions { justify-content: center; gap: 8px; }
+.par-locked .btn, .curfew-lock .btn { min-block-size: 48px; }
+.curfew-lock { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--md-surface) 92%, transparent); backdrop-filter: blur(10px); }
+.curfew-box { max-inline-size: 440px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 28px 22px; border-radius: 28px; background: var(--md-surface-container-high); box-shadow: var(--sh-xl, 0 10px 40px rgb(0 0 0 / .4)); }
+.curfew-box h2 { margin: 6px 0 0; font-size: 26px; }
+.curfew-box p { margin: 0 0 8px; color: var(--md-on-surface-variant); }
+.curfew-box .row-actions { justify-content: center; gap: 8px; }
+
+/* ---------- anime awards ---------- */
+.anime-awards .card-head { display: flex; align-items: baseline; gap: 8px; }
+.award-group h4 { margin: 10px 0 6px; font-size: 14px; color: var(--md-on-surface-variant); }
+.award-chip { min-block-size: 36px; }
+.award-chip.top { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: transparent; }
+.award-chip.top svg { fill: currentColor; inline-size: 14px; block-size: 14px; }
+.award-sources, .award-years { margin-block-end: 8px; }
+.award-years { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; padding-block-end: 4px; }
+.award-list { display: flex; flex-direction: column; gap: 6px; }
+.award-row { display: flex; align-items: center; gap: 10px; min-block-size: 56px; padding: 8px 10px; border: 0; border-radius: 14px; text-align: start; color: inherit; background: var(--md-surface-container-low); cursor: pointer; }
+.award-row .grow { display: flex; flex-direction: column; min-inline-size: 0; }
+.award-row.top { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.award-row.top .src { color: inherit; opacity: .85; }
+.award-ic { display: grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: 10px; background: var(--md-surface-container-high); flex: none; }
+.award-row.top .award-ic svg { fill: currentColor; }
+.award-title { font-weight: 600; }
+
+/* ---------- a title's page arranged ---------- */
+.dl-open { margin-block: 4px 16px; align-self: center; }
+.anime-entry > .dl-open { display: flex; margin-inline: auto; }
+.dl-list { display: flex; flex-direction: column; gap: 4px; }
+.dl-row { min-block-size: 52px; align-items: center; gap: 6px; padding-inline: 8px; border-radius: 14px; background: var(--md-surface-container-low); }
+.dl-row.off .grow { opacity: .55; }
+.dl-row .icon-btn { min-inline-size: 44px; min-block-size: 44px; }
+
+/* ---------- the screensaver ---------- */
+.screensaver { position: fixed; inset: 0; z-index: 1000; background: #000; opacity: 0; transition: opacity .42s ease-out; cursor: none; user-select: none; }
+.screensaver.on { opacity: 1; transition-duration: .9s; }
+.ss-stage, .ss-shade { position: absolute; inset: 0; }
+.ss-pic { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; opacity: 0; transform: scale(1.03); transform-origin: 50% 42%; transition: opacity 1.6s ease-out, transform 16s linear; }
+.ss-pic.in { opacity: 1; transform: scale(1.1); }
+.screensaver.reduce .ss-pic { transform: none; transition: opacity 1.6s ease-out; }
+.ss-shade { background: linear-gradient(to top, rgb(0 0 0 / .72), rgb(0 0 0 / .1) 45%, transparent 70%); pointer-events: none; }
+.ss-clock { position: absolute; inset-inline-start: clamp(20px, 5vw, 64px); inset-block-end: calc(clamp(20px, 6vh, 64px) + var(--safe-bottom, 0px)); color: #fff; text-shadow: 0 2px 12px rgb(0 0 0 / .5); transition: opacity 1s; }
+.ss-time { font-size: clamp(56px, 11vw, 128px); font-weight: 300; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ss-date { font-size: clamp(16px, 2.4vw, 26px); opacity: .85; margin-block-start: 6px; }
+.ss-title { font-size: clamp(13px, 1.6vw, 18px); opacity: .7; margin-block-start: 14px; max-inline-size: 70vw; }
+.screensaver.deep .ss-clock { opacity: .35; }
+.screensaver.deep .ss-title { display: none; }
+.ss-set { border-block-start: 1px solid var(--md-outline-variant); margin-block-start: 8px; padding-block-start: 4px; }
+
+/* ---------- film lists ---------- */
+.fl-sheet { inline-size: min(1100px, 96vw); max-inline-size: none; }
+.fl-find { inline-size: 100%; margin-block: 4px 10px; min-block-size: 44px; }
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; }
+@media (min-width: 900px) { .fl-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } }
+.fl-card { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; min-inline-size: 0; }
+.fl-pic { position: relative; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--md-surface-container-high); }
+.fl-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.fl-rank { position: absolute; inset-block-start: 6px; inset-inline-start: 6px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgb(0 0 0 / .62); color: #fff; }
+.fl-seen { position: absolute; inset-block-end: 6px; inset-inline-end: 6px; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%; background: var(--md-primary); color: var(--md-on-primary); }
+.fl-seen svg { inline-size: 14px; block-size: 14px; }
+.fl-card.seen .fl-pic img { opacity: .75; }
+.fl-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fl-more { margin: 14px auto 4px; display: flex; min-block-size: 48px; }
+
+/* ---------- icons outside a button (the app sizes every icon by its place; unsized, one fills its row) ---------- */
+.ratings-src-ic svg, .award-ic svg, .award-row > svg, .dl-row > svg, .rating-pic svg, .wrap-top-pic svg, .fl-pic > svg { inline-size: 20px; block-size: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.par-ic svg, .curfew-ic svg { inline-size: 24px; block-size: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.award-row > svg, .dl-row > svg { color: var(--md-on-surface-variant); }
+.fl-pic > svg { inline-size: 32px; block-size: 32px; color: var(--md-on-surface-variant); }
+/* (A sheet's row grows its first span — here the icon: the name takes the room instead.) */
+.sheet-body .row.ratings-src:not(.switch-row) > span.ratings-src-ic:first-child { flex: none; }
+.sheet-body .row.ratings-src > .grow { flex: 1 1 8em; }
+/* (The cards never wider than the sheet: a grid track's minimum is its widest content — long month names in Arabic.) */
+.wrap-cards { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .wrap-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.wrap-card .months { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.wrap-card .month small { max-inline-size: 100%; overflow: hidden; font-size: 11px; }

@@ -23,9 +23,13 @@ const isPc = (): boolean => document.documentElement.classList.contains('pc');
 export function libraryTab(body: HTMLElement, o: { live: () => boolean; bar: { input: HTMLInputElement; hooks: SearchHooks } | null; card: Card }): () => void {
   const bar = h('div', { class: 'lib-bar', role: 'toolbar', 'aria-label': t('libFilters') });
   const cols = h('div', { class: 'lib-cols' }); const gridBox = h('div', { class: 'lib-grid-box' });
+  // (The profile's own ratings and its year in review, a tap away from its library: views/ratingsUi.ts, views/wrapped.ts.)
+  const extras = h('div', { class: 'chip-row lib-extras' },
+    h('button', { type: 'button', class: 'btn tonal small lib-ratings-btn', onclick: () => void import('./ratingsUi').then((m) => m.ratingsSheet()) }, icon('star'), t('ratingsMine')),
+    h('button', { type: 'button', class: 'btn tonal small lib-wrapped-btn', onclick: () => void import('./wrapped').then((m) => m.wrappedSheet()) }, icon('calendar'), t('wrappedTitle')));
   const panes = h('div', { class: 'lib-panes' }); const heroBox = h('div', { class: 'lib-hero-box', hidden: true });
   const wlBox = h('div', { class: 'lib-wl' }, bar, cols, gridBox); const histBox = h('div', { class: 'lib-hist', hidden: true });
-  body.append(panes, heroBox, wlBox, histBox);
+  body.append(panes, extras, heroBox, wlBox, histBox);
   let heroOf: ((box: HTMLElement, src: import('./libraryHero').FeatSrc[], pane: string, live: () => boolean) => void) | null = null;
   /** The featured titles of the pane open (off: none). */
   const feed = (src: import('./libraryHero').FeatSrc[], pane: string) => {

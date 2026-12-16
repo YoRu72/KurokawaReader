@@ -1,6 +1,7 @@
 // One show: its cover and facts, the synopsis, the list entry (status, progress, score — written to AniList,
 // kept and sent later when offline), relations, and the episodes — each found as a torrent through the
 // providers and added as a download (in order, so it can play while it comes); a batch for the whole show.
+import { arrangeSections } from '../library/detailLayout';
 import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress } from '../ui/dom';
 import { t, localDigits, countEpisodes, formatBytes, dateLocale, countResults } from '../i18n';
 import { back, navigate } from '../router';
@@ -43,6 +44,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   // (Its further parts — other titles, tags, related covers, characters, statistics, recommendations, discussions —
   // a module of their own, loaded after the page.)
   let MORE: import('./animeMore').MoreParts | null = null;
+  // (The awards the show won — views/awardsUi.ts, its data fetched with it once the show is here.)
+  let AWU: typeof import('./awardsUi') | null = null;
   // (After an episode watched in the player: its row brought into view, and «Review it?» offered once.)
   let dropBar: (() => void) | null = null;
   const askReview = (ep: number) => {
@@ -378,7 +381,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       // (The trailer plays in the app — views/trailer.ts —, or opens on YouTube without the Video add-on.)
       a.trailer?.site === 'youtube' ? ((tr, name) => h('button', { type: 'button', class: 'chip trailer-chip', onclick: () => void import('./trailer').then((x) => x.playTrailer(tr, name)) }, icon('play'), t('tvTrailer')))(a.trailer.id, titleOf(a)) : null));
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
-    body.replaceChildren(...[head, track, syn, ...(MORE?.top ?? []), epsSec, notesSec, ...(MORE?.ready ? [] : [relSec]), ...(MORE?.bottom ?? []), linkSec].filter((x): x is HTMLElement => !!x));
+    const awardsSec = AWU ? AWU.awardsCard(a) : null;
+    // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', [['track', t('tracking')], ['syn', t('animeSynopsis')], ['awards', t('awardsTitle')], ['eps', t('episodes')], ['notes', t('notesTitle')], ['rel', t('animeRelations')], ['links', t('animeLinks')]], draw)) }, icon('layout'), t('dlayOpen'));
+    body.replaceChildren(head, ...arrangeSections('anime', [['track', track], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []).map((el, i): [string, HTMLElement | null] => [`mt${i}`, el]), ['eps', epsSec], ['notes', notesSec], ['rel', MORE?.ready ? null : relSec], ...(MORE?.bottom ?? []).map((el, i): [string, HTMLElement | null] => [`mb${i}`, el]), ['links', linkSec]]), arrangeBtn);
     paintSel();
     // (Opened at the next episode — once; never over a row the player asked to show, or while searching.)
     if (!query && !pending('kt.anime.focusEp') && !a.mirror) auto.go(((n) => (n ? `.ep-row[data-ep="${n}"]` : null))(scrollTarget(e?.progress ? nextUp : null, 1)));
@@ -438,7 +444,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (sq) idleWarm([() => al.warmMedia(sq.id, ctl.signal)], ctl.signal);
   };
   // (The show asked for with a time budget; a slow or failed answer is said, with «Try again», in place of the page.)
-  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); if (!MORE) void import('./animeMore').then((x) => { if (gone || MORE) return; MORE = x.animeMore(m, ctl.signal, () => { if (!gone) draw(); }); draw(); }).catch(() => undefined); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
+  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); if (!AWU) void import('./awardsUi').then((W) => { AWU = W; if (!gone && a && W.winsFor(a).length) draw(); }).catch(() => undefined); if (!MORE) void import('./animeMore').then((x) => { if (gone || MORE) return; MORE = x.animeMore(m, ctl.signal, () => { if (!gone) draw(); }); draw(); }).catch(() => undefined); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
   // Downloads of this show followed as they go: each episode's bar and percentage moved in place; the page
   // redrawn when one is added, finishes or fails.
   // Downloads of this show followed as they go: each episode's own bar and words moved in place; the page redrawn

@@ -51,13 +51,14 @@ export function chooser(o: { start?: boolean } = {}): void {
 }
 
 /** The PIN pad: 'check' answers whether the right PIN was given; 'set' answers a new PIN typed twice (null: none). */
-export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null> {
+/** `o`: another PIN than the profile's own (the parent PIN of parental controls, views/parental.ts): its check, its wait and its title. */
+export function pinPad(p: Profile, mode: 'check' | 'set', o: { check?: (pin: string) => Promise<P.PinAnswer>; wait?: () => number; title?: string } = {}): Promise<string | null> {
   return new Promise((done) => {
     let typed = ''; let first = ''; let busy = false; let timer = 0;
     const dots = h('div', { class: 'pin-dots', 'aria-hidden': 'true' }, ...[0, 1, 2, 3].map(() => h('i')));
     const msg = h('p', { class: 'pin-msg', role: 'status', 'aria-live': 'polite' });
     const head = h('h3', { class: 'pin-head' });
-    const label = () => { head.textContent = mode === 'check' ? t('pinEnterFor', { name: wrap(nameOf(p)) }) : first ? t('pinAgain') : t('pinNew'); };
+    const label = () => { head.textContent = mode === 'check' ? o.title ?? t('pinEnterFor', { name: wrap(nameOf(p)) }) : first ? t('pinAgain') : o.title ?? t('pinNew'); };
     const paint = (err = false) => { [...dots.children].forEach((d, i) => { d.classList.toggle('on', i < typed.length); d.classList.toggle('err', err); }); };
     const finish = (v: string | null) => { window.clearInterval(timer); window.removeEventListener('keydown', key, true); unLayer(); el.remove(); done(v); };
     const waitOut = (ms: number) => {
@@ -70,7 +71,7 @@ export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null
         if (typed !== first) { first = ''; typed = ''; paint(true); label(); msg.textContent = t('pinMismatch'); try { navigator.vibrate?.(60); } catch { /* none */ } return; }
         finish(typed); return;
       }
-      busy = true; const r = await P.checkPin(p.id, typed); busy = false;
+      busy = true; const r = await (o.check ? o.check(typed) : P.checkPin(p.id, typed)); busy = false;
       if (r.ok) { finish(typed); return; }
       typed = ''; paint(true); try { navigator.vibrate?.(60); } catch { /* none */ }
       if (r.wait) waitOut(r.wait); else msg.textContent = t('pinWrong', { n: localDigits(r.left) });
@@ -85,7 +86,7 @@ export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null
     // (Back cancels, as Esc does — else the fallback pressed the first labelled button, the «1» key. Kind 'sheet' so it
     // goes before the Edit sheet the pad may sit over.)
     const unLayer = pushLayer({ kind: 'sheet', name: 'pin pad', back: () => { finish(null); return true; }, on: () => el.isConnected });
-    if (mode === 'check') { const w = P.lockedFor(p.id); if (w) waitOut(w); }
+    if (mode === 'check') { const w = o.wait ? o.wait() : P.lockedFor(p.id); if (w) waitOut(w); }
     requestAnimationFrame(() => el.querySelector<HTMLElement>('.pin-key')?.focus());
   });
 }
@@ -142,7 +143,9 @@ export function editSheet(p: Profile | null, changed?: () => void): void {
       h('div', { class: 'row-actions' }, ...(p ? [h('button', { type: 'button', class: 'btn tonal small prof-pin-set', onclick: async () => { const v = await pinPad(cur!, 'set'); if (v) { await P.setPin(p.id, v); toast(t('profilePinSaved')); paint(); changed?.(); } } }, icon('lock'), cur?.pin ? t('profilePinChange') : t('profilePinSet')),
         ...(cur?.pin ? [h('button', { type: 'button', class: 'btn text small prof-pin-off', onclick: async () => { if (!(await pinPad(cur, 'check'))) return; await P.setPin(p.id, null); toast(t('profilePinRemoved')); paint(); changed?.(); } }, t('profilePinRemove'))] : [])] : [h('small', { class: 'src' }, t('profilePinAfter'))])));
   };
-  sh.body.append(preview, h('label', { class: 'field' }, h('span', { class: 'label' }, t('profileName')), name), h('span', { class: 'label' }, t('profileColour')), colors, h('span', { class: 'label' }, t('profileGlyph')), glyphs, pinRow);
+  sh.body.append(preview, h('label', { class: 'field' }, h('span', { class: 'label' }, t('profileName')), name), h('span', { class: 'label' }, t('profileColour')), colors, h('span', { class: 'label' }, t('profileGlyph')), glyphs, pinRow,
+    // (Parental controls: a parent PIN, places hidden, a daily limit — views/parental.ts; a profile already made.)
+    ...(p ? [h('div', { class: 'row prof-parental-row' }, h('span', null, t('parentalTitle'), h('small', { class: 'src' }, t('parentalRowHint'))), h('button', { type: 'button', class: 'btn tonal small prof-parental', onclick: () => void import('./parental').then((m) => m.parentalSheet(p.id, changed)) }, icon('shield'), t('parentalOpen')))] : []));
   sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => sh.close() }, t('cancel')), h('button', { type: 'button', class: 'btn primary prof-save', onclick: () => {
     if (p) P.editProfile(p.id, { name: name.value, color, glyph });
     else if (!P.addProfile(name.value, color, glyph)) { toast(t('profileMax', { n: localDigits(P.MAX_PROFILES) }), 'error'); return; }

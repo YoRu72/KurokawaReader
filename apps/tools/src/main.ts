@@ -15,6 +15,7 @@ import './styles/settingspc.css';
 import './styles/desk.css';
 import './styles/pcwide.css';
 import './styles/playerstreams.css';
+import './styles/extras.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
@@ -24,6 +25,7 @@ import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY, setUiFontModule } from './settings';
 import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
+import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
 import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
@@ -63,13 +65,14 @@ function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): 
 const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => goTab(id, path)]);
 /** The places in the reader's order, those hidden left out (Settings always there, always last). */
 const DESTS = (): [string, string, string, () => void][] => {
-  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
+  // (A profile's places locked by parental controls hidden as well, until the parent PIN — library/parentalGate.ts.)
+  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...(s.navHidden ?? []), ...lockedPlaces(activeProfile().id)]);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
   // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
   const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
 let nav: HTMLElement | null = null;
@@ -217,7 +220,9 @@ function mountInner(route: Route): void {
     markNav(route); return;
   }
   if (back) { back.el.dispose?.(); back.el.remove(); kept.delete(dest); }
-  switch (route.name) {
+  // (A place parental controls locked for this profile: the parent PIN asked first — views/parental.ts.)
+  if (lockedPlaces(activeProfile().id).includes(dest)) current = lazyView(() => import('./views/parental').then((m) => m.lockedView(dest)));
+  else switch (route.name) {
     case 'task': current = lazyView(() => import('./views/task').then((m) => m.taskView(route.id))); break;
     case 'settings': current = lazyView(() => import('./views/settings').then((m) => m.settingsView(route.section))); break;
     case 'addons': current = lazyView(() => import('./views/settings').then((m) => m.settingsView('addons'))); break;
@@ -315,6 +320,8 @@ else {
   wireUndoKeys();
   streamHooks.recordWhere = (id, names) => { void import('./tv/alerts').then((m) => m.recordWhere(id, names)); };
   onSettingsChange((s) => { applyChrome(s); const want = navKey(s); if ((nav?.dataset.addons ?? '') !== want) placeNav(); animBg(); });
+  // (The screensaver, when chosen: its idle watch fetched only then — ui/screensaver.ts.)
+  const saver = (s = getSettings()) => { if (s.screensaver) void import('./ui/screensaver').then((m) => m.watchIdle()); }; saver(); onSettingsChange(saver);
   void import('./downloads/power').then((m) => m.applyPower());
   // (Once after 0.21 moved an install back to «Expressive 3»: the snackbar that says so and can undo it.)
   try { if (localStorage.getItem(MAIN_NOTE_KEY)) afterFirstPaint(() => window.setTimeout(() => void import('./theme/mainNote').then((m) => m.showMainNote()), 700)); } catch { /* private mode */ }

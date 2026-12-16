@@ -31,6 +31,8 @@ import { epMenuButton } from './epDownloadsMenu';
 import { pendingTv, perEpisode, fromPack, isSeasonPack } from '../tv/seasonDownload';
 import * as EL from './epList';
 import { matchEp, scrollTarget, masked, type EpProgress, type SpoilerMask } from '../tv/epLogic';
+import { ratingOf } from '../ratings/store';
+import { arrangeSections } from '../library/detailLayout';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -56,7 +58,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       h('div', { class: 'anime-head-row' }, h('div', { class: 'anime-cover big' }, mm.poster ? h('img', { src: mm.poster, alt: '' }) : icon('film')),
         h('div', { class: 'anime-head-text' }, h('h2', { dir: 'auto' }, mm.name), h('p', { class: 'anime-facts' }, facts),
           mm.advisory ? advisoryLine(mm.advisory) : null,
-          h('div', { class: 'chips' }, rating ? ratingChip(rating) : null, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))))),
+          h('div', { class: 'chips' }, rating ? ratingChip(rating) : null, ratingOf(mm.id) ? myRateChip(mm) : null, ...mm.genres.slice(0, 5).map((g) => h('span', { class: 'chip small' }, g))))),
       actions(mm, inWl, fol?.enabled === true, imdb));
     const syn = mm.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, mm.description),
       mm.cast?.length ? h('p', { class: 'src tv-cast' }, `${t('tvCast')}: ${mm.cast.join('، ')}`) : null, mm.director?.length ? h('p', { class: 'src' }, `${t('tvDirector')}: ${mm.director.join('، ')}`) : null) : null;
@@ -119,7 +121,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     let like: HTMLElement | null = null;
     const more = mm.similar?.length ? mm.similar : similar;
     if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
-    body.replaceChildren(...[head, main, syn, whereEl, like].filter((x): x is HTMLElement => !!x));
+    // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', [['main', mm.type === 'movie' ? t('tvWatch') : t('episodes')], ['syn', t('animeSynopsis')], ['where', t('dlayWhere')], ['like', t('tvMoreLikeThis')]], draw)) }, icon('layout'), t('dlayOpen'));
+    body.replaceChildren(head, ...arrangeSections('tv', [['main', main], ['syn', syn], ['where', whereEl], ['like', like]]), arrangeBtn);
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
     auto.again();
@@ -143,7 +147,10 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       ? x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, series: true, season: sel > 0 ? sel : 1, lengths: Object.fromEntries(cm.seasonsOf(mm).map((s) => [String(s), (mm.videos ?? []).filter((v) => v.season === s).length])) })
       // (A film's subtitles: one file, chosen by its title and year, the other languages beside it.)
       : x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, movie: true, year: Number(String((mm as { year?: string | number; releaseInfo?: string }).year ?? (mm as { releaseInfo?: string }).releaseInfo ?? '').slice(0, 4)) || undefined }));
+    const mine = ratingOf(mm.id);
     const grid = [
+      // (The profile's own stars: a sheet to rate it — ratingsUi.ts.)
+      b(mine ? 'on rate-btn' : 'rate-btn', 'star', mine ? t('rateYoursN', { n: localDigits(mine.score) }) : t('rateIt'), () => rate(mm)),
       b(inWl ? 'on wl-btn' : 'wl-btn', 'bookmark', inWl ? t('tvInWatchlist') : t('tvAddWatchlist'), () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); }),
       ((q) => { const on = isQueued(q); return b(on ? 'on queue-btn' : 'queue-btn', 'list', on ? t('queueInQueue') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => { P.toggleQueued(q); draw(); })); })(queueItemFor(mm)),
       b('col-add-btn', 'bookmarkAdd', t('colAddTo'), () => addToCollectionSheet({ kind: 'tv', id: mm.id, type: mm.type, name: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year, rating: mm.imdbRating })),
@@ -157,6 +164,8 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       next ? h('button', { type: 'button', class: 'btn primary tv-watch-main', onclick: () => void watch(mm, next) }, icon('play'), `${t('epWatchNow')} · S${localDigits(next.season)}E${localDigits(next.episode)}`) : null,
       h('div', { class: 'tv-act-grid' }, ...grid));
   };
+  const rate = (mm: TvMeta) => void import('./ratingsUi').then((R) => R.rateSheet({ id: mm.id, type: mm.type, title: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year }, draw));
+  const myRateChip = (mm: TvMeta): HTMLElement => { const r = ratingOf(mm.id)!; return h('button', { type: 'button', class: 'chip small my-rate-chip', title: t('rateYours'), 'aria-label': `${t('rateYours')}: ${t('rateOutOf', { n: localDigits(r.score) })}`, onclick: () => rate(mm) }, icon('star'), localDigits(r.score)); };
   // (The episodes' tools, one row of equal buttons: the season rating grid when the data has episode ratings, and a random
   // episode — unwatched first; with «Hide spoilers» on, only its number is told and its row shown, not its title.)
   const tools = (mm: TvMeta): HTMLElement => {

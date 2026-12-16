@@ -7,6 +7,7 @@ import { h, icon, patchKids, fadeIn } from './dom';
 import { pageRow, wireArrows } from './homeRows';
 import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
+import { myRateMark } from '../ratings/peek';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
 import { chainImg, type CardKind } from './artChain';
 import { nativePlatform } from '../native';
@@ -138,7 +139,7 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, posterImg([p.image, ...(p.fallbacks ?? [])], () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, posterImg([p.image, ...(p.fallbacks ?? [])], () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null, myRateMark(p.key));
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
   if (!p.image || !p.color) putPlate(pic, p.key ?? p.title);
@@ -152,7 +153,7 @@ function landCard(p: PosterItem): HTMLElement {
   const name = () => h('b', { class: 'dc-land-name', dir: 'auto' }, p.title);
   const mark = p.logo ? h('img', { class: 'dc-land-logo', src: p.logo, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(name()); } }) : name();
   const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img([p.backdrop, p.image, ...(p.fallbacks ?? [])], '', () => putPlate(pic, p.key ?? p.title), 'landscape', (im) => { if (p.backdrop && im.dataset.pick !== '0') pic.classList.add('cover'); }) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
-    p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+    p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null, myRateMark(p.key));
   const el = h('button', { type: 'button', class: 'dc-poster dc-land kc kc-landscape kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating([p.sub, p.overlay].filter(Boolean).join(' • '))));
   if (!art || !p.color) putPlate(pic, p.key ?? p.title);

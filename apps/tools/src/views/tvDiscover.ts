@@ -79,20 +79,23 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     h('div', { class: 'p14-genre-row' }, ...cm.GENRES.movie.map((g) => h('button', { type: 'button', class: 'chip', 'data-genre': g, onclick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }, tvGenreName(g)))));
   const picked = rail(t('pickedForYou'), 'star', { kind: 'land', count: 0 }); picked.el.hidden = true; /* (hidden until it has cards: no placeholders in it) */ picked.el.dataset.row = 'picked'; picked.row.classList.remove('dc-k-land'); // (a landscape row only once it holds cards: the rows above it stay the first)
   const anim = rail(t('tvAnimation'), 'playCircle', { kind: 'land', seeAll: () => o.browse({ type: 'movie', cat: 'top', genre: 'Animation' }) });
+  // (The film lists shipped with the app, a tile each — views/filmLists.ts, fetched when the row is drawn.)
+  const lists = rail(t('flRow'), 'list', { kind: 'tile' }); lists.row.classList.add('fl-row');
+  void import('./filmLists').then((m) => { if (o.live()) lists.fill(m.listTiles()); });
   // (The first row of big tiles: the catalogues — each goes to its row —, then the genres.)
   const cats = rail(t('homeCatalogues'), 'apps', { kind: 'square', count: 6 }); cats.row.classList.add('dc-k-cat');
   const catTiles: CatTile[] = [...rows.map((x) => ({ label: x.r.el.getAttribute('aria-label') ?? '', icon: x.ic, row: x.key, onClick: () => goToRow(x.r.el) })), { label: t('tvAnimation'), icon: 'playCircle', row: 'anim', onClick: () => goToRow(anim.el) }];
   const genreTiles: CatTile[] = cm.GENRES.movie.slice(0, 8).map((g) => ({ label: tvGenreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }));
   const drawCats = (more: CatTile[] = []) => cats.fill([...catTiles, ...more, ...genreTiles].map(catTile));
   drawCats();
-  body.append(top, cont.el, newEps.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
+  body.append(top, cont.el, newEps.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, lists.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
   // ---- the profile's layout (a computer): the rows' order and which show, the hero, the density; its collections as rows
   // (In the page's own order: the defaults of the layout.)
   const rowOf = (i: number): HomeRow => ({ key: rows[i].key, el: rows[i].r.el, label: rows[i].r.el.getAttribute('aria-label') ?? rows[i].key });
   const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, { key: 'newEps', el: newEps.el, label: t('neTitle') }, ...(isPc() ? [{ key: 'picked', el: picked.el, label: t('pickedForYou') }] : []), rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
-    rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, rowOf(4), rowOf(5)];
+    rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, { key: 'lists', el: lists.el, label: t('flRow') }, rowOf(4), rowOf(5)];
   let heroPick: TvMeta[] = []; let heroSpot = layout().spotlight; const heroKnown = new Map<string, TvMeta>();
   // (The rows of titles: each asks its catalogue; the profile can give each the Top-10 numerals and choose which feed the hero.)
   type TitleRow = { key: string; r: ReturnType<typeof rail>; ask: () => Promise<{ metas: TvMeta[] }>; ranked: boolean };
