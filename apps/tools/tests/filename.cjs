@@ -30,7 +30,7 @@ const NAMES = [
       else if (want === 'plain-rtl') ok(`[${L}] ${where}:   right-to-left, no run`, r.dir === 'rtl' && !r.hasNm, r);
       else {
         ok(`[${L}] ${where}:   one run «${want}»`, r.dir === 'rtl' && r.run === want, r);
-        if (where === 'card name' && name === LONG) { /* (wraps over several lines: only the box is judged) */ } else if (r.stem) ok(`[${L}] ${where}:   drawn: the words on the right, the run on the left of them`, r.runR.r <= r.stem.l + 1.5 && r.stem.r >= r.self.r - 3, r);
+        if (where === 'card name' && name === LONG) { /* (wraps over several lines: only the box is judged) */ } else if (r.stem) ok(`[${L}] ${where}:   drawn: the words on the right, the run on the left of them`, r.runR.r <= r.stem.l + 1.5 && (r.stem.r >= r.self.r - 3 || (L === 'en' && where === 'list row' && r.runR.l <= r.self.l + 3)), r); // (a list row lines its name up with the page: in English an Arabic name starts at the left)
         else ok(`[${L}] ${where}:   drawn: the run at the visual end (left) of the line`, r.runR.l <= r.self.l + 3 || r.runR.r <= r.self.r - 0, r);
         ok(`[${L}] ${where}:   the run whole inside the box`, r.runR.l >= r.box.l - 1 && r.runR.r <= r.box.r + 1, r);
         if (long) ok(`[${L}] ${where}:   a long name cut between its words and the run (ellipsis in the middle), the run whole`, r.cut === true, r);

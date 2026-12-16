@@ -108,7 +108,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // Search, options (with how many filters are on), select
   const searchIn = h('input', { type: 'search', class: 'search-input', placeholder: t('dlSearch'), dir: 'auto', oninput: () => { query = searchIn.value; drawSoon(); } }) as HTMLInputElement; const drawSoon = debounce(() => { if (searchIn.isConnected) draw(); }, 120);
   const searchRow = h('div', { class: 'dl-search', hidden: true }, searchIn);
-  const optBtn = iconButton('filter', t('dlOptions'), () => downloadsOptionsSheet(tasks, draw)); optBtn.classList.add('opt-badge');
+  const optBtn = iconButton('filter', t('filters'), () => downloadsOptionsSheet(tasks, draw)); optBtn.classList.add('opt-badge');
   actions.prepend(iconButton('search', t('search'), () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } }), optBtn, ...(phone ? [] : [iconButton('check', t('dlSelect'), () => setSelecting(!selecting))]));
   const selectBar = h('div', { class: 'select-bar', hidden: true });
   // The status bar, as Prism's: total speeds, active · queued, the next scheduled start, the limiter at a tap, free space.
@@ -241,8 +241,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const setSelecting = (on: boolean) => { selecting = on; if (!on) picked.clear(); root.classList.toggle('selecting', on); draw(); };
   const pick = (x: Task) => { if (picked.has(x.id)) picked.delete(x.id); else picked.add(x.id); if (!picked.size) { setSelecting(false); return; } draw(); };
   const drawSelectBar = () => {
-    selectBar.hidden = !selecting; if (!selecting) return;
+    // (The marks first: rows left marked after Esc or the bar's close button.)
     for (const [id, el] of cards) { el.classList.toggle('picked', picked.has(id)); const cb = el.querySelector<HTMLInputElement>('.task-pick'); if (cb) cb.checked = picked.has(id); }
+    selectBar.hidden = !selecting; if (!selecting) return;
     const sel = tasks.filter((x) => picked.has(x.id)); const eng = getEngine();
     const each = (fn: (x: Task) => Promise<unknown>, done?: string) => () => void Promise.all(sel.map(fn)).then(() => { if (done) toast(done); setSelecting(false); }).catch((e) => toast(String((e as Error).message ?? e), 'error'));
     const links = sel.map((x) => x.source.magnet ?? x.source.url).filter(Boolean).join('\n');

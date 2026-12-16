@@ -50,6 +50,9 @@ html.pc .fab { display: none; }
 .task-kind svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .task-name { font-weight: 600; font-size: 15px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A name keeps its own direction — dir from the name — but lines up with the page, as its status line does under it.) */
+html[dir='rtl'] .task-name { text-align: right; } html:not([dir='rtl']) .task-name { text-align: left; }
+html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Arabic name's flex row is right-to-left: its end is the left) */
 .task-line { font-size: 12.5px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
@@ -202,7 +205,7 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 
 .task-log { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .log-row { display: flex; gap: 10px; }
-.chip-sep { width: 1px; height: 24px; background: var(--md-outline-variant); margin: 0 4px; flex: none; }
+.chip-sep { width: 1px; height: 24px; background: var(--md-outline-variant); margin: 0 4px; flex: none; align-self: center; }
 @keyframes pulse { 50% { opacity: .55; } }
 
 /* The Add sheet's video panel (yt-dlp) */
@@ -288,9 +291,17 @@ input.good { outline: 2px solid var(--md-primary); } input.bad { outline: 2px so
 .fab-menu-wrap { position: fixed; inset: 0; z-index: 60; }
 .fab-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--md-scrim, #000) 32%, transparent); animation: fade-in var(--dur-short, .15s) ease-out; }
 .fab-menu { position: absolute; inset-inline-end: 16px; bottom: calc(156px + var(--safe-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-html.pc .fab-menu { bottom: auto; top: 92px; inset-inline-end: auto; inset-inline-start: 92px; align-items: flex-start; }
+/* (Beside the sidebar however wide it is; one solid panel, so the page's chips and rows do not read between the entries.) */
+html.pc .fab-menu { bottom: auto; top: 92px; inset-inline-end: auto; inset-inline-start: calc(var(--rail-w, 80px) + 12px); align-items: stretch; gap: 2px; padding: 8px; border-radius: 24px; background: var(--md-surface-container); box-shadow: var(--el-3); }
+html.pc .fab-item { border-radius: 16px; padding-inline-end: 8px; }
+html.pc .fab-item:hover, html.pc .fab-item:focus-visible { background: var(--md-surface-container-highest); }
+html.pc :is(.fab-item-label, .fab-item-ic) { box-shadow: none; }
+html.pc .fab-item-label { background: transparent; padding-inline: 4px; flex: 1 1 auto; }
 .fab-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 48px; /* (UIHUNT2: a one-line row is a 48 px target too) */ animation: fab-in var(--dur-med, .25s) var(--ease-spring, ease-out) both; }
 html.pc .fab-item { flex-direction: row-reverse; }
+/* («Edit this menu» is built icon first: laid out as the entries above it, its label in their weight.) */
+.fab-item.fab-edit { flex-direction: row-reverse; } html.pc .fab-item.fab-edit { flex-direction: row; }
+.fab-edit .fab-item-label { font-weight: 600; font-size: 14px; }
 .fab-item:nth-child(2) { animation-delay: 30ms; } .fab-item:nth-child(3) { animation-delay: 60ms; } .fab-item:nth-child(4) { animation-delay: 90ms; } .fab-item:nth-child(5) { animation-delay: 120ms; }
 .fab-item-label { display: grid; gap: 1px; padding: 8px 14px; border-radius: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-2); text-align: start; max-width: min(70vw, 300px); }
 .fab-item-label b { font-weight: 600; font-size: 14px; }
@@ -401,7 +412,9 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .selecting .task-card .task-actions { display: none; }
 .task-card.picked { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .select-bar { position: fixed; inset-inline: 12px; bottom: calc(84px + var(--safe-bottom, 0px)); z-index: 32; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 8px; border-radius: 20px; background: var(--md-surface-container-highest); box-shadow: var(--el-3); }
-html.pc .select-bar { bottom: 20px; inset-inline-start: 104px; }
+html.pc .select-bar { bottom: 20px; inset-inline-start: calc(var(--rail-w, 80px) + 24px); }
+/* (The bar takes the status strip's place while choosing, not half over it.) */
+html.pc .downloads-view.selecting .dl-status { visibility: hidden; }
 .select-bar .grow { font-weight: 600; padding-inline: 6px; }
 .selecting ~ .fab, .downloads-view.selecting .fab { display: none; }
 
@@ -518,6 +531,7 @@ html.pc .get-card { animation-name: get-in-up; }
 .dl-status .sb b { color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
 .dl-status .sb.down svg { color: var(--md-primary); }
 .dl-status svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+html.pc .dl-status { font-size: 13px; } html.pc .dl-status svg { width: 15px; height: 15px; }
 .dl-status .grow { flex: 1; }
 .dl-status .sb-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 10px; }
 .dl-status .sb-btn:hover { background: var(--md-surface-container-highest); }
@@ -529,6 +543,14 @@ html.pc .get-card { animation-name: get-in-up; }
 .downloads-view .body > .chips { order: 1; } .downloads-view .body > .dl-search { order: 0; } .downloads-view .body > .engine-note { order: 0; } .downloads-view .body > .empty, .downloads-view .body > .task-list { order: 3; }
 /* On a computer it sits at the bottom, as Prism's does. */
 html.pc .dl-status { order: 9; position: sticky; bottom: 0; z-index: 5; margin: auto 0 0; border-radius: 0; border-top: 1px solid var(--md-outline-variant); padding: 7px 16px; }
+/* (The strip on the window's bottom edge: a sticky element stops at the padding, and rows scrolled on under it.) */
+html.pc .downloads-view .body { padding-bottom: 0; }
+html.pc .downloads-view .body > .task-list { margin-bottom: 16px; }
+/* (The count beside the title on one line: the title no longer jumps up when the first download comes.) */
+html.pc .downloads-view > .topbar .title > span:first-child { display: inline; }
+html.pc .downloads-view > .topbar .title > small.count { display: inline; margin-inline-start: 12px; font-size: 14px; }
+/* (Room for three buttons in every row: a failed row's name and bar no longer start or end apart from the others'.) */
+html.pc .downloads-view .task-actions { min-inline-size: 148px; justify-content: flex-end; }
 /* A phone's card: the figures on the first line, then the folder and the limiter (48 px targets) on one line — not the
    figures, the limiter and the folder on three loose rows with a gap as tall as a button between them. */
 html:not(.pc) .dl-status { row-gap: 0; padding: 10px 6px 0 12px; }
@@ -789,7 +811,7 @@ input[type=checkbox].kt-file-box { -webkit-appearance: none; appearance: none; f
    more than the height holds — large text, a short phone, landscape — and the hints go on a short screen. */
 .fab-menu { max-height: calc(100dvh - 156px - var(--safe-bottom, 0px) - var(--safe-top, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 6px 4px; box-sizing: border-box; }
 .fab-menu::-webkit-scrollbar { display: none; }
-html.pc .fab-menu { max-height: calc(100dvh - 116px); }
+html.pc .fab-menu { max-height: calc(100dvh - 92px - 64px); } /* (clear of the status strip at the bottom) */
 .fab-item { flex: none; max-width: 100%; }
 .fab-item-label { min-width: 0; overflow-wrap: anywhere; }
 @media (max-height: 760px) { .fab-menu { gap: 8px; } .fab-item-label small { display: none; } .fab-item-label { padding: 10px 14px; } .fab-item-ic { width: 44px; height: 44px; } }
@@ -1112,6 +1134,9 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 /* The filters stay in sight above the list as it scrolls, instead of being cut in half under the bar. */
 .downloads-view .body > .chips { position: sticky; top: -8px; z-index: 6; margin-top: -8px; padding-top: 8px; padding-bottom: 8px; background: var(--md-surface); }
 html.pc .downloads-view .body > .chips { top: -18px; margin-top: -18px; padding-top: 18px; }
+/* (The pull-up only covers the body's top padding when the chips come first: with the search field open it covered the field.) */
+.downloads-view .body:has(> .dl-search:not([hidden])) > .chips { margin-top: 0; }
+.downloads-view .body > .dl-search:not([hidden]) { margin-bottom: 0; }
 .view .body > :is(.filter-chips, .chip-row, .folder-chips, .chips, .tabs, .seg-tabs) { flex-shrink: 0; }
 
 /* The file picker's «select all»: one row above the files, partly ticked when some are. */

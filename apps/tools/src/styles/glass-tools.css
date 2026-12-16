@@ -35,6 +35,7 @@ html[data-glass] :is(.select-bar, .files-selbar, .files-clipbar, .get-card) {
 }
 /* The + menu's labels come several at once: solid glass, no blur each (the layer budget). */
 html[data-glass] .fab-item-label { background: var(--g-sheet-s); box-shadow: var(--g-sheen), var(--g-ring), var(--g-shadow); }
+html.pc[data-glass] .fab-menu { background: var(--g-sheet-s); box-shadow: var(--g-sheen), var(--g-ring), var(--g-shadow); } html.pc[data-glass] .fab-item-label { background: transparent; box-shadow: none; }
 html.pc[data-glass] .files-clipbar { background: var(--md-secondary-container); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* The player's controls: glass panes over the picture (full blur only; reduced keeps today's dimming gradients). */
