@@ -74,7 +74,7 @@ export interface PlayerPrefs {
   barAdded?: string[];
   /** (A5) The phone's button row made the other player's: the aspect, the camera and the floating window left it for the tools grid, once. */
   /** «Never use system fonts for subtitles» turned off once (mpv's font provider «auto»), so a font a styled subtitle names may come from the system; the default font stays the app's. */
-  sysFontsOnce?: boolean;
+  sysFontsOnce?: boolean; bgOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
   subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; subSpeed: number; /** The subtitle file's frame rate (subFps.ts): 'default', 'auto' or a rate. */ subFps: string; subForceLtr: boolean;
@@ -110,7 +110,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false, speedLockHints: 0, fourFingerMore: true,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
-  repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: true, pipOnLeave: true,
+  repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
@@ -130,6 +130,9 @@ function load(): PlayerPrefs {
     // (A styled subtitle's named font not in the file or the app's set may come from the system — turned off
     // once; the reader may turn the rule back on. The default font for plain lines stays the app's, subFont.ts effectiveFont.)
     if (!p.sysFontsOnce) { p.subNoSystemFonts = false; p.sysFontsOnce = true; }
+    // (0.27.3: leaving the app pauses the video — playing on in the background was the default and is now a choice;
+    // turned off once, the reader may turn it back on.)
+    if (!p.bgOnce) { p.backgroundPlay = false; p.bgOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
     for (const [k, hi] of [['subPos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));
     // (S9: the second track's place and size folded into the dual subtitles' prefs, subPrefs.ts; written back at once.)

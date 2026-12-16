@@ -106,6 +106,9 @@ final class KtMpv {
         MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
+        // (A plain line sized by the picture, not the screen: with the default an upright phone — a screen four times as
+        // tall as the picture — draws the text four times too big.)
+        MPVLib.setOptionString("sub-scale-with-window", "no");
         // (Fonts and sizes: the system's fonts for a font a styled subtitle names that neither the fonts
         // folder nor the video has; a plain line's base size 32 of 720 — the reader's size is sub-scale — and margin 12.)
         MPVLib.setOptionString("sub-font-provider", "auto"); MPVLib.setOptionString("sub-font-size", "32"); MPVLib.setOptionString("sub-margin-y", "12");

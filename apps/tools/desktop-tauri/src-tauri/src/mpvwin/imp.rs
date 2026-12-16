@@ -754,6 +754,8 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let _ = mpv.set_property("sub-font-provider", "auto");
     let _ = mpv.set_property("sub-font-size", "32");
     let _ = mpv.set_property("sub-margin-y", "12");
+    // (A plain line sized by the picture, not the window: a tall narrow window would draw it several times too big.)
+    let _ = mpv.set_property("sub-scale-with-window", "no");
     // (mpv 0.41 renamed «sub-ass-shaper» «sub-shaper»; an older libmpv takes only the old name.)
     if mpv.set_property("sub-shaper", "complex").is_err() {
         let _ = mpv.set_property("sub-ass-shaper", "complex");
