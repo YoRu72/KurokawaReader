@@ -147,5 +147,8 @@ public final class KtNameSafe {
         return "android";
     }
     /** An archive entry name refused for the phone (the old KtArchive.unsafe, now from the table). */
+    /** A file's name given by someone else (a document provider's display name) as one plain name inside its folder:
+     *  no separator or control character to lead elsewhere, never empty, «.» or «..». */
+    public static String plainName(String name) { String s = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]", "_"); return s.isEmpty() || s.equals(".") || s.equals("..") ? "file" : s; }
     public static boolean refused(String name, String platform) { return pathRule(name, platform(platform), 0).refused(); }
 }

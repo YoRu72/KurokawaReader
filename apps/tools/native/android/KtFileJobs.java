@@ -156,6 +156,22 @@ final class KtFileJobs {
         synchronized (j.lock) { j.answer = null; j.asking = o; try { ev.on(o); while (j.answer == null && !j.cancel.get()) j.lock.wait(60000); } finally { j.asking = null; } return j.answer == null ? "skip" : j.answer; }
     }
     static String extOf(String name) { int i = name.lastIndexOf('.'); return i > 0 && i < name.length() - 1 && name.length() - i <= 8 ? name.substring(i + 1).toLowerCase(Locale.ROOT) : ""; }
+    /** The storage analyzer's doubles confirmed: files already alike by size and a sampled hash, regrouped by a SHA-256
+     *  of all their bytes, groups of one dropped, so only true copies are offered (and pre-selected) for deletion.
+     *  At most `budget[0]` bytes are read in all: a group past it, or anything once cancelled, is left out, never
+     *  offered unconfirmed. */
+    static List<List<File>> sameBytes(List<File> alike, AtomicBoolean cancel, long[] budget) {
+        List<List<File>> out = new java.util.ArrayList<>(); long need = 0; for (File f : alike) need += f.length();
+        if (alike.size() < 2 || need > budget[0]) return out; budget[0] -= need;
+        Map<String, List<File>> by = new java.util.LinkedHashMap<>(); byte[] buf = new byte[1 << 20];
+        for (File f : alike) {
+            if (cancel != null && cancel.get()) return out;
+            try (InputStream in = new FileInputStream(f)) { java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256"); int n; while ((n = in.read(buf)) > 0) { if (cancel != null && cancel.get()) return out; md.update(buf, 0, n); } by.computeIfAbsent(java.util.Arrays.toString(md.digest()), k -> new java.util.ArrayList<>()).add(f); }
+            catch (Exception e) { /* (unreadable: not offered) */ }
+        }
+        for (List<File> g : by.values()) if (g.size() > 1) out.add(g);
+        return out;
+    }
     static File keepBoth(File to) { return keepBoth(to, false); }
     /** A free name beside `to`: «name (2).ext» (the second of that name, as other file managers count) — a folder's whole name numbered, its dots no extension. */
     static File keepBoth(File to, boolean dir) { String n = to.getName(); String ext = dir ? "" : extOf(n); String stem = ext.isEmpty() ? n : n.substring(0, n.length() - ext.length() - 1); String e = ext.isEmpty() ? "" : n.substring(n.length() - ext.length() - 1); for (int i = 2; i < 10000; i++) { File c = new File(to.getParentFile(), stem + " (" + i + ")" + e); if (!c.exists()) return c; } return to; }

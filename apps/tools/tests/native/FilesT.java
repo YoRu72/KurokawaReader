@@ -102,6 +102,12 @@ public class FilesT {
       try { KtFileJobs.rename(up, "a.txt"); } catch (IOException e) { err = e.getMessage(); } ok("rename by letter case onto another file (a volume that keeps case): refused", "exists".equals(err) && "lower".equals(read(new File(s, "a.txt"))) && "UPPER".equals(read(up))); }
     { File s = fresh(root, "s"); File up = mk(s, "Notes.TXT", "N"); JSONObject r = KtFileJobs.rename(up, "notes.txt");
       ok("rename by letter case alone", r.optBoolean("ok") && Arrays.asList(s.list()).equals(Arrays.asList("notes.txt")) && "N".equals(read(new File(s, "notes.txt")))); }
+    // ---- the analyzer's doubles: alike at the sampled places is not enough, only the same bytes are offered
+    { File s = fresh(root, "s"); byte[] b = new byte[1 << 20]; File da = new File(s, "a.img"), db = new File(s, "b.img"), cp = new File(s, "a copy.img");
+      Files.write(da.toPath(), b); b[300 << 10] = 1; Files.write(db.toPath(), b); Files.copy(da.toPath(), cp.toPath());
+      List<List<File>> g = KtFileJobs.sameBytes(Arrays.asList(da, db, cp), null, new long[] { 1L << 30 });
+      ok("doubles: one group, the true copy only", g.size() == 1 && g.get(0).size() == 2 && g.get(0).contains(da) && g.get(0).contains(cp));
+      ok("doubles: past the reading budget nothing is offered", KtFileJobs.sameBytes(Arrays.asList(da, cp), null, new long[] { 1 << 20 }).isEmpty()); }
     if (other != null) deleteAll(other); deleteAll(root);
     System.out.println(fails == 0 ? "all passed" : fails + " failed"); System.exit(fails == 0 ? 0 : 1);
   }

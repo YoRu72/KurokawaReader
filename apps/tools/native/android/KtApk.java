@@ -354,18 +354,32 @@ final class KtApk {
     static byte[] readAll(InputStream in) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); copy(in, o, null); return o.toByteArray(); }
 
     private static BroadcastReceiver receiver;
+    /** Each install's own file and «delete after» and listener, by its id: two installs at once each get their own answer. */
+    private static final class Waiting { final Events ev; final File f; final boolean deleteAfter; Waiting(Events ev, File f, boolean deleteAfter) { this.ev = ev; this.f = f; this.deleteAfter = deleteAfter; } }
+    private static final java.util.Map<String, Waiting> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Android's confirm screens not shown yet: an app in the background may not open one (Android 10 and later), so
+     *  they wait for the app's window to come back (MainActivity.onResume). */
+    private static final java.util.Map<String, Intent> confirms = new java.util.concurrent.ConcurrentHashMap<>();
+    static volatile boolean front = false;
+    /** The app's window in front or not; back in front, a confirm screen that waited is opened from it. */
+    static void front(android.app.Activity a, boolean on) {
+        front = on; if (!on) return;
+        for (String id : new ArrayList<>(confirms.keySet())) { Intent confirm = confirms.remove(id); if (confirm != null) try { a.startActivity(confirm); } catch (Exception e) { android.util.Log.w("KtApk", "confirm: " + e); } }
+    }
     /** The system's answer: asked to confirm (its screen opened), installed, or failed with its reason. */
     static synchronized void register(Context ctx, Events ev, String id, File f, boolean deleteAfter) {
-        if (receiver != null) try { ctx.getApplicationContext().unregisterReceiver(receiver); } catch (Exception ignored) {}
+        waiting.put(id, new Waiting(ev, f, deleteAfter));
+        if (receiver != null) return;
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE); String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE); String rid = i.getStringExtra("kt.id");
+                Waiting w = rid == null ? null : waiting.get(rid); if (w == null) return;
                 try {
-                    JSONObject o = new JSONObject(); o.put("id", rid == null ? id : rid);
-                    if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT); if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(confirm); } o.put("status", "confirm"); }
-                    else if (st == PackageInstaller.STATUS_SUCCESS) { o.put("status", "success"); o.put("package", i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)); if (deleteAfter) f.delete(); }
-                    else { o.put("status", "failure"); o.put("code", st); o.put("message", msg == null ? "" : msg); }
-                    ev.on(o);
+                    JSONObject o = new JSONObject(); o.put("id", rid);
+                    if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) { Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT); if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (front) c.startActivity(confirm); else confirms.put(rid, confirm); } o.put("status", "confirm"); }
+                    else if (st == PackageInstaller.STATUS_SUCCESS) { waiting.remove(rid); confirms.remove(rid); o.put("status", "success"); o.put("package", i.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)); if (w.deleteAfter) w.f.delete(); }
+                    else { waiting.remove(rid); confirms.remove(rid); o.put("status", "failure"); o.put("code", st); o.put("message", msg == null ? "" : msg); }
+                    w.ev.on(o);
                 } catch (Exception ignored) {}
             }
         };

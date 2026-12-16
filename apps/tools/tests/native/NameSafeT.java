@@ -23,6 +23,9 @@ public class NameSafeT {
     String[][] where = { { "/storage/emulated/0/Download", "android" }, { "/storage/1A2B-3C4D/Movies", "android-fat" }, { "/mnt/media_rw/ABCD-1234", "android-fat" }, { "/data/user/0/app/files", "android" } };
     for (String[] w : where) if (!KtNameSafe.platformOf(w[0]).equals(w[1])) { bad++; System.out.println("FAIL platformOf " + w[0]); }
     if (!"a b c".equals("a:b?c".replaceAll(KtNameSafe.PORTABLE_RUN, " "))) { bad++; System.out.println("FAIL PORTABLE_RUN"); }
+    // A picked file's provider name (KtPlugin.filePicked): one plain name in Archives, never a way out of it.
+    String[][] plain = { { "subs.zip", "subs.zip" }, { "a/../../x", "a_.._.._x" }, { "..", "file" }, { ".", "file" }, { "", "file" }, { null, "file" }, { "a\\b\u0001c:d", "a_b_c_d" }, { "الحلقة 01.mkv", "الحلقة 01.mkv" } };
+    for (String[] w : plain) if (!KtNameSafe.plainName(w[0]).equals(w[1])) { bad++; System.out.println("FAIL plainName " + w[0] + " -> " + KtNameSafe.plainName(w[0])); }
     System.out.println(n + " vectors, " + bad + " bad"); System.out.println(bad == 0 && n > 100 ? "all passed" : "errors"); if (bad > 0 || n <= 100) System.exit(1);
   }
 }
