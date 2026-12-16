@@ -27,8 +27,8 @@ const K = '/storage/emulated/0/Download/Kurokawa', P = '/storage/emulated/0';
       filesList: async ({ path }) => { window.__lists.push(path); const ms = window.__delay[path] || 0; if (ms) await new Promise((r) => setTimeout(r, ms)); const e = listOf(path); return { exists: !!e, entries: e || [] }; },
       filesThumb: async () => ({ url: null }), filesCancel: async ({ id }) => { window.__calls.push('cancel:' + id); setTimeout(() => emit({ id, status: 'cancelled', done: 0, total: 1, files: 0, failed: [], left: 0 }), 20); }, filesAccess: async () => ({ all: true }),
       filesRename: async ({ path, name }) => { window.__calls.push('rename:' + path.split('/').pop() + '>' + name); return { ok: true, path }; },
-      filesJob: async ({ id, op, paths, dest }) => { window.__calls.push(op + ':' + paths.map((x) => x.split('/').pop()).join('|') + '>' + dest); const plan = window.__plan.shift() || {}; window.__lastJob = { id, paths }; setTimeout(() => { if (plan.conflict) emit({ id, status: 'conflict', from: paths[0], to: dest + '/' + paths[0].split('/').pop(), size: 1, existingSize: 1, mtime: 1, existingMtime: 2 }); else end(id, typeof plan.end === 'function' ? plan.end(paths) : plan.end); }, 60); return { id }; },
-      filesAnswer: async ({ id, answer }) => { window.__calls.push('answer:' + answer); setTimeout(() => end(id, {}), 30); },
+      filesJob: async ({ id, op, paths, dest }) => { window.__calls.push(op + ':' + paths.map((x) => x.split('/').pop()).join('|') + '>' + dest); const plan = window.__plan.shift() || {}; window.__lastJob = { id, paths }; setTimeout(() => { if (plan.conflict) emit({ id, status: 'conflict', from: paths[0], to: dest + '/' + paths[0].split('/').pop(), size: 1, existingSize: 1, mtime: 1, existingMtime: 2 }); else end(id, typeof plan.end === 'function' ? plan.end(paths) : plan.end); }, plan.delay || 60); return { id }; },
+      filesAnswer: async ({ id, answer }) => { window.__calls.push('answer:' + answer + ':' + id); setTimeout(() => end(id, {}), 30); },
       filesTrash: async ({ paths }) => { window.__calls.push('trash:' + paths.length); return window.__trashFail ? { moved: [], failed: paths.map((x) => x.split('/').pop() + ': cannot make the bin'), failedPaths: paths } : { moved: paths, failed: [] }; },
       filesTrashList: async () => ({ items: [] }), filesTrashEmpty: async () => ({ n: 0 }),
       filesCollection: async () => ({ entries: [] }), filesStat: async ({ path }) => ({ name: path.split('/').pop(), path, exists: true, dir: true, size: 1, files: 1, folders: 0, mtime: 1, readable: true, writable: true }),
@@ -93,7 +93,7 @@ const K = '/storage/emulated/0/Download/Kurokawa', P = '/storage/emulated/0';
   ok('two panes: the name-taken question asked once', (await p.$$('.files-compare')).length === 1, (await p.$$('.files-compare')).length);
   const before = await p.evaluate((x) => window.__lists.filter((l) => l === x).length, P);
   await p.click('.sheet .btn:has-text("Replace")'); await p.waitForTimeout(500);
-  ok('… answered once; the job ran on', (await calls()).filter((c) => c.startsWith('answer:')).length === 1 && (await calls()).includes('answer:replace') && !(await calls()).some((c) => c.startsWith('cancel:')), await calls());
+  ok('… answered once; the job ran on', (await calls()).filter((c) => c.startsWith('answer:')).length === 1 && (await calls()).some((c) => c.startsWith('answer:replace:')) && !(await calls()).some((c) => c.startsWith('cancel:')), await calls());
   ok('… and the other pane read its folder again at the end', (await p.evaluate((x) => window.__lists.filter((l) => l === x).length, P)) > before);
   // the question closed without an answer: the job is cancelled, not left waiting
   await p.evaluate(() => { window.__plan.push({ conflict: true }); });
@@ -115,6 +115,24 @@ const K = '/storage/emulated/0/Download/Kurokawa', P = '/storage/emulated/0';
   ok('a late listing does not cover the newer folder', rowsA.includes('readme.md') && !rowsA.includes('tune.mp3'), rowsA);
   await pasteClick('.files-pane[data-side="a"] '); await p.waitForTimeout(400);
   ok('… and the paste goes to the folder shown', (await calls()).includes(`copy:readme.md>${P}`), await calls());
+  // ---- 8. jobs run together: a second job's question waits for the first (never cancelling it), and goes over a sheet
+  // the reader has open instead of closing it
+  await p.evaluate(() => { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.jobsMode = 'together'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); window.__calls.length = 0; });
+  await p.reload(); await p.waitForSelector('.files-pane[data-side="a"] .files-row:has-text("readme.md")'); await p.waitForTimeout(300);
+  const copyOver = async () => { await p.click('.files-pane[data-side="a"] .files-row:has-text("readme.md") button[aria-label="More"]'); await p.click('.sheet .dest-row:has-text("Select")'); await p.waitForTimeout(150); await p.click('.files-pane[data-side="a"] .files-selbar button[aria-label="To the other pane"]'); await p.click('.sheet .dest-row:has-text("Copy")'); await p.waitForTimeout(100); return p.evaluate(() => window.__lastJob.id); };
+  await p.evaluate(() => { window.__plan.push({ conflict: true, delay: 2500 }, { conflict: true, delay: 1500 }); });
+  const jobA = await copyOver(); const jobB = await copyOver();
+  await p.waitForSelector('.files-compare'); await p.waitForTimeout(1600);
+  ok('together: two questions — one shown, neither job cancelled', jobA !== jobB && (await p.$$('.files-compare')).length === 1 && !(await calls()).some((c) => c.startsWith('cancel:')), { n: (await p.$$('.files-compare')).length, calls: await calls() });
+  await p.click('.sheet:has(.files-compare) .btn:has-text("Skip")'); await p.waitForTimeout(300);
+  ok('… answered, the other job\'s question comes next', (await p.$$('.files-compare')).length === 1, (await p.$$('.files-compare')).length);
+  await p.click('.sheet:has(.files-compare) .btn:has-text("Skip")'); await p.waitForTimeout(300);
+  const ans = (await calls()).filter((c) => c.startsWith('answer:'));
+  ok('… each job answered once, none cancelled', ans.length === 2 && ans.some((c) => c.endsWith(':' + jobA)) && ans.some((c) => c.endsWith(':' + jobB)) && !(await calls()).some((c) => c.startsWith('cancel:')), await calls());
+  await p.evaluate(() => { window.__plan.push({ conflict: true, delay: 1200 }); }); await copyOver();
+  await p.click('.files-pane[data-side="a"] .files-row:has-text("readme.md") button[aria-label="More"]'); await p.waitForSelector('.sheet .dest-row'); await p.waitForSelector('.files-compare', { timeout: 4000 }); await p.waitForTimeout(200);
+  ok('a question arriving over the reader\'s own sheet leaves that sheet open', (await p.$$('.sheet')).length === 2 && !!(await p.$('.sheet .dest-row:has-text("Select")')) && !(await calls()).some((c) => c.startsWith('cancel:')), { sheets: (await p.$$('.sheet')).length, calls: await calls() });
+  await p.click('.sheet:has(.files-compare) .btn:has-text("Skip")'); await p.waitForTimeout(300);
   ok('no page errors', !errors.length); if (errors.length) console.log(errors);
   await b.close(); server.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
