@@ -132,7 +132,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
 
   // ---- the rows from AniList, in one request
   const heroOf = (a: Anime): HeroItem => ({
-    key: String(a.id), image: a.banner ?? a.cover, title: titleOf(a), color: a.color, onClick: open(a),
+    key: String(a.id), image: a.banner ?? a.cover, fallbacks: [a.cover], title: titleOf(a), color: a.color, onClick: open(a),
     play: { label: a.entry?.status === 'CURRENT' ? t('heroPlay') : undefined, run: open(a) },
     facts: [a.format ? fmtFormat(a.format) : '', ...a.genres.slice(0, 2).map(genreName), a.duration ? countMinutes(a.duration) : '', yearsOf(a)].filter(Boolean),
     chips: [...(a.status === 'RELEASING' ? [{ text: t('dcOngoing'), kind: 'status' as const }] : a.status === 'FINISHED' ? [{ text: t('dcFinished'), kind: 'status' as const }] : []), ...(a.score ? [{ text: `${localDigits(a.score)}%`, kind: 'score' as const }] : []), ...(a.studio ? [a.studio] : [])],
@@ -265,7 +265,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.status === 'FINISHED' ? a.episodes ?? next : next;
       const chip = next <= aired ? t('dcNextUp') : a.nextAiring ? t('dcAirsIn', { t: fmtUntil(a.nextAiring.airingAt - now) }) : '';
       if (!chip) continue;
-      const c = continueCard({ key: `n${a.id}`, image: customCover(a.id) ?? a.banner ?? a.cover, title: titleOf(a), line: t('episodeN', { n: next }), chip, count: a.nextAiring && next <= aired ? newBadge(aired - e.progress) : undefined, progress: a.episodes ? e.progress / a.episodes : undefined, onClick: open(a) });
+      const c = continueCard({ key: `n${a.id}`, image: customCover(a.id) ?? a.banner ?? a.cover, fallbacks: [a.banner, a.cover], title: titleOf(a), line: t('episodeN', { n: next }), chip, count: a.nextAiring && next <= aired ? newBadge(aired - e.progress) : undefined, progress: a.episodes ? e.progress / a.episodes : undefined, onClick: open(a) });
       cards.push(cwCardOf ? cwCardOf(a.id, titleOf(a), c) : c);
     }
   }

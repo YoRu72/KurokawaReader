@@ -6,6 +6,7 @@
 // Shortcuts.)
 import { h } from '../ui/dom';
 import { t } from '../i18n';
+import { fold } from '../util/arNorm';
 
 export const PLAYER_SUBS = ['appearance', 'layout', 'seekbar', 'gestures', 'controls', 'playback', 'skipping', 'upnext', 'chapters', 'subtitles', 'sound', 'decoding', 'recovery'] as const;
 export type PlayerSub = typeof PLAYER_SUBS[number];
@@ -39,11 +40,11 @@ export function playerGroups(go?: (id: PlayerSub) => void): PlayerGroups {
   };
 }
 
-/** The rows a search finds, for the «jump to» list: the deepest rows whose words hold `q`, at most `max`. */
+/** The rows a search finds, for the «jump to» list: the deepest rows whose words hold `q` (folded: util/arNorm.ts), at most `max`. */
 export function foundRows(root: HTMLElement, q: string, max = 12): HTMLElement[] {
   const all = Array.from(root.querySelectorAll<HTMLElement>('.card .row, .card .switch-row, .card label.field, .card .field, .card .addon-row'));
   // (A row's own words, and the other words it is looked for by — Harbor's search keywords: «font pair», «upload font» …)
-  const hits = all.filter((r) => `${r.textContent ?? ''} ${r.dataset.keys ?? ''}`.toLowerCase().includes(q));
+  const hits = all.filter((r) => fold(`${r.textContent ?? ''} ${r.dataset.keys ?? ''}`).includes(q));
   return hits.filter((r) => !hits.some((o) => o !== r && r.contains(o))).slice(0, max);
 }
 /** A row's own words (its label, not its hint or its control's). */

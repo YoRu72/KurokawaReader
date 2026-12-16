@@ -38,6 +38,10 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await p.fill('.settings-search', lang === 'ar' ? 'اللغة' : 'theme'); await p.waitForTimeout(200); v = await shown();
     const res = await p.evaluate(() => { const r = document.querySelector('.kset-rail-results'); const kids = [...(r?.querySelectorAll('.kset-rail-kid') ?? [])]; return { shown: !!r && !r.hidden, bands: !document.querySelector('.kset-rail-nav:not(.kset-rail-results):not([hidden])'), n: kids.length, where: kids.every((k) => k.querySelector('.kset-rail-where')?.textContent.trim()), heads: [...r.querySelectorAll('.kset-rail-band-title')].length }; });
     check(`${lang}: search lists its finds in the rail, the page stays`, v.length === 1 && v[0] === 'downloads' && res.shown && res.bands && res.n >= 1 &&res.where && res.heads >= 1, { v, res });
+    // (util/arNorm.ts: the same finds however the words are typed — ة as ه, a vowel mark, a pasted direction mark.)
+    if (lang === 'ar') { const kids = async () => (await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim()))).join('|');
+      const plain = await kids(); await p.fill('.settings-search', '\u200Fاللُّغه'); await p.waitForTimeout(200); const folded = await kids();
+      check(`${lang}: Arabic search folded (ة/ه, marks, direction marks): the same finds`, plain.length > 0 && folded === plain, { plain, folded }); }
     await p.fill('.settings-search', 'e'); await p.waitForTimeout(200);
     const capped = (await p.$$('.kset-rail-results .kset-rail-kid')).length;
     const nSet = await p.evaluate(() => { const h = [...document.querySelectorAll('.kset-rail-results > h2')].pop(); let n = 0; for (let e = h?.nextElementSibling; e; e = e.nextElementSibling) n++; return n; });

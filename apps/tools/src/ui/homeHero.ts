@@ -13,11 +13,12 @@ import { layout } from '../library/homeLayout';
 import { h, icon } from './dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
+import { chainImg } from './artChain';
 
 export type HeroChip = string | { text: string; kind?: 'rating' | 'status' | 'score' | 'plain' };
 export interface HeroItem {
   /** The title's key (the same `data-key` its card carries in the rows, so the hero can follow that card). */ key?: string;
-  image?: string; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string;
+  image?: string; /** tried in turn when `image` fails (ui/artChain.ts) */ fallbacks?: (string | undefined)[]; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string;
   /** The whole hero clicked (the phone), and «Details». */ onClick: () => void;
   /** The primary button: «Play» when it can start at once, else «Open». */ play?: { label?: string; run: () => void };
   /** «Add to list»: `on` once it is there; `run` adds it and answers whether it is there now. */ list?: { on: boolean; run: () => boolean | Promise<boolean> };
@@ -156,7 +157,7 @@ export function hero(items: HeroItem[], o: { itemFor?: (key: string) => HeroItem
   let at = 0; let timer = 0; let dwell = 0; const why = new Set<string>(); let extra: HTMLElement | null = null; let extraKey = '';
   const slides: HTMLElement[] = [];
   const slideOf = (it: HeroItem, i: number) => {
-    const im = it.image ? h('img', { class: 'dc-hero-img', alt: '', decoding: 'async', 'data-src': it.image, onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null;
+    const im = chainImg([it.image, ...(it.fallbacks ?? [])], 'hero', { class: 'dc-hero-img', defer: true });
     const s = h('div', { class: 'dc-hero-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': it.title, 'data-i': String(i), 'data-key': it.key ?? '', style: it.color ? { '--dc-tint': it.color } : undefined, onclick: () => { if (!isPc()) it.onClick(); } },
       im, h('div', { class: 'dc-hero-shade' }), textOf(it));
     return s;

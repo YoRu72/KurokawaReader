@@ -50,7 +50,7 @@ export function statusName(s: string): string {
 }
 function heroItem(m: TvMeta): HeroItem {
   const status = m.type === 'series' && m.status ? statusName(m.status) : '';
-  return { key: m.id, image: m.background, logo: m.logo, title: m.name, onClick: open(m), play: { run: open(m) },
+  return { key: m.id, image: m.background, fallbacks: [m.poster], logo: m.logo, title: m.name, onClick: open(m), play: { run: open(m) },
     facts: [kindName(m), ...m.genres.slice(0, 2).map(tvGenreName), runtimeName(m.runtime), yearOf(m)].filter(Boolean),
     chips: [...(status ? [{ text: status, kind: 'status' as const }] : []), ...(m.imdbRating ? [{ text: localDigits(m.imdbRating), kind: 'rating' as const }] : [])],
     text: m.description?.replace(/\s+/g, ' ').slice(0, 400),
@@ -183,7 +183,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     const removedNow = cwPrefs().removed; const putBack = (show: string) => { const r = { ...cwPrefs().removed }; delete r[show]; setCw({ removed: r }); };
     const badge = (x: TvMeta, id: string) => { const n = newSince(x, last.get(id) ?? Date.now()).filter((v) => !isSeen(`${id}:${v.season}:${v.episode}`)).length; return n ? newBadge(n) : undefined; };
     // (The next episode: out — «Next up», with how many came out since —, or on a known day — the time until it airs.)
-    const nextCard = (x: TvMeta, id: string, show: string, nx: NonNullable<ReturnType<typeof nextOf>>) => { const v = nx.v; return withMenu(continueCard({ image: v.thumbnail ?? x.background ?? x.poster, title: x.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: nx.aired ? t('dcNextUp') : t('dcAirsIn', { t: untilText((Date.parse(v.released ?? '') - Date.now()) / 1000) }), count: nx.aired ? badge(x, id) : undefined, onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: x.name, poster: x.poster }, () => menu(show, { id, type: 'series', name: x.name })); };
+    const nextCard = (x: TvMeta, id: string, show: string, nx: NonNullable<ReturnType<typeof nextOf>>) => { const v = nx.v; return withMenu(continueCard({ image: v.thumbnail, fallbacks: [x.background, x.poster], title: x.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: nx.aired ? t('dcNextUp') : t('dcAirsIn', { t: untilText((Date.parse(v.released ?? '') - Date.now()) / 1000) }), count: nx.aired ? badge(x, id) : undefined, onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: x.name, poster: x.poster }, () => menu(show, { id, type: 'series', name: x.name })); };
     const entries = cwEntries(hist, { watchedPct: getPrefs().watchedAt || 90, prefs: { ...cwPrefs(), removed: {} } }).filter((x) => x.show.startsWith('tv:'));
     const frames = await framesFor(entries.filter((e) => e.kind === 'part').map((e) => e.m.key)); if (!o.live()) return;
     for (const e of entries) {

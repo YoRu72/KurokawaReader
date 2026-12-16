@@ -10,6 +10,7 @@ import { EQ_FREQS, EQ_PRESETS, presetValues } from '../audio';
 import { AUDIO_PRESETS, type AudioPreset } from '../audioPreset';
 import { normLang, langLabel } from '../langPrefs';
 import { pcIcon } from './icons';
+import { fold } from '../../util/arNorm';
 import { openPop, popHead, type Pop } from './popover';
 import type { PlayerApi } from '../core';
 
@@ -23,7 +24,6 @@ export interface AudioHost {
 }
 /** Two or three tracks are read at a glance; a dozen dubs are not. */
 export const SEARCH_FROM = 5;
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 const ui = () => document.documentElement.lang || 'en';
 const langName = (code: string) => { const c = normLang(code); return c ? langLabel(c, ui()).name : code; };
 /** A track found by a language typed in its own script as readily as in English, or by its title or codec. */

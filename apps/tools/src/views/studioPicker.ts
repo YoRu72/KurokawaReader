@@ -4,9 +4,10 @@
 import { h, icon, openSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import * as al from '../anilist';
+import { fold as foldAr } from '../util/arNorm';
 
 type Pick = { id: number; name: string };
-const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const fold = (s: string) => foldAr(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export function studioPicker(chosen: Pick[], done: (picked: Pick[]) => void): void {
   const picked = new Map(chosen.map((s) => [s.id, s]));

@@ -3,6 +3,7 @@
 // made from them. Pure apart from loadLib/saveLib (the browser's storage): the node tests run every rule here.
 import type { Recipe } from './recipe';
 import type { Pick, GifMoment } from './types';
+import { fold } from '../util/arNorm';
 
 export type EpState = 'new' | 'download' | 'queued' | 'scanning' | 'saving' | 'saved' | 'failed' | 'cancelled';
 export type ItemKind = 'still' | 'grid' | 'gif' | 'clip' | 'pic';
@@ -242,10 +243,10 @@ export interface GalleryItem extends LibItem { ep: string; epName: string; batch
 export interface GalleryQuery { kind: GalleryKind; ep?: string; sort: 'date' | 'name'; desc?: boolean; q?: string }
 /** The gallery: every saved item of every episode, by kind, by episode, matched by its file name, sorted. */
 export function galleryList(lib: Library, o: GalleryQuery): GalleryItem[] {
-  const q = (o.q ?? '').trim().toLowerCase();
+  const q = fold(o.q ?? '');
   const out: GalleryItem[] = []; const seen = new Set<string>();
   for (const e of lib.episodes) { if (o.ep && e.id !== o.ep) continue; for (const b of e.batches) for (const x of b.items) {
-    if (o.kind !== 'all' && x.kind !== o.kind) continue; if (q && !x.name.toLowerCase().includes(q)) continue;
+    if (o.kind !== 'all' && x.kind !== o.kind) continue; if (q && !fold(x.name).includes(q)) continue;
     if (seen.has(x.path) || out.some((y) => y.ep === e.id && sameMoment(x, y))) continue; seen.add(x.path);
     out.push({ ...x, ep: e.id, epName: e.name, batch: b.id, dir: b.dir });
   } }

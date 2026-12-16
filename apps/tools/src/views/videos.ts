@@ -12,6 +12,7 @@ import { onBack } from '../ui/backstack';
 import { ktPlugin, nativePlatform } from '../native';
 import { getSettings, updateSettings } from '../settings';
 import { request } from '../http';
+import { fold } from '../util/arNorm';
 import type { Route } from '../router';
 
 type Vid = { id: number; path: string; name: string; folder: string; duration: number; size: number; width: number; height: number; mtime: number };
@@ -98,8 +99,8 @@ async function phone(out: HTMLElement, folder?: string, offs: (() => void)[] = [
     moreIo.observe(more);
   };
   const draw = () => {
-    const q = search.value.trim().toLowerCase();
-    if (q) { const hits = sorted(all.filter((v) => v.name.toLowerCase().includes(q))); if (hits.length) fill(hits, 300); else { moreIo?.disconnect(); list.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); } return; }
+    const q = fold(search.value);
+    if (q) { const hits = sorted(all.filter((v) => fold(v.name).includes(q))); if (hits.length) fill(hits, 300); else { moreIo?.disconnect(); list.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); } return; }
     if (folder !== undefined) { const vs = sorted(all.filter((v) => v.folder === folder)); fill(vs); return; }
     moreIo?.disconnect(); moreIo = null;
     // Folders, the newest first; each with its count, its size, and its newest video's picture.

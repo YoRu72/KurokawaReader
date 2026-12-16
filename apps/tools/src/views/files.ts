@@ -6,6 +6,7 @@
 // shared, zipped, with properties; the operations as jobs with their progress and a question when a name is taken;
 // what other apps share to «Save to device» saved where you choose.
 import { musicOn } from '../music/gate';
+import { fold } from '../util/arNorm';
 import { resolvePath, dirOfPath, intoItself } from './filesPath';
 import { sideDrawer, swipeToOpen } from '../ui/sideSwipe';
 import { swipeable } from '../ui/swipe';
@@ -114,8 +115,6 @@ export const prefs: Prefs = { view: 'grid', sort: 'name', desc: false, hidden: f
  *  (the list unless changed there, kept under kt.files.pickView) and never changes the page's. */
 let pageView: Prefs['view'] | null = null;
 export const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(pageView ? { ...prefs, view: pageView } : prefs)); } catch { /* none */ } };
-/** A name folded for searching: letter case, diacritics and the Arabic marks and letter forms aside. */
-const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
 /** The sort of the folder shown when it was chosen to be remembered (views/filesMenu.ts keeps the store), else the global one. */
 export type SortSet = { sort: Prefs['sort']; desc: boolean; ff: boolean };
 export const SORTS = 'kt.files.sorts'; export const RECENT = 'kt.files.recent';

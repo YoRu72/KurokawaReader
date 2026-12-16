@@ -6,6 +6,7 @@ import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
+import { fold } from '../util/arNorm';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable } from '../ui/dom';
 import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, countDays, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
@@ -133,7 +134,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     applySearch();
   };
   const applySearch = () => {
-    const q = search.value.trim().toLowerCase();
+    const q = fold(search.value);
     // (The page stays as it is, its name the title; what a search finds is listed in the rail.)
     const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
     if (sub) pgroups?.open(sub);

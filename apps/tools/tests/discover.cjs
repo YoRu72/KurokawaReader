@@ -36,7 +36,10 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
       else data = { Page: { pageInfo: { hasNextPage: false }, media: Array.from({ length: 6 }, (_, i) => media(i)) } };
       r.fulfill({ headers: cors, json: { data } });
     });
-    const TV = (i, type) => ({ id: `tt10000${i}`, imdb_id: `tt10000${i}`, type, name: `${type === 'movie' ? 'Film' : 'Series'} ${i}`, poster: pic(`p${type}${i}`), background: pic(`bg${type}${i}`), releaseInfo: '2024', imdbRating: '8.1', genres: ['Drama', 'Crime'], description: 'Something happens.', runtime: '50 min' });
+    const TV = (i, type) => ({ id: `tt10000${i}`, imdb_id: `tt10000${i}`, type, name: `${type === 'movie' ? 'Film' : 'Series'} ${i}`, poster: `https://images.metahub.space/poster/medium/tt10000${i}/img`, background: i % 3 ? pic(`bg${type}${i}`) : `https://dead.example/bg${type}${i}.svg`, releaseInfo: '2024', imdbRating: '8.1', genres: ['Drama', 'Crime'], description: 'Something happens.', runtime: '50 min' });
+    // (ui/artChain.ts: catalogue posters at metahub's size for the card, a wide picture whose server is down giving way to the poster.)
+    const dead = []; await p.route('https://dead.example/**', (r) => { dead.push(r.request().url()); r.fulfill({ status: 404, body: '' }); });
+    await p.route('https://images.metahub.space/**', (r) => r.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#357"/></svg>' }));
     await p.route('https://cinemeta-catalogs.strem.io/**', (r) => { const type = r.request().url().includes('/movie/') ? 'movie' : 'series'; r.fulfill({ headers: cors, json: { metas: Array.from({ length: 12 }, (_, i) => TV(i, type)) } }); });
     await p.route('https://v3-cinemeta.strem.io/**', (r) => r.fulfill({ headers: cors, json: { meta: TV(1, 'series') } }));
     await p.addInitScript((lang) => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv'], lang })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.fontIndex', `${location.origin}/fx/fonts.json`); localStorage.setItem('kt.tv.tab', 'discover');
@@ -65,6 +68,11 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
     // TV
     await p.goto(`http://127.0.0.1:${port}/#/tv?tab=discover`); await p.waitForSelector('.dc-hero-slide'); await p.waitForSelector('.dc-poster'); await p.waitForTimeout(800);
     check(`${tag}: tv rails`, (await p.$$('.dc-rail:not([hidden])')).length >= 7);
+    const mh = await p.$$eval('.dc-poster img[src*="metahub"]', (a) => a.map((x) => x.getAttribute('src')));
+    // (Pictures at density 2 on a computer: its cards need more than «small» gives, so the full size is right there.)
+    check(`${tag}: catalogue posters asked for at the card's size (metahub «small»)`, mh.length > 0 && mh.every((u) => u.includes(SHOTS && tag === 'pc' ? '/poster/' : '/poster/small/')));
+    const fellBack = await p.waitForFunction(() => { const im = [...document.querySelectorAll('img.dc-hero-img[src], .dc-land-pic img')]; return !im.some((x) => x.getAttribute('src').includes('dead.example') && x.complete) && im.some((x) => x.getAttribute('src').includes('metahub') && x.complete && x.naturalWidth > 0) ? true : null; }, null, { timeout: 8000 }).then(() => true, async () => { console.log(await p.$$eval('img.dc-hero-img, .dc-land-pic img', (a) => a.slice(0, 12).map((x) => [x.getAttribute('src'), x.complete, x.naturalWidth]))); return false; });
+    check(`${tag}: a wide picture whose server fails gives way to the poster (none left broken)`, fellBack && dead.length > 0 && (tag === 'phone' || await p.$$eval('.dc-land-pic', (a) => a.some((x) => x.classList.contains('cover') && x.querySelector('img')?.getAttribute('src').includes('metahub')))));
     // (Harbor's movie and series Top 10: the rank numbers in its rank face, fetched once and kept; the app's font meanwhile.)
     const ranks = await p.$$eval('.dc-ranked .dc-badge', (b) => b.map((x) => [x.textContent, getComputedStyle(x).fontFamily, x.getBoundingClientRect().height]));
     check(`${tag}: the popular series and films ranked in the rank face (--font-rank), the app's own font after it`, ranks.length >= 20 && ranks.every(([n, f]) => /^#/.test(n) && /^"?Oswald"?, .*Inter/.test(f)));
