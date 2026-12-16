@@ -448,10 +448,10 @@
         "ko": "archive.org의 퍼블릭 도메인·자유 라이선스 장편 영화를 바로 재생되는 직접 동영상 파일로 제공합니다. 토렌트가 필요 없습니다. 영화는 이름과 연도로 찾습니다. 영화 페이지에도 나옵니다.",
         "zh": "来自 archive.org 的公有领域和自由许可长片，直接视频文件，即点即播，无需种子；电影按名称和年份查找。也显示在电影页面。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "torrent-search/archive.mjs",
-      "sha256": "309bc0947cdb7226298dc576ac13e6d9825bf8f06d84e3a6ba74852a5b9f5bfa",
-      "size": 3791,
+      "sha256": "1510541d790abb78e8823679e8bfc83e5f6b81134a8f28d20524828c04271b82",
+      "size": 4729,
       "icon": "film",
       "streams": true,
       "settings": [

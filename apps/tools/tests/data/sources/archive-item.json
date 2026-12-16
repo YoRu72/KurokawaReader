@@ -39,6 +39,34 @@
    "height": "1080"
   },
   {
+   "name": "PaperLighthouse_512kb.mp4",
+   "format": "512Kb MPEG4",
+   "size": "210000000",
+   "source": "derivative",
+   "height": "240"
+  },
+  {
+   "name": "PaperLighthouse.ia.mp4",
+   "format": "h.264 IA",
+   "size": "700000000",
+   "source": "derivative",
+   "height": "480"
+  },
+  {
+   "name": "PaperLighthouse_ipod.m4v",
+   "format": "iPod Video",
+   "size": "150000000",
+   "source": "derivative",
+   "height": "240"
+  },
+  {
+   "name": "PaperLighthouse_psp.mp4",
+   "format": "PSP Video",
+   "size": "120000000",
+   "source": "derivative",
+   "height": "272"
+  },
+  {
    "name": "PaperLighthouse.srt",
    "format": "SubRip",
    "size": "30000",

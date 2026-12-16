@@ -5,6 +5,8 @@
 export const settings = [{ id: 'items', label: 'Items to open', type: 'number', value: 3 }];
 const BASE = 'https://archive.org';
 const VIDEO = /\.(mp4|m4v|mkv|webm)$/i;  // (not the small Ogg copies the Archive makes of each)
+const LOW = /(?:^|[_\s.-])(?:512kb|256kb|64kb|ipod|psp|iphone)(?:[_\s.]|$)/i;  // (the small device copies, by name or format)
+const tall = (f) => Math.max(Number(f.height) || 0, Math.round((Number(f.width) || 0) * 9 / 16));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => String(s || '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 // (Its search treats these as operators: dropped from the asked words.)
@@ -35,9 +37,15 @@ export async function search(query, ctx) {
     if (g.status !== 'fulfilled' || !Array.isArray(g.value?.files)) continue;
     const m = g.value; const id = m.metadata?.identifier; const label = String(m.metadata?.title || id || '').trim(); const y = String(m.metadata?.year || m.metadata?.date || '').slice(0, 4);
     if (!id) continue;
-    for (const f of m.files) {
-      if (!f?.name || !VIDEO.test(f.name) || /\.(gif|jpg|png)$/i.test(f.name)) continue;
-      const h = Number(f.height) || 0; const q2 = h >= 1000 ? '1080p' : h >= 700 ? '720p' : h >= 540 ? '576p' : h ? '480p' : undefined;
+    // (The uploaded files, and of the copies the Archive made — 512kb, iPod, PSP, iPhone, h.264 — the best one only:
+    // a small device copy only when nothing else plays.)
+    const vids = m.files.filter((f) => f?.name && VIDEO.test(f.name));
+    const orig = vids.filter((f) => f.source !== 'derivative');
+    const best = vids.filter((f) => f.source === 'derivative').map((f) => ({ f, low: LOW.test(`${f.name} ${f.format || ''}`) })).filter((d) => !d.low || !orig.length)
+      .sort((x, y) => Number(x.low) - Number(y.low) || tall(y.f) - tall(x.f) || (Number(y.f.size) || 0) - (Number(x.f.size) || 0))[0];
+    for (const f of [...orig, ...(best ? [best.f] : [])]) {
+      // (Named from the picture's real height — a wide film's from its width —; unknown left unnamed.)
+      const h = tall(f); const q2 = h >= 2000 ? '2160p' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h >= 540 ? '576p' : h >= 420 ? '480p' : h >= 320 ? '360p' : h ? '240p' : undefined;
       out.push({ title: `${label}${/^\d{4}$/.test(y) ? ` (${y})` : ''} — ${f.name}`, source: 'archive', url: `${BASE}/download/${encodeURIComponent(id)}/${f.name.split('/').map(encodeURIComponent).join('/')}`,
         size: Number(f.size) || undefined, seeds: 0, peers: 0, date: y || undefined, link: `${BASE}/details/${encodeURIComponent(id)}`, quality: q2,
         meta: { direct: true, site: 'Internet Archive', file: f.name, ...(want ? { exact: 'title' } : {}) } });
