@@ -202,7 +202,14 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
     e2.emit(tk([])); await new Promise((r) => setTimeout(r, 60)); e2.emit(tk(files));
     ok('hold: an engine that fetches nothing while paused is started after the wait; the choice applied when the files come', await h2 && JSON.stringify(e2.log.map((x) => x[0])) === '["resume","setFiles"]' && e2.log[1][2] === '0000100000000000', e2.log);
     const e3 = mkEng(); const h3 = P.holdForFiles(e3, 'k1', () => null, { wait: 5000 }); e3.emit(tk([])); e3.emit([]);
-    ok('hold: the download removed meanwhile → given up, nothing sent', (await h3) === false && !e3.log.length, e3.log); }
+    ok('hold: the download removed meanwhile → given up, nothing sent', (await h3) === false && !e3.log.length, e3.log);
+    // aria2 (the computer's engine): the paused magnet is a metadata step with one empty «[METADATA]» file; once resumed
+    // it is followed by the real download under another id (same hash) and the step leaves the list.
+    const H = 'ab'.repeat(20); const e4 = mkEng(); const h4 = P.holdForFiles(e4, 'g1', (xs) => P.prioritiesForEps(xs, SH2, [2, 3]), { wait: 30 });
+    e4.emit([{ id: 'g1', state: 'paused', infoHash: H, source: { magnet: 'magnet:?xt=urn:btih:' + H }, files: [{ index: 0, path: '[METADATA]' + H, size: 0, done: 0, priority: 1 }] }]);
+    await new Promise((r) => setTimeout(r, 60));
+    e4.emit([{ id: 'g2', state: 'downloading', infoHash: H, source: { magnet: 'magnet:?xt=urn:btih:' + H }, files: files.map((f) => ({ ...f, done: 0, priority: 1 })) }]);
+    ok('hold (aria2): the metadata step is not taken for the files; the follower (new id, same hash) gets the choice', await h4 && JSON.stringify(e4.log) === JSON.stringify([['resume', 'g1'], ['setFiles', 'g2', '0110000000000100'], ['resume', 'g2']]), e4.log); }
 
   // ---------- groups typed in order of preference ----------
   const pr1 = P.planSeason(APO, apo, { prefer: ['erai', 'VARYG', 'ToonsHub'] });

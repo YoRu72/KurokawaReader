@@ -561,18 +561,26 @@ export interface HoldEngine { onChange(fn: (tasks: Task[]) => void): () => void;
  *  Resolves true once applied (false: given up after `giveUp` ms, the task gone from the list for good, or no files). */
 export function holdForFiles(eng: HoldEngine, id: string, pick: (files: TaskFile[]) => (0 | 1 | 2)[] | null, o: { wait?: number; giveUp?: number } = {}): Promise<boolean> {
   return new Promise((res) => {
-    let started = false; let busy = false; let done = false; let seen = false;
+    let started = false; let busy = false; let done = false; let seen = false; let hash = '';
     const stop: { off?: () => void } = {};
     const finish = (v: boolean) => { if (done) return; done = true; clearTimeout(t1); clearTimeout(t2); stop.off?.(); res(v); };
     const start = () => { if (started) return Promise.resolve(); started = true; return eng.resume(id).catch(() => undefined); };
     const t1 = setTimeout(() => { if (!done) void start(); }, o.wait ?? 20000);
     const t2 = setTimeout(() => finish(false), o.giveUp ?? 30 * 60000);
+    const hashOf = (x: Task) => (x.infoHash || /btih:([a-z0-9]+)/i.exec(x.source?.magnet ?? '')?.[1] || '').toLowerCase();
     stop.off = eng.onChange((ts) => {
-      if (done || busy) return; const x = ts.find((y) => y.id === id);
+      if (done || busy) return; let x = ts.find((y) => y.id === id);
+      if (x) hash = hashOf(x) || hash;
+      // (aria2 — the computer's engine, or a remote one —: a magnet's metadata step is followed by the real download
+      // under another id, the first then left out of the list; the torrent is followed by its hash.)
+      else if (hash) x = ts.find((y) => hashOf(y) === hash);
       if (!x) { if (seen) finish(false); return; } seen = true;
-      if (!x.files.length) return;
-      busy = true;
-      void (async () => { const p = x.files.length > 1 ? pick(x.files) : null; if (p && eng.setFiles) await eng.setFiles(id, p).catch(() => undefined); await start(); finish(!!p); })();
+      // (Not yet its files: none (libtorrent before the metadata), or aria2's metadata step — one empty «[METADATA]» file.)
+      if (!x.files.length || !x.files.some((f) => f.size > 0)) return;
+      busy = true; const cur = x;
+      void (async () => { const p = cur.files.length > 1 ? pick(cur.files) : null; if (p && eng.setFiles) await eng.setFiles(cur.id, p).catch(() => undefined);
+        // (The follower may have come paused like the step before it.)
+        if (cur.id !== id) { started = true; await eng.resume(cur.id).catch(() => undefined); } else await start(); finish(!!p); })();
     });
     if (done) stop.off();
   });
