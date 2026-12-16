@@ -168,7 +168,7 @@ export interface Settings {
   /** The Videos tab (the Player add-on's library: the phone's videos, the recent ones, media servers). */
   videosTab?: boolean;
   /** Media servers (a media server, WebDAV) the library browses. */
-  mediaServers?: { id: string; type: 'jellyfin' | 'webdav'; name: string; url: string; user: string; pass?: string; token?: string; userId?: string }[];
+  mediaServers?: { id: string; type: 'jellyfin' | 'webdav'; name: string; url: string; user: string; pass?: string; token?: string; userId?: string; /** A media server's quality preset (src/video/mediaServer.ts QUALITIES); none: the file as it is. */ quality?: string }[];
   /** Archives: unpack subtitle archives as they arrive; unpack every downloaded archive. */
   autoUnpackSubs: boolean;
   autoUnpackAll: boolean;

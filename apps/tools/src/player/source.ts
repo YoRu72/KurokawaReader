@@ -28,7 +28,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
    *  source already, the outside player tried already. */
   retries?: number; switched?: boolean;
   /** This open decodes in software (a decode failure's one retry, mpvOptions.ts); the retry used for this source. */
-  softwareDecode?: boolean; swTried?: boolean }
+  softwareDecode?: boolean; swTried?: boolean;
+  /** A media server's item: its playback reported to the server (src/video/mediaServer.ts attachServerReport). */
+  server?: import('../video/mediaServer').ServerPlay }
 
 /** (PLY2) A download's file is whole on disk — its task done, or this file's every byte here (a torrent stopped or
  *  paused after it finished is not «done» but its file is): played by its path, never through the torrent stream. */

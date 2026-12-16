@@ -5589,4 +5589,13 @@ export const ja: Partial<Strings> = {
   calMovies: "映画",
   calMovieKey: "ウォッチリストの映画だけが表示されています。自分の TMDB キーがあれば、公開予定の映画がすべて表示されます。",
   calMovieKeyEnter: "キーを入力",
+  // (src/video/mediaServer.ts) a media server: whether it answers, its quality, the watched mark
+  serversOnline: "オンライン",
+  serversOffline: "オフライン",
+  serversQuality: "画質",
+  serversQualityOriginal: "オリジナル（ファイルそのまま）",
+  serversMarkWatched: "視聴済みにする",
+  serversMarkUnwatched: "未視聴にする",
+  serversMarkedWatched: "{name} を視聴済みにしました",
+  serversMarkedUnwatched: "{name} を未視聴にしました",
 };

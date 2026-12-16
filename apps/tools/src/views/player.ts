@@ -9,8 +9,10 @@ import { getSettings, updateSettings } from '../settings';
 import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { forgetPlayerOpen } from '../player/returnTo';
+import type { ServerPlay } from '../video/mediaServer';
 
-type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number; meta?: Task['meta'] }[]; meta?: Task['meta']; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
+type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number; meta?: Task['meta']; subtitles?: PlayOpts['subtitles']; startAt?: number; server?: ServerPlay }[]; meta?: Task['meta'];
+  /** A media server's item: the player tells the server what plays (src/video/mediaServer.ts). */ server?: ServerPlay; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
   /** An online source as the site gives it (its headers, HLS or not): another app gets it through the relay; the app's own player gets `inAppUrl()` (the proxy the web view needs). */ origin?: { url: string; headers: Record<string, string>; hls?: boolean }; inAppUrl?: () => Promise<string>;
   /** The app's own player: a fresh address when the one it plays has expired (src/player/streamGuard.ts). */ renew?: () => Promise<string>;
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
@@ -18,6 +20,7 @@ type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
   /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
   /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean; stub?: (durationSec: number) => boolean } };
+export type { PlayOpts };
 export type PlayWith = 'ask' | 'app' | 'external';
 export const canPlayExternally = (): boolean => { const p = nativePlatform(); return p === 'android' || p === 'desktop'; };
 

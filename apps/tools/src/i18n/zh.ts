@@ -5589,4 +5589,13 @@ export const zh: Partial<Strings> = {
   calMovies: "电影",
   calMovieKey: "只显示你待看列表中的电影。填入你自己的 TMDB 密钥后，将显示所有即将上映的电影。",
   calMovieKeyEnter: "输入密钥",
+  // (src/video/mediaServer.ts) a media server: whether it answers, its quality, the watched mark
+  serversOnline: "在线",
+  serversOffline: "离线",
+  serversQuality: "画质",
+  serversQualityOriginal: "原画（文件原样）",
+  serversMarkWatched: "标为已看",
+  serversMarkUnwatched: "标为未看",
+  serversMarkedWatched: "已将 {name} 标为已看",
+  serversMarkedUnwatched: "已将 {name} 标为未看",
 };

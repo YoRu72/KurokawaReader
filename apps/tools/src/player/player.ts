@@ -87,6 +87,8 @@ export function openPlayer(src: PlayerSource): void {
   // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
   let scr: { watched(): void; close(): void } | null = null;
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
+  let srvRep: { close(): void } | null = null;
+  if (src.server) { const sp = src.server; void import('../video/mediaServer').then((m) => { if (!playerGone) srvRep = m.attachServerReport(video, sp); }).catch(() => undefined); }
   // (Recovery — recoverHost.ts, the rules in recovery.ts —: the start watched, errors and stalls retried at the last
   // good place, then the next source, the outside mpv, or the failure screen. Its error listener
   // is the first one: what it takes, the stream guard and the file's own handling do not see.)
@@ -1768,7 +1770,7 @@ export function openPlayer(src: PlayerSource): void {
     closeSheets(); closePop(); keepFrame();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
-    scr?.close(); scr = null;
+    scr?.close(); scr = null; srvRep?.close(); srvRep = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off(); if (qx) Q.setPlaying(null, history());

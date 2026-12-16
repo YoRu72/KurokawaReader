@@ -56,7 +56,7 @@ const upFolder = () => up('/videos?tab=phone');
 const upServer = () => back('/videos?tab=servers');
 
 /* ---------- playing ---------- */
-async function play(url: string, name: string, o: { localPath?: string; playlist?: { url: string; name: string; localPath?: string }[]; origin?: { url: string; headers: Record<string, string> } } = {}): Promise<void> {
+async function play(url: string, name: string, o: import('./player').PlayOpts = {}): Promise<void> {
   const { openPlayer } = await import('./player'); await openPlayer(url, name, o);
 }
 async function urlOf(path: string): Promise<string | null> { const { localFileUrl } = await import('../player/files'); return localFileUrl(path); }
@@ -171,13 +171,19 @@ const DEVICE = (() => { try { let d = localStorage.getItem('kt.deviceId'); if (!
 const jfAuth = (token?: string) => `MediaBrowser Client="Kurokawa Tools", Device="${nativePlatform()}", DeviceId="${DEVICE}", Version="1"${token ? `, Token="${token}"` : ''}`;
 const basic = (s: Server) => `Basic ${btoa(unescape(encodeURIComponent(`${s.user}:${s.pass ?? ''}`)))}`;
 const base = (u: string) => u.trim().replace(/\/+$/, '');
+let MS: typeof import('../video/mediaServer') | null = null;
+const ms = () => import('../video/mediaServer').then((m) => (MS = m));
 
 function servers(out: HTMLElement): void {
   const list = servers_();
   out.append(h('p', { class: 'hint' }, t('serversHint')),
-    h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => h('div', { class: 'video-folder' }, h('span', { class: 'video-thumb' }, icon(s.type === 'jellyfin' ? 'tv' : 'cloud')),
-      h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'ltr' }, `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`)),
-      iconButton('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); navigate('/videos?tab=servers', true); }))) : [h('p', { class: 'empty small' }, t('serversNone'))])),
+    h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => { const badge = h('span', { class: 'srv-state' }); const addr = h('small', { class: 'src', dir: 'ltr' }, `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`);
+      // (Whether it answers now — and, a media server not at its saved address, the same host's other addresses tried.)
+      const show = (st: string) => { badge.className = `srv-state ${st}`; badge.textContent = st === 'online' ? t('serversOnline') : st === 'offline' ? t('serversOffline') : t('checking'); addr.textContent = `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`; };
+      show(MS?.healthOf(s.id) ?? 'checking'); void ms().then((m) => m.probe(s, show));
+      return h('div', { class: 'video-folder' }, h('span', { class: 'video-thumb' }, icon(s.type === 'jellyfin' ? 'tv' : 'cloud')),
+      h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('span', { class: 'srv-line' }, badge, addr)),
+      iconButton('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); navigate('/videos?tab=servers', true); })); }) : [h('p', { class: 'empty small' }, t('serversNone'))])),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => addServer() }, icon('plus'), t('serversAdd'))));
 }
 function addServer(): void {
@@ -191,14 +197,14 @@ function addServer(): void {
   const status = h('p', { class: 'src' });
   sh.body.append(h('div', { class: 'row' }, h('span', null, t('serversType')), kind), url, user, pass, name, note, status);
   const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
-    const u = base(url.value); if (!/^https?:\/\//.test(u)) { status.textContent = t('serversBadUrl'); return; }
+    // (A media server's address may be typed bare — «nas.local» —: http and https, with and without its usual port, are tried.)
+    const u = base(url.value); if (type === 'jellyfin' ? !u : !/^https?:\/\//.test(u)) { status.textContent = t('serversBadUrl'); return; }
     go.disabled = true; status.textContent = t('checking');
     try {
       const s: Server = { id: Date.now().toString(36), type, name: name.value.trim() || u.replace(/^https?:\/\//, ''), url: u, user: user.value.trim() };
       if (type === 'jellyfin') {
-        const r = await request(`${u}/Users/AuthenticateByName`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-emby-authorization': jfAuth(), authorization: jfAuth() }, body: JSON.stringify({ Username: s.user, Pw: pass.value }) });
-        if (r.status !== 200) throw new Error(r.status === 401 ? t('serversWrongLogin') : `HTTP ${r.status}`);
-        const j = JSON.parse(r.body) as { AccessToken: string; User: { Id: string } }; s.token = j.AccessToken; s.userId = j.User.Id;
+        const m = await ms(); const c = await m.connectFirst(u, s.user, pass.value, t('serversWrongLogin'));
+        Object.assign(s, { url: c.url, token: c.token, userId: c.userId }); if (!name.value.trim()) s.name = c.url.replace(/^https?:\/\//, '');
       } else {
         s.pass = pass.value;
         const r = await request(u + '/', { method: 'PROPFIND', headers: { depth: '0', authorization: basic(s) } });
@@ -209,23 +215,41 @@ function addServer(): void {
   } }, icon('check'), t('serversConnect')) as HTMLButtonElement;
   sh.actions.append(go);
 }
-type Entry = { id: string; name: string; folder: boolean; video: boolean; size?: number; image?: string; url?: string; headers?: Record<string, string>; sub?: string; seen?: boolean; progress?: number };
+type Entry = { id: string; name: string; folder: boolean; video: boolean; size?: number; image?: string; url?: string; headers?: Record<string, string>; sub?: string; seen?: boolean; progress?: number; jf?: import('../video/mediaServer').JfItem };
 async function browse(out: HTMLElement, srvId: string, at?: string): Promise<void> {
   const s = servers_().find((x) => x.id === srvId); if (!s) { navigate('/videos?tab=servers', true); return; }
-  const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? decodeURIComponent(at) : ''));
+  // (A media server: the quality it is asked to send — the file as it is, or its own transcode capped for a slow link.)
+  const quality = s.type === 'jellyfin' ? await ms().then((m) => pickButton(t('serversQuality'), m.QUALITIES.map((q) => [q.id, q.id === 'original' ? t('serversQualityOriginal') : localDigits(q.label)] as [string, string]), s.quality ?? 'original', (v) => { saveServers(servers_().map((x) => (x.id === s.id ? { ...x, quality: v === 'original' ? undefined : v } : x))); s.quality = v === 'original' ? undefined : v; }, t('close'))) : null;
+  quality?.classList.add('srv-quality'); quality?.setAttribute('aria-label', t('serversQuality'));
+  const crumb = h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upServer), h('b', { class: 'grow', dir: 'auto' }, s.name), h('small', { class: 'src', dir: 'auto' }, at && s.type === 'webdav' ? decodeURIComponent(at) : ''), quality);
   const list = h('div', { class: 'videos-list' }, skeletonRows(6));
   out.append(crumb, list);
   try {
     const items = s.type === 'jellyfin' ? await jellyfin(s, at) : await webdav(s, at);
     const vids = items.filter((x) => x.video);
-    list.replaceChildren(...(items.length ? items.map((x) => h('button', { type: 'button', class: x.folder ? 'video-folder' : 'video-row' + (x.seen ? ' seen' : ''), onclick: () => { if (x.folder) navigate(`/videos?tab=servers&srv=${s.id}&p=${encodeURIComponent(x.id)}`); else if (x.video) void playRemote(s, vids, vids.indexOf(x)); } },
-      h('span', { class: 'video-thumb' }, x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : icon(x.folder ? 'folder' : x.video ? 'film' : 'file'), x.progress ? h('i', { class: 'video-prog', style: { width: `${x.progress * 100}%` } }) : null),
-      h('span', { class: 'grow' }, h('b', { dir: 'auto' }, x.name), x.sub || x.size ? h('small', { class: 'src' }, [x.sub ?? '', x.size ? formatBytes(x.size) : ''].filter(Boolean).join(' · ')) : null), x.folder ? icon('chevronRight') : null)) : [h('p', { class: 'empty small' }, t('videosNone'))]));
+    const open = (x: Entry) => { if (x.folder) navigate(`/videos?tab=servers&srv=${s.id}&p=${encodeURIComponent(x.id)}`); else if (x.video) void playRemote(s, vids, vids.indexOf(x)); };
+    const thumb = (x: Entry) => h('span', { class: 'video-thumb' }, x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : icon(x.folder ? 'folder' : x.video ? 'film' : 'file'), x.progress && !x.seen ? h('i', { class: 'video-prog', style: { width: `${x.progress * 100}%` } }) : null);
+    const text = (x: Entry) => [h('b', { dir: 'auto' }, x.name), x.sub || x.size ? h('small', { class: 'src' }, [x.sub ?? '', x.size ? formatBytes(x.size) : ''].filter(Boolean).join(' · ')) : null];
+    // (A media server's video: its watched mark set or taken away on the server, beside it.)
+    const row = (x: Entry): HTMLElement => {
+      if (!(x.video && x.jf)) return h('button', { type: 'button', class: x.folder ? 'video-folder' : 'video-row' + (x.seen ? ' seen' : ''), onclick: () => open(x) }, thumb(x), h('span', { class: 'grow' }, ...text(x)), x.folder ? icon('chevronRight') : null);
+      const el = h('div', { class: 'video-row' + (x.seen ? ' seen' : '') }, thumb(x), h('button', { type: 'button', class: 'grow plain', onclick: () => open(x) }, ...text(x)),
+        iconButton('check', x.seen ? t('serversMarkUnwatched') : t('serversMarkWatched'), async () => {
+          const m = await ms(); const want = !x.seen;
+          if (!(await m.setPlayed(s, x.id, want))) { toast(t('stateFailed'), 'error'); return; }
+          x.seen = want; if (want) x.progress = undefined; if (x.jf?.UserData) { x.jf.UserData.Played = want; if (want) x.jf.UserData.PlaybackPositionTicks = 0; }
+          el.replaceWith(row(x)); toast(want ? t('serversMarkedWatched', { name: x.name }) : t('serversMarkedUnwatched', { name: x.name }));
+        }, { pressed: !!x.seen }));
+      el.querySelector('.icon-btn')?.classList.add('srv-seen');
+      return el;
+    };
+    list.replaceChildren(...(items.length ? items.map(row) : [h('p', { class: 'empty small' }, t('videosNone'))]));
   } catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
 }
 /** A server's video: a media server's straight stream (its key in the address); WebDAV's through the app's own local
  *  relay where it can sign the request, else as it is. */
 async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
+  if (s.type === 'jellyfin') { await playServer(s, vids, i); return; }
   const resolve = async (x: Entry) => { if (!x.url) return ''; if (x.headers && plug()?.proxyUrl) return (await plug()!.proxyUrl!({ url: x.url, headers: x.headers })).url; return x.url; };
   const near = vids.slice(Math.max(0, i - 30), i + 30);
   const playlist = (await Promise.all(near.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name })))).filter((x) => x.url);
@@ -234,15 +258,30 @@ async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   // (Its headers kept with it: another app reads it through the relay — on a computer too, where the page has none.)
   await play(url, vids[i].name, { playlist, origin: vids[i].headers && vids[i].url ? { url: vids[i].url!, headers: vids[i].headers! } : undefined });
 }
+/** A media server's video: as the chosen quality allows (the file itself, or the server's transcode), from where it was
+ *  left on the server, with its subtitles, its IMDb identity (tracking, Continue watching) and the server told what
+ *  plays; its neighbours in the folder the same, as the playlist. */
+async function playServer(s: Server, vids: Entry[], i: number): Promise<void> {
+  const m = await ms(); const near = vids.slice(Math.max(0, i - 30), i + 30).filter((x) => x.jf);
+  // (An episode's show's IMDb id, asked once per show — most folders are one season of one show.)
+  const shows = new Map<string, string | undefined>();
+  await Promise.all([...new Set(near.map((x) => x.jf!.Type === 'Episode' ? x.jf!.SeriesId : undefined).filter(Boolean) as string[])].map(async (id) => { shows.set(id, await m.seriesImdb(s, id)); }));
+  // (mpv — Android, Windows — and another app play the server's HLS; the web view only when its video element does: Safari, iOS.)
+  const plat = nativePlatform(); const canHls = plat === 'android' || plat === 'desktop' || document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '';
+  const item = (x: Entry) => { const j = x.jf!; const pb = m.playbackOf(s, j, s.quality, canHls); return { url: pb.url, name: x.name, meta: m.metaOf(j, j.SeriesId ? shows.get(j.SeriesId) : undefined), subtitles: pb.subtitles.length ? pb.subtitles : undefined, startAt: m.resumeAt(j), server: pb.report, hls: pb.hls }; };
+  const playlist = near.map(item); const me = playlist[near.indexOf(vids[i])] ?? item(vids[i]);
+  const { hls: _h, ...rest } = me; void _h;
+  await play(me.url, me.name, { ...rest, playlist: playlist.length > 1 ? playlist.map(({ hls: _x, ...p }) => p) : undefined, origin: me.hls ? { url: me.url, headers: {}, hls: true } : undefined });
+}
 async function jellyfin(s: Server, parent?: string): Promise<Entry[]> {
-  const H = { 'x-emby-authorization': jfAuth(s.token), authorization: jfAuth(s.token), accept: 'application/json' };
-  const path = parent ? `/Users/${s.userId}/Items?ParentId=${encodeURIComponent(parent)}&SortBy=SortName&SortOrder=Ascending&Fields=MediaSources,UserData&EnableImageTypes=Primary,Thumb&Limit=500` : `/Users/${s.userId}/Views`;
+  await ms(); const H = { 'x-emby-authorization': jfAuth(s.token), authorization: jfAuth(s.token), accept: 'application/json' };
+  const path = parent ? `/Users/${s.userId}/Items?ParentId=${encodeURIComponent(parent)}&SortBy=SortName&SortOrder=Ascending&Fields=${MS!.ITEM_FIELDS}&EnableImageTypes=Primary,Thumb&Limit=500` : `/Users/${s.userId}/Views`;
   const r = await request(`${s.url}${path}`, { headers: H }); if (r.status === 401) throw new Error(t('serversSignInAgain')); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  const j = JSON.parse(r.body) as { Items: { Id: string; Name: string; Type: string; IsFolder: boolean; ProductionYear?: number; IndexNumber?: number; ParentIndexNumber?: number; RunTimeTicks?: number; UserData?: { Played?: boolean; PlayedPercentage?: number } }[] };
+  const j = JSON.parse(r.body) as { Items: import('../video/mediaServer').JfItem[] };
   return j.Items.map((x) => {
     const video = ['Movie', 'Episode', 'Video', 'MusicVideo'].includes(x.Type);
     const sub = [x.Type === 'Episode' && x.IndexNumber ? `${x.ParentIndexNumber ? `S${x.ParentIndexNumber}` : ''}E${x.IndexNumber}` : '', x.ProductionYear ? String(x.ProductionYear) : '', x.RunTimeTicks ? dur(x.RunTimeTicks / 10000) : ''].filter(Boolean).join(' · ');
-    return { id: x.Id, name: x.Name, folder: x.IsFolder, video, sub, seen: !!x.UserData?.Played, progress: x.UserData?.PlayedPercentage ? x.UserData.PlayedPercentage / 100 : undefined, image: `${s.url}/Items/${x.Id}/Images/Primary?maxHeight=180&quality=80&api_key=${s.token}`, url: video ? `${s.url}/Videos/${x.Id}/stream?static=true&api_key=${s.token}` : undefined };
+    return { id: x.Id, name: x.Name, folder: !!x.IsFolder, video, sub, seen: !!x.UserData?.Played, progress: x.UserData?.PlayedPercentage ? x.UserData.PlayedPercentage / 100 : undefined, image: `${s.url}/Items/${x.Id}/Images/Primary?maxHeight=180&quality=80&api_key=${s.token}`, url: video ? `${s.url}/Videos/${x.Id}/stream?static=true&api_key=${s.token}` : undefined, jf: video ? x : undefined };
   });
 }
 async function webdav(s: Server, at?: string): Promise<Entry[]> {

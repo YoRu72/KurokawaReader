@@ -5589,4 +5589,13 @@ export const ko: Partial<Strings> = {
   calMovies: "영화",
   calMovieKey: "보관함의 영화만 표시됩니다. 직접 받은 TMDB 키가 있으면 개봉 예정인 모든 영화가 표시됩니다.",
   calMovieKeyEnter: "키 입력",
+  // (src/video/mediaServer.ts) a media server: whether it answers, its quality, the watched mark
+  serversOnline: "온라인",
+  serversOffline: "오프라인",
+  serversQuality: "화질",
+  serversQualityOriginal: "원본 (파일 그대로)",
+  serversMarkWatched: "시청함으로 표시",
+  serversMarkUnwatched: "시청 안 함으로 표시",
+  serversMarkedWatched: "{name}을(를) 시청함으로 표시했습니다",
+  serversMarkedUnwatched: "{name}을(를) 시청 안 함으로 표시했습니다",
 };

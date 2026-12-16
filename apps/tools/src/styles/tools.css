@@ -767,6 +767,16 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
 .video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+/* A media server: whether it answers (a dot and a word), its quality beside its name, a video's watched mark. */
+.srv-line { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.srv-line .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.srv-state { display: inline-flex; align-items: center; gap: 5px; flex: none; font: 600 12px var(--font-ui); color: var(--md-on-surface-variant); }
+.srv-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--md-outline); }
+.srv-state.online { color: var(--md-primary); } .srv-state.online::before { background: var(--md-primary); }
+.srv-state.offline { color: var(--md-error); } .srv-state.offline::before { background: var(--md-error); }
+.videos-crumb > .srv-quality { flex: 0 1 auto; width: auto; max-width: 52%; min-height: 48px; }
+.video-row .srv-seen { flex: none; min-width: 48px; min-height: 48px; }
+.video-row .srv-seen[aria-pressed="true"] { color: var(--md-primary); }
 /* A torrent's files, as a file manager: folders, progress, a box for each. */
 .kt-files summary { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .kt-files summary h3 { margin: 0; }
