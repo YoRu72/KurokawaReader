@@ -26,7 +26,10 @@ export function hashOf(magnet) {
   return out;
 }
 // (A batch: a range, «complete», or a season named with no episode — «Show S02 [BD 1080p]».)
-const isBatch = (t) => /batch|complete|全集|合集|\b\d{1,3}\s*[-~]\s*\d{1,3}\b/i.test(t) || (/\bS\d{1,2}\b|\bSeason\s*\d{1,2}\b/i.test(t) && !/\bS\d{1,2}\s?E\d|\s[-–]\s\d{1,4}(?:v\d)?\b|\[\d{1,4}(?:v\d)?\]|\bE(?:p|pisode)?\s?\d{1,4}\b/i.test(t));
+// (A title ending in a number — «Mob Psycho 100 - 05», «86 - 05» — is one episode, as the app reads it: a range counts
+// only rising, and with spaces round its dash only when zero-padded — «01 - 12».)
+const ranged = (t) => [...t.matchAll(/(?<![\d.\-])\b(\d{1,3})(\s*[-~～]\s*)(\d{1,3})\b(?![\-.]\d)/g)].some((m) => Number(m[3]) > Number(m[1]) && (!/\s/.test(m[2]) || !m[2].includes('-') || m[1][0] === '0'));
+const isBatch = (t) => /batch|complete|全集|合集/i.test(t) || ranged(t) || (/\bS\d{1,2}\b|\bSeason\s*\d{1,2}\b/i.test(t) && !/\bS\d{1,2}\s?E\d|\s[-–]\s\d{1,4}(?:v\d)?\b|\[\d{1,4}(?:v\d)?\]|\bE(?:p|pisode)?\s?\d{1,4}\b/i.test(t));
 
 export function readFeed(xml) {
   if (!/<rss[\s>]|<channel[\s>]/.test(xml)) throw Object.assign(new Error('Tokyo Toshokan answered with a web page instead of its feed (it may be checking visitors); try again later'), { final: true });

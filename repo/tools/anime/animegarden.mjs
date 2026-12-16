@@ -36,7 +36,10 @@ async function ask(q, search) {
   }
   throw last;
 }
-const isBatch = (t) => /合集|全集|batch|complete|\b\d{1,3}\s*[-~～]\s*\d{1,3}\b|\[\d{1,3}-\d{1,3}/i.test(t);
+// (A title ending in a number — «Mob Psycho 100 - 05», «86 - 05» — is one episode, as the app reads it: a range counts
+// only rising, and with spaces round its dash only when zero-padded — «01 - 12».)
+const ranged = (t) => [...t.matchAll(/(?<![\d.\-])\b(\d{1,3})(\s*[-~～]\s*)(\d{1,3})\b(?![\-.]\d)/g)].some((m) => Number(m[3]) > Number(m[1]) && (!/\s/.test(m[2]) || !m[2].includes('-') || m[1][0] === '0'));
+const isBatch = (t) => /合集|全集|batch|complete/i.test(t) || ranged(t);
 function map(r) {
   const hash = hashOf(r?.magnet); const title = String(r?.title || '').trim(); if (!hash || !title) return null;
   const date = r.createdAt ? new Date(r.createdAt) : undefined;

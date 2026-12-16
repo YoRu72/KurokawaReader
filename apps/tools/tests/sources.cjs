@@ -167,6 +167,9 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('Anime Garden: a collection («合集») marked batch', rs.find((r) => r.hash === HEX('4'))?.type === 'batch' && !a.type);
     f = fake(() => ({ body: data('garden-hoshizora.json') })); const bs = await G.batch({ ...SHOW, episode: 0, fetch: f });
     ok('Anime Garden batch: only collections', bs.length === 1 && bs[0].hash === HEX('4') && bs[0].type === 'batch' && bs[0].accuracy === 'medium', bs);
+    { const one = (t, c) => ({ title: t, magnet: `magnet:?xt=urn:btih:${HEX(c)}`, size: 1, type: '动画' });
+      f = fake(() => ({ body: JSON.stringify({ resources: [one('[Lumen] Hoshizora Bakery 100 - 05 [1080p]', 'a'), one('[Lumen] 星空面包房 [01-12][1080p]', 'b')] }) })); const ns = await G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
+      ok('Anime Garden: a title ending in a number is one episode, «[01-12]» a batch', !ns.find((r) => r.hash === HEX('a'))?.type && ns.find((r) => r.hash === HEX('b'))?.type === 'batch', ns.map((r) => [r.title, r.type])); }
     f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('garden-hoshizora.json') })); const again = await G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
     ok('Anime Garden: 429 then asked once more', f.asked.length === 2 && again.length === 4, f.asked.length);
     f = fake(() => ({ status: 503 })); await throwsWords('Anime Garden: failing twice', G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f }), /HTTP 503/); ok('Anime Garden: no third try', f.asked.length === 2);
@@ -192,6 +195,8 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
       const { readFeed } = await mod('anime/tokyotosho.mjs'); const it = (t, c) => `<item><category>Anime</category><title>${t}</title><description><![CDATA[<a href="magnet:?xt=urn:btih:${HEX(c)}">Magnet Link</a><br />Size: 1GB]]></description><pubDate>Fri, 06 Nov 2026 13:00:00 GMT</pubDate></item>`;
       const xs = readFeed(`<rss><channel>${it('[Kumo] Hoshizora Bakery - S02 [BD 1080p]', 'a')}${it('Hoshizora.Bakery.S02E05.1080p.WEB', 'b')}${it('[Kumo] Hoshizora Bakery S2 - 05 [1080p]', 'c')}</channel></rss>`);
       ok('Tokyo Toshokan: a season named with no episode is a batch; «S02E05» and «S2 - 05» are not', xs.find((r) => r.hash === HEX('a'))?.type === 'batch' && !xs.find((r) => r.hash === HEX('b'))?.type && !xs.find((r) => r.hash === HEX('c'))?.type, xs.map((r) => [r.title, r.type]));
+      const ys = readFeed(`<rss><channel>${it('[Kumo] Hoshizora Bakery 100 - 05 [1080p]', 'a')}${it('[Kumo] Hoshizora No. 8 - 09 [1080p]', 'b')}${it('[Kumo] Hoshizora Bakery - 05 [2026-10-05]', 'c')}${it('[Kumo] Hoshizora Bakery (01-12) [1080p]', 'd')}${it('[Kumo] Hoshizora Bakery - 01 ~ 12 [1080p]', 'e')}</channel></rss>`);
+      ok('Tokyo Toshokan: a title ending in a number, or a date, is not a range; «(01-12)» and «01 ~ 12» are', JSON.stringify(ys.map((r) => r.type ?? '')) === '["","","","batch","batch"]', ys.map((r) => [r.title, r.type]));
     }
     f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('tokyotosho-hoshizora.xml') })); await T.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
     ok('Tokyo Toshokan: 429 then asked once more', f.asked.length === 2, f.asked.length);

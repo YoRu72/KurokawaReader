@@ -500,8 +500,8 @@
       },
       "version": "0.1.0",
       "module": "anime/animegarden.mjs",
-      "sha256": "5ac7aaa7d136e2ffe4c62fe54d6d6756ba5fbfe3dda85cde545b83e94cd1ecef",
-      "size": 5708,
+      "sha256": "59ef36927e2be18791b243a1d1a16bbe55b645f106e44ec67620848e7f64e0e1",
+      "size": 6095,
       "icon": "magnet",
       "minApp": "0.27.3",
       "langs": [
@@ -522,8 +522,8 @@
       },
       "version": "0.1.0",
       "module": "anime/tokyotosho.mjs",
-      "sha256": "e90a73ad277df9bb475dd5de85a38078555b2c900258e6126c4c2ce046668040",
-      "size": 6428,
+      "sha256": "aab40fa5be2780450a57c1a469da0c53244e61fe9ec5bd406f2483b1f0914ed5",
+      "size": 6836,
       "icon": "magnet",
       "minApp": "0.27.3"
     },
