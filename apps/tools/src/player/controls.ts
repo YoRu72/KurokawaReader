@@ -70,6 +70,9 @@ export function toolControls(api: PlayerApi): Control[] {
     { id: 'info', icon: 'info', label: t('mediaInfo'), run: () => api.sheet('info') },
     { id: 'stats', icon: 'chart', label: t('statsOverlay'), run: () => api.toggleStats(), on: () => api.statsOn() },
     { id: 'copyTime', icon: 'copy', label: t('copyTime'), run: () => { const at = fmtTime(video.currentTime); void navigator.clipboard?.writeText(`${api.src.name} — ${at}`).then(() => api.flash(t('copiedTime', { t: at }))); } },
+    // (The episodes and the stream switcher, on a phone too: a computer's drawer and card, a phone's sheets.)
+    { id: 'episodes', icon: 'list', label: t('episodes'), run: () => api.sheet('episodes'), show: () => { const m = api.src.task?.meta ?? api.src.meta; return (api.src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)); } },
+    { id: 'streams', icon: 'swap', label: t('scStreams'), run: () => api.sheet('streams'), show: () => { const m = api.src.task?.meta ?? api.src.meta; return !!(m?.anilistId || m?.imdbId) || !!api.src.another; } },
     { id: 'keys', icon: 'keyboard', label: t('shortcutsTitle'), run: () => api.sheet('shortcuts'), show: () => nativePlatformIs('desktop') || nativePlatformIs('web') },
   ];
 }

@@ -5,7 +5,7 @@ import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
-import { Recovery, REC, nextStep, decodeFailure, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
+import { Recovery, stallWaitMs, nextStep, decodeFailure, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
 import { showFailure } from './failScreen';
 import { fmtTime, type PlayerSource } from './source';
 import type { MpvControl } from './mpv';
@@ -41,7 +41,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   const { src, video, mpv, key } = o; const plat = nativePlatform(); const engine: 'mpv' | 'web' = mpv ? 'mpv' : 'web';
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
-  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck });
+  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck, stallMs: stallWaitMs(getPrefs().stallWait) });
   let stopped = false; let screen: { close(): void } | null = null;
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
@@ -78,7 +78,7 @@ export function attachRecovery(o: RecoverHost): Recover {
     o.setBusy(true); const u = video.currentSrc || src.url; video.src = u; video.load();
     video.addEventListener('loadedmetadata', () => { if (at > 0.5) video.currentTime = at; void video.play().catch(() => undefined); }, { once: true });
   }
-  const whyOf = (f: Fail): string => f.kind === 'stall' ? t('recoverWhyStall', { n: REC.stallMs / 1000 }) : f.kind === 'cap' ? t('recoverWhyCap', { n: REC.capMs / 1000 }) : f.kind === 'frame' ? t('recoverWhyFrame') : f.kind === 'startup' ? t('streamNoStart') : f.why || t('stateFailed');
+  const whyOf = (f: Fail): string => f.kind === 'stall' ? t('recoverWhyStall', { n: R.stallMs / 1000 }) : f.kind === 'cap' ? t('recoverWhyCap', { n: R.capMs / 1000 }) : f.kind === 'frame' ? t('recoverWhyFrame') : f.kind === 'startup' ? t('streamNoStart') : f.why || t('stateFailed');
   function chain(f: Fail): void {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;

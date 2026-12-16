@@ -2,6 +2,7 @@
 // Audio, Video, Recovery & stats): one panel, shown in the player's own sheet and on the Player add-on's page in Settings.
 import { DECODING_KEYS, validateMpvConf } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
+import { STALL_WAIT_OPTIONS } from './recovery';
 import { fontRows as subFontRows } from './subFont';
 import { audioDeviceRow } from './audioDeviceRow';
 import { subFpsOptions } from './subFps';
@@ -54,7 +55,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));
   // (The bar's tools — the Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
-  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFramesAb')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')]];
+  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFramesAb')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')], ['episodes', t('episodes')], ['streams', t('scStreams')]];
   const layoutList = h('div', { class: 'dest-list pp-layout' });
   const drawLayout = () => { const bar = getPrefs().bar; const all = [...bar.map((id) => TOOL_NAMES.find((x) => x[0] === id)).filter((x): x is [string, string] => !!x), ...TOOL_NAMES.filter((x) => !bar.includes(x[0]))];
     layoutList.replaceChildren(...all.map(([id, label]) => { const on = bar.includes(id); const i = bar.indexOf(id);
@@ -107,8 +108,8 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (PL1: two stored choices — a picture's and a clip's —, the strips' subtitles buttons and the sheets mirror them.)
       sw(t('picSubsSetting'), 'frameSubs'), sw(t('clipSubsSetting'), 'clipSubs'),
       num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint'))),
-    group(t('ppPlayback'), ['resume', 'defaultSpeed', 'pcSpeeds', 'pcSleepMins', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive'],
-      sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
+    group(t('ppPlayback'), ['resume', 'defaultSpeed', 'pcSpeeds', 'pcSleepMins', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive', 'confirmLeave'],
+      sw(t('confirmLeaveSetting'), 'confirmLeave', t('confirmLeaveHint')), sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
       pick(t('resumePlayback'), 'resume', [['always', t('resumeAlways')], ['ask', t('resumeAsk')], ['never', t('resumeNever')]]), num(t('defaultSpeed'), 'defaultSpeed', 0.25, 4, 0.05),
       ...pcRows(numList(t('pcSpeedsSetting'), t('pcSpeedsHint'), 'pcSpeeds', (v, kept) => addableSpeed(v, kept)), numList(t('pcSleepSetting'), t('pcSleepHint'), 'pcSleepMins', (v, kept) => { const m = Math.round(v); return Number.isFinite(m) && m >= 1 && m <= 1440 && !CURATED_SLEEP.includes(m) && !kept.includes(m) ? m : null; })),
       sw(t('pitchCorrection'), 'pitchCorrection'),
@@ -135,8 +136,10 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     group(t('ppVideo'), ['aspect', 'ambient'],
       pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
       sw(t('ambientMode'), 'ambient', t('ambientModeHint'))),
-    group(t('setRecoveryStats'), ['recoverBlack', 'recoverStuck', 'statsAtOpen'],
-      sw(t('recoverBlackSetting'), 'recoverBlack', t('recoverBlackHint')), sw(t('recoverStuckSetting'), 'recoverStuck', t('recoverStuckHint')), sw(t('statsAtOpenSetting'), 'statsAtOpen', t('statsAtOpenHint'))),
+    group(t('setRecoveryStats'), ['recoverBlack', 'recoverStuck', 'statsAtOpen', 'stallWait', 'streamCheck', 'stubCheck'],
+      sw(t('recoverBlackSetting'), 'recoverBlack', t('recoverBlackHint')), sw(t('recoverStuckSetting'), 'recoverStuck', t('recoverStuckHint')), sw(t('statsAtOpenSetting'), 'statsAtOpen', t('statsAtOpenHint')),
+      h('div', { 'data-pref': 'stallWait' }, pick(t('stallWaitSetting'), 'stallWait', STALL_WAIT_OPTIONS.map((n) => [String(n), n ? t('stallWaitSec', { n: localDigits(n) }) : t('stallWaitAuto')] as [string, string]))),
+      sw(t('streamCheckSetting'), 'streamCheck', t('streamCheckHint')), sw(t('stubCheckSetting'), 'stubCheck', t('stubCheckHint'))),
   );
 }
 

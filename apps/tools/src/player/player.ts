@@ -149,7 +149,7 @@ export function openPlayer(src: PlayerSource): void {
     statsOn: () => !!statsOff || statsWant, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
     sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
-    close: () => close(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
+    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
@@ -157,8 +157,8 @@ export function openPlayer(src: PlayerSource): void {
       case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else phoneAudio(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('sleep'); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
-      case 'batch': if (pcUi) pcEpisodes(); else batchSheet(); break; case 'more': moreSheet(); break;
-      case 'episodes': pcEpisodes(); break; case 'streams': pcStreams(); break;
+      case 'batch': if (pcUi) episodesPanel(); else batchSheet(); break; case 'more': moreSheet(); break;
+      case 'episodes': episodesPanel(); break; case 'streams': streamsPanel(); break;
     } } };
   const ctl = makeControls(api);
   const chrome = (pcUi ? pcChrome : phoneChrome)(api, ctl);
@@ -191,7 +191,7 @@ export function openPlayer(src: PlayerSource): void {
   const bottomRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.style.setProperty('--kt-bottom-h', `${bottom.offsetHeight}px`)) : null; bottomRo?.observe(bottom); let levelTimer = 0; let hintTimer = 0; let hintWaits = false;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
-  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlocker.show(); return true; } close(); return true; } });
+  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlocker.show(); return true; } leaveAsk(); return true; } });
   let unBackFull: (() => void) | null = null;
   // (The full screen: on a phone the player's own — the system bars away —; on a computer the browser's, else the own —
   // one layer on the back stack either way.)
@@ -373,9 +373,23 @@ export function openPlayer(src: PlayerSource): void {
       if (playerGone) return;
       const tk = src.task;
       const renew = src.renew ?? (tk ? async () => { const { getEngine } = await import('../engine'); const e = getEngine(); if (!e.streamUrl) throw new Error('no stream'); return e.streamUrl(tk.id, src.fileIndex ?? 0); } : undefined);
-      guard = G.guardStream({ video, busy: () => centre.classList.contains('busy'), setBusy: (on) => { if (on) setBusy(); else unbusy(); }, notice, url: () => src.url, setUrl: (u) => { src.url = u; }, renew, torrent: tk?.kind === 'torrent', back: () => close(), another: src.another || src.after ? () => { const go = src.another; const hadAfter = !!src.after; close(); if (go && !hadAfter) go(); } : undefined, fileError, fmt: fmtTime, fail: (why) => rec.fail(why) });
+      guard = G.guardStream({ video, busy: () => centre.classList.contains('busy'), setBusy: (on) => { if (on) setBusy(); else unbusy(); }, notice, url: () => src.url, setUrl: (u) => { src.url = u; }, renew, torrent: tk?.kind === 'torrent', back: () => close(), another: src.another || src.after ? () => { const go = src.another; const hadAfter = !!src.after; close(); if (go && !hadAfter) go(); } : undefined, fileError, fmt: fmtTime, fail: (why) => rec.fail(why), quietMs: G.quietOf(getPrefs().stallWait) });
     });
   }
+  // (A stream's watches — the wake after a sleep, the «taking a while» and «does this look right?» pill, a stub —:
+  // streamWatch.ts, loaded for a stream only.)
+  let watch: import('./streamWatch').StreamWatch | null = null;
+  if (!src.localPath && /^https?:/i.test(src.url)) void import('./streamWatch').then((W) => {
+    if (playerGone) return; const m = src.task?.meta ?? src.meta; const known = !!(m?.anilistId || m?.imdbId);
+    watch = W.watchStream({ root, video, src, gone: () => playerGone, stream: true,
+      network: !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/i.test(src.url),
+      pickAnother: known || src.another ? () => streamsPanel() : null,
+      // (The web view's stream: its guard asks again from where it was; mpv: opened again there, when it was playing.)
+      reconnect: (at) => { if (guard) { guard.retry(); return; } if (video.paused) return; goingOn = true; close(); openPlayer({ ...src, startAt: at > 1 ? at : src.startAt, retries: 0 }); },
+      // (A stub: an auto-picked stream fails over to the next; else the switcher, or the page's own list.)
+      stub: () => { if (src.startup?.fail('stub')) { goingOn = true; close(); return; } video.pause(); if (known) streamsPanel(); else if (src.another) { const go = src.another; close(); go(); } },
+      top: () => Math.max(12, top.getBoundingClientRect().bottom + 8) });
+  });
   let lastSavedAt = -99;
   function onTime() {
     // (Nothing read while there is no video — the close's or a stream's new request emptied it: its 0 is not a place.)
@@ -761,7 +775,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'fullscreen': void fullscreen(); break; case 'mute': video.muted = !video.muted; volShown(); break;
       case 'frameFwd': frameStep(1); break; case 'frameBack': frameStep(-1); break;
       case 'speedUp': setSpeed(speed + 0.25); if (hud) speedShown(); break; case 'speedDown': setSpeed(speed - 0.25); if (hud) speedShown(); break; case 'speedUpFine': setSpeed(speed + 0.05); if (hud) speedShown(); break; case 'speedDownFine': setSpeed(speed - 0.05); if (hud) speedShown(); break; case 'speedReset': setSpeed(1); if (hud) speedShown(); break;
-      case 'close': if (isFull()) void exitFull(); else close(); break;
+      case 'close': if (isFull()) void exitFull(); else leaveAsk(); break;
       case 'abLoop': abPress(); break; case 'setA': markA(); break; case 'setB': markB(); break; case 'clearAb': abClear(); break; case 'abStrip': toggleAbStrip(); break;
       case 'savePicture': void saveFrame(); break; case 'savePictureClean': void saveFrame({ subs: false }); break;
       case 'shotSheet': toggleFrameStrip(false); toggleFramePad(true, 'shot'); break; case 'frameStrip': toggleFrameStrip(); break;
@@ -782,7 +796,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'seekPercent': { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (!d || !video.duration) return false; seekTo(video.duration * Number(d[2]) / 10); break; }
       // (Another player's keys: the skip button's own press, the panels, the window, the stream itself.)
       case 'skipSegment': if (e.code === 'Enter' && document.activeElement?.closest('button, a, input, select, [role=button]')) return false; if (!skipH?.skip()) return false; break;
-      case 'episodes': if (!pcUi) return false; pcEpisodes(); break; case 'streams': if (!pcUi) return false; pcStreams(); break;
+      case 'episodes': episodesPanel(); break; case 'streams': streamsPanel(); break;
       case 'pip': if (!api.canPip()) return false; void pip(); break; case 'lock': lock(true); break; case 'stats': toggleStats(); break;
       case 'aspect': cycleAspect(); break; case 'editLayout': ctl.layoutSheet(); break; case 'gif': void cutSheet(undefined, undefined, 'gif'); break;
       case 'sleepEnd': { const on = !!sleepEnds; setSleep(on ? 'off' : 'ep'); toast(on ? t('pcxSleepOff') : t('sleepTimerEnd')); break; }
@@ -1265,27 +1279,51 @@ export function openPlayer(src: PlayerSource): void {
     if (n) rows.push({ key: 'next', label: epLabel(n.w.season, n.w.episode), title: n.label, thumb: n.thumb, current: false, play: () => N.goNext(n, () => { goingOn = true; close(); }) });
     return rows;
   }
-  function pcEpisodes() {
-    const m = metaNow(); const known = !!(m?.anilistId || m?.imdbId);
-    void import('./pc/episodes').then((X) => X.openEpisodes(api, { show: m?.title || src.task?.name || src.name, now: [epLabel(m?.season, m?.episode), src.name].filter(Boolean).join(' · '),
-      rows: episodeRows, restart: () => { seekTo(0); void video.play(); }, streams: known ? () => pcStreams() : undefined }));
+  /** A known show's seasons (seasons.ts) as the drawer's rows — not for a playlist or a torrent's videos; none when the
+   *  title data cannot be had within 4 s (the rows above then: this episode and the next). */
+  async function seasonRows(): Promise<import('./pc/episodes').EpisodesHost['seasons']> {
+    const m = metaNow(); if ((src.playlist?.length ?? 0) > 1 || batchFiles().length > 1 || !m?.episode || !(m.anilistId || m.imdbId)) return undefined;
+    const S = await import('./seasons');
+    const L = await Promise.race([S.seasonList(m).catch(() => null), new Promise<null>((r) => window.setTimeout(() => r(null), 4000))]); if (!L) return undefined;
+    return { list: L.seasons, current: L.current, rows: async (id) => (await L.episodes(id)).map((e) => ({
+      key: `${e.season ?? ''}:${e.episode}`, label: epLabel(e.season, e.episode), title: e.title, facts: e.facts, thumb: e.thumb, watched: e.watched, upcoming: e.upcoming,
+      current: e.episode === m.episode && (e.season === undefined || e.season === m.season),
+      play: () => { goingOn = true; close(); void L.target(e).then((w) => import('../streams/autoplay').then((A) => A.watchAuto(w))).catch((err) => toast(String((err as Error).message ?? err), 'error')); },
+      streams: () => streamsFor(() => L.target(e), false, `${t('scStreams')} · ${epLabel(e.season, e.episode)}`) })) };
   }
-  function pcStreams() {
+  /** The episodes: a computer's drawer (pc/episodes.ts), a phone's sheet (phone/episodeSheet.ts) — the same host. */
+  function episodesPanel() {
+    const m = metaNow(); const known = !!(m?.anilistId || m?.imdbId);
+    void seasonRows().catch(() => undefined).then((seasons) => {
+      if (playerGone) return;
+      const host: import('./pc/episodes').EpisodesHost = { show: m?.title || src.task?.name || src.name, now: [epLabel(m?.season, m?.episode), src.name].filter(Boolean).join(' · '),
+        rows: episodeRows, restart: () => { seekTo(0); void video.play(); }, streams: known ? () => streamsPanel() : undefined, seasons };
+      if (pcUi) void import('./pc/episodes').then((X) => X.openEpisodes(api, host)); else void import('./phone/episodeSheet').then((X) => X.openPhoneEpisodes(host));
+    });
+  }
+  /** What plays now, as the sources are asked for it; null when it is no known title. */
+  async function targetNow() {
     const m = metaNow();
-    void import('./pc/streams').then((X) => X.openStreams(api, {
-      target: async () => {
-        if (m?.anilistId && m.episode) return (await import('../anime/watch')).animeWatchTarget(m.anilistId, m.episode);
-        if (m?.imdbId) return (await import('../views/tvTitle')).tvWatchTarget(m.imdbId, m.season, m.episode);
-        return null;
-      },
-      current: { hash: m?.hash, fileIdx: m?.fileIdx, url: src.url },
+    if (m?.anilistId && m.episode) return (await import('../anime/watch')).animeWatchTarget(m.anilistId, m.episode);
+    if (m?.imdbId) return (await import('../views/tvTitle')).tvWatchTarget(m.imdbId, m.season, m.episode);
+    return null;
+  }
+  /** The stream switcher for what plays (pc/streams.ts on a computer, phone/streamSheet.ts on a phone). */
+  const streamsPanel = () => streamsFor(targetNow, true);
+  /** The switcher for `target`: what plays now (its stream marked, its place kept for the one that takes over), or
+   *  another episode from the episodes list. */
+  function streamsFor(target: () => Promise<import('../streams/autoplay').WatchTarget | null>, now: boolean, title?: string) {
+    const m = metaNow();
+    const host: import('./pc/streams').StreamsHost = { target,
+      current: now ? { hash: m?.hash, fileIdx: m?.fileIdx, url: src.url } : {},
       // (Played in place: the place kept under the episode's own key too, so the stream that takes over starts there.)
       pick: (w, s, session) => {
-        const online = keysOf({ url: '', name: '', meta: m }).key; if (m && online !== key && video.currentTime > 5) keepPlace(online, placeAt(video.currentTime, video.duration));
+        if (now) { const online = keysOf({ url: '', name: '', meta: m }).key; if (m && online !== key && video.currentTime > 5) keepPlace(online, placeAt(video.currentTime, video.duration)); }
         goingOn = true; close(); void import('../streams/autoplay').then((A) => A.play(w, s, undefined, { auto: false, session }));
       },
-      another: src.another ? () => { const go = src.another!; close(); go(); } : undefined,
-    }));
+      another: now && src.another ? () => { const go = src.another!; close(); go(); } : undefined,
+    };
+    if (pcUi) void import('./pc/streams').then((X) => X.openStreams(api, host)); else void import('./phone/streamSheet').then((X) => X.openPhoneStreams(host, { title }));
   }
   /** The same source opened again where it is (Ctrl+Alt+R). */
   function reloadAt() { toast(t('pcxReloading'), 'info', 2000); const at = video.currentTime; goingOn = true; close(); openPlayer({ ...src, startAt: at > 1 ? at : src.startAt, retries: 0 }); }
@@ -1524,8 +1562,10 @@ export function openPlayer(src: PlayerSource): void {
     sh.body.append(h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
       row('music', t('audioSection'), () => (pcUi ? pcAudio() : phoneAudio()), getPrefs().eqOn ? t('equalizer') : undefined),
-      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? pcEpisodes() : playlistMenu()), localDigits(src.playlist.length))] : []),
-      ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? pcEpisodes() : batchSheet()), localDigits(batchFiles().length))] : []),
+      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? episodesPanel() : playlistMenu()), localDigits(src.playlist.length))] : []),
+      ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? episodesPanel() : batchSheet()), localDigits(batchFiles().length))] : []),
+      ...(!(src.playlist && src.playlist.length > 1) && batchFiles().length <= 1 && metaNow()?.episode && (metaNow()?.anilistId || metaNow()?.imdbId) ? [row('list', t('episodes'), () => episodesPanel())] : []),
+      ...(metaNow()?.anilistId || metaNow()?.imdbId || src.another ? [row('swap', t('scStreams'), () => streamsPanel())] : []),
       row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
@@ -1677,6 +1717,11 @@ export function openPlayer(src: PlayerSource): void {
   }
 
   // ---- closing
+  /** The player left by the reader (Back, Escape, the back button): asked first when «Ask before leaving» is on (leaveConfirm.ts). */
+  function leaveAsk() {
+    if (!getPrefs().confirmLeave || playerGone) { close(); return; }
+    void import('./leaveConfirm').then((L) => { if (!playerGone) L.askLeave(root, () => close(), (on) => vis.hold('panel', on)); });
+  }
   function close() {
     closeSheets(); closePop();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
@@ -1693,7 +1738,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller && !replaced) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; watch?.stop(); watch = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

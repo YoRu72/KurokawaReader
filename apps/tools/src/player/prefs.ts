@@ -94,6 +94,10 @@ export interface PlayerPrefs {
   /** Recovery & stats: a picture that stays black (sound, no size) and a load that never starts asked again
    *  (recovery.ts); the playback stats shown as each video opens. */
   recoverBlack: boolean; recoverStuck: boolean; statsAtOpen: boolean;
+  /** How long a stalled stream is waited for before it is asked again, in seconds (recovery.ts STALL_WAIT_OPTIONS; 0: the
+   *  app's own); «Does this stream look right?» once a picked stream plays (streamWatch.ts); a stream far shorter
+   *  than an episode passed over (streamWatch.ts); a question before leaving the player (leaveConfirm.ts). */
+  stallWait: number; streamCheck: boolean; stubCheck: boolean; confirmLeave: boolean;
   /** Playback: the aspect remembered per video; a video opened from a folder gets its folder's videos as the queue; the system bars (immersive); fewer animations; glass controls; the player always dark. */
   rememberAspect: boolean; autoQueueFolder: boolean; immersive: 'both' | 'status' | 'none'; reduceMotion: boolean; glassControls: boolean; alwaysDark: boolean;
   /** Decoder: extra mpv options, one «key=value» a line (an mpv.conf of the reader's own), applied when a video opens. */
@@ -111,7 +115,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, pipOnLeave: true,
-  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
+  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, stallWait: 0, streamCheck: false, stubCheck: true, confirmLeave: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',

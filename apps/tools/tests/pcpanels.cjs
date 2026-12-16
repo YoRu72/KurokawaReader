@@ -4,7 +4,7 @@
 //   · alone: the switcher's filters (quality and format read from the text, a choice no stream has put back to «any»,
 //     cached only never empties the list, the count of filters on), the stream playing found by its hash or address;
 //   · the drawer: Shift+E opens it at the end side (the start side in Arabic), 440 px at most over a shade; this
-//     episode («Now playing», Restart) and the next one from the title data; Escape closes it, the focus back;
+//     episode («Now playing», Restart) and the season's others from the title data; Escape closes it, the focus back;
 //   · the switcher: W opens it; the add-on's streams listed as they come, the one playing first and marked; Filters:
 //     the quality chips with their counts, one picked narrows the list and counts on the button, Reset; Escape closes
 //     the filters first, then the switcher; a stream picked plays in place (a new player on its address);
@@ -99,7 +99,7 @@ const nd = (x) => String(x ?? '').replace(/[٠-٩]/g, (c) => String('٠١٢٣٤�
         shade: getComputedStyle(document.querySelector('.pcx-epd-scrim')).backgroundColor, focus: !!document.activeElement?.closest('.pcx-epd'), bars: !document.querySelector('.kt-player').classList.contains('hide-ui') }; });
     const atEnd = lang === 'ar' ? d.left === 0 : d.right === d.vw;
     ok(`${T} drawer: 440 px at the ${lang === 'ar' ? 'start (Arabic)' : 'end'} side, over a 35 % shade, the focus in, the bars held`, d.w === 440 && atEnd && /0\.35/.test(d.shade) && d.focus && d.bars, d);
-    ok(`${T} drawer: this episode marked and Restart, the next one from the title data with Play`, d.rows.length === 2 && d.rows[0].cur && /1/.test(nd(d.rows[0].label)) && /2/.test(nd(d.rows[1].label)) && /S01E02/.test(d.rows[1].title) && d.rows[0].play !== d.rows[1].play, d.rows);
+    ok(`${T} drawer: the season's every episode from the title data, this one marked and Restart, the others with Play`, d.rows.length === 3 && d.rows[0].cur && /1/.test(nd(d.rows[0].label)) && /2/.test(nd(d.rows[1].label)) && d.rows[1].title === 'The Second Tide' && d.rows[0].play !== d.rows[1].play, d.rows);
     await shot(p, `drawer-${lang}-${theme}`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(450);
     ok(`${T} drawer: Escape closes it (the player stays)`, await p.evaluate(() => !document.querySelector('.pcx-epd-wrap') && !!document.querySelector('.kt-player')));
