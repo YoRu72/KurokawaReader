@@ -31,7 +31,7 @@ const form = (o: Record<string, string>) => new URLSearchParams(o).toString();
 async function tokenCall(body: Record<string, string>): Promise<Tok> {
   const r = await request(`${authBase()}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form({ client_id: malClientId(), ...body }), timeoutMs: 30000 });
   let j: { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; message?: string } = {}; try { j = JSON.parse(r.body); } catch { /* below */ }
-  if (r.status !== 200 || !j.access_token) throw new Error(`MyAnimeList: ${j.message || j.error || `HTTP ${r.status}`}`);
+  if (r.status !== 200 || !j.access_token) throw Object.assign(new Error(`MyAnimeList: ${j.message || j.error || `HTTP ${r.status}`}`), { status: r.status });
   return { access: j.access_token, refresh: j.refresh_token ?? '', exp: Date.now() + (j.expires_in ?? 3600) * 1000, name: tok()?.name ?? '' };
 }
 /** The address the sign-in ended on (with ?code=…&state=…): the code exchanged, the account read and kept. */
@@ -47,8 +47,10 @@ export async function malFinish(address: string): Promise<string> {
 }
 // (A refresh token is good once: calls that find the token run out together share one renewal.)
 let renewing: Promise<Tok> | null = null;
+// (Only MAL refusing the refresh token — 400 invalid_grant, 401 — ends the sign-in; a cut connection or a 5xx keeps it.)
+const refused = (e: unknown): boolean => { const st = (e as { status?: number })?.status; return st === 400 || st === 401; };
 function renew(old: Tok): Promise<Tok> {
-  renewing ??= tokenCall({ grant_type: 'refresh_token', refresh_token: old.refresh }).then((x) => { const n = { ...x, name: old.name }; keepTok(n); return n; }, (e) => { keepTok(null); throw e; }).finally(() => { setTimeout(() => { renewing = null; }, 0); });
+  renewing ??= tokenCall({ grant_type: 'refresh_token', refresh_token: old.refresh }).then((x) => { const n = { ...x, name: old.name }; keepTok(n); return n; }, (e) => { if (refused(e)) keepTok(null); throw e; }).finally(() => { setTimeout(() => { renewing = null; }, 0); });
   return renewing;
 }
 /** One call to the API, the token renewed once when MAL says it has run out. */
@@ -56,7 +58,7 @@ async function malFetch(path: string, init: { method?: string; body?: string } =
   let t = tok(); if (!t) throw new Error('MyAnimeList: sign in');
   const go = (x: Tok) => request(`${apiBase()}${path}`, { method: init.method ?? 'GET', headers: { Authorization: `Bearer ${x.access}`, ...(init.body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: init.body, timeoutMs: 30000 });
   let r = await go(t);
-  if (r.status === 401 && t.refresh) { try { t = await renew(t); r = await go(t); } catch { throw new Error('MyAnimeList: sign in again'); } }
+  if (r.status === 401 && t.refresh) { try { t = await renew(t); } catch (e) { if (refused(e)) throw new Error('MyAnimeList: sign in again'); throw Object.assign(new Error('MyAnimeList: unreachable'), { later: true }); } r = await go(t); }
   if (r.status === 429) throw Object.assign(new Error('MyAnimeList: HTTP 429'), { later: true, retryAfter: Number(r.headers['retry-after']) || 60 });
   if (r.status >= 400) throw new Error(`MyAnimeList: HTTP ${r.status}`);
   return r;
