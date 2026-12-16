@@ -1,0 +1,131 @@
+{
+ "status": "OK",
+ "resources": [
+  {
+   "id": 1,
+   "provider": "dmhy",
+   "providerId": "9001",
+   "title": "[Lumen字幕组] 星空面包房 第二季 / Hoshizora Bakery S2 - 05 [1080p][简日双语]",
+   "href": "https://example.test/9001",
+   "type": "动画",
+   "magnet": "magnet:?xt=urn:btih:CEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIR",
+   "size": 734003200,
+   "createdAt": "2026-11-06T12:00:00.000Z",
+   "fetchedAt": "2026-11-06T12:05:00.000Z",
+   "publisher": {
+    "id": 1,
+    "name": "lumen"
+   },
+   "fansub": {
+    "id": 1,
+    "name": "Lumen字幕组"
+   }
+  },
+  {
+   "id": 2,
+   "provider": "ani",
+   "providerId": "2222222222222222222222222222222222222222",
+   "title": "[ANi] Hoshizora Bakery S2 - 05 [1080P][Baha][WEB-DL][AAC AVC][CHT][MP4]",
+   "href": "https://example.test/ani",
+   "type": "动画",
+   "magnet": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222",
+   "size": 690000000,
+   "createdAt": "2026-11-06T15:00:00.000Z",
+   "fetchedAt": "2026-11-06T15:05:00.000Z",
+   "publisher": {
+    "id": 2,
+    "name": "ANi"
+   },
+   "fansub": {
+    "id": 2,
+    "name": "ANi"
+   }
+  },
+  {
+   "id": 3,
+   "provider": "moe",
+   "providerId": "m3",
+   "title": "[Lumen字幕组] 星空面包房 第二季 / Hoshizora Bakery S2 - 05 [1080p][简日双语]",
+   "href": "https://example.test/m3",
+   "type": "动画",
+   "magnet": "magnet:?xt=urn:btih:1111111111111111111111111111111111111111",
+   "size": 734003200,
+   "createdAt": "2026-11-06T12:01:00.000Z",
+   "fetchedAt": "2026-11-06T12:06:00.000Z",
+   "publisher": {
+    "id": 1,
+    "name": "lumen"
+   },
+   "fansub": {
+    "id": 1,
+    "name": "Lumen字幕组"
+   }
+  },
+  {
+   "id": 4,
+   "provider": "dmhy",
+   "providerId": "9004",
+   "title": "[Lumen字幕组] 星空面包房 第二季 / Hoshizora Bakery S2 [01-12][1080p][简日双语]",
+   "href": "https://example.test/9004",
+   "type": "合集",
+   "magnet": "magnet:?xt=urn:btih:IRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCE",
+   "size": 8800000000,
+   "createdAt": "2026-10-01T12:00:00.000Z",
+   "fetchedAt": "2026-10-01T12:05:00.000Z",
+   "publisher": {
+    "id": 1,
+    "name": "lumen"
+   },
+   "fansub": {
+    "id": 1,
+    "name": "Lumen字幕组"
+   }
+  },
+  {
+   "id": 5,
+   "provider": "dmhy",
+   "providerId": "9005",
+   "title": "[Lumen字幕组] Hoshizora Bakery S2 - 05 [720p]",
+   "href": "https://example.test/9005",
+   "type": "动画",
+   "magnet": "",
+   "size": 300000000,
+   "createdAt": "2026-11-06T12:00:00.000Z",
+   "fetchedAt": "2026-11-06T12:05:00.000Z",
+   "publisher": {
+    "id": 1,
+    "name": "lumen"
+   }
+  },
+  {
+   "id": 6,
+   "provider": "dmhy",
+   "providerId": "9006",
+   "title": "[Kumo字幕组] 月光面包师 / Moonlit Bakers - 05 [1080p]",
+   "href": "https://example.test/9006",
+   "type": "动画",
+   "magnet": "magnet:?xt=urn:btih:MZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTG&tr=udp%3A%2F%2Ftracker.example.test%3A80",
+   "size": 500000000,
+   "createdAt": "2026-11-05T12:00:00.000Z",
+   "fetchedAt": "2026-11-05T12:05:00.000Z",
+   "publisher": {
+    "id": 3,
+    "name": "kumo"
+   },
+   "fansub": {
+    "id": 3,
+    "name": "Kumo字幕组"
+   }
+  }
+ ],
+ "pagination": {
+  "page": 1,
+  "pageSize": 50,
+  "complete": true
+ },
+ "filter": {
+  "search": [
+   "hoshizora bakery 05"
+  ]
+ }
+}

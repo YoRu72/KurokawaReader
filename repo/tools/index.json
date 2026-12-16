@@ -274,7 +274,10 @@
         "anime-nekobt",
         "anime-subsplease",
         "anime-animetosho",
-        "anime-mikan"
+        "anime-mikan",
+        "anime-animegarden",
+        "anime-tokyotosho",
+        "anime-aniliberty"
       ]
     },
     {
@@ -286,10 +289,10 @@
       "descriptions": {
         "ar": "الحلقات والحزم من nyaa.si: كل أسماء العمل وكل صيغ كتابة الحلقة في الإصدارات («- 05» و«S02E05» و«S2 - 05» والرقم من الموسم الأول) في طلبٍ واحد؛ ولا يُجاب طلب الحزمة إلا بحزمٍ حقيقية؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "module": "anime/nyaa.mjs",
-      "sha256": "0d41fd77303a184e9df4da31353657baac027fb1fd55817a078fd09b60eeb32f",
-      "size": 11664,
+      "sha256": "1086b405a71bf47f8f4fe892f14d64072d49c2b66b64ae9d5816a2108be08121",
+      "size": 11863,
       "icon": "magnet",
       "settings": [
         {
@@ -336,6 +339,17 @@
           "label": "Extra word (e.g. Dubbed, Arabic)",
           "labels": {
             "ar": "كلمة إضافية (مثل Arabic)"
+          },
+          "type": "text"
+        },
+        {
+          "id": "uploader",
+          "label": "Uploader (one Nyaa account, e.g. a release group's; empty: everyone)",
+          "labels": {
+            "ar": "الرافع (حساب واحد في Nyaa، كحساب فريق إصدار؛ فارغ: الجميع)",
+            "ja": "アップローダー（Nyaa のアカウント 1 つ、例: リリースグループのもの。空欄: 全員）",
+            "ko": "업로더(Nyaa 계정 하나, 예: 릴리스 그룹 계정. 비우면 모두)",
+            "zh": "上传者（一个 Nyaa 账号，如某发布组的；留空：所有人）"
           },
           "type": "text"
         }
@@ -470,6 +484,69 @@
       "minApp": "0.27.3",
       "langs": [
         "zh"
+      ]
+    },
+    {
+      "id": "anime-animegarden",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Anime Garden",
+      "description": "Releases of the Chinese fansub groups from dmhy, Bangumi Moe and ANi in one search (Anime Garden), with sizes and which are collections. On at first only when Chinese is among your subtitle languages or is the app's language.",
+      "descriptions": {
+        "ar": "إصدارات فرق الترجمة الصينية من dmhy وBangumi Moe وANi في بحثٍ واحد (Anime Garden)، مع الأحجام وأيّها مجموعات. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ja": "dmhy・Bangumi Moe・ANi の中国語字幕グループのリリースを一度に検索（Anime Garden）。サイズとまとめかどうかが分かります。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
+        "ko": "dmhy·Bangumi Moe·ANi의 중국어 자막 그룹 릴리스를 한 번에 검색(Anime Garden). 크기와 묶음 여부를 알려 줍니다. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
+        "zh": "一次搜索动漫花园、萌番组与 ANi 的中文字幕组发布（Anime Garden），附大小并标明合集。仅当字幕语言或应用语言包含中文时默认开启。"
+      },
+      "version": "0.1.0",
+      "module": "anime/animegarden.mjs",
+      "sha256": "5ac7aaa7d136e2ffe4c62fe54d6d6756ba5fbfe3dda85cde545b83e94cd1ecef",
+      "size": 5708,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "zh"
+      ]
+    },
+    {
+      "id": "anime-tokyotosho",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Tokyo Toshokan",
+      "description": "Episodes and batches listed on Tokyo Toshokan, an index of releases from Nyaa, AniDex and the groups' own trackers — its anime, raw, non-English and batch sections only. It gives sizes but no seeder counts.",
+      "descriptions": {
+        "ar": "الحلقات والحزم المدرجة في Tokyo Toshokan، فهرسٍ لإصدارات Nyaa وAniDex ومتتبّعات الفرق نفسها — من أقسام الأنمي والخام وغير الإنجليزية والحزم وحدها. يذكر الأحجام دون عدد الباذرين.",
+        "ja": "Nyaa・AniDex・各グループのトラッカーのリリースをまとめた索引 Tokyo Toshokan のエピソードとまとめ。アニメ・Raw・英語以外・まとめの各セクションのみ。サイズは分かりますがシーダー数はありません。",
+        "ko": "Nyaa·AniDex·각 그룹 트래커의 릴리스를 모은 색인 Tokyo Toshokan의 에피소드와 묶음. 애니메이션·원본·비영어·묶음 섹션만. 크기는 알려 주지만 시더 수는 없습니다.",
+        "zh": "东京图书馆（Tokyo Toshokan）收录的单集与合集，汇集 Nyaa、AniDex 及各字幕组自有 tracker 的发布——仅限动画、生肉、非英语和合集分区。提供大小，但没有做种数。"
+      },
+      "version": "0.1.0",
+      "module": "anime/tokyotosho.mjs",
+      "sha256": "e90a73ad277df9bb475dd5de85a38078555b2c900258e6126c4c2ce046668040",
+      "size": 6428,
+      "icon": "magnet",
+      "minApp": "0.27.3"
+    },
+    {
+      "id": "anime-aniliberty",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "AniLiberty",
+      "description": "Anime with Russian voice-over from AniLiberty (formerly AniLibria): season packs told by the show's MyAnimeList id, with sizes and seeders. On at first only when Russian is among your subtitle languages.",
+      "descriptions": {
+        "ar": "أنمي بدبلجة روسية من AniLiberty (AniLibria سابقًا): حزم مواسم يُعرف العمل فيها بمعرّف MyAnimeList، مع الأحجام والباذرين. يعمل من البداية فقط إن كانت الروسية من لغات ترجمتك.",
+        "ja": "AniLiberty（旧 AniLibria）のロシア語吹き替えアニメ。MyAnimeList の ID で作品を特定したシーズンまとめで、サイズとシーダー数付き。字幕言語にロシア語があるときだけ最初からオンになります。",
+        "ko": "AniLiberty(구 AniLibria)의 러시아어 더빙 애니메이션. MyAnimeList ID로 작품을 찾은 시즌 묶음이며 크기와 시더 수를 알려 줍니다. 자막 언어에 러시아어가 있을 때만 처음부터 켜집니다.",
+        "zh": "来自 AniLiberty（原 AniLibria）的俄语配音动画：按作品的 MyAnimeList ID 找到的整季合集，附大小与做种数。仅当字幕语言包含俄语时默认开启。"
+      },
+      "version": "0.1.0",
+      "module": "anime/aniliberty.mjs",
+      "sha256": "e05b60381b4f15fa8ae8593a4882dcb6e722b5302eb1bf3b34c0034d6507d660",
+      "size": 4904,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "ru"
       ]
     },
     {

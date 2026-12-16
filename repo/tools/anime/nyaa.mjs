@@ -4,6 +4,7 @@
 // reader's script), «Title - 05», «S02E05», «S2 - 05», «2nd Season - 05», the number counted from the first season.
 // The feed holds the best 75 by seeders and ignores paging, so the query is kept narrow instead. Each release's
 // episode, resolution and group are read from its name; a batch is told by its name, and only batches answer a batch.
+// An uploader set in the settings narrows every search to that account's releases (a release group one trusts).
 const TR = ['http://nyaa.tracker.wf:7777/announce', 'udp://open.stealth.si:80/announce', 'udp://tracker.opentrackr.org:1337/announce', 'udp://exodus.desync.com:6969/announce', 'udp://tracker.torrent.eu.org:451/announce'].map((x) => `&tr=${encodeURIComponent(x)}`).join('');
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const unent = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()] ?? m));
@@ -53,8 +54,8 @@ export function look(title) {
 const plain = (r) => (r.status === 429 ? 'Nyaa is limiting requests right now (too many); try again in a minute' : `Nyaa answered HTTP ${r.status}`);
 // (Asked once more, after a short pause, when Nyaa is busy, failing or unreachable; a web page in place of the feed is
 // said in words — a check for visitors, or a mirror address that is not a Nyaa site.)
-async function rss(fetch, base, q, cat, filter) {
-  const url = `${base}/?page=rss&q=${encodeURIComponent(q)}&c=${cat}&f=${filter}&s=seeders&o=desc`;
+async function rss(fetch, base, q, cat, filter, user) {
+  const url = `${base}/?page=rss&q=${encodeURIComponent(q)}&c=${cat}&f=${filter}${user ? `&u=${encodeURIComponent(user)}` : ''}&s=seeders&o=desc`;
   let last;
   for (let i = 0; i < 2; i++) {
     try {
@@ -80,7 +81,7 @@ async function ask(q, o, groups) {
   const kw = words(String(o.keyword || ''));
   const gs = [...new Set(groups.map((g) => words(g, 12)).filter(Boolean).map((g) => (kw ? `${g} ${kw}` : g)))].slice(0, 14);
   if (!gs.length) return [];
-  const rows = await rss(q.fetch, base, gs.length > 1 ? gs.map((g) => `(${g})`).join('|') : gs[0], categoryOf(o, q), String(o.filter ?? '0'));
+  const rows = await rss(q.fetch, base, gs.length > 1 ? gs.map((g) => `(${g})`).join('|') : gs[0], categoryOf(o, q), String(o.filter ?? '0'), String(o.uploader || '').trim());
   const seen = new Set(); return rows.filter((r) => !seen.has(r.hash) && seen.add(r.hash));
 }
 // (Every word of the name is in the release's — not as one run: «words» leaves out «Journey's», which a release spells

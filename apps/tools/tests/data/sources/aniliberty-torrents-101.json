@@ -1,0 +1,74 @@
+[
+ {
+  "id": 119,
+  "hash": "9999999999999999999999999999999999999999",
+  "size": 3200000000,
+  "type": {
+   "value": "WEBRip"
+  },
+  "label": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [WEBRip 1080p][HEVC][1-6]",
+  "codec": {
+   "value": "x265/HEVC"
+  },
+  "magnet": "magnet:?xt=urn:btih:9999999999999999999999999999999999999999&dn=x&tr=http://tracker.example.test:2710/announce",
+  "seeders": 30,
+  "leechers": 2,
+  "quality": {
+   "value": "1080p"
+  },
+  "filename": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [WEBRip 1080p][HEVC][1-6].torrent",
+  "created_at": "2026-10-03T09:00:00+00:00",
+  "updated_at": "2026-11-07T09:00:00+00:00",
+  "is_hardsub": false,
+  "description": "1-6",
+  "completed_times": 500
+ },
+ {
+  "id": 187,
+  "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "size": 1900000000,
+  "type": {
+   "value": "WEBRip"
+  },
+  "label": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [WEBRip 720p][AVC][1-4]",
+  "codec": {
+   "value": "x265/HEVC"
+  },
+  "magnet": "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&dn=x&tr=http://tracker.example.test:2710/announce",
+  "seeders": 12,
+  "leechers": 2,
+  "quality": {
+   "value": "720p"
+  },
+  "filename": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [WEBRip 720p][AVC][1-4].torrent",
+  "created_at": "2026-10-03T09:00:00+00:00",
+  "updated_at": "2026-11-07T09:00:00+00:00",
+  "is_hardsub": false,
+  "description": "1-4",
+  "completed_times": 500
+ },
+ {
+  "id": 1,
+  "hash": "not-a-hash",
+  "size": 1,
+  "type": {
+   "value": "WEBRip"
+  },
+  "label": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [broken]",
+  "codec": {
+   "value": "x265/HEVC"
+  },
+  "magnet": "magnet:?xt=urn:btih:not-a-hash&dn=x&tr=http://tracker.example.test:2710/announce",
+  "seeders": 1,
+  "leechers": 2,
+  "quality": {
+   "value": "1080p"
+  },
+  "filename": "Hoshizora Bakery 2nd Season - AniLiberty.TOP [broken].torrent",
+  "created_at": "2026-10-03T09:00:00+00:00",
+  "updated_at": "2026-11-07T09:00:00+00:00",
+  "is_hardsub": false,
+  "description": "1-6",
+  "completed_times": 500
+ }
+]

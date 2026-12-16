@@ -49,6 +49,9 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('Nyaa: an Arabic reader asks every anime section, and the Arabic name', new URL(f.asked[0]).searchParams.get('c') === '1_0' && qOf(f.asked[0]).includes('مخبز النجوم'), f.asked[0]);
     f = fake(() => ({ body: data('nyaa-hoshizora.xml') })); await nyaa.single({ ...SHOW, subLangs: ['ar'], fetch: f }, { category: '1_4', filter: '2', domain: 'https://mirror.example.test/' });
     ok('Nyaa: a chosen section, filter and mirror', /^https:\/\/mirror\.example\.test\/\?page=rss/.test(f.asked[0]) && new URL(f.asked[0]).searchParams.get('c') === '1_4' && new URL(f.asked[0]).searchParams.get('f') === '2', f.asked[0]);
+    ok('Nyaa: no uploader asked unless one is set', !new URL(f.asked[0]).searchParams.has('u'), f.asked[0]);
+    f = fake(() => ({ body: data('nyaa-hoshizora.xml') })); await nyaa.single({ ...SHOW, fetch: f }, { uploader: ' Lumen Subs ' });
+    ok('Nyaa: an uploader set narrows the search to that account', new URL(f.asked[0]).searchParams.get('u') === 'Lumen Subs' && qOf(f.asked[0]).includes('(hoshizora bakery s02e05)'), f.asked[0]);
     // A batch: only packs of this season.
     f = fake(() => ({ body: data('nyaa-hoshizora.xml') })); const bs = await nyaa.batch({ ...SHOW, episode: 0, fetch: f }, {});
     ok('Nyaa batch: only packs of this season (not season 1\'s nor 3\'s, not single episodes), marked batch', bs.length === 1 && bs[0].type === 'batch' && bs[0].hash === HEX('4'), bs.map((r) => r.title));
@@ -149,6 +152,76 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('Mikan batch: «合集» and a range', bs.length === 1 && bs[0].hash === HEX('b') && bs[0].type === 'batch', bs);
     f = fake(() => ({ body: '<html>blocked</html>' })); await throwsWords('Mikan: a web page', M.single({ ...SHOW, fetch: f }), /web page instead of its feed/);
   }
+  /* ---------- Anime Garden ---------- */
+  {
+    const G = (await mod('anime/animegarden.mjs')).default;
+    let f = fake(() => ({ body: data('garden-hoshizora.json'), headers: { 'content-type': 'application/json' } }));
+    const rs = await G.single({ ...SHOW, titles: [...SHOW.titles, '星空面包房 第二季'], fetch: f });
+    const qs = f.asked.map((u) => new URL(u).searchParams.get('search')).sort(); console.log('     queries =', qs.join(' | '));
+    ok('Anime Garden: the romaji name and a Chinese one, with the episode; the number from the first season', JSON.stringify(qs) === JSON.stringify(['Hoshizora Bakery 05', 'Hoshizora Bakery 17', '星空面包房 第二季 05']) && f.asked.every((u) => /^https:\/\/api\.animes\.garden\/resources\?/.test(u) && new URL(u).searchParams.get('pageSize') === '50'), f.asked);
+    ok('Anime Garden: a release without a magnet left out, the same release from two indexes kept once', rs.length === 4 && new Set(rs.map((r) => r.hash)).size === 4, rs.map((r) => [r.title, r.hash]));
+    const a = rs.find((r) => r.hash === HEX('1'));
+    ok('Anime Garden: dmhy\'s base32 hash read as hex; size, date, group, a magnet with the name and trackers', a && a.size === 734003200 && a.date.toISOString() === '2026-11-06T12:00:00.000Z' && a.group === 'Lumen字幕组' && /^magnet:\?xt=urn:btih:1{40}&dn=.+&tr=/.test(a.link) && a.seeders === 0, a);
+    ok('Anime Garden: a hex hash (ANi) read as it is', rs.some((r) => r.hash === HEX('2')));
+    ok('Anime Garden: «medium» only for a release naming the show and the episode, «low» otherwise', a.accuracy === 'medium' && rs.find((r) => r.hash === HEX('6'))?.accuracy === 'low', rs.map((r) => [r.title, r.accuracy]));
+    ok('Anime Garden: a collection («合集») marked batch', rs.find((r) => r.hash === HEX('4'))?.type === 'batch' && !a.type);
+    f = fake(() => ({ body: data('garden-hoshizora.json') })); const bs = await G.batch({ ...SHOW, episode: 0, fetch: f });
+    ok('Anime Garden batch: only collections', bs.length === 1 && bs[0].hash === HEX('4') && bs[0].type === 'batch' && bs[0].accuracy === 'medium', bs);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('garden-hoshizora.json') })); const again = await G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
+    ok('Anime Garden: 429 then asked once more', f.asked.length === 2 && again.length === 4, f.asked.length);
+    f = fake(() => ({ status: 503 })); await throwsWords('Anime Garden: failing twice', G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f }), /HTTP 503/); ok('Anime Garden: no third try', f.asked.length === 2);
+    f = fake(() => ({ body: '<!doctype html><title>Just a moment…</title>' })); await throwsWords('Anime Garden: a web page', G.single({ ...SHOW, fetch: f }), /web page instead of results/);
+    f = fake(() => ({ body: JSON.stringify({ status: 'OK', items: [] }) })); await throwsWords('Anime Garden: an unknown answer', G.single({ ...SHOW, fetch: f }), /form this source does not know/);
+  }
+  /* ---------- Tokyo Toshokan ---------- */
+  {
+    const T = (await mod('anime/tokyotosho.mjs')).default;
+    let f = fake(() => ({ body: data('tokyotosho-hoshizora.xml') }));
+    const rs = await T.single({ ...SHOW, fetch: f });
+    const qs = f.asked.map((u) => new URL(u).searchParams.get('terms')).sort(); console.log('     queries =', qs.join(' | '));
+    ok('Tokyo Toshokan: the romaji and English names without the season words, the number from the first season, only its anime sections', JSON.stringify(qs) === JSON.stringify(['Hoshizora Bakery 05', 'Hoshizora Bakery 17', 'Starlit Bakery 05']) && f.asked.every((u) => u.startsWith('https://www.tokyotosho.info/rss.php?') && new URL(u).searchParams.get('filter') === '1,7,10,11'), f.asked);
+    ok('Tokyo Toshokan: other sections, a release without a magnet and a repost of the same hash left out', rs.length === 4 && !rs.some((r) => /Artbook|Something Else/.test(r.title)), rs.map((r) => r.title));
+    const a = rs.find((r) => r.hash === HEX('d'));
+    ok('Tokyo Toshokan: base32 hash read as hex; size from its text, date, entities in names, the magnet kept with its trackers', a && a.size === Math.round(1.3 * 1073741824) && a.date.toISOString() === '2026-11-06T13:00:00.000Z' && a.title.endsWith('[1080p] & extras') && a.link.includes(`btih:${HEX('d')}&dn=`) && a.link.includes('tracker.example.test'), a);
+    ok('Tokyo Toshokan: raws and non-English sections kept', rs.some((r) => r.hash === HEX('3') && r.size === 512 * 1048576) && rs.some((r) => r.hash === HEX('a')));
+    ok('Tokyo Toshokan: «medium» for the show and episode named, by either name', a.accuracy === 'medium' && rs.find((r) => r.hash === HEX('a'))?.accuracy === 'medium');
+    ok('Tokyo Toshokan: the Batch section marked batch', rs.find((r) => r.hash === HEX('e'))?.type === 'batch' && !a.type);
+    f = fake(() => ({ body: data('tokyotosho-hoshizora.xml') })); const bs = await T.batch({ ...SHOW, episode: 0, fetch: f });
+    ok('Tokyo Toshokan batch: only batches', bs.length === 1 && bs[0].hash === HEX('e'), bs.map((r) => r.title));
+    {
+      const { readFeed } = await mod('anime/tokyotosho.mjs'); const it = (t, c) => `<item><category>Anime</category><title>${t}</title><description><![CDATA[<a href="magnet:?xt=urn:btih:${HEX(c)}">Magnet Link</a><br />Size: 1GB]]></description><pubDate>Fri, 06 Nov 2026 13:00:00 GMT</pubDate></item>`;
+      const xs = readFeed(`<rss><channel>${it('[Kumo] Hoshizora Bakery - S02 [BD 1080p]', 'a')}${it('Hoshizora.Bakery.S02E05.1080p.WEB', 'b')}${it('[Kumo] Hoshizora Bakery S2 - 05 [1080p]', 'c')}</channel></rss>`);
+      ok('Tokyo Toshokan: a season named with no episode is a batch; «S02E05» and «S2 - 05» are not', xs.find((r) => r.hash === HEX('a'))?.type === 'batch' && !xs.find((r) => r.hash === HEX('b'))?.type && !xs.find((r) => r.hash === HEX('c'))?.type, xs.map((r) => [r.title, r.type]));
+    }
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('tokyotosho-hoshizora.xml') })); await T.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
+    ok('Tokyo Toshokan: 429 then asked once more', f.asked.length === 2, f.asked.length);
+    f = fake(() => ({ status: 404 })); await throwsWords('Tokyo Toshokan: HTTP 404 said, not asked again', T.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f }), /HTTP 404/); ok('Tokyo Toshokan: a 404 asked once', f.asked.length === 1);
+    f = fake(() => ({ body: '<html><body>Checking your browser</body></html>' })); await throwsWords('Tokyo Toshokan: a web page', T.single({ ...SHOW, fetch: f }), /web page instead of its feed/);
+    f = fake(() => { throw new TypeError('Failed to fetch'); }); await throwsWords('Tokyo Toshokan: unreachable', T.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f }), /could not be reached/);
+  }
+  /* ---------- AniLiberty ---------- */
+  {
+    const L = (await mod('anime/aniliberty.mjs')).default;
+    const site = (u) => (/\/app\/search\/releases\?/.test(u) ? { body: data('aniliberty-search.json') } : /\/anime\/torrents\/release\/101$/.test(u) ? { body: data('aniliberty-torrents-101.json') } : /\/anime\/torrents\/release\/100$/.test(u) ? { body: data('aniliberty-torrents-100.json') } : { status: 404 });
+    const SHOWL = { ...SHOW, media: { idMal: 90002 } };
+    let f = fake(site); let rs = await L.single({ ...SHOWL, fetch: f });
+    ok('AniLiberty: the show found by name (no season words), told by its MyAnimeList id; only its torrents asked', f.asked.length === 2 && new URL(f.asked[0]).searchParams.get('query') === 'Hoshizora Bakery' && f.asked[0].startsWith('https://anilibria.top/api/v1/app/search/releases?') && /\/release\/101$/.test(f.asked[1]), f.asked);
+    ok('AniLiberty: an episode answered by the pack holding it, exact, marked batch', rs.length === 1 && rs[0].hash === HEX('9') && rs[0].accuracy === 'high' && rs[0].type === 'batch', rs.map((r) => [r.title, r.hash]));
+    const a = rs[0];
+    ok('AniLiberty: size, seeders, leechers, downloads, date, resolution, its magnet', a.size === 3200000000 && a.seeders === 30 && a.leechers === 2 && a.downloads === 500 && a.date.toISOString() === '2026-11-07T09:00:00.000Z' && a.resolution === '1080p' && a.link.includes('tracker.example.test') && a.title.endsWith('[1-6]') && !('_from' in a), a);
+    f = fake(site); rs = await L.single({ ...SHOWL, episode: 9, absoluteEpisodeNumber: undefined, fetch: f });
+    ok('AniLiberty: no pack holding the episode is an empty list', rs.length === 0);
+    f = fake(site); const bs = await L.batch({ ...SHOWL, episode: 0, fetch: f });
+    ok('AniLiberty batch: every pack of the show, seeders first, a hashless one left out', bs.length === 2 && bs[0].hash === HEX('9') && bs[1].hash === HEX('b') && bs.every((r) => r.type === 'batch'), bs.map((r) => r.hash));
+    f = fake(site); rs = await L.batch({ ...SHOW, episode: 0, fetch: f });
+    ok('AniLiberty: without the MyAnimeList id, the release of the same name, «medium»', /\/release\/101$/.test(f.asked[1]) && f.asked.length === 2 && rs.every((r) => r.accuracy === 'medium'), f.asked);
+    f = fake(site); rs = await L.single({ ...SHOW, media: { idMal: 1 }, fetch: f });
+    ok('AniLiberty: a show the site does not have: nothing, and no torrents asked', rs.length === 0 && f.asked.length === 1, f.asked);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : site(u))); rs = await L.single({ ...SHOWL, fetch: f });
+    ok('AniLiberty: 429 then asked once more', f.asked.length === 3 && rs.length === 1, f.asked.length);
+    f = fake(() => ({ body: JSON.stringify({ data: [] }) })); await throwsWords('AniLiberty: an unknown answer', L.single({ ...SHOWL, fetch: f }), /form this source does not know/);
+    f = fake(() => ({ body: '<html>maintenance</html>' })); await throwsWords('AniLiberty: a web page', L.single({ ...SHOWL, fetch: f }), /web page instead of results/);
+  }
   /* ---------- the app's side (src/anime/providers.ts) ---------- */
   {
     const STUBS = {
@@ -178,6 +251,13 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
       en = await run(['zh'], 'en'); ok('providers: … and on for a reader of Chinese subtitles', en['kurokawa:anime-zh'] === true, en);
       en = await run([], 'zh'); ok('providers: … or when the app is in Chinese', en['kurokawa:anime-zh'] === true, en);
       ok('providers: forReader', P.forReader(undefined, []) && P.forReader(['zh'], ['en', 'zh']) && !P.forReader(['zh'], ['en']));
+      {
+        // (An installed source whose new version adds a setting: the setting shows in its sheet, labels in each language.)
+        globalThis.__store = { 'anime:providers': [{ id: 'kurokawa:anime-a', name: 'A', version: '0', format: 'module', code: 'addon:anime-a', enabled: false, builtin: true, options: {} }] };
+        globalThis.__settings = { subLangs: ['en'], animeQuality: '1080', addons: [], addonSettings: {} }; globalThis.__index = { addons: [{ ...ix.addons[0], settings: [{ id: 'uploader', label: 'Uploader', labels: { ar: 'الرافع' }, type: 'text' }] }] }; globalThis.__installed = ['anime-a']; globalThis.__lang = 'en';
+        const P3 = await import(pathToFileURL(out).href + `?t=${Math.random()}`); await P3.syncBuiltins(); const p = (await P3.providers()).find((x) => x.id === 'kurokawa:anime-a');
+        ok('providers: a new version\'s setting reaches an installed source (with its labels); its switch kept', p.version === '1' && p.options?.uploader?.labels?.ar === 'الرافع' && p.enabled === false, p);
+      }
       globalThis.__settings = { subLangs: ['ar', 'en'], animeQuality: '1080', addons: [], addonSettings: {} };
       const media = { id: 9, titleRomaji: 'Hoshizora Bakery 2nd Season', episodes: 12, format: 'TV' };
       const q5 = await P.buildQuery(media, 5); const q6 = await P.buildQuery(media, 6);
@@ -191,6 +271,9 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('catalogue: the new sources are the Anime add-on\'s', ['anime-nekobt', 'anime-subsplease', 'anime-mikan'].every((k) => kids.includes(k) && by[k]?.kind === 'anime-provider' && by[k].parent === 'anime'), kids);
     ok('catalogue: each source module exists and has an Arabic description', kids.every((k) => !by[k].module || (fs.existsSync(path.join(REPO, by[k].module)) && by[k].descriptions?.ar)), kids);
     ok('catalogue: Mikan is for Chinese readers', JSON.stringify(by['anime-mikan'].langs) === '["zh"]');
+    ok('catalogue: Anime Garden, Tokyo Toshokan and AniLiberty are the Anime add-on\'s, for the app that knows sources by language', ['anime-animegarden', 'anime-tokyotosho', 'anime-aniliberty'].every((k) => kids.includes(k) && by[k]?.kind === 'anime-provider' && by[k].parent === 'anime' && by[k].minApp === '0.27.3' && ['ar', 'ja', 'ko', 'zh'].every((l) => by[k].descriptions?.[l])), kids);
+    ok('catalogue: Anime Garden for Chinese readers, AniLiberty for Russian ones, Tokyo Toshokan for everyone', JSON.stringify(by['anime-animegarden'].langs) === '["zh"]' && JSON.stringify(by['anime-aniliberty'].langs) === '["ru"]' && !by['anime-tokyotosho'].langs);
+    ok('catalogue: Nyaa has an uploader setting, labelled in every language', ['ar', 'ja', 'ko', 'zh'].every((l) => by['anime-nyaa'].settings.find((x) => x.id === 'uploader')?.labels?.[l]));
   }
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack); process.exit(1); });

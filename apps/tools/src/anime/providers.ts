@@ -186,7 +186,9 @@ export async function syncBuiltins(): Promise<void> {
   for (const a of ix.addons) {
     if (a.kind !== 'anime-provider' || !a.module) continue;
     const id = `kurokawa:${a.id}`; const i = cur.findIndex((x) => x.id === id);
-    if (installed(a.id)) { if (i < 0) { cur.push({ id, name: a.name, description: a.description, version: a.version, format: 'module', code: `addon:${a.id}`, enabled: forReader(a.langs, langs), builtin: true, options: Object.fromEntries((a.settings ?? []).map((f) => [f.id, { type: f.type, label: f.label, default: f.value, values: f.options }])) }); changed = true; } else if (cur[i].version !== a.version) { cur[i] = { ...cur[i], version: a.version, name: a.name, description: a.description }; modules.delete(id); changed = true; } }
+    // (A new version's settings replace the old list: a setting it adds shows in the source's sheet.)
+    const options = Object.fromEntries((a.settings ?? []).map((f) => [f.id, { type: f.type, label: f.label, labels: f.labels, default: f.value, values: f.options }]));
+    if (installed(a.id)) { if (i < 0) { cur.push({ id, name: a.name, description: a.description, version: a.version, format: 'module', code: `addon:${a.id}`, enabled: forReader(a.langs, langs), builtin: true, options }); changed = true; } else if (cur[i].version !== a.version) { cur[i] = { ...cur[i], version: a.version, name: a.name, description: a.description, options }; modules.delete(id); changed = true; } }
     else if (i >= 0) { cur.splice(i, 1); modules.delete(id); changed = true; }
   }
   if (changed) await keep([...cur]);
