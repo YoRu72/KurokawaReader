@@ -121,7 +121,8 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
   /* (The other app's two buttons cannot shrink: under its name and words, not squeezing them to a word a line.) */
   :is(html.pc .settings-view, .kset-view) .app-row { flex-wrap: wrap; }
   :is(html.pc .settings-view, .kset-view) .app-row > .grow { flex: 1 1 0; }
-  :is(html.pc .settings-view, .kset-view) .app-row > .app-actions { display: flex; flex-basis: 100%; justify-content: flex-start; }
+  /* (One above the other, one width: side by side they would not both fit at one width.) */
+  :is(html.pc .settings-view, .kset-view) .app-row > .app-actions { grid-auto-flow: row; flex-basis: 100%; max-inline-size: 420px; }
 }
 
 /* ---------- a page shown: its sections rise in, one after another ---------- */

@@ -795,7 +795,7 @@ html.pc .fab-menu { max-height: calc(100dvh - 116px); }
 @media (max-height: 760px) { .fab-menu { gap: 8px; } .fab-item-label small { display: none; } .fab-item-label { padding: 10px 14px; } .fab-item-ic { width: 44px; height: 44px; } }
 /* (More ways than the height holds on a taller phone too: the same tight menu (fabMenu.ts), and a fade at the top
    while some are above.) */
-.fab-menu.tight { gap: 8px; } .fab-menu.tight .fab-item-label small { display: none; } .fab-menu.tight .fab-item-label { padding: 10px 14px; } .fab-menu.tight .fab-item-ic { width: 44px; height: 44px; }
+.fab-menu.tight { gap: 8px; } .fab-menu.tight .fab-item-label small:not(.fab-state) { display: none; } .fab-menu.tight .fab-item-label { padding: 10px 14px; } .fab-menu.tight .fab-item-ic { width: 44px; height: 44px; }
 .fab-menu.more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); mask-image: linear-gradient(to bottom, transparent, #000 20px); }
 .fab-item:nth-child(6) { animation-delay: 150ms; } .fab-item:nth-child(7) { animation-delay: 180ms; } .fab-item:nth-child(8) { animation-delay: 210ms; }
 /* A scrolling chip row runs to the screen's edges, its first chip resting in line with the page. */
