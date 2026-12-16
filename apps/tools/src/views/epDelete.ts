@@ -14,12 +14,13 @@ export async function deleteEpisodeSheet(got: Task, n: number, changed: () => vo
   c.body.append(h('p', null, one ? t('epDeleteAskBatch', { n: localDigits(n) }) : t('epDeleteAsk', { n: localDigits(n) })), h('p', { class: 'src', dir: 'auto' }, one ? (got.files.find((f) => f.index === fi)!.path.split('/').pop() ?? '') : got.name));
   const whole = async () => { c.close(); await getEngine().remove(got.id, true).catch((er) => toast(String((er as Error).message ?? er), 'error')); void import('../downloads/episodeCache').then((m) => m.forget(got.id)); toast(t('epDeleted', { n: localDigits(n) })); changed(); };
   const file = async () => { c.close(); try { await D.deleteTaskFile(got, fi!); void import('../downloads/episodeCache').then((m) => m.forget(got.id)); toast(t('epDeleted', { n: localDigits(n) })); } catch (er) { toast(String((er as Error).message ?? er), 'error'); } changed(); };
-  // (A choice of several — this episode, select others, the whole download — as the menu's rows, in that order.)
+  // (A choice of several as the menu's rows: select others first, then the deletes together at the foot — this
+  // episode's file directly above the whole download, the more sweeping one last.)
   if (one || select) {
     const row = (ic: string, label: string, fn: () => void, act: string, cls = '') => h('button', { type: 'button', class: 'dest-row' + cls, dataset: { act }, onclick: fn }, icon(ic), h('span', { class: 'grow', dir: 'auto' }, label));
-    c.body.append(h('div', { class: 'ep-del-opts' }, ...(one ? [row('trash', t('epDeleteFileOnly'), () => void file(), 'file', ' danger')] : [row('trash', t('epDeleteYes'), () => void whole(), 'whole', ' danger')]),
-      ...(select ? [row('check', t('epSelectEps'), () => { c.close(); select(); }, 'select')] : []),
-      ...(one ? [row('trash', t('epDeleteWhole'), () => void whole(), 'whole', ' danger')] : [])));
+    c.body.append(h('div', { class: 'ep-del-opts' }, ...(select ? [row('check', t('epSelectEps'), () => { c.close(); select(); }, 'select')] : []),
+      ...(one ? [row('trash', t('epDeleteFileOnly'), () => void file(), 'file', ' danger'), row('trash', t('epDeleteWhole'), () => void whole(), 'whole', ' danger')]
+        : [row('trash', t('epDeleteYes'), () => void whole(), 'whole', ' danger')])));
     c.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => c.close() }, t('cancel')));
     return;
   }

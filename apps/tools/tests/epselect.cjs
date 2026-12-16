@@ -1,7 +1,7 @@
 // node tests/epselect.cjs [en|ar] [--shots <dir>]: several downloaded episodes of a show selected and deleted together,
 // on a stubbed phone (360 px) and a PC window, against stand-ins only (a made-up show; nothing reaches the network):
-//   «Delete the download» on an episode of a batch offers «Only this episode», «Select episodes…», «The whole download»,
-//   in that order, and «Select episodes…» starts the selection with that episode; a hold on the phone starts it too;
+//   «Delete the download» on an episode of a batch offers «Select episodes…», «Only this episode», «The whole download»,
+//   in that order (the two deletes together at the foot, this episode's directly above the whole download's), and «Select episodes…» starts the selection with that episode; a hold on the phone starts it too;
 //   Ctrl+click on a computer starts it, Shift+click picks a run, Ctrl+A all, Delete asks once («N episodes · size?»);
 //   an episode with no downloaded file is dimmed and never picked; Back / Esc / the bar's X leave it; the delete takes
 //   exactly the files picked — a batch's files left out in one change and trashed, a single download removed, the whole
@@ -73,7 +73,7 @@ const BATCH = Array.from({ length: 5 }, (_, i) => ({ index: i, path: `[Made Up] 
     await p.click('.ep-row[data-ep="3"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.click('.ep-menu .dest-row[data-act="trash"]');
     await p.waitForSelector('.sheet .dest-row[data-act="select"]');
     const order = await p.$$eval('.sheet .dest-row[data-act]', (e) => e.map((x) => x.dataset.act).filter((a) => ['file', 'select', 'whole'].includes(a)));
-    ok('phone: the delete menu — only this episode, select episodes, the whole download', JSON.stringify(order) === '["file","select","whole"]', order);
+    ok('phone: the delete menu — select episodes, only this episode, the whole download', JSON.stringify(order) === '["select","file","whole"]', order);
     await shot(p, 'menu-phone');
     await p.click('.sheet .dest-row[data-act="select"]');
     ok('phone: «Select episodes…» starts the selection with episode 3', await settle(p, () => document.querySelector('.anime-entry-view.ep-selecting') && !document.querySelector('.ep-selbar').hidden) && JSON.stringify(await picked(p)) === '[3]', await picked(p));
