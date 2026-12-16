@@ -6,6 +6,7 @@
 // docks below the first unless it was placed by hand. The order is left to right in every language
 // when the caller says so (the player's two strips, as the seek bar); the caller gives the items in that order.
 import { h, icon } from '../ui/dom';
+import { zoomOf } from '../ui/zoomOf';
 
 export interface StripItem {
   id: string; label: string; icon?: string; text?: string; /** Extra classes of its button. */ cls?: string;
@@ -52,26 +53,28 @@ export function floatStrip(root: HTMLElement, o: { key: string; label: string; i
   // ---- the place
   const portrait = () => window.innerHeight >= window.innerWidth;
   const safe = () => { const cs = getComputedStyle(root); const v = (n: string) => parseFloat(cs.getPropertyValue(n)) || 0; return { top: 8 + Math.max(v('--safe-top'), 0), bottom: 8 + Math.max(v('--safe-bottom'), 0), left: 8 + Math.max(v('--safe-left'), 0), right: 8 + Math.max(v('--safe-right'), 0) }; };
+  // (A box of the window in the strip's own CSS px: divided by its zoom — the interface size, pcwide.css.)
+  const inZ = (q: DOMRect) => { const z = zoomOf(el); return { left: q.left / z, top: q.top / z, right: q.right / z, bottom: q.bottom / z, width: q.width / z, height: q.height / z }; };
   const place = () => {
-    const r = root.getBoundingClientRect(); const w = el.offsetWidth, hh = el.offsetHeight; if (!r.width || !w) return;
+    const r = inZ(root.getBoundingClientRect()); const w = el.offsetWidth, hh = el.offsetHeight; if (!r.width || !w) return;
     let p = savedPos(o.key, portrait(), o.legacyPos); let x: number, y: number;
     if (p) { x = p.x * r.width; y = p.y * r.height; }
     else {
       // (Not placed yet: its home, else at the right in every language, a fifth down; below the other strip when one is there.)
       const hm = o.home?.(w, hh); x = hm ? hm.x : r.width - w - 16; y = hm ? hm.y : r.height * 0.2;
-      if (!hm) for (const other of shown) if (other !== el && other.isConnected) { const q = other.getBoundingClientRect(); y = Math.max(y, q.bottom - r.top + 10); }
+      if (!hm) for (const other of shown) if (other !== el && other.isConnected) { const q = inZ(other.getBoundingClientRect()); y = Math.max(y, q.bottom - r.top + 10); }
     }
     const c = clampPos(x, y, w, hh, r, safe()); el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
     // (Still over another strip — both placed by hand on the same spot —: moved below it.)
-    for (const other of shown) if (other !== el && other.isConnected) { const a = el.getBoundingClientRect(), q = other.getBoundingClientRect(); if (a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) { const c2 = clampPos(a.left - r.left, q.bottom - r.top + 10, w, hh, r, safe()); el.style.top = `${c2.y}px`; if (c2.y + hh > q.top - r.top && c2.y < q.bottom - r.top) el.style.top = `${clampPos(0, q.top - r.top - hh - 10, w, hh, r, safe()).y}px`; } }
+    for (const other of shown) if (other !== el && other.isConnected) { const a = inZ(el.getBoundingClientRect()), q = inZ(other.getBoundingClientRect()); if (a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top) { const c2 = clampPos(a.left - r.left, q.bottom - r.top + 10, w, hh, r, safe()); el.style.top = `${c2.y}px`; if (c2.y + hh > q.top - r.top && c2.y < q.bottom - r.top) el.style.top = `${clampPos(0, q.top - r.top - hh - 10, w, hh, r, safe()).y}px`; } }
   };
   el.addEventListener('pointerdown', (e) => {
     e.stopPropagation(); const onBtn = (e.target as HTMLElement).closest('button');
-    const r0 = root.getBoundingClientRect(); const p0 = el.getBoundingClientRect(); const dx = e.clientX - p0.left, dy = e.clientY - p0.top; const sx = e.clientX, sy = e.clientY; let moving = false;
+    const z = zoomOf(el); const r0 = inZ(root.getBoundingClientRect()); const p0 = inZ(el.getBoundingClientRect()); const dx = e.clientX / z - p0.left, dy = e.clientY / z - p0.top; const sx = e.clientX, sy = e.clientY; let moving = false;
     const mv = (m: PointerEvent) => {
       if (!moving && Math.hypot(m.clientX - sx, m.clientY - sy) < 8) return;
       if (!moving) { moving = true; stop(); el.classList.add('dragging'); try { el.setPointerCapture(m.pointerId); } catch { /* gone */ } }
-      m.preventDefault(); const c = clampPos(m.clientX - r0.left - dx, m.clientY - r0.top - dy, p0.width, p0.height, r0, safe()); el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
+      m.preventDefault(); const c = clampPos(m.clientX / z - r0.left - dx, m.clientY / z - r0.top - dy, p0.width, p0.height, r0, safe()); el.style.left = `${c.x}px`; el.style.top = `${c.y}px`;
     };
     const up = () => {
       window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); el.classList.remove('dragging');

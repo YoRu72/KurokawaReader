@@ -8,6 +8,7 @@ import { itemUrl, deleteItems, showFolder, shareItems, isWeb } from './ops';
 import { timeLabel } from './job';
 import type { ItemKind, LinkSource } from './library';
 import { mpvOnly, videoStill } from '../ui/videoStill';
+import { zoomOf } from '../ui/zoomOf';
 
 export interface ViewItem { path: string; name: string; kind: ItemKind; t?: number; end?: number; from?: LinkSource }
 const isPc = () => document.documentElement.classList.contains('pc');
@@ -77,7 +78,7 @@ export function openViewer(items: ViewItem[], start: number, o: { onGone?(path: 
   // (A swipe changes the picture when not zoomed; zoomed, a drag moves it. A double tap or double click zooms.)
   let sx = 0, sy = 0, down = false, bx = 0, by = 0;
   stage.addEventListener('pointerdown', (e) => { if (playBtn.contains(e.target as Node)) return; down = true; sx = e.clientX; sy = e.clientY; bx = px; by = py; try { stage.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser no longer has */ } });
-  stage.addEventListener('pointermove', (e) => { if (!down || zoom <= 1) return; px = bx + (e.clientX - sx); py = by + (e.clientY - sy); paintZoom(); });
+  stage.addEventListener('pointermove', (e) => { if (!down || zoom <= 1) return; const z = zoomOf(stage); px = bx + (e.clientX - sx) / z; py = by + (e.clientY - sy) / z; paintZoom(); });
   stage.addEventListener('pointerup', (e) => { if (!down) return; down = false; const dx = e.clientX - sx, dy = e.clientY - sy; if (zoom <= 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go((dx < 0) !== rtl() ? 1 : -1); });
   stage.addEventListener('dblclick', () => setZoom(zoom > 1 ? 1 : 2));
   stage.addEventListener('wheel', (e) => { if (!isPc()) return; e.preventDefault(); setZoom(e.deltaY < 0 ? zoom * 1.25 : zoom / 1.25); }, { passive: false });

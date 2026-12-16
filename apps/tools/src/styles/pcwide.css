@@ -8,8 +8,7 @@
    only for a size the reader chose, or a theme's own) follows the window: 1 up to 1440 px wide, 1.25 at 2560, 1.5 at
    3840 (4K at 100 %), in 1 % steps so it reads as fluid; also held by the height (1 % per 8 px over 800) so a short
    ultrawide does not grow taller than it is. The same zoom as the setting, so everything sized in px follows.
-   (The player keeps its own size: mpv's video surface is placed from the page's boxes — player/mpvBox.ts —, and its
-   controls are already drawn for the whole screen. Without :has() the rule is dropped: no growth, as before.) */
+   (The player too — its picture at the window's own scale, its controls and menus at this one: 6 below.) */
 @media (min-width: 1485px) and (min-height: 808px) { :root { --kz-auto: 1.01; } }
 @media (min-width: 1530px) and (min-height: 816px) { :root { --kz-auto: 1.02; } }
 @media (min-width: 1574px) and (min-height: 824px) { :root { --kz-auto: 1.03; } }
@@ -60,7 +59,7 @@
 @media (min-width: 3738px) and (min-height: 1184px) { :root { --kz-auto: 1.48; } }
 @media (min-width: 3789px) and (min-height: 1192px) { :root { --kz-auto: 1.49; } }
 @media (min-width: 3840px) and (min-height: 1200px) { :root { --kz-auto: 1.50; } }
-html.pc:not([style*="zoom"]):not(:has(.kt-player)) { zoom: var(--kz-auto, 1); --kz: var(--kz-auto, 1); }
+html.pc:not([style*="zoom"]) { zoom: var(--kz-auto, 1); --kz: var(--kz-auto, 1); }
 /* (A size chosen by name — the inline zoom settings.ts writes — read back for the window-height rules below.) */
 html.pc[style*="zoom: 0.75;"] { --kz: .75; } html.pc[style*="zoom: 0.85;"] { --kz: .85; } html.pc[style*="zoom: 0.9;"] { --kz: .9; }
 html.pc[style*="zoom: 1.1;"] { --kz: 1.1; } html.pc[style*="zoom: 1.25;"] { --kz: 1.25; }
@@ -159,5 +158,39 @@ html.pc .kt-tip { max-width: calc(260px * var(--kz, 1)); padding: calc(7px * var
 html.pc .sheet.as-menu { min-width: calc(220px * var(--kz, 1)); max-width: calc(340px * var(--kz, 1)); max-height: min(70vh, 560px * var(--kz, 1)); border-radius: calc(12px * var(--kz, 1)); }
 html.pc .dl-popover { inline-size: calc(340px * var(--kz, 1)); max-block-size: min(70vh, 480px * var(--kz, 1)); border-radius: calc(16px * var(--kz, 1)); }
 html.pc .pcx-menu { min-width: calc(200px * var(--kz, 1)); max-width: calc(320px * var(--kz, 1)); max-height: 70vh; border-radius: calc(14px * var(--kz, 1)); padding: calc(6px * var(--kz, 1)); }
+/* (Menus loaded later with widths of their own — an episode's downloads, AniList's panels, a library's sheet —: those
+   widths are the menu box's, drawn at the window's scale, so taken to the interface's too; else their rows, zoomed,
+   would wrap in a box the zoom's share narrower.) */
+html.pc.pc .ep-menu-dl.as-menu { min-width: calc(260px * var(--kz, 1)); max-width: calc(320px * var(--kz, 1)); }
+html.pc.pc .sheet.ap-panel.as-menu { width: min(400px * var(--kz, 1), 100vw - 16px); max-width: calc(400px * var(--kz, 1)); max-height: min(560px * var(--kz, 1), 100vh - 80px); }
+html.pc.pc :is(.sheet.ap-ended, .sheet.apn-panel).as-menu { width: calc(400px * var(--kz, 1)); }
+html.pc.pc .sheet.lib-sheet.as-menu { width: calc(420px * var(--kz, 1)); max-width: calc(420px * var(--kz, 1)); }
 /* (Files' scroll bubble: placed in window pixels all through, so drawn at the window's scale.) */
 html.pc .files-fast.pc { zoom: calc(1 / var(--kz, 1)); }
+
+/* 6. The player in a big window: its picture and subtitles at the window's own scale — mpv's surface is put on the page's
+   video box, measured in the window's px (player/mpvDesk.ts), and a subtitle's size and place follow the picture
+   (--vr-*, player.ts) —, every control, card, panel and menu over them at the interface's size, the same factor as the
+   rest (--kz: automatic or chosen by name). The page under it keeps its zoom: nothing lays out again when the player
+   opens or closes. What script places from the window's measures divides them by the zoom (ui/zoomOf.ts). (--kz 1 below
+   1440 px and on a phone, no html.pc: zoom 1, as before.) */
+html.pc .kt-player { zoom: calc(1 / var(--kz, 1)); }
+html.pc .kt-player > :not(.kt-stage) { zoom: var(--kz, 1); }
+/* (Lengths given in the picture's px — --vr-*, set on the player — or in the window's — vh, vw — drawn in a zoomed layer:
+   divided back by the zoom, so they land where they did.) */
+html.pc .kt-player:not(.kt-start) .kt-centre.busy::after { top: max(8px, calc((var(--vr-t, 0px) + var(--vr-h, 100% * var(--kz, 1)) * .3) / var(--kz, 1) - 22px)); }
+html.pc .kt-player:not(.kt-start) .kt-centre .kt-wait { top: calc(max(8px, calc((var(--vr-t, 0px) + var(--vr-h, 100% * var(--kz, 1)) * .3) / var(--kz, 1) - 22px)) + 52px); max-width: calc(86vw / var(--kz, 1)); }
+html.pc .kt-player .kt-hint { top: max(72px, calc((var(--vr-t, 0px) + var(--vr-h, 100vh) * .14) / var(--kz, 1))); }
+html.pc .kt-player .kt-notice { max-width: min(90vw / var(--kz, 1), 520px); }
+html.pc .kt-start .kt-centre .kt-wait { max-width: calc(86vw / var(--kz, 1)); }
+html.pc .kt-start-bar { width: min(200px, 56vw / var(--kz, 1)); }
+html.pc.pc .kt-player.pcx .pcx-menu { max-width: calc(100vw / var(--kz, 1) - 32px); }
+html.pc.pc .kt-player.pcx .pcx-sw { max-height: calc(82vh / var(--kz, 1)); }
+html.pc.pc .kt-player.pcx .pcx-sw-menu { max-height: calc(68vh / var(--kz, 1)); }
+html.pc.pc .kt-player.pcx .pcx-sb { max-width: calc(100vw / var(--kz, 1) - 56px); }
+html.pc.pc .kt-player.pcx .pcx-sb-menu { max-height: min(60vh / var(--kz, 1), 380px); }
+html.pc.pc .kt-player.pcx .pcx-ls { max-width: calc(100vw / var(--kz, 1) - 48px); }
+html.pc.pc .kt-player.pcx .pcx-ls-list { max-height: calc(40vh / var(--kz, 1)); }
+/* (The subtitles' floor while the skip pill shows — anime.css: its 40 px from the bottom, 48 px and 16 px between —: the
+   pill is drawn at the interface's size, the line at the picture's, so the floor is taken to the pill's.) */
+html.pc .kt-player.skip-on .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc((40px + 48px + 16px) * var(--kz, 1) + var(--safe-bottom, 0px))); }

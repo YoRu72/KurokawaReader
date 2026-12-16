@@ -8,6 +8,7 @@ import { t, localDigits } from '../../i18n';
 import { fmtTime } from '../source';
 import { rangesAt } from '../seekMarks';
 import type { PlayerApi } from '../core';
+import { zoomOf } from '../../ui/zoomOf';
 
 const PENDING_MAX_MS = 2500; const PENDING_NEAR = 0.75; const DOT = 16;
 
@@ -47,8 +48,9 @@ export function pcSeek(api: PlayerApi, bar: HTMLElement): PcSeek {
       if (x === null || tm === undefined || !dur()) { pillEl.hidden = true; return; }
       const r = ranges(tm);
       pillEl.replaceChildren(h('b', { class: 'pcx-pill-t' }, fmtTime(tm)), ...(r ? [h('span', { class: 'kt-pill-chap', dir: 'auto' }, r.name), h('span', { class: 'pcx-pill-n' }, `${localDigits(r.n)}/${localDigits(r.of)}`)] : []));
-      pillEl.hidden = false; const br = bar.getBoundingClientRect(); const w = pillEl.offsetWidth;
-      pillEl.style.left = `${Math.max(w / 2, Math.min(br.width - w / 2, x - br.left))}px`;
+      // (In the pill's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
+      pillEl.hidden = false; const br = bar.getBoundingClientRect(); const w = pillEl.offsetWidth; const z = zoomOf(pillEl);
+      pillEl.style.left = `${Math.max(w / 2, Math.min(br.width / z - w / 2, (x - br.left) / z))}px`;
     },
     shownAt: (c) => { if (scrub !== null) return scrub; if (pending !== null && (Math.abs(c - pending) < PENDING_NEAR || Date.now() - pendingAt >= PENDING_MAX_MS)) pending = null; return pending ?? c; },
     landed: (to) => { pending = to; pendingAt = Date.now(); draw(to); },

@@ -21,6 +21,7 @@ import { timeLabel, type CaptureJob } from './job';
 import { itemUrl } from './ops';
 import { gifControls } from './gifControls';
 import { cleanLook } from './gifLook';
+import { zoomOf } from '../ui/zoomOf';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const num = (n: number): string => (getLang() === 'ar' ? countNum(n) : String(n));
@@ -316,8 +317,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // (The side panel's width: dragged, kept.)
   let sw0 = 420; try { sw0 = Number(localStorage.getItem(SIDE_W)) || 420; } catch { /* private */ } root.style.setProperty('--cap-side-w', `${sw0}px`);
   grip.addEventListener('pointerdown', (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = side.getBoundingClientRect().width; const rtl = document.documentElement.dir === 'rtl';
-    const mv = (m: PointerEvent) => { const w = Math.max(320, Math.min(window.innerWidth * 0.6, w0 + (rtl ? m.clientX - x0 : x0 - m.clientX))); root.style.setProperty('--cap-side-w', `${Math.round(w)}px`); };
-    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem(SIDE_W, String(Math.round(side.getBoundingClientRect().width))); } catch { /* private */ } };
+    const z = zoomOf(side); const mv = (m: PointerEvent) => { const w = Math.max(320, Math.min(window.innerWidth * 0.6, w0 + (rtl ? m.clientX - x0 : x0 - m.clientX)) / z); root.style.setProperty('--cap-side-w', `${Math.round(w)}px`); };
+    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem(SIDE_W, String(Math.round(side.getBoundingClientRect().width / z))); } catch { /* private */ } };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); });
   offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
   root.dispose = () => { for (const f of offs) f(); paneCtl?.dispose(); for (const r of results.values()) r.dispose(); sheetClose?.(); };

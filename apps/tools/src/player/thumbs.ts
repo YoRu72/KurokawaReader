@@ -3,6 +3,7 @@
 // made in the background; the nearest picture made so far meanwhile). No sheets (a stream): the time alone. With
 // chapters (seekMarks.ts), the chapter's name under the time in the pill.
 import { SPRITE, type SpriteSheets } from './seekSprite';
+import { zoomOf } from '../ui/zoomOf';
 
 export class SeekPreview {
   private pic: HTMLElement; private label: HTMLElement; private lastT = -1;
@@ -26,7 +27,8 @@ export class SeekPreview {
     this.lastT = t; this.el.hidden = false; this.label.textContent = this.fmt(t); this.draw(t);
     const name = this.chapter(t); if (name) { const c = document.createElement('span'); c.className = 'kt-pill-chap'; c.dir = 'auto'; c.textContent = name; this.label.append(c); }
     const w = this.el.offsetWidth || SPRITE.width;
-    this.el.style.left = `${Math.max(0, Math.min(barWidth - w, x - w / 2))}px`;
+    // (`x` and `barWidth` are the window's px: in the picture's own, divided by its zoom — the interface size, pcwide.css.)
+    const z = zoomOf(this.el); this.el.style.left = `${Math.max(0, Math.min(barWidth / z - w, x / z - w / 2))}px`;
   }
   hide(): void { this.el.hidden = true; this.lastT = -1; }
   dispose(): void { this.sheets?.stop(); this.el.remove(); }

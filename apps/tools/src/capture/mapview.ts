@@ -10,6 +10,7 @@ import { sceneMapModel, sceneAtTime, timeAtX, rangeAt, type MapModel } from './s
 import { timeLabel } from './job';
 import { getLib } from './live';
 import { findEp } from './library';
+import { zoomOf } from '../ui/zoomOf';
 
 const isPc = () => document.documentElement.classList.contains('pc');
 const H_STRIP = 34, H_TRACK = 16, GAP = 6;
@@ -51,7 +52,7 @@ export function sceneMap(epId: string, host: HTMLElement, o: { onPicked?(): void
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => void doPick({ scene: sc.index }) }, icon('aperture'), h('span', null, t('capPickScene'))),
         h('button', { type: 'button', class: 'btn tonal small', onclick: () => void doPick({ t: tm }) }, icon('plus'), h('span', null, t('capPickHere', { time: timeLabel(tm) })))),
       pinned ? iconButton('close', t('close'), () => { tip.hidden = true; }) : null].filter((x): x is NonNullable<typeof x> => !!x));
-    tip.hidden = false; const wr = wrap.getBoundingClientRect(); const left = Math.max(0, Math.min(wr.width - 240, clientX - wr.left - 120)); tip.style.left = `${left}px`; tip.dataset.pinned = pinned ? '1' : '';
+    tip.hidden = false; const wr = wrap.getBoundingClientRect(); const z = zoomOf(tip); const left = Math.max(0, Math.min(wr.width / z - 240, (clientX - wr.left) / z - 120)); tip.style.left = `${left}px`; tip.dataset.pinned = pinned ? '1' : '';
     if (!have && sc.best !== null) {
       const ep = findEp(getLib(), epId); if (!ep) return;
       const f = await captureIO().frame(ep.src, sc.best, { width: 0, format: 'jpg', quality: 75, tile: 240 }, `capmaptip-${sc.index}`).catch(() => null);

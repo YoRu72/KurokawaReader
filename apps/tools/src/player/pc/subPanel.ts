@@ -21,6 +21,7 @@ import type { Slot } from '../subSelect';
 import type { PlayerApi } from '../core';
 import { secondLangOptions, setSecond } from '../dualRows';
 import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
+import { zoomOf } from '../../ui/zoomOf';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
 export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number } | { phase: SyncPhase; by?: number; scaled?: boolean };
@@ -82,7 +83,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     const grip = h('button', { type: 'button', class: 'pcx-sp-grip', 'aria-label': t('psResize'), title: t('psResizeHint') }, pcIcon('moveDiag', 14, 2)) as HTMLButtonElement;
     let drag: (PanelSize & { x: number; y: number; dir: number }) | null = null;
     grip.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); drag = { ...size, x: e.clientX, y: e.clientY, dir: pop.el.style.right ? -1 : 1 }; grip.setPointerCapture(e.pointerId); grip.classList.add('on'); });
-    grip.addEventListener('pointermove', (e) => { if (!drag) return; setSize({ width: drag.width + (e.clientX - drag.x) * drag.dir, height: drag.height + (drag.y - e.clientY) }, false); });
+    grip.addEventListener('pointermove', (e) => { if (!drag) return; const z = zoomOf(grip); setSize({ width: drag.width + ((e.clientX - drag.x) / z) * drag.dir, height: drag.height + (drag.y - e.clientY) / z }, false); });
     const end = (e: PointerEvent) => { if (!drag) return; drag = null; if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId); grip.classList.remove('on'); savePanelSize(size); };
     grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
     grip.addEventListener('keydown', (e) => { const n = keySize(size, e.key, e.shiftKey); if (!n) return; e.preventDefault(); e.stopPropagation(); setSize(e.key === 'Home' ? DEFAULT_PANEL_SIZE : n, true); });

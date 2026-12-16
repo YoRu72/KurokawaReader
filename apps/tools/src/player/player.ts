@@ -23,6 +23,7 @@ import * as AB from './abStrip';
 import * as KT from './keyTable';
 import { getSettings } from '../settings';
 import { h, icon, iconButton, toast, pickButton, onLongPress, closeSheets, perFrame } from '../ui/dom';
+import { zoomOf } from '../ui/zoomOf';
 import { t, localDigits, formatBytes } from '../i18n';
 import { offerUndo } from '../ui/undo';
 import { makeControls, customLabel } from './controls';
@@ -286,8 +287,8 @@ export function openPlayer(src: PlayerSource): void {
     if (!hint.textContent || playerGone) return; hint.style.left = hint.style.right = '';
     const fl = [...root.querySelectorAll<HTMLElement>('.kt-fstrip, .kt-framepad')].map((x) => x.getBoundingClientRect()).filter((q) => q.width);
     const hits = () => { if (hint.hidden) return false; const a = hint.getBoundingClientRect(); return fl.some((q) => a.left < q.right && a.right > q.left && a.top < q.bottom && a.bottom > q.top); };
-    const show = () => { hint.hidden = false; if (!hits()) return true; const r = root.getBoundingClientRect(); const left = Math.min(...fl.map((q) => q.left)) - r.left;
-      if (left - 36 >= 240) { hint.style.left = '24px'; hint.style.right = `${r.width - left + 12}px`; if (!hits()) return true; }
+    const show = () => { hint.hidden = false; if (!hits()) return true; const r = root.getBoundingClientRect(); const z = zoomOf(hint); const left = (Math.min(...fl.map((q) => q.left)) - r.left) / z;
+      if (left - 36 >= 240) { hint.style.left = '24px'; hint.style.right = `${r.width / z - left + 12}px`; if (!hits()) return true; }
       hint.style.left = hint.style.right = ''; hint.hidden = true; return false; };
     if (!hintWaits && hint.hidden) return;
     if (show()) { if (hintWaits) { hintWaits = false; window.clearTimeout(hintTimer); hintTimer = window.setTimeout(dismissHint, 7000); } }
@@ -1360,7 +1361,7 @@ export function openPlayer(src: PlayerSource): void {
   let toolsSize = ''; const resizeTools = perFrame(() => { const k = `${window.innerWidth}x${window.innerHeight}`; if (k === toolsSize) return; toolsSize = k; drawTools(); }); offs.push(resizeTools.cancel);
   listen(window, 'resize', resizeTools); requestAnimationFrame(() => { if (!playerGone) drawTools(); });
   // (The subtitles lifted over the control bar by its real height, whatever the layout gives it.)
-  const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height}px`); }); barRo.observe(bottom);
+  const barRo = new ResizeObserver(() => { root.style.setProperty('--kt-bottom-h', `${bottom.getBoundingClientRect().height / zoomOf(bottom)}px`); }); barRo.observe(bottom);
   /** Frame by frame (another player's frame navigation): a frame back or on, ten at a time, the frame's number and time,
    *  saved as a picture, made A or B of the cut. */
   // ---- another player's floating frame controls: on the video while switched on — a frame back, the frame saved, a frame
@@ -1440,7 +1441,8 @@ export function openPlayer(src: PlayerSource): void {
    *  above the corner stack (skip, undo, up next) with 8 px between; a piece that would cover the subtitle line goes
    *  above it. No room upward: side by side. Root coordinates. */
   function floatPlan(sw = abStrip?.el.offsetWidth ?? 0, sh = abStrip?.el.offsetHeight ?? 0): { pad?: { x: number; y: number }; ab?: { x: number; y: number } } {
-    const r = root.getBoundingClientRect(); const cs = getComputedStyle(root); const v = (n: string) => Math.max(0, parseFloat(cs.getPropertyValue(n)) || 0);
+    // (In the controls' own CSS px: the window's measures divided by their zoom — the interface size, pcwide.css.)
+    const z = zoomOf(bottom); const q0 = root.getBoundingClientRect(); const r = { width: q0.width / z, height: q0.height / z }; const cs = getComputedStyle(root); const v = (n: string) => Math.max(0, parseFloat(cs.getPropertyValue(n)) || 0);
     // (Laid-out places, not the hidden controls' slid ones.)
     const yIn = (e: HTMLElement) => { let y = 0; for (let x: HTMLElement | null = e; x && x !== root; x = x.offsetParent as HTMLElement | null) y += x.offsetTop; return y; };
     const tops = [...top.children].filter((x): x is HTMLElement => x instanceof HTMLElement && !!x.offsetHeight);
@@ -1449,7 +1451,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The corner stack where it sits with the controls shown.)
     const stack = root.querySelector<HTMLElement>('.kt-pillstack'); if (stack?.offsetHeight) lim = Math.min(lim, r.height - bottom.offsetHeight - 12 - stack.offsetHeight - 8);
     const right = r.width - 12 - v('--safe-right'), left = 8 + v('--safe-left');
-    const cue = [...root.querySelectorAll<HTMLElement>('.kt-cue')].map((x) => x.getBoundingClientRect()).filter((q) => q.height).map((q) => ({ l: q.left - r.left, r: q.right - r.left, t: q.top - r.top, b: q.bottom - r.top }));
+    const cue = [...root.querySelectorAll<HTMLElement>('.kt-cue')].map((x) => x.getBoundingClientRect()).filter((q) => q.height).map((q) => ({ l: (q.left - q0.left) / z, r: (q.right - q0.left) / z, t: (q.top - q0.top) / z, b: (q.bottom - q0.top) / z }));
     type B = { w: number; h: number }; type P = { x: number; y: number };
     const pieces = [padOn() && framePad ? { w: framePad.offsetWidth, h: framePad.offsetHeight } : null, abStrip && sw && !abStrip.placed() ? { w: sw, h: sh } : null];
     // (One pair: the strip lowest, the pad on it, right edges aligned, its bottom at `bot` — or side by side along one line.)

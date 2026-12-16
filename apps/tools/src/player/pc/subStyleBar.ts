@@ -13,6 +13,7 @@ import { subPrefs, setSubPrefs } from '../subPrefs';
 import { SEED_LOOKS, snapshot, matches, patchOf, addLook, overwriteLook, removeLook, stepOutline, stepSize, clamp, type SubLook } from '../subPresets';
 import { pcIcon } from './icons';
 import type { PlayerApi } from '../core';
+import { zoomOf } from '../../ui/zoomOf';
 
 export interface StyleBarHost { restyle(): void; fontChanged(): void; fontsList(): void }
 /** No yellow: white, mint, sky, rose, lilac. */
@@ -31,8 +32,9 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
   const closeMenu = () => { menu?.remove(); menuOf?.setAttribute('aria-expanded', 'false'); menu = null; menuOf = null; };
   const openMenu = (btn: HTMLElement, body: HTMLElement, cls: string, w: number) => {
     if (menuOf === btn) { closeMenu(); return; } closeMenu();
-    const r = btn.getBoundingClientRect(); menu = h('div', { class: `pcx-sb-menu ${cls}`, dir, role: 'menu', style: { top: `${Math.round(r.bottom + 8)}px`, left: `${Math.round(Math.max(8, Math.min(r.left, innerWidth - w - 8)))}px`, width: `${w}px` } }, body);
-    api.root.append(menu); menuOf = btn; btn.setAttribute('aria-expanded', 'true'); menu.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+    menu = h('div', { class: `pcx-sb-menu ${cls}`, dir, role: 'menu', style: { width: `${w}px` } }, body); api.root.append(menu);
+    // (In the menu's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
+    { const r = btn.getBoundingClientRect(); const z = zoomOf(menu); Object.assign(menu.style, { top: `${Math.round((r.bottom + 8) / z)}px`, left: `${Math.round(Math.max(8, Math.min(r.left / z, innerWidth / z - w - 8)))}px` }); } menuOf = btn; btn.setAttribute('aria-expanded', 'true'); menu.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
   };
   // ---- font
   const fontBtn = h('button', { type: 'button', class: 'pcx-sb-font', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('subFont') }) as HTMLButtonElement;

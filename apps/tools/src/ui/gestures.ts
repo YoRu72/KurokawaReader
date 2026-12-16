@@ -6,6 +6,7 @@
 
 import { claimTouch, touchTaken } from './touchOwner';
 import { Track, commits, grab, offsetNow, settle, reducedMotion } from './drag';
+import { zoomOf } from './zoomOf';
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 const rtl = (): boolean => getComputedStyle(document.documentElement).direction === 'rtl';
 const reduced = reducedMotion;
@@ -35,7 +36,7 @@ export function dragToClose(sheet: HTMLElement, scrim: HTMLElement | null, close
     // (Settling after an earlier drag: taken up where it stands.)
     const was = new DOMMatrix(getComputedStyle(sheet).transform).m42; if (was > 0.5) { base = grab(sheet, 'y'); if (scrim) scrim.style.transition = 'none'; }
     // (Only a sheet along the bottom — not one shown at the side, as the player's are when turned.)
-    const r = sheet.getBoundingClientRect(); if (r.bottom - base < window.innerHeight - 4 || r.top - base <= 0) { if (base) home(); return; }
+    const r = sheet.getBoundingClientRect(); const z = zoomOf(sheet); if (r.bottom - base * z < window.innerHeight - 4 || r.top - base * z <= 0) { if (base) home(); return; }
     inner = scroller(t, sheet, 'y'); if (inner && inner.scrollTop > 0) return;
     if (scroller(t, sheet, 'x')) return;
     tr = new Track(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp);
@@ -49,12 +50,12 @@ export function dragToClose(sheet: HTMLElement, scrim: HTMLElement | null, close
       dragging = true; sheet.style.transition = 'none'; if (scrim) scrim.style.transition = 'none';
     }
     if (e.cancelable) e.preventDefault();
-    const d = Math.max(0, base + tr.dy); sheet.style.transform = `translateY(${d}px)`;
+    const d = Math.max(0, base + tr.dy / zoomOf(sheet)); sheet.style.transform = `translateY(${d}px)`;
     if (scrim) scrim.style.opacity = String(Math.max(0, 1 - d / Math.max(1, sheet.offsetHeight)));
   }, { passive: false });
   const end = (e: TouchEvent) => {
     const t = tr; tr = null; if (!t) return; if (!dragging) { if (base) home(); return; } dragging = false;
-    const h = sheet.offsetHeight; const d = Math.max(0, base + t.dy);
+    const h = sheet.offsetHeight; const d = Math.max(0, base + t.dy / zoomOf(sheet));
     if (commits(d, h * 0.3, t.velocity('y', e.timeStamp))) {
       closing = true; sheet.dataset.leaving = '1'; settle(sheet, { transform: 'translateY(105%)' }, 200); if (scrim) settle(scrim, { opacity: '0' }, 200);
       setTimeout(close, reduced() ? 0 : 190);
@@ -70,7 +71,7 @@ export function pullToRefresh(area: HTMLElement, run: () => Promise<unknown> | u
   mark.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>';
   const GO = 72; let y0 = 0, x0 = 0, on = false, pulling = false, pull = 0, busy = false;
   const top = (): boolean => { const s = opts.scroller?.() ?? null; return window.scrollY <= 0 && (!s || s.scrollTop <= 0); };
-  const place = () => { const r = area.getBoundingClientRect(); mark.style.top = `${Math.max(0, r.top) + 8}px`; mark.style.left = `${r.left + r.width / 2}px`; };
+  const place = () => { const r = area.getBoundingClientRect(); const z = zoomOf(mark); mark.style.top = `${Math.max(0, r.top) / z + 8}px`; mark.style.left = `${(r.left + r.width / 2) / z}px`; };
   const show = (d: number) => { mark.style.transition = ''; if (!mark.isConnected) { document.body.append(mark); place(); } const k = Math.min(1, d / GO); mark.style.transform = `translate(-50%, ${Math.min(d, GO + 24) - 40}px) rotate(${Math.round(k * 300)}deg)`; mark.style.opacity = String(Math.min(1, k * 1.4)); mark.classList.toggle('ready', d >= GO); };
   const hide = () => { mark.classList.remove('ready', 'spin'); mark.style.transition = 'transform .2s, opacity .2s'; mark.style.opacity = '0'; mark.style.transform = 'translate(-50%, -40px)'; setTimeout(() => { mark.style.transition = ''; if (!pulling && !busy) mark.remove(); }, 220); };
   const start = (e: TouchEvent) => {

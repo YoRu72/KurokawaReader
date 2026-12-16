@@ -6,6 +6,7 @@
 // left in Arabic; where it sits does not change. Pressing its button again closes it.
 import { h } from '../../ui/dom';
 import type { PlayerApi } from '../core';
+import { zoomOf } from '../../ui/zoomOf';
 
 export interface Pop { id: string; el: HTMLElement; anchor: HTMLElement | null; close(): void; place(): void }
 export interface PopSpec {
@@ -30,7 +31,9 @@ export function openPop(api: PlayerApi, spec: PopSpec): Pop | null {
   const el = h('div', { class: `pcx-pop ${spec.cls ?? ''}`, role: 'dialog', 'aria-label': spec.label, dir: document.documentElement.dir || 'ltr', 'data-pop': spec.id });
   const offs: (() => void)[] = []; let gone = false;
   const place = () => {
-    const vw = window.innerWidth, vh = window.innerHeight; const r = anchor?.getBoundingClientRect();
+    // (In the menu's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
+    const z = zoomOf(el); const vw = window.innerWidth / z, vh = window.innerHeight / z; const q = anchor?.getBoundingClientRect();
+    const r = q && { left: q.left / z, top: q.top / z, width: q.width / z, height: q.height / z, bottom: q.bottom / z };
     const right = !r || r.left + r.width / 2 >= vw / 2; const top = !!r && r.top + r.height / 2 < vh / 2;
     Object.assign(el.style, { width: `${Math.min(spec.width, vw - 72)}px`, left: right ? '' : `${SIDE}px`, right: right ? `${SIDE}px` : '' });
     if (top) { const y = Math.round(r!.bottom + GAP); Object.assign(el.style, { top: `${y}px`, bottom: '', maxHeight: `${Math.max(240, vh - y - BOTTOM)}px` }); }
