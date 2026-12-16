@@ -57,6 +57,9 @@ public class MainActivity extends BridgeActivity {
         if (savedInstanceState == null && (getIntent() == null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)) handOver(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
+    // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); }
+    @Override public void onPause() { KtApk.front(this, false); super.onPause(); }
 
     /** A magnet or a .torrent opened with the app, or a link shared to it: handed to the page as #/open?u=… */
     private void handOver(Intent intent) {
