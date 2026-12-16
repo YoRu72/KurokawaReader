@@ -247,11 +247,12 @@ export async function peekPluginRepo(raw: string): Promise<{ url: string; manife
   if (!looksLikePluginManifest(j)) return null;
   return { url, manifest: parsePluginManifest(j) };
 }
-/** A plugin's record from its manifest entry (the user's switch kept; a manifest that turns it off wins). */
+/** A plugin's record from its manifest entry (the user's switch kept; a manifest that turns it off wins through
+ *  manifestEnabled, never by overwriting the switch — older records forced off that way are switched back on). */
 function entryOf(repoUrl: string, s: PluginScraper, old?: ProviderEntry): ProviderEntry {
   return { id: pluginId(repoUrl, s.id), name: s.name, description: s.description, version: s.version, format: 'plugin', icon: s.logo ? logoOf(s.logo, repoUrl) : undefined,
     code: pluginScriptUrl(repoUrl, s.filename), repo: repoUrl, languages: s.contentLanguage, pluginTypes: s.supportedTypes.map((x) => x.toLowerCase()),
-    hasSettings: s.hasSettings, manifestEnabled: s.enabled, enabled: !s.enabled ? false : old ? old.enabled : true, ...(s.formats ? { formats: s.formats } : {}) };
+    hasSettings: s.hasSettings, manifestEnabled: s.enabled, enabled: old ? (old.manifestEnabled === false && s.enabled ? true : old.enabled) : true, ...(s.formats ? { formats: s.formats } : {}) };
 }
 /** A plugin's downloaded script applied: its first copy stored (trusted, once); the same bytes again change
  *  nothing; other bytes kept aside, the pinned copy still used, the plugin marked for review. */

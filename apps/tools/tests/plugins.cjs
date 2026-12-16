@@ -129,7 +129,7 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   const good = got[0];
   ok('install: the record (format, types, languages, settings, logo beside the manifest, script address)', good.format === 'plugin' && eq(good.pluginTypes, ['movie', 'series']) && eq(good.languages, ['en']) && good.hasSettings && good.icon === 'https://plugins.example.test/repo/good.png' && good.code === 'https://plugins.example.test/repo/good.js', good);
   ok('install: a script kept with its SHA-256', good.sha256 === nodeCrypto.createHash('sha256').update(scripts['good.js']).digest('hex') && globalThis.__files[`provider:${good.id}`] === scripts['good.js']);
-  ok('install: a manifest that turns a plugin off wins', got[1].enabled === false && got[1].manifestEnabled === false && !P.pluginUsable(got[1]) && P.pluginUsable(good));
+  ok('install: a manifest that turns a plugin off wins', got[1].manifestEnabled === false && !P.pluginUsable(got[1]) && P.pluginUsable(good));
   let dup = ''; try { await P.installPluginRepo(REPO); } catch (e) { dup = e.message; } ok('install: the same repository again refused', /already/.test(dup), dup);
   const repos = await P.pluginRepos(); ok('install: the repository kept (name, count, on)', repos.length === 1 && repos[0].name === 'Test plugins' && repos[0].scraperCount === 5 && repos[0].enabled);
   // A refresh with the same bytes changes nothing; with other bytes, the pinned copy stays and the new one waits.
@@ -157,6 +157,14 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   const net = globalThis.__net; globalThis.__net = async () => ({ status: 500, url: '', headers: {}, body: '' });
   await P.refreshPluginRepo(REPO); ok('refresh: a failure noted on the repository, plugins kept', (await P.pluginRepos())[0].error === 'HTTP 500' && (await V.providers()).some((p) => p.id === good.id));
   globalThis.__net = net;
+  // A manifest that switches a plugin off for a while: off while it says so, back on when it allows it again — also a
+  // record an older build forced off (its switch stored false beside the manifest's false).
+  const find = async (id) => (await V.providers()).find((p) => p.id === id);
+  man = manifest(); man.scrapers[0].enabled = false; await P.refreshPluginRepo(REPO);
+  ok('manifest off for a while: the plugin not asked, the user\'s switch untouched', !P.pluginUsable(await find(good.id)) && (await find(good.id)).enabled === true);
+  await V.setEnabled(got[1].id, false);
+  man = manifest(); man.scrapers[1].enabled = true; await P.refreshPluginRepo(REPO);
+  ok('manifest on again: the plugin asked again, an older forced-off record switched back on', P.pluginUsable(await find(good.id)) && (await find(got[1].id)).enabled === true && P.pluginUsable(await find(got[1].id)), await find(got[1].id));
   await P.setPluginRepoEnabled(REPO, false); ok('repository switch: its plugins not asked while it is off', (await V.providers()).filter((p) => p.format === 'plugin').every((p) => p.repoOff && !P.pluginUsable(p)));
   await P.removePluginRepo(REPO);
   ok('remove: the repository, its plugins, scripts and settings gone', !(await P.pluginRepos()).length && !(await V.providers()).some((p) => p.format === 'plugin') && !Object.keys(globalThis.__files).length && !globalThis.__settings.addonSettings[good.id]);
