@@ -22,9 +22,12 @@ export function titleCtx(t: TitleTarget): TitleCtx | null {
   return { kind: t.type, title: name ?? '', titles: name ? [name] : [], ...(t.year ? { year: t.year } : {}), ...(imdb ? { imdb } : {}), ...(t.season !== undefined ? { season: t.season } : {}), ...(t.episode !== undefined ? { episode: t.episode } : {}) };
 }
 
-// («1x02» read as S01E02.)
-const read = (name: string) => parseFilename(name.replace(/\b(\d{1,2})x(\d{2,3})\b/i, (_, s: string, e: string) => `S${s.padStart(2, '0')}E${e}`));
+// («1x02» read as S01E02; «Season 1-3» as S01-S03, not as episodes 1 to 3.)
+const read = (name: string) => parseFilename(name.replace(/\b(\d{1,2})x(\d{2,3})\b/i, (_, s: string, e: string) => `S${s.padStart(2, '0')}E${e}`)
+  .replace(/\bseasons?[\s._-]*(\d{1,2})[\s._]*[-–~][\s._]*(\d{1,2})\b/i, (_, a: string, b: string) => `S${a.padStart(2, '0')}-S${b.padStart(2, '0')}`));
 const flat = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** What may follow the title's own name in a release's (flattened): a country, a year, a season word. */
+const TAIL = /^(?:us|uk|gb|au|nz|ca|ie|(?:19|20)\d{2}|s\d{1,2}|seasons?\d{0,2}|saison|temporada|staffel|complete)*$/;
 /** Whether a release named so is the title asked: 'one' (the film, the episode), 'pack' (a pack holding the episode),
  *  or null (another work, season or episode). `sure`: the site matched the work itself (by its id), only the episode
  *  is checked. */
@@ -33,14 +36,21 @@ export function fits(name: string, t: TitleTarget, sure = false): 'one' | 'pack'
   const p = read(name);
   if (p.episode !== undefined && p.episode === p.year) { p.episode = undefined; p.episodeEnd = undefined; }
   if (!sure && t.name) {
-    // (The name before the season or year, as the release spells it: the title's own, or the title's and more — «Show
-    // US», «Show 2019» —; a name that only contains it, «Other Show S01E01 Show», is another work.)
-    const want = flat(t.name); const got = flat(p.title || name);
-    if (!want || !(got.startsWith(want) || (got.length >= 4 && want.startsWith(got) && got.length >= want.length * 0.8))) return null;
+    // (The name before the season or year, as the release spells it: the title's own, or the title's with a country, a
+    // year or a season word — «Show US», «Show 2019», «Show S01» —; one with other words after it, «House of the
+    // Dragon» for «House», «Rocky II» for «Rocky», is another work (the title again in another script, «Show 灯塔港», is
+    // not), and so is one that only contains it, «Other Show S01E01 Show». The name reader may take a number of the
+    // title's own for the year: «Blade Runner» + 2049.)
+    const want = flat(t.name); const got = flat(p.title || name); const rest = want && got.startsWith(want) ? got.slice(want.length) : null;
+    const ate = want.startsWith(got) ? want.slice(got.length) : '';
+    if (!want || !((rest !== null && (TAIL.test(rest) || /^[^\x00-\x7f]+$/.test(rest))) || (got.length >= 4 && want.startsWith(got) && (got.length >= want.length * 0.8 || (/^\d+$/.test(ate) && (Number(ate) === p.year || Number(ate) === p.episode)))))) return null;
   }
   if (t.type === 'movie') {
     if (p.episode !== undefined && p.season !== undefined) return null;
-    if (!sure && t.year && p.year && !p.yearEnd && Math.abs(p.year - t.year) > 1) return null;
+    // (The years the name gives, the title's own words left out — «Blade Runner 2049 2017», «Wonder Woman 1984 2020» —,
+    // the name reader's own guess not trusted: it reads «Rocky II 1979» as a title and «Alien 1979» as an episode.)
+    const years = (without(name, t.name).match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g) ?? []).map(Number);
+    if (!sure && t.year && years.length && !years.some((y) => Math.abs(y - t.year!) <= 1)) return null;
     return 'one';
   }
   if (t.season === undefined || t.episode === undefined) return 'one';

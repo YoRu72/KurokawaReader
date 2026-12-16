@@ -65,6 +65,14 @@ let n = 0; const it = (o) => ({ key: `k${n++}`, sourceId: 'a', sourceName: 'Src'
   a = svc('torbox', { holds: many.map((x) => x.infoHash), links: Object.fromEntries(many.map((x) => [x.infoHash, { code: 'still-downloading' }])) });
   r = await A.resolveBestDownload(many, { allowP2p: false, services: [a] });
   ok('eight cached tries at most', r === null && a.plays.length === 8, a.plays.length);
+  { // (A season pack with no file named, the most seeded, for one episode: never the whole pack by torrent.)
+    const pk = { ...it({ name: 'Show S01 1080p', infoHash: H(32), seeders: 900 }) }; pk.release = { ...pk.release, type: 'batch' };
+    const pf = { ...it({ name: 'Show S01 1080p', infoHash: H(34), seeders: 800, fileIdx: 3 }) }; pf.release = { ...pf.release, type: 'batch' };
+    const rows = [pk, pf, it({ name: 'Show S01E02 1080p', infoHash: H(33), seeders: 20 })];
+    const tv = await A.resolveBestDownload(rows, { allowP2p: true, noWholePacks: true, services: [] });
+    ok('one episode wanted: a pack with no file named not fetched whole by torrent (a pack with the file named, or the episode\'s own, is)', tv?.kind === 'p2p' && tv.stream.infoHash === H(34) && tv.others.every((x) => x.infoHash !== H(32)), tv && [tv.stream.infoHash, tv.others.map((x) => x.infoHash)]);
+    ok('… unless not asked (the anime rules pick a batch\'s file themselves)', (await A.resolveBestDownload(rows, { allowP2p: true, services: [] }))?.stream.infoHash === H(32));
+  }
   ok('a rule\'s own order kept when asked (not the score\'s)', (await A.resolveBestDownload([it({ name: 'a 720p', infoHash: H(30), resolution: 720 }), it({ name: 'b 2160p', infoHash: H(31), resolution: 2160 })], { allowP2p: true, ordered: true, services: [] }))?.stream.infoHash === H(30));
 
   // ---------- one file through debrid ----------

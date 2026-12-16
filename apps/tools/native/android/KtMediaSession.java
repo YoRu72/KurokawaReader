@@ -61,6 +61,9 @@ final class KtMediaSession {
         playing = o.optBoolean("playing"); hasNext = o.optBoolean("next"); hasPrevious = o.optBoolean("previous");
         plan = KtMediaPlan.of(true, playing, o.optBoolean("buffering"), o.optBoolean("visible", true), o.optBoolean("background"), hasNext, hasPrevious, shown);
         if (ms == null) {
+            // (A paused notification left by a process that died without release — Android killed it, or it was swiped
+            // away with the service already stopped —: its buttons reach nothing, so it goes.)
+            if (!shown) try { NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancel(NOTE); } catch (Throwable ignored) {}
             ms = new MediaSession(ctx, "KurokawaPlayer");
             ms.setCallback(new MediaSession.Callback() {
                 @Override public void onPlay() { fire("play", -1); }
@@ -108,7 +111,8 @@ final class KtMediaSession {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         // (Playing again, or no notification at all: the held service's stop is not wanted any more.)
         if (pendingStop != null && (plan == null || plan.foreground || !plan.notify)) { ui.removeCallbacks(pendingStop); pendingStop = null; }
-        if (plan == null || !plan.notify) { if (shown) { shown = false; last = null; Svc.stop(true); try { if (nm != null) nm.cancel(NOTE); } catch (Throwable ignored) {} } return; }
+        // (The service stopped too when the notification was swiped away before its held stop came: shown is false then.)
+        if (plan == null || !plan.notify) { if (shown || Svc.running != null) { shown = false; last = null; Svc.stop(true); try { if (nm != null) nm.cancel(NOTE); } catch (Throwable ignored) {} } return; }
         String[] w = KtMediaPlan.words(lang(ctx));
         channel(ctx, w[0]);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CH) : new Notification.Builder(ctx);
@@ -137,8 +141,9 @@ final class KtMediaSession {
     public static class Buttons extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction(); if (a == null || !a.startsWith(ACT)) return; final String b = a.substring(ACT.length());
-            KtMediaSession s = get();
-            s.ui.post(() -> { if ("dismiss".equals(b)) s.shown = false; else s.fire(b, -1); });
+            KtMediaSession s = get(); final Context app = c.getApplicationContext();
+            // (No player to take it — a notification left by a process that is gone —: the notification goes.)
+            s.ui.post(() -> { if ("dismiss".equals(b)) s.shown = false; else if (s.sink == null) { try { NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancel(NOTE); } catch (Throwable ignored) {} } else s.fire(b, -1); });
         }
     }
 

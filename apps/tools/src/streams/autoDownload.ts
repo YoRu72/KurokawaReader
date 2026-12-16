@@ -13,7 +13,7 @@ export const MIN_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_CACHED_TRIES = 8;
 export const MAX_P2P_TRIES = 4;
 export type DownloadPick<T> = { kind: 'debrid'; stream: T; link: DebridLink; via: Debrid } | { kind: 'direct'; stream: T } | { kind: 'p2p'; stream: T; others: T[] };
-type Item = Pick<StreamItem, 'name' | 'title' | 'description' | 'filename' | 'url' | 'infoHash' | 'fileIdx' | 'resolution' | 'codec' | 'seeders' | 'cached' | 'size' | 'videoSize' | 'ytId' | 'externalUrl' | 'nzbUrl'>;
+type Item = Pick<StreamItem, 'name' | 'title' | 'description' | 'filename' | 'url' | 'infoHash' | 'fileIdx' | 'resolution' | 'codec' | 'seeders' | 'cached' | 'size' | 'videoSize' | 'ytId' | 'externalUrl' | 'nzbUrl'> & { release?: Pick<StreamItem['release'], 'type'> | null };
 
 const passesMaxHeight = (s: Item, max?: number | null): boolean => !max || (s.resolution || 480) <= max;
 /** A sample, or a file under 10 MB. */
@@ -31,7 +31,7 @@ export async function askServices(items: Item[], services: Debrid[], signal: Abo
 }
 
 /** The download for an episode among its streams, or null. */
-export async function resolveBestDownload<T extends Item>(items: T[], o: { allowP2p: boolean; maxHeight?: number | null; hint?: EpisodeHint; services?: Debrid[]; signal?: AbortSignal; /** The items' own order kept (a rule ranked them), not the score's. */ ordered?: boolean }): Promise<DownloadPick<T> | null> {
+export async function resolveBestDownload<T extends Item>(items: T[], o: { allowP2p: boolean; maxHeight?: number | null; hint?: EpisodeHint; services?: Debrid[]; signal?: AbortSignal; /** The items' own order kept (a rule ranked them), not the score's. */ ordered?: boolean; /** A pack with no file named is not fetched whole by torrent (one episode wanted, not its season). */ noWholePacks?: boolean }): Promise<DownloadPick<T> | null> {
   const signal = o.signal ?? new AbortController().signal;
   const kept = items.filter((s) => passesMaxHeight(s, o.maxHeight) && !isStubFile(s) && !untrusted(s));
   const cands = o.ordered ? kept : kept.map(scoreStream).sort((a, b) => b.score - a.score).map((x) => x.s);
@@ -45,6 +45,6 @@ export async function resolveBestDownload<T extends Item>(items: T[], o: { allow
     const l = await debridLinkFor(s, { hint: o.hint, services, signal }); if (l) return { kind: 'debrid', stream: s, ...l };
   }
   if (!o.allowP2p || signal.aborted) return null;
-  const p2p = cands.filter((s) => !!s.infoHash && !onService(s, services) && s.seeders !== 0).slice(0, MAX_P2P_TRIES);
+  const p2p = cands.filter((s) => !!s.infoHash && !onService(s, services) && s.seeders !== 0 && !(o.noWholePacks && s.release?.type === 'batch' && s.fileIdx === undefined)).slice(0, MAX_P2P_TRIES);
   return p2p.length ? { kind: 'p2p', stream: p2p[0], others: p2p.slice(1) } : null;
 }
