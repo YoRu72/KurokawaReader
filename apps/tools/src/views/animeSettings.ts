@@ -33,10 +33,15 @@ export function anilistCard(rerender: () => void): HTMLElement {
 
 export function animeSettingsCard(rerender: () => void): HTMLElement {
   const s = getSettings();
+  // (What «Hide spoilers» masks — pictures, titles, summaries — and the next episode left clear; shown while it is on.)
+  const part = (k: 'thumb' | 'title' | 'desc' | 'skipNext', label: string, hint?: string) => h('label', { class: 'row switch-row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', dataset: { part: k }, checked: k === 'skipNext' ? !!s.spoilerParts?.skipNext : s.spoilerParts?.[k] !== false, onchange: (e: Event) => updateSettings({ spoilerParts: { ...getSettings().spoilerParts, [k]: (e.target as HTMLInputElement).checked } }) }));
+  const parts = h('div', { class: 'spoiler-parts', hidden: !s.animeHideSpoilers }, part('thumb', t('spoilerPartThumb')), part('title', t('spoilerPartTitle')), part('desc', t('spoilerPartDesc')), part('skipNext', t('spoilerSkipNext'), t('spoilerSkipNextHint')));
   const prefs = [
     row(t('animeQuality'), pickButton(t('animeQuality'), [['', t('unlimited')], ['2160', '2160p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], s.animeQuality, (v) => updateSettings({ animeQuality: v as '' }), t('close'))),
     h('label', { class: 'row switch-row' }, h('span', null, t('animePreloadNext'), h('small', { class: 'src' }, t('animePreloadNextHint'))), h('input', { type: 'checkbox', role: 'switch', checked: getSettings().animePreloadNext !== false, onchange: (e: Event) => updateSettings({ animePreloadNext: (e.target as HTMLInputElement).checked }) })),
-    h('label', { class: 'row switch-row' }, h('span', null, t('hideSpoilers'), h('small', { class: 'src' }, t('hideSpoilersHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!s.animeHideSpoilers, onchange: (e: Event) => updateSettings({ animeHideSpoilers: (e.target as HTMLInputElement).checked }) })),
+    h('label', { class: 'row switch-row' }, h('span', null, t('hideSpoilers'), h('small', { class: 'src' }, t('hideSpoilersHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!s.animeHideSpoilers, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; updateSettings({ animeHideSpoilers: on }); parts.hidden = !on; } })),
+    parts,
+    h('label', { class: 'row switch-row' }, h('span', null, t('epAutoScroll'), h('small', { class: 'src' }, t('epAutoScrollHint'))), h('input', { type: 'checkbox', role: 'switch', class: 'ep-autoscroll-sw', checked: s.epAutoScroll !== false, onchange: (e: Event) => updateSettings({ epAutoScroll: (e.target as HTMLInputElement).checked }) })),
     row(t('animeLookup'), pickButton(t('animeLookup'), [['quality', t('lookupQuality')], ['size', t('lookupSize')], ['seeders', t('lookupSeeders')]], s.animeLookup ?? 'quality', (v) => updateSettings({ animeLookup: v as 'quality' }), t('close'))),
     row(t('animeTitleLang'), pickButton(t('animeTitleLang'), [['preferred', t('titlePreferred')], ['romaji', t('titleRomaji')], ['english', t('titleEnglish')], ['native', t('titleNative')]], s.animeTitleLang, (v) => updateSettings({ animeTitleLang: v as 'preferred' }), t('close'))),
     toggle(t('animeAdult'), s.animeAdult, (v) => updateSettings({ animeAdult: v })),

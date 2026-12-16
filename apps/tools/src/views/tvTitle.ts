@@ -28,6 +28,8 @@ import { epDl, taskFor } from '../downloads/epDlState';
 import { epDlButton, type EpDlButton } from './epDlButton';
 import { epMenuButton } from './epDownloadsMenu';
 import { pendingTv, perEpisode, fromPack, isSeasonPack } from '../tv/seasonDownload';
+import * as EL from './epList';
+import { matchEp, scrollTarget, masked, type EpProgress, type SpoilerMask } from '../tv/epLogic';
 
 const epKey = (m: TvMeta, v: { season: number; episode: number }) => `${m.id}:${v.season}:${v.episode}`;
 
@@ -39,6 +41,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const title = h('div', { class: 'title' }, h('span', null, ''));
   const root = h('div', { class: 'view anime-entry-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), title), body) as HTMLElement & { dispose?: () => void };
   let m: TvMeta | null = null; let similar: TvMeta[] = []; let gone = false; let tasks: Task[] = []; let sel = season ?? -1;
+  // (The episodes' search — every season at once —, hidden ones shown or not, each one's watched share, the list opened at the next one.)
+  let query = ''; let showHidden = false; let prog = new Map<string, EpProgress>();
+  const search = EL.searchBox((q) => { query = q.trim(); draw(); }); const auto = EL.autoScroller(root);
   const draw = () => {
     if (!m || gone) return; const mm = m;
     (title.firstChild as HTMLElement).textContent = mm.name;
@@ -55,7 +60,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const syn = mm.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, mm.description),
       mm.cast?.length ? h('p', { class: 'src tv-cast' }, `${t('tvCast')}: ${mm.cast.join('، ')}`) : null, mm.director?.length ? h('p', { class: 'src' }, `${t('tvDirector')}: ${mm.director.join('، ')}`) : null) : null;
     const where = whereOf(mm.id); const whereEl = where.length ? whereLine(where) : null;
-    let main: HTMLElement;
+    let main: HTMLElement; let next: TvEpisode | null = null;
     if (mm.type === 'movie') {
       const got = taskFor(tasks, id); const seenIt = lib.isSeen(mm.id);
       main = h('section', { class: 'card tv-movie' }, h('h3', null, t('tvWatch')),
@@ -65,31 +70,44 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
           h('button', { type: 'button', class: 'btn text', onclick: () => void releasesSheet(mm) }, icon('magnet'), t('epChoose')),
           h('button', { type: 'button', class: 'btn text', onclick: () => { lib.setSeen(mm.id, !seenIt); draw(); } }, icon(seenIt ? 'check' : 'circle'), seenIt ? t('animeSeen') : t('animeMarkSeen'))));
     } else {
-      const seasons = cm.seasonsOf(mm); const next = lib.nextUp(mm);
+      const seasons = cm.seasonsOf(mm); next = lib.nextUp(mm);
       if (sel < 0) sel = next?.season ?? seasons[0] ?? 1;
       const eps = (mm.videos ?? []).filter((v) => v.season === sel);
+      const hid = EL.hiddenOf(mm.id); const seenAt = lib.seen();
+      const pool = query ? (mm.videos ?? []).filter((v) => v.season > 0 || sel === 0) : eps;
+      const shown = pool.filter((v) => matchEp(query, v.episode, v.name ?? '') && (showHidden || !hid.has(`${v.season}:${v.episode}`)));
+      if (EL.epSort() === 'newest') shown.reverse();
+      search.setCount(query ? shown.length : null);
+      const hidCount = pool.filter((v) => hid.has(`${v.season}:${v.episode}`)).length;
       const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' });
       main = h('section', { class: 'card anime-episodes' },
         // (Its next episode's «Watch» sits first among the title's actions, above.)
         h('div', { class: 'card-head' }, h('h3', null, t('episodes'))),
         alertSwitch({ id: mm.id, name: mm.name, kind: 'tv', keys: () => keysOfMeta(mm) }),
-        tools(mm),
-        h('div', { class: 'chip-row wrap ep-ranges' }, ...seasons.map((s) => h('button', { type: 'button', class: 'chip small' + (s === sel ? ' on' : ''), onclick: () => { sel = s; draw(); } }, s === 0 ? t('tvSpecials') : t('tvSeasonN', { n: localDigits(s) })))),
+        tools(mm), search.el,
+        // (The order, and the hidden ones shown again — only when some are hidden.)
+        h('div', { class: 'chip-row ep-filters' }, EL.sortButton(() => draw()),
+          hidCount ? h('button', { type: 'button', class: 'chip small ep-hidden-chip' + (showHidden ? ' on' : ''), 'aria-pressed': String(showHidden), onclick: () => { showHidden = !showHidden; draw(); } }, icon(showHidden ? 'eye' : 'eyeOff'), h('span', null, t('epHiddenN', { n: localDigits(hidCount) }))) : null),
+        query ? null : h('div', { class: 'chip-row wrap ep-ranges' }, ...seasons.map((s) => h('button', { type: 'button', class: 'chip small' + (s === sel ? ' on' : ''), onclick: () => { sel = s; draw(); } }, s === 0 ? t('tvSpecials') : t('tvSeasonN', { n: localDigits(s) })))),
         h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { const all = eps.filter((v) => cm.aired(v)); const allSeen = all.every((v) => lib.isSeen(epKey(mm, v)));
           // (undo-redo) Undo: each episode's seen mark — and when — exactly as it was.
           const was = { ...lib.seen() }; const mark = () => { for (const v of all) lib.setSeen(epKey(mm, v), !allSeen); draw(); }; mark();
           offerUndo(allSeen ? t('tvSeasonUnmarked') : t('tvSeasonMarked'), () => { const now = lib.seen(); for (const v of all) { const k = epKey(mm, v); if (was[k]) now[k] = was[k]; else delete now[k]; } lib.putSeen(now); draw(); }, mark); } }, icon('check'), t('tvSeasonSeen')),
           eps.some((v) => cm.aired(v)) ? epMenuButton(() => dlMenu(mm, eps.filter((v) => cm.aired(v))), fol?.enabled === true) : null),
-        ...eps.map((v) => {
+        ...(!shown.length && pool.length ? [h('p', { class: 'hint' }, t('epFilterEmpty'))] : []),
+        ...shown.map((v) => {
           const aired = cm.aired(v); const seen = lib.isSeen(epKey(mm, v)); const got = taskFor(tasks, id, v.season, v.episode);
-          const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got); } },
-            episodePic(v.thumbnail, localDigits(v.episode)),
-            h('span', { class: 'grow' }, h('span', { class: 'ep-title', dir: 'auto' }, `${localDigits(v.episode)}. ${v.name || t('episodeN', { n: v.episode })}`, got ? badge(got) : null),
-              h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null),
+          const mask = EL.maskOf(seen, !!next && next.season === v.season && next.episode === v.episode); const p = prog.get(`${v.season}:${v.episode}`); const pw = EL.progressWords(p, seenAt[epKey(mm, v)], seen);
+          const pic = episodePic(v.thumbnail, localDigits(v.episode)); EL.watchBar(pic, p, seen);
+          const rowEl = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (got ? ' have' : '') + (hid.has(`${v.season}:${v.episode}`) ? ' hidden-ep' : ''), dataset: { se: `${v.season}:${v.episode}` }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined, onclick: (ev: Event) => { if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(mm, v, got, rowEl.classList.contains('revealed') ? undefined : mask); } },
+            pic,
+            h('span', { class: 'grow' }, h('span', { class: 'ep-title', dir: 'auto' }, query && v.season !== sel ? `S${localDigits(v.season)} · ` : '', `${localDigits(v.episode)}. `, h('span', { class: 'ep-name' }, v.name || t('episodeN', { n: v.episode })), got ? badge(got) : null),
+              h('small', { class: 'src' }, v.released ? (aired ? df.format(new Date(v.released)) : `${t('animeNotYet')} · ${df.format(new Date(v.released))}`) : '', ratingValue(v.rating) ? h('span', { class: 'ep-rate', title: t('ratingChip', { n: localDigits(ratingValue(v.rating)!) }) }, ` · ${localDigits(ratingValue(v.rating)!)}`) : null, pw ? h('span', { class: 'ep-seen-when' }, h('span', { class: 'ep-sep' }, ' · '), pw) : null),
               got && got.state !== 'done' && got.state !== 'failed' ? h('div', { class: 'task-bar thin ep-prog' + (got.state === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${got.total > 0 ? Math.round((got.done / got.total) * 100) : 2}%` } })) : null),
             aired ? dlButton(mm, v, () => episodeMenu(mm, v, taskFor(tasks, id, v.season, v.episode), seen, eps, () => draw())) : null,
             aired ? iconButton('play', t('epWatchNow'), () => void watch(mm, v)) : null,
             aired ? iconButton(seen ? 'check' : 'circle', seen ? t('animeSeen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(mm, v), !seen); draw(); }) : null);
+          EL.maskRow(rowEl, mask);
           // (Held: the episode's options, its download deleted among them.)
           if (aired) onLongPress(rowEl, (ev) => episodeMenu(mm, v, got, seen, eps, () => draw(), ev));
           return rowEl;
@@ -101,6 +119,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const more = mm.similar?.length ? mm.similar : similar;
     if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
     body.replaceChildren(...[head, main, syn, whereEl, like].filter((x): x is HTMLElement => !!x));
+    // (Opened at the next episode — once, and only when it is not the first of the season shown.)
+    if (!query && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
+    auto.again();
   };
   // (The title's actions, tidy on both screens: «Watch» first (a series' next episode; a film's own Watch card follows
   // the head), then ONE grid of equal tonal buttons — watchlist, collection, follow, subtitles, trailer — two columns on
@@ -141,11 +162,12 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     return h('div', { class: 'p14-tools' },
       grid ? h('button', { type: 'button', class: 'btn tonal small p14-grid-btn', onclick: () => ratingGridSheet(mm.name, grid) }, icon('grid'), t('ratingGrid')) : null,
       h('button', { type: 'button', class: 'btn tonal small p14-random', onclick: () => {
-        const v = randomEpisode(mm.videos ?? [], (x) => lib.isSeen(epKey(mm, x)), (x) => cm.aired(x)); if (!v) return;
-        if (v.season !== sel) { sel = v.season; draw(); }
+        const hid = EL.hiddenOf(mm.id); const v = randomEpisode((mm.videos ?? []).filter((x) => !hid.has(`${x.season}:${x.episode}`)), (x) => lib.isSeen(epKey(mm, x)), (x) => cm.aired(x)); if (!v) return;
+        if (v.season !== sel || query) { sel = v.season; query = ''; search.input.value = ''; search.el.classList.remove('has'); draw(); }
         const row = body.querySelector<HTMLElement>(`.ep-row[data-se="${v.season}:${v.episode}"]`); row?.scrollIntoView({ block: 'center' }); row?.focus();
         toast(t('randomPicked', { ep: `S${localDigits(v.season)}E${localDigits(v.episode)}` }));
-        if (!spoil) episodeSheet(mm, v, tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode));
+        const mask = EL.maskOf(lib.isSeen(epKey(mm, v)), false);
+        if (!spoil || !masked(mask)) episodeSheet(mm, v, tasks.find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode));
       } }, icon('shuffle'), t('randomEpisode')));
   };
   // (The download ring of a film or of an episode: start the best release; a tap while it comes, the delete sheet; paused
@@ -178,9 +200,10 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const queued = r.queued + (pk?.queued ?? 0); const total = list.length;
     toast(!r.failed ? t('autoRangeDone', { n: countEpisodes(queued) }) : queued ? t('sdlPartial', { n: localDigits(queued), m: localDigits(total) }) : t('sdlNoneQueued'), queued ? 'info' : 'error', 6000);
   };
-  const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task) => {
+  const episodeSheet = (mm: TvMeta, v: TvEpisode, got?: Task, mask?: SpoilerMask) => {
     const sh = openSheet(`${mm.name} · S${localDigits(v.season)}E${localDigits(v.episode)}`, t('close')); sh.el.classList.add('ep-sheet');
-    sh.body.append(h('div', { class: 'ep-sheet-head' }, v.thumbnail ? h('img', { src: v.thumbnail, alt: '' }) : h('span', { class: 'ep-num big' }, localDigits(v.episode)), h('div', null, h('b', { dir: 'auto' }, v.name), v.overview ? h('p', { class: 'src clamp', dir: 'auto' }, v.overview) : null)));
+    // (Spoilers hidden: the picture, the title and the summary kept back as the settings say — the summary shown on a tap.)
+    sh.body.append(h('div', { class: 'ep-sheet-head' }, v.thumbnail && !mask?.thumb ? h('img', { src: v.thumbnail, alt: '' }) : h('span', { class: 'ep-num big' }, localDigits(v.episode)), h('div', null, h('b', { dir: 'auto' }, mask?.title ? t('episodeN', { n: v.episode }) : v.name), v.overview ? EL.maskText(h('p', { class: 'src clamp ep-overview', dir: 'auto' }, v.overview), !!mask?.desc) : null)));
     if (got) sh.body.append(progressLine(got));
     const row = (ic: string, l: string, hint: string, fn: () => void, primary = false) => sh.body.append(h('button', { type: 'button', class: 'dest-row' + (primary ? ' primary' : ''), onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, h('span', null, l), hint ? h('small', { class: 'src' }, hint) : null)));
     row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), got ? '' : t('epWatchNowHint'), () => void watch(mm, v), true);
@@ -195,13 +218,13 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     if (/^tt\d+$/.test(id)) { try { const r = await cm.meta(type, id); if (from.addon) similar = (await import('../tv/addonCatalog')).similarTo(r); return r; } catch (e) { const got = await fromAddon().catch(() => null); if (got) return got; throw e; } }
     const got = await fromAddon(); if (!got) throw new Error(t('noResults')); return got;
   };
-  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); draw(); const mm = m; if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); }); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
+  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); const mm = m; if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); }); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
   const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }
     // (Only the numbers moved: each episode's bar, badge and ring set in place.)
     for (const x of mine) { const row = x.meta?.season !== undefined ? body.querySelector<HTMLElement>(`.ep-row[data-se="${x.meta.season}:${x.meta.episode}"]`) : null; const bar = row?.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; }
     for (const b of body.querySelectorAll<EpDlButton>('.ep-dl')) { const [s, e] = (b.dataset.se ?? '').split(':').map(Number); const g = b.dataset.se ? taskFor(tasks, id, s, e) : taskFor(tasks, id); b.update(epDl(g)); const old = b.closest('.ep-row')?.querySelector('.ep-badge.dl'); if (old && g) old.replaceWith(badge(g)); } });
   void load();
-  root.dispose = () => { gone = true; off(); };
+  root.dispose = () => { gone = true; off(); auto.dispose(); };
   return root;
 }
 /** A download's state in words: done, failed, paused, waiting, or its percentage. */
@@ -321,6 +344,7 @@ function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boole
   row('magnet', t('epChoose'), () => void releasesSheet(m, v));
   row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(m, v), !seen); changed(); });
   if (!seen && v.episode > 1) row('check', t('epMarkUpTo', { n: localDigits(v.episode) }), () => { for (const x of season) if (x.episode <= v.episode && cm.aired(x)) lib.setSeen(epKey(m, x), true); changed(); });
+  { const hid = EL.hiddenOf(m.id).has(`${v.season}:${v.episode}`); row(hid ? 'eye' : 'eyeOff', hid ? t('epUnhide') : t('epHide'), () => { EL.setHidden(m.id, v.season, v.episode, !hid); changed(); }); }
   if (got) {
     row('info', t('details'), () => navigate(`/task/${encodeURIComponent(got.id)}`));
     row('trash', t('epDeleteDownload'), () => void import('./epDelete').then((m) => m.deleteEpisodeSheet(got, v.episode, changed, v.season)), ' danger');

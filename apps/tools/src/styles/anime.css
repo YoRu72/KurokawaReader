@@ -938,9 +938,30 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-extra-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .ep-extra-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ep-pic img { transition: filter .2s; }
-/* (Hide spoilers: the picture and the title blurred until the episode is watched.) */
-.ep-row.spoil .ep-pic img { filter: blur(10px) saturate(.7); transform: scale(1.1); }
-.ep-row.spoil .ep-name { filter: blur(5px); }
+/* (Hide spoilers: the picture and the title blurred until the episode is watched — each as the settings say —; a tap
+   on the picture, or a pointer resting on the row, shows them.) */
+.ep-row.spoil-thumb:not(.revealed) .ep-pic img { filter: blur(10px) saturate(.7); transform: scale(1.1); }
+.ep-row.spoil-title:not(.revealed) .ep-name { filter: blur(5px); }
+.ep-row.spoil .ep-name { transition: filter .2s; }
+@media (hover: hover) { .ep-row.spoil:hover .ep-pic img, .ep-row.spoil:hover .ep-name { filter: none; transform: none; } }
+.spoil-text { filter: blur(5px); user-select: none; -webkit-user-select: none; cursor: pointer; transition: filter .2s; }
+/* (The episode list's tools: the search box, the order, a random one, the hidden ones.) */
+.ep-search { position: relative; display: flex; align-items: center; margin: 6px 0 2px; }
+.ep-search > svg { position: absolute; inset-inline-start: 14px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; color: var(--md-on-surface-variant); pointer-events: none; }
+.ep-search .ep-search-in { width: 100%; box-sizing: border-box; min-height: 48px; padding-inline-start: 42px; padding-inline-end: 12px; }
+.ep-search.has .ep-search-in { padding-inline-end: 140px; }
+.ep-search .ep-search-n { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ep-search .ep-search-n { position: absolute; inset-inline-end: 52px; font-variant-numeric: tabular-nums; }
+.ep-search .icon-btn { position: absolute; inset-inline-end: 0; }
+.ep-search:not(.has) .ep-search-n, .ep-search:not(.has) .icon-btn { display: none; }
+.ep-filters { flex-wrap: wrap; }
+.ep-filters .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.ep-filters .chip { display: inline-flex; align-items: center; gap: 6px; }
+html:not(.pc) .ep-filters .chip { min-height: 48px; }
+.ep-row.hidden-ep { opacity: .55; }
+/* (How much of an episode was watched: a thin bar at the foot of its picture.) */
+.ep-pic .ep-watch { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgb(0 0 0 / .45); }
+.ep-pic .ep-watch i { display: block; height: 100%; background: var(--md-primary); }
 .pick-skipped { display: flex; align-items: center; gap: 6px; color: var(--md-primary); }
 .pick-skipped svg { width: 16px; height: 16px; }
 @media (min-width: 601px) { .ep-row .ep-narrow { display: none; } }
@@ -1791,3 +1812,13 @@ html:not(.pc) .kt-player .pcx-ls-foot .pcx-sp-use { min-height: 48px; }
 /* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
 .kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
 html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }
+/* (A show's other seasons: one row of chips that scrolls sideways, «Season n» over its title.) */
+.ep-franchise { margin: 4px 0 8px; }
+.ep-franchise .label { display: block; margin-bottom: 4px; color: var(--md-on-surface-variant); font-size: 12px; }
+.ep-franchise-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.ep-franchise-row .chip.ep-season { flex: none; flex-direction: column; align-items: flex-start; justify-content: center; height: auto; min-height: 48px; max-width: 220px; padding: 4px 14px; gap: 0; line-height: 1.25; }
+.ep-franchise-row .chip.ep-season small { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
+.ep-franchise-row .chip.ep-season.on small { color: inherit; }
+.ep-search .ep-search-in::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+/* (A phone: a series row's watched share and when on a line of its own under the date, so it is never cut off.) */
+@media (max-width: 600px) { .tv-entry .ep-row .src .ep-seen-when { display: block; overflow: hidden; text-overflow: ellipsis; } .tv-entry .ep-row .src .ep-seen-when .ep-sep { display: none; } }

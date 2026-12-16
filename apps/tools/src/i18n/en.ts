@@ -6261,6 +6261,27 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   debridExpired: "Expired",
   debridGetKey: "Get a {service} key",
   // (/W6 Debrid-Link and account state)
+  // (Episode lists: search, order, hidden, spoilers, progress)
+  epSearchPh: "Search by episode number or title",
+  epSearchClear: "Clear search",
+  epSortOldest: "Oldest first",
+  epSortNewest: "Newest first",
+  epSortHint: "Change the order of the episodes",
+  epHide: "Hide episode",
+  epUnhide: "Show episode again",
+  epHiddenN: "Hidden ({n})",
+  epWatchedAgo: "Watched {ago}",
+  epPctWatched: "{pct}% watched",
+  spoilerTapReveal: "Tap to reveal",
+  spoilerPartThumb: "Blur pictures",
+  spoilerPartTitle: "Blur titles",
+  spoilerPartDesc: "Blur summaries",
+  spoilerSkipNext: "Leave the next episode clear",
+  spoilerSkipNextHint: "The episode you are about to watch keeps its picture and title.",
+  epAutoScroll: "Open lists at the next episode",
+  epAutoScrollHint: "An anime's or a series' episode list scrolls to the next one to watch.",
+  franchiseSeasons: "Seasons",
+  franchiseSeasonsHint: "The other seasons of this show",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

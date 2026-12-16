@@ -194,6 +194,12 @@ export interface Settings {
   animeLibraryDirs?: string[];
   /** another app's «hide spoilers»: episodes past the one you are on keep their titles and pictures hidden. */
   animeHideSpoilers?: boolean;
+  /** What «Hide spoilers» masks (pictures, titles, descriptions: on unless turned off) and whether the next episode up is left clear (off). */
+  spoilerParts?: { thumb?: boolean; title?: boolean; desc?: boolean; skipNext?: boolean };
+  /** Episode lists oldest or newest first (anime and series pages). */
+  epSort?: 'oldest' | 'newest';
+  /** An episode list opened at the next episode to watch (on unless turned off). */
+  epAutoScroll?: boolean;
   /** Where an episode's note goes when Send is pressed on AniList: an activity, the list entry's notes, or nowhere. */
   animeNotesMode?: 'local' | 'activity' | 'notes';
   /** The user's own MyAnimeList API client ID (MyAnimeList gives apps none): for sending notes to its list comments. */
