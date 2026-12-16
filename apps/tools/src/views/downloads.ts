@@ -255,20 +255,22 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
       iconButton('trash', t('removeTask'), () => removeSheet(sel, () => setSelecting(false))));
   };
   const bar = (x: Task) => (x.total > 0 ? Math.min(100, (x.done / x.total) * 100) : 0);
+  // (A computer lays the line's sizes, speed and time left out in columns: each such part named for the CSS.)
+  const kinds = new Map<string, string>(); const k = (s: string, n: string) => (kinds.set(s, n), s);
   const line2 = (x: Task): string[] => {
     // (A failure says its reason first — on a phone the line is cut at its end, where the reason was —; one waiting to ask
     // the server again says why and counts down to it.)
     const show = dlPrefs().show; const fail = x.state === 'failed' ? failureOf(x.error) : null; const wait = retryLine(x, fmtEta);
     const parts: string[] = [fail ? fail.text : wait ?? (x.heldBy === 'metered' ? t('heldMetered') : x.heldBy === 'battery' ? t('heldBattery') : stateLabel(x.state))];
-    if (!show.size) { /* sizes hidden */ } else if (x.total > 0) parts.push(t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) })); else if (x.done) parts.push(formatBytes(x.done));
-    if (x.state === 'downloading' || x.state === 'metadata') { if (x.downSpeed && show.speed) parts.push(t('speedDown', { s: t('perSecond', { n: formatBytes(x.downSpeed) }) })); const eta = steadyEta(x); if (eta !== undefined && show.eta && !wait) parts.push(t('etaLeft', { t: fmtEta(eta) })); }
+    if (!show.size) { /* sizes hidden */ } else if (x.total > 0) parts.push(k(t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) }), 'sz')); else if (x.done) parts.push(formatBytes(x.done));
+    if (x.state === 'downloading' || x.state === 'metadata') { if (x.downSpeed && show.speed) parts.push(k(t('speedDown', { s: t('perSecond', { n: formatBytes(x.downSpeed) }) }), 'sp')); const eta = steadyEta(x); if (eta !== undefined && show.eta && !wait) parts.push(k(t('etaLeft', { t: fmtEta(eta) }), 'eta')); }
     if ((x.kind === 'video' || x.meta?.hls) && (x.state === 'downloading' || x.state === 'metadata')) { const m = x.meta ?? {}; if (m.frags) parts.push(t('hlsPieces', { i: localDigits(String(m.frag ?? 0)), n: localDigits(String(m.frags)) })); if (m.phase) parts.push(phaseShort(m.phase)); }
     if (x.state === 'downloading' && isStalled(x)) parts.push(t('stalled'));
     // (A waiting video's place first after its state: on a phone the line is cut at its end.)
     { const n = places.get(x.id); if (n) parts.splice(1, 0, t('vQueuedAt', { n: localDigits(n) })); }
     if (x.kind === 'torrent' && x.state === 'downloading' && x.readyFile !== undefined && x.readyFile >= 0) parts.push(`▶ ${t('readyToPlay')}`);
     if (x.meta?.dhtFallback && x.state === 'downloading' && !x.peers && !x.seeds) parts.push(t('dhtAsked'));
-    if (x.state === 'seeding' && x.upSpeed) parts.push(t('speedUp', { s: t('perSecond', { n: formatBytes(x.upSpeed) }) }));
+    if (x.state === 'seeding' && x.upSpeed) parts.push(k(t('speedUp', { s: t('perSecond', { n: formatBytes(x.upSpeed) }) }), 'sp'));
     if (show.peers && x.kind === 'torrent' && (x.peers !== undefined || x.seeds !== undefined) && x.state !== 'done') parts.push(t('peersSeeds', { peers: localDigits(x.peers ?? 0), seeds: localDigits(x.seeds ?? 0) }));
     { const b = torEngineBadge(x); if (b) parts.push(b); }   // (stage M3: debuggable builds only)
     if (x.state === 'failed' && x.error && !fail) parts.push(plainEngineError(x.error) ?? x.error);
@@ -279,7 +281,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // they do not fit on one line the line wraps between parts. The first part of a failure — its reason — may wrap itself.)
   const fillLine = (el: HTMLElement, x: Task) => {
     const parts = line2(x); const why = x.state === 'failed' || el.closest('.waiting') !== null;
-    el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [document.createTextNode(' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp' }, p)]));
+    el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp', 'data-k': i ? kinds.get(p) ?? 'x' : 'st' }, p)]));
   };
   const card = (x: Task): HTMLElement => {
     const el = h('article', { class: `task-card state-${x.state}` + (x.id === paneId ? ' in-pane' : ''), dataset: { id: x.id } },
@@ -355,6 +357,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const offEngine = onEngineChange((e) => { off(); off = e.onChange(got); });
   const reheld = () => { tasks = raw.filter((x) => !held.has(x.id)); for (const id of held) picked.delete(id); draw(); }; heldWatch.add(reheld);
   draw();
+  if (!phone) void import('./dlPc').then((m) => m.dlPc(list, empty, draw)); // (a computer: the columns' header — desk.css)
   // Keys (Prism's): F search, A select all, Delete remove the selected, Space pause/resume them, Escape leave.
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected || document.querySelector('.sheet')) return;

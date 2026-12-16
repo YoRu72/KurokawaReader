@@ -174,9 +174,11 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
       const edges = [];
       for (const hsh of ['#/', '#/tv?tab=discover', '#/anime?tab=discover', '#/files', '#/settings/general', '#/search']) {
         await p.evaluate((x) => { location.hash = x; }, hsh); await wait(1300);
-        edges.push(await p.evaluate((x) => { const v = [...document.querySelectorAll('#app .view')].pop(); const bars = v.querySelectorAll(':scope > .topbar').length; const t = v.querySelector(':scope > .topbar .title'); const tabs = v.querySelector(':scope > .filter-chips > *'); const rtl = document.documentElement.dir === 'rtl'; const e = (el) => el && Math.round(rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left); return { h: x, bars, title: e(t), tabs: e(tabs) }; }, hsh));
+        edges.push(await p.evaluate((x) => { const v = [...document.querySelectorAll('#app .view')].pop(); const bars = v.querySelectorAll(':scope > .topbar').length; const t = v.querySelector(':scope > .topbar .title'); const tabs = v.querySelector(':scope > .filter-chips > *'); const rtl = document.documentElement.dir === 'rtl'; const e = (el) => el && Math.round(rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left); const mid = (el) => el && Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2); return { h: x, bars, title: e(t), tabs: e(tabs), titleMid: mid(t), tabsMid: mid(tabs) }; }, hsh));
       }
-      ok(`${tag}: one title bar per view; a view's tabs on its title's edge`, edges.every((e) => e.bars === 1 && (e.tabs == null || Math.abs(e.tabs - e.title) <= 2)), edges);
+      // (A view's tabs: under the title on its edge, or — the media pages on a computer, styles/desk.css — in the title bar
+      // itself, on the title's line after it.)
+      ok(`${tag}: one title bar per view; a view's tabs on its title's edge or on its line`, edges.every((e) => e.bars === 1 && (e.tabs == null || Math.abs(e.tabs - e.title) <= 2 || (Math.abs(e.tabsMid - e.titleMid) <= 6 && (lang === 'ar' ? e.tabs < e.title : e.tabs > e.title)))), edges);
       const one = [];
       for (const hsh of ['#/tv?tab=discover', '#/anime?tab=discover', '#/tv?tab=search&q=gla', '#/anime?tab=search&q=gla']) {
         await p.evaluate((x) => { location.hash = x; }, hsh); await wait(1300);

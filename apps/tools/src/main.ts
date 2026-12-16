@@ -12,6 +12,7 @@ import './theme/editor.css';
 import './styles/glass-tools.css';
 import './styles/pclayout.css';
 import './styles/settingspc.css';
+import './styles/desk.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
@@ -133,10 +134,10 @@ function railKeys(nav: HTMLElement): HTMLElement {
 /** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
 let abg = false;
 function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.animBg && s.animBg !== 'off')) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
-/** The sidebar folded: as chosen, or by itself in a window too narrow for it. */
+/** The sidebar folded: as chosen (not chosen yet: unfolded only on a wide window), or by itself in a window too narrow for it. */
 function fitRail(): void {
   let chosen: string | null = null; try { chosen = localStorage.getItem(RAIL_KEY); } catch { /* private */ }
-  document.documentElement.classList.toggle('rail-mini', chosen !== '0' || innerWidth < 1000);
+  document.documentElement.classList.toggle('rail-mini', (chosen ? chosen !== '0' : innerWidth < 1440) || innerWidth < 1000);
 }
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 window.addEventListener('kt-rail', fitRail);

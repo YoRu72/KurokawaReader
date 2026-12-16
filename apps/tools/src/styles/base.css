@@ -1107,6 +1107,12 @@ a.btn { text-decoration: none; }
     --spring-soft: linear(0, .042 2.4%, .182 5.4%, .608 12.6%, .826 17.1%, .936 21.5%, .99 25.9%, 1.013 30.8%, 1.016 36.6%, 1.004 52.6%, 1);
   }
 }
+/* (The computer's one scale, read by styles/desk.css and the other computer rules: an 8 px grid, one control height — a
+   pointer's 40 px target —, two corners — a control's and a panel's —, one type scale.) */
+html.pc {
+  --g: 8px; --ctl-h: 40px; --r-ctl: 8px; --r-panel: 12px;
+  --t-title: 650 22px/28px var(--font-ui); --t-section: 650 16px/24px var(--font-ui); --t-body: 400 14px/20px var(--font-ui); --t-label: 600 13px/18px var(--font-ui); --t-caption: 400 12.5px/18px var(--font-ui);
+}
 .nav-rail { display: none; }
 html.rail-mini { --rail-w: 80px; }
 html.pc .nav-rail {
