@@ -250,6 +250,7 @@ fn main() {
             commands::kt_pick_dir,
             commands::kt_pick_file,
             commands::kt_save_text,
+            commands::kt_last_crash,
             commands::kt_clipboard_text,
             commands::kt_http,
             commands::kt_check_update,
@@ -480,6 +481,13 @@ fn main() {
             mpvwin::on_event(window, event);
         })
         .setup(|app| {
+            // (First: a panic from here on written down for the next start, and this run marked as running until its
+            // normal exit — kt-core crashlog.rs; the page asks for it with kt:lastCrash, ui/crash.ts.)
+            if let Ok(dir) = app.path().app_data_dir() {
+                if let Err(e) = kt_core::crashlog::start(&dir.join("crash-recovery"), &app.package_info().version.to_string(), std::env::consts::OS) {
+                    eprintln!("[kt::crash] {}", e);
+                }
+            }
             // (Before any request: the app's own requests named as Tools' (shared crate's net.rs), the cookies sites
             // set kept between runs in <app data>/cookies.txt, as Electron's session keeps them.)
             kurokawa_shell::net::configure(format!(
@@ -644,6 +652,8 @@ fn main() {
             // (Quitting: aria2c's session saved and aria2c stopped; an update downloaded in the background and not
             // installed is installed quietly — update.rs, as electron-updater's autoInstallOnAppQuit.)
             if let tauri::RunEvent::Exit = event {
+                // (A normal exit: not reported as a crash at the next start.)
+                kt_core::crashlog::clean_exit();
                 // (Stage P4: the stream server stopped — its port and files let go, its ffmpegs ended.)
                 streamserver::stop();
                 if let Some(e) = engine::get() {

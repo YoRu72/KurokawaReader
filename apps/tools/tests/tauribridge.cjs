@@ -69,7 +69,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvFontRemove: ['kt_mpv_font_remove', ['name']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
   mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvBox: ['kt_mpv_box', ['o']], mpvStill: ['kt_mpv_still', ['o']], mpvBg: ['kt_mpv_bg', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []], mpvPipEnter: ['kt_mpv_pip_enter', ['o']], mpvPipExit: ['kt_mpv_pip_exit', ['o']], mpvPipFullscreen: ['kt_mpv_pip_fullscreen', []], mpvMonitors: ['kt_mpv_monitors', []], mpvWindowFront: ['kt_mpv_window_front', []],
   // (A saved frame under the download folder, and shown in its folder: commands.rs kt_save_bytes / kt_reveal_path.)
-  saveBytes: ['kt_save_bytes', ['o']], revealPath: ['kt_reveal_path', ['p']],
+  saveBytes: ['kt_save_bytes', ['o']], lastCrash: ['kt_last_crash', []], revealPath: ['kt_reveal_path', ['p']],
   // (The player's subtitles window: subpop.rs.)
   subpopOpen: ['kt_subpop_open', []], subpopClose: ['kt_subpop_close', []], subpopPush: ['kt_subpop_push', ['cue']], subpopIsOpen: ['kt_subpop_is_open', []], subpopReady: ['kt_subpop_ready', []], subpopSize: ['kt_subpop_size', ['o']],
   // (SVP: svp.rs.)

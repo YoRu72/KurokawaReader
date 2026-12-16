@@ -1818,14 +1818,17 @@ public class KtPlugin extends Plugin {
     }
     /** A file just made (a clip) shown to the gallery and other apps at once. */
     @PluginMethod public void mediaScan(PluginCall call) { try { android.media.MediaScannerConnection.scanFile(getContext(), new String[] { call.getString("path", "") }, null, null); } catch (Throwable ignored) {} call.resolve(); }
-    /** A small text file the user keeps (an exported list, a settings backup): put in Downloads/Kurokawa. */
+    /** A small text file the user keeps (an exported list, a settings backup): put in Downloads/Kurokawa. With `b64`
+     *  the file is those bytes instead (the diagnostics .zip). */
     @PluginMethod public void saveText(PluginCall call) {
         bg.execute(() -> {
             try {
                 String name = call.getString("name", "kurokawa.txt").replaceAll("[\\\\/:*?\"<>|]+", "_");
                 File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Kurokawa"); dir.mkdirs();
                 File f = new File(dir, name);
-                try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                String b64 = call.getString("b64", null);
+                byte[] bytes = b64 != null ? android.util.Base64.decode(b64, android.util.Base64.DEFAULT) : call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(bytes); }
                 try { android.media.MediaScannerConnection.scanFile(getContext(), new String[] { f.getAbsolutePath() }, null, null); } catch (Throwable ignored) {}
                 JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage()); }

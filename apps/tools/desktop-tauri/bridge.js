@@ -289,6 +289,8 @@
     pickDir: function () { return call('kt_pick_dir'); },
     pickFile: function (o) { return call('kt_pick_file', { o: obj(o) }); },
     saveText: function (o) { return call('kt_save_text', { o: obj(o) }); },
+    /* the last run's panic report, once, and whether it ended without a normal exit: lastCrash() → { text, unclean } */
+    lastCrash: function () { return call('kt_last_crash'); },
     clipboardText: function () { return call('kt_clipboard_text'); },
 
     /* the window's own title bar (src-tauri/src/titlebar.rs, the Reader's): titleBar(o) — o.own asks for the app's own

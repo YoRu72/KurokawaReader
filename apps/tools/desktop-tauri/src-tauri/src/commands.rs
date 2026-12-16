@@ -392,6 +392,13 @@ pub async fn kt_save_text(app: AppHandle, o: Value) -> Result<Value, String> {
     shell::save_text(&app, &o)
 }
 
+/// → { text, unclean }: the last run's panic report (once) and whether it ended without a normal exit — kt-core crashlog.rs.
+#[tauri::command]
+pub async fn kt_last_crash() -> Result<Value, String> {
+    let p = kt_core::crashlog::take();
+    Ok(serde_json::json!({ "text": p.text, "unclean": p.unclean }))
+}
+
 /* ---------- clipboard ---------- */
 
 #[tauri::command]

@@ -321,7 +321,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     if ((window as unknown as { kurokawaHandover?: { shell?: string } }).kurokawaHandover?.shell === 'tauri') void import('../ui/handoversheet').then((m) => { const r = m.handoverRows(); if (r) handoverBox.append(r); }).catch(() => undefined);
     const about = card('about', t('about'), h('p', { class: 'hint' }, t('aboutBody')), h('p', { class: 'hint about-licence' }, t('aboutLicence')), backupRow, handoverBox, h('div', { class: 'row-actions' },
       h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}`) }, icon('external'), t('sourceCode')),
-      h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}/issues`) }, icon('note'), t('reportIssue')),
+      h('button', { type: 'button', class: 'btn text small', 'data-act': 'report-problem', onclick: () => void import('./bugReport').then((m) => m.bugReportSheet()) }, icon('note'), t('reportIssue')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
@@ -681,6 +681,7 @@ function recorderSheet(m: typeof import('../downloads/recorder')): void {
   sh.body.append(h('p', { class: 'hint' }, t('recorderHint')), h('pre', { class: 'recorder-log', dir: 'ltr' }, ev.length ? ev.slice(-120).map((e) => `${new Date(e.t).toLocaleTimeString()} ${e.kind} ${e.text}`).join('\n') : t('recorderEmpty')));
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { m.clear(); sh.close(); toast(t('done')); } }, t('clockClear')),
     h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', await reportWithMpv(m)); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
+    h('button', { type: 'button', class: 'btn tonal', 'data-act': 'diag', title: t('bugRepDiagHint'), onclick: () => void import('./bugReport').then((b) => b.saveDiagnostics()) }, icon('download'), t('bugRepDiag')),
     h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 
