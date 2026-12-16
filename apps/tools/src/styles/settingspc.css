@@ -118,6 +118,10 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
   :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
   :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
   :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
+  /* (The other app's two buttons cannot shrink: under its name and words, not squeezing them to a word a line.) */
+  :is(html.pc .settings-view, .kset-view) .app-row { flex-wrap: wrap; }
+  :is(html.pc .settings-view, .kset-view) .app-row > .grow { flex: 1 1 0; }
+  :is(html.pc .settings-view, .kset-view) .app-row > .app-actions { display: flex; flex-basis: 100%; justify-content: flex-start; }
 }
 
 /* ---------- a page shown: its sections rise in, one after another ---------- */
