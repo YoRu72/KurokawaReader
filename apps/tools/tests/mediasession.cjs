@@ -99,7 +99,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await ctx.close();
   }
   { // Background play on: told so (the notification and the foreground service are the native side's: KtMediaPlan).
-    const { p, ctx } = await page('phone', 'en', { prefs: { backgroundPlay: true } }); await play(p); await sleep(600);
+    const { p, ctx } = await page('phone', 'en', { prefs: { backgroundPlay: true, bgOnce: true } }); await play(p); await sleep(600);
     const last = () => p.evaluate(() => window.__nat.calls[window.__nat.calls.length - 1]); ok('phone: background play on → told', (await last())?.background === true, await last());
     await ctx.close();
   }
