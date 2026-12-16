@@ -29,7 +29,7 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
     'anime/pluginRuntime': `export const runtimeSource = () => '';`,
     db: `export const db = {};`, settings: `export const getSettings = () => ({ addonSettings: {} }); export const updateSettings = () => {};`,
     native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-    anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`, 'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
+    anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`, 'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   });
   const B64 = (s) => Buffer.from(s).toString('base64');
   const chain = (hops, last = { status: 200, body: B64('done') }) => (u) => { const i = hops.findIndex((x) => x.from === u); if (i >= 0) return { status: hops[i].status ?? 302, url: u, headers: { location: hops[i].to }, body: '' }; return { status: last.status, url: u, headers: { 'content-type': 'text/plain' }, body: last.body }; };

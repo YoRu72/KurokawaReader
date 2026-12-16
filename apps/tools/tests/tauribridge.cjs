@@ -408,8 +408,11 @@ function loadBridge(boot) {
     assert.ok(/client_slot\(doh_active\(\), false\)/.test(fnBody('client_no_redirect')), 'client_no_redirect(): DoH as chosen, no redirects');
     const sc = fnBody('slot_client');
     assert.ok(/builder\(follow\)/.test(sc) && /slot_uses_doh\(slot\)/.test(sc) && /dns_resolver\(Arc::new\(DohResolver\)\)/.test(sc), 'slot_client: one builder, DoH resolver on the DoH slots');
-    const b = fnBody('builder');
-    assert.ok(/cookie_provider\(jar\(\)\)/.test(b) && /Policy::limited\(20\)/.test(b) && /Policy::none\(\)/.test(b), 'builder: the shared jar, 20 redirects or none');
+    const b = fnBody('builder'), bb = fnBody('bare_builder');
+    assert.ok(/bare_builder\(follow_redirects\)\.cookie_provider\(jar\(\)\)/.test(b) && /Policy::limited\(20\)/.test(bb) && /Policy::none\(\)/.test(bb), 'builder: the shared jar, 20 redirects or none');
+    // The plugins' client: no redirects and no cookie jar (bare_builder), the same DoH choice.
+    const iso = fnBody('client_isolated_no_redirect');
+    assert.ok(/bare_builder\(false\)/.test(iso) && !/jar\(\)|cookie_provider|builder\(true\)/.test(iso) && /doh_active\(\)/.test(iso) && /dns_resolver\(Arc::new\(DohResolver\)\)/.test(iso), 'client_isolated_no_redirect(): no jar, no redirects, DoH as chosen');
     for (const s of ['PLAIN', 'VIA_DOH', 'PLAIN_NR', 'VIA_DOH_NR']) assert.ok(new RegExp(`static ${s}: OnceLock<reqwest::Client>`).test(net), `net.rs caches ${s}`);
   }
   // The self-test script: inert without its settings; its verdict; a full run against a fake bridge passes, and fails

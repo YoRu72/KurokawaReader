@@ -21,7 +21,7 @@ const STUBS = {
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
   addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = () => false; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
 };

@@ -17,7 +17,7 @@ const STUBS = {
   addons: `export const loadIndex = async () => ({ addons: [{ id: 'subs-standin', name: 'Stand-in', kind: 'subtitle-source', version: '1', module: 'subs/standin.mjs' }] });
     export const installed = () => true; export const addonSettings = () => ({});
     export const moduleUrl = async () => 'data:text/javascript,' + encodeURIComponent("export default { async search(q) { return [{ title: 'Own source E05', language: 'en', site: 'Stand-in', url: 'https://own.example.test/a.srt', episode: 5 }]; } }");`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {

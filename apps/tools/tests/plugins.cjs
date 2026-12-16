@@ -16,7 +16,7 @@ const STUBS = {
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   native: `export const nativePlatform = () => globalThis.__platform || 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
 };
