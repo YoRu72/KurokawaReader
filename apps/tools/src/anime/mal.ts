@@ -103,3 +103,59 @@ export async function malFlush(): Promise<void> {
   try { for (const [id, x] of Object.entries(p)) { try { await sendProgress(Number(id), x.ep, x.total); delete p[id]; } catch { /* next time */ } } keepPend(p); } finally { flushing = false; }
 }
 window.addEventListener('online', () => void malFlush());
+
+/* ---------- the user's list (H18): read whole, page by page; each entry's status, score and progress set; removed ---------- */
+export type MalStatus = 'watching' | 'completed' | 'on_hold' | 'dropped' | 'plan_to_watch';
+/** The list's order of statuses (the tab's chips, the rails, the status menu). */
+export const MAL_STATUSES: MalStatus[] = ['watching', 'plan_to_watch', 'completed', 'on_hold', 'dropped'];
+export interface MalEntry { id: number; title: string; en?: string; ja?: string; pic?: string; eps: number | null; mean: number | null; type?: string; status: MalStatus; score: number; watched: number; rewatching: boolean; updated: string }
+interface RawStatus { status?: string; score?: number; num_episodes_watched?: number; is_rewatching?: boolean; updated_at?: string }
+interface RawNode { id: number; title?: string; main_picture?: { medium?: string; large?: string } | null; alternative_titles?: { en?: string; ja?: string } | null; num_episodes?: number | null; mean?: number | null; media_type?: string | null; my_list_status?: RawStatus | null }
+const isStatus = (s: unknown): s is MalStatus => typeof s === 'string' && (MAL_STATUSES as string[]).includes(s);
+const toEntry = (n: RawNode): MalEntry | null => {
+  const s = n.my_list_status; if (!s || !isStatus(s.status) || !n.id) return null;
+  return { id: n.id, title: n.title ?? '', en: n.alternative_titles?.en || undefined, ja: n.alternative_titles?.ja || undefined, pic: n.main_picture?.large ?? n.main_picture?.medium ?? undefined, eps: n.num_episodes || null, mean: n.mean ?? null, type: n.media_type ?? undefined,
+    status: s.status, score: s.score ?? 0, watched: s.num_episodes_watched ?? 0, rewatching: !!s.is_rewatching, updated: s.updated_at ?? '' };
+};
+/** The whole list (every status), a show once: the pages followed while MAL gives a next one (on its own address only). */
+export async function malList(): Promise<MalEntry[]> {
+  const out: MalEntry[] = []; const seen = new Set<number>();
+  let path: string | null = '/users/@me/animelist?fields=list_status,num_episodes,mean,main_picture,alternative_titles,media_type&nsfw=true&limit=1000';
+  for (let pages = 0; path && pages < 50; pages++) {
+    const r = await malFetch(path);
+    const j = JSON.parse(r.body) as { data?: { node: RawNode; list_status?: RawStatus }[]; paging?: { next?: string } | null };
+    for (const x of j.data ?? []) { const e = toEntry({ ...x.node, my_list_status: x.list_status ?? x.node.my_list_status }); if (e && !seen.has(e.id)) { seen.add(e.id); out.push(e); } }
+    const next = j.paging?.next; path = next && next.startsWith(apiBase() + '/') ? next.slice(apiBase().length) : null;
+  }
+  return out;
+}
+/** One show's place on the list (entry null: not on it). */
+export async function malEntry(idMal: number): Promise<{ eps: number | null; entry: Pick<MalEntry, 'status' | 'score' | 'watched' | 'rewatching'> | null }> {
+  const r = await malFetch(`/anime/${idMal}?fields=num_episodes,my_list_status`);
+  const j = JSON.parse(r.body) as { num_episodes?: number | null; my_list_status?: RawStatus | null }; const s = j.my_list_status;
+  return { eps: j.num_episodes || null, entry: s && isStatus(s.status) ? { status: s.status, score: s.score ?? 0, watched: s.num_episodes_watched ?? 0, rewatching: !!s.is_rewatching } : null };
+}
+/** The entry changed (added when it was not on the list): what MAL kept, read back. */
+export async function malSave(idMal: number, x: { status?: MalStatus; score?: number; watched?: number }): Promise<Pick<MalEntry, 'status' | 'score' | 'watched'>> {
+  const o: Record<string, string> = {};
+  if (x.status) o.status = x.status; if (x.score !== undefined) o.score = String(Math.max(0, Math.min(10, Math.round(x.score)))); if (x.watched !== undefined) o.num_watched_episodes = String(Math.max(0, Math.round(x.watched)));
+  let r: { status: number; body: string };
+  try { r = await malFetch(`/anime/${idMal}/my_list_status`, { method: 'PATCH', body: form(o) }); }
+  catch (e) { if (!/HTTP 405/.test(String((e as Error).message))) throw e; r = await malFetch(`/anime/${idMal}/my_list_status`, { method: 'PUT', body: form(o) }); }
+  let s: RawStatus = {}; try { s = JSON.parse(r.body) as RawStatus; } catch { /* below */ }
+  return { status: isStatus(s.status) ? s.status : x.status ?? 'watching', score: s.score ?? x.score ?? 0, watched: s.num_episodes_watched ?? x.watched ?? 0 };
+}
+/** The show taken off the list (already off: nothing to do). */
+export async function malRemove(idMal: number): Promise<void> {
+  try { await malFetch(`/anime/${idMal}/my_list_status`, { method: 'DELETE' }); } catch (e) { if (!/HTTP 404/.test(String((e as Error).message))) throw e; }
+  const p = pend(); if (p[idMal]) { delete p[idMal]; keepPend(p); }
+}
+/** (H18c) An episode un-marked: the list's progress lowered to `target` when it is ahead — a finished or re-watched
+ *  entry left alone; what was waiting to be sent above it dropped. */
+export async function malRewind(idMal: number | undefined, target: number): Promise<void> {
+  if (!idMal || !malLinked() || !Number.isInteger(target) || target < 0 || !(await autoOnNow())) return;
+  const p = pend(); if ((p[idMal]?.ep ?? 0) > target) { delete p[idMal]; keepPend(p); }
+  const cur = await malEntry(idMal); const s = cur.entry;
+  if (!s || s.status === 'completed' || s.rewatching || s.watched <= target) return;
+  await malSave(idMal, { watched: target });
+}

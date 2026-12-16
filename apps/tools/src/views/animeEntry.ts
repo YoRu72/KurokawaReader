@@ -10,7 +10,7 @@ import * as al from '../anilist';
 import { isQueued } from '../library/queue';
 import { episodePic } from '../ui/discover';
 import type { Anime, AlEntry } from '../anilist';
-import { fmtUntil, titleOf, fmtFormat, statusName, tickCountdowns } from './anime';
+import { fmtUntil, titleOf, fmtFormat, statusName, tickCountdowns, malOn } from './anime';
 import { buildQuery, searchAll, rank, bluRayFirstOn, releaseTags, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
 import { parseFilename, matchesEpisode } from '../anime/anitomy';
 import { ruleOf, saveRule, dropRule, downloadRange, fillersOf, checkRules, startAuto, type AutoRule } from '../anime/auto';
@@ -288,9 +288,11 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       !al.linked() ? h('p', { class: 'hint' }, t('anilistLinkFirst'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, t('anilistSignInWith')))
         : h('div', { class: 'track-row' },
           pickButton(t('animeStatus'), al.AL_STATUSES.map((st) => [st, statusName(st)] as [al.AlStatus, string]), e?.status ?? 'CURRENT', (v) => void saveEntry({ ...(e ?? { progress: 0, score: 0 }), status: v, ...(v === 'COMPLETED' && a!.episodes ? { progress: a!.episodes, completedAt: e?.completedAt ?? al.today() } : {}), ...(v === 'CURRENT' && !e?.startedAt ? { startedAt: al.today() } : {}) }), t('close')),
-          h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => e && e.progress > 0 && void saveEntry({ ...e, progress: e.progress - 1 })), h('span', { class: 'progress-num' }, `${localDigits(e?.progress ?? 0, 'prose')}${total ? ` / ${localDigits(total, 'prose')}` : ''}`), iconButton('plus', t('more'), () => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: (e?.progress ?? 0) + 1 }))),
+          h('div', { class: 'progress-ctl' }, iconButton('minus', t('less'), () => { if (e && e.progress > 0) { void saveEntry({ ...e, progress: e.progress - 1 }); malRewind(e.progress - 1); } }), h('span', { class: 'progress-num' }, `${localDigits(e?.progress ?? 0, 'prose')}${total ? ` / ${localDigits(total, 'prose')}` : ''}`), iconButton('plus', t('more'), () => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: (e?.progress ?? 0) + 1 }))),
           e ? h('button', { type: 'button', class: 'btn text small', onclick: () => scoreSheet() }, icon('star'), e.score ? localDigits(e.score) : t('animeScore')) : h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveEntry({ status: 'PLANNING', progress: 0, score: 0 }) }, icon('bookmark'), t('animeAddToList')),
           e ? iconButton('trash', t('animeRemoveEntry'), () => void removeEntry()) : null));
+    // (H18b) The show on MyAnimeList's list: add, status, score, remove (views/animeMal.ts; signed in there only).
+    if (a.idMal && malOn()) { const mb = h('div', { class: 'mal-track', hidden: true }); track.append(mb); const idMal = a.idMal; const name = titleOf(a); void import('./animeMal').then((m) => m.malTrackRow(mb, idMal, name)); }
     track.append(alertSwitch({ id: String(a.id), name: titleOf(a), kind: 'anime', poster: a.cover, keys: () => Array.from({ length: Math.max(0, airedCount) }, (_, i) => `1:${i + 1}`) }));
     track.append(h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small col-add-btn', onclick: () => void import('./libraryUi').then((m) => m.addToCollectionSheet({ kind: 'anime', id: String(a!.id), name: titleOf(a!), poster: a!.cover, year: a!.seasonYear ? String(a!.seasonYear) : undefined, rating: a!.score ? (a!.score / 10).toFixed(1) : undefined })) }, icon('bookmarkAdd'), t('colAddTo')),
       ((q) => { const on = isQueued(q); return h('button', { type: 'button', class: 'btn tonal small queue-btn' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => void import('../library/queuePlay').then((P) => { P.toggleQueued(q); draw(); }) }, icon('list'), on ? t('queueInQueue') : t('queueAdd')); })({ kind: 'anime' as const, mid: String(a.id), name: titleOf(a), ...(a.cover ? { poster: a.cover } : {}) })));
@@ -395,6 +397,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   };
   // (A save is never silent: «Saving…» when it takes a moment, then whether it was sent or kept to be sent.)
   const saveEntry = async (entry: AlEntry) => { if (!a) return; const slow = window.setTimeout(() => toast(t('animeSaving')), 400); try { const r = await al.saveOrQueue(a.id, entry, a.entry ?? null); a.entry = r.entry; draw(); toast(r.sent ? t('animeSaved') : t('animeQueued')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } finally { window.clearTimeout(slow); } };
+  // (H18c) Progress lowered here lowers MyAnimeList's too (when it is ahead; anime/mal.ts malRewind).
+  const malRewind = (to: number) => { const idMal = a?.idMal; if (idMal) void import('../anime/mal').then((m) => m.malRewind(idMal, to)).catch(() => undefined); };
   // (undo-redo) Unmarking episode n sets the progress to n − 1 — below the later episodes too. Shown at once, with the
   // progress it was in the Undo's line; sent to AniList only when the Undo is over (an Undo after sending would post a
   // second change, and its activity, where none was meant): Undo leaves AniList untouched and the entry exactly as it was.
@@ -402,7 +406,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (!a) return; const media = a; const next: AlEntry = { ...was, progress: n - 1 };
     const show = (x: AlEntry) => { media.entry = { ...x }; draw(); };
     show(next);
-    void import('../ui/undo').then((u) => u.offerUndo(t('animeProgressSet', { to: localDigits(n - 1, 'prose'), from: localDigits(was.progress, 'prose') }), () => show(was), () => show(next), { commit: () => saveEntry(next) }));
+    void import('../ui/undo').then((u) => u.offerUndo(t('animeProgressSet', { to: localDigits(n - 1, 'prose'), from: localDigits(was.progress, 'prose') }), () => show(was), () => show(next), { commit: () => { malRewind(n - 1); return saveEntry(next); } }));
   };
   const removeEntry = async () => { if (!a?.entry?.id) return; if (!(await askYes(t('animeRemoveEntryConfirm'), t('animeRemoveEntry')))) return; try { await al.remove(a.entry.id); a.entry = undefined; draw(); toast(t('animeRemoved')); } catch (e) { toast(`AniList: ${(e as Error).message}`, 'error'); } };
   const scoreSheet = () => {

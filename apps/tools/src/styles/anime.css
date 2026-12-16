@@ -1990,3 +1990,31 @@ html:not(.pc) .rc-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width
 .rc-sheet.large .rc-row img, .rc-sheet.large .rc-row .rc-noimg { width: 60px; height: 84px; }
 /* (The «yours» mark beside a title in the week list and a day's sheet: a small bookmark, not the svg's own size.) */
 .tv-sched-mine { display: inline-flex; vertical-align: -2px; margin-inline-start: 6px; color: var(--md-primary); } .tv-sched-mine svg { width: 14px; height: 14px; }
+/* (H18) MyAnimeList's list: the tab's cards (status, progress, score, remove), the show page's row — views/animeMal.ts */
+.mal-filter { display: flex; align-items: center; gap: 8px; }
+.mal-filter .mal-search { flex: 1 1 auto; min-width: 0; }
+.mal-kinds { display: flex; flex: none; gap: 6px; }
+html.pc .mal-filter .mal-search { max-width: 420px; }
+.mal-status .chip-count { margin-inline-start: 6px; opacity: .72; font-variant-numeric: tabular-nums; }
+.mal-grid { --card-grid-min: 164px; }
+html.pc .mal-grid { --card-grid-min: 188px; }
+.mal-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mal-card .mal-cover { width: 100%; padding: 0; border: 0; cursor: pointer; }
+.mal-cover.busy { opacity: .6; }
+.mal-mean { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: var(--sh-full); background: color-mix(in srgb, var(--md-surface) 82%, transparent); color: var(--md-on-surface); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mal-mean svg { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.mal-card .pick-btn { min-height: 48px; padding: 0 10px 0 12px; font-size: 13.5px; border-radius: var(--sh-md); }
+.mal-card .pick-btn .pick-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mal-card .mal-prog { display: flex; justify-content: space-between; border-radius: var(--sh-md); }
+.mal-card .mal-prog .icon-btn, .mal-row .icon-btn, .mal-track .icon-btn { width: 48px; height: 48px; }
+.mal-card .mal-prog .icon-btn:disabled { opacity: .38; }
+.mal-card .progress-num { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.mal-row { display: flex; align-items: center; gap: 4px; }
+.mal-row .pick-btn { flex: 1; min-width: 0; }
+html.pc .mal-card .pick-btn, html.pc .mal-card .mal-prog .icon-btn, html.pc .mal-row .icon-btn, html.pc .mal-track .icon-btn { min-height: 40px; height: 40px; }
+html.pc .mal-card .mal-prog .icon-btn, html.pc .mal-row .icon-btn, html.pc .mal-track .icon-btn { width: 40px; }
+.mal-track { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant); }
+.mal-track .mal-label { font-weight: 600; margin-inline-end: auto; }
+.mal-track .pick-btn { width: auto; min-height: 48px; }
+html.pc .mal-track .pick-btn { min-height: 40px; }
+.mal-track .mal-progress { font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); font-size: 13.5px; }

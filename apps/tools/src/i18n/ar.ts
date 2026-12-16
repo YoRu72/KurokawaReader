@@ -6654,4 +6654,18 @@ export const ar: Partial<Strings> = {
   calMovies: "أفلام",
   calMovieKey: "لا تظهر إلا الأفلام التي في قائمة مشاهدتك. بمفتاح TMDB خاصّ بك تظهر كل الأفلام القادمة.",
   calMovieKeyEnter: "أدخِل مفتاحًا",
+  // (H18) MyAnimeList's list: the tab, the show page's row, the home rows (views/animeMal.ts)
+  malPlanToWatch: "أنوي مشاهدته",
+  malOnHold: "معلّق",
+  malNoScore: "بلا تقييم",
+  malListSignIn: "سجّل الدخول إلى MyAnimeList بمعرّف العميل الخاص بك لترى قائمتك هنا، مجمّعةً حسب الحالة وجاهزةً للتعديل.",
+  malFilterHint: "صفِّ بالعنوان",
+  malAll: "الكل",
+  malSeries: "مسلسلات",
+  malRemoved: "أُزيل {title} من قائمتك في MyAnimeList",
+  malRemove: "أزِل من MyAnimeList",
+  malListEmpty: "لا شيء هنا في قائمتك على MyAnimeList بعد.",
+  malSaved: "حُفِظ في MyAnimeList",
+  malAdd: "أضِف إلى MyAnimeList",
+  malRail: "MAL · {s}",
 };

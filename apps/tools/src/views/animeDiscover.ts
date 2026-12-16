@@ -11,7 +11,7 @@ import type { Anime } from '../anilist';
 import { hero, rail, poster, tile, continueCard, hueOf, type PosterItem } from '../ui/discover';
 import { heroApi, pickHeroItems, hideUnreleased, type HeroItem } from '../ui/homeHero';
 import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
-import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab } from './anime';
+import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, malOn, type AnimeTab } from './anime';
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
 import { cached, keep, ready } from '../anime/listCache';
 import { notice, restFor, refreshedOk, failBlock, reaskIn } from './animeNet';
@@ -125,6 +125,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     if (had && had !== rs && lastData) try { fillFrom(lastData); } catch { /* drawn as it was */ }
   };
   layoutNow();
+  // (H18d) The MyAnimeList list's rows, under Continue watching, when signed in there (views/animeMal.ts).
+  if (malOn()) void import('./animeMal').then((m) => { if (o.signal.aborted) return; const mr = m.malRails({ live: o.live, signal: o.signal, goTab: o.goTab }); if (!mr.length) return; homeRows.splice(1, 0, ...mr); let at: HTMLElement = cont.el; for (const r of mr) { at.after(r.el); at = r.el; } layoutNow(); });
   void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
   // (Signed in: «Recommended for you», from the list's shows — a module of its own, after the page.)
   if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(o.signal)).then((r) => { if (!r || o.signal.aborted) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined);

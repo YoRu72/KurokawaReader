@@ -5598,4 +5598,18 @@ export const zh: Partial<Strings> = {
   serversMarkUnwatched: "标为未看",
   serversMarkedWatched: "已将 {name} 标为已看",
   serversMarkedUnwatched: "已将 {name} 标为未看",
+  // (H18) MyAnimeList's list: the tab, the show page's row, the home rows (views/animeMal.ts)
+  malPlanToWatch: "计划观看",
+  malOnHold: "搁置",
+  malNoScore: "未评分",
+  malListSignIn: "用你自己的客户端 ID 登录 MyAnimeList，即可在这里按状态查看并编辑你的列表。",
+  malFilterHint: "按标题筛选",
+  malAll: "全部",
+  malSeries: "剧集",
+  malRemoved: "已将 {title} 移出你的 MyAnimeList",
+  malRemove: "从 MyAnimeList 移除",
+  malListEmpty: "你的 MyAnimeList 这里还没有内容。",
+  malSaved: "已保存到 MyAnimeList",
+  malAdd: "添加到 MyAnimeList",
+  malRail: "MAL · {s}",
 };

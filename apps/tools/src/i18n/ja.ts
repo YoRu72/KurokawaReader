@@ -5598,4 +5598,18 @@ export const ja: Partial<Strings> = {
   serversMarkUnwatched: "未視聴にする",
   serversMarkedWatched: "{name} を視聴済みにしました",
   serversMarkedUnwatched: "{name} を未視聴にしました",
+  // (H18) MyAnimeList's list: the tab, the show page's row, the home rows (views/animeMal.ts)
+  malPlanToWatch: "視聴予定",
+  malOnHold: "一時中断",
+  malNoScore: "スコアなし",
+  malListSignIn: "自分のクライアントIDでMyAnimeListにログインすると、リストがステータス別にここに表示され、編集できます。",
+  malFilterHint: "タイトルで絞り込む",
+  malAll: "すべて",
+  malSeries: "シリーズ",
+  malRemoved: "{title} をMyAnimeListから外しました",
+  malRemove: "MyAnimeListから削除",
+  malListEmpty: "MyAnimeListのこの欄はまだ空です。",
+  malSaved: "MyAnimeListに保存しました",
+  malAdd: "MyAnimeListに追加",
+  malRail: "MAL · {s}",
 };

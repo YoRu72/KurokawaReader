@@ -6659,6 +6659,20 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   calMovies: "Movies",
   calMovieKey: "Only the films on your watchlist are shown. With a TMDB key of your own, every film coming out is shown.",
   calMovieKeyEnter: "Enter a key",
+  // (H18) MyAnimeList's list: the tab, the show page's row, the home rows (views/animeMal.ts)
+  malPlanToWatch: "Plan to watch",
+  malOnHold: "On hold",
+  malNoScore: "No score",
+  malListSignIn: "Sign in to MyAnimeList with your own client ID to see your list here, grouped by status and ready to edit.",
+  malFilterHint: "Filter by title",
+  malAll: "All",
+  malSeries: "Series",
+  malRemoved: "{title} taken off your MyAnimeList",
+  malRemove: "Remove from MyAnimeList",
+  malListEmpty: "Nothing here on your MyAnimeList yet.",
+  malSaved: "Saved to MyAnimeList",
+  malAdd: "Add to MyAnimeList",
+  malRail: "MAL · {s}",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

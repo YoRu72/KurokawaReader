@@ -5598,4 +5598,18 @@ export const ko: Partial<Strings> = {
   serversMarkUnwatched: "시청 안 함으로 표시",
   serversMarkedWatched: "{name}을(를) 시청함으로 표시했습니다",
   serversMarkedUnwatched: "{name}을(를) 시청 안 함으로 표시했습니다",
+  // (H18) MyAnimeList's list: the tab, the show page's row, the home rows (views/animeMal.ts)
+  malPlanToWatch: "볼 예정",
+  malOnHold: "보류",
+  malNoScore: "점수 없음",
+  malListSignIn: "내 클라이언트 ID로 MyAnimeList에 로그인하면 목록이 상태별로 여기에 표시되고 편집할 수 있습니다.",
+  malFilterHint: "제목으로 거르기",
+  malAll: "전체",
+  malSeries: "시리즈",
+  malRemoved: "{title}을(를) MyAnimeList에서 뺐습니다",
+  malRemove: "MyAnimeList에서 삭제",
+  malListEmpty: "MyAnimeList의 이 목록은 아직 비어 있습니다.",
+  malSaved: "MyAnimeList에 저장됨",
+  malAdd: "MyAnimeList에 추가",
+  malRail: "MAL · {s}",
 };

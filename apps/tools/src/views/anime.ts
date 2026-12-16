@@ -25,7 +25,9 @@ import { idleWarm } from '../anime/idleWarm';
 import { diaryMonth } from '../anime/diaryMonth';
 import { myAnimeIds, isMyAnime } from '../tv/calendarMine';
 
-export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
+export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'mal' | 'library' | 'diary';
+/** (H18) Signed in to MyAnimeList (its token kept by anime/mal.ts, read here without loading it). */
+export const malOn = (): boolean => { try { return !!localStorage.getItem('kt.mal.token'); } catch { return false; } };
 const TAB_KEY = 'kt.anime.tab';
 
 export const seasonName = (s: Season): string => t(({ WINTER: 'seasonWinter', SPRING: 'seasonSpring', SUMMER: 'seasonSummer', FALL: 'seasonFall' } as const)[s]);
@@ -76,11 +78,11 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('anime') : null;
   const stored = localStorage.getItem(TAB_KEY) as AnimeTab | null;
-  let current: AnimeTab = tab ?? ((pc && stored === 'search' ? null : stored) ?? 'discover');
+  let current: AnimeTab = tab ?? ((pc && stored === 'search') || (stored === 'mal' && !malOn()) ? null : stored) ?? 'discover';
   const body = h('div', { class: 'body anime-body' });
   const chips = h('div', { class: 'chips filter-chips' });
   const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
-  const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
+  const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(malOn() ? [['mal', 'MyAnimeList', 'bookmarkAdd'] as [AnimeTab, string, string]] : []), ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0;
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
   // (Only the rows near the screen are drawn: ui/vgrid.ts. One show that cannot be drawn — a missing title, cover or
@@ -289,6 +291,8 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         ask: async (net, part) => { const now = Math.floor(Date.now() / 1000); const keep = (xs: al.AiringItem[]) => xs.filter((x) => getSettings().animeAdult || !x.media.isAdult); return keep(await al.airing(now - 6 * 3600, now + 7 * 86400, { ...net, part: (x: al.AiringItem[]) => part(keep(x)) } as al.HybridNet, getSettings().animeAdult)); },
         show: showSched,
       });
+    } else if (current === 'mal') {
+      void import('./animeMal').then((m) => { if (my === token) m.malTab(body, { live: () => my === token, redraw: () => draw() }); });
     } else if (current === 'library') {
       void libraryTab(body, () => my === token, grid);
     } else if (current === 'diary') {
