@@ -1322,16 +1322,17 @@ export function openPlayer(src: PlayerSource): void {
     return l.slice(from).map((x) => ({ key: `q:${x.id}`, label: x.episode !== undefined ? epLabel(x.kind === 'tv' ? x.season : undefined, x.episode) : '', title: x.name, thumb: x.poster, facts: `${t('queueUpNext')} · ${queueSub(x)}`, current: false, play: () => playQueued(x) }));
   }
   /** A known show's seasons (seasons.ts) as the drawer's rows — not for a playlist or a torrent's videos; none when the
-   *  title data cannot be had within 4 s (the rows above then: this episode and the next). */
+   *  title data cannot be had within 4 s (the rows above then: this episode and the next). The drawer shows these in
+   *  place of episodeRows(), so «Up next in queue» follows each season's episodes here too. */
   async function seasonRows(): Promise<import('./pc/episodes').EpisodesHost['seasons']> {
     const m = metaNow(); if ((src.playlist?.length ?? 0) > 1 || batchFiles().length > 1 || !m?.episode || !(m.anilistId || m.imdbId)) return undefined;
     const S = await import('./seasons');
     const L = await Promise.race([S.seasonList(m).catch(() => null), new Promise<null>((r) => window.setTimeout(() => r(null), 4000))]); if (!L) return undefined;
-    return { list: L.seasons, current: L.current, rows: async (id) => (await L.episodes(id)).map((e) => ({
+    return { list: L.seasons, current: L.current, rows: async (id) => (await L.episodes(id)).map((e): import('./pc/episodes').EpRow => ({
       key: `${e.season ?? ''}:${e.episode}`, label: epLabel(e.season, e.episode), title: e.title, facts: e.facts, thumb: e.thumb, watched: e.watched, upcoming: e.upcoming,
       current: e.episode === m.episode && (e.season === undefined || e.season === m.season),
       play: () => { goingOn = true; close(); void L.target(e).then((w) => import('../streams/autoplay').then((A) => A.watchAuto(w))).catch((err) => toast(String((err as Error).message ?? err), 'error')); },
-      streams: () => streamsFor(() => L.target(e), false, `${t('scStreams')} · ${epLabel(e.season, e.episode)}`) })) };
+      streams: () => streamsFor(() => L.target(e), false, `${t('scStreams')} · ${epLabel(e.season, e.episode)}`) })).concat(await queueRows()) };
   }
   /** The episodes: a computer's drawer (pc/episodes.ts), a phone's sheet (phone/episodeSheet.ts) — the same host. */
   function episodesPanel() {
