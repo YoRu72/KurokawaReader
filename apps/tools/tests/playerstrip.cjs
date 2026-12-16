@@ -97,9 +97,11 @@ async function run(br, port, form, lang) {
     const A = await img(on), B = await img(off); let top = A.h, minX = A.w, maxX = 0, n = 0;
     for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * 4; if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) > 60) { n++; if (y < top) top = y; if (x < minX) minX = x; if (x > maxX) maxX = x; } }
     // (The same line drawn as the player draws it, in the default face and in the fallback: whose width matches?)
-    const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); const size = Math.round((A.h / 18) * ((P.subSize ?? 100) / 100));
-    const ink = (font) => { const c = new OffscreenCanvas(A.w, size * 3); const g = c.getContext('2d'); g.font = `500 ${size}px ${font}`; g.direction = 'rtl'; return g.measureText(line).width; };
-    await document.fonts.load(`500 ${size}px "KFGQPC Uthman Taha Naskh"`, line);
+    // (At the page's size: its em 5.8 % of the picture on screen, 15–84 px there, scaled to the saved frame; weight 600.)
+    const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); const k = (P.subSize ?? 100) / 100; const vh = parseFloat(getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--vr-h')) || 0;
+    const size = vh > 0 ? Math.min(84, Math.max(15, vh * 0.058 * k)) * (A.h / vh) : A.h * 0.058 * k;
+    const ink = (font) => { const c = new OffscreenCanvas(A.w, size * 3); const g = c.getContext('2d'); g.font = `600 ${size}px ${font}`; g.direction = 'rtl'; return g.measureText(line).width; };
+    await document.fonts.load(`600 ${size}px "KFGQPC Uthman Taha Naskh"`, line);
     return { w: A.w, h: A.h, n, top, inkW: maxX - minX, uth: ink('"KFGQPC Uthman Taha Naskh"'), fb: ink('sans-serif') };
   }, [on, off, LINE]);
   check(`${L} saved at the video's own size`, px.w === 640 && px.h === 360, px);

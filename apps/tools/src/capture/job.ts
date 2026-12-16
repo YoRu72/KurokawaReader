@@ -6,7 +6,7 @@
 import type { Chapter, CueLite, Pick, GifMoment, ScanResult, PickOptions, GifOptions } from './types';
 import type { Recipe } from './recipe';
 import type { Cue } from '../player/subs';
-import type { SubStyle } from '../player/clipArgs';
+import type { SubStyle, SecondLook } from '../player/clipArgs';
 import { captureIO, scanMedia, workDir, type CaptureIO, type FrameAsk, type ProbeInfo, type SubPlan } from './io';
 import { scanVideo, scanKey } from './scan';
 import { pickStills, pickGifMoments, nearest, freshStills, freshGifs, seenSlots, seenGifSlots, nextSeed } from './pick';
@@ -25,7 +25,7 @@ export interface CaptureSource {
   size?: number; mtime?: number;
   meta?: { show?: string; ep?: string };
   /** The subtitle shown in the player (drawn in when asked): an ASS file's text, or plain lines in the player's look. */
-  subtitle?: { ass?: string; cues?: Cue[]; delay?: number; style?: SubStyle; name?: string };
+  subtitle?: { ass?: string; cues?: Cue[]; delay?: number; style?: SubStyle; name?: string; /** The page's second line shown with it. */ second?: SecondLook };
   /** Font files that come with the subtitle (a pack's, the torrent's): bytes by file name. */
   fonts?: Record<string, Uint8Array>;
   chapters?: Chapter[];
@@ -76,8 +76,14 @@ export const UTHMAN = (): Promise<Uint8Array> => import('../player/fontSources')
  *  pack's, the user's library — for libass. */
 export async function subPlan(io: CaptureIO, s: CaptureSource, r: Recipe, probe: ProbeInfo, id: string, made: string[]): Promise<SubPlan | null> {
   let ass = s.subtitle?.ass ? (s.subtitle.delay ? (await import('../player/subs')).shiftAss(s.subtitle.ass, s.subtitle.delay) : s.subtitle.ass) : '';
+  // (A styled subtitle as the viewer's ASS mode shows it.)
+  if (ass && s.subtitle?.style) ass = (await import('../player/clipArgs')).assInStyle(ass, s.subtitle.style);
   const h0 = probe.height || 1080;
-  if (!ass && s.subtitle?.cues?.length) { const { cuesToStyledAss } = await import('../player/clipArgs'); const st: SubStyle = s.subtitle.style ?? { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' }; ass = cuesToStyledAss(s.subtitle.cues.map((c) => ({ ...c, start: c.start + (s.subtitle?.delay ?? 0), end: c.end + (s.subtitle?.delay ?? 0) })), st, h0); }
+  if (!ass && s.subtitle?.cues?.length) {
+    const { cuesToStyledAss } = await import('../player/clipArgs'); const st: SubStyle = s.subtitle.style ?? { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' };
+    const by = (cs: Cue[]) => cs.map((c) => ({ ...c, start: c.start + (s.subtitle?.delay ?? 0), end: c.end + (s.subtitle?.delay ?? 0) }));
+    ass = cuesToStyledAss(by(s.subtitle.cues), st, h0, { w0: probe.width || undefined, second: s.subtitle.second ? { ...s.subtitle.second, cues: by(s.subtitle.second.cues) } : undefined });
+  }
   if (!ass && r.subFile) {
     const b = await io.read(r.subFile); if (b) { const S = await import('../player/subs'); const text = S.decodeSubtitle(b); if (/\.(ass|ssa)$/i.test(r.subFile)) ass = text; else { const { cuesToStyledAss } = await import('../player/clipArgs'); ass = cuesToStyledAss(S.parseCues(text, /\.vtt$/i.test(r.subFile) ? 'vtt' : 'srt'), { font: '', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: false, italic: false, pos: 100, background: 'none' }, h0); } }
   }

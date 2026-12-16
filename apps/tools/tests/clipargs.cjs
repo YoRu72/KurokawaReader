@@ -60,7 +60,7 @@ ok('filter path: C:\\ → C\\:/, quotes, brackets, commas escaped; Arabic kept',
 const crc = '#tb 0: 1/1000\n0, 2900, 3000, 33, 100, 0x1, F=0x1\n0, 5900, 6000, 33, 100, 0x2, F=0x1\n0, 5933, 6100, 33, 100, 0x3, F=0x0\n';
 ok('keyframe: 6.0 s (decoded at 5.9) before 7.3; with a 1.4 s start, 4.6', JSON.stringify(C.keyframeAt(crc, 7.3)) === '{"pts":6,"dts":5.9}' && Math.abs(C.keyframeFromCrc(crc, 7.3, 1.4) - 4.6) < 1e-9);
 // A plain subtitle in the player's look
-const ass = C.cuesToStyledAss([{ start: 1, end: 2.5, text: 'Hello <i>there</i>\nfriend' }, { start: 3, end: 4, text: 'Top', top: true }], { font: 'Amiri', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: true, italic: false, pos: 100, background: 'none' }, 720);
-ok('styled ASS: the font and size, bold, the lines with their breaks and italics', /Style: Default,Amiri,40,&H00FFFFFF&,/.test(ass) && /,-1,0,0,0,100,100/.test(ass) && ass.includes('Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,Hello {\\i1}there{\\i0}\\Nfriend') && ass.includes(',,{\\an8}Top'), ass);
+const ass = C.cuesToStyledAss([{ start: 1, end: 2.5, text: 'Hello <i>there</i>\nfriend' }, { start: 3, end: 4, text: 'Top', top: true }], { font: 'Inter', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: true, italic: false, pos: 100, background: 'none' }, 720);
+ok('styled ASS: the font and size (the page\'s em in Inter\'s ASS units), bold, the lines with their breaks and italics', /Style: Default,Inter,59.7,&H00FFFFFF&,/.test(ass) && /,-1,0,0,0,100,100/.test(ass) && ass.includes('Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,Hello {\\i1}there{\\i0}\\Nfriend') && ass.includes(',Top,,0,0,0,,Top'), ass);
 ok('shifted cues: those before the clip left out', C.shiftCues([{ start: 1, end: 2, text: 'a' }, { start: 12, end: 14, text: 'b' }], -10).length === 1);
 if (fails) { console.log(`${fails} failed`); process.exit(1); } console.log('all passed');

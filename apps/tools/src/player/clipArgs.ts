@@ -5,6 +5,8 @@
 // ends with the picture (a kept subtitle is the clip's own file, cut to the clip, never the film's whole track); only
 // the fonts the clip's lines use are carried; the result is probed before it is called done (clipVerdict).
 import { parseCues, cuesToSrt, type Cue } from './subs';
+import { readAssHead, stylePatches, type ReaderStyle, type StylePatch } from './assStyle';
+import type { AssMode } from './subPrefs';
 
 const fmt = (s: number) => { s = Math.max(0, s); const h0 = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return `${String(h0).padStart(2, '0')}:${String(m).padStart(2, '0')}:${sec.toFixed(3).padStart(6, '0')}`; };
 /* ---------- the ffmpeg arguments of a clip (pure: the tests check the lists for each subtitle choice) ---------- */
@@ -295,23 +297,98 @@ export function clipArgs(o: ClipPlan): string[][] {
 export const escFilterPath = (p: string): string => p.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/\[/g, '\\[').replace(/\]/g, '\\]').replace(/,/g, '\\,').replace(/;/g, '\\;');
 /** Cues moved by `by` seconds, those that end before the clip left out. */
 export const shiftCues = (cues: Cue[], by: number): Cue[] => cues.map((c) => ({ ...c, start: c.start + by, end: c.end + by })).filter((c) => c.end > 0);
-/** How the player draws a plain subtitle (cut.ts's CutJob style). */
-export interface SubStyle { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string }
-const bgr = (hex: string, alpha = '00') => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex); return m ? `&H${alpha}${m[3]}${m[2]}${m[1]}&`.toUpperCase() : `&H${alpha}FFFFFF&`; };
-const marginV = (st: SubStyle, h0: number) => Math.round(h0 * 0.04 + (h0 * 0.9 * (100 - st.pos)) / 100);
-/** The player's look as libass's force_style (a burnt SRT/VTT). */
-export function forceStyle(st: SubStyle, h0: number): string {
-  const size = Math.round((h0 / 18) * (st.size / 100));
-  return [st.font ? `FontName=${st.font.replace(/[,:']/g, '')}` : '', `FontSize=${size}`, `PrimaryColour=${bgr(st.color)}`, `OutlineColour=${bgr(st.outline)}`, `Outline=${Math.max(0, Math.round(st.outlineWidth * (h0 / 720) * 10) / 10)}`, `Bold=${st.bold ? -1 : 0}`, `Italic=${st.italic ? -1 : 0}`, `Alignment=2`, `MarginV=${marginV(st, h0)}`, st.background === 'box' ? 'BorderStyle=4,BackColour=&H80000000&' : ''].filter(Boolean).join(',');
+/** How the player draws a plain subtitle (cut.ts's CutJob style; player.ts subLookNow). The optional fields are the
+ *  rest of the viewer's settings; left out, the page's look with the app's Latin face. */
+export interface SubStyle { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string;
+  /** The box's opacity, 0–1 (the player's «Background opacity»). */ bgOpacity?: number;
+  /** Where the lines sit across, as seen on the picture (the page's right-to-left mirror already resolved). */ align?: 'left' | 'center' | 'right';
+  /** mpv's sub-spacing (letter spacing, in its 720-line units); the page's line spacing has no ASS field. */ spacing?: number;
+  /** Who draws the track in the player: the page's own lines (CSS; a loaded SRT/VTT) or mpv (the file's own text track). */ by?: 'page' | 'mpv';
+  /** The picture's height on screen in CSS px: the page's sizes are pixels there (its font size clamped 15–84 px). */ viewH?: number;
+  /** ASS size per CSS em of the font (fontCell): libass sizes a face by its OS/2 win ascent + descent, the page by its em. */ cell?: number;
+  /** How a styled (ASS) track takes the style (subPrefs assMode): kept, resized, or in the viewer's look. */ assMode?: AssMode;
 }
-/** A plain subtitle as ASS in the player's look (its font, size, colours, outline, place), for a track kept in the clip. */
-export function cuesToStyledAss(cues: Cue[], st: SubStyle, h0: number): string {
+/** A second subtitle drawn with the main one (S9: the page's second line): its cues, its place, its size against the main. */
+export interface SecondLook { cues: Cue[]; place: 'top' | 'above'; scale: number }
+const bgr = (hex: string, alpha = '00') => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex); return m ? `&H${alpha}${m[3]}${m[2]}${m[1]}&`.toUpperCase() : `&H${alpha}FFFFFF&`; };
+const alphaOf = (opacity: number) => Math.round((1 - Math.max(0, Math.min(1, opacity))) * 255).toString(16).padStart(2, '0').toUpperCase();
+/** Inter's (the app's Latin face) win box per em — measured: libass at 143 draws Inter's 100-unit em. */
+export const INTER_CELL = 1.43;
+/** A TrueType/OpenType font's ASS size per em ((usWinAscent + usWinDescent) / unitsPerEm), or null when unread. */
+export function fontCell(b: Uint8Array): number | null {
+  if (b.length < 12) return null; const v = new DataView(b.buffer, b.byteOffset, b.byteLength); const n = v.getUint16(4); const at: Record<string, number> = {};
+  for (let i = 0; i < n && 12 + i * 16 + 16 <= b.length; i++) { const o = 12 + i * 16; at[String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3])] = v.getUint32(o + 8); }
+  if (at.head === undefined || at['OS/2'] === undefined || at['OS/2'] + 78 > b.length || at.head + 20 > b.length) return null;
+  const upm = v.getUint16(at.head + 18); const win = v.getUint16(at['OS/2'] + 74) + v.getUint16(at['OS/2'] + 76);
+  return upm && win ? Math.round((win / upm) * 1000) / 1000 : null;
+}
+/** The fields of the plain lines' ASS styles for a picture h0 × w0, as the player shows them. The page (anime.css .kt-subs,
+ *  .kt-cue): an em of 5.8 % of the picture's height × size (15–84 px on screen), the line's foot 5 % + the lift above the
+ *  bottom, 4 % from each side, a stroke (none: 0.6 × width, half of it outside) or a glow and drop shadow (shadow) or a
+ *  box (padding 1 × 8 px), bold or not (libass would make the page's 600 of a regular file a heavy false bold); its second line at the top (5 %) or right above. mpv (KtMpv.java,
+ *  imp.rs: sub-font-size 32, sub-margin-y 12, of 720): sub-scale, sub-pos, sub-border-size, sub-shadow-offset 1.4, the
+ *  box of sub-back-color, sub-align-x and sub-spacing. Pure (tests/sublook.cjs). */
+export function plainLook(st: SubStyle, h0: number, w0 = Math.round((h0 * 16) / 9)) {
+  const box = st.background === 'box'; const shadow = st.background === 'shadow'; const ow = Math.max(0, st.outlineWidth);
+  const ax = st.align === 'left' ? 1 : st.align === 'right' ? 3 : 2; const r1 = (x: number) => Math.round(x * 10) / 10;
+  const boxColour = bgr('#000000', alphaOf(st.bgOpacity ?? 0.6));
+  if (st.by === 'mpv') {
+    const u = h0 / 720; const pos = Math.max(0, Math.min(150, st.pos));
+    return { size: r1(32 * u * Math.min(4, Math.max(0.4, st.size / 100))), bold: st.bold ? -1 : 0, outline: r1(ow * u), shadow: shadow ? r1(1.4 * u) : 0, blur: 0,
+      borderStyle: box ? 3 : 1, outlineColour: box ? boxColour : bgr(st.outline), back: '&H80000000&', alignment: ax, marginX: Math.round(25 * u),
+      marginV: Math.max(0, Math.round(h0 - (h0 - 12 * u) * (pos / 100))), topMarginV: Math.round(12 * u), spacing: r1(Math.max(-10, Math.min(10, st.spacing ?? 0)) * u), second: (sc: number) => r1(32 * u * Math.min(4, Math.max(0.4, st.size / 100)) * sc) };
+  }
+  // (Screen pixels to the picture's: by the picture's height on screen when known, else as if it were 720 tall.)
+  const px = st.viewH && st.viewH > 0 ? h0 / st.viewH : h0 / 720; const k = st.size / 100;
+  const em = st.viewH && st.viewH > 0 ? Math.min(84, Math.max(15, st.viewH * 0.058 * k)) * px : h0 * 0.058 * k;
+  const em2 = (sc: number) => (st.viewH && st.viewH > 0 ? Math.min(96, Math.max(11, st.viewH * 0.058 * k * sc)) * px : h0 * 0.058 * k * sc);
+  const cell = st.cell && st.cell > 0.5 && st.cell < 4 ? st.cell : INTER_CELL;
+  return { size: r1(em * cell), bold: st.bold ? -1 : 0, outline: r1(box ? 4 * px : shadow ? ow * px * 0.5 : ow * px * 0.3), shadow: shadow ? r1(2 * px) : 0, blur: shadow ? r1(ow * px * 0.5) : 0,
+    borderStyle: box ? 3 : 1, outlineColour: box ? boxColour : bgr(st.outline), back: '&H33000000&', alignment: ax, marginX: Math.round(w0 * 0.04),
+    marginV: Math.round(h0 * (0.05 + Math.max(0, 100 - st.pos) / 100)), topMarginV: Math.round(h0 * 0.05), spacing: 0, second: (sc: number) => r1(em2(sc) * cell) };
+}
+/** The player's look as libass's force_style (a burnt SRT/VTT). */
+export function forceStyle(st: SubStyle, h0: number, w0?: number): string {
+  const L = plainLook(st, h0, w0);
+  return [st.font ? `FontName=${st.font.replace(/[,:']/g, '')}` : '', `FontSize=${L.size}`, `PrimaryColour=${bgr(st.color)}`, `OutlineColour=${L.outlineColour}`, `BackColour=${L.back}`, `Outline=${L.outline}`, `Shadow=${L.shadow}`, `BorderStyle=${L.borderStyle}`, `Bold=${L.bold}`, `Italic=${st.italic ? -1 : 0}`, `Spacing=${L.spacing}`, `Alignment=${L.alignment}`, `MarginL=${L.marginX}`, `MarginR=${L.marginX}`, `MarginV=${L.marginV}`].filter(Boolean).join(',');
+}
+/** A plain subtitle as ASS in the player's look (its font, size, colours, outline or box, place, alignment), for a
+ *  track burnt in or kept in the clip; `second`, the second line shown with it (the page's), drawn as the player does. */
+export function cuesToStyledAss(cues: Cue[], st: SubStyle, h0: number, o: { w0?: number; second?: SecondLook } = {}): string {
   const f = (s: number) => { s = Math.max(0, s); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return `${hh}:${String(m).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}`; };
-  const size = Math.round((h0 / 18) * (st.size / 100)); const font = (st.font || 'sans-serif').replace(/,/g, ' ');
-  const style = `Style: Default,${font},${size},${bgr(st.color)},&H000000FF&,${bgr(st.outline)},&H80000000&,${st.bold ? -1 : 0},${st.italic ? -1 : 0},0,0,100,100,0,0,${st.background === 'box' ? 3 : 1},${Math.max(0, Math.round(st.outlineWidth * (h0 / 720) * 10) / 10)},0,2,20,20,${marginV(st, h0)},-1`;
+  const w0 = o.w0 && o.w0 > 0 ? o.w0 : Math.round((h0 * 16) / 9); const L = plainLook(st, h0, w0); const font = (st.font || 'sans-serif').replace(/,/g, ' ');
+  const row = (name: string, size: number, align: number, mv: number) => `Style: ${name},${font},${size},${bgr(st.color)},&H000000FF&,${L.outlineColour},${L.back},${L.bold},${st.italic ? -1 : 0},0,0,100,100,${L.spacing},0,${L.borderStyle},${L.outline},${L.shadow},${align},${L.marginX},${L.marginX},${mv},-1`;
+  const sec = o.second?.cues.length ? o.second : null;
+  const styles = [row('Default', L.size, L.alignment, L.marginV), row('Top', L.size, L.alignment + 6, L.topMarginV)];
+  if (sec) styles.push(row('Second', L.second(sec.scale), sec.place === 'top' ? L.alignment + 6 : L.alignment, sec.place === 'top' ? L.topMarginV : L.marginV));
+  const pre = L.blur ? `{\\blur${L.blur}}` : '';
   const text = (s: string) => s.replace(/\r/g, '').replace(/<\/?(b|i|u)>/gi, (m0) => ({ '<b>': '{\\b1}', '</b>': '{\\b0}', '<i>': '{\\i1}', '</i>': '{\\i0}', '<u>': '{\\u1}', '</u>': '{\\u0}' } as Record<string, string>)[m0.toLowerCase()] ?? '').replace(/<[^>]+>/g, '').replace(/\n/g, '\\N');
-  return ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${Math.round((h0 * 16) / 9)}`, `PlayResY: ${h0}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
-    '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding', style, '',
+  // (With a second line the page puts all the main lines in the bottom box. Its lines come after the main ones: libass
+  // moves a later line clear of an earlier one, so «above» stacks it over the main line as the page does.)
+  const dial = (c: Cue, style: string) => `Dialogue: 0,${f(c.start)},${f(c.end)},${style},,0,0,0,,${pre}${text(c.text)}`;
+  return ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${w0}`, `PlayResY: ${h0}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding', ...styles, '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...cues.map((c) => `Dialogue: 0,${f(c.start)},${f(c.end)},Default,,0,0,0,,${c.top ? '{\\an8}' : ''}${text(c.text)}`), ''].join('\n');
+    ...cues.map((c) => dial(c, c.top && !sec ? 'Top' : 'Default')), ...(sec ? sec.cues.map((c) => dial(c, 'Second')) : []), ''].join('\n');
+}
+/** A styled (ASS) subtitle as the player shows it with the viewer's style (assStyle.ts stylePatches, the page's model of
+ *  mpv's sub-ass-override): 'no' — as it is; 'scale' — the dialogue styles resized and moved; 'force' — the dialogue in
+ *  the viewer's size, colours, outline or box, bold, italic and alignment. Signs and typesetting are never touched. */
+export function assInStyle(text: string, st: SubStyle): string {
+  const mode = st.assMode ?? 'no'; if (mode === 'no') return text;
+  const rs: ReaderStyle = { size: st.size, pos: st.pos, color: st.color, outline: st.outline, outlineWidth: st.outlineWidth, background: st.background === 'box' || st.background === 'shadow' ? st.background : 'none', bgOpacity: st.bgOpacity ?? 0.6, bold: st.bold, italic: st.italic, font: '', align: st.align };
+  const patches = stylePatches(readAssHead(text), rs, mode); if (!Object.keys(patches).length) return text;
+  // (libass holds a colour as 0xRRGGBBAA; a style line as &HAABBGGRR.)
+  const colour = (n: number) => { const x = (n >>> 0).toString(16).padStart(8, '0').toUpperCase(); return `&H${x.slice(6, 8)}${x.slice(4, 6)}${x.slice(2, 4)}${x.slice(0, 2)}`; };
+  const cols: Record<string, string> = { FontName: 'fontname', FontSize: 'fontsize', PrimaryColour: 'primarycolour', OutlineColour: 'outlinecolour', BackColour: 'backcolour', Bold: 'bold', Italic: 'italic', BorderStyle: 'borderstyle', Outline: 'outline', Shadow: 'shadow', MarginV: 'marginv', Alignment: 'alignment' };
+  let section = ''; let fmt: string[] = ['name', 'fontname', 'fontsize', 'primarycolour', 'secondarycolour', 'outlinecolour', 'backcolour', 'bold', 'italic', 'underline', 'strikeout', 'scalex', 'scaley', 'spacing', 'angle', 'borderstyle', 'outline', 'shadow', 'alignment', 'marginl', 'marginr', 'marginv', 'encoding'];
+  return text.split(/\r?\n/).map((line) => {
+    const t0 = line.trim(); const s = /^\[(.+)\]$/.exec(t0); if (s) { section = s[1].toLowerCase(); return line; }
+    if (!/styles/.test(section)) return line;
+    if (/^Format:/i.test(t0)) { fmt = t0.slice(7).split(',').map((x) => x.trim().toLowerCase()); return line; }
+    if (!/^Style:/i.test(t0)) return line;
+    const v = t0.slice(6).split(','); const p = patches[(v[fmt.indexOf('name')] ?? '').trim()]; if (!p) return line;
+    for (const [k, val] of Object.entries(p) as [keyof StylePatch, string | number][]) { const i = fmt.indexOf(cols[k]); if (i >= 0 && i < v.length) v[i] = /Colour$/.test(k) ? colour(val as number) : String(val); }
+    return 'Style: ' + v.map((x) => x.trim()).join(',');
+  }).join('\n');
 }
