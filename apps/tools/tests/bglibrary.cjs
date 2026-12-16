@@ -18,7 +18,7 @@
 //     (too large, wrong types, not JSON, paths leaving the folder) refused; nothing read outside the libraries, nothing
 //     but project.json, previews and the chosen video read; search, filters, counts; a video copied in as the
 //     background, a scene marked for a later update with its picture usable;
-//  6. a phone: none of it.
+//  6. a phone: the library (pictures only — tests/wallpaper.cjs) but no Wallpaper Engine; nothing moving behind it.
 // Only loopback, made-up pictures and folders.
 // Run: NODE_PATH=$(npm root -g) node tests/bglibrary.cjs [en|ar]
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const zlib = require('node:zlib');
@@ -423,7 +423,9 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
   {
     const { p, ctx, errs } = await open(PHONE, { phone: true, settings: { uiMode: 'dark', animBg: 'scene:user:abcdef12', animBgLib: [{ id: 'abcdef12', name: 'X', kind: 'image', type: 'image/webp' }] } }, '#/settings/appearance');
     await p.waitForSelector('#appearance').catch(() => {}); await p.waitForTimeout(500);
-    ok('a phone: no library, no Wallpaper Engine, no background', (await p.locator('[data-bg-add], [data-bg-we], [data-bg-lib]').count()) === 0 && (await p.locator('#kt-animbg').count()) === 0);
+    await p.waitForTimeout(1500);
+    const st = await p.evaluate(() => document.querySelector('#kt-animbg')?.dataset.state ?? 'none');
+    ok('a phone: the wallpaper library, no Wallpaper Engine, nothing moving (a missing picture: one still frame)', (await p.locator('[data-bg-lib]').count()) === 1 && (await p.locator('[data-bg-we]').count()) === 0 && (st === 'still' || st === 'none'), st);
     ok('no page errors (phone)', !errs.length, errs); await ctx.close();
   }
 

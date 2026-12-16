@@ -80,13 +80,14 @@ export function editorDeps(rerender: () => void): EditorDeps {
     uiFont: () => getSettings().uiFontPair ?? 'default',
   };
 }
-const RESET_KEYS = ['theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn'] as const;
+const RESET_KEYS = ['uiCorners', 'uiDensity', 'wallLight', 'wallTall', 'theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn'] as const;
 type AnimPref = NonNullable<Settings['animBg']>; type AnimLevel = NonNullable<Settings['animBgLevel']>;
 /** «Your pictures and videos» chosen in the row while none of them is the background yet: the library shown. */
 let libShown = false;
 /** A computer's animated background: the choice, how much it moves, a live preview and one line saying what it does
- *  now and why (paused, still). Its engine (theme/animbg.ts) is fetched only once it is chosen. */
-function animRows(rerender: () => void): (HTMLElement | null)[] {
+ *  now and why (paused, still). Its engine (theme/animbg.ts) is fetched only once it is chosen. A phone (`phone`):
+ *  only a wallpaper of the reader's own pictures, never moving — none of the designs or scenes. */
+function animRows(rerender: () => void, phone = false): (HTMLElement | null)[] {
   const s = getSettings(); const pref: AnimPref = s.animBg ?? 'off';
   // (The hint says what the choice made does; a pick's third value would be an icon, so the words go here.)
   // («Motes», «Night snowfall»: scenes of the Rust engine — core/kt-scene, loaded as wasm only when chosen; drift where it cannot load.)
@@ -95,24 +96,38 @@ function animRows(rerender: () => void): (HTMLElement | null)[] {
   const isUser = pref.startsWith('scene:user:'); const mine = isUser || libShown; if (isUser) libShown = false;
   const isSceneNow = pref.startsWith('scene:') && !isUser; const entry = isSceneNow ? sceneEntry(pref.slice(6)) : undefined;
   type Choice = 'off' | 'match' | 'drift' | 'flow' | 'scene' | 'mine';
-  const what = mine ? t('animBgMineHint') : entry ? (entry.repo ? entry.label ?? t('animBgScenes') : t(entry.hint as 'animBgHint')) : isSceneNow && pref.startsWith('scene:mix:') ? t('mixMineHint') : ({ off: t('animBgHint'), match: t('animBgMatchHint'), drift: t('animBgDriftHint'), flow: t('animBgFlowHint') } as Record<string, string>)[pref] ?? t('animBgHint');
-  const choice = row(t('animBg'), pickButton<Choice>(t('animBg'), [['off', t('animBgOff')], ['match', t('animBgMatch')], ['drift', t('animBgDrift')], ['flow', t('animBgFlow')], ['scene', t('animBgScenes')], ['mine', t('animBgMine')]], mine ? 'mine' : isSceneNow ? 'scene' : (pref as Choice), (v) => {
+  const what = phone ? t(mine ? 'wallPhoneHint' : 'wallOffHint') : mine ? t('animBgMineHint') : entry ? (entry.repo ? entry.label ?? t('animBgScenes') : t(entry.hint as 'animBgHint')) : isSceneNow && pref.startsWith('scene:mix:') ? t('mixMineHint') : ({ off: t('animBgHint'), match: t('animBgMatchHint'), drift: t('animBgDriftHint'), flow: t('animBgFlowHint') } as Record<string, string>)[pref] ?? t('animBgHint');
+  const choices: [Choice, string][] = phone ? [['off', t('animBgOff')], ['mine', t('wallMine')]] : [['off', t('animBgOff')], ['match', t('animBgMatch')], ['drift', t('animBgDrift')], ['flow', t('animBgFlow')], ['scene', t('animBgScenes')], ['mine', t('animBgMine')]];
+  const choice = row(t(phone ? 'wallRow' : 'animBg'), pickButton<Choice>(t(phone ? 'wallRow' : 'animBg'), choices, mine ? 'mine' : phone ? 'off' : isSceneNow ? 'scene' : (pref as Choice), (v) => {
     libShown = v === 'mine';
     if (v !== 'mine') updateSettings({ animBg: v === 'scene' ? (isSceneNow ? pref : 'scene:night-snowfall') : v });
     rerender();
   }, t('close')), what);
+  choice.dataset.row = 'wallpaper';
   // (The library: drawn once its module is here — the row keeps its place meanwhile.)
   const lib = mine ? h('div', { class: 'row abg-grid-row', 'data-bg-lib': '' }) : null;
   if (lib) void import('./bgLibrary').then((m) => { if (lib.isConnected) m.fillLibrary(lib, rerender); });
-  if (pref === 'off' || (mine && !isUser)) return [choice, lib];
+  if (pref === 'off' || (mine && !isUser) || (phone && !isUser)) return [choice, lib];
   const grid = isSceneNow ? sceneGrid(pref.slice(6), rerender) : lib;
   const level: AnimLevel = s.animBgLevel ?? 'full';
-  const levelRow = row(t('animBgLevel'), pickButton(t('animBgLevel'), [['full', t('animBgFull')], ['reduced', t('animBgReduced')], ['still', t('animBgStill')]], level, (v) => { updateSettings({ animBgLevel: v as AnimLevel }); rerender(); }, t('close')), level === 'full' ? t('animBgHint') : t(level === 'reduced' ? 'animBgReducedHint' : 'animBgStillHint'));
+  // (A still picture: drawn once, a computer's too — nothing to move, so no motion choice.)
+  const stillPic = isUser && (Array.isArray(s.animBgLib) ? s.animBgLib : []).some((x) => { const o = x as { id?: unknown; kind?: unknown; still?: unknown } | null; return o?.id === pref.slice(11) && (o.kind === 'image' || o.still === true); });
+  const levelRow = phone || stillPic ? null : row(t('animBgLevel'), pickButton(t('animBgLevel'), [['full', t('animBgFull')], ['reduced', t('animBgReduced')], ['still', t('animBgStill')]], level, (v) => { updateSettings({ animBgLevel: v as AnimLevel }); rerender(); }, t('close')), level === 'full' ? t('animBgHint') : t(level === 'reduced' ? 'animBgReducedHint' : 'animBgStillHint'));
   // (A scene: where it shows, whether the app's colours follow it, how much it answers the mouse.)
   const scene = pref.startsWith('scene:');
-  const where = s.animBgWhere ?? 'whole'; const react = s.animBgReact ?? 'subtle';
+  const where = s.animBgWhere === 'sidebar' && phone ? 'whole' : s.animBgWhere ?? 'whole'; const react = s.animBgReact ?? 'subtle';
+  type Where = NonNullable<Settings['animBgWhere']>;
+  const wheres: [Where, string][] = [['whole', t('animBgWhole')], ['content', t('animBgContent')], ...(phone ? [] : [['sidebar', t('wallWhereSide')]] as [Where, string][]), ['home', t('wallWhereHome')]];
+  // (A wallpaper of the reader's own: another of the library for light mode, and for an upright window.)
+  const items = isUser ? (Array.isArray(s.animBgLib) ? s.animBgLib : []).map((x) => x as { id?: unknown; name?: unknown }).filter((x): x is { id: string; name: string } => typeof x?.id === 'string' && typeof x.name === 'string') : [];
+  const other = (key: 'wallLight' | 'wallTall', label: string, hint: string): HTMLElement | null => {
+    if (items.length < 2) return null; const cur = items.some((x) => x.id === s[key]) ? (s[key] as string) : '';
+    const r = row(label, pickButton(label, [['', t('wallSame')], ...items.map((x) => [x.id, x.name] as [string, string])], cur, (v) => { updateSettings({ [key]: v || undefined }); rerender(); }, t('close')), hint);
+    r.dataset.row = key; return r;
+  };
   const sceneRows = scene ? [
-    row(t('animBgWhereRow'), pickButton(t('animBgWhereRow'), [['whole', t('animBgWhole')], ['content', t('animBgContent')]], where, (v) => { updateSettings({ animBgWhere: v as 'whole' | 'content' }); rerender(); }, t('close')), t('animBgWhereHint')),
+    row(t('animBgWhereRow'), pickButton(t('animBgWhereRow'), wheres, where, (v) => { updateSettings({ animBgWhere: v }); rerender(); }, t('close')), t(isUser ? 'wallWhereHint' : 'animBgWhereHint')),
+    other('wallLight', t('wallLightRow'), t('wallLightHint')), other('wallTall', t('wallTallRow'), t('wallTallHint')),
     toggle(t('animBgTintRow'), s.animBgTint === true, (v) => { updateSettings({ animBgTint: v }); rerender(); }, t('animBgTintHint')),
     isUser ? null : row(t('animBgReactRow'), pickButton(t('animBgReactRow'), [['off', t('animBgReactOff')], ['subtle', t('animBgReactSubtle')], ['lively', t('animBgReactLively')]], react, (v) => { updateSettings({ animBgReact: v as 'off' | 'subtle' | 'lively' }); rerender(); }, t('close')), t('animBgReactHint')),
   ] : [];
@@ -126,13 +141,26 @@ function animRows(rerender: () => void): (HTMLElement | null)[] {
     const say = (): void => {
       if (!now.isConnected) { off(); stop(); return; }
       const st = m.animState(); const lv = getSettings().animBgLevel ?? 'full';
-      now.textContent = st.fallback ? t('animBgSceneFallback') : st.paused ? t(({ hidden: 'animBgPausedHidden', focus: 'animBgPausedFocus', video: 'animBgPausedVideo', fullscreen: 'animBgPausedFull' } as const)[st.paused])
+      now.textContent = phone || stillPic ? t(st.fallback ? (phone ? 'wallMissingNow' : 'animBgSceneFallback') : 'wallStillNow') : st.fallback ? t('animBgSceneFallback') : st.paused ? t(({ hidden: 'animBgPausedHidden', focus: 'animBgPausedFocus', video: 'animBgPausedVideo', fullscreen: 'animBgPausedFull' } as const)[st.paused])
         : lv === 'still' ? t('animBgStillChosen') : st.still ? t(({ motion: 'animBgStillMotion', battery: 'animBgStillBattery', slow: 'animBgStillSlow' } as const)[st.still])
         : t(lv === 'reduced' ? 'animBgMovingReduced' : 'animBgMoving');
     };
     const off = m.watchAnim(say); say();
   });
   return [choice, grid, levelRow, ...sceneRows, h('div', { class: 'row abg-row' }, box, now)];
+}
+
+/** The interface's shape over any theme's: its corners, and (a computer's) its spacing — a phone keeps the theme's,
+ *  so nothing there falls under a finger's 48 px. Unset: the theme's own (settings.ts applyChrome, styles/tools.css). */
+function lookRows(rerender: () => void, pc: boolean): HTMLElement[] {
+  const s = getSettings();
+  type Corners = 'theme' | NonNullable<Settings['uiCorners']>; type Density = 'theme' | NonNullable<Settings['uiDensity']>;
+  const corners = row(t('uiCornersRow'), pickButton<Corners>(t('uiCornersRow'), [['theme', t('uiTheme')], ['square', t('uiCornersSquare')], ['subtle', t('uiCornersSubtle')], ['round', t('uiCornersRound')], ['pill', t('uiCornersPill')]], s.uiCorners ?? 'theme', (v) => { updateSettings({ uiCorners: v === 'theme' ? undefined : v }); rerender(); }, t('close')), t('uiCornersHint'));
+  corners.dataset.row = 'corners';
+  if (!pc) return [corners];
+  const density = row(t('uiDensityRow'), pickButton<Density>(t('uiDensityRow'), [['theme', t('uiTheme')], ['comfortable', t('editorComfortable')], ['compact', t('editorCompact')]], s.uiDensity ?? 'theme', (v) => { updateSettings({ uiDensity: v === 'theme' ? undefined : v }); rerender(); }, t('close')), t('uiDensityHint'));
+  density.dataset.row = 'density';
+  return [corners, density];
 }
 
 /** The scenes as a grid of pictures, grouped; each drawn once by the engine (theme/sceneThumbs.ts) and kept. A radio
@@ -290,7 +318,8 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     !def.classic && !pc ? toggle(t('glassBattery'), s.glassBattery !== false, (v) => { updateSettings({ glassBattery: v }); rerender(); }, t('glassBatteryHint')) : null,
     pc ? menuStyleRow(rerender) : null,
     !def.classic && pc ? toggle(t('glassRail'), s.glassRail !== false, (v) => updateSettings({ glassRail: v }), t('glassRailHint')) : null,
-    ...(pc ? animRows(rerender) : []),
+    ...animRows(rerender, !pc),
+    ...lookRows(rerender, pc),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),
     // («AMOLED black»: a phone's and a computer's; over the dark tone, which it makes needless while on.)
     def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', role: 'switch', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
@@ -300,7 +329,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     themePreviewRow(),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {
       const cur = getSettings(); const before = Object.fromEntries(RESET_KEYS.map((k) => [k, cur[k]])) as Partial<Settings>;
-      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined, uiFontPair: undefined, uiFontOwn: undefined }); reloadThemePictures(); rerender();
+      updateSettings({ theme: DEFAULT_THEME, themeChosen: undefined, glassBlur: 'auto', amoled: undefined, accent: 'graphite', accentCustom: '#7fb8ff', accentPrev: undefined, darkTone: 'default', uiMode: 'system', uiScale: 100, glassRail: undefined, menuStyle: undefined, glassBattery: undefined, themeKeepColours: undefined, animBg: undefined, animBgLevel: undefined, animBgWhere: undefined, animBgTint: undefined, animBgReact: undefined, uiFontPair: undefined, uiFontOwn: undefined, uiCorners: undefined, uiDensity: undefined, wallLight: undefined, wallTall: undefined }); reloadThemePictures(); rerender();
       toast(t('appearanceResetDone'), 'info', 6000, { label: t('undo'), run: () => { updateSettings(before); reloadThemePictures(); rerender(); } });
     } }, icon('refresh'), t('appearanceReset'))),
     def.by ? h('div', { class: 'row theme-credit' }, h('span', null, t('themeBy', { who: def.by }), h('small', { class: 'src' }, t('themeLicence'))), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses'))) : null);

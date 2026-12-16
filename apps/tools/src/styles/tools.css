@@ -1837,6 +1837,11 @@ html[data-density='compact'] .chip { height: 34px; padding: 0 13px; }
 html[data-density='compact'] .btn { height: 38px; padding: 0 18px; }
 html[data-density='compact'] .settings-view .card .row { min-height: 40px; }
 html[data-density='compact'] .te-row { min-height: 38px; }
+/* Corners chosen over the theme's (Settings → Appearance → Corners, settings.ts uiCorners): the shape scale replaced. */
+html[data-corners='square'] { --sh-xs: 2px !important; --sh-sm: 3px !important; --sh-md: 4px !important; --sh-lg: 6px !important; --sh-xl: 8px !important; --sh-xxl: 10px !important; }
+html[data-corners='subtle'] { --sh-xs: 4px !important; --sh-sm: 6px !important; --sh-md: 8px !important; --sh-lg: 11px !important; --sh-xl: 16px !important; --sh-xxl: 20px !important; }
+html[data-corners='round'] { --sh-xs: 10px !important; --sh-sm: 14px !important; --sh-md: 18px !important; --sh-lg: 24px !important; --sh-xl: 32px !important; --sh-xxl: 40px !important; }
+html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; --sh-md: 24px !important; --sh-lg: 30px !important; --sh-xl: 38px !important; --sh-xxl: 46px !important; }
 
 /* Files: a folder that has not answered yet, is gone, or could not be shown — a calm card, never a blank page. */
 .files-state { display: grid; justify-items: center; gap: 8px; padding: 32px 20px; text-align: center; color: var(--md-on-surface-variant); }

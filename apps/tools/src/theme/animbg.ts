@@ -18,6 +18,7 @@
 // The reader's own pictures and videos («scene:user:<id>», theme/bgLib.ts + bgRun.ts) take the same path: the same
 // canvas, gate, veils and halos; their run plays a video only while the gate lets the background move.
 import { getSettings } from '../settings';
+import { parseRoute } from '../router';
 import { contrast, over, type RGBA } from './themes';
 import type { SceneRun } from './sceneHost';
 import type { UserBgRun } from './bgRun';
@@ -283,7 +284,7 @@ const gate = {
     add(window, 'resize', () => { for (const i of insts) i.resize(); }, { passive: true });
     // (Another view: the scenes' scrim made again for its text, once it is drawn and once more when it has settled —
     //  running or still.)
-    add(window, 'hashchange', () => { prune(); for (const i of insts) if (i.scene) i.bakeTwice(700, 2500); });
+    add(window, 'hashchange', () => { prune(); for (const i of insts) if (i.scene) i.bakeTwice(700, 2500); if (globalInst?.scene) { try { globalInst.page(); } catch (e) { globalInst.sceneFailed(e); } } });
     add(window, 'kt:animbg', ((e: CustomEvent<{ seek?: number | null }>) => { for (const i of insts) i.seek(e.detail?.seek ?? null); }) as EventListener);
     const mq = matchMedia('(prefers-reduced-motion: reduce)'); add(mq, 'change', upd);
     const nb = navigator as Navigator & { getBattery?(): Promise<EventTarget & { level: number; charging: boolean }> };
@@ -322,7 +323,7 @@ function grain(seed: number): string {
   g.putImageData(im, 0, 0); grainUrl = c.toDataURL('image/png'); return grainUrl;
 }
 /** What counts as a panel while a scene runs: each gets a veil of the ground of its own (--abg-p), measured under it. */
-const PANELS = '.nav-rail,.topbar,.dl-status,.card,.task-card,.video-row,.video-folder,.files-section,.release-group,.doh-card,.screen-step,.files-job,.sheet,.chip,.pick-btn,.empty .glyph';
+const PANELS = '.nav-rail,.bottom-nav,.topbar,.dl-status,.card,.task-card,.video-row,.video-folder,.files-section,.release-group,.doh-card,.screen-step,.files-job,.sheet,.chip,.pick-btn,.empty .glyph';
 const CSS_ID = 'kt-animbg-css';
 const CSS = `html.abg body{background:transparent}html.abg{background:var(--th-ground,var(--md-surface))}
 #kt-animbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}
@@ -335,7 +336,10 @@ html.abg-scene [data-abg-halo]{text-shadow:0 0 1px rgb(var(--abg-g) / .7),0 0 6p
 html.abg-scene.abg-whole:not([data-glass]) .nav-rail{background-color:color-mix(in srgb,var(--md-surface-container-low,var(--md-surface)) 45%,transparent);border-color:transparent}
 html.abg-scene.abg-whole[data-glass] .nav-rail{background-color:var(--g-pane-t)}
 html.abg-scene.abg-whole .view>.topbar{-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);border-bottom-color:transparent;box-shadow:none}
-html.abg-scene.abg-content :is(.nav-rail,.topbar,.dl-status){background:var(--th-solid-low,var(--md-surface-container-low,var(--md-surface)))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.abg-scene.abg-whole:not(.pc) .view>.topbar{-webkit-mask-image:none;mask-image:none}
+html.abg-scene.abg-side #app{background:var(--th-ground,var(--md-surface))}
+html.abg-away #kt-animbg{visibility:hidden}html.abg-away.abg-scene :is(${PANELS}){background-image:none!important}html.abg-away [data-abg-halo]{text-shadow:none!important}
+html.abg-scene.abg-content :is(.nav-rail,.bottom-nav,.topbar,.dl-status){background:var(--th-solid-low,var(--md-surface-container-low,var(--md-surface)))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .abg-ring{position:absolute;border-radius:50%;pointer-events:none;border:1.5px solid rgb(var(--abg-g-on,255 255 255) / .35);transform:translate(-50%,-50%)}
 html.pc.abg:not([data-glass]) .downloads-view .body>.chips{background:transparent}
 html.pc.abg:not([data-glass]) .downloads-view>.topbar{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -344,7 +348,12 @@ html.pc.abg:not([data-glass]) .downloads-view>.topbar{background:transparent;-we
 .abg-preview .abg-canvas{z-index:-1}.abg-preview .abg-grain{z-index:-1}
 .abg-sample{position:absolute;inset-inline-start:14px;bottom:12px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--md-on-surface)}.abg-sample small{color:var(--md-on-surface-dim);font-size:12.5px}`;
 const levelPref = (): AnimLevel => { const l = getSettings().animBgLevel; return l === 'reduced' || l === 'still' ? l : 'full'; };
-const wherePref = (): 'whole' | 'content' => (getSettings().animBgWhere === 'content' ? 'content' : 'whole');
+/** Where it shows: the whole window, the content only (bars solid), behind the sidebar only (a computer's: the content
+ *  solid), or only on the home pages (the tabs' own first pages; elsewhere the theme's ground). */
+const wherePref = (): 'whole' | 'content' | 'sidebar' | 'home' => { const w = getSettings().animBgWhere; return w === 'content' || w === 'home' || (w === 'sidebar' && isPc()) ? w : 'whole'; };
+/** The tabs' own first pages (not a title, a task, Settings…). */
+const HOME_ROUTES = new Set(['downloads', 'anime', 'tv', 'videos', 'subs', 'files', 'capture', 'search']);
+const isHome = (): boolean => HOME_ROUTES.has(parseRoute().name);
 /** How much a scene answers the mouse: 0 off (and always with «less motion»), 1 subtle (the default), 2.2 lively. */
 const reactPref = (): number => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0; const r = getSettings().animBgReact; return r === 'off' ? 0 : r === 'lively' ? 2.2 : 1; };
 const seedPref = (): number => { const s = getSettings().animBgSeed; return typeof s === 'number' && Number.isFinite(s) ? s : 1; };
@@ -475,7 +484,7 @@ function clearScene(): void {
   for (const el of touched.panels) el.style.removeProperty('--abg-p'); for (const el of touched.halos) el.removeAttribute('data-abg-halo'); for (const el of touched.bare) el.removeAttribute('data-abg-bare');
   touched.panels = new Set(); touched.halos = new Set(); touched.bare = new Set(); lastPanels = []; lastSig = '';
   for (const v of ['--abg-g', '--abg-p0', '--abg-g-on']) html.style.removeProperty(v);
-  for (const c of ['abg-scene', 'abg-whole', 'abg-content', 'abg-glasslight']) if (html.classList.contains(c)) html.classList.remove(c);
+  for (const c of ['abg-scene', 'abg-whole', 'abg-content', 'abg-side', 'abg-away', 'abg-glasslight']) if (html.classList.contains(c)) html.classList.remove(c);
   untint();
 }
 /* ---------- «Match the app's colours to the background»: the scene's small UI palette on the theme's tokens ---------- */
@@ -560,6 +569,8 @@ class Inst {
     clearTimeout(this.bakeTimer); this.bakeTimer = 0; this.pageObs?.disconnect(); this.pageObs = null; this.ptr = null;
     if (this.global) clearScene();
     this.sceneState = 'failed'; this.host.dataset.engine = 'canvas'; this.host.dataset.fallback = 'drift'; noteFallback(e);
+    // (A phone draws no moving background: its fallback stays one still frame.)
+    if (!isPc()) this.level = 'still';
     this.w = this.h = 0; this.drawn = false; this.resize(); this.paint(); for (const w of watchers) w();
   }
   /** The page under a scene watched (the whole window only): a view drawn late, rows added or taken — elements, not a
@@ -607,7 +618,9 @@ class Inst {
     const W = (this.global ? innerWidth : this.host.clientWidth || 320) + 32, H = (this.global ? innerHeight : this.host.clientHeight || 180) + 32;
     let w: number, h: number;
     if (this.scene) {
-      let k = this.scene.resolution * Math.min(2, Math.max(1, devicePixelRatio || 1)); const cap = 1_200_000;
+      // (A still picture of the reader's own, drawn once: sharper — up to 4.2 million pixels, a 1440p window in full.)
+      const cap = this.level === 'still' && this.asked.startsWith('scene:user:') ? 4_200_000 : 1_200_000;
+      let k = this.scene.resolution * Math.min(2, Math.max(1, devicePixelRatio || 1));
       if (W * k * H * k > cap) k = Math.sqrt(cap / (W * H));
       w = Math.max(16, Math.ceil(W * k)); h = Math.max(16, Math.ceil(H * k)); this.k = w / W;
       try { this.scene.viewport(W, H); } catch (e) { this.sceneFailed(e); return; }
@@ -645,8 +658,9 @@ class Inst {
     const sc = this.scene; if (!sc) return;
     const r = this.global ? reactPref() : 0; if (r !== this.react) { this.react = r; sc.react(r); if (!r) { this.cam.tx = this.cam.ty = 0; sc.pointer(NaN, NaN, 0); } }
     if (!this.global) return;
-    const html = document.documentElement; const where = wherePref(); const want = ['abg-scene', where === 'whole' ? 'abg-whole' : 'abg-content'];
-    for (const c of ['abg-scene', 'abg-whole', 'abg-content']) { const on = want.includes(c); if (html.classList.contains(c) !== on) html.classList.toggle(c, on); }
+    const html = document.documentElement; const where = wherePref(); const want = ['abg-scene', where === 'content' ? 'abg-content' : where === 'sidebar' ? 'abg-side' : 'abg-whole'];
+    if (where === 'home' && !isHome()) want.push('abg-away');
+    for (const c of ['abg-scene', 'abg-whole', 'abg-content', 'abg-side', 'abg-away']) { const on = want.includes(c); if (html.classList.contains(c) !== on) html.classList.toggle(c, on); }
     if (getSettings().animBgTint) tint(sc.ui(sceneTheme(this.host).light), this.host); else untint();
   }
   /** (Old name kept for the teardown paths: everything of the scene off the page.) */
@@ -766,11 +780,22 @@ const sideWindow = () => /^#\/(mini|overlay)\b/.test(location.hash);
 export function syncAnimBg(): void {
   prune(); for (const w of watchers) w();
   const s = getSettings(); const html = document.documentElement; const pc = isPc() && !sideWindow();
-  const want = pc ? kindFor(s.animBg, html.dataset.theme, html.dataset.anim) : null; const level = levelPref();
-  // (While chosen on a computer, the theme on <html> is watched: Match the theme follows it, the colours too.)
-  if (pc && s.animBg && s.animBg !== 'off') {
+  // (A phone: only a picture of the reader's own — the wallpaper —, drawn once and kept still; no design, no scene.)
+  const mine = !sideWindow() && typeof s.animBg === 'string' && s.animBg.startsWith('scene:user:');
+  const on = pc || mine;
+  let want = on ? kindFor(s.animBg, html.dataset.theme, html.dataset.anim) : null;
+  if (want && mine) want = variantOf(want);
+  // (A still picture is drawn once on a computer too — redrawn only when the window or the page asks —, never 12 times a
+  //  second: the layer stays one still texture while the page scrolls.)
+  const stillPic = !!want && want.startsWith('scene:user:') && (Array.isArray(s.animBgLib) ? s.animBgLib : []).some((x) => { const o = x as { id?: unknown; kind?: unknown; still?: unknown } | null; return o?.id === want!.slice(11) && (o.kind === 'image' || o.still === true); });
+  const level = pc && !stillPic ? levelPref() : 'still';
+  // (While chosen, the theme on <html> is watched: Match the theme follows it, the colours too — and the light-mode
+  //  picture its mode.)
+  if (on && s.animBg && s.animBg !== 'off') {
     if (!htmlObs) { htmlObs = new MutationObserver(() => { if (pending) return; pending = true; queueMicrotask(() => { pending = false; syncAnimBg(); }); }); htmlObs.observe(html, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'data-accent', 'data-anim', 'data-dark', 'style', 'class'] }); }
   } else if (htmlObs) { htmlObs.disconnect(); htmlObs = null; }
+  // (A picture of its own for an upright window: the window's shape watched while there is one.)
+  watchShape(!!want && mine && !!getSettings().wallTall);
   if (globalInst && (!want || globalInst.asked !== want || globalInst.level !== level)) { globalInst.destroy(); globalInst = null; }
   // (A class set or taken only when it changes: writing it anyway is a mutation the watcher above would see again.)
   clickGate(!!want && isScene(want) && reactPref() > 0);
@@ -782,6 +807,23 @@ export function syncAnimBg(): void {
     perfHook();
   } else globalInst.refresh();
   for (const i of insts) if (i !== globalInst && i.host.isConnected) i.refresh();
+}
+/** The wallpaper for this window now: the one for an upright window when it is taller than wide, the one for light
+ *  mode in light mode (each when chosen and still in the library), else the one chosen. */
+function variantOf(want: AnimKind): AnimKind {
+  const s = getSettings(); const ids = new Set((Array.isArray(s.animBgLib) ? s.animBgLib : []).map((x) => (x as { id?: unknown } | null)?.id));
+  const has = (id: unknown): id is string => typeof id === 'string' && ids.has(id);
+  if (innerHeight > innerWidth && has(s.wallTall)) return `scene:user:${s.wallTall}`;
+  if (document.documentElement.dataset.ui === 'light' && has(s.wallLight)) return `scene:user:${s.wallLight}`;
+  return want;
+}
+let shapeOff: (() => void) | null = null; let wasTall = false;
+function watchShape(on: boolean): void {
+  if (on === !!shapeOff) return;
+  if (!on) { shapeOff?.(); shapeOff = null; return; }
+  wasTall = innerHeight > innerWidth;
+  const fn = (): void => { const tall = innerHeight > innerWidth; if (tall !== wasTall) { wasTall = tall; syncAnimBg(); } };
+  window.addEventListener('resize', fn, { passive: true }); shapeOff = () => window.removeEventListener('resize', fn);
 }
 /** The page's background mounted again (a background of the reader's own changed: its run reads it anew). */
 export function reloadAnimBg(): void { if (globalInst) { globalInst.destroy(); globalInst = null; } syncAnimBg(); }

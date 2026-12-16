@@ -28,23 +28,33 @@ export const VID_MAX_IN = 400 * 1024 * 1024, VID_MAX_SEC = 600, VID_MAX_PX = 384
 const META_MS = 15_000;
 export const NAME_MAX = 40;
 
-export type Fit = 'cover' | 'contain' | 'fill' | 'center';
+export type Fit = 'cover' | 'contain' | 'fill' | 'center' | 'tile';
 export type GlassLight = 'auto' | 'on' | 'off';
 /** A colour role's choice: «auto» (from the picture, picked here), one of the picture's swatches («p0»…), or a colour. */
 export type ColChoice = string;
-export interface BgItem {
+/** How a picture is laid out and toned (the wallpaper page's controls). The focus point (x, y: 0–1 of the picture)
+ *  is kept in view at any window shape: centred when the picture is larger than the window, never pushed out.
+ *  bri/con/sat: brightness, contrast, saturation (1 = as it is); tint: a colour laid over it (no yellow), tintAmt how
+ *  much; guard: «Keep text readable» — the picture dimmed by itself where it is too bright (or dark) for the text. */
+export interface Look {
+  fit: Fit; x: number; y: number; zoom: number; dim: number; blur: number; veil: number; light: GlassLight;
+  bri: number; con: number; sat: number; tint: string; tintAmt: number; guard: boolean;
+}
+export interface BgItem extends Look {
   id: string; name: string; kind: 'image' | 'anim' | 'video'; type: string;
   /** Bytes stored (the file and its small picture), its pixel size, a video's length (s), when it was added, where from. */
   bytes: number; w: number; h: number; dur?: number; at: number; from: 'file' | 'we';
   /** A moving picture kept still (this web view cannot draw its frames). */
   still?: boolean;
-  fit: Fit; x: number; y: number; dim: number; blur: number; veil: number; light: GlassLight;
   /** The picture's colours (hex, the no-yellow rule already applied), most present first. */
   pal: string[];
   col: { accent: ColChoice; accent2: ColChoice; tint: ColChoice };
+  /** Its look in light mode, when it has one of its own (else the same look in both). */
+  lt?: Look;
 }
-export const RANGE = { dim: [0, 0.8], blur: [0, 24], veil: [0, 0.9], pos: [0, 1] } as const;
-export const DEFAULTS = { fit: 'cover' as Fit, x: 0.5, y: 0.5, dim: 0.15, blur: 0, veil: 0.2, light: 'auto' as GlassLight };
+export const RANGE = { dim: [0, 0.8], blur: [0, 24], veil: [0, 0.9], pos: [0, 1], zoom: [1, 3], bri: [0.4, 1.6], con: [0.5, 1.6], sat: [0, 2], tintAmt: [0, 0.8] } as const;
+export const DEFAULTS: Look = { fit: 'cover', x: 0.5, y: 0.5, zoom: 1, dim: 0.15, blur: 0, veil: 0.2, light: 'auto', bri: 1, con: 1, sat: 1, tint: '', tintAmt: 0, guard: true };
+export const LOOK_KEYS = Object.keys(DEFAULTS) as (keyof Look)[];
 const ID_RE = /^[a-z0-9]{6,24}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/;
 const TYPES = new Set(['image/webp', 'image/png', 'image/jpeg', 'image/gif', 'image/avif', 'image/bmp', 'video/mp4', 'video/webm', 'video/quicktime']);
@@ -63,6 +73,16 @@ const cleanCol = (v: unknown, n: number): ColChoice => {
   if (typeof v === 'string' && HEX_RE.test(v.toLowerCase())) return v.toLowerCase();
   return 'auto';
 };
+/** A look from anywhere: every value held to its range, a word to its words, the tint out of the banned hues. */
+export function cleanLook(o: Record<string, unknown>): Look {
+  const fit: Fit = o.fit === 'contain' || o.fit === 'fill' || o.fit === 'center' || o.fit === 'tile' ? o.fit : 'cover';
+  const light: GlassLight = o.light === 'on' || o.light === 'off' ? o.light : 'auto';
+  const tint = typeof o.tint === 'string' && HEX_RE.test(o.tint.toLowerCase()) ? hexOf(shiftHue(parseHex(o.tint.toLowerCase()))) : '';
+  return { fit, x: clamp(o.x, RANGE.pos, 0.5), y: clamp(o.y, RANGE.pos, 0.5), zoom: clamp(o.zoom, RANGE.zoom, 1), dim: clamp(o.dim, RANGE.dim, DEFAULTS.dim), blur: clamp(o.blur, RANGE.blur, 0),
+    veil: clamp(o.veil, RANGE.veil, DEFAULTS.veil), light, bri: clamp(o.bri, RANGE.bri, 1), con: clamp(o.con, RANGE.con, 1), sat: clamp(o.sat, RANGE.sat, 1), tint, tintAmt: tint ? clamp(o.tintAmt, RANGE.tintAmt, 0) : 0, guard: o.guard !== false };
+}
+/** The look an entry shows in this mode: its light one in light mode, when it has one. */
+export const lookOf = (it: BgItem, light: boolean): Look => { const src = light && it.lt ? it.lt : it; const out = {} as Record<string, unknown>; for (const k of LOOK_KEYS) out[k] = src[k]; return out as unknown as Look; };
 /** An entry from anywhere (the settings, a backup): a clean copy, or null when it is not one. */
 export function cleanItem(v: unknown): BgItem | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -74,13 +94,12 @@ export function cleanItem(v: unknown): BgItem | null {
   const num = (x: unknown, max: number): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.min(max, Math.round(x)) : 0);
   const pal = (Array.isArray(o.pal) ? o.pal : []).filter((x): x is string => typeof x === 'string' && HEX_RE.test(x.toLowerCase())).slice(0, 6).map((x) => x.toLowerCase());
   const c = (o.col && typeof o.col === 'object' ? o.col : {}) as Record<string, unknown>;
-  const fit: Fit = o.fit === 'contain' || o.fit === 'fill' || o.fit === 'center' ? o.fit : 'cover';
-  const light: GlassLight = o.light === 'on' || o.light === 'off' ? o.light : 'auto';
   const out: BgItem = {
     id: o.id, name, kind, type, bytes: num(o.bytes, MAX_TOTAL), w: num(o.w, 65535), h: num(o.h, 65535), at: num(o.at, 8.64e15), from: o.from === 'we' ? 'we' : 'file',
-    fit, x: clamp(o.x, RANGE.pos, 0.5), y: clamp(o.y, RANGE.pos, 0.5), dim: clamp(o.dim, RANGE.dim, DEFAULTS.dim), blur: clamp(o.blur, RANGE.blur, 0), veil: clamp(o.veil, RANGE.veil, DEFAULTS.veil), light,
+    ...cleanLook(o),
     pal, col: { accent: cleanCol(c.accent, pal.length), accent2: cleanCol(c.accent2, pal.length), tint: cleanCol(c.tint, pal.length) },
   };
+  if (o.lt && typeof o.lt === 'object' && !Array.isArray(o.lt)) out.lt = cleanLook(o.lt as Record<string, unknown>);
   if (kind === 'video') out.dur = typeof o.dur === 'number' && Number.isFinite(o.dur) && o.dur > 0 ? Math.min(VID_MAX_SEC, o.dur) : 0;
   if (o.still === true && kind === 'image') out.still = true;
   return out;
@@ -96,7 +115,7 @@ export const libItems = (): BgItem[] => cleanItems(getSettings().animBgLib);
 export const itemById = (id: string): BgItem | null => (id === '~draft' ? draft : libItems().find((x) => x.id === id) ?? null);
 /** The controls sheet's draft (its preview draws it, as «user:~draft»). */
 let draft: BgItem | null = null;
-export function setDraft(it: BgItem | null): void { draft = it ? { ...it, col: { ...it.col }, pal: [...it.pal] } : null; }
+export function setDraft(it: BgItem | null): void { draft = it ? { ...it, col: { ...it.col }, pal: [...it.pal], lt: it.lt ? { ...it.lt } : undefined } : null; }
 export const storageUsed = (): number => libItems().reduce((a, x) => a + x.bytes, 0);
 /** The stored file of an entry (the draft's: its own entry's). */
 export async function itemFile(it: BgItem): Promise<Blob | null> { try { return (await db.getFile(fileKey(it.id))) ?? null; } catch { return null; } }
@@ -113,7 +132,7 @@ export async function thumbUrl(id: string): Promise<string> {
 }
 
 /* ---------- colours ---------- */
-const hexOf = (c: RGBA): string => '#' + [0, 1, 2].map((i) => Math.round(Math.max(0, Math.min(255, c[i]))).toString(16).padStart(2, '0')).join('');
+export const hexOf = (c: RGBA): string => '#' + [0, 1, 2].map((i) => Math.round(Math.max(0, Math.min(255, c[i]))).toString(16).padStart(2, '0')).join('');
 export const parseHex = (s: string): RGBA => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16), 1];
 // (The hue rule and its arithmetic live in theme/hues.ts, shared with the theme editor.)
 export { BANNED, shiftHue, hueOf };
@@ -194,7 +213,9 @@ export const imageDecoder = (): DecoderCtor | null => (window as unknown as { Im
 /** A picture checked and made ready to keep. */
 async function preparePicture(bytes: Uint8Array, type: string): Promise<Prepared> {
   const dim = imageSize(bytes);
-  if (dim && (dim.w * dim.h > MAX_PIXELS || !dim.w || !dim.h)) throw new BgError('tooBig');
+  // (A still picture may be a camera's full-size photo, 50 MP or so: read made smaller at once — below — up to twice the
+  //  covers' cap; a moving one keeps the cap.)
+  if (dim && (dim.w * dim.h > MAX_PIXELS * 2 || !dim.w || !dim.h)) throw new BgError('tooBig');
   // (A moving picture: kept as it is, when this web view can draw its frames.)
   const Dec = imageDecoder();
   if ((type === 'image/gif' || type === 'image/png' || type === 'image/webp') && Dec) {
@@ -215,7 +236,11 @@ async function preparePicture(bytes: Uint8Array, type: string): Promise<Prepared
     } catch (e) { if (e instanceof BgError) throw e; /* not readable as frames: a still below */ } finally { try { dec?.close(); } catch { /* closed */ } }
   }
   if (bytes.length > PIC_MAX_IN) throw new BgError('tooLarge');
-  let bmp: ImageBitmap; try { bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type })); } catch { throw new BgError('decode'); }
+  // (Larger than the box: decoded straight to the box's long side — never held at its full size —, the step below
+  //  bringing it inside the box whichever way the photo turns.)
+  const big = !!dim && (dim.w > PIC_BOX_W || dim.h > PIC_BOX_W);
+  const resize: ImageBitmapOptions | undefined = big && dim ? (dim.w >= dim.h ? { resizeWidth: PIC_BOX_W, resizeQuality: 'high' } : { resizeHeight: PIC_BOX_W, resizeQuality: 'high' }) : undefined;
+  let bmp: ImageBitmap; try { bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type }), resize); } catch { throw new BgError('decode'); }
   try {
     if (bmp.width * bmp.height > MAX_PIXELS) throw new BgError('tooBig');
     const k = Math.min(1, PIC_BOX_W / bmp.width, PIC_BOX_H / bmp.height); const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));

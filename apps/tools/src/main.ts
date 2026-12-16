@@ -133,9 +133,10 @@ function railKeys(nav: HTMLElement): HTMLElement {
   });
   return nav;
 }
-/** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
+/** The animated background (a computer, when chosen) or a wallpaper of the reader's own (a phone too): its module
+ *  fetched only then, after the first screen. */
 let abg = false;
-function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.animBg && s.animBg !== 'off')) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
+function animBg(): void { const b = getSettings().animBg; if (!abg && !(b && b !== 'off' && (isPc() || b.startsWith('scene:user:')))) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
 /** The sidebar folded: as chosen (not chosen yet: unfolded only on a wide window), or by itself in a window too narrow for it. */
 function fitRail(): void {
   let chosen: string | null = null; try { chosen = localStorage.getItem(RAIL_KEY); } catch { /* private */ }

@@ -46,7 +46,12 @@ export interface Settings {
   animBg?: 'off' | 'match' | 'drift' | 'flow' | `scene:${string}`; animBgLevel?: 'full' | 'reduced' | 'still'; animBgSeed?: number;
   /** A computer's scenes: where they show (the whole window, the default, or the content area only), whether the app's
    *  accents follow the scene's own colours (off unless chosen), how much they answer the mouse (Subtle unless chosen). */
-  animBgWhere?: 'whole' | 'content'; animBgTint?: boolean; animBgReact?: 'off' | 'subtle' | 'lively';
+  animBgWhere?: 'whole' | 'content' | 'sidebar' | 'home'; animBgTint?: boolean;
+  /** The wallpaper (a picture of the library, by id) for light mode, and for an upright window (a phone held upright):
+   *  each used instead of the chosen one when set and still in the library (theme/animbg.ts variantOf). */
+  wallLight?: string; wallTall?: string;
+  /** Corners and spacing over any theme's: «theme» (unset) keeps the theme's own (styles/tools.css). */
+  uiCorners?: 'square' | 'subtle' | 'round' | 'pill'; uiDensity?: 'comfortable' | 'compact'; animBgReact?: 'off' | 'subtle' | 'lively';
   /** A computer's own background mixes (theme/sceneMix.ts): stored as made, never trusted — cleaned (cleanMixes) on every
    *  read; chosen as animBg «scene:mix:<id>». They travel in the settings backup with the rest. */
   animBgMixes?: unknown[];
@@ -388,6 +393,9 @@ export function applyChrome(s: Settings = current): void {
   if (s.glassRail === false) html.dataset.railGlass = 'off'; else delete html.dataset.railGlass;
   // (The menu's style: read by the CSS only on a computer — html.pc[data-menu='rail'], styles/pclayout.css.)
   html.dataset.menu = s.menuStyle === 'rail' ? 'rail' : 'panel';
+  // (Corners and spacing chosen over the theme's — Appearance; the CSS reads them.)
+  if (s.uiDensity) html.dataset.density = s.uiDensity;
+  if (s.uiCorners) html.dataset.corners = s.uiCorners; else delete html.dataset.corners;
   // (The interface's font: its module only when one is chosen, or to give the app's own back.)
   if (uiFontModule && (s.uiFontPair || s.uiFontOwn || html.dataset.uiFont)) void uiFontModule().then((m) => m.applyUiFont(s.uiFontPair, s.uiFontOwn));
   const roles = ['--md-primary', '--md-on-primary', '--md-primary-container', '--md-on-primary-container', '--md-secondary-container', '--md-on-secondary-container', '--md-tertiary-container', '--md-on-tertiary-container'];

@@ -8,7 +8,7 @@
 import { h, icon, toast, openSheet, pickButton } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
-import { libItems, addFile, saveItem, renameItem, deleteItem, sweep, storageUsed, thumbUrl, setDraft, coloursOf, cleanName, baseName, BgError, RANGE, MAX_ITEMS, MAX_TOTAL, PIC_MAX_IN, ANIM_MAX_IN, VID_MAX_IN, VID_MAX_SEC, ANIM_MAX_FRAMES, NAME_MAX, type BgItem, type Fit, type GlassLight, type BgFault } from '../theme/bgLib';
+import { libItems, addFile, saveItem, renameItem, deleteItem, sweep, storageUsed, thumbUrl, itemFile, setDraft, coloursOf, cleanName, baseName, lookOf, hexOf, parseHex, shiftHue, BgError, RANGE, DEFAULTS, MAX_ITEMS, MAX_TOTAL, PIC_MAX_IN, ANIM_MAX_IN, VID_MAX_IN, VID_MAX_SEC, ANIM_MAX_FRAMES, NAME_MAX, type BgItem, type Fit, type GlassLight, type BgFault, type Look } from '../theme/bgLib';
 import { weBridge, detect, listAll, sourcesFromChosen, previewBitmap, readInside, WeError, type WeItem, type WeSource, type WeType, type WeBridge } from '../theme/weLib';
 import { MAX_PIXELS } from '../anime/covers';
 import type { RGBA } from '../theme/themes';
@@ -57,7 +57,25 @@ html[dir='rtl'] .we-tile .we-name{text-align:right}
 .we-detail canvas{display:block;width:100%;max-width:640px;aspect-ratio:16/9;border-radius:var(--sh-md,14px);background:var(--md-surface-container-high,var(--md-surface))}
 .we-detail .sheet-body{display:flex;flex-direction:column;gap:10px}
 .we-tags{display:flex;flex-wrap:wrap;gap:6px}
-.we-tags span{padding:2px 10px;border-radius:999px;font-size:12px;background:var(--md-surface-container-high,var(--md-surface));box-shadow:inset 0 0 0 1px var(--md-outline-variant)}`;
+.we-tags span{padding:2px 10px;border-radius:999px;font-size:12px;background:var(--md-surface-container-high,var(--md-surface));box-shadow:inset 0 0 0 1px var(--md-outline-variant)}
+html.pc .sheet.wall-sheet{max-width:720px}
+.wall-previews{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.29fr);gap:14px;align-items:start;width:100%;max-width:600px;align-self:center}
+.wall-previews figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.wall-previews figcaption{font-size:12.5px;color:var(--md-on-surface-variant);text-align:center;overflow-wrap:anywhere}
+.wall-sheet .wall-previews .abg-preview{max-width:none;width:100%;align-self:stretch}
+.wall-sheet .wall-previews .wall-wide{aspect-ratio:16/10}.wall-sheet .wall-previews .wall-tall{aspect-ratio:9/19.5;border-radius:var(--sh-md,14px)}
+.wall-focus-wrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.wall-focus{position:relative;max-width:100%;border-radius:var(--sh-md,14px);overflow:hidden;touch-action:none;cursor:crosshair;background:var(--md-surface-container-high,var(--md-surface));box-shadow:inset 0 0 0 1px var(--md-outline-variant);user-select:none}
+.wall-focus img{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.wall-dot{position:absolute;width:48px;height:48px;margin:0;padding:0;border:0;background:none;transform:translate(-50%,-50%);cursor:grab;border-radius:50%}
+.wall-dot::before{content:'';position:absolute;inset:12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgb(0 0 0 / .65),inset 0 0 0 2px rgb(0 0 0 / .45)}
+.wall-dot::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0 / .6)}
+.wall-dot:focus-visible{outline:none}.wall-dot:focus-visible::before{box-shadow:0 0 0 2px rgb(0 0 0 / .65),0 0 0 6px var(--md-primary)}
+.wall-sheet .segmented button{min-height:48px}
+.wall-sheet .segmented button[aria-checked='true']{background:var(--md-primary);color:var(--md-on-primary);border-radius:var(--sh-full);font-weight:600}
+.wall-reset small{display:block;font-weight:400;margin-top:2px}
+.wall-sheet .wall-wide .abg-sample{pointer-events:none}
+html:not(.pc) .bg-sheet .bgl-sw{width:48px;height:48px}html:not(.pc) .bg-sheet .bgl-sw.auto{width:auto;height:48px}html:not(.pc) .bg-sheet .bgl-sw.auto::before{top:15px}`;
 function css(): void { if (!document.getElementById(CSS_ID)) { const s = document.createElement('style'); s.id = CSS_ID; s.textContent = STYLE; document.head.append(s); } }
 const tk = (k: string, v?: Record<string, string | number>): string => t(k as 'bgAdd', v);
 const pct = (v: number): string => `${localDigits(Math.round(v * 100))}%`;
@@ -69,7 +87,7 @@ export function faultText(f: BgFault | string): string {
   switch (f) {
     case 'notMedia': return t('bgErrNotMedia');
     case 'tooLarge': return t('bgErrTooLarge', { pic: formatBytes(PIC_MAX_IN), anim: formatBytes(ANIM_MAX_IN), vid: formatBytes(VID_MAX_IN) });
-    case 'tooBig': return t('bgErrTooBig', { n: localDigits(Math.round(MAX_PIXELS / 1e6)) });
+    case 'tooBig': return t('bgErrTooBig', { n: localDigits(Math.round(MAX_PIXELS * 2 / 1e6)) });
     case 'tooLong': return t('bgErrTooLong', { min: localDigits(VID_MAX_SEC / 60), frames: localDigits(ANIM_MAX_FRAMES) });
     case 'tooShort': return t('bgErrTooShort');
     case 'store': return t('bgErrStore');
@@ -84,7 +102,8 @@ export function faultText(f: BgFault | string): string {
 /** A file chosen on the computer (null when the chooser was closed). */
 function pickLocal(): Promise<File | null> {
   return new Promise((res) => {
-    const f = h('input', { type: 'file', accept: 'image/*,video/mp4,video/webm,video/quicktime,.gif,.apng,.webp,.mp4,.webm,.mov,.m4v', style: { display: 'none' } }) as HTMLInputElement;
+    // (A phone: pictures — a wallpaper there is drawn once and kept still.)
+    const f = h('input', { type: 'file', accept: isPc() ? 'image/*,video/mp4,video/webm,video/quicktime,.gif,.apng,.webp,.mp4,.webm,.mov,.m4v' : 'image/*', style: { display: 'none' } }) as HTMLInputElement;
     f.addEventListener('change', () => { res(f.files?.[0] ?? null); f.remove(); });
     f.addEventListener('cancel', () => { res(null); f.remove(); });
     document.body.append(f); f.click();
@@ -164,37 +183,100 @@ const sw = (label: string, on: boolean, set: (v: boolean) => void, hint: string,
   const i = h('input', { type: 'checkbox', role: 'switch', checked: on, 'data-bg': key, onchange: () => set(i.checked) }) as HTMLInputElement;
   return h('label', { class: 'switch-row' }, h('span', null, label, h('small', null, hint)), i);
 };
-/** The sheet that adjusts one background, with a live preview of it. */
+/** The sheet that adjusts one wallpaper (a background of the library), with live previews of it at two window shapes:
+ *  how it is laid out (fit, zoom, its focus point dragged on the whole picture), how it is toned (veil, blur,
+ *  brightness, contrast, saturation, a tint), how text stays readable over it (the guard, glass or solid panels, their
+ *  opacity), a look of its own for light mode, the app's colours from it; Reset; Save. */
 export function openControls(item: BgItem, rerender: () => void): void {
   css();
-  const work: BgItem = { ...item, col: { ...item.col }, pal: [...item.pal] };
-  let stop: (() => void) | null = null; let timer = 0; let gone = false;
-  const sh = openSheet(t('bgCtlTitle', { name: item.name }), t('close'), { onClose: () => { gone = true; clearTimeout(timer); timer = 0; stop?.(); stop = null; setDraft(null); } });
-  sh.el.classList.add('mix-sheet', 'bg-sheet');
-  const box = h('div', { class: 'abg-preview mix-preview', role: 'img', 'aria-label': t('animBgPreview') });
-  // (The preview: the draft drawn as it will be — re-made a moment after a change.)
+  const work: BgItem = { ...item, col: { ...item.col }, pal: [...item.pal], lt: item.lt ? { ...item.lt } : undefined };
+  /** The look being edited: the dark one (the entry's own) or its light-mode one. */
+  let mode: 'dark' | 'light' = document.documentElement.dataset.ui === 'light' && work.lt ? 'light' : 'dark';
+  const look = (): Look => (mode === 'light' && work.lt ? work.lt : work);
+  const set = <K extends keyof Look>(k: K, v: Look[K]): void => { (look() as Look)[k] = v; };
+  const stops: (() => void)[] = []; let timer = 0; let gone = false; let picUrl = ''; let ownUrl = false;
+  const sh = openSheet(t('bgCtlTitle', { name: item.name }), t('close'), { onClose: () => { gone = true; clearTimeout(timer); timer = 0; for (const f of stops.splice(0)) f(); setDraft(null); if (ownUrl) URL.revokeObjectURL(picUrl); } });
+  sh.el.classList.add('mix-sheet', 'bg-sheet', 'wall-sheet');
+  // (Two previews — a wide window and an upright phone —, so the focus point can be seen kept at both shapes.)
+  const wide = h('div', { class: 'abg-preview mix-preview wall-wide', role: 'img', 'aria-label': t('wallPreviewWide') }, h('div', { class: 'abg-sample' }, h('b', null, t('animBgSample')), h('small', null, t('animBgSampleDim'))));
+  const tall = h('div', { class: 'abg-preview wall-tall', role: 'img', 'aria-label': t('wallPreviewTall') });
+  const previews = h('div', { class: 'wall-previews' },
+    h('figure', null, wide, h('figcaption', null, t('wallPreviewWide'))), h('figure', null, tall, h('figcaption', null, t('wallPreviewTall'))));
+  // (The previews: the draft drawn as it will be — the look being edited, in this mode's colours — re-made a moment after
+  //  a change.)
   const show = (): void => {
-    if (gone) return; setDraft(work);
-    clearTimeout(timer); timer = window.setTimeout(() => { timer = 0; if (gone) return; void import('../theme/animbg').then((m) => { if (gone) return; stop?.(); stop = m.previewAnimBg(box, 'scene:user:~draft', { art: true }); }); }, stop ? 220 : 0);
+    if (gone) return; const l = look(); setDraft({ ...work, ...l, lt: undefined });
+    clearTimeout(timer); timer = window.setTimeout(() => { timer = 0; if (gone) return; void import('../theme/animbg').then((m) => { if (gone) return; for (const f of stops.splice(0)) f(); stops.push(m.previewAnimBg(wide, 'scene:user:~draft', { art: true }), m.previewAnimBg(tall, 'scene:user:~draft', { art: true })); }); }, stops.length ? 220 : 0);
   };
+  // (The focus point, dragged on the whole picture: a picture larger than the window keeps it in the middle as far as it
+  //  can; the arrow keys move it too.)
+  const dot = h('button', { type: 'button', class: 'wall-dot', 'aria-label': t('wallFocus'), 'data-bg': 'focus' });
+  const img = h('img', { alt: '', draggable: false }) as HTMLImageElement;
+  const ratio = Math.max(1, work.w) / Math.max(1, work.h);
+  const pad = h('div', { class: 'wall-focus', dir: 'ltr', style: { aspectRatio: `${Math.max(1, work.w)} / ${Math.max(1, work.h)}`, width: `min(100%, ${Math.round(230 * ratio)}px)` } }, img, dot);
+  const sayFocus = (): void => { dot.style.left = `${look().x * 100}%`; dot.style.top = `${look().y * 100}%`; dot.setAttribute('aria-valuetext', `${pct(look().x)}, ${pct(look().y)}`); };
+  const moveTo = (e: PointerEvent): void => { const r = pad.getBoundingClientRect(); if (!r.width || !r.height) return; set('x', +Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)).toFixed(3)); set('y', +Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)).toFixed(3)); sayFocus(); syncXY(); show(); };
+  pad.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); pad.setPointerCapture(e.pointerId); dot.focus({ preventScroll: true }); moveTo(e); });
+  pad.addEventListener('pointermove', (e) => { if (pad.hasPointerCapture(e.pointerId)) moveTo(e); });
+  dot.addEventListener('keydown', (e) => {
+    // (The picture is never mirrored: left is its left in either direction.)
+    const d = e.shiftKey ? 0.1 : 0.02;
+    const dx = e.key === 'ArrowLeft' ? -d : e.key === 'ArrowRight' ? d : 0; const dy = e.key === 'ArrowUp' ? -d : e.key === 'ArrowDown' ? d : 0;
+    if (!dx && !dy) return; e.preventDefault(); set('x', +Math.min(1, Math.max(0, look().x + dx)).toFixed(3)); set('y', +Math.min(1, Math.max(0, look().y + dy)).toFixed(3)); sayFocus(); syncXY(); show();
+  });
+  void (async () => {
+    if (item.kind === 'image') { const b = await itemFile(item); if (b && !gone) { picUrl = URL.createObjectURL(b); ownUrl = true; } }
+    if (!picUrl && !gone) picUrl = await thumbUrl(item.id);
+    if (!gone && picUrl) img.src = picUrl;
+  })();
+  let syncXY = (): void => undefined;
   const controls = h('div', { class: 'mix-controls' });
+  const section = (key: string, title: string, ...kids: (Node | null)[]): HTMLElement => h('div', { class: 'mix-section', 'data-sec': key }, h('h4', null, title), ...kids);
   const build = (): void => {
-    controls.replaceChildren();
+    controls.replaceChildren(); const l = look();
     const row = (label: string, control: Node) => h('div', { class: 'mix-row' }, h('span', { class: 'mix-label' }, label), control);
-    const fits: [Fit, string][] = [['cover', t('bgFitCover')], ['contain', t('bgFitContain')], ['fill', t('bgFitFill')], ['center', t('bgFitCenter')]];
-    controls.append(row(t('bgFit'), pickButton(t('bgFit'), fits, work.fit, (v) => { work.fit = v; build(); show(); }, t('close'))));
-    if (work.fit !== 'fill') controls.append(h('div', { class: 'mix-pair' },
-      slider(t('bgPosX'), RANGE.pos, 0.01, work.x, pct, (v) => { work.x = v; show(); }, 'x'),
-      slider(t('bgPosY'), RANGE.pos, 0.01, work.y, pct, (v) => { work.y = v; show(); }, 'y')));
-    controls.append(h('div', { class: 'mix-pair' },
-      slider(t('bgDim'), RANGE.dim, 0.01, work.dim, pct, (v) => { work.dim = v; show(); }, 'dim'),
-      slider(t('bgBlur'), RANGE.blur, 1, work.blur, (v) => t('bgPx', { n: localDigits(v) }), (v) => { work.blur = v; show(); }, 'blur')),
-      slider(t('bgVeil'), RANGE.veil, 0.01, work.veil, pct, (v) => { work.veil = v; }, 'veil'),
-      row(t('bgLight'), pickButton(t('bgLight'), [['auto', t('bgLightAuto')], ['on', t('bgLightOn')], ['off', t('bgLightOff')]] as [GlassLight, string][], work.light, (v) => { work.light = v; }, t('close'))),
-      h('p', { class: 'hint' }, t('bgCtlHint')));
+    // (Dark and light: one look for both, or a look of its own for light mode — the one being edited chosen here.)
+    const modes = h('div', { class: 'mix-section wall-modes', 'data-sec': 'modes' },
+      sw(t('wallOwnLight'), !!work.lt, (v) => { work.lt = v ? { ...lookOf(work, false) } : undefined; mode = v ? 'light' : 'dark'; build(); show(); }, t('wallOwnLightHint'), 'own-light'),
+      work.lt ? h('div', { class: 'segmented wall-mode-seg', role: 'radiogroup', 'aria-label': t('wallEditing') }, ...(['dark', 'light'] as const).map((m) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(mode === m), class: mode === m ? 'on' : '', 'data-wall-mode': m, onclick: () => { mode = m; build(); show(); } }, t(m === 'dark' ? 'wallEditDark' : 'wallEditLight')))) : null);
+    const fits: [Fit, string][] = [['cover', t('bgFitCover')], ['contain', t('bgFitContain')], ['fill', t('bgFitFill')], ['tile', t('wallFitTile')], ['center', t('bgFitCenter')]];
+    const xs = slider(t('bgPosX'), RANGE.pos, 0.01, l.x, pct, (v) => { set('x', v); sayFocus(); show(); }, 'x');
+    const ys = slider(t('bgPosY'), RANGE.pos, 0.01, l.y, pct, (v) => { set('y', v); sayFocus(); show(); }, 'y');
+    syncXY = () => { for (const [el, v] of [[xs, look().x], [ys, look().y]] as const) { const i = el.querySelector('input')!; i.value = String(v); i.dispatchEvent(new Event('kt-sync')); } };
+    // (Left is the picture's left in either direction, as on the focus pad: an Arabic page does not turn this slider.)
+    xs.querySelector('input')!.dir = 'ltr';
+    for (const el of [xs, ys]) { const i = el.querySelector('input')!; i.addEventListener('kt-sync', () => { el.querySelector('output')!.textContent = pct(Number(i.value)); i.style.setProperty('--p', `${Number(i.value) * 100}%`); }); }
+    const layout = section('layout', t('wallLayout'),
+      row(t('bgFit'), pickButton(t('bgFit'), fits, l.fit, (v) => { set('fit', v); build(); show(); }, t('close'))),
+      slider(t('wallZoom'), RANGE.zoom, 0.05, l.zoom, (v) => t('wallTimes', { n: localDigits(v.toFixed(2)) }), (v) => { set('zoom', v); show(); }, 'zoom'),
+      h('div', { class: 'wall-focus-wrap' }, h('span', { class: 'mix-label' }, t('wallFocus')), pad, h('small', { class: 'hint' }, t('wallFocusHint'))),
+      h('div', { class: 'mix-pair' }, xs, ys));
+    // (The tint: none, one of the picture's colours, or the reader's own — never yellow: moved as the accents are.)
+    const tintRow = h('div', { class: 'bgl-sws', role: 'radiogroup', 'aria-label': t('wallTint') });
+    const pickTint = (v: string): void => { const c = v ? hexOf(shiftHue(parseHex(v))) : ''; set('tint', c); if (c && !look().tintAmt) set('tintAmt', 0.3); build(); show(); };
+    tintRow.append(h('button', { type: 'button', class: 'bgl-sw auto' + (!l.tint ? ' on' : ''), role: 'radio', 'aria-checked': String(!l.tint), 'data-sw': 'tint:none', style: { '--sw': 'transparent' }, onclick: () => pickTint('') }, t('wallTintNone')));
+    work.pal.slice(0, 5).forEach((hex, i) => tintRow.append(h('button', { type: 'button', class: 'bgl-sw' + (l.tint === hex ? ' on' : ''), role: 'radio', 'aria-checked': String(l.tint === hex), 'data-sw': `tint:p${i}`, 'aria-label': t('bgColSwatch', { n: localDigits(i + 1) }), title: hex, style: { '--sw': hex }, onclick: () => pickTint(hex) })));
+    const ownT = !!l.tint && !work.pal.slice(0, 5).includes(l.tint);
+    tintRow.append(h('label', { class: 'bgl-sw own' + (ownT ? ' on' : ''), title: t('bgColCustom'), style: ownT ? { background: l.tint } : {} }, ownT ? null : icon('pen'), h('input', { type: 'color', value: ownT ? l.tint : '#6f8fd8', 'aria-label': t('bgColCustom'), 'data-sw': 'tint:own', onchange: (e: Event) => pickTint((e.target as HTMLInputElement).value.toLowerCase()) })));
+    const tone = section('tone', t('wallTone'),
+      h('div', { class: 'mix-pair' },
+        slider(t('bgDim'), RANGE.dim, 0.01, l.dim, pct, (v) => { set('dim', v); show(); }, 'dim'),
+        slider(t('bgBlur'), RANGE.blur, 1, l.blur, (v) => t('bgPx', { n: localDigits(v) }), (v) => { set('blur', v); show(); }, 'blur'),
+        slider(t('wallBright'), RANGE.bri, 0.01, l.bri, pct, (v) => { set('bri', v); show(); }, 'bri'),
+        slider(t('wallContrast'), RANGE.con, 0.01, l.con, pct, (v) => { set('con', v); show(); }, 'con'),
+        slider(t('wallSat'), RANGE.sat, 0.01, l.sat, pct, (v) => { set('sat', v); show(); }, 'sat'),
+        l.tint ? slider(t('wallTintAmt'), RANGE.tintAmt, 0.01, l.tintAmt, pct, (v) => { set('tintAmt', v); show(); }, 'tintAmt') : null),
+      h('div', { class: 'bgl-swrow' }, h('span', null, t('wallTint')), tintRow));
+    const panels: [GlassLight, string][] = [['off', t('wallPanelsGlass')], ['on', t('wallPanelsSolid')], ['auto', t('bgLightAuto')]];
+    const read = section('read', t('wallReadable'),
+      sw(t('wallGuard'), l.guard, (v) => { set('guard', v); show(); }, t('wallGuardHint'), 'guard'),
+      row(t('wallPanels'), pickButton(t('wallPanels'), panels, l.light, (v) => { set('light', v); }, t('close'))),
+      slider(t('wallPanelOpacity'), RANGE.veil, 0.01, l.veil, pct, (v) => { set('veil', v); }, 'veil'),
+      h('p', { class: 'hint' }, t('wallReadHint')));
+    controls.append(modes, layout, tone, read);
     // (The app's colours from this background: the switch is the page's own («Match the app's colours to the
     //  background»); each colour Auto, one of the picture's, or the reader's own.)
-    const sec = h('div', { class: 'mix-section' }, h('h4', null, t('bgColours')),
+    const sec = h('div', { class: 'mix-section', 'data-sec': 'colours' }, h('h4', null, t('bgColours')),
       sw(t('animBgTintRow'), getSettings().animBgTint === true, (v) => { updateSettings({ animBgTint: v }); }, t('bgColoursHint'), 'tint-on'));
     const auto = coloursOf({ pal: work.pal, col: { accent: 'auto', accent2: 'auto', tint: 'auto' } });
     for (const role of ['accent', 'accent2', 'tint'] as const) {
@@ -202,16 +284,18 @@ export function openControls(item: BgItem, rerender: () => void): void {
       const pick = (v: string): void => { work.col[role] = v; build(); };
       const a = auto?.[role];
       wrap.append(h('button', { type: 'button', class: 'bgl-sw auto' + (ch === 'auto' ? ' on' : ''), role: 'radio', 'aria-checked': String(ch === 'auto'), 'data-sw': `${role}:auto`, style: { '--sw': a ? cssCol(a) : 'var(--md-primary)' }, onclick: () => pick('auto') }, t('bgColAuto')));
-      work.pal.forEach((hex, i) => wrap.append(h('button', { type: 'button', class: 'bgl-sw' + (ch === `p${i}` ? ' on' : ''), role: 'radio', 'aria-checked': String(ch === `p${i}`), 'data-sw': `${role}:p${i}`, 'aria-label': t('bgColSwatch', { n: localDigits(i + 1) }), title: hex, style: { '--sw': hex }, onclick: () => pick(`p${i}`) })));
+      work.pal.slice(0, 5).forEach((hex, i) => wrap.append(h('button', { type: 'button', class: 'bgl-sw' + (ch === `p${i}` ? ' on' : ''), role: 'radio', 'aria-checked': String(ch === `p${i}`), 'data-sw': `${role}:p${i}`, 'aria-label': t('bgColSwatch', { n: localDigits(i + 1) }), title: hex, style: { '--sw': hex }, onclick: () => pick(`p${i}`) })));
       const own = ch.startsWith('#'); const input = h('input', { type: 'color', value: own ? ch : '#6f8fd8', 'aria-label': t('bgColCustom'), 'data-sw': `${role}:own`, onchange: (e: Event) => pick((e.target as HTMLInputElement).value.toLowerCase()) });
       wrap.append(h('label', { class: 'bgl-sw own' + (own ? ' on' : ''), title: t('bgColCustom'), style: own ? { background: ch } : {} }, own ? null : icon('pen'), input));
       sec.append(h('div', { class: 'bgl-swrow' }, h('span', null, t(role === 'accent' ? 'bgAccent' : role === 'accent2' ? 'bgAccent2' : 'bgTint')), wrap));
     }
     sec.append(h('p', { class: 'hint' }, t('bgColNote')));
-    controls.append(sec);
+    controls.append(sec, h('div', { class: 'mix-row wall-reset' }, h('span', { class: 'mix-label' }, t('wallResetRow'), h('small', { class: 'hint' }, t('wallResetHint'))),
+      h('button', { type: 'button', class: 'btn tonal small', 'data-bg-act': 'reset', onclick: () => { const d = { ...DEFAULTS }; if (mode === 'light' && work.lt) work.lt = d; else Object.assign(work, d); build(); show(); } }, icon('refresh'), t('wallReset'))));
+    sayFocus();
   };
   build();
-  sh.body.append(box, controls);
+  sh.body.append(previews, controls);
   sh.actions.classList.add('mix-actions');
   sh.actions.append(h('button', { type: 'button', class: 'btn', onclick: () => sh.close() }, t('bgCancel')),
     h('button', { type: 'button', class: 'btn primary', 'data-bg-act': 'save', onclick: () => { saveItem(work); sh.close(); void reload(); rerender(); toast(t('bgSaved', { name: work.name })); } }, icon('check'), t('bgSave')));

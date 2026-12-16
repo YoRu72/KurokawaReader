@@ -11,7 +11,7 @@
 // and, where still short, a soft feathered dimming. A moving background is measured again every few seconds, each
 // place keeping the worst it has shown lately (eased back slowly), so the veils do not flicker.
 import { contrast, over, type RGBA } from './themes';
-import { itemById, itemFile, thumbUrl, coloursOf, imageDecoder, type BgItem } from './bgLib';
+import { itemById, itemFile, thumbUrl, coloursOf, imageDecoder, lookOf, type BgItem, type Look } from './bgLib';
 import type { SceneTheme, SceneDom, SceneScrim } from './sceneHost';
 
 const PANEL_TARGET = 4.9, BARE_TARGET = 4.8, HALO = 0.35;
@@ -28,12 +28,31 @@ export const liveUserBgs = (): number => live;
 type Frame = { close(): void; displayWidth: number; displayHeight: number; duration: number | null };
 type Media = { kind: 'image'; bmp: ImageBitmap } | { kind: 'video'; v: HTMLVideoElement; url: string } | { kind: 'mpv'; c: import('./bgMpv').BgMpv } | { kind: 'anim'; dec: { decode(o: { frameIndex: number }): Promise<{ image: Frame }>; close(): void; tracks: { selectedTrack?: { frameCount: number } } }; frame: Frame | null; next: number; due: number; busy: boolean; n: number };
 
-/** The rectangle a picture `mw`×`mh` takes on a canvas `w`×`h` (device pixels, `k` of them a CSS pixel). */
-export function fitRect(fit: BgItem['fit'], mw: number, mh: number, w: number, h: number, k: number, x: number, y: number): [number, number, number, number] {
-  if (fit === 'fill') return [0, 0, w, h];
-  const s = fit === 'cover' ? Math.max(w / mw, h / mh) : fit === 'contain' ? Math.min(w / mw, h / mh) : k;
-  const dw = mw * s, dh = mh * s; return [(w - dw) * x, (h - dh) * y, dw, dh];
+/** One side of a picture `d` long on a window `W` long, its focus `f` (0–1 of the picture): a picture larger than the
+ *  window puts its focus in the middle when it can, and never moves so far that it would leave a bare edge — so the
+ *  focus is always in view, at any window shape; a smaller one is placed by the same number (0 start, 1 end). */
+export const placeSide = (W: number, d: number, f: number): number => (d > W ? Math.min(0, Math.max(W - d, W / 2 - f * d)) : (W - d) * f);
+/** The rectangle a picture `mw`×`mh` takes on a canvas `w`×`h` (device pixels, `k` of them a CSS pixel), its focus
+ *  `x`,`y`, zoomed `zoom` times. (A tile: one tile's rectangle, the pattern laid from it.) */
+export function fitRect(fit: BgItem['fit'], mw: number, mh: number, w: number, h: number, k: number, x: number, y: number, zoom = 1): [number, number, number, number] {
+  let dw: number, dh: number;
+  if (fit === 'fill') { dw = w; dh = h; } else { const s = fit === 'cover' ? Math.max(w / mw, h / mh) : fit === 'contain' ? Math.min(w / mw, h / mh) : k; dw = mw * s; dh = mh * s; }
+  dw *= zoom; dh *= zoom;
+  if (fit === 'tile') return [w / 2 - x * dw, h / 2 - y * dh, dw, dh];
+  return [placeSide(w, dw, x), placeSide(h, dh, y), dw, dh];
 }
+/** The canvas filter of a look (blur in device pixels): «none» when it has none. */
+export function filterOf(l: Pick<Look, 'blur' | 'bri' | 'con' | 'sat'>, k: number): string {
+  const f: string[] = [];
+  if (l.blur > 0) f.push(`blur(${(l.blur * k).toFixed(1)}px)`);
+  if (Math.abs(l.bri - 1) > 0.005) f.push(`brightness(${l.bri.toFixed(2)})`);
+  if (Math.abs(l.con - 1) > 0.005) f.push(`contrast(${l.con.toFixed(2)})`);
+  if (Math.abs(l.sat - 1) > 0.005) f.push(`saturate(${l.sat.toFixed(2)})`);
+  return f.length ? f.join(' ') : 'none';
+}
+/** «Keep text readable»: the most a picture is dimmed by itself, and the contrast its brighter (or darker) places are
+ *  brought to against the text. */
+const GUARD_MAX = 0.6, GUARD_TARGET = 3.2;
 
 export class UserBgRun {
   readonly fps: number; readonly resolution: number;
@@ -53,6 +72,10 @@ export class UserBgRun {
     this.resolution = media.kind === 'image' ? 1 : item.blur >= 4 ? 0.5 : 0.75;
   }
   get kind(): BgItem['kind'] { return this.media.kind === 'mpv' ? 'video' : this.media.kind; }
+  /** The look in use: the light one in light mode, when the entry has one. */
+  get look(): Look { return lookOf(this.item, lum(this.veil) > 0.4); }
+  /** «Keep text readable»: how much the picture is dimmed by itself now (measured at each bake). */
+  private autoDim = 0;
   /** (Windows) mpv draws the video under the page: the canvas must be see-through, and is told the place to keep. */
   get clear(): boolean { return this.media.kind === 'mpv'; }
   mount(host: HTMLElement): void { if (this.media.kind === 'mpv') this.media.c.mount(host); }
@@ -82,7 +105,7 @@ export class UserBgRun {
   /** The background's frames came late (or no longer): «auto» light glass follows it. */
   throttled(on: boolean): void { this.slowNow = on; this.glass(); }
   /** Light glass now: chosen, or «auto» for a moving background that the computer cannot keep up with. */
-  get glassLight(): boolean { return this.item.light === 'on' || (this.item.light === 'auto' && this.media.kind !== 'image' && this.slowNow); }
+  get glassLight(): boolean { const l = this.look.light; return l === 'on' || (l === 'auto' && this.media.kind !== 'image' && this.slowNow); }
   private glass(): void {
     if (!this.dom) return; const html = document.documentElement; const on = !this.dead && this.glassLight;
     if (html.classList.contains('abg-glasslight') !== on) html.classList.toggle('abg-glasslight', on);
@@ -114,15 +137,26 @@ export class UserBgRun {
   rebake(): void { this.needBake = true; }
   /** The picture as it is laid on the canvas: the ground, the media fitted and placed (blurred), its veil. */
   private paintMedia(g: CanvasRenderingContext2D, w: number, h: number, k: number): void {
-    const m = this.media; const it = this.item; const src: CanvasImageSource | null = m.kind === 'image' ? m.bmp : m.kind === 'video' ? m.v : m.kind === 'mpv' ? m.c.still : m.frame as unknown as CanvasImageSource | null;
+    const m = this.media; const it = this.look; const src: CanvasImageSource | null = m.kind === 'image' ? m.bmp : m.kind === 'video' ? m.v : m.kind === 'mpv' ? m.c.still : m.frame as unknown as CanvasImageSource | null;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
     g.fillStyle = css(this.veil); g.fillRect(0, 0, w, h);
     if (src && this.mw && this.mh) {
-      let [x, y, dw, dh] = fitRect(it.fit, this.mw, this.mh, w, h, k, it.x, it.y);
-      const b = it.blur * k;
-      // (Blurred: a little larger, so the blur's soft edge falls outside the window; the canvas reaches past it too.)
-      if (b > 0) { g.filter = `blur(${b.toFixed(1)}px)`; if (it.fit !== 'contain' && it.fit !== 'center') { x -= b * 2; y -= b * 2; dw += b * 4; dh += b * 4; } }
-      g.imageSmoothingQuality = 'high'; g.drawImage(src, x, y, dw, dh); g.filter = 'none';
+      let [x, y, dw, dh] = fitRect(it.fit, this.mw, this.mh, w, h, k, it.x, it.y, it.zoom);
+      const b = it.blur * k; g.filter = filterOf(it, k);
+      g.imageSmoothingQuality = 'high';
+      if (it.fit === 'tile') {
+        // (Tiles: the pattern laid from the tile round the focus — past the canvas by the blur's reach, so a blur has no
+        //  soft edge to show.)
+        const pat = g.createPattern(src, 'repeat');
+        if (pat) { pat.setTransform(new DOMMatrix([dw / this.mw, 0, 0, dh / this.mh, x, y])); g.fillStyle = pat; g.fillRect(-b * 3, -b * 3, w + b * 6, h + b * 6); }
+      } else {
+        // (Blurred: a little larger, so the blur's soft edge falls outside the window; the canvas reaches past it too.)
+        if (b > 0 && it.fit !== 'contain' && it.fit !== 'center') { x -= b * 2; y -= b * 2; dw += b * 4; dh += b * 4; }
+        g.drawImage(src, x, y, dw, dh);
+      }
+      g.filter = 'none';
+      // (A tint: the colour laid over the picture's colours, its light and dark kept.)
+      if (it.tint && it.tintAmt > 0) { g.globalCompositeOperation = 'color'; g.globalAlpha = it.tintAmt; g.fillStyle = it.tint; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
     }
     if (it.dim > 0) { g.fillStyle = css(this.veil, it.dim); g.fillRect(0, 0, w, h); }
   }
@@ -134,7 +168,7 @@ export class UserBgRun {
       // as the canvas would have drawn it.)
       if (this.cw !== w || this.ch !== h) { this.cw = w; this.ch = h; this.needBake = true; }
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
-      if (this.item.dim > 0) { g.fillStyle = css(this.veil, this.item.dim); g.fillRect(0, 0, w, h); }
+      const dm = this.look.dim; if (dm > 0) { g.fillStyle = css(this.veil, dm); g.fillRect(0, 0, w, h); }
       if (this.needBake && m.c.still) { const [c, cg] = mk(w, h); if (cg) { this.paintMedia(cg, w, h, k); this.bake(c, w, h, k); } }
     } else {
       if (m.kind === 'image') {
@@ -143,7 +177,9 @@ export class UserBgRun {
       } else { this.paintMedia(g, w, h, k); this.cw = w; this.ch = h; }
       if (this.needBake || (m.kind !== 'image' && this.running && now > this.nextBake)) { this.nextBake = now + MOVING_BAKE_MS; this.bake(g.canvas as HTMLCanvasElement, w, h, k); }
     }
-    if (this.dimCv) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.dimCv, 0, 0); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.autoDim > 0) { g.fillStyle = css(this.veil, this.autoDim); g.fillRect(0, 0, w, h); }
+    if (this.dimCv) g.drawImage(this.dimCv, 0, 0);
     this.st.draws++; this.st.drawMs += performance.now() - t0;
   }
   /** The contrast rule (as a scene's, theme/sceneHost.ts bake): each panel its veil, bare text its halo and dimming. */
@@ -161,7 +197,20 @@ export class UserBgRun {
       const cur: RGBA = [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 1]; const old: RGBA = [env[i * 3], env[i * 3 + 1], env[i * 3 + 2], 1];
       const keep = Math.abs(lum(old) - vl) > Math.abs(lum(cur) - vl) ? mix(old, cur, 0.15) : cur; for (let j = 0; j < 3; j++) env[i * 3 + j] = keep[j];
     }
-    const at = (x: number, y: number): RGBA => { const i = Math.min(GH - 1, Math.max(0, y)) * GW + Math.min(GW - 1, Math.max(0, x)); return env ? [env[i * 3], env[i * 3 + 1], env[i * 3 + 2], 1] : [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 1]; };
+    const raw = (x: number, y: number): RGBA => { const i = Math.min(GH - 1, Math.max(0, y)) * GW + Math.min(GW - 1, Math.max(0, x)); return env ? [env[i * 3], env[i * 3 + 1], env[i * 3 + 2], 1] : [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 1]; };
+    const look = this.look; const texts0 = t.texts.length ? t.texts : [[128, 128, 128, 1] as RGBA];
+    // («Keep text readable»: the picture's places farthest from the ground — the brightest in dark mode, the darkest in
+    //  light — taken at their upper quarter, and the picture dimmed toward the ground until they read at GUARD_TARGET
+    //  against the text; never more than GUARD_MAX. Off: as the reader set it.)
+    this.autoDim = 0;
+    if (look.guard) {
+      const ls: number[] = []; for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) ls.push(Math.abs(lum(raw(x, y)) - vl));
+      const order = ls.map((v, i) => [v, i] as const).sort((a, z) => a[0] - z[0]); const q = order[Math.min(order.length - 1, Math.floor(order.length * 0.75))][1];
+      const c = raw(q % GW, Math.floor(q / GW)); const okAt = (x: number): boolean => { const b = mix(c, this.veil, x); return texts0.every((tx) => contrast(tx, b) >= GUARD_TARGET); };
+      if (!okAt(0)) { if (!okAt(GUARD_MAX)) this.autoDim = GUARD_MAX; else { let lo = 0, hi = GUARD_MAX; for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (okAt(mid)) hi = mid; else lo = mid; } this.autoDim = hi; } }
+    }
+    const ad = this.autoDim;
+    const at = (x: number, y: number): RGBA => (ad > 0 ? mix(raw(x, y), this.veil, ad) : raw(x, y));
     const far = (c: RGBA): number => Math.abs(lum(c) - vl);
     const cell = (x: number, y: number): RGBA => { let c = at(x, y); if (!moving) return c; for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) { const e = at(x + dx, y + dy); if (far(e) > far(c)) c = e; } return c; };
     const texts = t.texts.length ? t.texts : [[128, 128, 128, 1] as RGBA];
@@ -170,7 +219,7 @@ export class UserBgRun {
     const cellsOf = (r: { x: number; y: number; w: number; h: number }): RGBA[] => { const out: RGBA[] = []; const x0 = Math.floor(r.x * cx), x1 = Math.floor((r.x + r.w) * cx), y0 = Math.floor(r.y * cy), y1 = Math.floor((r.y + r.h) * cy); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && y >= 0 && x < GW && y < GH) out.push(cell(x, y)); return out; };
     const dom = this.dom ? this.dom() : null;
     // (Light glass: panels lose their blur, so they take a little more of the ground.)
-    const floor = Math.min(0.9, this.item.veil + (this.glassLight ? 0.25 : 0));
+    const floor = Math.min(0.9, look.veil + (this.glassLight ? 0.25 : 0));
     const panels = (dom?.panels ?? []).map((p) => {
       const pt = p.tint; let need = floor;
       const cs = p.text?.length ? p.text.flatMap(cellsOf) : cellsOf(p);
@@ -180,6 +229,8 @@ export class UserBgRun {
     this.st.panelScrim = panels.reduce((a, b) => Math.max(a, b), 0);
     const bare = dom ? dom.bare : this.thumb ? [] : [{ x: 0, y: 0, w: cw / k, h: ch / k }];
     const out: { x: number; y: number; w: number; h: number; a: number }[] = [];
+    // (Panels and bare text keep their contrast rule even with «Keep text readable» off: off stops only the whole
+    //  picture's dimming — never text left unreadable on a bright picture.)
     for (const r of bare) {
       const cs = cellsOf(r); if (!cs.length) continue;
       const worst = cs.reduce((a, c) => (far(c) > far(a) ? c : a), cs[0]);
@@ -202,7 +253,7 @@ export class UserBgRun {
     this.glass();
     this.onScrim?.({ panels, max: this.st.panelScrim });
   }
-  stats(): Record<string, unknown> { return { kind: this.media.kind, item: this.item.id, playing: this.playing, running: this.running, draws: this.st.draws, drawMs: this.st.draws ? this.st.drawMs / this.st.draws : 0, bakes: this.st.bakes, panelScrim: +this.st.panelScrim.toFixed(3), scrimMax: +this.st.scrimMax.toFixed(3), glassLight: this.glassLight, live, steps: this.st.draws, stepMs: 0 }; }
+  stats(): Record<string, unknown> { return { kind: this.media.kind, item: this.item.id, playing: this.playing, running: this.running, draws: this.st.draws, drawMs: this.st.draws ? this.st.drawMs / this.st.draws : 0, bakes: this.st.bakes, panelScrim: +this.st.panelScrim.toFixed(3), scrimMax: +this.st.scrimMax.toFixed(3), autoDim: +this.autoDim.toFixed(3), glassLight: this.glassLight, live, steps: this.st.draws, stepMs: 0 }; }
   resetStats(): void { this.st.draws = 0; this.st.drawMs = 0; }
   hash(): number { return 0; }
   free(): void {
@@ -247,5 +298,12 @@ export async function openUserBg(id: string, page = false): Promise<UserBgRun> {
     } catch { try { dec.close(); } catch { /* closed */ } throw new MissingBg('the moving picture cannot be read'); }
   }
   let bmp: ImageBitmap; try { bmp = await createImageBitmap(blob); } catch { throw new MissingBg('the picture cannot be read'); }
+  // (A picture far larger than this screen can show: made smaller once, to its size — kept so, not drawn from the
+  //  large one at every draw.)
+  const cap = Math.ceil(Math.max(screen.width || innerWidth, screen.height || innerHeight, 640) * Math.min(2, Math.max(1, devicePixelRatio || 1)) * 1.5);
+  if (Math.max(bmp.width, bmp.height) > cap) {
+    const s = cap / Math.max(bmp.width, bmp.height);
+    try { const small = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * s), resizeHeight: Math.round(bmp.height * s), resizeQuality: 'high' }); bmp.close(); bmp = small; } catch { /* kept as it is */ }
+  }
   return new UserBgRun(it, { kind: 'image', bmp });
 }
