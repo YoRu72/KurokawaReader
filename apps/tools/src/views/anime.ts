@@ -22,6 +22,7 @@ import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
 import { hoverWarm } from '../anime/hoverWarm';
 import { putPlate } from '../ui/discover';
 import { idleWarm } from '../anime/idleWarm';
+import { diaryMonth } from '../anime/diaryMonth';
 
 export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
 const TAB_KEY = 'kt.anime.tab';
@@ -320,7 +321,8 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
 const readyText = (n: number): string => (getLang() === 'ar' || getLang() === 'en' ? t('animeEpisodesReady', { n: countEpisodes(n) }) : t('animeEpisodesReady', { n }));
 export const statusName = (s: al.AlStatus): string => t(({ CURRENT: 'statusWatching', PLANNING: 'statusPlanning', COMPLETED: 'statusCompleted', PAUSED: 'statusPaused', DROPPED: 'statusDropped', REPEATING: 'statusRepeating' } as const)[s]);
 
-/** The year as a heatmap of episodes watched (each day a square, darker for more), and the days listed below. */
+/** The year as a heatmap of episodes watched (each day a square, darker for more), and the days listed below; on a phone
+ *  one month at a time instead (the year's squares would be 12 px there). */
 function diaryCalendar(days: Map<string, guide.DiaryDay>): HTMLElement {
   const year = new Date().getFullYear(); let shownYear = year;
   const box = h('div', { class: 'diary' }); const detail = h('div', { class: 'diary-day' });
@@ -338,6 +340,7 @@ function diaryCalendar(days: Map<string, guide.DiaryDay>): HTMLElement {
     requestAnimationFrame(() => { const hm = box.querySelector<HTMLElement>('.heatmap'); if (hm) hm.scrollLeft = hm.scrollWidth; });
   };
   const showDay = (key: string) => { const d = days.get(key); const df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); detail.replaceChildren(h('h3', null, df.format(new Date(`${key}T12:00:00`))), ...(d ? d.items.map((it) => h('button', { type: 'button', class: 'sched-row', onclick: () => navigate(`/anime/${it.id}`) }, it.cover ? h('img', { src: it.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }), h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, it.title), h('small', { class: 'src' }, it.episodes.length ? t('diaryEpisodes', { n: [...new Set(it.episodes)].sort((a, b) => a - b).map((x) => localDigits(x, 'prose')).join('، ') }) : statusText(it.status))))) : [h('p', { class: 'empty small' }, t('diaryNothing'))])); };
+  if (matchMedia('(max-width: 599px)').matches) { box.replaceChildren(diaryMonth(days, showDay), detail); return box; }
   draw(); return box;
 }
 const statusText = (s: string) => (/completed/.test(s) ? t('statusCompleted') : /dropped/.test(s) ? t('statusDropped') : /paused/.test(s) ? t('statusPaused') : /plans/.test(s) ? t('statusPlanning') : s);
