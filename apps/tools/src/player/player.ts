@@ -476,12 +476,18 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- the system's media controls (desktop keys, a notification where the browser shows one): mediaSession.ts
   let sessionOff: (() => void) | null = null;
-  if (getSettings().playerMediaKeys !== false) {
+  // (A computer's shell: the taskbar's progress and buttons, the cover as the window's icon, mpv's system media
+  // controls, Discord — deskSession.ts, loaded only where the shell has them.)
+  let deskOff: (() => void) | null = null; let deskGone = false;
+  {
     const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url); const m = src.task?.meta ?? src.meta;
     const hasNext = list.length > 1 ? at + 1 < list.length || repeat === 'all' || !!getPrefs().shuffle : !!(m?.episode && (m.anilistId || m.imdbId)) || !!qNav().next;
     const hasPrev = list.length > 1 ? at > 0 || repeat === 'all' : !!qNav().prev;
-    sessionOff = mediaSessionOn(src, video, { seekBy: (dt) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
-      next: hasNext ? () => { const n = qNav(); if (list.length > 1) neighbour(1); else if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => { const p = qNav().prev; if (list.length <= 1 && p) playQueued(p); else neighbour(-1); } : undefined });
+    const ctl = { seekBy: (dt: number) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
+      next: hasNext ? () => { const n = qNav(); if (list.length > 1) neighbour(1); else if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => { const p = qNav().prev; if (list.length <= 1 && p) playQueued(p); else neighbour(-1); } : undefined };
+    const keys = getSettings().playerMediaKeys !== false;
+    if (keys) sessionOff = mediaSessionOn(src, video, ctl);
+    if (typeof (window.kurokawaTools as unknown as { playbar?: unknown } | undefined)?.playbar === 'function') void import('./deskSession').then((d) => { if (!deskGone) deskOff = d.deskSessionOn(src, video, ctl, keys); }).catch(() => undefined);
   }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
   // (The phone's floating window is this page: the video goes on there. «ktleft»: the app's own word that it was left
@@ -489,6 +495,10 @@ export function openPlayer(src: PlayerSource): void {
   const leftPause = () => { if (!getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
   const onHidden = () => { if (document.visibilityState !== 'hidden') return; saveNow(); if (!root.classList.contains('kt-pip')) leftPause(); };
   listen(document, 'visibilitychange', onHidden); listen(window, 'ktleft', () => { saveNow(); leftPause(); });
+  // (A computer's shell: paused when the window is minimised or loses the focus and played on when it is back, as
+  // chosen in Settings → Window — winActivity.ts, loaded only where the shell tells the window's state.)
+  let winActOff: (() => void) | null = null; let winActGone = false;
+  if ((window.kurokawaTools as unknown as { onWindowActivity?: unknown } | undefined)?.onWindowActivity) void import('./winActivity').then((m) => { if (!winActGone) winActOff = m.pauseOnInactive(video, () => root.classList.contains('kt-pip') || !!document.pictureInPictureElement || !!mpv?.separate()); }).catch(() => undefined);
 
   // (The place kept the moment the page is hidden or going away — the app killed, the tab shut — not only every few seconds.)
   function placeAt(pos: number, duration: number): PlaceNow { return { pos, duration, speed, sub: S.current?.id, subDelay: S.subDelay }; }
@@ -1782,7 +1792,7 @@ export function openPlayer(src: PlayerSource): void {
     if (src.forCaller && !replaced) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
-    guard?.stop(); guard = null; watch?.stop(); watch = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
+    guard?.stop(); guard = null; watch?.stop(); watch = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); winActGone = true; winActOff?.(); winActOff = null; deskGone = true; deskOff?.(); deskOff = null; stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
       // (The page and its sheet are put back first; the question about the episode comes over them.)
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();

@@ -19,6 +19,8 @@ function deskLabels(): Record<string, string | boolean> {
     // (DL1-C: the tray icon follows «Keep running in the background» — one setting; the old «tray» choice only carried over by keepRunningOf.)
     // (DL1-C) The tray's menu (Open, Pause all, Resume all) and the note the first time the window is closed.
     trayOpen: t('trayOpen'), pauseAll: t('pauseAll'), resumeAll: t('resumeAll'), closeNote: t('closeNoteTray'),
+    // (The tray's window switches — the shell's winextras.rs.)
+    winOnTop: t('winOnTop'), winPauseMin: t('winPauseMin'), winPauseUnfocus: t('winPauseUnfocus'),
     // (0.21, device battery in the background — battery.rs: its tray lines, tooltip and notices, said in these words.)
     ...batteryLabels() };
 }

@@ -30,6 +30,15 @@ mod dohtools;
 // mini window, launches handed over, a Mac's menu bar; desklogic.rs its rules, std only.)
 mod desklogic;
 mod desktop;
+// (Settings → Window and the tray's switches: on top, pause when minimised / in the background, the graphics back
+// end, stremio: links, the memory line — winextras.rs; their rules winlogic.rs.)
+mod winextras;
+#[allow(dead_code)]
+mod winlogic;
+// (The player on the taskbar, the window's icon, the system's media controls — playbar.rs —; Discord's «Watching» —
+// discord.rs.)
+mod discord;
+mod playbar;
 // (Stage P6: kt:captureUrl and kt:siteWindow — the sign-in window and the site window.)
 mod sitewin;
 // (Stage P7: the in-app browser, kt:browse — its rules in the shared crate's browserlogic.rs.)
@@ -312,6 +321,12 @@ fn main() {
             desktop::kt_mini,
             desktop::kt_open_take,
             desktop::kt_register_magnet,
+            winextras::kt_win_prefs,
+            winextras::kt_scheme,
+            winextras::kt_proc_memory,
+            playbar::kt_playbar,
+            playbar::kt_playbar_art,
+            discord::kt_discord,
             desktop::kt_selftest_desk,
             sitewin::kt_capture_url,
             sitewin::kt_site_window,
@@ -469,6 +484,7 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             winstate::on_event(window, event);
+            winextras::on_event(window, event);
             titlebar::on_event(window, event);
             desktop::on_event(window, event);
             sitewin::on_event(window, event);
@@ -581,6 +597,10 @@ fn main() {
             // its title hidden. Made here rather than in tauri.conf.json so it can carry the initialization script.)
             let own = titlebar::own_at_start(&handle);
             let saved = winstate::load(&handle, &WINDOW);
+            // (Nothing saved yet: the first window is fitted to its screen — winextras.rs.)
+            let first = winstate::file(&handle).map(|f| !f.exists()).unwrap_or(false);
+            // (The graphics back end's flags, before the web view reads them.)
+            winextras::before_window(&handle);
             let mut b = tauri::WebviewWindowBuilder::new(
                 app.handle(),
                 "main",
@@ -623,6 +643,7 @@ fn main() {
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
             fit_work_area(&b.build()?);
+            winextras::after_window(&handle, first);
             mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);

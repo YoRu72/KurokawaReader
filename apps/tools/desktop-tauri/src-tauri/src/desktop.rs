@@ -52,6 +52,9 @@ struct Desk {
     last_down: f64,
     last_moving: usize,
     mini_was_min: bool,
+    /// The downloads' last taskbar progress, and the player's while a video is open (it takes the bar meanwhile).
+    dl_progress: (Option<f64>, bool),
+    player_bar: Option<(f64, bool)>,
     /// Device battery's part of the tray (battery.rs, its background on): None leaves the icon to the downloads' setting.
     battery: Option<BatTray>,
     /// How many device icons («kt-bat-<n>») were made: those past the current list are hidden, kept for reuse.
@@ -178,16 +181,22 @@ fn tray_icon(app: &AppHandle) -> Option<tauri::tray::TrayIcon<tauri::Wry>> {
 }
 
 fn tray_menu(app: &AppHandle, l: &Value) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+    use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
     // (DL1-C) Open, Pause all / Resume all (the page does them: the same as the downloads' own menu), Quit — which
     // really quits, the window hidden or not.
     let show = MenuItem::with_id(app, "kt-tray-show", word(l, "trayOpen", "Open"), true, None::<&str>)?;
     let pause_all = MenuItem::with_id(app, "kt-tray-pause-all", word(l, "pauseAll", "Pause all"), true, None::<&str>)?;
     let resume_all = MenuItem::with_id(app, "kt-tray-resume-all", word(l, "resumeAll", "Resume all"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "kt-tray-quit", word(l, "quit", "Quit"), true, None::<&str>)?;
+    // (The window's switches — Settings → Window has them too: winextras.rs.)
+    let wp = crate::winextras::prefs();
+    let on_top = CheckMenuItem::with_id(app, "kt-tray-win-onTop", word(l, "winOnTop", "Always on top"), true, wp.on_top, None::<&str>)?;
+    let pause_min = CheckMenuItem::with_id(app, "kt-tray-win-pauseMin", word(l, "winPauseMin", "Pause when minimised"), true, wp.pause_min, None::<&str>)?;
+    let pause_unf = CheckMenuItem::with_id(app, "kt-tray-win-pauseUnfocus", word(l, "winPauseUnfocus", "Pause when in the background"), true, wp.pause_unfocus, None::<&str>)?;
+    let sw = PredefinedMenuItem::separator(app)?;
     let bat = desk().battery.clone();
     let Some(bat) = bat else {
-        return Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &pause_all, &resume_all, &PredefinedMenuItem::separator(app)?, &quit]);
+        return Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &pause_all, &resume_all, &sw, &on_top, &pause_min, &pause_unf, &PredefinedMenuItem::separator(app)?, &quit]);
     };
     // (Device battery's background on: its devices — each opens its page —, «Check now», «Open Device battery».)
     let mut devs: Vec<MenuItem<tauri::Wry>> = Vec::new();
@@ -210,7 +219,7 @@ fn tray_menu(app: &AppHandle, l: &Value) -> tauri::Result<tauri::menu::Menu<taur
         items.push(&s0);
         items.extend(bts.iter().map(|d| d as &dyn IsMenuItem<tauri::Wry>));
     }
-    let rest: [&dyn IsMenuItem<tauri::Wry>; 9] = [&s1, &check, &open, &s2, &show, &pause_all, &resume_all, &s3, &quit];
+    let rest: [&dyn IsMenuItem<tauri::Wry>; 13] = [&s1, &check, &open, &s2, &show, &pause_all, &resume_all, &sw, &on_top, &pause_min, &pause_unf, &s3, &quit];
     items.extend(rest);
     Menu::with_items(app, &items)
 }
@@ -243,6 +252,17 @@ pub fn set_battery_tray(app: &AppHandle, b: Option<BatTray>) {
         device_icons(&a2);
         tray_update(&a2);
     });
+}
+
+/// The tray's menu made again (a switch in it changed elsewhere). Main thread only.
+pub fn tray_menu_again(app: &AppHandle) {
+    let l = desk().labels.clone();
+    if let Some(t) = tray_icon(app) {
+        if let Ok(m) = tray_menu(app, &l) {
+            let _ = t.set_menu(Some(m));
+        }
+    }
+    menus_again(app, &l);
 }
 
 const DEV_PREFIX: &str = "kt-bat-";
@@ -414,6 +434,7 @@ fn build_tray(app: &AppHandle, labels: &Value) -> Result<tauri::tray::TrayIcon<t
             "kt-tray-resume-all" => {
                 let _ = app.emit("kt:shell", json!({ "what": "resumeAll" }));
             }
+            id if id.starts_with("kt-tray-win-") => crate::winextras::toggle(app, &id["kt-tray-win-".len()..]),
             "kt-tray-bat-check" => crate::battery::check_now(app),
             id if id == "kt-tray-bat-open" || id.starts_with("kt-tray-bat-dev-") => crate::battery::open_page(app),
             // (Piece 3: a Bluetooth device's Connect / Disconnect.)
@@ -553,6 +574,22 @@ fn set_progress(_app: &AppHandle, _p: Option<f64>, _paused: bool) -> bool {
     false
 }
 
+/// playbar.rs: the video's watch progress on the taskbar button (fraction, paused), or None — the downloads' back.
+pub fn player_progress(app: &AppHandle, bar: Option<(f64, bool)>) {
+    let back = {
+        let mut d = desk();
+        if d.player_bar == bar {
+            return;
+        }
+        d.player_bar = bar;
+        d.dl_progress
+    };
+    match bar {
+        Some((f, paused)) => set_progress(app, Some(f.min(1.0)), paused),
+        None => set_progress(app, back.0, back.1),
+    };
+}
+
 #[cfg(kt_badge)]
 fn set_badge(app: &AppHandle, n: usize) {
     // (main.cjs: not on Windows.)
@@ -594,7 +631,15 @@ pub fn on_tasks(app: &AppHandle, tasks: &Value) {
         d.last_down = s.down;
         s
     };
-    set_progress(app, step.progress, step.paused);
+    // (A video playing has the taskbar's bar — its watch progress, playbar.rs —; the downloads' kept for after it.)
+    let player_has_bar = {
+        let mut d = desk();
+        d.dl_progress = (step.progress, step.paused);
+        d.player_bar.is_some()
+    };
+    if !player_has_bar {
+        set_progress(app, step.progress, step.paused);
+    }
     set_badge(app, step.moving);
     if !AWAKE_TEST.load(std::sync::atomic::Ordering::SeqCst) {
         set_awake(step.awake);

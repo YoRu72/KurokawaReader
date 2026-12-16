@@ -469,6 +469,21 @@
     subpopReady: function () { return call('kt_subpop_ready'); },
     subpopSize: function (o) { return call('kt_subpop_size', { o: obj(o) }); },
     onSubpopCue: function (cb) { return subscribe('kt:subpopCue', cb); },
+    /* (Settings → Window and the tray — src-tauri/src/winextras.rs): winPrefs({ onTop?, pauseMin?, pauseUnfocus?, gfx? }) →
+       { onTop, pauseMin, pauseUnfocus, gfx, gfxNow, gfxCan }; onWinPrefs(cb) (the tray changed one); onWindowActivity(cb)
+       ({ focused, minimized, pauseMin, pauseUnfocus }); scheme({ scheme: 'stremio', on? }) → { can, on };
+       procMemory() → { bytes, count }. The player on the taskbar and the system's media controls (playbar.rs):
+       playbar(state); playbarArt({ rgba, size } | {}); onPlaybar(cb) ({ action, to? }). Discord (discord.rs):
+       discord({ appId, presence }) → { status }. */
+    winPrefs: function (o) { return call('kt_win_prefs', { o: obj(o) }); },
+    onWinPrefs: function (cb) { return subscribe('kt:winPrefs', cb); },
+    onWindowActivity: function (cb) { return subscribe('kt:windowActivity', cb); },
+    scheme: function (o) { return call('kt_scheme', { o: obj(o) }); },
+    procMemory: function () { return call('kt_proc_memory'); },
+    playbar: function (o) { return call('kt_playbar', { o: obj(o) }); },
+    playbarArt: function (o) { return call('kt_playbar_art', { o: obj(o) }); },
+    onPlaybar: function (cb) { return subscribe('kt:playbar', cb); },
+    discord: function (o) { return call('kt_discord', { o: obj(o) }); },
     onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
     onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },
     /* SVP motion smoothing (src-tauri/src/svp.rs): svpStatus() → { supported, reason, installed, ready, loadable, loadError,
