@@ -354,7 +354,7 @@ export function subtitlesPart(c: SubsCtx) {
   function showChose(tr: { lang?: string } | null, off = false): void { if (off) writeShow(showKey, { subsOff: true }); else { const l = normLang(tr?.lang); writeShow(showKey, { subsOff: false, ...(l ? { subLang: l } : {}) }); } show = readShow(showKey); }
   type Cand = SubCand & { slot: Slot };
   const pageCand = (tr: SubTrack): Cand => ({ id: `page:${tr.id}`, slot: { k: 'page', id: tr.id }, lang: langOfTrack(tr), name: tr.name, default: tr.default, forced: tr.forced, styled: !!tr.ass, external: !ownTracks.has(tr.id), cues: tr.cues.length, lastResort: tr.lastResort });
-  const mpvCands = (): Cand[] => (mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ id: `mpv:${x.id}`, slot: { k: 'mpv', id: x.id } as Slot, lang: x.lang, title: x.title, default: x.default, forced: /\bforced\b/i.test(x.title ?? ''), styled: /^(ass|ssa)$/i.test(x.codec ?? ''), external: !!x.external })) : []);
+  const mpvCands = (): Cand[] => (mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ id: `mpv:${x.id}`, slot: { k: 'mpv', id: x.id } as Slot, lang: x.lang, title: x.title, default: x.default, forced: isForcedTrack({ id: '', title: x.title, forced: x.forced }), styled: /^(ass|ssa)$/i.test(x.codec ?? ''), external: !!x.external })) : []);
   /** The audio's language now (mpv's track, or the page's when the browser lists them). */
   function audioLang(): string | undefined {
     if (mpv) return mpv.tracks().find((x) => x.type === 'audio' && x.selected)?.lang;
@@ -697,7 +697,7 @@ export function subtitlesPart(c: SubsCtx) {
   const slotId = (x: Slot): string => `${x.k}:${x.id}`;
   const slotOf = (id: string): Slot => { const i = id.indexOf(':'); const k = id.slice(0, i) as Slot['k']; return { k, id: k === 'mpv' ? Number(id.slice(i + 1)) : id.slice(i + 1) }; };
   function secondCands(): SecondCand[] {
-    const m = mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x): SecondCand => ({ id: `mpv:${x.id}`, lang: x.lang, title: x.title, default: x.default, forced: /\bforced\b/i.test(x.title ?? ''), styled: /^(ass|ssa)$/i.test(x.codec ?? ''), external: !!x.external, codec: x.codec })) : [];
+    const m = mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x): SecondCand => ({ id: `mpv:${x.id}`, lang: x.lang, title: x.title, default: x.default, forced: isForcedTrack({ id: '', title: x.title, forced: x.forced }), styled: /^(ass|ssa)$/i.test(x.codec ?? ''), external: !!x.external, codec: x.codec })) : [];
     return [...m, ...tracks.map((x): SecondCand => ({ id: `page:${x.id}`, lang: langOfTrack(x), name: x.name, default: x.default, forced: x.forced, styled: !!x.ass, external: !ownTracks.has(x.id), cues: x.cues.length }))];
   }
   /** The second put where the choice wants it — a second set by anything else (T bringing back what was on, this
@@ -717,7 +717,7 @@ export function subtitlesPart(c: SubsCtx) {
   /** The description of a slot's track (to find its like in the next episode). */
   function descOf(x: Slot): SubDesc | null {
     if (x.k === 'page') { const tr = tracks.find((y) => y.id === x.id); return tr ? { lang: normLang(langOfTrack(tr)), styled: !!tr.ass, forced: !!tr.forced || isForcedTrack({ id: '', name: tr.name }), title: tr.name } : null; }
-    const m = mpv?.tracks().find((y) => y.type === 'sub' && y.id === x.id); return m ? { lang: normLang(m.lang), styled: /^(ass|ssa)$/i.test(m.codec ?? ''), forced: /\bforced\b/i.test(m.title ?? ''), title: m.title } : null;
+    const m = mpv?.tracks().find((y) => y.type === 'sub' && y.id === x.id); return m ? { lang: normLang(m.lang), styled: /^(ass|ssa)$/i.test(m.codec ?? ''), forced: isForcedTrack({ id: '', title: m.title, forced: m.forced }), title: m.title } : null;
   }
   const allSlots = (): Slot[] => [...(mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ k: 'mpv', id: x.id }) as Slot) : []), ...tracks.map((x) => ({ k: 'page', id: x.id }) as Slot)];
   /** The words said on T: «Subtitles off», «Subtitles: English» (and the second). */

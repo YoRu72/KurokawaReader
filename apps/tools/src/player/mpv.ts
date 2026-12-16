@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { refreshModeFor, type DisplayMode } from './mpvOptions';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
-export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
+export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; /** The container's forced flag (signs only). */ forced?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
 type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string; on?: boolean; closed?: boolean };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean; bundled?: boolean }>;
@@ -171,7 +171,7 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
       case 'audio-device-list': if (typeof v === 'string') { devList = v; audioOut?.devicesChanged(v); } break;
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
-      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string; 'ff-index'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'], file: t['external-filename'], ffIndex: t['ff-index'] })); if (runPending) { const nt = tracks.find((x) => x.type === 'sub' && x.file === runPending!.file); if (nt) { runOf.set(nt.id, runPending.orig); runPending = null; runOverride(); } } } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
+      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; forced?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string; 'ff-index'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, forced: t.forced, channels: t['demux-channel-count'], file: t['external-filename'], ffIndex: t['ff-index'] })); if (runPending) { const nt = tracks.find((x) => x.type === 'sub' && x.file === runPending!.file); if (nt) { runOf.set(nt.id, runPending.orig); runPending = null; runOverride(); } } } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
     }
   };
   void Promise.resolve(p.addListener('mpv', onEv)).then((s) => { sub = s; });
