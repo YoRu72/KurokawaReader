@@ -29,7 +29,7 @@ async function ask(q, query) {
 }
 function map(r) {
   const hash = String(r.infohash || '').toLowerCase(); if (!/^[a-f0-9]{40}$/.test(hash) || r.deleted || r.hidden) return null;
-  return { title: String(r.title || ''), link: typeof r.magnet === 'string' && r.magnet.startsWith('magnet:') ? r.magnet : `magnet:?xt=urn:btih:${hash}`, hash, size: Number(r.filesize) || 0, seeders: Number(r.seeders) || 0, leechers: Number(r.leechers) || 0, downloads: Number(r.completed) || 0, date: r.uploaded_at ? new Date(Number(r.uploaded_at)) : undefined, accuracy: 'medium', type: r.batch ? 'batch' : undefined };
+  return { title: String(r.title || ''), link: typeof r.magnet === 'string' && r.magnet.startsWith('magnet:') ? r.magnet : `magnet:?xt=urn:btih:${hash}`, hash, size: Number(r.filesize) || 0, seeders: Number(r.seeders) || 0, leechers: Number(r.leechers) || 0, downloads: Number(r.completed) || 0, date: r.uploaded_at ? new Date(Number(r.uploaded_at)) : undefined, accuracy: 'low', type: r.batch ? 'batch' : undefined };
 }
 // (Several searches at once; one that fails is left out unless all do, and then the first reason is said.)
 async function many(q, queries) {
@@ -40,9 +40,15 @@ async function many(q, queries) {
   return out.sort((a, b) => b.seeders - a.seeders);
 }
 
+// (Found by name: «medium» only when the release names the show and the episode asked, «low» otherwise — as Nyaa's —,
+// so a loose match never outranks a well-seeded exact one.)
+const flat = (s) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const sure = (r, names, ep) => names.some((n) => flat(r.title).includes(flat(n))) && (!ep || new RegExp(`(?:^|[\\s\\[\\-_E第])0*${ep}(?:v\\d)?(?=$|[\\s\\]\\)._话話集])`, 'i').test(r.title));
+const judged = (rs, names, ep) => rs.map((r) => ({ ...r, accuracy: sure(r, names, ep) ? 'medium' : 'low' }));
+
 export default {
   async test(q = {}) { const r = await (q.fetch || fetch)(`${BASE}?query=test&limit=1`); return r.ok; },
-  async single(q) { const ns = namesOf(q); const abs = q.absoluteEpisodeNumber && q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0; return (await many(q, [...ns.map((n) => `${n} ${pad(q.episode)}`), ...(abs && ns[0] ? [`${ns[0]} ${pad(abs)}`] : [])])); },
-  async batch(q) { return (await many(q, namesOf(q))).filter((r) => r.type === 'batch'); },
-  async movie(q) { return many(q, namesOf(q)); },
+  async single(q) { const ns = namesOf(q); const abs = q.absoluteEpisodeNumber && q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0; const rs = await many(q, [...ns.map((n) => `${n} ${pad(q.episode)}`), ...(abs && ns[0] ? [`${ns[0]} ${pad(abs)}`] : [])]); return rs.map((r) => ({ ...r, accuracy: sure(r, ns, q.episode) || (abs && sure(r, ns, abs)) ? 'medium' : 'low' })); },
+  async batch(q) { const ns = namesOf(q); return judged((await many(q, ns)).filter((r) => r.type === 'batch'), ns); },
+  async movie(q) { const ns = namesOf(q); return judged(await many(q, ns), ns); },
 };

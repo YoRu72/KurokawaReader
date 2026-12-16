@@ -22,7 +22,7 @@ export function readFeed(xml) {
     const title = text(it, 'title'); const when = text(it, 'pubDate');
     // (Mikan's times are Beijing's, written without a zone.)
     const date = when ? new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(when) ? when : `${when}+08:00`) : undefined;
-    return { title, link: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}&tr=${encodeURIComponent('udp://tracker.opentrackr.org:1337/announce')}&tr=${encodeURIComponent('http://nyaa.tracker.wf:7777/announce')}`, hash, size: Number(text(it, 'contentLength')) || Number(/length="(\d+)"/.exec(it)?.[1]) || 0, seeders: 0, leechers: 0, downloads: 0, date: date && isFinite(date) ? date : undefined, accuracy: 'medium' };
+    return { title, link: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}&tr=${encodeURIComponent('udp://tracker.opentrackr.org:1337/announce')}&tr=${encodeURIComponent('http://nyaa.tracker.wf:7777/announce')}`, hash, size: Number(text(it, 'contentLength')) || Number(/length="(\d+)"/.exec(it)?.[1]) || 0, seeders: 0, leechers: 0, downloads: 0, date: date && isFinite(date) ? date : undefined, accuracy: 'low' };
   }).filter((x) => x.title && /^[a-f0-9]{40}$/.test(x.hash));
 }
 async function feed(q, s) {
@@ -46,9 +46,15 @@ async function many(q, queries) {
 }
 const isBatch = (t) => /合集|全集|batch|complete|\b\d{1,3}\s*[-~～]\s*\d{1,3}\b|\[\d{1,3}-\d{1,3}/i.test(t);
 
+// (Found by name: «medium» only when the release names the show and the episode asked, «low» otherwise — as Nyaa's —,
+// so a loose match never outranks a well-seeded exact one.)
+const flat = (s) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const sure = (r, names, ep) => names.some((n) => flat(r.title).includes(flat(n))) && (!ep || new RegExp(`(?:^|[\\s\\[\\-_E第])0*${ep}(?:v\\d)?(?=$|[\\s\\]\\)._话話集])`, 'i').test(r.title));
+const judged = (rs, names, ep) => rs.map((r) => ({ ...r, accuracy: sure(r, names, ep) ? 'medium' : 'low' }));
+
 export default {
   async test(q = {}) { const r = await (q.fetch || fetch)(`${BASE}?searchstr=test`); return r.ok; },
-  async single(q) { const ns = namesOf(q); const abs = q.absoluteEpisodeNumber && q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0; return many(q, [...ns.map((n) => `${n} ${pad(q.episode)}`), ...(abs && ns[0] ? [`${ns[0]} ${pad(abs)}`] : [])]); },
-  async batch(q) { return (await many(q, namesOf(q))).filter((r) => isBatch(r.title)).map((r) => ({ ...r, type: 'batch' })); },
-  async movie(q) { return many(q, namesOf(q)); },
+  async single(q) { const ns = namesOf(q); const abs = q.absoluteEpisodeNumber && q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0; const rs = await many(q, [...ns.map((n) => `${n} ${pad(q.episode)}`), ...(abs && ns[0] ? [`${ns[0]} ${pad(abs)}`] : [])]); return rs.map((r) => ({ ...r, accuracy: sure(r, ns, q.episode) || (abs && sure(r, ns, abs)) ? 'medium' : 'low' })); },
+  async batch(q) { const ns = namesOf(q); return judged((await many(q, ns)).filter((r) => isBatch(r.title)), ns).map((r) => ({ ...r, type: 'batch' })); },
+  async movie(q) { const ns = namesOf(q); return judged(await many(q, ns), ns); },
 };

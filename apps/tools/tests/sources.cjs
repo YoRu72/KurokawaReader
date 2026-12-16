@@ -105,6 +105,7 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('nekoBT: removed and hashless releases left out, duplicates merged', rs.length === 2, rs.map((r) => r.title));
     const a = rs.find((r) => r.hash === HEX('1'));
     ok('nekoBT: size, seeders, its magnet, date', a.size === 1395864371 && a.seeders === 41 && a.leechers === 2 && a.link.includes('tracker.example.test') && a.date.getTime() === 1785000000000, a);
+    ok('nekoBT: «medium» only for a release naming the show and the episode, «low» otherwise', a.accuracy === 'medium' && rs.find((r) => r.hash === HEX('8')).accuracy === 'low', rs.map((r) => r.accuracy));
     ok('nekoBT: a release without a magnet gets one from its hash', rs.find((r) => r.hash === HEX('8')).link === `magnet:?xt=urn:btih:${HEX('8')}`);
     f = fake(() => ({ body: data('nekobt-hoshizora.json') })); const bs = await K.batch({ ...SHOW, episode: 0, fetch: f });
     ok('nekoBT batch: only what it marks a batch', bs.length === 1 && bs[0].type === 'batch' && bs[0].hash === HEX('8'), bs);
@@ -134,7 +135,7 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     const qs = f.asked.map((u) => new URL(u).searchParams.get('searchstr')).sort(); console.log('     queries =', qs.join(' | '));
     ok('Mikan: the romaji name and a Chinese one, with the episode; the number from the first season', JSON.stringify(qs) === JSON.stringify(['Hoshizora Bakery 05', 'Hoshizora Bakery 17', '星空面包房 第二季 05']), qs);
     const a = rs.find((r) => r.hash === HEX('a'));
-    ok('Mikan: hash from the item\'s page, size, Beijing time', rs.length === 2 && a && a.size === 1395864371 && a.date.toISOString() === '2026-11-06T15:42:00.000Z' && a.link.startsWith(`magnet:?xt=urn:btih:${HEX('a')}`), a);
+    ok('Mikan: hash from the item\'s page, size, Beijing time, «medium» for the episode named', rs.length === 2 && a && a.accuracy === 'medium' && rs.find((r) => r.hash === HEX('b')).accuracy === 'low' && a.size === 1395864371 && a.date.toISOString() === '2026-11-06T15:42:00.000Z' && a.link.startsWith(`magnet:?xt=urn:btih:${HEX('a')}`), a);
     f = fake(() => ({ body: data('mikan-hoshizora.xml') })); const bs = await M.batch({ ...SHOW, episode: 0, fetch: f });
     ok('Mikan batch: «合集» and a range', bs.length === 1 && bs[0].hash === HEX('b') && bs[0].type === 'batch', bs);
     f = fake(() => ({ body: '<html>blocked</html>' })); await throwsWords('Mikan: a web page', M.single({ ...SHOW, fetch: f }), /web page instead of its feed/);

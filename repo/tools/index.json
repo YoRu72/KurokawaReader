@@ -413,8 +413,8 @@
       },
       "version": "0.1.0",
       "module": "anime/nekobt.mjs",
-      "sha256": "dd5d91a542c16507887427fd42166b3046c605a0b7fc8c6d2d49b78dd5dfc6ad",
-      "size": 3887,
+      "sha256": "b1dd8b83b578a6b0d07677972fdd01719ed38863be508fa1999191546005e89f",
+      "size": 4651,
       "icon": "magnet"
     },
     {
@@ -464,8 +464,8 @@
       },
       "version": "0.1.0",
       "module": "anime/mikan.mjs",
-      "sha256": "1d451cd0784f3b4dc50a277e2424933b02c47925435c9c087a39cd4f5fec44fa",
-      "size": 4600,
+      "sha256": "47302a4473484a933f639eadf92596f68f108ca5588a1039baaa2fc1e64c548f",
+      "size": 5372,
       "icon": "magnet",
       "minApp": "0.27.3",
       "langs": [
