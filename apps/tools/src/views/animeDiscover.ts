@@ -18,6 +18,9 @@ import { notice, restFor, refreshedOk, failBlock, reaskIn } from './animeNet';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
 import { offerUndo } from '../ui/undo';
+import { isRanked, heroRowsOf, arrange, isHidden, layout } from '../library/homeLayout';
+import { dedupeRows } from '../ui/rowDedupe';
+import { dedupeFranchises } from '../anime/franchise';
 
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Romance', 'Slice of Life', 'Sci-Fi', 'Mystery', 'Horror', 'Psychological', 'Thriller', 'Sports', 'Supernatural', 'Mecha', 'Music', 'Mahou Shoujo', 'Ecchi'];
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960];
@@ -43,7 +46,9 @@ function airingBadge(a: Anime & { sequel?: boolean }): { text: string; kind: 'ne
 }
 
 /** The home rows' card of a show: 16:9, its banner (its cover, cropped, when it has none), its name over it. */
-const land = (a: Anime, p: Omit<PosterItem, 'shape' | 'key' | 'backdrop' | 'image' | 'title' | 'onClick'>): HTMLElement => withMenu(poster({ ...p, key: String(a.id), shape: 'landscape', backdrop: customCover(a.id) ? undefined : a.banner, image: coverOf(a), title: titleOf(a), onClick: open(a) }), { kind: 'anime', id: String(a.id), name: titleOf(a), poster: a.cover, year: a.seasonYear ? String(a.seasonYear) : undefined, rating: a.score ? (a.score / 10).toFixed(1) : undefined });
+// (A computer's card menu can make the show's banner the app's background: views/cardBackdrop.ts.)
+const backdropRow = (a: Anime): MenuRow[] => (isPc() && a.banner ? [{ icon: 'images', label: t('hlSetBackdrop'), run: () => void import('./cardBackdrop').then((x) => x.useAsBackdrop(a.banner!, titleOf(a))) }] : []);
+const land = (a: Anime, p: Omit<PosterItem, 'shape' | 'key' | 'backdrop' | 'image' | 'title' | 'onClick'>): HTMLElement => withMenu(poster({ ...p, key: String(a.id), shape: 'landscape', backdrop: customCover(a.id) ? undefined : a.banner, image: coverOf(a), title: titleOf(a), onClick: open(a) }), { kind: 'anime', id: String(a.id), name: titleOf(a), poster: a.cover, year: a.seasonYear ? String(a.seasonYear) : undefined, rating: a.score ? (a.score / 10).toFixed(1) : undefined }, () => backdropRow(a));
 const notOut = (a: Anime) => a.status === 'NOT_YET_RELEASED';
 /** «Hide unreleased» applied to a row. */
 const out = (xs: Anime[]) => (hideUnreleased() ? xs.filter((a) => !notOut(a)) : xs);
@@ -95,8 +100,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const movies = rail(t('dcMovies'), 'film', { kind: 'land', seeAll: () => { presetSearch({ formats: ['MOVIE'] }); o.goTab('search'); } });
   // (The first row of big tiles: the page's own rows — each goes to it —, the schedule and the list, then the genres.)
   const cats = rail(t('homeCatalogues'), 'apps', { kind: 'square', count: 6 }); cats.row.classList.add('dc-k-cat');
-  const toRow = (r: { el: HTMLElement }, ic: string): CatTile => ({ label: r.el.getAttribute('aria-label') ?? '', icon: ic, onClick: () => goToRow(r.el) });
-  cats.fill([toRow(trending, 'flash'), toRow(airing, 'tv'), toRow(season, 'calendar'), toRow(top10, 'star'), toRow(movies, 'film'), toRow(studios, 'apps'),
+  const toRow = (r: { el: HTMLElement }, ic: string, row: string): CatTile => ({ label: r.el.getAttribute('aria-label') ?? '', icon: ic, row, onClick: () => goToRow(r.el) });
+  cats.fill([toRow(trending, 'flash', 'trending'), toRow(airing, 'tv', 'airing'), toRow(season, 'calendar', 'season'), toRow(top10, 'star', 'top'), toRow(movies, 'film', 'movies'), toRow(studios, 'apps', 'studios'),
     { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
     ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
   body.append(top, cont.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
@@ -104,10 +109,19 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
   // ---- the profile's layout (a computer): order, rows shown, hero, density; its collections as rows
   const homeRows: HomeRow[] = ([['cont', cont], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
-  const layoutNow = () => applyHomeLayout(body, 'anime', heroBox, homeRows, 'cont');
+  // («Surprise me», views/surprise.ts: a trending show at random, one not on the list.)
+  const surprise = h('div', { class: 'dc-surprise-box' }); season.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === 'season') + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') });
+  let pagePool: Anime[] = []; let surpriseEl: import('./surprise').SurpriseEl | null = null;
+  void import('./surprise').then((m) => { if (!o.live()) return; surpriseEl = m.animeSurprise(adult, () => pagePool); surprise.replaceChildren(surpriseEl); });
+  // (Rows moved, hidden or shown: the rows claim their shows again in the new order — a hidden row claims none.)
+  let rowsSig = ''; let lastData: al.DiscoverData | null = null;
+  const layoutNow = () => {
+    applyHomeLayout(body, 'anime', heroBox, homeRows, 'cont'); const rs = JSON.stringify([arrange('anime', homeRows.map((r) => r.key), 'cont'), layout().hidden.anime ?? []]); const had = rowsSig; rowsSig = rs;
+    if (had && had !== rs && lastData) try { fillFrom(lastData); } catch { /* drawn as it was */ }
+  };
   layoutNow();
   void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
-  if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => ({ key: r.key, label: r.label })), 'cont', layoutNow)));
+  if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
 
   // ---- the rows from AniList, in one request
   const heroOf = (a: Anime): HeroItem => ({
@@ -119,24 +133,43 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     list: al.linked() ? { on: !!a.entry, run: async () => { await al.saveOrQueue(a.id, { status: 'PLANNING', progress: 0, score: 0 }, null); return true; } } : undefined,
   });
   let heroSig = '';
+  // (The rows of shows: each can have the Top-10 numerals — the trending row and the best rated by default — and feed
+  // the hero — the trending row by default; one show a franchise in each, no show twice down the page.)
+  const titleRows = [{ key: 'trending', r: trending, ranked: true }, { key: 'airing', r: airing, ranked: false }, { key: 'season', r: season, ranked: false }, { key: 'top', r: top10, ranked: true }, { key: 'movies', r: movies, ranked: false }] as const;
+  type RowKey = typeof titleRows[number]['key'];
+  const chosen = heroRowsOf('anime', titleRows.map((x) => x.key)) as RowKey[];
+  const rankedOf = (k: RowKey) => isRanked('anime', k, titleRows.find((x) => x.key === k)!.ranked);
+  /** A card's corner: its place when the row shows the numerals (each row's own look), else what the row says of it. */
+  const badgeOf = (k: RowKey, i: number, a: Anime & { sequel?: boolean }): Pick<PosterItem, 'badge' | 'badgeKind'> => {
+    if (rankedOf(k)) return k === 'trending' ? { badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain' } : k === 'top' ? { badge: `#${localDigits(i + 1)}`, badgeKind: 'top' } : { badge: `#${localDigits(i + 1)}`, badgeKind: i < 3 ? 'rank' : 'plain' };
+    if (k === 'airing') { const b = airingBadge(a); return { badge: b?.text, badgeKind: b?.kind }; }
+    return {};
+  };
   const fillFrom = (d: al.DiscoverData) => {
+    lastData = d;
     // (The mirror has no banners: its covers stand in, so the hero is never an empty card.)
     const byId = new Map<string, Anime>(); for (const a of [...d.trending, ...d.airing]) byId.set(String(a.id), a);
-    const withBanner = d.trending.filter((a) => a.banner);
-    const heroes = pickHeroItems([{ key: 'trending', items: withBanner.length ? withBanner : d.trending.filter((a) => a.cover) }], { id: (a) => String(a.id), art: (a) => !!(a.banner ?? a.cover), unreleased: notOut });
+    const lists: Record<RowKey, (Anime & { sequel?: boolean })[]> = { trending: dedupeFranchises(d.trending, true), airing: dedupeFranchises(d.airing, true), season: dedupeFranchises(d.season), top: dedupeFranchises(d.top), movies: dedupeFranchises(d.movies) };
+    const heroFrom = (k: RowKey) => { const xs = d[k]; const withBanner = xs.filter((a) => a.banner); return { key: k, items: withBanner.length ? withBanner : xs.filter((a) => a.cover) }; };
+    const heroes = pickHeroItems((chosen.length ? chosen : ['trending' as const]).map(heroFrom), { id: (a) => String(a.id), art: (a) => !!(a.banner ?? a.cover), unreleased: notOut, ...(chosen.length ? { source: chosen } : {}) });
+    for (const a of heroes) byId.set(String(a.id), a);
     // (The hero is drawn again only when its slides change: a refresh with the same shows keeps it — its pictures, the
     // slide it is on.)
     const items = each(heroes, heroOf); const sig = JSON.stringify(items.map((x) => [x.key, x.image, x.title, x.facts, x.chips, x.list?.on]));
-    if (sig !== heroSig || !heroBox.querySelector('.dc-hero:not(.skeleton)')) { heroSig = sig; const el = hero(items, { itemFor: (k) => { const a = byId.get(k); return a ? heroOf(a) : null; } }); heroBox.replaceChildren(el); heroApi(el)?.follow(trending.row); }
-    trending.fill(each(out(d.trending), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: t('dcRank', { n: localDigits(i + 1) }), badgeKind: i < 3 ? 'rank' : 'plain', overlay: overlayOf(a) })));
+    if (sig !== heroSig || !heroBox.querySelector('.dc-hero:not(.skeleton)')) { heroSig = sig; const el = hero(items, { itemFor: (k) => { const a = byId.get(k); return a ? heroOf(a) : null; } }); heroBox.replaceChildren(el); const api = heroApi(el); for (const k of chosen.length ? chosen : ['trending' as const]) api?.follow(titleRows.find((x) => x.key === k)!.r.row); }
+    const order = arrange('anime', homeRows.map((r) => r.key), 'cont');
+    const ded = dedupeRows([...titleRows].filter((x) => !(isPc() && isHidden('anime', x.key))).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)).map((x) => ({ key: x.key, items: out(lists[x.key]), keep: rankedOf(x.key) })), (a) => String(a.id), heroes.map((a) => String(a.id)));
+    const rowOf = (k: RowKey) => ded.get(k) ?? out(lists[k]);
+    trending.fill(each(rowOf('trending'), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, ...badgeOf('trending', i, a), overlay: overlayOf(a) })));
     // (The first row's covers asked for at once, ahead of the rest; the others wait to be scrolled near.)
     trending.row.querySelectorAll<HTMLImageElement>('img').forEach((im, i) => { if (i < 6 && im.loading !== 'eager') { im.loading = 'eager'; im.setAttribute('fetchpriority', 'high'); } });
-    airing.fill(each(out(d.airing), (a) => { const b = airingBadge(a); return land(a, { ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, badge: b?.text, badgeKind: b?.kind, overlay: overlayOf(a) }); }));
-    season.fill(each(out(d.season), (a) => land(a, { ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, overlay: overlayOf(a) })));
+    airing.fill(each(rowOf('airing'), (a, i) => land(a, { ...seenOf(a), sub: a.nextAiring ? t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }) : yearsOf(a), color: a.color, ...badgeOf('airing', i, a), overlay: overlayOf(a) })));
+    season.fill(each(rowOf('season'), (a, i) => land(a, { ...seenOf(a), sub: a.episodes ? countEpisodes(a.episodes) : yearsOf(a), color: a.color, ...badgeOf('season', i, a), overlay: overlayOf(a) })));
     // (Harbor's anime Top 10: the rank numerals in its display face, --font-anime — fetched once, the app's font meanwhile.)
-    top10.fill(each(out(d.top), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, badge: `#${localDigits(i + 1)}`, badgeKind: 'top', overlay: overlayOf(a) })));
+    top10.fill(each(rowOf('top'), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, ...badgeOf('top', i, a), overlay: overlayOf(a) })));
     if (d.top.length) void import('../theme/displayFaces').then((m) => m.ensureFace('anime'));
-    movies.fill(each(out(d.movies), (a) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, overlay: score10(a) })));
+    pagePool = [...d.trending, ...d.season, ...d.top, ...d.movies, ...d.airing]; surpriseEl?.refresh();
+    movies.fill(each(rowOf('movies'), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, ...badgeOf('movies', i, a), overlay: score10(a) })));
   };
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate

@@ -65,6 +65,10 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
       try { sf = { ...sf, ...(JSON.parse(localStorage.getItem('kt.tv.sf') ?? '{}') as Partial<SF>), genres: [] }; } catch { /* first time */ }
       const saveSf = () => { try { localStorage.setItem('kt.tv.sf', JSON.stringify({ ...sf, genres: [] })); } catch { /* full */ } };
       let found: TvMeta[] = []; let note = '';
+      // (The top match and the empty search's genres and «Surprise me»: views/searchTop.ts, loaded beside the search.)
+      let ST: typeof import('./searchTop') | null = null; void import('./searchTop').then((m) => { ST = m; if (my === token && found.length) drawGrid(); }).catch(() => undefined);
+      const goGenre = (g: string) => { let type: TvKind = 'series'; try { const was = (JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as { type?: TvKind }).type; if (was && cm.GENRES[was]?.includes(g)) type = was; localStorage.setItem(PREF_KEY, JSON.stringify({ type, cat: 'top', genre: g })); localStorage.setItem(TAB_KEY, 'browse'); } catch { /* full */ } current = 'browse'; navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; };
+      const emptyExtras = () => { const mine = runs; void import('./searchTop').then((m) => m.tvSearchEmpty({ genre: goGenre })).then((el) => { if (my !== token || mine !== runs || found.length || input.value.trim()) return; gridBox.querySelector('.tv-search-empty')?.remove(); gridBox.append(el); }).catch(() => undefined); };
       const fbar = h('div', { class: 'tv-filters' }); const gridBox = h('div');
       const yearOf = (m: TvMeta) => Number((m.releaseInfo ?? m.year ?? '').slice(0, 4)) || 0;
       const shown = () => {
@@ -84,9 +88,10 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
           h('div', { class: 'chip-row wrap' }, ...([['match', t('tvRelevance')], ['rating', t('tvSortRating')], ['new', t('sortNewest')], ['old', t('tvSortOldest')], ['title', t('sortTitle')]] as const).map(([k, l]) => chip(sf.sort === k, l, () => { sf.sort = k; }))),
           ...(tags.length ? [h('div', { class: 'chip-row wrap tv-genres' }, ...tags.slice(0, 18).map((g) => chip(sf.genres.includes(g), g, () => { sf.genres = sf.genres.includes(g) ? sf.genres.filter((x) => x !== g) : [...sf.genres, g]; })))] : []));
       };
-      const drawGrid = () => { const r = shown(); gridBox.replaceChildren(r.length ? grid(r) : h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))); };
+      // (In the catalogue's order, the first result is the «Top match»: large, over its own picture; the grid holds the rest.)
+      const drawGrid = () => { const r = shown(); const top = ST && sf.sort === 'match' && r.length ? r[0] : null; const rest = top ? r.slice(1) : r; gridBox.replaceChildren(...(top ? [ST!.tvTopMatch(top)] : []), ...(rest.length ? [grid(rest)] : top ? [] : [h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))])); };
       const run = async () => {
-        const s = input.value.trim(); const mine = ++runs; if (!s) { found = []; note = ''; drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); return; }
+        const s = input.value.trim(); const mine = ++runs; if (!s) { found = []; note = ''; drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
         gridBox.replaceChildren(spinner()); fbar.replaceChildren();
         try {
           const r = await cm.searchSmart(s); if (my !== token || mine !== runs) return;
@@ -99,7 +104,7 @@ export function tvView(tab?: TvTab, q?: string): HTMLElement & { dispose?: () =>
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
         } catch (e) { if (mine === runs) gridBox.replaceChildren(fail(e)); }
       };
-      results.append(fbar, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); }
+      results.append(fbar, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); emptyExtras(); }
       const submit = () => { if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); };
       const typed = debounce(() => void run(), 400);
       // (Kept once it is meant — Enter, or the box left —, not each word as it is typed.)

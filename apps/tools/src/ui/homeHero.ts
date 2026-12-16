@@ -104,7 +104,7 @@ export function heroSource(): HeroSource { return (getSettings().homeHeroSource 
  *  artwork first, then those without; not-yet-released titles left out when «Hide unreleased» is on; at most `limit`. */
 export function pickHeroItems<T>(rows: { key: string; items: T[] }[], o: { id: (x: T) => string; art: (x: T) => boolean; unreleased?: (x: T) => boolean; limit?: number; source?: HeroSource }): T[] {
   const src = o.source ?? heroSource(); if (src === 'off') return [];
-  const from = (Array.isArray(src) ? rows.filter((r) => src.includes(r.key)) : rows).filter((r) => r.items.length).slice(0, 2);
+  const from = (Array.isArray(src) ? rows.filter((r) => src.includes(r.key)) : rows).filter((r) => r.items.length).slice(0, Array.isArray(src) ? 4 : 2); // (rows the profile chose: up to four; else the first two)
   const hide = hideUnreleased() && o.unreleased; const seen = new Set<string>(); const withArt: T[] = []; const without: T[] = [];
   const longest = Math.max(0, ...from.map((r) => r.items.length));
   for (let i = 0; i < longest; i++) for (const r of from) { const x = r.items[i]; if (x === undefined) continue; const k = o.id(x); if (seen.has(k) || (hide && o.unreleased!(x))) continue; seen.add(k); (o.art(x) ? withArt : without).push(x); }

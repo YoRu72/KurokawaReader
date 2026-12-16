@@ -116,6 +116,15 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       const lucky = h('button', { type: 'button', class: 'btn tonal small', title: t('animeLucky'), onclick: async () => { try { const r = await al.searchBy({ sort: 'POPULARITY_DESC', adult: getSettings().animeAdult }, 1 + Math.floor(Math.random() * 20)); const a = r.media[Math.floor(Math.random() * r.media.length)]; if (a) navigate(`/anime/${a.id}`); } catch (e) { toast(reasonOf(e), 'error'); } } }, icon('star'), t('animeLucky'));
       const fbadge = h('span', { class: 'af-badge', hidden: true }); const fbtn = h('button', { type: 'button', class: 'btn tonal small anime-filter-btn', onclick: () => filterSheet(f, () => { saveFilters(f); drawActive(); void run(); }) }, icon('filter'), t('animeFilters'), fbadge) as HTMLButtonElement;
       let runs = 0; let page = 1; let all: Anime[] = []; const studioBox = h('div', { class: 'studio-box' });
+      // (A search by words: its first show is the «Top match», large, with its sequels and prequels — views/searchTop.ts —;
+      // the grid holds the rest.)
+      const topBox = h('div', { class: 'top-box' }); let topN = 0; let topCtl: AbortController | null = null;
+      const drawTop = (words: boolean) => {
+        const a = words ? all[0] : undefined; topN = a ? 1 : 0; if (a && topBox.dataset.id === String(a.id)) return;
+        topCtl?.abort(); topCtl = null; topBox.replaceChildren(); topBox.dataset.id = a ? String(a.id) : ''; if (!a) return;
+        const ctl = new AbortController(); topCtl = ctl;
+        void import('./searchTop').then((m) => { if (!ctl.signal.aborted) topBox.replaceChildren(m.animeTopMatch(a, { name: titleOf, format: fmtFormat, signal: ctl.signal })); }).catch(() => undefined);
+      };
       const drawActive = () => {
         const n = filterCount(f); fbadge.hidden = !n; fbadge.textContent = localDigits(n);
         const x = (label: string, rm: () => void, cls = '') => h('button', { type: 'button', class: 'chip small on ' + cls, onclick: () => { rm(); saveFilters(f); drawActive(); void run(); } }, h('span', { dir: 'auto' }, label), icon('close'));
@@ -136,7 +145,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         // quiet mark, so a busy catalogue never leaves it empty. Searches by words are not kept on the device.)
         const skey = !f.q ? `search:${JSON.stringify({ ...f, q: undefined, adult: getSettings().animeAdult, u: al.user()?.id ?? 0 })}` : '';
         const kept = !next && skey ? cached<{ media: Anime[]; hasNext: boolean }>(skey) : null;
-        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all); else results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false; nearEnd.again(); };
+        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all.slice(topN)); else { drawTop(!!f.q); results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, topBox, all.length ? grid(all.slice(topN)) : h('p', { class: 'empty small' }, t('noResults')), more); } more.hidden = !r.hasNext; more.disabled = false; nearEnd.again(); };
         if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.vgrid, .anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
         const shown = () => !!kept || !!results.querySelector('.vgrid, .anime-grid, .grid');
         const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my === token && mine === runs && n > 0 && shown()) sNote.refreshing(); } };
