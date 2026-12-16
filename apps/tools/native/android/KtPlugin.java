@@ -1941,26 +1941,40 @@ public class KtPlugin extends Plugin {
         // the body read only up to maxBytes, the rest never downloaded.)
         final boolean noRedirect = Boolean.TRUE.equals(call.getBoolean("noRedirect", false));
         final long maxBytes = call.getData().has("maxBytes") ? Math.max(0L, call.getData().optLong("maxBytes", 0L)) : 0L;
+        // (`isolated`: third-party code's request — the WebView's cookies neither sent nor written to.)
+        final boolean isolated = Boolean.TRUE.equals(call.getBoolean("isolated", false));
         bg.execute(() -> {
             try {
                 // With DNS over HTTPS on, the connection goes to the address the resolver gave and redirects are
-                // followed here, each by its own name.
+                // followed here, each by its own name — the way the system's client does: never from https down to
+                // http (the 3xx handed back), credentials not carried to another host, a 303 (and a POST's 301/302)
+                // gone on as GET without the body.
                 URL at = new URL(urlStr); HttpURLConnection conn; int code; int hop = 0;
+                String verb = method; boolean sendBody = body != null; boolean otherHost = false;
                 while (true) {
                     conn = KrDoh.open(at); if (noRedirect) conn.setInstanceFollowRedirects(false); else if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
-                    conn.setRequestMethod(method); conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
+                    conn.setRequestMethod(verb); conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
                     boolean hasUa = false; Iterator<String> it = headers.keys();
-                    while (it.hasNext()) { String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue; conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true; }
+                    while (it.hasNext()) {
+                        String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue;
+                        if (otherHost && (k.equalsIgnoreCase("authorization") || k.equalsIgnoreCase("proxy-authorization") || k.equalsIgnoreCase("cookie"))) continue;
+                        if (!sendBody && (k.equalsIgnoreCase("content-type") || k.equalsIgnoreCase("content-length"))) continue;
+                        conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true;
+                    }
                     if (!hasUa) { try { conn.setRequestProperty("User-Agent", android.webkit.WebSettings.getDefaultUserAgent(getContext())); } catch (Exception ignored) {} }
-                    try { String ck = android.webkit.CookieManager.getInstance().getCookie(at.toString()); if (ck != null && !ck.isEmpty() && !headers.has("cookie") && !headers.has("Cookie")) conn.setRequestProperty("Cookie", ck); } catch (Exception ignored) {}
-                    if (body != null) { conn.setDoOutput(true); try (java.io.OutputStream os = conn.getOutputStream()) { os.write(Boolean.TRUE.equals(call.getBoolean("bodyBase64", false)) ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } }
+                    if (!isolated) { try { String ck = android.webkit.CookieManager.getInstance().getCookie(at.toString()); if (ck != null && !ck.isEmpty() && (otherHost || (!headers.has("cookie") && !headers.has("Cookie")))) conn.setRequestProperty("Cookie", ck); } catch (Exception ignored) {} }
+                    if (sendBody) { conn.setDoOutput(true); try (java.io.OutputStream os = conn.getOutputStream()) { os.write(Boolean.TRUE.equals(call.getBoolean("bodyBase64", false)) ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } }
                     code = conn.getResponseCode();
                     String loc = conn.getHeaderField("Location");
                     if (noRedirect || !KrDoh.on() || code < 300 || code >= 400 || loc == null || hop++ >= 9) break;
-                    at = new URL(at, loc); conn.disconnect();
+                    URL next = new URL(at, loc); String scheme = next.getProtocol().toLowerCase(java.util.Locale.ROOT);
+                    if (!scheme.equals("https") && !(scheme.equals("http") && at.getProtocol().equalsIgnoreCase("http"))) break;
+                    if (!next.getHost().equalsIgnoreCase(at.getHost())) otherHost = true;
+                    if (code == 303 || ((code == 301 || code == 302) && verb.equalsIgnoreCase("POST"))) { if (!verb.equalsIgnoreCase("HEAD")) verb = "GET"; sendBody = false; }
+                    at = next; conn.disconnect();
                 }
                 final URL finalUrl = at;
-                try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(urlStr, c); } } catch (Exception ignored) {}
+                if (!isolated) { try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); String where = (KrDoh.on() ? finalUrl : conn.getURL()).toString(); for (String c : set) cm.setCookie(where, c); } } catch (Exception ignored) {} }
                 java.io.InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 final long cap = maxBytes > 0 ? Math.min(maxBytes, 50_000_000L) : 50_000_000L; boolean truncated = false;

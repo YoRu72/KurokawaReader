@@ -7,7 +7,8 @@ export interface HttpResult { status: number; url: string; headers: Record<strin
 export interface HttpInit { method?: string; headers?: Record<string, string>; body?: string; bodyBase64?: boolean; binary?: boolean; /** Given up after this long (the shells stop the request too; the page stops waiting either way). */ timeoutMs?: number;
   /** A redirect handed back as it is (3xx with its Location) instead of followed — the caller checks each hop. Where a
    *  layer cannot read a redirect (the web's fetch), the request fails rather than follow it unchecked. */ noRedirect?: boolean;
-  /** The body read only this far (bytes); the rest is never downloaded and `truncated` is set. */ maxBytes?: number }
+  /** The body read only this far (bytes); the rest is never downloaded and `truncated` is set. */ maxBytes?: number;
+  /** Third-party code's request: no cookie of the app's sent with it, none it sets kept. */ isolated?: boolean }
 /** A redirect the layer could not hand back readable (the web's fetch hides it): never followed. */
 export const REDIRECT_HIDDEN = 'redirect not readable here';
 
@@ -53,7 +54,7 @@ const viaWeb = (host: string): boolean => { const at = webHosts()[host]; return 
 const rememberWeb = (host: string): void => { const w = webHosts(); w[host] = Date.now(); try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 const forgetWeb = (host: string): void => { const w = webHosts(); delete w[host]; try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 async function webFetch(url: string, init: HttpInit): Promise<HttpResult> {
-  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, redirect: init.noRedirect ? 'manual' : 'follow', signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
+  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, redirect: init.noRedirect ? 'manual' : 'follow', ...(init.isolated ? { credentials: 'omit' as const } : {}), signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
   // (The browser hides a redirect's address from the page: it is refused, never followed blind.)
   if (init.noRedirect && (r.type === 'opaqueredirect' || (r.redirected && r.url !== url))) throw new Error(REDIRECT_HIDDEN);
   const headers: Record<string, string> = {}; r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });

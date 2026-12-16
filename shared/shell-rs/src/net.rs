@@ -32,6 +32,9 @@ static VIA_DOH: OnceLock<reqwest::Client> = OnceLock::new();
 /// The same two, with redirects left to the caller (the outside players' relay: client_no_redirect).
 static PLAIN_NR: OnceLock<reqwest::Client> = OnceLock::new();
 static VIA_DOH_NR: OnceLock<reqwest::Client> = OnceLock::new();
+/// Those two without the cookie jar (client_isolated_no_redirect): third-party code's requests carry none of the app's.
+static PLAIN_NR_ISO: OnceLock<reqwest::Client> = OnceLock::new();
+static VIA_DOH_NR_ISO: OnceLock<reqwest::Client> = OnceLock::new();
 static BOOT: OnceLock<reqwest::Client> = OnceLock::new();
 static USER_AGENT: OnceLock<String> = OnceLock::new();
 /// The DoH resolver's address in force (None: the system's DNS).
@@ -427,12 +430,15 @@ fn user_agent() -> String {
 }
 
 fn builder(follow_redirects: bool) -> reqwest::ClientBuilder {
+    bare_builder(follow_redirects).cookie_provider(jar())
+}
+
+fn bare_builder(follow_redirects: bool) -> reqwest::ClientBuilder {
     let policy = if follow_redirects { reqwest::redirect::Policy::limited(20) } else { reqwest::redirect::Policy::none() };
     reqwest::Client::builder()
         .user_agent(user_agent().as_str())
         .redirect(policy)
         .connect_timeout(Duration::from_secs(30))
-        .cookie_provider(jar())
 }
 
 /// The client of a slot (doh::client_slot), built once: with the DoH resolver for the two DoH slots, else the
@@ -468,6 +474,20 @@ fn doh_active() -> bool {
 /// source's headers to its own origin only): the same DoH choice (hook or resolver), the same cookie jar.
 pub fn client_no_redirect() -> Result<&'static reqwest::Client, String> {
     slot_client(doh::client_slot(doh_active(), false))
+}
+
+/// client_no_redirect() without the cookie jar: nothing of the app's (no cookie sent, none kept) goes with the
+/// requests of third-party code (the plugins' fetch). The same DoH choice.
+pub fn client_isolated_no_redirect() -> Result<&'static reqwest::Client, String> {
+    let via_doh = doh_active();
+    let cell = if via_doh { &VIA_DOH_NR_ISO } else { &PLAIN_NR_ISO };
+    if let Some(c) = cell.get() {
+        return Ok(c);
+    }
+    let b = bare_builder(false);
+    let b = if via_doh { b.dns_resolver(Arc::new(DohResolver)) } else { b };
+    let built = b.build().map_err(|e| e.to_string())?;
+    Ok(cell.get_or_init(|| built))
 }
 
 /// main.cjs's kr:set-doh test: the site `host` reached (HEAD https://host/, 12 s at most) with the resolver in force,
