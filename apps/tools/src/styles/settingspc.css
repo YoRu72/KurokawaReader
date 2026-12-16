@@ -113,6 +113,30 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
 :is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn), :is(html.pc .settings-view, .kset-view) .app-actions { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-inline-size: 420px; }
 :is(html.pc .settings-view, .kset-view) .app-actions { flex: none; max-inline-size: none; }
 :is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) > :is(.pick-btn, .btn) { min-width: 0; max-width: none; }
+/* (…each as wide as its words at least: the pair keeps its width and the hint beside it wraps — «Automatic» was cut to «Autom…».) */
+:is(html.pc .settings-view, .kset-view) .card .row > .row:has(> .speed-btn) { flex: none; grid-auto-columns: minmax(max-content, 1fr); }
+/* (Downloads → the folder layout among the rows: a hairline above and below as between rows, its heading a row's title,
+   its buttons the rows' height — it had its own grid, a small bold heading and no lines.) */
+:is(html.pc .settings-view, .kset-view) .card > .dl-layout-slot:has(> .dl-layout > .dl-layout-grid) { position: relative; margin-block-start: 0; padding-block: 16px 8px; }
+:is(html.pc .settings-view, .kset-view) .card > .dl-layout-slot:has(> .dl-layout > .dl-layout-grid) + :is(.row, .switch-row) { margin-block-start: 0; }
+:is(html.pc .settings-view, .kset-view) .card > .dl-layout-slot:has(> .dl-layout > .dl-layout-grid)::before, :is(html.pc .settings-view, .kset-view) .card > .dl-layout-slot:has(> .dl-layout > .dl-layout-grid) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: 0; block-size: 1px; background: var(--kset-hairline); }
+:is(html.pc .settings-view, .kset-view) .card > .dl-layout-slot:has(> .dl-layout > .dl-layout-grid) + :is(.row, .switch-row)::before { inset-inline: var(--kset-row-pad); }
+:is(html.pc .settings-view, .kset-view) .dl-layout { margin: 0; gap: 0; }
+:is(html.pc .settings-view, .kset-view) .dl-layout-head { margin: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) .dl-layout > .hint { margin: 4px 0 12px; max-inline-size: 66ch; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) .dl-layout-grid { row-gap: 12px; }
+:is(html.pc .settings-view, .kset-view) .dl-layout-text > span:first-child { font-size: 15px; font-weight: 500; color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) .card .dl-layout-btns .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); }
+:is(html.pc .settings-view, .kset-view) .dl-layout .dl-tidy { margin-block-start: 8px; }
+/* (Shortcuts: the search and «Reset all shortcuts» one pair — the settings' control height and corners, the button on
+   one line in every language; the keys reach the page's edge, the per-row Reset's column there only once a key is changed.) */
+:is(html.pc .settings-view, .kset-view) .kt-keys-box .row-actions > :is(.search-input, .btn) { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); border-radius: 10px; }
+:is(html.pc .settings-view, .kset-view) .kt-keys-box .row-actions > .btn { flex: none; white-space: nowrap; }
+html.pc .kt-keys:not(:has(.kt-key-reset > *)) .kt-key-row { grid-template-columns: minmax(0, 1fr) auto; }
+html.pc .kt-keys:not(:has(.kt-key-reset > *)) .kt-key-reset { display: none; }
+/* (A player settings page's «Reset»: the small tonal button of the other pages, not bare text at the page's foot.) */
+:is(html.pc .settings-view, .kset-view) .card .pp-group > .row-actions > .btn.text { border: 1px solid var(--kset-edge-soft); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) .card .pp-group > .row-actions > .btn.text:hover:not(:disabled) { border-color: var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); }
 /* (A narrower window: a row's control goes under its text; a switch stays beside it.) */
 @media (max-width: 1099px) {
   :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
@@ -150,15 +174,8 @@ html .settings-view > .settings-body > .card.kset-cascade > :nth-child(n + 6) { 
 :is(html.pc .settings-view, .kset-view) {
   --kset-ctl-h: 44px; --kset-edge-soft: color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
 }
-/* a switch: a 52 × 32 pill, a 26 px knob 3 px in, 20 px of travel */
-:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]) {
-  flex: none; width: 52px; height: 32px; border: 0; border-radius: 999px; background: var(--md-outline-variant); transition: background-color 140ms ease-out;
-}
-:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox])::before {
-  top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; transform: none; background: var(--md-surface); transition: inset-inline-start 140ms ease-out, background-color 140ms ease-out;
-}
-:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked { background: var(--md-primary); }
-:is(html.pc .settings-view, .kset-view) :is(.switch-row input[type=checkbox], .row > input[type=checkbox], label.row input[type=checkbox]):checked::before { inset-inline-start: 23px; width: 26px; height: 26px; background: var(--md-on-primary); }
+/* (A switch: the app's own, base.css — the settings pages no longer draw their own off state, a dark knob on a dark
+   track unlike every sheet's outlined one.) */
 
 /* a segmented choice: a well with a mark that slides to the choice */
 :is(html.pc .settings-view, .kset-view) .card .segmented { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; inline-size: fit-content; max-inline-size: 100%; padding: 4px; border-radius: 10px; background: var(--md-surface-container-high); box-sizing: border-box; }

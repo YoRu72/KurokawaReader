@@ -175,9 +175,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       appIconRow(),
       row(t('language'), pickButton(t('language'), langOpts, getLangPref(), (v) => { setLangPref(v as 'system'); }, t('close'))),
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
-      row(t('navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t('navCustomizeHint')),
-      toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t('swipeTabsHint')),
-      row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t('uiScaleHint')),
+      row(t(pc() ? 'navCustomizePc' : 'navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t(pc() ? 'navCustomizeHintPc' : 'navCustomizeHint')),
+      toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t(pc() ? 'swipeTabsHintPc' : 'swipeTabsHint')),
+      row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
       ...titleBarRows(rerender),
     );
     const appearance = appearanceCard(rerender);
@@ -199,7 +199,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       !!ktPlugin() ? h('div', { class: 'row' }, h('span', null, t('netHosts'), hostsLine), h('button', { type: 'button', class: 'btn text small', onclick: () => { void ktPlugin()?.configure({ forgetHosts: true }).then(() => { hostsLine.textContent = ''; toast(t('netHostsForgot')); }); } }, t('netHostsForget'))) : null) : null;
     if (connection && !!ktPlugin()) void (ktPlugin() as unknown as { hosts?(): Promise<{ hosts: Record<string, number> }> } | null)?.hosts?.().then((r) => { const e = Object.entries(r.hosts ?? {}); hostsLine.textContent = e.length ? ' ' + e.slice(0, 4).map(([k, v]) => `${k} ≤ ${localDigits(v)}`).join(' · ') + (e.length > 4 ? ' …' : '') : ' ' + t('netHostsNone'); }).catch(() => undefined);
     const downloads = card('downloads', t('downloadsSection'),
-      toggle(t('openDlOnStart'), !!s.openDownloadsOnStart, (v) => updateSettings({ openDownloadsOnStart: v }), t('openDlOnStartHint')),
+      toggle(t('openDlOnStart'), !!s.openDownloadsOnStart, (v) => updateSettings({ openDownloadsOnStart: v }), t(pc() ? 'openDlOnStartHintPc' : 'openDlOnStartHint')),
       row(t('downloadFolder'), canPick ? h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { try { let d: string | null = null; if (window.kurokawaTools?.pickDir) d = await window.kurokawaTools.pickDir(); else if (ktPlugin()) d = (await ktPlugin()!.pickDir()).dir; if (d) { updateSettings({ downloadDir: d }); const ok = await import('./folderAccess').then((m) => m.ensureFolderAccess(d!)); rerender(); if (ok) toast(t('folderPicked', { dir: d })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('folder'), t('changeFolder')) : h('span'), s.downloadDir || t('defaultFolder')),
       // (AN3-E) The folder layout: a computer's rows (root, sections, preview, move); a phone's note.
       (() => { const slot = h('div', { class: 'dl-layout-slot' }); void import('./dlLayoutUi').then((m) => slot.replaceChildren(m.layoutBlock(rerender))); return slot; })(),
@@ -504,7 +504,11 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
   const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
-  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); was?.(); };
+  // (An address set from outside between the Player's pages — #/settings/player/<sub> — is the same route to the app,
+  // so the view is not built again: the page it names shown here, as a tap on the rail does.)
+  const onHash = () => { const m = /^#\/settings\/player\/([a-z]+)/.exec(location.hash); if (root.isConnected && m && pgroups && (PLAYER_SUBS as readonly string[]).includes(m[1]) && `player/${m[1]}` !== pcSec) showSec(`player/${m[1]}`); };
+  window.addEventListener('hashchange', onHash);
+  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;

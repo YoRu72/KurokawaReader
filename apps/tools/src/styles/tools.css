@@ -11,6 +11,11 @@ html.pc .view > :is(.topbar, .filter-chips) { padding-inline: max(var(--gut), ca
 html.pc .view > .filter-chips { padding-block: 4px 6px; }
 /* A mouse cannot swipe: on a computer the chip rows that scroll sideways on a phone wrap onto more lines. */
 html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: visible; -webkit-mask: none; mask: none; }
+/* (Files' chip rows start at the title bar's edge, as every page's first row — their own 16 px put them 20 px before it.) */
+html.pc .files-view .chip-row:is(.files-kinds, .files-roots) { padding-inline: max(var(--gut), calc((100% - var(--col)) / 2 + var(--gut))); }
+/* (The first row under the title bar 18 px below it on every page — it was 6, 18, 26 or 22 px, the row jumping between pages.) */
+html.pc .view > .filter-chips { padding-block-start: 18px; }
+html.pc .view:not(.downloads-view) > .body > :is(.filter-chips, .cap-tabs):first-child { margin-block-start: 0; padding-block-start: 0; } /* (Downloads': already 18, its sticky row's own) */
 .topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); font-weight: 500; }
 
 /* Bottom navigation (phones) */
@@ -36,6 +41,8 @@ html.pc .bottom-nav { display: none; }
 .nav-split-head:first-child { margin-top: 0; }
 .nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
 .nav-custom .dest-row[data-in] .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A phone: the switch left a place's name 110 px — «Torrent s…», «أفلام ومسلس…» —: the name whole, on two lines if need be.) */
+.nav-custom .dest-row[data-in] .grow { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .nav-custom .dest-row[data-in] .icon-btn { width: 36px; height: 36px; }
 .nav-custom .dest-row[data-in] .icon-btn:disabled { opacity: .38; }
 .fab { position: fixed; inset-inline-end: 16px; bottom: calc(var(--nav-h, 68px) + 16px + var(--safe-bottom, 0px)); z-index: 31; } /* (UIHUNT2: above the bar as tall as it is — main.ts --nav-h) */
@@ -361,6 +368,19 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .lib-opt.on .lib-opt-check { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
 .lib-opt.on .lib-opt-check svg { width: 14px; height: 14px; stroke-width: 3; }
 .lib-opt small { color: var(--md-on-surface-variant); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* (One of a list: only a tick when chosen, no box. On or off: the app's switch at the row's end. Filters: chips in a wrapping row.) */
+.lib-opt-check.tick, .lib-opt.on .lib-opt-check.tick { border: 0; background: none; color: var(--md-primary); }
+.lib-opt.on .lib-opt-check.tick svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.lib-opt > .switch { pointer-events: none; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lib-opt.lib-chip { width: auto; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: var(--sh-sm, 8px); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 14px; font-weight: 500; }
+.lib-opt.lib-chip:hover { background: var(--md-surface-container-highest); }
+.lib-opt.lib-chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
+.lib-opt.lib-chip > svg { width: 18px; height: 18px; flex-basis: 18px; }
+.lib-opt.lib-chip.on small { color: inherit; opacity: .85; }
+html:not(.pc) .lib-opt.lib-chip { min-height: 48px; }
+/* («Clear filters» touched the last row of chips.) */
+.lib-sheet-panel > .lib-chips + .btn { margin-block-start: 14px; }
 /* Looks, groups, search, selection */
 .task-list.look-compact .task-card .task-main { padding-block: 6px; }
 .task-list.look-compact .task-card .task-kind { width: 32px; height: 32px; }

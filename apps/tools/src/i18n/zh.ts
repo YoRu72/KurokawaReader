@@ -4291,6 +4291,14 @@ export const zh: Partial<Strings> = {
   keepRunning: "在后台保持运行",
   keepRunningHint: "关闭窗口会将其隐藏到托盘，下载继续。从托盘图标退出。",
   connPerDlHintPc: "慢速连接适合少一些，快速连接适合多一些。速度测试可找出最适合你的数值。",
+  // (A computer: the places are in a sidebar, and things are clicked.)
+  navCustomizePc: "侧边栏",
+  navCustomizeHintPc: "选择侧边栏上显示哪些位置及其顺序。设置始终保留在最后。",
+  swipeTabsHintPc: "在触摸屏上横向滑动页面，切换到侧边栏的下一个或上一个位置",
+  uiScaleHintPc: "调小可在窗口中显示更多内容，调大更易阅读。",
+  openDlOnStartHintPc: "关闭时：当前页面会浮现一个小进度条，点击即可打开下载页面。",
+  themeGalleryHintPc: "Expressive 3 是主主题；玻璃主题会在你所选颜色之上叠加磨砂玻璃。点击即可使用；带图片的主题会先下载。",
+  ppControlsDimHint: "控件后方阴影的深浅（百分比）。",
   dlReadyNext: "下一集",
   // (Frames and A/B, the phone's rotate button)
   toolFramesAb: "逐帧与 A/B",

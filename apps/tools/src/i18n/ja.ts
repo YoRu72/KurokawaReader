@@ -4291,6 +4291,14 @@ export const ja: Partial<Strings> = {
   keepRunning: "バックグラウンドで実行し続ける",
   keepRunningHint: "ウィンドウを閉じるとトレイに隠れ、ダウンロードは続きます。終了はトレイアイコンから。",
   connPerDlHintPc: "遅い回線には少なめ、速い回線には多めが向いています。速度テストで最適な値が分かります。",
+  // (A computer: the places are in a sidebar, and things are clicked.)
+  navCustomizePc: "サイドバー",
+  navCustomizeHintPc: "サイドバーに表示する場所と順番を選びます。設定は常に最後に残ります。",
+  swipeTabsHintPc: "タッチスクリーンでページを横にスワイプして、サイドバーの次または前の場所へ移動します",
+  uiScaleHintPc: "小さくするとウィンドウに多く表示され、大きくすると読みやすくなります。",
+  openDlOnStartHintPc: "オフ: 今いる画面に小さな進捗バーが出ます。クリックでダウンロード画面へ。",
+  themeGalleryHintPc: "Expressive 3 がメインテーマです。ガラスのテーマは選んだ色の上にすりガラスを重ねます。クリックで使用します。画像付きのものは先にダウンロードします。",
+  ppControlsDimHint: "コントロールの後ろの影の濃さ（パーセント）。",
   dlReadyNext: "次",
   // (Frames and A/B, the phone's rotate button)
   toolFramesAb: "フレームと A/B",

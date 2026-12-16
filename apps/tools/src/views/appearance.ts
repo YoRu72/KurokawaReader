@@ -284,7 +284,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     document.querySelectorAll<HTMLElement>('[data-sec="appearance"]').forEach((b) => { const d = b.querySelector('.new-dot'); if (n && !d) b.append(h('i', { class: 'new-dot', 'aria-hidden': 'true' })); else if (!n) d?.remove(); });
   });
   return h('section', { class: 'card', id: 'appearance' }, h('h3', null, t('appearance'), dot),
-    h('p', { class: 'hint' }, t('themeGalleryHint')),
+    h('p', { class: 'hint' }, t(pc ? 'themeGalleryHintPc' : 'themeGalleryHint')),
     gallery,
     def.classic ? null : row(t('glassBlur'), pickButton(t('glassBlur'), [['auto', t('glassBlurAuto')], ['full', t('glassBlurFull'), t('glassBlurFullHint')], ['reduced', t('glassBlurReduced'), t('glassBlurReducedHint')], ['off', t('glassBlurOff'), t('glassBlurOffHint')]], (s.glassBlur ?? 'auto') as BlurPref, (v) => { updateSettings({ glassBlur: v }); rerender(); }, t('close')), glassHint),
     !def.classic && !pc ? toggle(t('glassBattery'), s.glassBattery !== false, (v) => { updateSettings({ glassBattery: v }); rerender(); }, t('glassBatteryHint')) : null,

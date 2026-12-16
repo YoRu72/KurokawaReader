@@ -774,6 +774,14 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 .row-actions { display: inline-flex; gap: 2px; justify-self: end; }
 .row-actions .icon-btn { width: 32px; height: 32px; }
 .dest-row { grid-template-columns: auto auto 1fr auto; }
+/* (A row to reorder — a switch, its icon, its name, then up, down and maybe a third button — «Bottom bar» / «Sidebar» and
+   «Edit this menu»: one line whatever the count of buttons; the grid's four columns wrapped the fifth under the rest.) */
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) { display: flex; }
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > .grow { flex: 1 1 auto; min-width: 0; }
+/* (Its buttons side by side, their own 48 px the space between them: room for the name beside the switch on a phone.) */
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) { gap: 8px; }
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > .icon-btn + .icon-btn { margin-inline-start: -8px; }
+.nav-custom .dest-row > .src { flex: none; }
 
 
 
@@ -1821,17 +1829,17 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 /* Switches, the same everywhere (a Material 3 switch drawn on the checkbox): in sheets' switch rows and in
    Settings' rows — a long label wrapping no longer shrinks the box beside it. */
-.switch-row input[type=checkbox], .settings-view .row > input[type=checkbox], .settings-view label.row input[type=checkbox], .check-row > input[type=checkbox] {
+.switch-row input[type=checkbox], .settings-view .row > input[type=checkbox], .settings-view label.row input[type=checkbox], .check-row > input[type=checkbox], .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child, .nav-custom .dest-row > input[type=checkbox]:first-child {
   -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; cursor: pointer;
   background: var(--md-surface-container-highest); border: 2px solid var(--md-outline); transition: background var(--dur-short, .15s) ease, border-color var(--dur-short, .15s) ease;
 }
-.switch-row input[type=checkbox]::before, .settings-view .row > input[type=checkbox]::before, .settings-view label.row input[type=checkbox]::before, .check-row > input[type=checkbox]::before {
+.switch-row input[type=checkbox]::before, .settings-view .row > input[type=checkbox]::before, .settings-view label.row input[type=checkbox]::before, .check-row > input[type=checkbox]::before, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child::before, .nav-custom .dest-row > input[type=checkbox]:first-child::before {
   content: ''; position: absolute; top: 50%; inset-inline-start: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--md-outline); transform: translateY(-50%); transition: all var(--dur-short, .15s) ease;
 }
-.switch-row input[type=checkbox]:checked, .settings-view .row > input[type=checkbox]:checked, .settings-view label.row input[type=checkbox]:checked, .check-row > input[type=checkbox]:checked { background: var(--md-primary); border-color: var(--md-primary); }
-.switch-row input[type=checkbox]:checked::before, .settings-view .row > input[type=checkbox]:checked::before, .settings-view label.row input[type=checkbox]:checked::before, .check-row > input[type=checkbox]:checked::before { inset-inline-start: 24px; width: 24px; height: 24px; background: var(--md-on-primary); }
+.switch-row input[type=checkbox]:checked, .settings-view .row > input[type=checkbox]:checked, .settings-view label.row input[type=checkbox]:checked, .check-row > input[type=checkbox]:checked, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:checked, .nav-custom .dest-row > input[type=checkbox]:first-child:checked { background: var(--md-primary); border-color: var(--md-primary); }
+.switch-row input[type=checkbox]:checked::before, .settings-view .row > input[type=checkbox]:checked::before, .settings-view label.row input[type=checkbox]:checked::before, .check-row > input[type=checkbox]:checked::before, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:checked::before, .nav-custom .dest-row > input[type=checkbox]:first-child:checked::before { inset-inline-start: 24px; width: 24px; height: 24px; background: var(--md-on-primary); }
 .switch-row input[type=checkbox]:focus-visible, .settings-view .row > input[type=checkbox]:focus-visible, .check-row > input[type=checkbox]:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-.switch-row input[type=checkbox]:disabled , .check-row > input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+.switch-row input[type=checkbox]:disabled , .check-row > input[type=checkbox]:disabled, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:disabled, .nav-custom .dest-row > input[type=checkbox]:first-child:disabled { opacity: .45; cursor: default; }
 
 /* The What's new sheet: the state, then what is new (each row opened or marked seen), the failures with their
    reason, the settings folded. */
@@ -1973,7 +1981,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .s
 .save-as.many .field, .save-as.many .add-size { display: none; }
 .save-as-row { display: flex; align-items: center; gap: 4px; }
 .save-as-row .dot { opacity: .6; font-weight: 600; }
-.save-as-row .ext-in { width: 6em; flex: none; text-align: start; }
+.save-as-row .ext-in { width: 8.5em; flex: none; text-align: start; padding-inline: 14px; } /* (room for its placeholder «Extension» in each language beside the pill's padding) */
 /* (The name takes what is left and may shrink: the extension never pushed off a narrow screen.) */
 .save-as-row > input.grow { flex: 1 1 auto; min-width: 0; width: auto; }
 .add-size, .add-storage { display: flex; align-items: center; gap: 6px; font-size: 13px; min-height: 20px; }

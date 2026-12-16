@@ -15,23 +15,27 @@ export function downloadsOptionsSheet(tasks: Task[], changed: () => void, tab: '
   const draw = (which: typeof tab) => {
     tabs.replaceChildren(...(['filter', 'sort', 'display'] as const).map((id) => h('button', { type: 'button', 'aria-pressed': String(id === which), onclick: () => draw(id) }, t(id === 'filter' ? 'filters' : id === 'sort' ? 'sortBy' : 'displayMode'))));
     panel.replaceChildren();
-    const row = (label: string, on: boolean, click: () => void, ic?: string, trail?: string) => h('button', { type: 'button', class: 'lib-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); changed(); } }, ic ? icon(ic) : h('span', { class: 'lib-opt-check' }, on ? icon('check') : null), h('span', { class: 'grow' }, label), trail ? h('small', null, trail) : null);
+    // (`how`: 'one' — one of a list, a tick when chosen; 'sw' — on or off, a switch at the end; 'chip' — a filter, a chip in a wrapping row.)
+    const row = (label: string, on: boolean, click: () => void, ic?: string, trail?: string, how: 'one' | 'sw' | 'chip' = 'one') => h('button', { type: 'button', class: 'lib-opt' + (how === 'chip' ? ' lib-chip' : '') + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { click(); draw(which); changed(); } },
+      ic ? icon(ic) : how === 'sw' ? null : how === 'chip' ? (on ? icon('check') : null) : h('span', { class: 'lib-opt-check tick' }, on ? icon('check') : null), h('span', { class: 'grow' }, label), trail ? h('small', null, trail) : null,
+      how === 'sw' ? h('span', { class: 'switch', 'aria-hidden': 'true' }, h('input', { type: 'checkbox', checked: on, tabindex: '-1' }), h('i')) : null);
+    const chips = (...b: HTMLElement[]) => h('div', { class: 'lib-chips' }, ...b);
     const toggleIn = (key: 'states' | 'kinds' | 'cats' | 'sizes', id: string) => { const p = dlPrefs(); const cur = new Set(p[key]); if (cur.has(id)) cur.delete(id); else cur.add(id); setDl({ [key]: [...cur] }); };
     const count = (f: (x: Task) => boolean) => String(tasks.filter(f).length);
     const p = dlPrefs();
     if (which === 'filter') {
       panel.append(h('h4', null, t('dlState')));
-      for (const [id, label, st] of STATE_GROUPS) if (tasks.some((x) => st.includes(x.state)) || p.states.includes(id)) panel.append(row(t(label as 'stateDone'), p.states.includes(id), () => toggleIn('states', id), undefined, count((x) => st.includes(x.state))));
+      panel.append(chips(...STATE_GROUPS.filter(([id, , st]) => tasks.some((x) => st.includes(x.state)) || p.states.includes(id)).map(([id, label, st]) => row(t(label as 'stateDone'), p.states.includes(id), () => toggleIn('states', id), undefined, count((x) => st.includes(x.state)), 'chip'))));
       const kinds = KINDS.filter(([id]) => tasks.some((x) => kindOf(x) === id) || p.kinds.includes(id));
-      if (kinds.length > 1) { panel.append(h('h4', null, t('dlKind'))); for (const [id, label, ic] of kinds) panel.append(row(t(label as 'kindTorrent'), p.kinds.includes(id), () => toggleIn('kinds', id), p.kinds.includes(id) ? 'check' : ic, count((x) => kindOf(x) === id))); }
+      if (kinds.length > 1) { panel.append(h('h4', null, t('dlKind'))); panel.append(chips(...kinds.map(([id, label, ic]) => row(t(label as 'kindTorrent'), p.kinds.includes(id), () => toggleIn('kinds', id), p.kinds.includes(id) ? 'check' : ic, count((x) => kindOf(x) === id), 'chip')))); }
       const cats = allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id) || p.cats.includes(c.id));
-      if (cats.length > 1) { panel.append(h('h4', null, t('dlCategory'))); for (const c of cats) panel.append(row(categoryName(c), p.cats.includes(c.id), () => toggleIn('cats', c.id), p.cats.includes(c.id) ? 'check' : c.icon, count((x) => catOf(x).id === c.id))); }
-      panel.append(h('h4', null, t('dlSize'))); for (const [id, label, ok] of SIZES) panel.append(row(t(label as 'sizeSmall'), p.sizes.includes(id), () => toggleIn('sizes', id), undefined, count((x) => ok(x.total || 0))));
+      if (cats.length > 1) { panel.append(h('h4', null, t('dlCategory'))); panel.append(chips(...cats.map((c) => row(categoryName(c), p.cats.includes(c.id), () => toggleIn('cats', c.id), p.cats.includes(c.id) ? 'check' : c.icon, count((x) => catOf(x).id === c.id), 'chip')))); }
+      panel.append(h('h4', null, t('dlSize'))); panel.append(chips(...SIZES.map(([id, label, ok]) => row(t(label as 'sizeSmall'), p.sizes.includes(id), () => toggleIn('sizes', id), undefined, count((x) => ok(x.total || 0)), 'chip'))));
       if (activeFilters(p)) panel.append(h('button', { type: 'button', class: 'btn tonal small', onclick: () => { setDl({ states: [], kinds: [], cats: [], sizes: [] }); draw(which); changed(); } }, icon('close'), t('clearFilters')));
     } else if (which === 'sort') {
       const cur = getSettings().sort as DlSort;
       for (const [id, label, ic] of SORTS) panel.append(row(t(label as 'sort_added'), cur === id, () => { if (cur === id) setDl({ desc: !p.desc }); else { updateSettings({ sort: id as 'added' }); setDl({ desc: id !== 'name' && id !== 'eta' && id !== 'queue' }); } }, cur === id ? 'sort' : ic, cur === id ? (p.desc ? t('sortDescending') : t('sortAscending')) : undefined));
-      panel.append(row(t('dlActiveFirst'), p.activeFirst, () => setDl({ activeFirst: !p.activeFirst })));
+      panel.append(row(t('dlActiveFirst'), p.activeFirst, () => setDl({ activeFirst: !p.activeFirst }), undefined, undefined, 'sw'));
       panel.append(h('p', { class: 'hint' }, t('sortDirHint')));
     } else {
       panel.append(h('h4', null, t('displayMode')));
@@ -39,7 +43,7 @@ export function downloadsOptionsSheet(tasks: Task[], changed: () => void, tab: '
       panel.append(h('h4', null, t('dlGroupBy')));
       for (const [id, label] of [['none', t('dlGroupNone')], ['state', t('dlState')], ['category', t('dlCategory')], ['day', t('dlGroupDay')], ['show', t('dlGroupShow')]] as [DlGroup, string][]) panel.append(row(label, p.group === id, () => setDl({ group: id })));
       panel.append(h('h4', null, t('dlShow')));
-      for (const [k, label] of [['speed', t('dlShowSpeed')], ['eta', t('dlShowEta')], ['size', t('dlShowSize')], ['peers', t('dlShowPeers')]] as [keyof DlPrefs['show'], string][]) panel.append(row(label, p.show[k], () => setDl({ show: { ...p.show, [k]: !p.show[k] } })));
+      for (const [k, label] of [['speed', t('dlShowSpeed')], ['eta', t('dlShowEta')], ['size', t('dlShowSize')], ['peers', t('dlShowPeers')]] as [keyof DlPrefs['show'], string][]) panel.append(row(label, p.show[k], () => setDl({ show: { ...p.show, [k]: !p.show[k] } }), undefined, undefined, 'sw'));
     }
   };
   sh.body.append(tabs, panel); draw(tab);

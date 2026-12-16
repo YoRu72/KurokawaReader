@@ -23,8 +23,8 @@ export function layoutBlock(rerender: () => void): HTMLElement {
   // Reset off while the row is at its default.)
   const grid = h('div', { class: 'dl-layout-grid' });
   const line = (label: string, path: string | undefined, change: () => void, reset: (() => void) | null, cls: string) => grid.append(
-    h('span', { class: 'dl-layout-text ' + cls }, h('span', null, label), h('small', { class: 'src dl-path', dir: 'ltr' }, path ?? t('dlLayoutUnset'))),
-    h('span', { class: 'dl-layout-btns ' + cls }, h('button', { type: 'button', class: 'btn tonal small dl-change', onclick: change }, t('dlChange')), h('button', { type: 'button', class: 'btn text small dl-reset', disabled: !reset, onclick: () => reset?.() }, t('dlReset'))));
+    h('span', { class: 'dl-layout-text ' + cls }, h('span', null, label), path ? h('small', { class: 'src dl-path', dir: 'ltr' }, path) : h('small', { class: 'src' }, t('dlLayoutUnset'))),
+    h('span', { class: 'dl-layout-btns ' + cls }, h('button', { type: 'button', class: 'btn tonal small dl-change', onclick: change }, icon('folder'), t('dlChange')), h('button', { type: 'button', class: 'btn tonal small dl-reset', disabled: !reset, onclick: () => reset?.() }, t('dlReset'))));
   line(t('dlLayoutRoot'), l.root ? joinPath(l.root, APP_FOLDER) : undefined, () => void pick().then(async (d) => { if (!d) return; (await L()).setRoot(d); rerender(); }), l.root ? () => void L().then((m) => { m.setRoot(null); rerender(); }) : null, 'dl-root');
   const on = !!(l.root || SECTIONS.some(([x]) => l[x]));
   if (on) for (const [sec, key] of SECTIONS) line(t(key), sectionDir(l, sec), () => void pick().then(async (d) => { if (!d) return; (await L()).setSection(sec, d); rerender(); }), l[sec] ? () => void L().then((m) => { m.setSection(sec, null); rerender(); }) : null, `dl-sec dl-sec-${sec}`);

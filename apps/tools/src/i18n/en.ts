@@ -5310,6 +5310,14 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   keepRunning: "Keep running in the background",
   keepRunningHint: "Closing the window hides it to the tray and downloads go on. Quit from the tray icon.",
   connPerDlHintPc: "Fewer suit a slow connection, more a fast one. The speed test finds the best for yours.",
+  // (A computer: the places are in a sidebar, and things are clicked.)
+  navCustomizePc: "Sidebar",
+  navCustomizeHintPc: "Choose which places are in the sidebar and their order. Settings always stays, at the end.",
+  swipeTabsHintPc: "On a touch screen, swipe a page sideways to go to the next or previous place of the sidebar",
+  uiScaleHintPc: "Smaller to fit more in the window, larger to read more easily.",
+  openDlOnStartHintPc: "Off: a small floating bar shows its progress where you are; click it to open Downloads.",
+  themeGalleryHintPc: "Expressive 3 is the main theme; the glass themes lay frosted panes over the colours you choose. Click one to use it; those with pictures download first.",
+  ppControlsDimHint: "How dark the shade behind the controls is, in percent.",
   dlReadyNext: "Next",
   // (Frames and A/B, the phone's rotate button)
   toolFramesAb: "Frames and A/B",

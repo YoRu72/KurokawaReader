@@ -4291,6 +4291,14 @@ export const ko: Partial<Strings> = {
   keepRunning: "백그라운드에서 계속 실행",
   keepRunningHint: "창을 닫으면 트레이로 숨겨지고 다운로드는 계속됩니다. 종료는 트레이 아이콘에서 하세요.",
   connPerDlHintPc: "느린 연결에는 적게, 빠른 연결에는 많게가 맞습니다. 속도 테스트로 가장 알맞은 값을 찾을 수 있습니다.",
+  // (A computer: the places are in a sidebar, and things are clicked.)
+  navCustomizePc: "사이드바",
+  navCustomizeHintPc: "사이드바에 표시할 곳과 순서를 고릅니다. 설정은 항상 맨 끝에 남습니다.",
+  swipeTabsHintPc: "터치스크린에서 페이지를 옆으로 스와이프해 사이드바의 다음 또는 이전 위치로 이동합니다",
+  uiScaleHintPc: "작게 하면 창에 더 많이 보이고, 크게 하면 읽기 쉬워집니다.",
+  openDlOnStartHintPc: "끄면 지금 화면에 작은 진행 바가 떠 있고, 클릭하면 다운로드 화면이 열립니다.",
+  themeGalleryHintPc: "Expressive 3이 기본 테마입니다. 유리 테마는 고른 색 위에 반투명 유리판을 얹습니다. 클릭해서 사용하세요. 사진이 있는 테마는 먼저 내려받습니다.",
+  ppControlsDimHint: "컨트롤 뒤 그림자의 진하기(퍼센트).",
   dlReadyNext: "다음",
   // (Frames and A/B, the phone's rotate button)
   toolFramesAb: "프레임과 A/B",

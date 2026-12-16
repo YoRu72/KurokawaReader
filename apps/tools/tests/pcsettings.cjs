@@ -66,10 +66,10 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await pick('general'); await p.waitForTimeout(200);
     const r = await p.evaluate(() => { const row = [...document.querySelectorAll('#general .row')].find((x) => x.querySelector('.pick-btn')); const a = row.querySelector('span').getBoundingClientRect(), b = row.querySelector('.pick-btn').getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 12, w: b.width, rw: row.getBoundingClientRect().width }; });
     check(`${lang}: a choice sits at the row's end`, r.same && r.w < r.rw / 2, r);
-    // (The controls: a 52 × 32 switch with a 26 px knob, the controls 44 px high.)
+    // (The controls: the app's 52 × 32 switch — a 24 px knob when on —, the controls 44 px high.)
     const ctl = await p.evaluate(() => { const sw = document.querySelector('#general .switch-row input[type=checkbox]'); const s = sw.getBoundingClientRect(); const k = getComputedStyle(sw, '::before');
       const hs = [...document.querySelectorAll('#general .row > :is(.pick-btn, .btn)')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height)); return { w: s.width, h: s.height, knob: k.width, hs }; });
-    check(`${lang}: a switch 52 × 32, the controls 44 px`, ctl.w === 52 && ctl.h === 32 && ctl.knob === '26px' && ctl.hs.length >= 2 && ctl.hs.every((x) => x === 44), ctl);
+    check(`${lang}: a switch 52 × 32, the controls 44 px`, ctl.w === 52 && ctl.h === 32 && ctl.knob === '24px' && ctl.hs.length >= 2 && ctl.hs.every((x) => x === 44), ctl);
     // (Appearance: the side menu slim or wide, at once, kept in the menu's own key.)
     await pick('appearance'); await p.waitForTimeout(200);
     const wide = await p.evaluate(async () => { const b = (v) => document.querySelector(`.rail-width-row [data-rail-width="${v}"]`); const a0 = document.documentElement.classList.contains('rail-mini') && b('slim')?.getAttribute('aria-checked') === 'true';

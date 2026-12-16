@@ -6,7 +6,7 @@ import { getSettings, updateSettings } from '../settings';
 import { navPlacesAll, BAR_MAX } from '../ui/navPlaces';
 
 export function navCustomizeSheet(): void {
-  const sh = openSheet(t('navCustomize'), t('close')); const list = h('div', { class: 'dest-list nav-custom' });
+  const pc = document.documentElement.classList.contains('pc'); const sh = openSheet(t(pc ? 'navCustomizePc' : 'navCustomize'), t('close')); const list = h('div', { class: 'dest-list nav-custom' });
   const draw = () => {
     const s = getSettings(); const all = navPlacesAll(s).filter((p) => p[0] !== 'settings'); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
     const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
@@ -15,7 +15,7 @@ export function navCustomizeSheet(): void {
     const shown = ids.filter((x) => !hidden.has(x)).length;
     const always = h('div', { class: 'dest-row' }, h('input', { type: 'checkbox', checked: true, disabled: true, 'aria-label': t('navSettings') }), icon('settings'), h('span', { class: 'grow' }, t('navSettings')), h('small', { class: 'src' }, t('navAlways')));
     // (A phone with more places than its bar holds: «In the bar», at most four, and «In the menu» — its «≡».)
-    if (!document.documentElement.classList.contains('pc') && shown > BAR_MAX) {
+    if (!pc && shown > BAR_MAX) {
       const vis = ids.filter((x) => !hidden.has(x)); const main = s.navMain ? s.navMain.filter((x) => vis.includes(x)).slice(0, BAR_MAX) : vis.slice(0, BAR_MAX);
       const rest = sorted.filter((p) => !main.includes(p[0]));
       const setMain = (next: string[]) => { updateSettings({ navMain: next, navOrder: [...next, ...rest.map((p) => p[0]).filter((x) => !next.includes(x))] }); draw(); };
@@ -42,7 +42,7 @@ export function navCustomizeSheet(): void {
       iconButton('arrowUp', t('moveUp'), () => move(i, -1)), iconButton('arrowDown', t('moveDown'), () => move(i, 1)))),
       always);
   };
-  sh.body.append(h('p', { class: 'hint' }, t('navCustomizeHint')), list);
+  sh.body.append(h('p', { class: 'hint' }, t(pc ? 'navCustomizeHintPc' : 'navCustomizeHint')), list);
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { /* (undo-redo) */ const s0 = getSettings(); const was = { navOrder: [...(s0.navOrder ?? [])], navHidden: [...(s0.navHidden ?? [])], navMain: s0.navMain && [...s0.navMain] }; const reset = () => { updateSettings({ navOrder: [], navHidden: [], navMain: undefined }); draw(); }; reset(); offerUndo(t('barReset'), () => { updateSettings({ navOrder: [...was.navOrder], navHidden: [...was.navHidden], navMain: was.navMain }); draw(); }, reset); } }, icon('refresh'), t('reset')));
   draw();
 }
