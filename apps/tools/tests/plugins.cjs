@@ -111,6 +111,9 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   ok('release: headers kept for the player, Range and blank ones dropped', eq(r0.headers, { Referer: 'https://site.test/', N: '5' }), r0.headers);
   ok('release: a magnet keeps its hash and is no direct URL; 4K is 2160p', r2.hash === '0123456789abcdef0123456789abcdef01234567' && r2.url === undefined && r2.resolution === '2160p');
 
+  ok('size: thousands commas, a comma decimal, a bare decimal, binary units', P.parseSize('1,234.5 MB') === 1234500000 && P.parseSize('1,536 MB') === 1536000000 && P.parseSize('1,5 GB') === 1500000000 && P.parseSize('.5 GB') === 500000000 && P.parseSize('2 GiB') === 2147483648 && P.parseSize('x264.1.4GB') === 1400000000 && P.parseSize('none') === 0,
+    ['1,234.5 MB', '1,536 MB', '1,5 GB', '.5 GB', 'x264.1.4GB'].map((x) => P.parseSize(x)));
+
   // ---------- which sources are asked ----------
   const plug = { format: 'plugin' }, add = { format: 'stremio' }, mod = { format: 'hayase' };
   ok('scope: all asks both; add-ons only skips plugins; plugins only skips the rest', P.inScope(plug, 'all') && P.inScope(add, 'all') && !P.inScope(plug, 'addons') && P.inScope(mod, 'addons') && P.inScope(plug, 'plugins') && !P.inScope(add, 'plugins'));

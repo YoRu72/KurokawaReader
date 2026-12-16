@@ -42,11 +42,15 @@ const word = (alts: string) => new RegExp(`(?:^|[^a-z0-9])(?:${alts})(?![a-z0-9]
 const RES: [RegExp, number][] = [[word('2160p|4k|uhd'), 2160], [word('1440p|2k'), 1440], [word('1080p|fhd'), 1080], [word('720p|hd'), 720], [word('576p'), 576], [word('480p|sd'), 480], [word('360p'), 360]];
 /** The resolution named in a text, as whole words (2160p, 4K, UHD → 2160; 1440p, 2K; 1080p, FHD; 720p, HD; 576p; 480p, SD; 360p); 0 when none. */
 export function resolutionOf(text: string): number { for (const [re, v] of RES) if (re.test(text)) return v; return 0; }
-const SIZE = /(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB)\b/i;
+/** A size's number: «1,234.5» with thousands commas, or one dot or comma decimal («1.5», «1,5», «.5»). */
+export const SIZE_NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?|\.\d+`;
+/** That number read (thousands commas dropped, a lone comma as the decimal point); 0 when it is no number. */
+export function sizeNumber(s: string): number { const n = Number(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.')); return Number.isFinite(n) ? n : 0; }
+const SIZE = new RegExp(`(${SIZE_NUM})\\s*(TB|GB|MB|KB)\\b`, 'i');
 const MULT: Record<string, number> = { KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
 /** A size written in a text (a number, a dot or comma decimal, then TB, GB, MB or KB), binary units; 0 when none or zero. */
 export function sizeOfText(...texts: (string | undefined)[]): number {
-  for (const t of texts) { const m = t ? SIZE.exec(t) : null; if (!m) continue; const n = Math.round(Number(m[1].replace(',', '.')) * MULT[m[2].toUpperCase()]); if (n > 0) return n; }
+  for (const t of texts) { const m = t ? SIZE.exec(t) : null; if (!m) continue; const n = Math.round(sizeNumber(m[1]) * MULT[m[2].toUpperCase()]); if (n > 0) return n; }
   return 0;
 }
 /** The video codec a text names (HEVC/x265/H.265, AV1, AVC/x264/H.264). */

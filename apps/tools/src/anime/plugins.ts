@@ -10,6 +10,7 @@ import { nativePlatform } from '../native';
 import { noteHealth, forgetHealth } from './addonHealth';
 import { providers, saveProviders, logoOf, type ProviderEntry, type TorrentResult, type AnimeQuery } from './providers';
 import { callPlugin } from './pluginHost';
+import { SIZE_NUM, sizeNumber } from '../streams/parse';
 
 export const PLUGIN_REFRESH_MS = 6 * 3600_000;
 export const PLUGIN_CALL_MS = 60_000;
@@ -174,7 +175,8 @@ export function parsePluginStreams(json: string): PluginStream[] | null {
 }
 const UNITS: Record<string, number> = { b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 };
 /** «1.4 GB» as bytes (decimal units; KiB-style binary ones), 0 when it is not a size. */
-export function parseSize(s?: string): number { const m = /([\d.,]+)\s*(t|g|m|k)?(i)?b\b/i.exec(s ?? ''); if (!m) return 0; const unit = `${(m[2] ?? '').toLowerCase()}${m[3] ? 'i' : ''}b`; return Math.round(Number(m[1].replace(',', '.')) * (UNITS[unit] ?? 1)); }
+const PSIZE = new RegExp(`(${SIZE_NUM})\\s*(t|g|m|k)?(i)?b\\b`, 'i');
+export function parseSize(s?: string): number { const m = PSIZE.exec(s ?? ''); if (!m) return 0; const unit = `${(m[2] ?? '').toLowerCase()}${m[3] ? 'i' : ''}b`; return Math.round(sizeNumber(m[1]) * (UNITS[unit] ?? 1)); }
 const resolutionOf = (s: string): string | undefined => (/\b(2160p?|4k|uhd)\b/i.test(s) ? '2160p' : /\b(\d{3,4})p\b/i.exec(s)?.[1]?.concat('p'));
 /** One result as a release in the stream lists: labelled with the plugin's name; the headers it needs kept for the
  *  player (blank ones and a Range header dropped). */
