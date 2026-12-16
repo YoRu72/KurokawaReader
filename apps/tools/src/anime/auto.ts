@@ -85,6 +85,12 @@ export async function batchFiles(a: al.Anime, source: import('../engine/types').
   const subs = fs.filter((f) => f.sub && stems.some((x) => (f.path.split('/').pop() ?? '').toLowerCase().startsWith(x)));
   const out = [...vids, ...subs].map((f) => f.index); return out.length < fs.length ? out : null;
 }
+/** Is a release a batch holding episodes `from`–`to`: a season pack (no number), or a range taking them all in — never
+ *  one episode, whatever its batch flag says. */
+export function batchHolds(r: TorrentResult, from: number, to: number): boolean {
+  const p = parseFilename(r.title);
+  return (p.batch || r.type === 'batch') && (p.episode === undefined || (p.episodeEnd !== undefined && p.episode <= from && p.episodeEnd >= to));
+}
 export interface RangeOptions { from: number; to: number; choices: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'>; skipFillers: boolean; skipHave: boolean; preferBatch: boolean }
 /** Episodes `from`–`to` fetched: a batch holding all of them when one fits and is preferred, else one release
  *  per episode; reports each episode as it is settled. */
@@ -95,7 +101,7 @@ export async function downloadRange(a: al.Anime, o: RangeOptions, onEach: (ep: n
   let added = 0; const season = seasonOfShow(a);
   if (o.preferBatch && o.to - o.from >= 3) {
     const q = await buildQuery(a, 0); const all = await searchAll(q, () => undefined);
-    const batch = rank(all.filter((r) => { const p = parseFilename(r.title); return (p.batch || r.type === 'batch') && (p.episode === undefined || (p.episode <= o.from && (p.episodeEnd ?? 9999) >= o.to)); }).filter((r) => pickFor([r], 0, { ...o.choices, season })), o.choices.resolution)[0];
+    const batch = rank(all.filter((r) => batchHolds(r, o.from, o.to)).filter((r) => pickFor([r], 0, { ...o.choices, season })), o.choices.resolution)[0];
     if (batch) { const eps: number[] = []; for (let ep = o.from; ep <= o.to; ep++) if (!have.has(ep) && !fillers.has(ep)) eps.push(ep); if (!eps.length) { for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : 'filler'); return 0; } await addFor(a, batch, 0, eps); for (let ep = o.from; ep <= o.to; ep++) onEach(ep, have.has(ep) ? 'have' : fillers.has(ep) ? 'filler' : 'batch', batch.title); return 1; }
   }
   for (let ep = o.from; ep <= o.to; ep++) {

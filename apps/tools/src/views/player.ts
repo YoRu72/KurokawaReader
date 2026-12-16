@@ -10,7 +10,7 @@ import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { forgetPlayerOpen } from '../player/returnTo';
 
-type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number }[]; meta?: Task['meta']; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
+type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number; meta?: Task['meta'] }[]; meta?: Task['meta']; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
   /** An online source as the site gives it (its headers, HLS or not): another app gets it through the relay; the app's own player gets `inAppUrl()` (the proxy the web view needs). */ origin?: { url: string; headers: Record<string, string>; hls?: boolean }; inAppUrl?: () => Promise<string>;
   /** The app's own player: a fresh address when the one it plays has expired (src/player/streamGuard.ts). */ renew?: () => Promise<string>;
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
@@ -110,6 +110,10 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
   const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
-  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index }))) : undefined;
-  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
+  // (An anime download's files each with their own episode — a batch's meta names none, a stream's only the first —: what is marked watched.)
+  const anime = !!(x.meta as { anilistId?: number } | undefined)?.anilistId;
+  const [E, S] = anime ? await Promise.all([import('../anime/epIndex'), import('../anime/epState')]) : [null, null];
+  const metaOf = (i: number): Task['meta'] | undefined => (E && S ? { ...x.meta, episode: E.episodeOfFile(x, i, S.keptFileEps(x)) } as Task['meta'] : undefined);
+  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index, ...(anime ? { meta: metaOf(g.index) } : {}) }))) : undefined;
+  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...(anime && f ? { meta: metaOf(f.index) } : {}), ...extra });
 }

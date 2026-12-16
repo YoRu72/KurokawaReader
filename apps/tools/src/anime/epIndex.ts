@@ -10,7 +10,9 @@ import { localPathOf } from '../engine/localPath';
 
 /** The show the files are matched to: its titles, its episode count, and where its numbers start when a release
  *  counts from the first season («absolute 25» is episode 1 of a second season after 24). */
-export interface ShowRef { id: number; titles: string[]; episodes?: number | null; offset?: number; season?: number; movie?: boolean }
+export interface ShowRef { id: number; titles: string[]; episodes?: number | null; offset?: number; season?: number; movie?: boolean;
+  /** The episodes of the earlier parts of the same season (a split cour): «S2 - 13» of a second part of 12 is its 1. */
+  part?: number }
 /** A download's files by episode, kept in the task's meta: the file's index → its episodes ([] for an extra or a file of another show). */
 export type FileEps = Record<string, number[]>;
 export interface FileMap { eps: number[]; extra?: ExtraKind; part?: number; version: number; group?: string; quality?: string; crc?: string; wrong?: boolean }
@@ -48,14 +50,15 @@ export function mapFile(path: string, show: ShowRef): FileMap {
     // (Another season's file — unless it counts from the first season and lands in this one: «S01E25» in a pack.)
     if (!(absolute(ep) && season < want)) return { ...base, wrong: true };
   }
-  const fix = (n: number) => (absolute(n) ? n - off : n);
+  const part = show.part ?? 0; const inPart = (n: number) => part > 0 && count !== undefined && n > count && n > part && n - part <= count;
+  const fix = (n: number) => (absolute(n) ? n - off : inPart(n) ? n - part : n);
   if (p.episodeEnd !== undefined && p.episodeEnd > ep) {
     // (Two or three episodes in one file; a longer range in one file's name is a whole pack's name, not a file's.)
     if (p.episodeEnd - ep > 3) return base;
     const out: number[] = []; for (let n = ep; n <= p.episodeEnd; n++) out.push(fix(n)); return { ...base, eps: out };
   }
   ep = fix(ep);
-  if (count !== undefined && count > 0 && ep > count && !absolute(p.episode!)) return { ...base, wrong: true };
+  if (count !== undefined && count > 0 && ep > count && !absolute(p.episode!) && !inPart(p.episode!)) return { ...base, wrong: true };
   return { ...base, eps: [ep] };
 }
 /** A download's files by episode — what is kept in its meta as `fileEps`. In a folder of several shows, a file whose
@@ -102,6 +105,22 @@ export function taskFileEps(t: Task, show: ShowRef, derived?: (t: Task) => FileE
     return pick ? { [String(pick.index)]: [m.episode] } : {};
   }
   return m?.fileEps ?? derived?.(t) ?? fileEpsOf(t.files, show);
+}
+/** The episode a download's file holds, for marking it watched: a single episode's download its own (its chosen file,
+ *  else its largest video, as taskFileEps), else the file's episodes by the kept map (the last of a multi-episode file),
+ *  else its name; undefined for an extra or a file with no number. */
+export function episodeOfFile(t: Task, fileIndex: number, kept?: FileEps): number | undefined {
+  const m = t.meta as { fileEps?: FileEps; episode?: number; batch?: boolean; fileIdx?: number } | undefined;
+  if (m?.episode && !m.batch) {
+    const vids = t.files.filter((f) => VIDEO.test(f.path));
+    const own = vids.find((f) => f.index === m.fileIdx && f.priority > 0) ?? [...vids].filter((f) => f.priority > 0 || f.done > 0).sort((x, y) => y.size - x.size)[0] ?? vids[0];
+    // (A release streamed for one episode that turned out to hold several — a batch picked in the sheet —: its other files by their names.)
+    if (vids.length <= 1 || !own || own.index === fileIndex) return m.episode;
+  }
+  const fe = (m?.fileEps ?? kept)?.[String(fileIndex)]; if (fe) return fe.length ? fe[fe.length - 1] : undefined;
+  const f = t.files.find((g) => g.index === fileIndex); if (!f) return undefined;
+  const p = parseFilename(baseName(f.path)); if (p.extra || p.episode === undefined || !Number.isInteger(p.episode)) return undefined;
+  return p.episodeEnd === undefined ? p.episode : p.episodeEnd - p.episode <= 3 ? p.episodeEnd : undefined;
 }
 export function buildIndex(o: IndexInput): ShowIndex {
   const { show } = o; const eps = new Map<number, EpInfo>(); const extras: ExtraInfo[] = []; const gone = o.gone ?? new Set<string>();
