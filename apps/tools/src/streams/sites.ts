@@ -21,13 +21,15 @@ export function titleCtx(t: TitleTarget): TitleCtx | null {
   return { kind: t.type, title: name ?? '', titles: name ? [name] : [], ...(t.year ? { year: t.year } : {}), ...(imdb ? { imdb } : {}), ...(t.season !== undefined ? { season: t.season } : {}), ...(t.episode !== undefined ? { episode: t.episode } : {}) };
 }
 
+// («1x02» read as S01E02.)
+const read = (name: string) => parseFilename(name.replace(/\b(\d{1,2})x(\d{2,3})\b/i, (_, s: string, e: string) => `S${s.padStart(2, '0')}E${e}`));
 const flat = (s: string) => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Whether a release named so is the title asked: 'one' (the film, the episode), 'pack' (a pack holding the episode),
  *  or null (another work, season or episode). `sure`: the site matched the work itself (by its id), only the episode
  *  is checked. */
 export function fits(name: string, t: TitleTarget, sure = false): 'one' | 'pack' | null {
-  // («1x02» read as S01E02; a year the name reader took for an episode number is no episode.)
-  const p = parseFilename(name.replace(/\b(\d{1,2})x(\d{2,3})\b/i, (_, s: string, e: string) => `S${s.padStart(2, '0')}E${e}`));
+  // (A year the name reader took for an episode number is no episode.)
+  const p = read(name);
   if (p.episode !== undefined && p.episode === p.year) { p.episode = undefined; p.episodeEnd = undefined; }
   if (!sure && t.name) {
     // (The name before the season or year, as the release spells it: the title's own, or the title's and more — «Show
@@ -58,6 +60,9 @@ export function asStream(r: SearchResult, t: TitleTarget, src: { id: string; nam
   const hash = /btih:([a-f0-9]{40})(?![a-z0-9])/i.exec(r.magnet ?? '')?.[1]?.toLowerCase();
   const direct = !hash && m.direct && r.url && /^https?:/i.test(r.url) ? r.url : undefined;
   if (!hash && !direct) return null;
+  // (A site sure of the episode is believed, but not against the file's own name: TorrentsDB also answers with a big
+  // pack's extras and other seasons' «02» — «S05 02.mkv», «S02 Extra» — for S01E02.)
+  if (m.exact === 'episode' && m.file && t.type === 'series' && t.season !== undefined) { const p = read(m.file); if (p.season !== undefined && (p.season > t.season || (p.seasonEnd ?? p.season) < t.season)) return null; }
   const fit = m.exact === 'episode' ? 'one' : fits(r.title, t, m.exact === 'title') ?? (m.file ? fits(m.file, t, m.exact === 'title') : null);
   if (!fit) return null;
   const res = (r.quality ?? RES.exec(`${r.title} ${m.file ?? ''}`)?.[1] ?? '').toLowerCase().replace('4k', '2160p') || undefined;
