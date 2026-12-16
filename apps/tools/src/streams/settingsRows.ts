@@ -34,7 +34,7 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
     // (Which add-ons and plugins may be picked from: none ticked means all of them.)
     const box = h('div', { class: 'stream-pick-names' }); out.push(box);
     void providers().then((ps) => {
-      const names = (kind: 'addon' | 'plugin') => [...new Set(ps.filter((x) => x.enabled && (kind === 'plugin' ? x.format === 'plugin' : x.format !== 'plugin' && x.role !== 'stream')).map((x) => x.name))];
+      const names = (kind: 'addon' | 'plugin') => [...new Set(ps.filter((x) => x.enabled && x.manifestEnabled !== false && (kind === 'plugin' ? x.format === 'plugin' : x.format !== 'plugin' && x.role !== 'stream')).map((x) => x.name))];
       const multi = (label: string, all: string[], on: string[], set: (v: string[]) => void): HTMLElement | null => { if (!all.length) return null; const chips = h('div', { class: 'chip-row wrap' }); const draw = () => chips.replaceChildren(...all.map((n) => h('button', { type: 'button', class: 'chip small' + (on.includes(n) ? ' on' : ''), 'aria-pressed': String(on.includes(n)), onclick: () => { on = on.includes(n) ? on.filter((x) => x !== n) : [...on, n]; set(on); draw(); } }, n))); draw(); return h('div', null, h('span', { class: 'label' }, label), h('small', { class: 'src' }, t('streamPickAnyHint')), chips); };
       box.replaceChildren(...[multi(t('streamPickAddons'), names('addon'), p.streamAutoPlaySelectedAddons, (v) => setPick({ streamAutoPlaySelectedAddons: v })), multi(t('streamPickPlugins'), names('plugin'), p.streamAutoPlaySelectedPlugins, (v) => setPick({ streamAutoPlaySelectedPlugins: v }))].filter((x): x is HTMLElement => !!x));
     }).catch(() => undefined);
