@@ -19,6 +19,12 @@ public class MainActivity extends BridgeActivity {
         super.onUserLeaveHint();
         if (pipAuto && android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.VERSION.SDK_INT < 31) { try { enterPictureInPictureMode(KtPlugin.pipParamsFor(this, pipW, pipH)); } catch (Throwable ignored) {} }
     }
+    // (The app left — another app in front, the screen off, the floating window closed —: told to the page, which pauses
+    // the video unless playing on in the background was chosen. A floating window that still shows is not «left».)
+    @Override public void onStop() {
+        super.onStop();
+        try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('ktleft'))", null); } catch (Throwable ignored) {}
+    }
     @Override public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration cfg) {
         super.onPictureInPictureModeChanged(on, cfg);
         // (The window's buttons heard only while it floats; each told to the page as «ktpipaction».)

@@ -5,7 +5,7 @@ public class TurnT {
   public static void main(String[] a) {
     ok("landscape: either way of sideways (SENSOR_LANDSCAPE 6)", KtTurn.code("landscape", KtTurn.NONE) == 6);
     ok("portrait: either way of upright (SENSOR_PORTRAIT 7)", KtTurn.code("portrait", KtTurn.NONE) == 7);
-    ok("device: the sensor as the system allows (FULL_USER 13)", KtTurn.code("device", 1) == 13);
+    ok("device: the sensor, whatever the system's lock says (FULL_SENSOR 10)", KtTurn.code("device", 1) == 10);
     ok("auto with nothing kept: UNSPECIFIED", KtTurn.code("auto", KtTurn.NONE) == -1);
     ok("auto: the app's own given back (upright-only app: PORTRAIT 1)", KtTurn.code("auto", 1) == 1);
     ok("an unknown word is the app's own", KtTurn.code("sideways?", 7) == 7 && KtTurn.code(null, KtTurn.NONE) == -1);

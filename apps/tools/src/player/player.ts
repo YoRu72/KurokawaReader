@@ -225,6 +225,12 @@ export function openPlayer(src: PlayerSource): void {
   }
   const pic = new Picture(video, root);
   const wake = navigator.wakeLock && P.keepScreenOn ? navigator.wakeLock.request('screen').catch(() => null) : null;
+  // (The phone: its web view has no wake lock, so the screen slept mid-video — kept awake by the app's window while the
+  // video plays, let go at pause and when the player closes.)
+  const keepPlug = ktPlugin() as unknown as { keepScreen?(o: { on: boolean }): Promise<void> } | null;
+  const keepAwake = (on: boolean) => { if (P.keepScreenOn || !on) void keepPlug?.keepScreen?.({ on }).catch(() => undefined); };
+  for (const ev of ['play', 'playing'] as const) listen(video, ev, () => keepAwake(true));
+  for (const ev of ['pause', 'ended'] as const) listen(video, ev, () => keepAwake(false));
   // (The system bars away while the player is up, as chosen; back when it closes.)
   const barsPlug = ktPlugin() as unknown as { systemBars?(o: { mode: 'both' | 'status' | 'show' }): Promise<void> } | null; if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
   // (The screen's turn: the phone's own when the app is on one — the web view's lock does not always let go —, else the
@@ -436,8 +442,11 @@ export function openPlayer(src: PlayerSource): void {
       next: hasNext ? () => { if (list.length > 1) neighbour(1); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => neighbour(-1) : undefined });
   }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
-  const onHidden = () => { if (document.visibilityState === 'hidden') saveNow(); if (document.visibilityState === 'hidden' && !getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
-  listen(document, 'visibilitychange', onHidden);
+  // (The phone's floating window is this page: the video goes on there. «ktleft»: the app's own word that it was left
+  // — the screen off, another app in front, the floating window closed —, heard even when the page is not told it is hidden.)
+  const leftPause = () => { if (!getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
+  const onHidden = () => { if (document.visibilityState !== 'hidden') return; saveNow(); if (!root.classList.contains('kt-pip')) leftPause(); };
+  listen(document, 'visibilitychange', onHidden); listen(window, 'ktleft', () => { saveNow(); leftPause(); });
 
   // (The place kept the moment the page is hidden or going away — the app killed, the tab shut — not only every few seconds.)
   function placeAt(pos: number, duration: number): PlaceNow { return { pos, duration, speed, sub: S.current?.id, subDelay: S.subDelay }; }
@@ -1643,7 +1652,7 @@ export function openPlayer(src: PlayerSource): void {
       if (on) void asked(); else void import('./returnTo').then((r) => { r.playerClosed({ watched: watchedSent, meta: src.task?.meta ?? src.meta, at }); try { after?.(); } catch { /* none */ } }).then(asked); }
     sessionOff?.(); mediaSessionOff();
     void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); void turnScreen('auto').catch(() => undefined);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); keepAwake(false); void turnScreen('auto').catch(() => undefined);
   }
   root.addEventListener('kt-close', close);
   (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop };

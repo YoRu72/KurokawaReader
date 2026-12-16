@@ -870,13 +870,18 @@ public class KtPlugin extends Plugin {
                 final boolean side = o == KtTurn.SENSOR_LANDSCAPE; final long[] since = { 0 };
                 turnWatch = new android.view.OrientationEventListener(a) { @Override public void onOrientationChanged(int deg) {
                     if (!KtTurn.held(deg, side)) { since[0] = 0; return; } long now = android.os.SystemClock.uptimeMillis(); if (since[0] == 0) { since[0] = now; return; } if (now - since[0] < 600) return;
-                    boolean auto = false; try { auto = android.provider.Settings.System.getInt(a.getContentResolver(), android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 1; } catch (Throwable ignored) {}
-                    stopTurnWatch(); if (auto) a.runOnUiThread(() -> { try { a.setRequestedOrientation(KtTurn.FULL_USER); } catch (Throwable ignored) {} });
+                    stopTurnWatch(); a.runOnUiThread(() -> { try { a.setRequestedOrientation(KtTurn.FULL_SENSOR); } catch (Throwable ignored) {} });
                 } };
                 if (turnWatch.canDetectOrientation()) turnWatch.enable(); else turnWatch = null;
             }
             JSObject r = new JSObject(); r.put("requested", o); call.resolve(r);
         } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+    }
+    /** The screen kept awake while a video plays (the web view has no wake lock of its own): on at play, off at pause
+     *  and when the player closes — the phone's own sleep timer counts again. */
+    @PluginMethod public void keepScreen(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> { try { android.view.Window w = getActivity().getWindow(); if (on) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     /* ---------- the player's floating window (picture in picture): now, or by itself when the app is left playing ---------- */
     /** The floating window's buttons (another player's): back 10 s, play or pause, on 10 s — broadcasts MainActivity hands
