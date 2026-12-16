@@ -989,6 +989,8 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 logic::CloseAct::Hide { note } => {
                     api.prevent_close();
                     let _ = window.hide();
+                    // (A video playing in mpv would go on unseen: the page pauses it, src/downloads/power.ts.)
+                    let _ = app.emit("kt:shell", json!({ "what": "left" }));
                     if note {
                         desk().prefs.close_noted = true;
                         let _ = app.emit("kt:shell", json!({ "what": "closeNoted" }));

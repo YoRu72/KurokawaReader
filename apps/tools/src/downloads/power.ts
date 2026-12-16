@@ -53,6 +53,8 @@ function wireShell(): void {
   d.onShell((m) => {
     const what = m?.what;
     if (what === 'pauseAll' || what === 'resumeAll') void import('../engine').then(async ({ getEngine }) => { const e = getEngine(); const ts = await e.list(); for (const x of ts) { try { if (what === 'pauseAll' && ['downloading', 'metadata', 'queued', 'checking', 'seeding'].includes(x.state)) await e.pause(x.id); else if (what === 'resumeAll' && x.state === 'paused') await e.resume(x.id); } catch { /* one at a time */ } } });
+    // (The window closed to the tray: the player hears it as the app left — it pauses unless playing on in the background was chosen.)
+    else if (what === 'left') window.dispatchEvent(new Event('ktleft'));
     else if (what === 'closeNoted') updateSettings({ power: { ...powerOf(), closeNoted: true } });
     else if (what === 'closeAsk') void import('../ui/dom').then(({ openSheet, h, icon }) => {
       const sh = openSheet(t('closeAskTitle'), t('close')); sh.body.append(h('p', null, t('closeAskBody')));
