@@ -301,9 +301,26 @@ export async function setImmersive(on: boolean): Promise<void> {
   if (desk?.setImmersive) { try { await desk.setImmersive(on); } catch { /* ignore */ } return; }
   const plugins = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: ImmersivePlugin; StatusBar?: StatusBarPlugin } }) | undefined)?.Plugins;
   try {
-    if (nativePlatform() === 'android' && plugins?.Kurokawa?.setImmersive) { await plugins.Kurokawa.setImmersive({ on }); return; }
+    if (nativePlatform() === 'android' && plugins?.Kurokawa?.setImmersive) { watchSafeInsets(); await plugins.Kurokawa.setImmersive({ on }); return; }
     if (plugins?.StatusBar) { if (on) await plugins.StatusBar.hide(); else await plugins.StatusBar.show(); }
   } catch { /* ignore */ }
+}
+
+/** The system bars over the page, told by the Android shell (KurokawaPlugin checkSafeInsets) as --kr-sys-* on the root:
+ *  immersive, the window lies under the bars, and when the system shows them again the WebView's own
+ *  env(safe-area-inset-*) knows only the camera cutout (base.css takes the larger of the two). */
+let safeWatched = false;
+function watchSafeInsets(): void {
+  if (safeWatched) return;
+  safeWatched = true;
+  type SafePlug = { addListener?(ev: 'safeInsets', fn: (d: Record<string, unknown>) => void): Promise<unknown> };
+  const plug = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: SafePlug } }) | undefined)?.Plugins?.Kurokawa;
+  try {
+    void plug?.addListener?.('safeInsets', (d) => {
+      const st = document.documentElement.style;
+      for (const k of ['top', 'bottom', 'left', 'right']) { const n = Math.max(0, Number(d?.[k]) || 0); if (n) st.setProperty(`--kr-sys-${k}`, `${n}px`); else st.removeProperty(`--kr-sys-${k}`); }
+    })?.catch?.(() => undefined);
+  } catch { /* none */ }
 }
 
 // Screen wake lock while reading (Web API; works in Android WebView, desktop Chromium, Safari 16.4+).

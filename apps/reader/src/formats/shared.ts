@@ -290,26 +290,76 @@ export function parseXml(text: string): Document {
   return new DOMParser().parseFromString(text, 'application/xml');
 }
 
-/** Decode text with a sensible fallback for legacy Arabic/Latin encodings. `partial`: the bytes are the head of a
- *  longer file (a title read from its start), so a character cut in two at the end is dropped, not taken for a
- *  sign that the file is not UTF-8 — Arabic, Japanese, Chinese and Korean letters take two to four bytes each. */
+/** Decode text with a sensible fallback for legacy encodings. `partial`: the bytes are the head of a longer file (a
+ *  title read from its start), so a character cut in two at the end is dropped, not taken for a sign that the file is
+ *  not UTF-8 — Arabic, Japanese, Chinese and Korean letters take two to four bytes each. Not UTF-8: UTF-16 without
+ *  its mark (told by its zero bytes), then the Chinese, Japanese and Korean encodings their web novels still come in
+ *  (GBK/GB18030, Big5, Shift-JIS, EUC-KR — the one whose reading has the most of the commonest characters and
+ *  punctuation), else windows-1256 (Arabic) or windows-1252. (A GBK novel used to open as Latin-1 mojibake.) */
 export async function decodeText(blob: Blob, opts: { partial?: boolean } = {}): Promise<string> {
   const buf = await blob.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+  const stream = { stream: !!opts.partial };
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf, stream);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(buf, stream);
   try {
     // (Streaming, the decoder keeps an unfinished last character back instead of failing on it.)
-    return opts.partial ? new TextDecoder('utf-8', { fatal: true }).decode(buf, { stream: true }) : new TextDecoder('utf-8', { fatal: true }).decode(buf);
-  } catch {
-    // Not valid UTF-8. Guess between windows-1256 (Arabic) and windows-1252 by
-    // counting high bytes that land in Arabic letter ranges.
-    const sample = bytes.subarray(0, 4000);
-    let high = 0;
-    for (const b of sample) if (b >= 0xc1 && b <= 0xfe) high++;
-    const enc = high > sample.length * 0.15 ? 'windows-1256' : 'windows-1252';
-    try { return new TextDecoder(enc).decode(buf); } catch { return new TextDecoder().decode(buf); }
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf, stream);
+  } catch { /* not UTF-8 */ }
+  const sample = bytes.subarray(0, 65536);
+  const u16 = utf16Unmarked(sample);
+  if (u16) return new TextDecoder(u16).decode(buf, stream);
+  const cjk = legacyCjk(sample);
+  if (cjk) return new TextDecoder(cjk).decode(buf, stream);
+  // Guess between windows-1256 (Arabic) and windows-1252 by counting high bytes that land in Arabic letter ranges.
+  const head = bytes.subarray(0, 4000);
+  let high = 0;
+  for (const b of head) if (b >= 0xc1 && b <= 0xfe) high++;
+  const enc = high > head.length * 0.15 ? 'windows-1256' : 'windows-1252';
+  try { return new TextDecoder(enc).decode(buf); } catch { return new TextDecoder().decode(buf); }
+}
+
+/** UTF-16 without a byte-order mark: text never holds zero bytes, UTF-16 has them — its line ends are 0A 00 at an
+ *  even place little-endian, 00 0A big-endian (and a Latin letter, digit or space has a zero on the odd bytes, or on
+ *  the even ones). */
+export function utf16Unmarked(b: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  let even = 0, odd = 0, le = 0, be = 0;
+  for (let i = 0; i < b.length; i++) if (b[i] === 0) { if (i & 1) odd++; else even++; }
+  if (even + odd < 2) return null;
+  for (let i = 0; i + 1 < b.length; i += 2) {
+    if ((b[i] === 0x0a || b[i] === 0x0d) && b[i + 1] === 0) le++;
+    else if (b[i] === 0 && (b[i + 1] === 0x0a || b[i + 1] === 0x0d)) be++;
   }
+  if (le !== be) return le > be ? 'utf-16le' : 'utf-16be';
+  if (odd >= (even + odd) * 0.9) return 'utf-16le';
+  if (even >= (even + odd) * 0.9) return 'utf-16be';
+  return null;
+}
+
+// The commonest Chinese characters (simplified and traditional), the commonest Korean syllables, and the punctuation
+// of the three: what a right reading of a legacy-encoded text is full of, and a wrong one (another encoding's bytes
+// read as these) almost never meets.
+const COMMON_CJK = new Set('的一是不了人我在有他这這个個们們中来來上大为為和国國地到以说說时時要就出会會可也你对對生能而子那得于於着著下自之年过過发發后後作里裡用道行所然家种種事成方多经經么麼去法学學如都同现現当當没沒动動面起看定天分还還进進好小部其些主样樣理心她本前开開但因只从從想实實日者意无無力它与與长長把机機十民第公此已工使情明性知全三又关關点點正业業外将將两兩高间間由问問很最重并物手应應见見被什二等老给給回话話头頭女眼声聲走身己再门門吗嗎呢吧啊听聽笑叫让讓真站坐别別每样樣이다는의에가을를하고은지한서로게도기사리나있아그수것들요만니어'
+  + '、。「」『』，！？：；“”（）《》…・');
+const CJK_CANDIDATES = ['gb18030', 'big5', 'shift_jis', 'euc-kr'] as const;
+
+/** Which of the legacy CJK encodings reads these bytes best, or null when none reads them as such text. */
+export function legacyCjk(b: Uint8Array): string | null {
+  let best: string | null = null, bestScore = 0, highChars = 0;
+  for (const enc of CJK_CANDIDATES) {
+    let text: string;
+    try { text = new TextDecoder(enc, { fatal: true }).decode(b, { stream: true }); } catch { continue; }
+    let score = 0, high = 0;
+    for (const ch of text) {
+      const c = ch.codePointAt(0) ?? 0;
+      if (c < 0x80) continue;
+      high++;
+      if (COMMON_CJK.has(ch) || (c >= 0x3041 && c <= 0x3096)) score++;
+      else if ((c >= 0xff61 && c <= 0xff9f) || (c >= 0xe000 && c <= 0xf8ff)) score -= 2;  // half-width kana, private use: another encoding's bytes
+    }
+    if (score > bestScore) { best = enc; bestScore = score; highChars = high; }
+  }
+  return best && bestScore >= Math.max(3, highChars * 0.12) ? best : null;
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -319,9 +369,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
   return e;
 }
 
+/** A ruler line of a plain text: only = # - * _ ~ (or their full-width forms, or box-drawing lines), eight or more. */
+export const RULE_LINE = /^[ \t\u3000]*[=#\-*_~＝＃－＊＿～\u2500-\u257f]{8,}[ \t\u3000]*$/;
+
 export function textToParagraphs(text: string, container: HTMLElement): void {
-  // Blank-line separated paragraphs; single newlines are kept as soft breaks.
-  const paras = text.replace(/\r\n?/g, '\n').split(/\n{2,}/);
+  // Blank-line separated paragraphs (a line of spaces or full-width spaces is blank too: Chinese and Japanese web novels
+  // often «empty» their lines that way); single newlines are kept as line breaks.
+  const paras = text.replace(/\r\n?/g, '\n').split(/\n(?:[ \t\u3000\u00a0]*\n)+/);
   // A long text in runs of paragraphs (div.kr-run), each laid out only when near the screen (content-visibility in
   // reader.css): a novel of several megabytes was laid out whole before its first line showed — seconds on a phone.
   // Until a run is laid out its height is reckoned from its characters and paragraphs (--kr-run-c, --kr-run-p; the
@@ -333,12 +387,31 @@ export function textToParagraphs(text: string, container: HTMLElement): void {
     const t = p.replace(/\n+$/, '');
     if (!t.trim()) continue;
     const pe = el('p', 'kr-txt');
-    pe.textContent = t;
+    fillLines(pe, t);
     if (!long) { container.appendChild(pe); continue; }
     if (!run || chars >= RUN_TEXT || count >= 64) { close(); run = el('div', 'kr-run'); container.appendChild(run); chars = 0; count = 0; }
     run.appendChild(pe); chars += t.length; count++;
   }
   close();
+}
+
+/** A paragraph's text, its ruler lines («=====…», «#####…») each in a span.kr-rule drawn as one rule across the line
+ *  (reader.css) — they wrapped onto two ragged lines —, the lines between them in a span.kr-lines (a block of its own,
+ *  so its first line takes the indent as every other line does). The text itself stays as it is (search, positions,
+ *  highlights). */
+function fillLines(pe: HTMLElement, t: string): void {
+  if (!t.includes('\n') ? !RULE_LINE.test(t) : !t.split('\n').some((l) => RULE_LINE.test(l))) { pe.textContent = t; return; }
+  const lines = t.split('\n');
+  let plain = '';
+  lines.forEach((l, i) => {
+    const text = i < lines.length - 1 ? l + '\n' : l;
+    if (!RULE_LINE.test(l)) { plain += text; return; }
+    if (plain) { pe.append(el('span', 'kr-lines', plain)); plain = ''; }
+    const r = el('span', 'kr-rule', text);
+    if (/[=＝═]/.test(l)) r.dataset.double = '';
+    pe.append(r);
+  });
+  if (plain) pe.append(el('span', 'kr-lines', plain));
 }
 /** About how much text a run of a long plain text holds (characters). */
 const RUN_TEXT = 12_000;
