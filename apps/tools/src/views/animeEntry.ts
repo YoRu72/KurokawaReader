@@ -39,6 +39,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   let a: Anime | null = null; let gone = false; let range = -1; let fillers = new Set<number>(); let streams = 0; let art = new Map<number, al.EpisodeArt>();
   // (The user's notes on this show — loaded with its page, kept on the device — and the module that draws them.)
   let notes: ShowNote[] = []; let NV: typeof import('./animeNotes') | null = null;
+  // (Its further parts — other titles, tags, related covers, characters, statistics, recommendations, discussions —
+  // a module of their own, loaded after the page.)
+  let MORE: import('./animeMore').MoreParts | null = null;
   // (After an episode watched in the player: its row brought into view, and «Review it?» offered once.)
   let dropBar: (() => void) | null = null;
   const askReview = (ep: number) => {
@@ -368,7 +371,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const links = [...(a.links ?? []).filter((l) => l.type === 'STREAMING').slice(0, 6), { site: 'AniList', url: a.url }, ...(a.idMal ? [{ site: 'MyAnimeList', url: `https://myanimelist.net/anime/${a.idMal}` }] : []), ...(a.trailer?.site === 'youtube' ? [{ site: t('tvTrailer'), url: `https://www.youtube.com/watch?v=${a.trailer.id}` }] : [])];
     const linkSec = h('section', { class: 'card' }, h('h3', null, t('animeLinks')), h('div', { class: 'chips' }, ...links.map((l) => h('a', { class: 'chip', href: l.url, target: '_blank', rel: 'noopener' }, icon('external'), l.site))));
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
-    body.replaceChildren(...[head, track, syn, epsSec, notesSec, relSec, linkSec].filter((x): x is HTMLElement => !!x));
+    body.replaceChildren(...[head, track, syn, ...(MORE?.top ?? []), epsSec, notesSec, ...(MORE?.ready ? [] : [relSec]), ...(MORE?.bottom ?? []), linkSec].filter((x): x is HTMLElement => !!x));
     paintSel();
     // (Opened at the next episode — once; never over a row the player asked to show, or while searching.)
     if (!query && !pending('kt.anime.focusEp') && !a.mirror) auto.go(((n) => (n ? `.ep-row[data-ep="${n}"]` : null))(scrollTarget(e?.progress ? nextUp : null, 1)));
@@ -426,7 +429,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (sq) idleWarm([() => al.warmMedia(sq.id, ctl.signal)], ctl.signal);
   };
   // (The show asked for with a time budget; a slow or failed answer is said, with «Try again», in place of the page.)
-  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
+  netLoad<Anime>({ host: body, signal: ctl.signal, live: () => !gone, ask: (net, part) => al.media(id, { ...net, part } as al.HybridNet), show: (m) => { if (gone) return; a = m; draw(); warmSequel(m); if (!MORE) void import('./animeMore').then((x) => { if (gone || MORE) return; MORE = x.animeMore(m, ctl.signal, () => { if (!gone) draw(); }); draw(); }).catch(() => undefined); if (!m.mirror && !fr) void import('./animeFranchise').then((F) => F.franchiseOf(m, ctl.signal).then((chain) => { if (chain.length > 1 && !gone) { fr = { row: F.franchiseRow, chain }; draw(); } })).catch(() => undefined); void Promise.all([import('./animeNotes'), import('../anime/notes').then((N) => N.notesOf(id))]).then(([v, x]) => { NV = v; notes = x; if (gone) return; draw(); focusEp(); const ask = pending('kt.anime.reviewAsk'); if (ask && Date.now() - (ask.at ?? 0) < 10 * 60e3) askReview(ask.ep); }).catch(() => undefined); void loadIndex(m); void fillersOf(m).then((x) => { fillers = x; if (x.size && !gone) draw(); }).catch(() => undefined); void import('../anime/stream').then((st) => st.streamProviders()).then((x) => { streams = x.length; if (streams && !gone) draw(); }).catch(() => undefined); } });
   // Downloads of this show followed as they go: each episode's bar and percentage moved in place; the page
   // redrawn when one is added, finishes or fails.
   // Downloads of this show followed as they go: each episode's own bar and words moved in place; the page redrawn

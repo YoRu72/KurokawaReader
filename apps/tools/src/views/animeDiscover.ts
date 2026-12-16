@@ -125,6 +125,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   };
   layoutNow();
   void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
+  // (Signed in: «Recommended for you», from the list's shows — a module of its own, after the page.)
+  if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(o.signal)).then((r) => { if (!r || o.signal.aborted) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined);
   if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
 
   // ---- the rows from AniList, in one request

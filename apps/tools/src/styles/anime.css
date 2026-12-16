@@ -1890,3 +1890,58 @@ html:not(.pc) .chip.small.bd-chip, html:not(.pc) .stream-filters .chip.small.bd-
 .bd-box { display: contents; }
 .bd-empty .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 html:not(.pc) .bd-empty .btn { min-height: 48px; }
+/* The show's further parts (views/animeMore.ts): other titles, tags, cover rows, characters, statistics, discussions. */
+.anime-about h3 + .al-titles, .anime-about h3 + .al-tags { margin-top: 4px; }
+.anime-about .al-titles + h3 { margin-top: 14px; }
+.al-titles { display: flex; flex-direction: column; gap: 2px; }
+.al-title-row { display: grid; grid-template-columns: minmax(6.5em, auto) 1fr; align-items: center; gap: 4px 12px; }
+.al-title-k { font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); }
+.al-title-v { text-align: start; min-height: var(--tap); padding: 6px 8px; margin-inline-start: -8px; border-radius: var(--sh-md); background: none; color: var(--md-on-surface); font: inherit; font-size: 14px; overflow-wrap: anywhere; cursor: copy; }
+.al-title-v:hover { background: var(--md-surface-container-high); }
+.al-title-v.plain { min-height: 0; cursor: auto; }
+.al-title-v.plain:hover { background: none; }
+.al-tags { gap: var(--tap-gap); }
+.al-tag .al-tag-rank { margin-inline-start: 6px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.al-tag.spoil { background: var(--md-error-container, var(--md-surface-container-high)); color: var(--md-on-error-container, var(--md-on-surface)); }
+.al-tag-reveal svg { width: 14px; height: 14px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 2; }
+.anime-entry .dc-rail { margin-top: 4px; }
+.al-donut { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.al-donut-pic { position: relative; width: 128px; height: 128px; flex: none; }
+.al-donut-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.al-donut-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.al-donut-mid b { font-size: 19px; font-weight: 600; }
+.al-donut-mid small { font-size: 11px; color: var(--md-on-surface-variant); }
+.al-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1 1 200px; max-width: 380px; min-width: 0; }
+.al-legend li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.al-legend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.al-legend small { min-width: 3.6em; text-align: end; font-variant-numeric: tabular-nums; }
+.al-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.al-sub-h { margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.al-scores { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; align-items: end; max-width: 560px; }
+.al-score { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.al-score-bar { position: relative; width: 100%; height: 72px; display: flex; align-items: flex-end; }
+.al-score-bar i { display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: var(--md-primary); }
+.al-score small { font-size: 11px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.al-threads { display: flex; flex-direction: column; }
+.al-thread { min-height: 56px; align-items: center; }
+.al-thread-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; }
+.al-thread { width: 100%; text-align: start; justify-content: flex-start; }
+.al-thread .grow { flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: start; }
+.al-thread-n { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.al-thread-n svg { width: 14px; height: 14px; }
+.al-threads .al-more { align-self: center; margin-top: 6px; }
+.al-op, .al-comment { padding: 10px 0; border-top: 1px solid var(--md-outline-variant); }
+.al-op { border-top: 0; }
+.al-comment[data-depth="1"] { margin-inline-start: 16px; }
+.al-comment[data-depth="2"] { margin-inline-start: 32px; }
+.al-comment[data-depth="3"] { margin-inline-start: 44px; }
+.al-post { white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; margin-top: 4px; }
+.al-post-meta { display: block; }
+.al-post-media { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: var(--sh-full); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 12px; }
+.al-post-media svg { width: 14px; height: 14px; }
+.al-spoiler { min-height: var(--tap); padding: 2px 10px; border-radius: var(--sh-md); background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); font: inherit; font-size: 13px; }
+.al-spoiler-open { background: var(--md-surface-container-high); border-radius: 4px; padding: 0 4px; }
+.al-char-head { display: flex; gap: 16px; align-items: flex-start; }
+.al-char-pic { width: 110px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--sh-lg); flex: none; }
+.al-char-head .al-titles { flex: 1; min-width: 0; }
+.al-char-role { margin: 0 0 6px; }
