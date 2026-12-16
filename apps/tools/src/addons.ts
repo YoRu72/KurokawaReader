@@ -32,6 +32,9 @@ export interface AddonEntry {
   sha256?: string; size?: number; manifestSha256?: string; manifestSize?: number;
   /** The lowest app version this entry runs on: an older app does not take it («needs the app update»). */
   minApp?: string;
+  /** The languages a source's releases are made for (two-letter codes): it starts switched on only for a reader of
+   *  one of them (anime sources; src/anime/providers.ts). */
+  langs?: string[];
   /** Installed even when its version is not higher (a deliberate downgrade). */
   force?: boolean;
 }
