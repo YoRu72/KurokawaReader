@@ -24,6 +24,8 @@ mod batdefs;
 mod batreport;
 mod sevenparse;
 mod commands;
+// (The torrent network check's UDP half — std only: a UDP tracker's connect, the DHT routers' find_node.)
+mod netcheck;
 // (0.21 P9: DNS over HTTPS — kt-core's dohchain put to work, the proxy aria2 uses.)
 mod dohtools;
 // (Stage P6: the computer's side of the downloads — tray, notices, hotkeys, keep-awake, when done, taskbar progress, the
@@ -262,6 +264,7 @@ fn main() {
             commands::kt_last_crash,
             commands::kt_clipboard_text,
             commands::kt_http,
+            commands::kt_net_check,
             commands::kt_check_update,
             commands::kt_set_doh,
             commands::kt_doh_probe,

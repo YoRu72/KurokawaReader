@@ -35,7 +35,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "io-util", "time"] }
 # number is left out (file progress, upload), and deviceInfo says which build it is.
 [features]
 default = ["unproven"]
-unproven = ["pause", "listen", "limits", "fileprog", "listonly", "trackers", "nodhtfile", "upload"]
+unproven = ["pause", "listen", "limits", "fileprog", "listonly", "trackers", "nodhtfile", "upload", "peeropts"]
 pause = []
 listen = []
 limits = []
@@ -44,6 +44,7 @@ listonly = []
 trackers = []
 nodhtfile = []
 upload = []
+peeropts = []
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kt_fake)'] }

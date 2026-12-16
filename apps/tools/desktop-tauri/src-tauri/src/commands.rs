@@ -418,6 +418,14 @@ pub async fn kt_http(o: Value) -> Result<Value, String> {
     http_checked(&o, no_redirect, max).await
 }
 
+/// The torrent network check's UDP half (netcheck.rs): a UDP tracker's connect and the DHT routers' find_node, on a
+/// blocking thread (std sockets, a few seconds at most). The HTTPS half is the page's own, through kt_http.
+#[tauri::command]
+pub async fn kt_net_check() -> Result<Value, String> {
+    let (udp, dht) = tauri::async_runtime::spawn_blocking(crate::netcheck::run).await.map_err(|e| e.to_string())?;
+    Ok(json!({ "udp": { "ok": udp.ok, "host": udp.host }, "dht": { "ok": dht.ok, "host": dht.host, "nodes": dht.nodes } }))
+}
+
 /// kt:http with the plugin proxy's limits: `noRedirect` — a 3xx handed back as it is (the page checks each hop's host
 /// itself before asking for the next); `maxBytes` — the body read only that far, the rest never downloaded
 /// (`truncated` says so).

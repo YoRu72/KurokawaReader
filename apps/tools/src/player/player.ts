@@ -520,11 +520,12 @@ export function openPlayer(src: PlayerSource): void {
   // ---- seek bar (with previews of the time under the finger)
   // (Not for a torrent still coming: each preview would fetch pieces far from where it plays.)
   // (A local file's preview pictures — seekSprite.ts —, made in the background a little after playback starts.)
-  const canPreview = () => getPrefs().seekPreview && !!src.localPath && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && canMakePreviews(src.localPath);
-  let sheets: SpriteSheets | null = null;
+  // (A stream — a link, not a file here — has its frames asked for on hover instead: streamFrames.ts.)
+  const canPreview = () => getPrefs().seekPreview && !(src.task?.kind === 'torrent' && src.task.state !== 'done') && (src.localPath ? canMakePreviews(src.localPath) : /^https?:/i.test(src.url) && canMakePreviews(src.url));
+  let sheets: import('./thumbs').PreviewSource | null = null;
   const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chrome.pcSeek ? chrome.pcSeek.chapterLine : chapterName); bar.parentElement!.append(preview.el); } return preview; };
   // (An HDR picture — mpv says PQ or HLG — tone-mapped in its previews, or they come out grey and washed.)
-  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; sheets = new SpriteSheets(src.localPath!, video.duration, hdr); if (preview) { preview.dispose(); preview = null; } void sheets.start(video.currentTime, mayMakeNow); }, 2000), { once: true });
+  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; if (src.localPath) { const sp = new SpriteSheets(src.localPath, video.duration, hdr); sheets = sp; void sp.start(video.currentTime, mayMakeNow); } else if (Number.isFinite(video.duration)) { const { StreamFrames } = await import('./streamFrames'); if (playerGone || sheets) return; sheets = new StreamFrames(src.url, src.headers, video.duration, hdr, mayMakeNow); } if (preview) { preview.dispose(); preview = null; } }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
   function hidePreview() { preview?.hide(); bubble.hidden = true; chrome.pcSeek?.pill(null); }
   // (The chapter under the pointer or the finger, named in the pill — only while the file has chapters.)

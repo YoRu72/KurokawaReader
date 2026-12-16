@@ -9,6 +9,7 @@ import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
 import { chainImg, type CardKind } from './artChain';
+import { nativePlatform } from '../native';
 
 /** (`fallbacks`: the pictures tried, in order, when the card's own fails — ui/artChain.ts.) */
 export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; fallbacks?: (string | undefined)[]; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
@@ -32,6 +33,15 @@ export function hero(items: HeroItem[], opts?: Parameters<typeof pcHero>[1]): HT
 /** A card's picture: the first of `src` that loads, sized for a card of `kind` (ui/artChain.ts); none left → removed, `failed`. */
 const img = (src: string | undefined | (string | undefined)[], cls = '', failed?: () => void, kind: CardKind = 'poster', loaded?: (im: HTMLImageElement) => void) =>
   chainImg(Array.isArray(src) ? src : [src], kind, { class: `${cls} fade`.trim(), onload: (e: Event) => { fadeIn(e); loaded?.(e.target as HTMLImageElement); } }, failed);
+/** A poster's picture through the small copies kept on the disk (posterCache.ts) where the app has its own request
+ *  path and the cache is on; else — and when that copy fails — straight from the site, the card's other pictures after. */
+const posterImg = (srcs: (string | undefined)[], failed: () => void) => {
+  const src = srcs.find((x) => !!x); let on = false; try { on = !!src && /^https?:/i.test(src) && nativePlatform() !== 'web' && localStorage.getItem('kt.posterCache') !== '0'; } catch { /* no storage */ }
+  if (!on) return img(srcs, '', failed);
+  const el = h('img', { class: 'fade', alt: '', decoding: 'async', onload: fadeIn, onerror: () => { const next = img(srcs, '', failed); if (next) el.replaceWith(next); else { el.remove(); failed(); } } }) as HTMLImageElement;
+  void import('./posterCache').then((m) => m.fillPoster(el, src!)).catch(() => { el.src = src!; });
+  return el;
+};
 /** A card's plate while its picture is not there (none, it failed, or it is still coming and the card has no colour of
  *  its own): soft glows of a hue drawn from its name, the
  *  same each time — never the yellow / orange range. */
@@ -128,7 +138,7 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, img([p.image, ...(p.fallbacks ?? [])], '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, posterImg([p.image, ...(p.fallbacks ?? [])], () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
   if (!p.image || !p.color) putPlate(pic, p.key ?? p.title);

@@ -202,6 +202,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('netTimeout'), numberField(NET.timeout, (v) => setNet({ timeout: Math.max(5, Math.min(600, v)) }), { min: 5, max: 600, width: '6em' }), t('netTimeoutHint')),
       row(t('netProxy'), h('input', { type: 'text', dir: 'ltr', value: NET.proxy, placeholder: 'socks5://127.0.0.1:9050', autocomplete: 'off', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); void import('../downloads/net').then((m) => { if (!m.validProxy(v)) { toast(t('netProxyBad'), 'error'); return; } setNet({ proxy: v }); }); } }), t('netProxyHint')),
       row(t('netConflict'), pickButton(t('netConflict'), [['rename', t('netConflictRename'), t('netConflictRenameHint')], ['overwrite', t('netConflictOverwrite')], ['skip', t('netConflictSkip')]], NET.conflict, (v) => setNet({ conflict: v }), t('close'))),
+      // (Can torrents find peers from this network: HTTPS and UDP trackers, the DHT — views/netCheck.ts.)
+      row(t('netCheckTitle'), h('button', { type: 'button', class: 'btn tonal small kt-netcheck', onclick: () => void import('./netCheck').then((m) => m.netCheckSheet()) }, icon('gauge'), t('netCheckBtn')), t('netCheckHint')),
       !!ktPlugin() ? h('div', { class: 'row' }, h('span', null, t('netHosts'), hostsLine), h('button', { type: 'button', class: 'btn text small', onclick: () => { void ktPlugin()?.configure({ forgetHosts: true }).then(() => { hostsLine.textContent = ''; toast(t('netHostsForgot')); }); } }, t('netHostsForget'))) : null) : null;
     if (connection && !!ktPlugin()) void (ktPlugin() as unknown as { hosts?(): Promise<{ hosts: Record<string, number> }> } | null)?.hosts?.().then((r) => { const e = Object.entries(r.hosts ?? {}); hostsLine.textContent = e.length ? ' ' + e.slice(0, 4).map(([k, v]) => `${k} ≤ ${localDigits(v)}`).join(' · ') + (e.length > 4 ? ' …' : '') : ' ' + t('netHostsNone'); }).catch(() => undefined);
     const downloads = card('downloads', t('downloadsSection'),
@@ -488,9 +490,16 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         ...rows.map((r, i) => h('div', { class: 'usage-row' }, h('span', { class: 'dot', style: { '--c': `var(--cat-${i % 6})` } }), h('span', { class: 'grow' }, r.label, h('small', { class: 'src' }, ` · ${localDigits(r.n)}`)), h('b', null, formatBytes(r.size)))),
         h('div', { class: 'usage-row total' }, h('span', { class: 'grow' }, t('usageDownloads')), h('b', null, formatBytes(total))), free >= 0 ? h('div', { class: 'usage-row' }, h('span', { class: 'grow' }, t('usageFree')), h('b', null, formatBytes(free))) : h('span'));
     })();
+    // Posters: the small copies of the cards' pictures kept on the device (ui/posterCache.ts), their size, a clear.
+    const posterBox = h('div', { class: 'poster-cache' }); if (plat === 'android' || plat === 'desktop') void import('../ui/posterCache').then(async (P) => {
+      const size = await P.posterCacheSize();
+      posterBox.replaceChildren(toggle(t('posterCacheRow'), P.posterCacheOn(), (v) => P.setPosterCache(v), t('posterCacheHint')),
+        h('div', { class: 'row' }, h('span', { class: 'grow' }, t('posterCacheClear'), h('small', { class: 'src' }, t('seekPreviewCacheSize', { size: formatBytes(size.bytes) }))),
+          h('button', { type: 'button', class: 'btn tonal small kt-poster-clear', disabled: !size.files, onclick: async () => { await P.clearPosterCache().catch(() => undefined); toast(t('posterCacheCleared')); rerender(); } }, t('seekPreviewCacheBtn'))));
+    });
     // (The caches, the app's data and, on a computer, its temporary files — on the web too: ./storageCaches.)
     const cachesBox = h('div'); void import('./storageCaches').then((m) => cachesBox.replaceChildren(m.cacheSection())).catch(() => undefined);
-    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox, cachesBox) : card('storage', t('storageSection'), cachesBox);
+    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox, h('h4', null, t('posterCacheTitle')), posterBox, cachesBox) : card('storage', t('storageSection'), cachesBox);
     // Translate on screen (the add-on, Android): its own page.
     const screen = (plat === 'android' || plat === 'desktop') && s.addons.includes('screen') ? card('screen', t('scrTitle'), h('p', { class: 'hint' }, t('scrCardHint')), h('a', { class: 'btn filled', href: '#/screen' }, icon('translate'), t('scrOpenPage'))) : null;
     // Device battery (0.21): the computer's page (views/battery.ts); on Android its own, smaller one — the paired

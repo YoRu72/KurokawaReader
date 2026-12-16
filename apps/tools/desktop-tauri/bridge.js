@@ -315,6 +315,8 @@
 
     /* network */
     http: function (o) { return call('kt_http', { o: obj(o) }); },
+    // (The torrent network check's UDP half: a UDP tracker and the DHT routers asked — netcheck.rs.)
+    netCheck: function () { return call('kt_net_check'); },
     checkUpdate: function (o) { return call('kt_check_update', { o: obj(o) }); },
     /* stage P8 (0.21 P9: the chain): DNS over HTTPS for the app's own requests and aria2's (src-tauri/src/dohtools.rs
        over kt-core's dohchain), the probe, the status, what answered each name; the updater (src-tauri/src/update.rs over kt-core's updatelogic: this build's own release
