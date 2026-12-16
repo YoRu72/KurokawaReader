@@ -51,8 +51,11 @@ type Dl = {
   downloadFile(o: { url: string; name: string; id?: string; connections?: number }): Promise<{ path: string; size: number }>; cancelDownload?(o: { id: string }): Promise<void>;
   installApk(o: { path: string }): Promise<void>; apkInstall?(o: { id: string; path: string; deleteAfter?: boolean }): Promise<void>; canInstall?(): Promise<{ granted: boolean }>; exists?(o: { paths: string[] }): Promise<{ exists: boolean[] }>;
   hashFile?(o: { path: string }): Promise<{ sha256: string; size: number }>; deletePath?(o: { path: string }): Promise<void>;
-  addListener(ev: string, fn: (d: Progress & { id?: string }) => void): unknown;
+  addListener(ev: string, fn: (d: Progress & { id?: string; status?: string; code?: number; message?: string }) => void): unknown;
 };
+/** What Android said of the app's own install after it was handed over: its confirmation shown, or a refusal
+ *  (PackageInstaller.STATUS_FAILURE_* in `code`; 3 is the person cancelling). */
+export type InstallOutcome = { status: 'confirm' } | { status: 'failure'; code?: number; message?: string };
 const KEPT = 'kt.update.file';
 type Kept = { name: string; path: string; size: number; sha256?: string };
 const kept = (): Kept | null => { try { return JSON.parse(localStorage.getItem(KEPT) ?? 'null') as Kept | null; } catch { return null; } };
@@ -82,7 +85,7 @@ function download(kr: Dl, asset: Asset): NonNullable<typeof running> {
       const sub = await Promise.resolve(kr.addListener('downloadProgress', (d) => { if (d.id !== id) return; const total = d.total > 0 ? d.total : asset.size; const got = Math.max(d.got, last); last = got; tell({ got, total, speed: d.speed, connections: d.connections, pct: total ? Math.min(100, Math.floor((got / total) * 100)) : d.pct, phase: 'download', attempt }); })) as { remove?(): void } | undefined;
       try {
         const r = await kr.downloadFile({ url: asset.url, name: asset.name, id, connections: 16 });
-        if (asset.size && r.size && r.size !== asset.size) throw new InstallError('damaged');
+        if (asset.size && r.size && r.size !== asset.size) { void kr.deletePath?.({ path: r.path }).catch(() => undefined); throw new InstallError('damaged'); }
         // The file as GitHub states it, or it is not installed.
         const want = sha256Of(asset);
         if (want && kr.hashFile) { tell({ pct: 100, got: r.size, total: r.size, phase: 'verify' }); const hsh = await kr.hashFile({ path: r.path }); if (hsh.sha256.toLowerCase() !== want) { void kr.deletePath?.({ path: r.path }).catch(() => undefined); throw new InstallError('damaged'); } }
@@ -113,7 +116,7 @@ async function permitted(kr: Dl, timeoutMs = 180000): Promise<boolean> {
 /** Which installer an update goes through on Android (remembered): the app's own, or Android's. */
 export function installVia(): 'app' | 'system' { try { return localStorage.getItem('kt.update.installer') === 'system' ? 'system' : 'app'; } catch { return 'app'; } }
 export function setInstallVia(v: 'app' | 'system'): void { try { localStorage.setItem('kt.update.installer', v); } catch { /* storage blocked */ } }
-export async function fetchAndInstall(asset: Asset, onProgress: (p: Progress) => void, signal?: AbortSignal, o: { fetchOnly?: boolean; onPermission?: () => void; via?: 'app' | 'system' } = {}): Promise<'installing' | 'opened' | 'fetched'> {
+export async function fetchAndInstall(asset: Asset, onProgress: (p: Progress) => void, signal?: AbortSignal, o: { fetchOnly?: boolean; onPermission?: () => void; via?: 'app' | 'system'; onOutcome?: (r: InstallOutcome) => void } = {}): Promise<'installing' | 'opened' | 'fetched'> {
   const platform = nativePlatform();
   if (platform === 'android') {
     const kr = ktPlugin() as unknown as Dl | null; if (!kr) throw new Error('native');
@@ -129,15 +132,27 @@ export async function fetchAndInstall(asset: Asset, onProgress: (p: Progress) =>
     // (The app's own installer — Android's install session, its progress here, then Android's confirmation —, or
     // Android's package installer opened with the file: as chosen in the update sheet.)
     const via = o.via ?? installVia();
-    const install = () => (via === 'app' && kr.apkInstall ? kr.apkInstall({ id: 'self-update', path: path!, deleteAfter: false }) : kr.installApk({ path: path! }));
-    try { await install(); }
-    catch (e) {
-      if (!/permission/i.test(String((e as Error)?.message ?? e))) throw e;
-      // The system's page to allow installing has been opened: once allowed, the install carries on by itself.
-      o.onPermission?.();
-      if (!(await permitted(kr))) throw new InstallError('permission');
-      await install();
-    }
+    const own = via === 'app' && !!kr.apkInstall;
+    const install = () => (own ? kr.apkInstall!({ id: 'self-update', path: path!, deleteAfter: false }) : kr.installApk({ path: path! }));
+    // (The app's own install resolves once the session is handed to Android; Android's answer — its confirmation,
+    // a cancel, Play Protect, a failure — comes later as events. Heard past this call, so the sheet can say it and
+    // offer to try again; a success needs no word, as the app is replaced.)
+    let sub: { remove?(): void } | undefined;
+    if (own) sub = await Promise.resolve(kr.addListener('apkInstall', (d) => {
+      if (d.id !== 'self-update') return;
+      if (d.status === 'confirm') o.onOutcome?.({ status: 'confirm' });
+      else if (d.status === 'failure' || d.status === 'success') { sub?.remove?.(); if (d.status === 'failure') o.onOutcome?.({ status: 'failure', code: d.code, message: d.message }); }
+    })) as { remove?(): void } | undefined;
+    try {
+      try { await install(); }
+      catch (e) {
+        if (!/permission/i.test(String((e as Error)?.message ?? e))) throw e;
+        // The system's page to allow installing has been opened: once allowed, the install carries on by itself.
+        o.onPermission?.();
+        if (!(await permitted(kr))) throw new InstallError('permission');
+        await install();
+      }
+    } catch (e) { sub?.remove?.(); throw e; }
     return 'installing';
   }
   if (platform === 'desktop' && window.kurokawaTools?.installUpdate) {

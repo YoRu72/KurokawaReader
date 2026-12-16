@@ -81,7 +81,7 @@ public class KtScreenService extends Service {
     }
     private void measure() { DisplayMetrics dm = new DisplayMetrics(); wm.getDefaultDisplay().getRealMetrics(dm); sw = dm.widthPixels; sh = dm.heightPixels; }
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
-        super.onConfigurationChanged(c); measure(); clear(); if (bubble != null) snap();
+        super.onConfigurationChanged(c); measure(); KtScreenCapture.resize(this); clear(); if (bubble != null) snap();
         // (Turned: what was followed no longer fits — read again once it settles.)
         if (following) follow = new KtScreenTrack.Follow(sh); if (autoOn) { ui.removeCallbacks(settled); ui.postDelayed(settled, 700); }
     }

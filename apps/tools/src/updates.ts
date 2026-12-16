@@ -10,7 +10,7 @@ import { getSettings, updateSettings } from './settings';
 import { APP_VERSION, TAG_PREFIX, REPO } from './repo';
 import { releasesOf, suitableAsset, fetchAndInstall, keptDownload, downloadRunning, cmpVersion, installVia, setInstallVia, type Release, type Progress } from './installer';
 import { newerThan, whatsNew, versionChange, sha256Of } from './updateCore';
-import { openExternal, nativePlatform } from './native';
+import { openExternal, nativePlatform, ktPlugin } from './native';
 
 const LAST = 'kt.update.lastCheck';
 export const lastChecked = (): number => Number(localStorage.getItem(LAST) ?? 0);
@@ -57,6 +57,9 @@ function offerUpdate(rel: Release, ready: boolean): void {
 /** The first start after an update: said once, with the notes of the versions it brought. */
 function afterUpdate(): void {
   const before = versionChange('kt.update.ran', APP_VERSION); if (!before) return;
+  // (The APK this update came from has done its work: let go of the file too, not only its record — each version's
+  // has its own name, so nothing else would ever replace or remove it.)
+  try { const k = JSON.parse(localStorage.getItem('kt.update.file') ?? 'null') as { path?: string } | null; const kr = ktPlugin() as { deletePath?(o: { path: string }): Promise<unknown> } | null; if (k?.path && kr?.deletePath) void kr.deletePath({ path: k.path }).catch(() => undefined); } catch { /* a record unreadable: dropped below */ }
   localStorage.removeItem('kt.update.file');
   setTimeout(() => {
     const el = h('div', { class: 'toast update-toast', role: 'status' }, h('span', null, t('updatedTo', { v: APP_VERSION })),
@@ -120,7 +123,13 @@ export function showUpdateSheet(rel: Release): void {
     if (!asset) { await openExternal(rel.url); sh.close(); return; }
     go.hidden = true; later.hidden = true; skip.hidden = true; cancel.hidden = false; ctl = new AbortController(); setBar(0, true); status.textContent = t('preparing');
     try {
-      const r = await fetchAndInstall(asset, onProgress, ctl.signal, { onPermission: () => { status.textContent = t('allowInstallHint'); } });
+      const r = await fetchAndInstall(asset, onProgress, ctl.signal, { onPermission: () => { status.textContent = t('allowInstallHint'); }, onOutcome: (o) => {
+        if (!sh.el.isConnected) return;
+        if (o.status === 'confirm') { status.textContent = t('apkConfirm'); return; }
+        const why: Record<number, string> = { 2: t('apkWhyBlocked'), 3: t('apkWhyAborted'), 4: t('apkWhyInvalid'), 5: t('apkWhyConflict'), 6: t('apkWhyStorage'), 7: t('apkWhyIncompatible') };
+        bar.hidden = true; status.textContent = t('apkFailed', { why: (o.code !== undefined && why[o.code]) || o.message || '' });
+        go.hidden = false; go.replaceChildren(icon('refresh'), t('tryAgain'));
+      } });
       if (r === 'opened') sh.close(); else { setBar(100); status.textContent = t('installStarted'); }
     } catch (e) {
       const err = e as Error & { code?: string };

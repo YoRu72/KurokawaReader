@@ -153,9 +153,9 @@ const scanHash = (s) => sha(JSON.stringify(s.samples.map((x) => [x.t, x.luma, x.
     // (Leftovers of a run killed with the app: removed from the folders runs recorded, nothing else.)
     const ran = ONLY.includes('stills') || ONLY.includes('subs'); if (!ran) localStorage.setItem('kt.capture.partDirs', JSON.stringify([OUT]));
     fs.mkdirSync(path.join(OUT, '.Bench Show.kt-part'), { recursive: true }); fs.writeFileSync(path.join(OUT, '.Bench Show.kt-part', 'a.png'), 'x');
-    fs.writeFileSync(path.join(OUT, 'Bench 1.kt-part.png'), 'x'); fs.writeFileSync(path.join(OUT, 'keep.png'), 'x'); fs.mkdirSync(path.join(OUT, 'kept folder'), { recursive: true });
+    fs.writeFileSync(path.join(OUT, 'Bench 1.kt-part.png'), 'x'); fs.writeFileSync(path.join(OUT, 'Clip 1.kt-part.0.mp4'), 'x'); fs.writeFileSync(path.join(OUT, 'keep.png'), 'x'); fs.mkdirSync(path.join(OUT, 'kept folder'), { recursive: true });
     const n = await C.sweepParts(io); const left = fs.readdirSync(OUT);
-    const good = n === 2 && !left.some((f) => /kt-part/.test(f)) && left.includes('keep.png') && left.includes('kept folder');
+    const good = n === 3 && !left.some((f) => /kt-part/.test(f)) && left.includes('keep.png') && left.includes('kept folder');
     console.log(`${good ? 'ok  ' : 'FAIL'} sweep: ${n} leftovers removed, the rest kept`); if (!good) { console.log(left); process.exitCode = 1; }
   }
   route.close();
