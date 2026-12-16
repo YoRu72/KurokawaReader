@@ -877,6 +877,20 @@ export function openPlayer(src: PlayerSource): void {
   const shotName = (ext: string) => { const s0 = video.currentTime; const hh = Math.floor(s0 / 3600), m = Math.floor((s0 % 3600) / 60), sec = Math.floor(s0 % 60), ms = Math.floor((s0 % 1) * 1000); return `${src.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'frame'} ${hh ? `${hh}.` : ''}${String(m).padStart(2, '0')}.${String(sec).padStart(2, '0')}.${String(ms).padStart(3, '0')}.${ext}`; };
   const shotFail = (e: unknown) => toast(t('frameSaveFailed', { why: String((e as Error)?.message ?? e).slice(0, 200) || '?' }), 'error', 8000);
   let shotBusy = false;
+  /** The viewer's subtitle settings as a burnt subtitle takes them (clipArgs.ts SubStyle, plainLook): all of them — the
+   *  box's opacity, the alignment as the page mirrors it, mpv's spacing, the styled-subtitle mode, the picture's size on
+   *  screen — with the font's own proportions (fontCell: libass and the page size a font differently); `by` says who
+   *  draws the track: the page (a loaded subtitle) or mpv (the file's own); the page's second line with its place. */
+  async function subLookNow(by: 'page' | 'mpv' = 'page'): Promise<{ style: import('./clipArgs').SubStyle; second?: import('./clipArgs').SecondLook }> {
+    const P = getPrefs(); const sp = subPrefs(); const fam = P.subFont || DEFAULT_SUB_FONT; const pc = document.documentElement.classList.contains('pc');
+    const align = by === 'mpv' ? sp.align : !pc ? 'center' : document.documentElement.dir === 'rtl' && sp.align !== 'center' ? (sp.align === 'left' ? 'right' : 'left') : sp.align;
+    let cell: number | undefined;
+    try { const [C, FR] = await Promise.all([import('./clipArgs'), import('./fontResolve')]); const b = fam === FR.UTHMAN_SUB_FONT ? await (await import('./fontSources')).bundledFileBytes() : (await (await import('./fonts')).fontFiles([fam]))[fam]; cell = (b && C.fontCell(b)) || undefined; } catch { /* Inter's, then */ }
+    const viewH = parseFloat(getComputedStyle(root).getPropertyValue('--vr-h')) || undefined;
+    const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
+    const two = by === 'page' ? S.secondary : null;
+    return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place, scale: sp.second.scale } } : {}) };
+  }
   async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
     // (mpv draws its own subtitles — an ASS track, the file's — into its picture; a plain line the page draws itself
@@ -933,9 +947,9 @@ export function openPlayer(src: PlayerSource): void {
    *  the same resolver), read back; null when there is no ffmpeg here. */
   async function ffmpegFrame(ext: 'png' | 'jpg'): Promise<Blob | null> {
     const [{ captureIO }, J, R] = await Promise.all([import('../capture/io'), import('../capture/job'), import('../capture/recipe')]); const io = captureIO(); if (io.kind === 'web') return null;
-    const P = getPrefs(); const cur = S.current!; const at = video.currentTime; const id = `shot-${Date.now()}`;
+    const cur = S.current!; const at = video.currentTime; const id = `shot-${Date.now()}`;
     const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < S.packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(S.packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
-    const source = { src: src.localPath ?? src.url, name: src.name, fonts, subtitle: { name: cur.name, ass: cur.ass ? (await import('./subFont')).styledText(cur.ass) : undefined, cues: cur.cues, delay: S.subDelay, style: { font: P.subFont || DEFAULT_SUB_FONT, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } };
+    const source = { src: src.localPath ?? src.url, name: src.name, fonts, subtitle: { name: cur.name, ass: cur.ass ? (await import('./subFont')).styledText(cur.ass) : undefined, cues: cur.cues, delay: S.subDelay, ...(await subLookNow()) } };
     const out = await io.temp(`${id}.${ext}`, '');
     try {
       const r = await J.renderStill(source, { ...R.DEFAULT_RECIPE, subs: 'drawn', width: 0, format: ext, quality: 92 }, at, out, id, {}, io);
@@ -970,14 +984,33 @@ export function openPlayer(src: PlayerSource): void {
   }
   /** The camera: the «Save frame» pad on the video. */
   function screenshot() { toggleFramePad(true, 'shot'); }
-  /** The lines on screen now (an SRT/VTT the page draws) painted onto a saved frame in the player's style. */
+  /** The lines on screen now (an SRT/VTT the page draws, and its second line) painted onto a saved frame as the page
+   *  draws them (anime.css .kt-subs, .kt-cue): the picture's on-screen pixels scaled to the frame's — the size, the
+   *  stroke or glow and shadow or box at its opacity, the weight, the place, the alignment and line spacing on a computer. */
   function drawCuesOn(g: CanvasRenderingContext2D, w: number, hh: number): void {
-    if (!S.current || S.current.ass) return; const now = cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()); if (!now.length) return;
-    const P = getPrefs(); const size = Math.round((hh / 18) * (P.subSize / 100)); g.save();
-    g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '700' : '500'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', 'Inter', sans-serif`; g.direction = 'inherit'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-    const lines = now.filter((c) => !c.top).flatMap((c) => S.plain(c.text).split('\n')); const topLines = now.filter((c) => c.top).flatMap((c) => S.plain(c.text).split('\n'));
-    const paint = (ls: string[], y0: number, up: boolean) => { let y = y0; for (const ln of up ? [...ls].reverse() : ls) { if (P.subBackground === 'box') { const m = g.measureText(ln); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(w / 2 - m.width / 2 - size * 0.3, y - size * 1.1, m.width + size * 0.6, size * 1.25); } g.lineWidth = Math.max(1, P.subOutlineWidth * (hh / 720) * 2); g.strokeStyle = P.subOutline; g.lineJoin = 'round'; if (P.subBackground !== 'none') g.strokeText(ln, w / 2, y); g.fillStyle = P.subColor; g.fillText(ln, w / 2, y); y += up ? -size * 1.25 : size * 1.25; } };
-    paint(lines, hh - hh * 0.04 - (hh * 0.9 * (100 - P.subPos)) / 100, true); paint(topLines, size * 1.3 + hh * 0.03, false);
+    if (!S.current || S.current.ass) return; const tm = (video.currentTime - S.subDelay) / S.speedNow(); const now = cuesAt(S.current.cues, tm); const two = S.secondary;
+    const now2 = two ? cuesAt(two.cues, tm) : []; if (!now.length && !now2.length) return;
+    const P = getPrefs(); const sp = subPrefs(); const pc = document.documentElement.classList.contains('pc');
+    const viewH = parseFloat(getComputedStyle(root).getPropertyValue('--vr-h')) || 0; const px = viewH > 0 ? hh / viewH : hh / 720; const k = P.subSize / 100;
+    const em = (sc = 1) => (viewH > 0 ? Math.min(sc === 1 ? 84 : 96, Math.max(sc === 1 ? 15 : 11, viewH * 0.058 * k * sc)) * px : hh * 0.058 * k * sc);
+    const al = !pc ? 'center' : document.documentElement.dir === 'rtl' && sp.align !== 'center' ? (sp.align === 'left' ? 'right' : 'left') : sp.align;
+    const x = al === 'left' ? w * 0.04 : al === 'right' ? w * 0.96 : w / 2; const ow = Math.max(0, P.subOutlineWidth) * px;
+    g.save(); g.direction = 'inherit'; g.textAlign = al; g.textBaseline = 'bottom'; g.lineJoin = 'round';
+    const line = (ln: string, y: number, size: number) => {
+      g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '800' : '600'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', 'Inter', sans-serif`;
+      if (P.subBackground === 'box') { const m = g.measureText(ln).width; const l0 = al === 'left' ? x : al === 'right' ? x - m : x - m / 2; g.fillStyle = `rgba(0,0,0,${P.subBgOpacity / 100})`; g.fillRect(l0 - 8 * px, y - size * 1.3 - px, m + 16 * px, size * 1.3 + 2 * px); }
+      if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 0.6; g.strokeStyle = P.subOutline; g.strokeText(ln, x, y - size * 0.15); }
+      g.fillStyle = P.subColor;
+      if (P.subBackground === 'shadow') { for (const [c, b0, dy] of [[P.subOutline, ow, 0], [P.subOutline, ow * 1.5, 0], ['rgba(0,0,0,.8)', 3 * px, 2 * px]] as [string, number, number][]) { g.shadowColor = c; g.shadowBlur = b0; g.shadowOffsetY = dy; g.fillText(ln, x, y - size * 0.15); } g.shadowColor = 'transparent'; }
+      else g.fillText(ln, x, y - size * 0.15);
+    };
+    // (Each line 1.3 em tall, its text's foot 0.15 em above the line's; the lines of a cue upward from the foot of the box.)
+    const block = (ls: [string, number][], foot: number) => { let y = foot; for (const [ln, size] of [...ls].reverse()) { line(ln, y, size); y -= size * 1.3 + (pc ? sp.spacing * px : 0) + 2 * px; } };
+    const split = (cs: typeof now, size: number): [string, number][] => cs.flatMap((c) => S.plain(c.text).split('\n').map((l) => [l, size] as [string, number]));
+    const main = split(two ? now : now.filter((c) => !c.top), em()); const topOnes = two ? split(now2, em(sp.second.scale)) : split(now.filter((c) => c.top), em());
+    const foot = hh - hh * (0.05 + Math.max(0, 100 - P.subPos) / 100);
+    if (two && sp.second.place === 'above') block([...topOnes, ...main], foot);
+    else { block(main, foot); if (topOnes.length) { const tall = topOnes.reduce((a2, [, sz]) => a2 + sz * 1.3 + 2 * px, 0); block(topOnes, hh * 0.05 + tall); } }
     g.restore();
   }
   // (The floating window: on a phone the whole app shrinks around the player — the web view has none of its own —;
@@ -1545,7 +1578,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, kind, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay , style: { font: getPrefs().subFont, size: getPrefs().subSize, color: getPrefs().subColor, outline: getPrefs().subOutline, outlineWidth: getPrefs().subOutlineWidth, bold: getPrefs().subBold, italic: getPrefs().subItalic, pos: getPrefs().subPos, background: getPrefs().subBackground } } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, kind, audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, ...(await subLookNow()) } : undefined, ownStyle: embeddedSub ? (await subLookNow('mpv')).style : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {
@@ -1558,10 +1591,9 @@ export function openPlayer(src: PlayerSource): void {
       if (!now) stream = { complete: () => now, onComplete: (fn) => { let un: (() => void) | null = eng.onChange((ts) => { if (!now && whole(ts.find((y) => y.id === tk.id))) { now = true; un?.(); un = null; fn(); } }); return () => { un?.(); un = null; }; } };
     }
     const fonts: Record<string, Uint8Array> = {}; for (let i = 0; i < S.packFonts.length; i++) { try { fonts[`pack-font-${i}.ttf`] = new Uint8Array(await (await fetch(S.packFonts[i])).arrayBuffer()); } catch { /* gone */ } }
-    const P = getPrefs();
     const capMarks = (times: number[] | null) => { bar.querySelectorAll('.kt-capmark').forEach((x) => x.remove()); const D = video.duration; if (!times || !D || !isFinite(D)) return; for (const tm of times) bar.append(h('i', { class: 'kt-capmark', 'aria-hidden': 'true', style: { left: `${Math.max(0, Math.min(100, (tm / D) * 100))}%` } })); };
     openCapture({ video, marks: capMarks, ab: abA !== null && abB !== null ? { a: abA, b: abB } : null, seek: (tm) => { video.pause(); seekTo(tm); }, hasSubtitle: !!S.current || !!(mpv && mpv.tracks().some((x) => x.type === 'sub')), source: { src: src.localPath ?? src.url, name: src.name, meta: src.meta ? { show: (src.meta as { title?: string }).title, ep: (src.meta as { episode?: number }).episode !== undefined ? String((src.meta as { episode?: number }).episode) : undefined } : undefined, chapters: chapters.length ? chapters : undefined, fonts, stream,
-      subtitle: S.current ? { name: S.current.name, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, style: { font: P.subFont || DEFAULT_SUB_FONT, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground } } : undefined } });
+      subtitle: S.current ? { name: S.current.name, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, ...(await subLookNow()) } : undefined } });
   }
 
   // ---- another player's extras: the ambient glow, chapters, skipping openings (the skip-times service), another player
