@@ -41,7 +41,8 @@ export function parseFilename(name: string): Parsed {
   for (const b of brackets) for (const k of b.match(KEYWORDS) ?? []) terms.push(k.toLowerCase());
   // (An SxxEyy inside brackets — «(Season 1,2,3 & Fixed S03E05,S03E06)» — does not make a pack one episode.)
   const batchWord = /\b(batch|complete)\b/i.test(whole);
-  const batch = /\b(batch|complete|season \d|\d{1,3}\s*[-~]\s*\d{1,3})\b/i.test(whole) && !/\bs\d{1,2}\s*e\d{1,4}\b/i.test(s);
+  // (Only the words here: a range or a season makes a batch once read as one below — «Season 2 - 01», «Zom 100 - 05» are single episodes.)
+  const batch = batchWord && !/\bs\d{1,2}\s*e\d{1,4}\b/i.test(s);
   let episode: number | undefined, episodeEnd: number | undefined, season: number | undefined, seasonEnd: number | undefined, year: number | undefined; let tail = '';
   // (AN3) «05a» / «05b»: one episode in two parts — the letter read as the part, the number left for the episode.
   let abPart: number | undefined; s = s.replace(/(\s[-–]\s*\d{1,4})([ab])(?=(?:v\d)?(?:\s|$))/, (_m, n: string, l: string) => { abPart = l === 'a' ? 1 : 2; return n; });
@@ -55,7 +56,10 @@ export function parseFilename(name: string): Parsed {
     for (const b of brackets) { const r = /^\s*(\d{1,4})\s*[-~]\s*(\d{1,4})\s*$/.exec(b); if (r && isYearRange(Number(r[1]), Number(r[2]))) { year = Number(r[1]); yearEnd = Number(r[2]); } else if (r) { episode = Number(r[1]); episodeEnd = Number(r[2]); } }
     // (AN3) «Season 2 - 04», «Part 2 - 03»: the season's or part's number blanked (same length) so it is never read as a range's start.
     const s0 = s; s = s.replace(/\b(?:Season\s*\d{1,2}|S\d{1,2}|\d{1,2}(?:st|nd|rd|th)\s+Season|Part\s*\d{1,2}|Cour\s*\d)\b/gi, (x) => x.replace(/\d/g, '#'));
-    const range = /\s[-–]\s*(\d{1,4})\s*[-~]\s*(\d{1,4})\b/.exec(s) ?? /\b(\d{1,3})\s*[-~]\s*(\d{1,3})\b(?!p)/.exec(s);
+    const dashed = /\s[-–]\s*(\d{1,4})\s*[-~]\s*(\d{1,4})\b/.exec(s); let range = dashed ?? /\b(\d{1,3})\s*[-~]\s*(\d{1,3})\b(?!p)/.exec(s);
+    // (A title ending in a number — «Mob Psycho 100 - 05», «Bungou Stray Dogs 4 - 05» —: the number is the title's, « - 05» the
+    // episode. A bare range counts only rising, and after a title word only unspaced («01-12»), zero-padded or named a batch.)
+    if (range && !dashed && !isYearRange(Number(range[1]), Number(range[2])) && (Number(range[2]) <= Number(range[1]) || (/\s[-~]\s/.test(range[0]) && !/^0/.test(range[1]) && !batchWord && !!s.slice(0, range.index).trim()))) range = null;
     let ep = /\s[-–]\s*(?:E|EP|Episode)?\s*(\d{1,4}(?:\.\d)?)(?:v\d)?\b(?!p|x|\s*[-~]\s*\d)/i.exec(s) ?? /\b(?:E|EP|Episode)\s*(\d{1,4}(?:\.\d)?)\b/i.exec(s) ?? /\s(\d{2,4}(?:\.\d)?)(?:v\d)?\s*$/.exec(s.trim() + ' ') ?? /\s(\d{2,4})(?:v\d)?\s+(?=[\[(]|$)/.exec(s);
     // (A pack named by a number — «[Group] 86 (Eighty Six) [Batch]» —: the number is the title, not an episode.)
     const numberTitle = batchWord && !!ep && !s.slice(0, ep.index).trim();
