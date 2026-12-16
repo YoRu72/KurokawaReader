@@ -62,7 +62,7 @@ public class KtPlugin extends Plugin {
     }
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = false; }
-    @Override protected void handleOnDestroy() { stopTurnWatch(); super.handleOnDestroy(); }
+    @Override protected void handleOnDestroy() { stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
     @Override protected void handleOnResume() { super.handleOnResume(); visible = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
@@ -1750,6 +1750,16 @@ public class KtPlugin extends Plugin {
     /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
     @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
+    /** The player in the phone's media controls (KtMediaSession; src/player/nativeSession.ts): its state, or on false
+     *  to take it all back; the buttons come back as event «mediaAction». Notifications asked for (Android 13) the first
+     *  time a video plays with background play on. */
+    @PluginMethod public void mediaSession(PluginCall call) {
+        final org.json.JSONObject o; try { o = new org.json.JSONObject(call.getData().toString()); } catch (Exception e) { call.reject(e.getMessage()); return; }
+        if (o.optBoolean("on") && o.optBoolean("background") && o.optBoolean("playing")) askNotify();
+        final android.content.Context c = getContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { try { KtMediaSession.get().update(c, o, (a, at) -> { try { JSObject ev = new JSObject(); ev.put("action", a); if (at >= 0) ev.put("seekTime", (Object) Double.valueOf(at)); notifyListeners("mediaAction", ev); } catch (Exception ignored) {} }); } catch (Throwable e) { android.util.Log.w("KtPlugin", "mediaSession: " + e); } });
+        call.resolve();
+    }
     /** (A video in a box of the page: Capture's editor) the box's place, the part of it shown, and whether it shows (KtMpv.box). */
     @PluginMethod public void mpvBox(PluginCall call) {
         KtMpv.get().box(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getDouble("clipLeft", 0.0), call.getDouble("clipTop", 0.0), call.getDouble("clipWidth", 0.0), call.getDouble("clipHeight", 0.0), call.getDouble("dpr", 1.0), call.getDouble("radius", 0.0), Boolean.TRUE.equals(call.getBoolean("show", false)));

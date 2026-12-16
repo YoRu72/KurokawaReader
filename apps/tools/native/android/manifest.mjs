@@ -167,6 +167,15 @@ ${pathPatterns(['torrent']).map((p) => `        <data android:pathPattern="${p}"
   if (!/<uses-feature android:name="android\.hardware\.bluetooth"/.test(manifest)) bt.push('<uses-feature android:name="android.hardware.bluetooth" android:required="false" />');
   if (bt.length) manifest = manifest.replace('<application', `${bt.join('\n    ')}\n    <application`);
 }
+// --- (0.27.5) the player in the phone's media controls: playing on in the background with its media notification
+// (KtMediaSession: a foreground service of type mediaPlayback only then) and the notification's buttons ---
+if (!manifest.includes('KtMediaSession')) {
+  manifest = manifest.replace('<application', `<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <application`);
+  manifest = manifest.replace('</application>', `    <service android:name=".KtMediaSession$Svc" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+    <receiver android:name=".KtMediaSession$Buttons" android:exported="false" />
+    </application>`);
+}
 // --- the screen translator (the «Translate on screen» add-on): appearing over other apps, reading the screen's text
 // (accessibility service) or a picture of it (screen capture), its foreground service and quick-settings tile ---
 if (!manifest.includes('KtScreenService')) {

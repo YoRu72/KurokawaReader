@@ -110,7 +110,11 @@ async function manifest() {
     ok('a manifest already naming BLUETOOTH_CONNECT: the legacy BLUETOOTH (to Android 11) added exactly once, CONNECT and the feature once', count(/<uses-permission android:name="android\.permission\.BLUETOOTH" android:maxSdkVersion="30" \/>/g) === 1 && count(/android\.permission\.BLUETOOTH"/g) === 1 && count(/android\.permission\.BLUETOOTH_CONNECT"/g) === 1 && count(/<uses-feature android:name="android\.hardware\.bluetooth"/g) === 1);
     ok('… and patched again: nothing added twice', M.patchManifest(o2) === o2);
   }
-  ok('no permission asked anew (beyond those two)', (out.match(/<uses-permission /g) || []).length === (before.match(/<uses-permission /g) || []).length + 2);
+  // (0.27.5, the player in the phone's media controls: the mediaPlayback foreground service's permission, the service
+  // and the notification's buttons — not exported.)
+  const MS = [/\n {4}<uses-permission android:name="android\.permission\.FOREGROUND_SERVICE_MEDIA_PLAYBACK" \/>/, /\n +<service android:name="\.KtMediaSession\$Svc" android:exported="false" android:foregroundServiceType="mediaPlayback" \/>/, /\n +<receiver android:name="\.KtMediaSession\$Buttons" android:exported="false" \/>/];
+  ok('media session (0.27.5): the mediaPlayback service\'s permission, the service and the buttons\' receiver, not exported, once each', MS.every((re) => (out.match(new RegExp(re.source, 'g')) || []).length === 1) && M.patchManifest(out) === out);
+  ok('no permission asked anew (beyond those three)', (out.match(/<uses-permission /g) || []).length === (before.match(/<uses-permission /g) || []).length + 3);
   // (Android's matching over the result: who answers which file — disabled aliases left out.)
   const on = F.filter((f) => f.enabled);
   const who = (intent) => [...new Set(on.filter((f) => matches(f, intent)).map((f) => f.component.replace(/^\./, '')))].sort().join(',');
@@ -135,7 +139,7 @@ async function manifest() {
   ok('the build stops when a new filter claims what an alias claims', threw);
   // (Nothing else changed: the output with the intended additions taken out is the snapshot of the output before.)
   // (Capture's keep-alive service: its one line taken out too.)
-  const stripped = out.replace(BT, '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
+  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
   ok('nothing else in the manifest changed (snapshot of the output before)', stripped === before, (() => { const a = stripped.split('\n'), b = before.split('\n'); const i = a.findIndex((l, k) => l !== b[k]); return i < 0 ? 'lengths' : [i, a[i], b[i]]; })());
 }

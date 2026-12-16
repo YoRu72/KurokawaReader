@@ -52,6 +52,8 @@ for (const f of ['KtFilePlan.java', 'KtFileExec.java', 'KtRemoteRules.java', /* 
 // (Other apps' «pick a file»: the invisible activity that carries the answer back; the picker is the Files page.)
 // (Tools 0.24: the High-quality GIF add-on's pure half — KtPacks runs the program, this plans the run.)
 await fs.copyFile(path.join(root, 'native/android', 'KtGifPackPlan.java'), path.join(pkgDir, 'KtGifPackPlan.java'));
+// (0.27.5: the player in the phone's media controls — headset buttons, the lock screen, the background-play notification.)
+for (const f of ['KtMediaSession.java', 'KtMediaPlan.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 
 // mpv's Java side (its native libraries ship in the APK — scripts/mpvpack.py --bundle —, the mpv pack repairs them): the class name its JNI code binds to.
