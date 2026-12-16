@@ -37,6 +37,9 @@ export interface AddonEntry {
   langs?: string[];
   /** Installed even when its version is not higher (a deliberate downgrade). */
   force?: boolean;
+  /** A torrent site (kind `torrent-search`) that is also asked for a film's or an episode's streams on its page
+   *  (streams/sites.ts); an older app reads the entry only for its Search page. */
+  streams?: boolean;
 }
 export interface AddonSetting { id: string; label: string; labels?: Record<string, string>; type: 'text' | 'password' | 'number' | 'select' | 'toggle'; options?: string[]; value?: string | number | boolean }
 export interface AddonIndex { kurokawa: 'addons'; app: 'tools'; addons: AddonEntry[] }

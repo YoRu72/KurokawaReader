@@ -1,0 +1,166 @@
+// The torrent sites that also serve a film's or an episode's page (repo/tools/torrent-search: TorrentsDB, TheRARBG,
+// Torrents-CSV, Internet Archive, and Nyaa's live-action section) run against made-up answers (tests/data/sources/)
+// through a fake fetch — no site is ever asked; and the app's side of them (src/streams/sites.ts: which sites a
+// title's page asks, what it tells them, which of their rows are that film or hold that episode, and the streams made
+// of them), compiled with stubs. Checked per source: the address asked, what is read (hash, size, seeders, date, the
+// file of a season pack), what is left out (another work, a hashless row), duplicates, one polite retry on 429, and a
+// plain sentence — never a crash or an empty list — for a web page or an answer of an unknown shape.
+const path = require('node:path'); const fs = require('node:fs'); const { pathToFileURL } = require('node:url'); const esb = require('esbuild');
+const ROOT = path.join(__dirname, '..', '..', '..'); const REPO = path.join(ROOT, 'repo', 'tools'); const DATA = path.join(__dirname, 'data', 'sources'); const SRC = path.join(__dirname, '..', 'src');
+let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 600)); if (!c) fails++; };
+const data = (f) => fs.readFileSync(path.join(DATA, f), 'utf8');
+const mod = async (rel) => import(pathToFileURL(path.join(REPO, rel)).href);
+/** A fake fetch: `answer(url)` gives { status, body } (or throws); every address asked is kept. */
+const fake = (answer) => { const asked = []; const f = async (url) => { asked.push(String(url)); const a = await answer(String(url), asked.length); return new Response(a.body ?? '', { status: a.status ?? 200 }); }; f.asked = asked; return f; };
+const HEX = (c) => c.repeat(40);
+const EP = { kind: 'series', title: 'Lantern Harbor', titles: ['Lantern Harbor'], imdb: 'tt9900001', season: 1, episode: 2 };
+const FILM = { kind: 'movie', title: 'The Paper Lighthouse', titles: ['The Paper Lighthouse'], imdb: 'tt9900002', year: 1931 };
+const ctx = (fetch, title, settings = {}) => ({ fetch, lang: 'en', settings, title });
+const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no error'); } catch (e) { ok(`${what}: «${String(e.message).slice(0, 90)}»`, re.test(e.message) && !/undefined|TypeError|is not a function/.test(e.message), e.message); } };
+const PAGE = { body: '<!DOCTYPE html><html><title>Just a moment…</title></html>' };
+
+(async () => {
+  /* ---------- TorrentsDB ---------- */
+  {
+    const T = await mod('torrent-search/torrentsdb.mjs');
+    let f = fake(() => ({ body: data('torrentsdb-lantern.json') }));
+    const rs = await T.search('Lantern Harbor', ctx(f, EP));
+    ok('TorrentsDB: the episode asked by its own id', f.asked.length === 1 && f.asked[0] === 'https://torrentsdb.com/stream/series/tt9900001:1:2.json', f.asked);
+    ok('TorrentsDB: a bad hash, a nameless row and a copy left out', rs.length === 3 && new Set(rs.map((r) => r.magnet)).size === 3, rs.map((r) => r.title));
+    const r1 = rs[0]; const r2 = rs.find((r) => r.magnet.includes(HEX('2')));
+    ok('TorrentsDB: the release read (name, size, seeders, site, quality, sure of the episode)', r1.title === 'Lantern Harbor S01E02 1080p WEB-DL x264-QUAY' && r1.size === Math.round(1.5 * 1073741824) && r1.seeds === 41 && r1.date === 'EZTV' && r1.quality === '1080p' && r1.meta.exact === 'episode' && r1.meta.site === 'EZTV', r1);
+    ok('TorrentsDB: a season pack\'s file named, with its index; the trackers in the magnet', r2.meta.fileIdx === 4 && r2.meta.file === 'S01E02. The Second Tide.mkv' && /&tr=udp%3A%2F%2Ftracker\.example\.test%3A6969/.test(r2.magnet) && !/dht/.test(r2.magnet), r2);
+    ok('TorrentsDB: a file from the pack line when there is no file name hint', rs.find((r) => r.magnet.includes(HEX('3')))?.meta.file === 'Lantern.Harbor.S01E02.720p.mkv');
+    f = fake(() => ({ body: '{"streams":[]}' })); await T.search('', ctx(f, FILM));
+    ok('TorrentsDB: a film asked by its IMDb id', f.asked[0] === 'https://torrentsdb.com/stream/movie/tt9900002.json', f.asked);
+    f = fake(() => ({ body: '{"streams":[]}' }));
+    ok('TorrentsDB: nothing to ask by (no IMDb id; a series without an episode): no request', (await T.search('Lantern Harbor', ctx(f, undefined))).length === 0 && (await T.search('x', ctx(f, { ...EP, episode: undefined }))).length === 0 && f.asked.length === 0);
+    f = fake(() => ({ body: '{"streams":[]}' })); await T.search('tt9900002', ctx(f, undefined));
+    ok('TorrentsDB: an IMDb id typed is asked as a film', f.asked[0]?.endsWith('/stream/movie/tt9900002.json'), f.asked);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('torrentsdb-lantern.json') }));
+    ok('TorrentsDB: one polite retry on 429', (await T.search('', ctx(f, EP))).length === 3 && f.asked.length === 2);
+    f = fake(() => ({ status: 503 })); await throwsWords('TorrentsDB: still busy after the retry', T.search('', ctx(f, EP)), /TorrentsDB: HTTP 503/); ok('TorrentsDB: … asked twice, not more', f.asked.length === 2);
+    f = fake(() => ({ status: 404 })); ok('TorrentsDB: an id it does not know is no result, not an error', (await T.search('', ctx(f, EP))).length === 0);
+    f = fake(() => PAGE); await throwsWords('TorrentsDB: a web page', T.search('', ctx(f, EP)), /web page instead of its list/);
+    f = fake(() => ({ body: '{"metas":[]}' })); await throwsWords('TorrentsDB: an unknown shape', T.search('', ctx(f, EP)), /shape this source does not know/);
+  }
+  /* ---------- TheRARBG ---------- */
+  {
+    const T = await mod('torrent-search/therarbg.mjs');
+    let f = fake((u) => ({ body: data(/S01E02/.test(decodeURIComponent(u)) ? 'therarbg-lantern-ep.json' : 'therarbg-lantern-season.json') }));
+    const rs = await T.search('Lantern Harbor', ctx(f, EP));
+    ok('TheRARBG: an episode asked by name with S01E02 and with S01, in the TV category', f.asked.length === 2 && f.asked.includes('https://therarbg.to/get-posts/keywords:Lantern%20Harbor%20S01E02:category:TV/?format=json') && f.asked.includes('https://therarbg.to/get-posts/keywords:Lantern%20Harbor%20S01:category:TV/?format=json'), f.asked);
+    ok('TheRARBG: another work (its IMDb id) and a hashless row left out; a copy in both answers once', rs.length === 4 && !rs.some((r) => r.magnet.includes(HEX('c'))) && rs.filter((r) => r.magnet.includes(HEX('b'))).length === 1, rs.map((r) => r.title));
+    const b = rs.find((r) => r.magnet.includes(HEX('b')));
+    ok('TheRARBG: the release read (lower-case hash, size, seeders, peers, date, quality, the work matched)', b.magnet.startsWith(`magnet:?xt=urn:btih:${HEX('b')}&dn=`) && b.size === 1710612736 && b.seeds === 55 && b.peers === 4 && b.date === new Date(1797100000 * 1000).toISOString().slice(0, 10) && b.quality === '1080p' && b.meta?.exact === 'title', b);
+    ok('TheRARBG: seeders first', rs.every((r, i) => !i || rs[i - 1].seeds >= r.seeds), rs.map((r) => r.seeds));
+    f = fake(() => ({ body: '{"results":[]}' })); await T.search('', ctx(f, FILM));
+    ok('TheRARBG: a film by its IMDb id in the films category', f.asked.length === 1 && f.asked[0] === 'https://therarbg.to/get-posts/keywords:tt9900002:category:Movies/?format=json', f.asked);
+    f = fake(() => ({ body: '{"results":[]}' })); await T.search('lantern: harbor/2', ctx(f, undefined));
+    ok('TheRARBG: what was typed, without a category, its colons and slashes dropped', f.asked[0] === 'https://therarbg.to/get-posts/keywords:lantern%20harbor%202/?format=json', f.asked);
+    f = fake((u) => (/S01E02/.test(decodeURIComponent(u)) ? { status: 500 } : { body: data('therarbg-lantern-season.json') }));
+    ok('TheRARBG: one ask failing, the other\'s rows kept', (await T.search('', ctx(f, EP))).length === 3);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: '{"results":[]}' })); await T.search('', ctx(f, FILM));
+    ok('TheRARBG: one polite retry on 429', f.asked.length === 2);
+    f = fake(() => PAGE); await throwsWords('TheRARBG: a web page', T.search('', ctx(f, EP)), /web page instead of its list/);
+    f = fake(() => ({ body: '{"detail":"x"}' })); await throwsWords('TheRARBG: an unknown shape', T.search('', ctx(f, FILM)), /shape this source does not know/);
+  }
+  /* ---------- Torrents-CSV ---------- */
+  {
+    const T = await mod('torrent-search/torrentscsv.mjs');
+    let f = fake(() => ({ body: data('torrentscsv-lantern.json') }));
+    const rs = await T.search('Lantern Harbor', ctx(f, EP, { size: 25 }));
+    ok('Torrents-CSV: an episode by name with S01E02, the number of results asked', f.asked[0] === 'https://torrents-csv.com/service/search?q=Lantern%20Harbor%20S01E02&size=25', f.asked);
+    ok('Torrents-CSV: a bad hash and a copy left out; seeders first', rs.length === 2 && rs[0].seeds === 80, rs.map((r) => r.title));
+    const a = rs.find((r) => r.magnet.includes(HEX('4')));
+    ok('Torrents-CSV: the site in front of a name dropped; size, seeders, date', a.title === 'Lantern Harbor S01E02 1080p WEB h264-QUAY' && a.size === 1610612736 && a.seeds === 20 && a.peers === 2 && a.date === new Date(1796000000 * 1000).toISOString().slice(0, 10), a);
+    f = fake(() => ({ body: '{"torrents":[]}' })); await T.search('', ctx(f, FILM));
+    ok('Torrents-CSV: a film by its name and year', new URL(f.asked[0]).searchParams.get('q') === 'The Paper Lighthouse 1931', f.asked);
+    f = fake(() => ({ body: '{"torrents":[]}' })); ok('Torrents-CSV: an IMDb id typed (it has no id search): no request', (await T.search('tt9900002', ctx(f, undefined))).length === 0 && !f.asked.length);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('torrentscsv-lantern.json') }));
+    ok('Torrents-CSV: one polite retry on 429', (await T.search('', ctx(f, EP))).length === 2 && f.asked.length === 2);
+    f = fake(() => PAGE); await throwsWords('Torrents-CSV: a web page', T.search('', ctx(f, EP)), /web page instead of its list/);
+    f = fake(() => ({ body: '[1,2]' })); await throwsWords('Torrents-CSV: an unknown shape', T.search('', ctx(f, EP)), /shape this source does not know/);
+  }
+  /* ---------- Internet Archive ---------- */
+  {
+    const T = await mod('torrent-search/archive.mjs');
+    // (Each item's page: the same made-up files under its own identifier.)
+    const item = (id) => { const j = JSON.parse(data('archive-item.json')); j.metadata.identifier = id; return JSON.stringify(j); };
+    let f = fake((u) => ({ body: u.includes('/advancedsearch.php') ? data('archive-search.json') : item(decodeURIComponent(u.split('/metadata/')[1])) }));
+    const rs = await T.search('', ctx(f, FILM));
+    const q = new URL(f.asked[0]).searchParams.get('q');
+    ok('Archive: a film asked by its name and year among the feature films', /collection:feature_films/.test(q) && /title:\(The Paper Lighthouse\)/.test(q) && /year:\[1930 TO 1932\]/.test(q), q);
+    ok('Archive: only the items whose title is the film\'s opened (not its trailer)', f.asked.length === 3 && f.asked.includes('https://archive.org/metadata/paper_lighthouse_1931') && f.asked.includes('https://archive.org/metadata/PaperLighthouse1931_restored') && !f.asked.some((u) => /trailer/.test(u)), f.asked);
+    const mine = rs.filter((r) => r.link === 'https://archive.org/details/paper_lighthouse_1931');
+    ok('Archive: the video files only (no Ogg copy, picture, subtitles or torrent)', mine.length === 2, mine.map((r) => r.title));
+    const hd = mine.find((r) => r.quality === '1080p');
+    ok('Archive: a direct address (its path encoded), size, quality from the height, said to be direct', hd && hd.url === 'https://archive.org/download/paper_lighthouse_1931/HD/Paper%20Lighthouse%201080.mp4' && hd.size === 1902907166 && !hd.magnet && hd.meta.direct === true && hd.meta.exact === 'title' && hd.title.startsWith('The Paper Lighthouse (1931) — '), hd);
+    f = fake(() => ({ body: '{}' })); ok('Archive: a series is not asked', (await T.search('', ctx(f, EP))).length === 0 && !f.asked.length);
+    f = fake(() => PAGE); await throwsWords('Archive: a web page', T.search('', ctx(f, FILM)), /web page instead of its search/);
+    f = fake(() => ({ body: '{"items":[]}' })); await throwsWords('Archive: an unknown shape', T.search('', ctx(f, FILM)), /shape this source does not know/);
+    f = fake((u, n) => (n === 1 ? { status: 429 } : { body: '{"response":{"docs":[]}}' })); await T.search('', ctx(f, FILM));
+    ok('Archive: one polite retry on 429', f.asked.length === 2);
+  }
+  /* ---------- Nyaa, live-action section ---------- */
+  {
+    const N = await mod('torrent-search/nyaa.mjs');
+    const f = fake(() => ({ body: `<rss><channel><item><title>[Grp] Lantern Harbor E02 [1080p]</title><guid>https://nyaa.si/view/1</guid><pubDate>Tue, 01 Oct 2024 10:00:00 -0000</pubDate><nyaa:seeders>9</nyaa:seeders><nyaa:leechers>1</nyaa:leechers><nyaa:infoHash>${HEX('6')}</nyaa:infoHash><nyaa:size>1.1 GiB</nyaa:size></item></channel></rss>` }));
+    const ix = JSON.parse(fs.readFileSync(path.join(REPO, 'index.json'), 'utf8')); const live = ix.addons.find((a) => a.id === 'torrent-search-nyaa-live');
+    const settings = Object.fromEntries((live?.settings ?? []).map((s) => [s.id, s.value]));
+    const rs = await N.search('Lantern Harbor', ctx(f, EP, settings));
+    ok('Nyaa live action: its own section asked, with the title\'s name', new URL(f.asked[0]).searchParams.get('c') === '4_0' && /lantern harbor/i.test(new URL(f.asked[0]).searchParams.get('q')) && rs.length === 1, f.asked);
+  }
+  /* ---------- the app's side (src/streams/sites.ts) ---------- */
+  {
+    const STUBS = {
+      addons: `export const loadIndex = async () => globalThis.__index; export const installed = (id) => globalThis.__installed.includes(id); export const needsApp = (a) => a.minApp === '99';`,
+      'addons/search': `export const askSource = async (a, q, c) => { globalThis.__asked.push([a.id, q, c]); return globalThis.__rows; };`,
+    };
+    const stubPlugin = { name: 'stubs', setup(b) {
+      b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
+    } };
+    const out = path.join(__dirname, '.tvsources-sites.mjs');
+    await esb.build({ entryPoints: [path.join(SRC, 'streams', 'sites.ts')], bundle: true, format: 'esm', platform: 'neutral', outfile: out, plugins: [stubPlugin], logLevel: 'error' });
+    try {
+      const S = await import(pathToFileURL(out).href);
+      const site = (id, more = {}) => ({ id, kind: 'torrent-search', name: id, version: '1', module: `torrent-search/${id}.mjs`, streams: true, ...more });
+      globalThis.__index = { addons: [site('a'), site('b', { streams: undefined }), site('c'), site('d', { minApp: '99' }), site('e', { kind: 'subtitle-source' })] }; globalThis.__installed = ['a', 'b', 'd', 'e'];
+      ok('sites: only the installed torrent sites marked for a title\'s page that this app can take', JSON.stringify((await S.titleSites()).map((a) => a.id)) === '["a"]');
+      const ep = { kind: 'title', type: 'series', metaId: 'tt9900001', season: 1, episode: 2, name: 'Lantern Harbor' };
+      const film = { kind: 'title', type: 'movie', metaId: 'tt9900002', name: 'The Paper Lighthouse', year: 1931 };
+      ok('sites: what a site is told of an episode', JSON.stringify(S.titleCtx(ep)) === JSON.stringify({ kind: 'series', title: 'Lantern Harbor', titles: ['Lantern Harbor'], imdb: 'tt9900001', season: 1, episode: 2 }), S.titleCtx(ep));
+      ok('sites: nothing to tell (no name, not an IMDb id)', S.titleCtx({ kind: 'title', type: 'movie', metaId: 'kitsu:5' }) === null && S.titleCtx({ kind: 'title', type: 'movie', metaId: 'tt1' }).imdb === 'tt1');
+      const fit = (n, t = ep, sure) => S.fits(n, t, sure);
+      ok('fits: its own episode (also written 1x02)', fit('Lantern.Harbor.S01E02.1080p.WEB-DL') === 'one' && fit('Lantern Harbor 1x02 720p') === 'one' && fit('[Grp] Lantern Harbor E02 [1080p]') === 'one');
+      ok('fits: another episode or season left out', fit('Lantern.Harbor.S01E03.1080p') === null && fit('Lantern.Harbor.S02E02.1080p') === null && fit('Lantern Harbor S03 1080p') === null);
+      ok('fits: its season\'s pack, a pack of several seasons, a run of episodes around it', fit('Lantern Harbor S01 COMPLETE 1080p') === 'pack' && fit('Lantern Harbor S01-S03 1080p') === 'pack' && fit('Lantern Harbor S01E01-E05 720p') === 'pack', [fit('Lantern Harbor S01 COMPLETE 1080p'), fit('Lantern Harbor S01-S03 1080p'), fit('Lantern Harbor S01E01-E05 720p')]);
+      ok('fits: another work that only names this one left out; the name with a country or year kept', fit('The Quiet Coast S01E02 Lantern Harbor 1080p') === null && fit('Lantern.Harbor.US.S01E02.720p') === 'one' && fit('Lantern Harbor (2024) S01E02 1080p') === 'one', [fit('Lantern.Harbor.US.S01E02.720p'), fit('Lantern Harbor (2024) S01E02 1080p')]);
+      ok('fits: a site sure of the work: only the episode checked', fit('灯塔港 S01E02 1080p', ep, true) === 'one' && fit('灯塔港 S01E05 1080p', ep, true) === null);
+      ok('fits: a film — its year, not a year far off, not an episode', fit('The.Paper.Lighthouse.1931.1080p.BluRay', film) === 'one' && fit('The Paper Lighthouse 1998 720p', film) === null && fit('The Paper Lighthouse S01E01', film) === null);
+      const src = { id: 'site:a', name: 'A', kind: 'provider' };
+      const exact = S.asStream({ title: '灯塔港 第一季', magnet: `magnet:?xt=urn:btih:${HEX('2')}&dn=x`, size: 3e10, seeds: 7, source: 'x', meta: { exact: 'episode', file: 'S01E02. The Second Tide.mkv', fileIdx: 4, site: 'rutor' } }, ep, src);
+      ok('stream: a sure row kept with its file and index, the site named, the hash and seeders read', exact && exact.infoHash === HEX('2') && exact.fileIdx === 4 && exact.filename === 'S01E02. The Second Tide.mkv' && exact.name === 'rutor' && exact.seeders === 7 && exact.release.accuracy === 'high' && exact.release.episode === 2, exact);
+      const sure = (file) => S.asStream({ title: 'Lantern Harbor Complete S01-S05 1080p', magnet: `magnet:?xt=urn:btih:${HEX('9')}&dn=x`, source: 'x', meta: { exact: 'episode', file, fileIdx: 3 } }, ep, src);
+      ok('stream: a sure row whose file names another season left out (a pack\'s extra, another season\'s «02»); a file that names none kept', sure('Lantern Harbor S05 02.mkv') === null && sure('Lantern Harbor - S02 Extra - Minisodes.mkv') === null && !!sure('Lantern Harbor S01 02.mkv') && !!sure('1x02 - Second Tide.mp4') && !!sure('Second Tide.mkv'));
+      const pack = S.asStream({ title: 'Lantern Harbor S01 COMPLETE 1080p WEB', magnet: `magnet:?xt=urn:btih:${HEX('D')}&dn=x`, seeds: 30, source: 'x' }, ep, src);
+      ok('stream: a season pack marked as one (its file picked when it comes), resolution read', pack?.release.type === 'batch' && pack.resolution === 1080 && pack.release.accuracy === 'medium', pack?.release);
+      ok('stream: a row with only a torrent file address, or another episode, left out', S.asStream({ title: 'Lantern Harbor S01E02', url: 'https://x.test/a.torrent', source: 'x' }, ep, src) === null && S.asStream({ title: 'Lantern Harbor S01E04', magnet: `magnet:?xt=urn:btih:${HEX('7')}`, source: 'x' }, ep, src) === null);
+      const direct = S.asStream({ title: 'The Paper Lighthouse (1931) — PaperLighthouse.mp4', url: 'https://archive.org/download/p/PaperLighthouse.mp4', size: 8e8, quality: '480p', source: 'x', meta: { direct: true, exact: 'title', site: 'Internet Archive' } }, film, src);
+      ok('stream: a direct file played by its address', direct && direct.url === 'https://archive.org/download/p/PaperLighthouse.mp4' && !direct.infoHash && direct.resolution === 480 && direct.release.url === direct.url, direct);
+      globalThis.__asked = []; globalThis.__rows = [{ title: 'Lantern.Harbor.S01E02.1080p', magnet: `magnet:?xt=urn:btih:${HEX('1')}`, seeds: 3, source: 'a' }, { title: 'Lantern.Harbor.S01E09.1080p', magnet: `magnet:?xt=urn:btih:${HEX('8')}`, source: 'a' }];
+      const got = await S.askSite(site('a'), ep, src);
+      ok('askSite: asked by the name and told the title; its rows that are the episode as streams', globalThis.__asked.length === 1 && globalThis.__asked[0][1] === 'Lantern Harbor' && globalThis.__asked[0][2].episode === 2 && got.length === 1 && got[0].sourceId === 'site:a', { asked: globalThis.__asked, got: got.map((x) => x.title) });
+    } finally { fs.rmSync(out, { force: true }); }
+  }
+  /* ---------- the catalogue ---------- */
+  {
+    const ix = JSON.parse(fs.readFileSync(path.join(REPO, 'index.json'), 'utf8')); const by = Object.fromEntries(ix.addons.map((a) => [a.id, a]));
+    const NEW = ['torrent-search-torrentsdb', 'torrent-search-therarbg', 'torrent-search-torrentscsv', 'torrent-search-nyaa-live', 'torrent-search-archive'];
+    ok('catalogue: the new sites are the Torrent search add-on\'s, marked for title pages', NEW.every((k) => by['torrent-search'].children.includes(k) && by[k]?.kind === 'torrent-search' && by[k].parent === 'torrent-search' && by[k].streams === true), NEW.map((k) => by[k]?.id));
+    ok('catalogue: each module exists, a description in all five languages', NEW.every((k) => fs.existsSync(path.join(REPO, by[k].module)) && by[k].description && ['ar', 'ja', 'ko', 'zh'].every((l) => by[k].descriptions?.[l])));
+    ok('catalogue: the sites already there are not marked (the built-in torrents carry them)', ix.addons.filter((a) => a.kind === 'torrent-search' && !NEW.includes(a.id)).every((a) => !a.streams));
+  }
+  console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.log('FAIL', e && e.stack); process.exit(1); });

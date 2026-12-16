@@ -1,0 +1,49 @@
+{
+ "streams": [
+  {
+   "name": "TorrentsDB\n1080p",
+   "title": "Lantern Harbor S01E02 1080p WEB-DL x264-QUAY\n📅 S01E02 👤 41 💾 1.5 GB ⚙️ EZTV",
+   "infoHash": "1111111111111111111111111111111111111111",
+   "fileIdx": 0,
+   "behaviorHints": {
+    "bingeGroup": "torrentsdb|1080p",
+    "filename": "Lantern.Harbor.S01E02.1080p.WEB-DL.x264-QUAY.mkv"
+   }
+  },
+  {
+   "name": "TorrentsDB\n2160p",
+   "title": "Лантерн Харбор / Lantern Harbor [S01]\nLantern.Harbor.S01.2160p.WEB/Season 1/S01E02. The Second Tide.mkv\n📅 S01E02 👤 7 💾 30.2 GB ⚙️ rutor",
+   "infoHash": "2222222222222222222222222222222222222222",
+   "fileIdx": 4,
+   "behaviorHints": {
+    "filename": "S01E02. The Second Tide.mkv"
+   },
+   "sources": [
+    "tracker:udp://tracker.example.test:6969",
+    "dht:2222222222222222222222222222222222222222"
+   ]
+  },
+  {
+   "name": "TorrentsDB\n720p",
+   "title": "灯塔港 第一季\n灯塔港.第一季.Lantern.Harbor.S01.720p/Lantern.Harbor.S01E02.720p.mkv\n📅 S01E02 👤 3 💾 820 MB ⚙️ 1lou",
+   "infoHash": "3333333333333333333333333333333333333333",
+   "fileIdx": 1
+  },
+  {
+   "name": "TorrentsDB\n1080p",
+   "title": "Lantern Harbor S01E02 1080p WEB-DL x264-QUAY\n📅 S01E02 👤 41 💾 1.5 GB ⚙️ EZTV",
+   "infoHash": "1111111111111111111111111111111111111111",
+   "fileIdx": 0
+  },
+  {
+   "name": "TorrentsDB\n1080p",
+   "title": "Broken hash row\n👤 9 💾 1 GB ⚙️ X",
+   "infoHash": "not-a-hash"
+  },
+  {
+   "name": "TorrentsDB\n480p",
+   "title": "\n👤 9 💾 1 GB ⚙️ X",
+   "infoHash": "9999999999999999999999999999999999999999"
+  }
+ ]
+}

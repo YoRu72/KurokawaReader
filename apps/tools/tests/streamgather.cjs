@@ -20,7 +20,9 @@ const STUBS = {
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-  addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = () => false; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
+  addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = (id) => (globalThis.__inst ?? []).includes(id); export const needsApp = (e) => e.minApp === '99'; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
+  // (The torrent sites a title's page asks — streams/sites.ts —: what each answers is the test's.)
+  'addons/search': `export const askSource = async (a, q, ctx) => globalThis.__ask(a, q, ctx);`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
@@ -106,6 +108,26 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   globalThis.__settings.pluginScope = 'all';
   const noTmdb = await G.sourcesFor({ ...ep, tmdbId: undefined });
   ok('a plugin that cannot be asked (no metadata id) is listed to say why', noTmdb.sources.find((x) => x.name === 'Plug')?.skip === 'no TMDB id for this title');
+  {
+    // (The Torrent search add-on's sites marked for a title's page: after the built-in torrents, before the add-ons;
+    // one not marked, not installed or too new for the app is not asked; nor under «Plugins only», nor without a
+    // name or a «tt» id to ask by.)
+    const site = (id, more = {}) => ({ id, kind: 'torrent-search', name: id.toUpperCase(), version: '1', module: `torrent-search/${id}.mjs`, streams: true, ...more });
+    globalThis.__ix = [site('sa'), site('sb'), site('plain', { streams: undefined }), site('gone'), site('new', { minApp: '99' })]; globalThis.__inst = ['sa', 'sb', 'plain', 'new'];
+    const asked = []; globalThis.__ask = async (a, q, ctx) => { asked.push([a.id, q, ctx]); return a.id === 'sb' ? [] : [
+      { title: 'Lantern.Harbor.S01E02.1080p.WEB', magnet: `magnet:?xt=urn:btih:${HASH('c')}&dn=x`, size: 9e8, seeds: 30, source: 'sa' },
+      { title: 'Lantern.Harbor.S01E03.1080p.WEB', magnet: `magnet:?xt=urn:btih:${HASH('d')}&dn=x`, seeds: 30, source: 'sa' }]; };
+    const named = { ...ep, name: 'Lantern Harbor' };
+    let r = await G.sourcesFor(named);
+    ok('sites: the marked, installed ones asked, after the built-in torrents and before the add-ons', eq([...r.sources].sort((a, b) => a.order - b.order).map((x) => x.name), ['builtin', 'SA', 'SB', 'Alpha', 'Beta', 'Broken', 'Plug']) && r.sources.find((x) => x.name === 'SA').kind === 'provider', r.sources.map((x) => `${x.name}:${x.order}`));
+    const got = await r.sources.find((x) => x.name === 'SA').run();
+    ok('sites: asked by the name with the IMDb id, season and episode; another episode left out', eq(asked[0].slice(0, 2), ['sa', 'Lantern Harbor']) && asked[0][2].imdb === 'tt100' && asked[0][2].season === 1 && asked[0][2].episode === 2 && got.length === 1 && got[0].infoHash === HASH('c') && got[0].sourceName === 'SA', { asked, got: got.map((x) => x.title) });
+    ok('sites: an id without a name still asks by the «tt» id', (await G.sourcesFor(ep)).sources.some((x) => x.name === 'SA'));
+    ok('sites: nothing to ask by (no name, not a «tt» id): not asked', !(await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).sources.some((x) => x.name === 'SA'));
+    globalThis.__settings.pluginScope = 'plugins';
+    ok('sites: not under «Plugins only»', !(await G.sourcesFor(named)).sources.some((x) => x.name === 'SA'));
+    globalThis.__settings.pluginScope = 'all'; globalThis.__ix = []; globalThis.__inst = [];
+  }
   ok('an id no add-on serves: the built-in torrents only for a «tt» id', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2', tmdbId: undefined })).sources.every((x) => x.kind !== 'addon' && x.kind !== 'builtin'));
   await V.saveProviders([]);
   ok('nothing installed and no built-in for this id: «none»', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).empty === 'none');

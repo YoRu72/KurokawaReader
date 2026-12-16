@@ -1,0 +1,29 @@
+{
+ "responseHeader": {
+  "status": 0
+ },
+ "response": {
+  "numFound": 3,
+  "start": 0,
+  "docs": [
+   {
+    "identifier": "paper_lighthouse_1931",
+    "title": "The Paper Lighthouse",
+    "year": 1931,
+    "downloads": 5000
+   },
+   {
+    "identifier": "paper-lighthouse-trailer",
+    "title": "The Paper Lighthouse (Trailer)",
+    "year": 1931,
+    "downloads": 800
+   },
+   {
+    "identifier": "PaperLighthouse1931_restored",
+    "title": "The Paper Lighthouse",
+    "year": 1931,
+    "downloads": 300
+   }
+  ]
+ }
+}
