@@ -243,6 +243,8 @@ function mountInner(route: Route): void {
       // anything else into the Add sheet.
       const u = route.u ?? '';
       // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)
+      // (A shared title link, kurokawatools://title/<kind>/<id>: the title's page — library/titleLink.ts.)
+      if (/^kurokawatools:\/\/title\//i.test(u)) { current = downloadsView(); void import('./library/titleLink').then((m) => m.openTitleLink(u)); break; }
       if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { current = downloadsView(); void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); break; }
       const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
       if (al || mal) {

@@ -51,9 +51,10 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       // continue watching: the part-watched episode; its menu takes it off, Undo puts it back
       await p.waitForSelector('.dc-cont'); const cw0 = await p.evaluate(() => document.querySelectorAll('.dc-cont').length);
       ok(`${tag}: continue watching shows the part-watched episode`, cw0 === 1, cw0);
-      await p.click('.dc-cont', { button: 'right' }); await p.waitForSelector('.lib-menu');
-      const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => b.textContent.trim()));
-      ok(`${tag}: a card's menu: open, add to collection, remove from continue watching (last)`, menu.length === 3, menu);
+      await p.click('.dc-cont', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
+      const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => ({ t: b.textContent.trim(), danger: b.classList.contains('danger') })));
+      // (Open, add to collection, the title's own rows — watchlist, mark all watched, auto-download, IMDb, share as link: tests/cardmenu.cjs —, remove from continue watching last.)
+      ok(`${tag}: a card's menu: open, add to collection, the title's rows, remove from continue watching (last)`, menu.length >= 6 && menu[menu.length - 1].danger && menu.filter((x) => x.danger).length === 1, menu);
       await surface(p, tag, '.lib-menu', 'card menu'); await shot(p, `cw-menu-pc-${lang}`);
       await p.click('.lib-menu .dest-row.danger'); await p.waitForTimeout(300);
       ok(`${tag}: removed from continue watching`, await p.evaluate(() => [...document.querySelectorAll('.dc-cont')].every((c) => c.offsetParent === null)));

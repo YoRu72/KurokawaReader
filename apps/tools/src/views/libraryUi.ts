@@ -1,4 +1,4 @@
-// The library's sheets: a card's menu (open, add to a collection, and what the card's row adds — «Remove from continue
+// The library's sheets: a card's menu (open, the title's own rows — views/cardActions.ts —, add to a collection, and what the card's row adds — «Remove from continue
 // watching»), «Add to collection», the collections managed (rename, order, shown on the home or in the library, delete
 // with Undo, a file out and in), the computer's home layout (rows shown and their order — drag, or the keys —, the
 // hero, the density, titles not out yet, «Reset layout» with Undo), and the home rows the layout puts in place.
@@ -22,7 +22,12 @@ export interface MenuRow { icon: string; label: string; run: () => void; danger?
 export function cardMenu(item: Omit<ColItem, 'added'>, at: Event, extra: MenuRow[] = []): void {
   const sh = openSheet(item.name, t('close'), { at }); sh.el.classList.add('lib-menu', 'p12-solid');
   const row = (r: MenuRow) => h('button', { type: 'button', class: 'dest-row' + (r.danger ? ' danger' : ''), onclick: () => { sh.close(); r.run(); } }, icon(r.icon), h('span', { class: 'grow' }, r.label));
-  sh.body.append(h('div', { class: 'dest-list' }, ...[{ icon: 'arrowRight', label: t('libOpen'), run: () => navigate(titleHrefOf(item)) }, { icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }, ...extra].map(row)));
+  const open = row({ icon: 'arrowRight', label: t('libOpen'), run: () => navigate(titleHrefOf(item)) });
+  // (The title's own rows — watched, the watchlist, auto-download, the web page, «Share as link»: views/cardActions.ts —
+  // come in after «Add to collection» once read; an anime's AniList entry is looked up first.)
+  const wait = h('div', { class: 'lib-menu-wait', 'aria-busy': 'true' }, h('span', { class: 'spinner small' }));
+  sh.body.append(h('div', { class: 'dest-list' }, open, row({ icon: 'bookmarkAdd', label: t('colAddTo'), run: () => addToCollectionSheet(item) }), wait, ...extra.map(row)));
+  void import('./cardActions').then((m) => m.titleRows(item)).then((rs) => wait.replaceWith(...rs.map(row)), () => wait.remove());
 }
 
 /** «Add to collection»: each list with a switch (in it or not), and a new one made here. */
@@ -166,8 +171,13 @@ export async function collectionRows(): Promise<HomeRow[]> {
     return { key: `col:${c.id}`, el: r.el, label: c.name };
   });
 }
-/** A card given its menu (long press on a phone, right-click or the context key on a computer). */
+/** A card given its menu (long press on a phone, right-click or the context key on a computer) and, on a computer, its hover preview. */
 export function withMenu(card: HTMLElement, item: Omit<ColItem, 'added'>, extra: MenuRow[] | (() => MenuRow[]) = []): HTMLElement {
   onLongPress(card, (e) => cardMenu(item, e, typeof extra === 'function' ? extra() : extra));
+  // (A computer's mouse resting on it: the hover preview — ui/hoverPreview.ts, loaded on the first hover.)
+  if (isPc()) {
+    card.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') void import('../ui/hoverPreview').then((m) => m.hoverEnter(card, item, e.buttons)); });
+    card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') void import('../ui/hoverPreview').then((m) => m.hoverLeave(card)); });
+  }
   card.setAttribute('aria-haspopup', 'menu'); return card;
 }

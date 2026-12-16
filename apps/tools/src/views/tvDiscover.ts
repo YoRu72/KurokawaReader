@@ -12,6 +12,7 @@ import { watchingIds, lastSeen, isSeen, seen, watchlist, toggleWatchlist } from 
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 import { heroApi, pickHeroItems, isUnreleased, hideUnreleased, type HeroItem } from '../ui/homeHero';
 import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
+import { streamLinkRow } from './cardActions';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
 import { newEpisodesFor, newBadge, newSince, nextOf, resurfaces, untilText, type NewEp } from '../library/cwMore';
@@ -187,7 +188,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     const frames = await framesFor(entries.filter((e) => e.kind === 'part').map((e) => e.m.key)); if (!o.live()) return;
     for (const e of entries) {
       const m = e.m; const id = m.imdbId!; had.add(id); const type: TvKind = m.season !== undefined ? 'series' : 'movie'; const off = removedNow[e.show]; const isOff = !!off && off >= m.at;
-      if (e.kind === 'part') { if (!isOff) slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: frames.get(m.key) ?? m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => menu(e.show, { id, type, name: m.show ?? id })) }); }
+      if (e.kind === 'part') { if (!isOff) slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: frames.get(m.key) ?? m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => [...streamLinkRow(m.key), ...menu(e.show, { id, type, name: m.show ?? id })]) }); }
       else slots.push({ at: m.at, show: e.show, make: async () => { const x = await cm.meta('series', id); const nx = nextOf(x, m.season ?? 0, m.episode ?? 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(e.show); } return nextCard(x, id, e.show, nx); } });
     }
     if (cwPrefs().nextUp) {

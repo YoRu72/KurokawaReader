@@ -36,6 +36,7 @@ export interface Settings {
   glassBlur?: BlurPref;
   /** A phone: lighter glass while the battery is low (default on). A computer: the sidebar in glass, or solid (default glass). */
   glassBattery?: boolean; glassRail?: boolean;
+  /** A computer's card previews on hover (ui/hoverPreview.ts); on unless set off. */ hoverPreview?: boolean;
   /** A computer: the menu as the side panel with names ('panel', the default) or a slim floating rail of icons ('rail'). */
   menuStyle?: 'panel' | 'rail';
   /** The interface's font pair (theme/uiFont.ts; unset: the app's own Inter and Sultan) and a font of the reader's own

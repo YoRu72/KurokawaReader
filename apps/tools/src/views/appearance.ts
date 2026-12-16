@@ -320,6 +320,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     !def.classic && !pc ? toggle(t('glassBattery'), s.glassBattery !== false, (v) => { updateSettings({ glassBattery: v }); rerender(); }, t('glassBatteryHint')) : null,
     pc ? menuStyleRow(rerender) : null,
     !def.classic && pc ? toggle(t('glassRail'), s.glassRail !== false, (v) => updateSettings({ glassRail: v }), t('glassRailHint')) : null,
+    pc ? toggle(t('hpRow'), s.hoverPreview !== false, (v) => updateSettings({ hoverPreview: v }), t('hpHint')) : null,
     ...animRows(rerender, !pc),
     ...lookRows(rerender, pc),
     def.force ? row(t('uiMode'), h('span', { class: 'src' }, t(def.force === 'dark' ? 'themeDarkOnly' : 'themeLightOnly'))) : row(t('uiMode'), pickButton(t('uiMode'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode, (v) => { updateSettings({ uiMode: v as UiMode }); rerender(); }, t('close')), t('uiModeHint')),

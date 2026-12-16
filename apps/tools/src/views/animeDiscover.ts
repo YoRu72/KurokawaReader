@@ -15,6 +15,7 @@ import { titleOf, fmtFormat, fmtUntil, seasonName, presetSearch, type AnimeTab }
 import { coverOf, coverFor, customCover, coversReady } from '../anime/covers';
 import { cached, keep, ready } from '../anime/listCache';
 import { notice, restFor, refreshedOk, failBlock, reaskIn } from './animeNet';
+import { streamLinkRow } from './cardActions';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
 import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
 import { offerUndo } from '../ui/undo';
@@ -228,7 +229,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     const removed = cwPrefs().removed; const gone = new Set<number>(); const lastAt = new Map<number, number>();
     for (const m of history()) if (m.anilistId) lastAt.set(m.anilistId, Math.max(lastAt.get(m.anilistId) ?? 0, m.at));
     for (const [k, at] of Object.entries(removed)) if (k.startsWith('anime:') && !history().some((m) => m.anilistId === Number(k.slice(6)) && m.at > at)) gone.add(Number(k.slice(6)));
-    const cwCard = (id: number, name: string, card: HTMLElement): HTMLElement => withMenu(card, { kind: 'anime', id: String(id), name }, (): MenuRow[] => [{ icon: 'eyeOff', label: t('cwRemove'), danger: true, run: () => {
+    const cwCard = (id: number, name: string, card: HTMLElement, memKey?: string): HTMLElement => withMenu(card, { kind: 'anime', id: String(id), name }, (): MenuRow[] => [...streamLinkRow(memKey), { icon: 'eyeOff', label: t('cwRemove'), danger: true, run: () => {
       const was = removeFromCw(`anime:${id}`); card.hidden = true; if (![...cont.row.children].some((c) => !(c as HTMLElement).hidden)) cont.el.hidden = true;
       offerUndo(t('cwRemoved', { name: `\u2068${name}\u2069` }), () => { setCw(was); card.hidden = false; cont.el.hidden = false; });
     } }]);
@@ -238,7 +239,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     const cards: HTMLElement[] = []; const had = new Set<number>(gone);
     // (A finished episode's next one comes from the list, which knows how many there are.)
     for (const x of entries) if (x.kind === 'part') had.add(x.m.anilistId!);
-    for (const m of half) { cards.push(cwCard(m.anilistId!, m.show ?? '', continueCard({ key: `p${m.anilistId}`, image: frames.get(m.key) ?? coverFor(m.anilistId, m.cover), title: m.show ?? '', line: m.episode ? t('episodeN', { n: m.episode }) : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/anime/${m.anilistId}`) }))); }
+    for (const m of half) { cards.push(cwCard(m.anilistId!, m.show ?? '', continueCard({ key: `p${m.anilistId}`, image: frames.get(m.key) ?? coverFor(m.anilistId, m.cover), title: m.show ?? '', line: m.episode ? t('episodeN', { n: m.episode }) : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/anime/${m.anilistId}`) }), m.key)); }
     if (cards.length && o.live()) cont.fill(cards);
     let shown = cards.length;
     if (!al.linked()) { if (o.live()) { cont.fill(cards); markContSeen(shown > 0); } return; }
