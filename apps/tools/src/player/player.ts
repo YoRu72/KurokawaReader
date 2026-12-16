@@ -1079,6 +1079,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
+  let replaced = false; // (Another app handed in a new video — player/handedIn.ts —: this one goes quietly, its caller's answer is the new one's.)
   const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom(), api, ...(pcUi ? { anchor: () => anchorOf('subs-menu') ?? anchorOf('subs') } : {}) }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
   type AT = { length: number; [i: number]: { enabled: boolean; label: string; language: string; id: string } };
@@ -1689,7 +1690,7 @@ export function openPlayer(src: PlayerSource): void {
     window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);
     keepPlace(key, placeAt(video.currentTime, video.duration));
     // (Opened by another app: the position and the length handed back to it, and the app steps aside.)
-    if (src.forCaller) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
+    if (src.forCaller && !replaced) void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> } | null)?.playerDone?.({ position: Math.round(video.currentTime * 1000), duration: Math.round((video.duration || 0) * 1000), endBy: video.ended ? 'playback_completion' : 'user' })).catch(() => undefined);
     // (A watched episode let go now, when that is the choice — once the player has let go of its file.)
     if (watchedSent && src.task) { const tk = src.task; setTimeout(() => void import('../downloads/episodeCache').then((c) => c.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }), 800); }
     guard?.stop(); guard = null; converted?.stop(); converted = null; let streamEnd: (() => void) | null = null; if (src.task?.kind === 'torrent' && !handingOver) { const d = window.kurokawaTools as unknown as { streamDone?(o: { id: string }): Promise<unknown> } | undefined; const id = src.task.id; streamEnd = () => void d?.streamDone?.({ id }).catch(() => undefined); } if (!mpv) streamEnd?.(); window.clearInterval(ambTimer); window.clearInterval(clockTimer); video.pause(); statsOff?.(); statsOff = null; beside?.stop(); sound?.close(); if (mpv) { void mpv.close().then(() => streamEnd?.()); mpvDone(); } preview?.dispose(); sheets?.stop(); pic.dispose(); video.removeAttribute('src'); video.load(); root.remove(); unBackPlayer(); unBackFull?.(); unBackFull = null; document.removeEventListener('fullscreenchange', onFullChange); landscape.removeEventListener('change', onTurn); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); document.removeEventListener('visibilitychange', onHidden); stageRo.disconnect(); healthOff?.(); healthOff = null; window.clearTimeout(noticeTimer); S.free(); window.clearTimeout(firstFrameTimer); document.removeEventListener('visibilitychange', gateTimers); { const at = location.hash; const tk = src.task; const after = src.after; const on = goingOn; const asked = () => import('./streamKeep').then((K) => K.left(tk, on)).catch(() => undefined);
@@ -1699,6 +1700,6 @@ export function openPlayer(src: PlayerSource): void {
     void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); keepAwake(false); void turnScreen('auto').catch(() => undefined);
   }
-  root.addEventListener('kt-close', close);
+  root.addEventListener('kt-close', (e) => { if ((e as CustomEvent).detail === 'replaced') goingOn = replaced = true; close(); });
   (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop };
 }

@@ -129,6 +129,9 @@ public class KtPlugin extends Plugin {
             String url = KtShare.get().start(paths, names); JSObject r = new JSObject(); r.put("url", url); r.put("files", KtShare.get().fileCount()); call.resolve(r);
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
+    /** A video handed in by another app (MainActivity handMedia, KtHanded): taken by the page — at its start, before its
+     *  first screen, and on each «kt:handed» event. */
+    @PluginMethod public void takePlay(PluginCall call) { try { call.resolve(new JSObject(KtHanded.take())); } catch (org.json.JSONException e) { call.resolve(); } }
     /** The player closed on something another app asked to play: its position handed back (MainActivity). */
     @PluginMethod public void playerDone(PluginCall call) { android.app.Activity a = getActivity(); if (a instanceof MainActivity) ((MainActivity) a).playerDone(call.getInt("position", 0), call.getInt("duration", 0), call.getString("endBy", "user")); call.resolve(); }
     @PluginMethod public void shareWifiStop(PluginCall call) { KtShare.get().stop(); call.resolve(); }

@@ -24,7 +24,7 @@ import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFIL
 import './styles/library.css';
 import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
-import { registerNativePlugins, isNative, nativePlatform } from './native';
+import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
 import { downloadsView } from './views/downloads';
 import { getEngine, onEngineChange } from './engine';
 import type { Task } from './engine/types';
@@ -267,7 +267,11 @@ function mountInner(route: Route): void {
 }
 
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
-await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.()]);
+// (A video another app handed over — native KtHanded, player/handedIn.ts —: asked for with them, so the player's
+// opening screen, not another page, is the first thing drawn; then taken again whenever the phone says so.)
+const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken> } | null) : null;
+if (ktp) addEventListener('kt:handed', () => void handedIn().then((m) => m.handed()));
+const [, , handedFirst] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null)]);
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
 // (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
@@ -343,6 +347,7 @@ else {
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
+  if (handedFirst?.play || handedFirst?.waiting) await handedIn().then((m) => { void m.handed(handedFirst); });
   mount(parseRoute());
   // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
   if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
@@ -401,7 +406,7 @@ else {
   // (A video or a sound opened with «Kurokawa Player» from another app: straight into the player, where it asked.)
   // (A phone app's answer that came after Android let this app go: Capacitor hands it back on the next start.)
   try { (window.Capacitor as unknown as { Plugins?: { App?: { addListener?(ev: string, fn: (r: { pluginId?: string; methodName?: string; data?: unknown }) => void): unknown } } } | undefined)?.Plugins?.App?.addListener?.('appRestoredResult', (r) => { if (r?.pluginId === 'KurokawaTools' && r.methodName === 'openPlayerApp') void import('./player/external/run').then((m) => m.restoredResult(r.data as never)); }); } catch { /* no App plugin */ }
-  window.addEventListener('kt:play', (e) => { const d = (e as CustomEvent<{ url: string; name: string; path?: string; position?: number; headers?: Record<string, string>; subs?: string[]; meta?: { title?: string; anilistId?: number; imdbId?: string; season?: number; episode?: number } }>).detail; if (!d?.url) return; void import('./views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, ...(d.meta ? { meta: d.meta } : {}), subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) })); });
+  window.addEventListener('kt:play', (e) => void handedIn().then((m) => m.play((e as CustomEvent).detail)));
   window.addEventListener('kt:open', (e) => { const u = (e as CustomEvent<string>).detail; if (u) navigate(`/add?u=${encodeURIComponent(u)}`); });
   // (The app started again while a video was open in its player: back to that page, its history — player/returnTo.ts.)
   try { if (localStorage.getItem('kt.tmp.playerFrom')) void import('./player/returnTo').then((m) => m.restoreAtStart()); } catch { /* none */ }

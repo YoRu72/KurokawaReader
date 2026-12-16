@@ -91,7 +91,9 @@ public class MainActivity extends BridgeActivity {
             if ("kurokawatools".equals(d.getScheme()) && "screen".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/screen'", null), 400); return; }
             // (A video or a sound file opened with «Kurokawa Player»: straight into the player, with what the caller
             // says — where to start, the title, subtitles, headers (MX Player's extras) —, the position handed back.)
-            if (isMedia(intent, d)) { handMedia(intent, d); return; }
+            // (Announced at once — the page's own opening screen of the player, nothing else first —, kept until the page
+            // takes it: KtHanded.)
+            if (isMedia(intent, d)) { KtHanded.soon(intent.hasExtra("title") ? intent.getStringExtra("title") : nameOf(d)); tellHanded(); handMedia(intent, d); return; }
             // (A link that adds a manifest add-on: handed to the page, which asks before installing anything.)
             if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && "addon".equals(d.getHost()))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
@@ -160,10 +162,11 @@ public class MainActivity extends BridgeActivity {
             if (intent.hasExtra("return_result")) playingForCaller = true; if (getCallingActivity() != null) playingForCaller = true;
             String[] hs = intent.getStringArrayExtra("headers"); if (hs != null && hs.length >= 2) { org.json.JSONObject h = new org.json.JSONObject(); for (int i = 0; i + 1 < hs.length; i += 2) h.put(hs[i], hs[i + 1]); o.put("headers", h); }
             android.os.Parcelable[] subs = intent.getParcelableArrayExtra("subs"); if (subs != null) { org.json.JSONArray a = new org.json.JSONArray(); for (android.os.Parcelable p : subs) if (p instanceof Uri) { Uri su = (Uri) p; a.put("content".equals(su.getScheme()) && KtPlugin.engineIfAny() != null ? KtPlugin.engineIfAny().stream().contentUrl(su.toString()) : su.toString()); } o.put("subs", a); }
-            final String js = "window.dispatchEvent(new CustomEvent('kt:play',{detail:" + o.toString() + "}))";
-            if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript(js, null), 600);
-        } catch (Exception e) { android.util.Log.w("KtMain", "media", e); }
+            KtHanded.ready(o.toString()); tellHanded();
+        } catch (Exception e) { android.util.Log.w("KtMain", "media", e); KtHanded.gone(); tellHanded(); }
     }
+    /** The page told to take what KtHanded holds (a page not listening yet takes it at its start instead). */
+    private void tellHanded() { try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('kt:handed'))", null); } catch (Throwable ignored) {} }
     /** The player closed: the position and the length to whoever asked (MX Player's result), the activity ended. */
     void playerDone(long positionMs, long durationMs, String endBy) {
         if (!playingForCaller) return; playingForCaller = false;
