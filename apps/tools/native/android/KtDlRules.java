@@ -93,4 +93,57 @@ final class KtDlRules {
     private static boolean restartAfterStop0(boolean resumedWhileStopping, boolean paused, String state) {
         return resumedWhileStopping && !paused && !"done".equals(state) && !"removed".equals(state) && !"seeding".equals(state);
     }
+
+    /* ---------- (No Rust twin yet: these are not shadowed.) ---------- */
+
+    /** Whether a torrent being added (`hash`) is one the list holds already (a failed one aside: never in libtorrent's
+     *  session). Its files are then added to that one — never a second task: libtorrent refuses the second, whose alerts
+     *  then took the first's (no kept copy, no resume data), and removing it took the first's handle and files. */
+    static boolean sameTorrent(String hash, String otherKind, String otherHash, String otherState) {
+        return hash != null && !hash.isEmpty() && "torrent".equals(otherKind) && hash.equalsIgnoreCase(otherHash) && !"failed".equals(otherState);
+    }
+    /** The files wanted (per file 0 skip, 1 normal, 2 high; null: all) once a second ask for a torrent adds its own: each
+     *  file the higher of the two. `numFiles`: how many the torrent has (0: not known yet — «all» then stays null). */
+    static int[] mergeWanted(int[] have, int[] want, int numFiles) {
+        if (have == null && want == null) return null;
+        if ((have == null || want == null) && numFiles <= 0) return null;
+        int n = Math.max(numFiles, Math.max(have == null ? 0 : have.length, want == null ? 0 : want.length));
+        int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = Math.max(prio(have, i), prio(want, i));
+        return r;
+    }
+    /** A file's priority in a list of them (null: every file wanted; past its end: not wanted, as libtorrent is told). */
+    static int prio(int[] p, int i) { return p == null ? 1 : i < p.length ? p[i] : 0; }
+    /** Whether `after` asks for a file `before` did not. */
+    static boolean wantsMore(int[] before, int[] after) {
+        if (before == null) return false; if (after == null) return true;
+        for (int i = 0; i < after.length; i++) if (after[i] > 0 && prio(before, i) == 0) return true;
+        return false;
+    }
+    /** A finished torrent given more files, not in the session (finished ones are not loaded again after a restart):
+     *  added again, to fetch them. */
+    static boolean wakeToFetch(String state, boolean loaded, boolean otherEngine) { return ("done".equals(state) || "seeding".equals(state)) && !loaded && !otherEngine; }
+    /** Whether a task may take the alerts of its info-hash from the one that has them (`ownerId`, null: none): only from
+     *  itself, one no longer listed, or a failed one. */
+    static boolean takesHash(String selfId, String ownerId, boolean ownerListed, String ownerState) {
+        return ownerId == null || ownerId.equals(selfId) || !ownerListed || "failed".equals(ownerState);
+    }
+
+    /** The hold a download kept from before a restart is still marked with (null: paused by the user, or running): it
+     *  is let go by itself when the hold has passed, as before the restart. */
+    static String heldAfterLoad(boolean paused, String heldBy) { return paused && heldBy != null && !heldBy.isEmpty() ? heldBy : null; }
+    /** Whether the network is to be watched afresh: the Wi-Fi only switch changed, or watching is needed (the switch, or
+     *  a download marked Wi-Fi only) and not done yet — after a restart the switch is not «changed», and one download
+     *  marked alone started no watch. */
+    static boolean watchNet(boolean watching, boolean needed, boolean switchChanged) { return switchChanged || (needed && !watching); }
+
+    /** A torrent file's path under its folder: where the folder layout placed it (once placed), else its own path in the
+     *  torrent — the copy of the description kept for after a restart has the torrent's own paths, never the renames. */
+    static String filePath(String placedRel, boolean placed, String original) { return placed && placedRel != null ? placedRel : original; }
+    /** Whether removing a finished torrent «with its files», not loaded, deletes file `i`: a file at its own path in the
+     *  torrent (inside the torrent's folder) always; one at a placed path (the show's folder, shared with other
+     *  downloads) only when it was wanted — a file never fetched may name another download's episode there. */
+    static boolean deleteOnRemove(boolean placedPath, int[] prios, int i) { return !placedPath || prio(prios, i) > 0; }
+    /** A finished download moved to another folder: its folder changed only when nothing failed and a file moved (none
+     *  found: its files are not in the new folder either). */
+    static boolean movedAll(boolean ok, int moved) { return ok && moved > 0; }
 }
