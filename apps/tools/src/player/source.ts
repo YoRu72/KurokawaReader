@@ -51,11 +51,13 @@ export function parseTime(s: string): number | null {
  *  the address each open, an online source's proxy address is signed with an expiry: a download watched while it
  *  comes is «stream:/<task>/<file>» (the phone's address had that form already), an online episode its show and
  *  episode; the address's memory still read when there is none under the new name.) */
-export function keysOf(src: PlayerSource): { key: string; urlKey: string } {
+export function keysOf(src: PlayerSource): { key: string; urlKey: string; altKey?: string } {
   const urlKey = src.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:');
   const sm = src.task?.meta ?? src.meta;
-  const key = src.localPath ?? (src.task ? `stream:/${src.task.id}/${src.fileIndex ?? 0}` : sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : urlKey);
-  return { key, urlKey };
+  const streamKey = src.task ? `stream:/${src.task.id}/${src.fileIndex ?? 0}` : undefined;
+  const key = src.localPath ?? streamKey ?? (sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : urlKey);
+  // (A download's file whole on disk now: what was kept while it was streamed — the place, the bookmarks — is under its stream's key.)
+  return { key, urlKey, ...(src.localPath && streamKey ? { altKey: streamKey } : {}) };
 }
 /** The title a remembered engine choice belongs to (the show, not the episode); the file's key otherwise. */
 export function titleKeyOf(src: PlayerSource): string {
