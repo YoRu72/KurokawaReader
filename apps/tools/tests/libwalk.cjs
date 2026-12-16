@@ -162,7 +162,10 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await Promise.all([p.waitForEvent('load'), p.keyboard.type('2468')]); await p.waitForSelector('.nav-rail .rail-profile'); await p.waitForTimeout(400);
       const now = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.profiles')).active);
       ok(`${tag}: the right PIN → the new profile in use (the page started again)`, now !== 'p1', now);
-      ok(`${tag}: «Who is watching?» at that start (several profiles, ask at start)`, await p.evaluate(() => !!document.querySelector('.prof-chooser')));
+      // (The profile just chosen, its PIN given, is not asked for again on the reload that takes it up; the next load asks.)
+      ok(`${tag}: no «Who is watching?» on the reload that takes the chosen profile up`, await p.evaluate(() => !document.querySelector('.prof-chooser')));
+      await p.reload(); await p.waitForSelector('.prof-chooser', { timeout: 5000 }).catch(() => undefined);
+      ok(`${tag}: «Who is watching?» at the next start (several profiles, ask at start)`, await p.evaluate(() => !!document.querySelector('.prof-chooser')));
       await p.click('.prof-card.on'); await p.waitForSelector('.prof-pin .pin-key'); await p.keyboard.type('2468'); await p.waitForSelector('.prof-chooser', { state: 'detached' });
       await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-bar'); await p.waitForTimeout(200);
       const iso = await p.evaluate(() => ({ grid: document.querySelectorAll('.lib-grid .anime-card').length, cols: JSON.parse(localStorage.getItem('kt.p.' + JSON.parse(localStorage.getItem('kt.profiles')).active + '.collections') ?? '{"lists":[]}').lists.length }));
@@ -171,7 +174,8 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       ok(`${tag}: …and its continue watching too`, await p.evaluate(() => document.querySelector('.dc-page > [data-row="cont"]').hidden));
       // back to the first: its data as it was
       await p.click('.nav-rail .rail-profile'); await p.waitForSelector('.prof-chooser .prof-card');
-      await Promise.all([p.waitForEvent('load'), p.click('.prof-card >> nth=0')]); await p.waitForSelector('.prof-chooser .prof-card'); await p.click('.prof-card.on'); await p.waitForSelector('.prof-chooser', { state: 'detached' });
+      await Promise.all([p.waitForEvent('load'), p.click('.prof-card >> nth=0')]); await p.waitForSelector('.nav-rail .rail-profile'); await p.waitForTimeout(400);
+      ok(`${tag}: the profile chosen is not asked for again on its reload`, await p.evaluate(() => !document.querySelector('.prof-chooser')));
       await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-grid'); await p.waitForTimeout(200);
       ok(`${tag}: back on profile 1: its library and collection as they were`, (await p.evaluate(() => document.querySelectorAll('.lib-grid .anime-card').length)) >= 1 && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.collections')).lists.length)) === 1);
       ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);

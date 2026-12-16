@@ -65,7 +65,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // hand-off recorded: the desktop bridge's or the phone plugin's «add».)
     await ctx.addInitScript(([ID, SOURCES]) => {
       if (!sessionStorage.getItem('sp-seeded')) { sessionStorage.setItem('sp-seeded', '1'); const st = JSON.parse(localStorage.getItem('kt.settings') || '{}'); st.addons = (st.addons || []).filter((x) => x !== 'anime' && !SOURCES.includes(x)); localStorage.setItem('kt.settings', JSON.stringify(st)); }
-      localStorage.setItem('kt.anime.epseason', JSON.stringify({ [ID]: { at: Date.now(), off: 48, season: 3 } }));
+      localStorage.setItem('kt.anime.epseason', JSON.stringify({ [ID]: { at: Date.now(), off: 48, season: 3, part: 0 } }));
       window.__added = [];
       const task = (o) => ({ id: `t${window.__added.length}`, kind: 'torrent', name: 'x', source: o.source, dir: '/d', state: 'metadata', done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: Date.now(), meta: o.meta });
       // (The downloads here: none, unless a check puts some in sessionStorage — «Season downloaded» below.)
