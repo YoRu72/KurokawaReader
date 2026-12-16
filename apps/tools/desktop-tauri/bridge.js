@@ -406,6 +406,17 @@
     localApi: function (o) { return call('kt_local_api', { o: obj(o) }); },
     avScan: function (o) { return call('kt_av_scan', { o: obj(o) }); },
     avAvailable: function () { return call('kt_av_available'); },
+    /* the phone remote and the LAN finder (src-tauri/src/remote.rs, rules in remotelogic.rs): remote({ on, page } |
+       { on: false } | { rekey: true } | {}) → { on, port, url, phone, pairing }; remotePush({ state }) — what plays,
+       as JSON text; onRemote(cb) — a command from the phone or a paired device; onRemotePair(cb) — { code, peer, secs }
+       while a device pairs, { done, ok } after; lanIdentity() → { id, name, plat, ver }; lanFind({ ms }) → the other
+       apps on the network: [{ id, name, plat, ver, host, port }]. */
+    remote: function (o) { return call('kt_remote', { o: obj(o) }); },
+    remotePush: function (o) { return call('kt_remote_push', { o: obj(o) }); },
+    onRemote: function (cb) { return subscribe('kt:remote', cb); },
+    onRemotePair: function (cb) { return subscribe('kt:remotePair', cb); },
+    lanIdentity: function () { return call('kt_lan_identity'); },
+    lanFind: function (o) { return call('kt_lan_find', { o: obj(o) }); },
     /* stage P5 — the video tools (src-tauri/src/vtools.rs, vtjobs.rs, vtffmpeg.rs over kt-core's
        videotools / vidjson): yt-dlp fetched, checked, updated, rolled back (videoReady's fetch progress as
        kt:update-progress with what: 'yt-dlp'), `-J` shaped for the Add sheet, a site yt-dlp is always asked about, the

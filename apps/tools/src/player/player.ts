@@ -1615,6 +1615,8 @@ export function openPlayer(src: PlayerSource): void {
       row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
       row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
       ...(remote && !video.disableRemotePlayback ? [row('tv', t('castTo'), () => void cast())] : []),
+      // (Another phone or computer with the app on this network — src/remote/playOn.ts.)
+      ...((window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatformIs('android') && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? [row('wifi', t('playOn'), () => void import('../remote/playOn').then((m) => m.playOnSheet({ url: src.url, name: src.name, localPath: src.localPath, headers: src.headers, meta: metaNow(), at: () => video.currentTime, pause: () => video.pause() })))] : []),
       ...(canOpenWith() ? [row('external', t('openWithPlayer'), () => void openWith())] : []),
       row('plus', t('customButtons'), () => customSheet(), getPrefs().customButtons.length ? localDigits(getPrefs().customButtons.length) : undefined),
       row('info', t('mediaInfo'), () => infoSheet()),
@@ -1806,5 +1808,8 @@ export function openPlayer(src: PlayerSource): void {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); void wake?.then((w) => w?.release()); keepAwake(false); void turnScreen('auto').catch(() => undefined);
   }
   root.addEventListener('kt-close', (e) => { if ((e as CustomEvent).detail === 'replaced') goingOn = replaced = true; close(); });
-  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop };
+  (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop,
+    // (The phone remote — src/remote/host.ts — drives the player through these.)
+    video, toggle, seekTo, setSpeed, close, runAct: (a: string) => { runKey(a, new KeyboardEvent('keydown')); }, get speed() { return speed; }, get volMax() { return volMax(); }, get subsOn() { return !!S.current; },
+    get hasList() { return (src.playlist?.length ?? 0) > 1 || !!nextH?.canNext() || !!metaNow()?.episode; }, get title() { return src.name; }, get detail() { const m = metaNow(); return m?.title && m.title !== src.name ? m.title : ''; } };
 }

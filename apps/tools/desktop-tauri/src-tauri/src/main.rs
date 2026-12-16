@@ -48,6 +48,9 @@ mod browser;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
 mod lanlogic;
 mod lanshare;
+// (The phone remote and the LAN finder — remotelogic.rs their rules, std only.)
+mod remote;
+mod remotelogic;
 mod engine;
 // (Stage P3: the recycle bin, free space, fonts, MEGA, the Files page's jobs.)
 mod filecmds;
@@ -342,6 +345,10 @@ fn main() {
             lanshare::kt_local_api,
             lanshare::kt_av_scan,
             lanshare::kt_av_available,
+            remote::kt_remote,
+            remote::kt_remote_push,
+            remote::kt_lan_identity,
+            remote::kt_lan_find,
             lanshare::kt_selftest_lan,
             selftest::kt_selftest_progress,
             selftest::kt_selftest_done,

@@ -111,6 +111,8 @@ export interface Settings {
   convertHw?: boolean;
   /** A computer: the local API on 127.0.0.1 for a command line, scripts and a browser extension — on/off, its token and port. */
   localApi?: { on: boolean; token?: string; port?: number };
+  /** A computer: the phone remote (src/remote/host.ts) — a page a phone on the same Wi-Fi opens from a code to control the player; it also lets the app on other devices find this one and send it a video. Off unless turned on. */
+  remote?: { on: boolean };
   /** Finished files hashed; identical ones become hard links (the room taken once). Android. */
   dedupe?: boolean;
   /** The rules: what a link gets by its host, its words or its kind (see downloads/rules.ts). */

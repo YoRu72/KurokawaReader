@@ -75,9 +75,11 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (SVP: svp.rs.)
   svpStatus: ['kt_svp_status', []], svpLaunch: ['kt_svp_launch', []], svpEnsureRunning: ['kt_svp_ensure_running', []], svpApply: ['kt_svp_apply', ['o']],
   // (The music engine: mpvwin.rs → music.rs.)
-  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []] };
+  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []],
+  // (The phone remote and the LAN finder: remote.rs.)
+  remote: ['kt_remote', ['o']], remotePush: ['kt_remote_push', ['o']], lanIdentity: ['kt_lan_identity', []], lanFind: ['kt_lan_find', ['o']] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -196,7 +198,8 @@ function loadBridge(boot) {
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
     saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
-    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 } };
+    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 },
+    remote: { on: true, page: '<!doctype html>' }, remotePush: { state: '{"idle":true}' }, lanFind: { ms: 1500 } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');

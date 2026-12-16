@@ -134,6 +134,38 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void takePlay(PluginCall call) { try { call.resolve(new JSObject(KtHanded.take())); } catch (org.json.JSONException e) { call.resolve(); } }
     /** The player closed on something another app asked to play: its position handed back (MainActivity). */
     @PluginMethod public void playerDone(PluginCall call) { android.app.Activity a = getActivity(); if (a instanceof MainActivity) ((MainActivity) a).playerDone(call.getInt("position", 0), call.getInt("duration", 0), call.getString("endBy", "user")); call.resolve(); }
+    /** The other apps on this network that answer the LAN finder's probe (KtLanRules; the computer's remote.rs answers
+     *  while its phone remote is on): [{ id, name, plat, ver, host, port }], this phone left out. */
+    @PluginMethod public void lanFind(PluginCall call) {
+        final int ms = Math.max(400, Math.min(5000, call.getInt("ms", 1500)));
+        new Thread(() -> {
+            JSArray out = new JSArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+            try (java.net.DatagramSocket so = new java.net.DatagramSocket()) {
+                so.setBroadcast(true); so.setSoTimeout(150);
+                java.util.List<java.net.InetAddress> to = new java.util.ArrayList<>(); to.add(java.net.InetAddress.getByName("255.255.255.255"));
+                String sb = KtLanRules.subnetBroadcast(KtRemote.localIp()); if (sb != null) to.add(java.net.InetAddress.getByName(sb));
+                long end = System.currentTimeMillis() + ms, nextProbe = 0; byte[] buf = new byte[2048];
+                while (System.currentTimeMillis() < end) {
+                    // (Asked three times over the window: a probe can be lost on Wi-Fi.)
+                    if (System.currentTimeMillis() >= nextProbe) { for (java.net.InetAddress a : to) { try { so.send(new java.net.DatagramPacket(KtLanRules.PROBE, KtLanRules.PROBE.length, a, KtLanRules.DISCOVER_PORT)); } catch (java.io.IOException ignored) {} } nextProbe = System.currentTimeMillis() + ms / 3 + 1; }
+                    java.net.DatagramPacket pk = new java.net.DatagramPacket(buf, buf.length);
+                    try { so.receive(pk); } catch (java.net.SocketTimeoutException e) { continue; }
+                    KtLanRules.Peer p = KtLanRules.parse(pk.getData(), pk.getLength()); if (p == null || !(pk.getAddress() instanceof java.net.Inet4Address) || !seen.add(p.id)) continue;
+                    JSObject o = new JSObject(); o.put("id", p.id); o.put("name", p.name); o.put("plat", p.plat); o.put("ver", p.ver); o.put("host", pk.getAddress().getHostAddress()); o.put("port", p.port); out.put(o);
+                }
+            } catch (Exception e) { /* no network: none found */ }
+            JSObject r = new JSObject(); r.put("peers", out); call.resolve(r);
+        }, "kt-lan-find").start();
+    }
+    /** This phone as the LAN finder shows it to others: { id (kept), name, plat, ver }. */
+    @PluginMethod public void lanIdentity(PluginCall call) {
+        android.content.SharedPreferences sp = getContext().getSharedPreferences("kt_lan", android.content.Context.MODE_PRIVATE); String id = sp.getString("id", null);
+        if (id == null || id.length() != 16) { byte[] b = new byte[8]; new java.security.SecureRandom().nextBytes(b); StringBuilder x = new StringBuilder(); for (byte v : b) x.append(String.format(java.util.Locale.ROOT, "%02x", v)); id = x.toString(); sp.edit().putString("id", id).apply(); }
+        String name = null; try { name = android.provider.Settings.Global.getString(getContext().getContentResolver(), "device_name"); } catch (Exception ignored) {}
+        if (name == null || name.trim().isEmpty()) name = android.os.Build.MODEL;
+        String ver = ""; try { ver = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        JSObject r = new JSObject(); r.put("id", id); r.put("name", name == null ? "Android" : name.trim()); r.put("plat", "android"); r.put("ver", ver == null ? "" : ver); call.resolve(r);
+    }
     @PluginMethod public void shareWifiStop(PluginCall call) { KtShare.get().stop(); call.resolve(); }
     @PluginMethod public void shareWifiStatus(PluginCall call) { KtShare s = KtShare.get(); JSObject r = new JSObject(); r.put("running", s.running()); r.put("url", s.url()); r.put("sent", s.sentBytes()); r.put("hits", s.hitCount()); call.resolve(r); }
     @PluginMethod public void shareFile(PluginCall call) {

@@ -2165,3 +2165,18 @@ html:not(.pc) .accent-swatches .swatch { width: 48px; height: 48px; }
 .nc-row.k-ok .nc-mark { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .nc-row.k-warn .nc-mark { background: transparent; box-shadow: inset 0 0 0 2px var(--md-outline); color: var(--md-on-surface); }
 .nc-row.k-fail .nc-mark { background: var(--md-error-container); color: var(--md-on-error-container); }
+
+/* The phone remote and «Play on another device» (src/remote/). */
+.lan-code { font: 600 40px/1.2 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing: .12em; text-align: center; padding: 18px 8px; margin: 8px auto; border-radius: 20px; background: var(--md-surface-container-high, #2b2930); font-variant-numeric: tabular-nums; }
+.lan-list { display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+.lan-list .lan-row { min-height: 56px; width: 100%; text-align: start; display: flex; align-items: center; gap: 12px; }
+.lan-list .lan-row .grow { flex: 1; min-width: 0; }
+.lan-list .lan-row b { display: block; }
+.lan-wait { gap: 12px; padding: 12px 4px; }
+.lan-pair { display: flex; flex-direction: column; gap: 8px; padding: 6px 4px 12px; }
+.lan-pair .row { gap: 8px; }
+.lan-pair .err { color: var(--danger, #f2b8b5); }
+.lan-code-in { flex: 1; min-width: 0; min-height: 48px; font: 600 22px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em; text-align: center; border-radius: 14px; }
+.lan-paired .dest-row { min-height: 56px; }
+.remote-slot { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+.remote-slot.center { align-items: center; }
