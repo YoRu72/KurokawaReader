@@ -11,7 +11,7 @@ import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline
 
 export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
 export interface TileItem { /** kept across repaints (the label by default) */ key?: string; image?: string; label: string; sub?: string; color?: string; onClick: () => void }
-export interface ContinueItem { key?: string; image?: string; title: string; line?: string; chip?: string; progress?: number; watched?: boolean; onClick: () => void }
+export interface ContinueItem { key?: string; image?: string; title: string; line?: string; chip?: string; /** «+2»: new episodes since last watched, at the other corner, `count.label` saying it in words */ count?: { text: string; label: string }; progress?: number; watched?: boolean; onClick: () => void }
 
 import { hero as pcHero, type HeroItem, type HeroChip } from './homeHero';
 export type { HeroItem } from './homeHero';
@@ -154,6 +154,7 @@ export function tile(x: TileItem, square = false): HTMLElement {
 export function continueCard(c: ContinueItem): HTMLElement {
   const el = h('button', { type: 'button', class: 'dc-cont kc kc-wide kc-pic', 'data-key': c.key, onclick: c.onClick },
     img(c.image, 'dc-cont-img'), h('span', { class: 'dc-tile-shade' }), c.chip ? h('span', { class: 'dc-badge k-plain dc-cont-chip' }, c.chip) : null,
+    c.count ? h('span', { class: 'dc-badge k-rank dc-cont-new', role: 'img', 'aria-label': c.count.label, title: c.count.label }, h('bdi', { dir: 'ltr' }, c.count.text)) : null,
     h('span', { class: 'dc-cont-text' }, c.line ? h('small', { dir: 'auto' }, c.line) : null, h('b', { dir: 'auto' }, c.title)),
     c.progress !== undefined && !c.watched ? progressBar(c.progress) : null);
   if (c.watched) markWatched(el);

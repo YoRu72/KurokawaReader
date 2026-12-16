@@ -68,6 +68,7 @@ import { watchedAt as watchedPoint, cardAt, preloadDue, carriedSleep } from './n
 import { nextPrefs } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
 import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
+import { grabVideo, shrink as shrinkFrame, saveFrame as keepCwFrame, frameDays } from '../library/cwFrames';
 import { busyGate } from './busy';
 import * as GM from './gestureMath';
 import { deviceLevels } from './deviceLevels';
@@ -1724,8 +1725,28 @@ export function openPlayer(src: PlayerSource): void {
     if (!getPrefs().confirmLeave || playerGone) { close(); return; }
     void import('./leaveConfirm').then((L) => { if (!playerGone) L.askLeave(root, () => close(), (on) => vis.hold('panel', on)); });
   }
+  /** The frame where a series' episode is left, for its «Continue watching» card (library/cwFrames.ts). Not for a file
+   *  of no series, nor once watched, nor near its end. It is also kept as it plays (4 s in, then at most every 5 min,
+   *  and on a pause), because mpv may already be closing when it is asked at the close: then the last one kept stays. */
+  const frameWanted = (): boolean => { const fm = src.task?.meta ?? src.meta; return !!(fm?.imdbId || fm?.anilistId) && !watchedSent && !replaced && video.currentTime > 5 && !(video.duration > 0 && video.currentTime >= video.duration * 0.92) && frameDays() > 0; };
+  const grabFrame = (): Promise<string | null> => (mpv ? mpv.frame({ subs: false, format: 'jpg' }).then((u) => shrinkFrame(u)).catch(() => null) : Promise.resolve(grabVideo(video)));
+  let lastFrameAt = 0; let frameBusy = false;
+  const tickFrame = async (force: boolean) => {
+    if (playerGone || frameBusy || !frameWanted() || (!force && lastFrameAt && Date.now() - lastFrameAt < 300e3)) return;
+    frameBusy = true; const u = await grabFrame().finally(() => { frameBusy = false; });
+    if (u && !playerGone) { lastFrameAt = Date.now(); void keepCwFrame(key, u).catch(() => undefined); }
+  };
+  const frameTimer = window.setInterval(() => void tickFrame(false), 60e3);
+  video.addEventListener('playing', () => { if (!lastFrameAt) window.setTimeout(() => void tickFrame(false), 4000); });
+  video.addEventListener('pause', () => { if (!playerGone && mpv && !video.ended) void tickFrame(true); });
+  function keepFrame() {
+    window.clearInterval(frameTimer); if (!frameWanted()) return;
+    // (mpv's answer waited for 0.7 s at most; none: the frame kept while it played stays.)
+    const url = mpv ? Promise.race([grabFrame(), new Promise<null>((r) => window.setTimeout(() => r(null), 700))]) : Promise.resolve(grabVideo(video));
+    void url.then((u) => (u ? keepCwFrame(key, u) : undefined)).catch(() => undefined);
+  }
   function close() {
-    closeSheets(); closePop();
+    closeSheets(); closePop(); keepFrame();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
     scr?.close(); scr = null;

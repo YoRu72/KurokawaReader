@@ -613,6 +613,24 @@ img.fade.in { opacity: 1; }
 .dc-cont-text { position: absolute; inset-inline: 14px; bottom: 14px; display: grid; gap: 2px; color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / .6); }
 .dc-cont-text small { font-size: 12px; font-weight: 700; opacity: .9; letter-spacing: .03em; }
 .dc-cont-text b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* («+2»: new episodes since last watched, at the corner facing the chip.) */
+.dc-cont-new { inset-inline: 10px auto; top: 10px; margin: 0; border-radius: var(--sh-sm); font-variant-numeric: tabular-nums; }
+/* «New episodes»: the count beside the heading, «Dismiss all» at its end, a dismiss button on each card (48 px to touch,
+   a 32 px disc to see). */
+.ne-count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 12px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; margin-inline-end: 8px; }
+.ne-all { min-height: 48px; gap: 6px; }
+.ne-all svg { width: 16px; height: 16px; }
+/* (A phone: the heading keeps its line — «Dismiss all» as its icon alone, named for a screen reader.) */
+html:not(.pc) .ne-all { min-width: 48px; justify-content: center; padding-inline: 0; }
+html:not(.pc) .ne-all span { display: none; }
+.ne-rail .dc-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ne-card { position: relative; flex: none; scroll-snap-align: start; }
+.ne-x { all: unset; position: absolute; top: 0; inset-inline-end: 0; width: 48px; height: 48px; display: grid; place-items: center; cursor: pointer; z-index: 2; -webkit-tap-highlight-color: transparent; }
+.ne-x::before { content: ''; position: absolute; width: 32px; height: 32px; border-radius: 50%; background: rgb(0 0 0 / .62); transition: background .15s; }
+.ne-x:hover::before, .ne-x:focus-visible::before { background: rgb(0 0 0 / .85); }
+.ne-x:focus-visible::before { outline: 2px solid #fff; outline-offset: 1px; }
+.ne-x svg { position: relative; width: 16px; height: 16px; color: #fff; }
+.cw-frames { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* (the progress bar: .kc-bar, styles/cards.css) */
 
 /* A studio's page */

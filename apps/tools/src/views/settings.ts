@@ -8,7 +8,7 @@ import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, P
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable } from '../ui/dom';
-import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
+import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, countDays, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
@@ -29,6 +29,7 @@ import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { FRAME_DAYS, frameDays, setFrameDays, clearFrames } from '../library/cwFrames';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { keepRunningOf } from '../downloads/keepRunning';
 import { offerUndo } from '../ui/undo';
@@ -495,6 +496,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
         ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
           toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          row(t('cwFrames'), h('div', { class: 'cw-frames' }, pickButton(t('cwFrames'), FRAME_DAYS.map((n) => [String(n), n ? countDays(n) : t('cwFramesOff')] as [string, string]), String(frameDays()), (v) => { setFrameDays(Number(v)); rerender(); }, t('close')),
+            frameDays() ? h('button', { type: 'button', class: 'btn tonal small cw-frames-clear', onclick: () => void clearFrames().then(() => toast(t('cwFramesCleared'))).catch(() => undefined) }, icon('trash'), t('cwFramesClear')) : null), t('cwFramesHint')),
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();

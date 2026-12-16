@@ -8,12 +8,15 @@ import { t, localDigits, countMinutes } from '../i18n';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind } from '../tv/cinemeta';
-import { watchingIds, nextUp, isSeen, seen, watchlist, toggleWatchlist } from '../tv/library';
+import { watchingIds, lastSeen, isSeen, seen, watchlist, toggleWatchlist } from '../tv/library';
 import { hero, rail, poster, tile, continueCard, hueOf } from '../ui/discover';
 import { heroApi, pickHeroItems, isUnreleased, hideUnreleased, type HeroItem } from '../ui/homeHero';
 import { rowKeys, scrubber, catTile, goToRow, type CatTile } from '../ui/homeRows';
 import { withMenu, applyHomeLayout, collectionRows, customizeButton, homeLayoutSheet, type HomeRow, type MenuRow } from './libraryUi';
-import { cwEntries, removeFromCw, setCw, cwPrefs, isRemoved } from '../library/continueWatching';
+import { cwEntries, removeFromCw, setCw, cwPrefs } from '../library/continueWatching';
+import { newEpisodesFor, newBadge, newSince, nextOf, resurfaces, untilText, type NewEp } from '../library/cwMore';
+import { framesFor } from '../library/cwFrames';
+import { newEpisodesRow } from './newEpisodes';
 import { offerUndo as undoOffer } from '../ui/undo';
 import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
@@ -58,6 +61,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
   const top = heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = true; let drawCont = (): void => undefined;
+  const newEps = newEpisodesRow();
   const year = String(new Date().getFullYear());
   const rows: { r: ReturnType<typeof rail>; type: TvKind; cat: cm.Catalog; genre?: string; rank?: boolean; key: string; ic: string }[] = [
     { r: rail(t('tvPopularSeries'), 'tv', { kind: 'land', seeAll: () => o.browse({ type: 'series', cat: 'top', genre: '' }) }), type: 'series', cat: 'top', rank: true, key: 'series:top', ic: 'tv' },
@@ -80,13 +84,13 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const genreTiles: CatTile[] = cm.GENRES.movie.slice(0, 8).map((g) => ({ label: tvGenreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }));
   const drawCats = (more: CatTile[] = []) => cats.fill([...catTiles, ...more, ...genreTiles].map(catTile));
   drawCats();
-  body.append(top, cont.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
+  body.append(top, cont.el, newEps.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
   // ---- the profile's layout (a computer): the rows' order and which show, the hero, the density; its collections as rows
   // (In the page's own order: the defaults of the layout.)
   const rowOf = (i: number): HomeRow => ({ key: rows[i].key, el: rows[i].r.el, label: rows[i].r.el.getAttribute('aria-label') ?? rows[i].key });
-  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, ...(isPc() ? [{ key: 'picked', el: picked.el, label: t('pickedForYou') }] : []), rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
+  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, { key: 'newEps', el: newEps.el, label: t('neTitle') }, ...(isPc() ? [{ key: 'picked', el: picked.el, label: t('pickedForYou') }] : []), rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
     rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, rowOf(4), rowOf(5)];
   let heroPick: TvMeta[] = []; let heroSpot = layout().spotlight; const heroKnown = new Map<string, TvMeta>();
   // (The rows of titles: each asks its catalogue; the profile can give each the Top-10 numerals and choose which feed the hero.)
@@ -162,22 +166,34 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   // what the player left part-watched, the next episode after one finished, then the next episode of the series being
   // watched by their seen marks — newest first, one card a show; each card's menu can take it off (Undo).
   void (async () => {
+    const { history, getPrefs } = await import('../player/prefs'); if (!o.live()) return;
+    // (When each series was last watched: its seen marks and the player's memory.)
+    const hist = history(); const last = new Map<string, number>(); const bump = (id: string, at: number) => last.set(id, Math.max(last.get(id) ?? 0, at));
+    for (const [k, at] of Object.entries(seen())) if (k.includes(':')) bump(k.split(':')[0], at);
+    for (const m of hist) if (m.imdbId && m.season !== undefined) bump(m.imdbId, m.at);
+    // ---- «New episodes»: what came out since each series being watched was last watched (cwMore.ts)
+    const series = [...new Set([...watchingIds().slice(0, 20), ...hist.filter((m) => m.imdbId && m.season !== undefined).map((m) => m.imdbId!)])].slice(0, 24);
+    void Promise.all(series.map((id) => newEpisodesFor(id, last.get(id) ?? Date.now(), (x) => cm.meta('series', x), isSeen).catch(() => [] as NewEp[]))).then((lists) => { if (o.live()) newEps.show(lists.flat()); });
     if (!cwPrefs().on) return;
-    const [{ history, getPrefs }] = await Promise.all([import('../player/prefs')]);
     type Slot = { at: number; show: string; make: () => Promise<HTMLElement | null> };
     const slots: Slot[] = []; const had = new Set<string>();
     const menu = (show: string, item: { id: string; type: TvKind; name: string; poster?: string }): MenuRow[] => [{ icon: 'eyeOff', label: t('cwRemove'), danger: true, run: () => { const was = removeFromCw(show); drawCont(); undoOffer(t('cwRemoved', { name: `\u2068${item.name}\u2069` }), () => { setCw(was); drawCont(); }); } }];
-    const nextAfter = (m: TvMeta, season: number, episode: number) => { const vs = (m.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === season && v.episode === episode); const v = i >= 0 ? vs[i + 1] : undefined; return v && (!v.released || Date.parse(v.released) <= Date.now()) ? v : null; };
-    for (const e of cwEntries(history(), { watchedPct: getPrefs().watchedAt || 90 }).filter((x) => x.show.startsWith('tv:'))) {
-      const m = e.m; const id = m.imdbId!; had.add(id); const type: TvKind = m.season !== undefined ? 'series' : 'movie';
-      if (e.kind === 'part') slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => menu(e.show, { id, type, name: m.show ?? id })) });
-      else slots.push({ at: m.at, show: e.show, make: async () => { const x = await cm.meta('series', id); const v = nextAfter(x, m.season ?? 0, m.episode ?? 0); return v ? withMenu(continueCard({ image: v.thumbnail ?? x.background ?? x.poster, title: x.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: t('dcNextUp'), onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: x.name, poster: x.poster }, () => menu(e.show, { id, type: 'series', name: x.name })) : null; } });
+    // (A card taken off comes back once the next episode has come out since: the taking off is let go.)
+    const removedNow = cwPrefs().removed; const putBack = (show: string) => { const r = { ...cwPrefs().removed }; delete r[show]; setCw({ removed: r }); };
+    const badge = (x: TvMeta, id: string) => { const n = newSince(x, last.get(id) ?? Date.now()).filter((v) => !isSeen(`${id}:${v.season}:${v.episode}`)).length; return n ? newBadge(n) : undefined; };
+    // (The next episode: out — «Next up», with how many came out since —, or on a known day — the time until it airs.)
+    const nextCard = (x: TvMeta, id: string, show: string, nx: NonNullable<ReturnType<typeof nextOf>>) => { const v = nx.v; return withMenu(continueCard({ image: v.thumbnail ?? x.background ?? x.poster, title: x.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: nx.aired ? t('dcNextUp') : t('dcAirsIn', { t: untilText((Date.parse(v.released ?? '') - Date.now()) / 1000) }), count: nx.aired ? badge(x, id) : undefined, onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: x.name, poster: x.poster }, () => menu(show, { id, type: 'series', name: x.name })); };
+    const entries = cwEntries(hist, { watchedPct: getPrefs().watchedAt || 90, prefs: { ...cwPrefs(), removed: {} } }).filter((x) => x.show.startsWith('tv:'));
+    const frames = await framesFor(entries.filter((e) => e.kind === 'part').map((e) => e.m.key)); if (!o.live()) return;
+    for (const e of entries) {
+      const m = e.m; const id = m.imdbId!; had.add(id); const type: TvKind = m.season !== undefined ? 'series' : 'movie'; const off = removedNow[e.show]; const isOff = !!off && off >= m.at;
+      if (e.kind === 'part') { if (!isOff) slots.push({ at: m.at, show: e.show, make: async () => withMenu(continueCard({ image: frames.get(m.key) ?? m.cover, title: m.show ?? '', line: m.season !== undefined && m.episode !== undefined ? `S${localDigits(m.season)} E${localDigits(m.episode)}` : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/tv/${type}/${id}`) }), { kind: 'tv', id, type, name: m.show ?? id }, () => menu(e.show, { id, type, name: m.show ?? id })) }); }
+      else slots.push({ at: m.at, show: e.show, make: async () => { const x = await cm.meta('series', id); const nx = nextOf(x, m.season ?? 0, m.episode ?? 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(e.show); } return nextCard(x, id, e.show, nx); } });
     }
     if (cwPrefs().nextUp) {
-      const last = new Map<string, number>(); for (const [k, at] of Object.entries(seen())) if (k.includes(':')) { const id = k.split(':')[0]; last.set(id, Math.max(last.get(id) ?? 0, at)); }
       for (const id of watchingIds().slice(0, 12)) {
-        if (had.has(id)) continue; const at = last.get(id) ?? 0; if (isRemoved(`tv:${id}`, at)) continue;
-        slots.push({ at, show: `tv:${id}`, make: async () => { const m = await cm.meta('series', id); const v = nextUp(m); return v ? withMenu(continueCard({ image: v.thumbnail ?? m.background ?? m.poster, title: m.name, line: `S${localDigits(v.season)} E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`, chip: t('dcNextUp'), onClick: () => navigate(`/tv/series/${id}?s=${v.season}`) }), { kind: 'tv', id, type: 'series', name: m.name, poster: m.poster }, () => menu(`tv:${id}`, { id, type: 'series', name: m.name })) : null; } });
+        if (had.has(id)) continue; const at = last.get(id) ?? 0; const show = `tv:${id}`; const off = removedNow[show]; const isOff = !!off && off >= at;
+        slots.push({ at, show, make: async () => { const m = await cm.meta('series', id); const ls = lastSeen(m); const nx = ls ? nextOf(m, ls.season, ls.episode) : nextOf(m, 0, 0); if (!nx) return null; if (isOff) { if (!resurfaces(nx, off)) return null; putBack(show); } return nextCard(m, id, show, nx); } });
       }
     }
     slots.sort((a, b) => b.at - a.at);

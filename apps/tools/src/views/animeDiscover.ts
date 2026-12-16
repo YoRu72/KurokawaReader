@@ -21,6 +21,9 @@ import { offerUndo } from '../ui/undo';
 import { isRanked, heroRowsOf, arrange, isHidden, layout } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
 import { dedupeFranchises } from '../anime/franchise';
+import { newBadge, animeNewEps, animeResurfaces } from '../library/cwMore';
+import { framesFor } from '../library/cwFrames';
+import { newEpisodesRow } from './newEpisodes';
 
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy', 'Romance', 'Slice of Life', 'Sci-Fi', 'Mystery', 'Horror', 'Psychological', 'Thriller', 'Sports', 'Supernatural', 'Mecha', 'Music', 'Mahou Shoujo', 'Ecchi'];
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960];
@@ -89,6 +92,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   const heroBox = h('div', { class: 'dc-hero-box' }, hero([]));
   const top = heroBox;
   const cont = rail(t('continueWatching'), 'history', { kind: 'cont', count: 3 }); cont.el.hidden = !(cwPrefs().on && contSeen()); let cwCardOf: ((id: number, name: string, card: HTMLElement) => HTMLElement) | null = null;
+  const newEps = newEpisodesRow(true);
   const trending = rail(t('dcTrendingToday'), 'flash', { kind: 'land' });
   const airing = rail(t('dcAiringNow'), 'tv', { kind: 'land', seeAll: () => o.goTab('schedule') });
   const season = rail(`${seasonName(al.seasonOf().season)} ${localDigits(al.seasonOf().year)}`, 'calendar', { kind: 'land', seeAll: () => o.goTab('season') });
@@ -104,11 +108,11 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   cats.fill([toRow(trending, 'flash', 'trending'), toRow(airing, 'tv', 'airing'), toRow(season, 'calendar', 'season'), toRow(top10, 'star', 'top'), toRow(movies, 'film', 'movies'), toRow(studios, 'apps', 'studios'),
     { label: t('animeSchedule'), icon: 'clock', onClick: () => o.goTab('schedule') }, ...(al.linked() ? [{ label: t('animeMyList'), icon: 'bookmark', onClick: () => o.goTab('list') }] : []),
     ...GENRES.slice(0, 8).map((g) => ({ label: genreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => { presetSearch({ genres: [g] }); o.goTab('search'); } }))].map(catTile));
-  body.append(top, cont.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
+  body.append(top, cont.el, newEps.el, trending.el, ...(isPc() ? [cats.el] : []), airing.el, season.el, studios.el, genres.el, seasons.el, decades.el, top10.el, movies.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body); o.signal.addEventListener('abort', stopScrub, { once: true });
   // ---- the profile's layout (a computer): order, rows shown, hero, density; its collections as rows
-  const homeRows: HomeRow[] = ([['cont', cont], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
+  const homeRows: HomeRow[] = ([['cont', cont], ['newEps', newEps], ['trending', trending], ...(isPc() ? [['cats', cats] as const] : []), ['airing', airing], ['season', season], ['studios', studios], ['genres', genres], ['seasons', seasons], ['decades', decades], ['top', top10], ['movies', movies]] as const).map(([key, r]) => ({ key, el: r.el, label: r.el.getAttribute('aria-label') ?? key }));
   // («Surprise me», views/surprise.ts: a trending show at random, one not on the list.)
   const surprise = h('div', { class: 'dc-surprise-box' }); season.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === 'season') + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') });
   let pagePool: Anime[] = []; let surpriseEl: import('./surprise').SurpriseEl | null = null;
@@ -219,7 +223,8 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     const { history, getPrefs } = await import('../player/prefs'); await coversReady();
     // (The profile's choices: the share watched, «Next episode up», what was taken off — each card's menu, with Undo.)
     const entries = cwEntries(history(), { watchedPct: getPrefs().watchedAt || 90 }).filter((x) => x.show.startsWith('anime:'));
-    const removed = cwPrefs().removed; const gone = new Set<number>();
+    const removed = cwPrefs().removed; const gone = new Set<number>(); const lastAt = new Map<number, number>();
+    for (const m of history()) if (m.anilistId) lastAt.set(m.anilistId, Math.max(lastAt.get(m.anilistId) ?? 0, m.at));
     for (const [k, at] of Object.entries(removed)) if (k.startsWith('anime:') && !history().some((m) => m.anilistId === Number(k.slice(6)) && m.at > at)) gone.add(Number(k.slice(6)));
     const cwCard = (id: number, name: string, card: HTMLElement): HTMLElement => withMenu(card, { kind: 'anime', id: String(id), name }, (): MenuRow[] => [{ icon: 'eyeOff', label: t('cwRemove'), danger: true, run: () => {
       const was = removeFromCw(`anime:${id}`); card.hidden = true; if (![...cont.row.children].some((c) => !(c as HTMLElement).hidden)) cont.el.hidden = true;
@@ -227,30 +232,37 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     } }]);
     cwCardOf = cwCard;
     const half = entries.filter((x) => x.kind === 'part').map((x) => x.m);
+    const frames = await framesFor(half.map((m) => m.key));
     const cards: HTMLElement[] = []; const had = new Set<number>(gone);
     // (A finished episode's next one comes from the list, which knows how many there are.)
     for (const x of entries) if (x.kind === 'part') had.add(x.m.anilistId!);
-    for (const m of half) { cards.push(cwCard(m.anilistId!, m.show ?? '', continueCard({ key: `p${m.anilistId}`, image: coverFor(m.anilistId, m.cover), title: m.show ?? '', line: m.episode ? t('episodeN', { n: m.episode }) : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/anime/${m.anilistId}`) }))); }
+    for (const m of half) { cards.push(cwCard(m.anilistId!, m.show ?? '', continueCard({ key: `p${m.anilistId}`, image: frames.get(m.key) ?? coverFor(m.anilistId, m.cover), title: m.show ?? '', line: m.episode ? t('episodeN', { n: m.episode }) : undefined, chip: t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) }), progress: m.pos / m.duration, onClick: () => navigate(`/anime/${m.anilistId}`) }))); }
     if (cards.length && o.live()) cont.fill(cards);
     let shown = cards.length;
     if (!al.linked()) { if (o.live()) { cont.fill(cards); markContSeen(shown > 0); } return; }
     const ck = `cont:${al.user()?.id ?? 0}`; const keptList = cached<Anime[]>(ck)?.v;
-    const fill = (items: Anime[]) => { const out = [...cards]; fillCont(items, out, had); shown = out.length; if (o.live()) cont.fill(out); };
+    const fill = (items: Anime[]) => { const out = [...cards]; fillCont(items, out, had, gone, removed); shown = out.length; if (o.live()) cont.fill(out);
+      // («New episodes»: from the list, the episodes aired past its progress since the show was last played here.)
+      if (o.live()) newEps.show(items.filter((a) => a.entry?.status === 'CURRENT' || a.entry?.status === 'REPEATING').flatMap((a) => animeNewEps({ id: a.id, title: titleOf(a), image: customCover(a.id) ?? a.banner ?? a.cover, progress: a.entry!.progress, next: a.nextAiring ?? undefined }, lastAt.get(a.id) ?? 0))); };
     if (keptList?.length) fill(keptList);
     const list = await al.myList(undefined, { signal: o.signal }).catch(() => null); if (!o.live()) return;
     if (!list) { if (!shown) cont.fill([]); return; }
     keep(ck, list); fill(list); markContSeen(shown > 0);
   })().catch(() => { if (o.live() && cont.el.dataset.state === 'loading') cont.el.hidden = true; });
-  function fillCont(list: Anime[], cards: HTMLElement[], had: Set<number>): void {
+  function fillCont(list: Anime[], cards: HTMLElement[], had: Set<number>, gone = new Set<number>(), removed: Record<string, number> = {}): void {
     if (!cwPrefs().nextUp) return;
     const now = Date.now() / 1000;
     for (const a of list) {
-      if (had.has(a.id) || cards.length >= 16) continue; const e = a.entry; if (!e) continue; const next = e.progress + 1;
+      const e = a.entry; if (!e || cards.length >= 16) continue;
+      // (Taken off: back once a new episode has aired since — the taking off let go.)
+      const back = gone.has(a.id) && animeResurfaces({ progress: e.progress, next: a.nextAiring ?? undefined }, removed[`anime:${a.id}`] ?? 0);
+      if (had.has(a.id) && !back) continue; if (back) { const r = { ...cwPrefs().removed }; delete r[`anime:${a.id}`]; setCw({ removed: r }); gone.delete(a.id); }
+      const next = e.progress + 1;
       if (a.episodes && next > a.episodes) continue;
       const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.status === 'FINISHED' ? a.episodes ?? next : next;
       const chip = next <= aired ? t('dcNextUp') : a.nextAiring ? t('dcAirsIn', { t: fmtUntil(a.nextAiring.airingAt - now) }) : '';
       if (!chip) continue;
-      const c = continueCard({ key: `n${a.id}`, image: customCover(a.id) ?? a.banner ?? a.cover, title: titleOf(a), line: t('episodeN', { n: next }), chip, progress: a.episodes ? e.progress / a.episodes : undefined, onClick: open(a) });
+      const c = continueCard({ key: `n${a.id}`, image: customCover(a.id) ?? a.banner ?? a.cover, title: titleOf(a), line: t('episodeN', { n: next }), chip, count: a.nextAiring && next <= aired ? newBadge(aired - e.progress) : undefined, progress: a.episodes ? e.progress / a.episodes : undefined, onClick: open(a) });
       cards.push(cwCardOf ? cwCardOf(a.id, titleOf(a), c) : c);
     }
   }
