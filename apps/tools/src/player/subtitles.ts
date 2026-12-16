@@ -14,7 +14,7 @@ import { ktPlugin } from '../native';
 import { siblingFiles, readLocal } from './files';
 import { normLang } from './langPrefs';
 import { ISO3, nativePlatformIs, phoneStyleRows } from './engine';
-import { styleWrites, confStyleRows } from './subStyle';
+import { styleWrites, confStyleRows, uprightBoost } from './subStyle';
 import { pickSubtitle, pickForced, langsFor, subsOffFor, shouldSwitch, langScore, isForcedTrack, type SubCand } from './subPick';
 import { readShow, writeShow, type ShowSubMem } from './showMem';
 import { initialToggle, pressT, arrived, matchDescs, descScore, carryOff, carriedOff, dropCarry, type ToggleState, type SubDesc } from './subToggle';
@@ -153,11 +153,19 @@ export function subtitlesPart(c: SubsCtx) {
   function sendPhoneStyle(): void {
     if (!mpv) return; const P = getPrefs();
     const rows = [...phoneStyleRows(P, { sdh: subPrefs().hideSdh && mpvSdhAllowed(), assScale: assScaleNow() }), ...confStyleRows(P.mpvConf)];
+    // (0.27.3: a plain line a little larger on an upright phone, subStyle.ts uprightBoost; a styled track keeps its own sizes.)
+    const boost = styledNow() ? 1 : uprightBoost(window.innerWidth, window.innerHeight, video.videoWidth, video.videoHeight);
+    if (boost !== 1) for (const r of rows) if ((r[0] === 'sub-scale' || r[0] === 'secondary-sub-scale') && Number.isFinite(Number(r[1]))) r[1] = Math.round(Math.min(4, Number(r[1]) * boost) * 1000) / 1000;
     // (0.27.1: the line stays at the saved place whatever shows over it — no lift for the controls, a menu or a pause.)
     const { writes, reload } = styleWrites(rows, styleSent);
     for (const [n, v] of writes) mpv.set(n, v); if (reload) mpv.command('sub-reload');
   }
-  if (phoneMpv) video.addEventListener('loadedmetadata', () => { styleSent.clear(); sendPhoneStyle(); });
+  if (phoneMpv) {
+    video.addEventListener('loadedmetadata', () => { styleSent.clear(); sendPhoneStyle(); });
+    // (The phone turned, or the picture's size known: the upright size worked out again; gone with the player.)
+    const onSize = (): void => { if (c.gone()) { window.removeEventListener('resize', onSize); return; } sendPhoneStyle(); };
+    window.addEventListener('resize', onSize); video.addEventListener('resize', onSize); mpv?.onTracks(() => sendPhoneStyle());
+  }
   /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
   function readerStyle(): import('./assStyle').ReaderStyle { const p = getPrefs(); return { size: p.subSize, pos: p.subPos, color: p.subColor, outline: p.subOutline, outlineWidth: p.subOutlineWidth, background: p.subBackground, bgOpacity: p.subBgOpacity / 100, bold: p.subBold, italic: p.subItalic, font: '', align: subPrefs().align }; }
   /** mpv's sub-filter-sdh only where it is safe: the track on is not forced and in a Latin-script language. */
@@ -320,7 +328,7 @@ export function subtitlesPart(c: SubsCtx) {
     void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
   }
   /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
-  const styledNow = (): boolean => { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); };
+  function styledNow(): boolean { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); }
   // (0.26.7) New fonts arrived in the fonts folder (the folder copied after the player opened, a font fetched): mpv
   // rebuilds its renderer once — the track stays on —; the page's styled renderer is built again.
   const onFontsReady = (e: Event) => { if (c.gone()) { window.removeEventListener('kt-fonts-ready', onFontsReady); return; } if ((e as CustomEvent<{ placeholder?: boolean }>).detail?.placeholder && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); fontChanged(); return; } if (mpv && (e as CustomEvent<{ online?: boolean }>).detail?.online) { if (current?.ass) { const tr = current; void import('./subFont').then((SF) => reportFonts(tr, SF.styledText(tr.ass!))); } else { inFileFor = 0; void inFileReport(); } } else if (mpv) { void import('./subFont').then((SF) => SF.mpvFontsReady((n, v) => mpv.set(n, v))); inFileFor = 0; void inFileReport(); } else if (current?.ass) void useTrack(current); };

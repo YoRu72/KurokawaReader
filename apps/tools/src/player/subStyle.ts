@@ -42,6 +42,15 @@ export function confStyleRows(conf: string | undefined): [string, string][] {
 /** The writes to send now: every row (later ones of the same name win — the reader's mpv.conf last) whose value differs
  *  from what was sent; `sent` is updated. `reload`: a row read only when the track is read again changed after the
  *  first send. */
+/** (0.27.3) A plain line is sized by the picture (sub-scale-with-window=no): on an upright phone the picture is a
+ *  band a quarter of the screen tall, and the same share of it is too small to read. How much larger the text is drawn
+ *  there: the square root of screen height over picture height — half way between «as the picture» and «as the
+ *  screen» —, 1 sideways, never above 1.6. */
+export function uprightBoost(screenW: number, screenH: number, videoW: number, videoH: number): number {
+  if (!(screenW > 0 && screenH > screenW && videoW > 0 && videoH > 0)) return 1;
+  const pictureH = Math.min(screenH, (screenW * videoH) / videoW); if (!(pictureH > 0)) return 1;
+  return Math.round(Math.min(1.6, Math.max(1, Math.sqrt(screenH / pictureH))) * 100) / 100;
+}
 export function styleWrites(rows: [string, string | number | boolean][], sent: Map<string, string>): { writes: [string, string][]; reload: boolean } {
   const want = new Map<string, string>(); for (const [k, v] of rows) { want.delete(k); want.set(k, mpvValue(v)); }
   const writes: [string, string][] = []; let reload = false;
