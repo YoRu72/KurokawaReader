@@ -19,12 +19,16 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
     await p.route('https://api.github.com/**', (r) => (o.limited ? r.fulfill({ status: 403, body: '{"message":"API rate limit exceeded"}' }) : r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: o.universal ? UNIVERSAL : RELEASES })));
     await p.addInitScript((o) => {
       localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); const listeners = {}; window.__calls = []; let can = false;
+      // (The first start after an update, the APK it came from still recorded.)
+      if (o.afterUpdate) { localStorage.setItem('kt.update.ran', '0.0.1'); localStorage.setItem('kt.update.file', JSON.stringify({ name: 'KurokawaTools-0.0.2-universal.apk', path: '/cache/kt-files/KurokawaTools-0.0.2-universal.apk', size: 1 })); }
       const api = {
         addListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); return { remove() {} }; }, list: async () => ({ tasks: [] }), deviceInfo: async () => ({ abis: ['arm64-v8a', 'armeabi-v7a'], a11yBuild: !!o.a11y }),
         downloadFile: async (a) => { window.__calls.push(['dl', a.name]); for (const g of [5e6, 1e7, 15800000]) { await new Promise((r) => setTimeout(r, 60)); (listeners.downloadProgress || []).forEach((f) => f({ id: a.id, got: g, total: 15800000, speed: 4e6, connections: 8 })); } return { path: '/cache/kt-files/' + a.name, size: 15800000 }; },
-        hashFile: async () => ({ sha256: o.damaged ? 'b'.repeat(64) : 'a'.repeat(64), size: 15800000 }), exists: async () => ({ exists: [false] }), deletePath: async () => ({ ok: true }),
+        hashFile: async () => ({ sha256: o.damaged ? 'b'.repeat(64) : 'a'.repeat(64), size: 15800000 }), exists: async () => ({ exists: [false] }), deletePath: async (a) => { window.__calls.push(['delete', a.path]); return { ok: true }; },
         canInstall: async () => ({ granted: can }),
-        apkInstall: async (a) => { window.__calls.push(['appinstall', a.path]); if (!can) { setTimeout(() => { can = true; }, 900); throw new Error('permission'); } },
+        apkInstall: async (a) => { window.__calls.push(['appinstall', a.path]); if (!can) { setTimeout(() => { can = true; }, 900); throw new Error('permission'); }
+          // (Android's answer after the session is handed over: its confirmation, then the person cancelling it.)
+          if (o.cancelled) { const say = (e) => (listeners.apkInstall || []).forEach((f) => f({ id: a.id, ...e })); setTimeout(() => say({ status: 'confirm' }), 300); setTimeout(() => say({ status: 'failure', code: 3 }), 1200); } },
         installApk: async (a) => { window.__calls.push(['install', a.path]); if (!can) { setTimeout(() => { can = true; }, 900); throw new Error('permission'); } },
         httpRequest: async (r) => { window.__calls.push(['http', r.url]); return { status: 200, headers: {}, body: `<?xml version="1.0"?><feed><entry><updated>2026-11-01T00:00:00Z</updated><link rel="alternate" type="text/html" href="https://github.com/YoRu72/KurokawaReader/releases/tag/tools-v99.2.0"/><content type="html">&lt;h2&gt;What's new&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;From the feed&lt;/li&gt;&lt;/ul&gt;</content></entry><entry><link href="https://github.com/YoRu72/KurokawaReader/releases/tag/v0.60.0"/></entry></feed>` }; },
       };
@@ -59,6 +63,13 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
   const c2 = await p.evaluate(() => window.__calls.filter((c) => c[0] !== 'http'));
   console.log('app installer calls:', JSON.stringify(c2)); check('the app\'s installer: given the file downloaded, not Android\'s', c2.some((c) => c[0] === 'appinstall' && /KurokawaTools-99\.1\.0-arm64-v8a\.apk$/.test(c[1])) && !c2.some((c) => c[0] === 'install'));
   await p.close();
+  // The app's own installer, Android's confirmation cancelled: said, and offered again.
+  p = await page({ cancelled: true }); await p.evaluate(() => localStorage.setItem('kt.update.installer', 'app'));
+  await p.waitForFunction(() => /arm64/.test(document.querySelector('.update-sheet .upd-file')?.textContent || ''));
+  await p.locator('.update-sheet .btn.primary', { hasText: 'Download and install' }).click();
+  check('Android\'s confirmation asked for: said in the sheet', await p.waitForFunction(() => /Confirm in Android/.test(document.querySelector('.update-sheet')?.textContent || ''), null, { timeout: 15000 }).then(() => true, () => false));
+  check('cancelled on Android\'s confirmation: said, and Try again offered', await p.waitForFunction(() => /Not installed: cancelled/.test(document.querySelector('.update-sheet')?.textContent || '') && !!document.querySelector('.update-sheet .btn.primary:not([hidden])')?.textContent?.includes('Try again'), null, { timeout: 8000 }).then(() => true, () => false));
+  await p.close();
   p = await page({ damaged: true });
   await p.waitForFunction(() => /arm64/.test(document.querySelector('.update-sheet .upd-file')?.textContent || ''));
   await p.locator('.update-sheet .btn.primary', { hasText: 'Download and install' }).click();
@@ -78,6 +89,10 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
     check(`only universal APKs published: an arm64 ${a11y ? 'a11y' : 'ordinary'} copy is offered ${a11y ? '-universal-a11y.apk' : '-universal.apk'}`, a11y ? /KurokawaTools-99\.1\.0-universal-a11y\.apk/.test(f) : /KurokawaTools-99\.1\.0-universal\.apk/.test(f));
     await p.close();
   }
+  p = await page({ afterUpdate: true });
+  await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'delete'), null, { timeout: 8000 }).catch(() => {});
+  check('after an update: the APK it came from deleted, its record dropped', await p.evaluate(() => window.__calls.some((c) => c[0] === 'delete' && c[1] === '/cache/kt-files/KurokawaTools-0.0.2-universal.apk') && !localStorage.getItem('kt.update.file')));
+  await p.close();
   check('no page errors', !errors.length);
   await br.close(); web.close();
   if (errors.length) { console.log('errors', errors); process.exit(1); } console.log('all passed');
