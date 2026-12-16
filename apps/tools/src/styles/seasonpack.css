@@ -57,6 +57,31 @@ html[dir='rtl'] .sp-ep { padding: 6px 12px 6px 6px; }
 .sp-tag.f-notHevc, .sp-tag.f-otherResolution { background: var(--md-error-container); color: var(--md-on-error-container); }
 .sp-tag.f-have { background: var(--md-primary); color: var(--md-on-primary); }
 
+/* (What is downloaded, chosen: each row's round tick — 48 px to tap on a phone —, the whole row toggling it; a row
+   turned off dimmed; «All» and «None» beside the list's title; a batch's files by name, left to right.) */
+.sp-list-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 14px 0 6px; }
+.sp-list-head > .sp-label { flex: 1 1 auto; margin: 0; }
+.sp-all { display: flex; gap: 6px; }
+html .sp-ep.sel { padding-inline-start: 0; gap: 6px; }
+.sp-ep.sel:not(.missing):not(.had) { cursor: pointer; }
+.sp-tick, .sp-tick-gap { flex: none; width: 48px; height: 48px; }
+.sp-tick { display: grid; place-items: center; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--md-on-primary); cursor: pointer; }
+.sp-tick-c { display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--md-outline); background: transparent; }
+.sp-tick-c svg { width: 16px; height: 16px; visibility: hidden; }
+.sp-tick.on .sp-tick-c { background: var(--md-primary); border-color: var(--md-primary); }
+.sp-tick.on .sp-tick-c svg { visibility: visible; }
+.sp-tick:hover .sp-tick-c, .sp-tick:focus-visible .sp-tick-c { box-shadow: 0 0 0 6px color-mix(in srgb, var(--md-primary) 16%, transparent); }
+.sp-tick:focus-visible { outline: none; }
+.sp-tick:disabled { cursor: default; opacity: .45; }
+.sp-ep.off > :not(.sp-tick):not(.sp-change) { opacity: .5; }
+.sp-file-name { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; font-size: 13.5px; }
+html[dir='rtl'] .sp-file-name { text-align: right; }
+.sp-file .sp-ep-n { min-width: 36px; }
+.sp-tag.f-extra, .sp-tag.f-other { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.sp-pack-state { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; }
+.sp-batch.on { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+html.pc .sp-tick, html.pc .sp-tick-gap { width: 40px; height: 40px; }
+
 /* One episode's releases. */
 .sp-cands { display: flex; flex-direction: column; gap: 6px; }
 .sp-cand { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; border: 1px solid var(--md-outline-variant); border-radius: 12px; background: var(--md-surface-container); color: var(--md-on-surface); font: inherit; text-align: start; cursor: pointer; min-height: 48px; }

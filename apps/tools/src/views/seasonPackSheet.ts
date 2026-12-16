@@ -1,6 +1,8 @@
 // Download a season: a show with no batch yet fetched one release per episode (anime/seasonPack.ts does the reading
 // and picking; this is its sheet). The release groups found with what each covers, the smart pick preselected or a
 // group chosen by hand, HEVC and the quality, each episode's pick with another release a tap away, one «Download all».
+// What is downloaded is chosen here before anything starts: each episode — or, a batch taken, each file in it — turned
+// off and on, «All» and «None», the count and size following the choice.
 // Groups are never named in advance: the ones found are shown as chips to add to the preferred order, each card says
 // why it scores as it does, and the groups the reader took before are remembered (a few, forgettable).
 // (Ported in part from Harbor, MIT: the season download's hint line (views/play-picker.tsx), its empty state with
@@ -17,7 +19,7 @@ import { getPrefs } from '../player/prefs';
 import * as SP from '../anime/seasonPack';
 // (Its styles come with it, as text put in the page once: CSS imported from a lazy module would land in app.css.)
 import css from '../styles/seasonpack.css' with { type: 'text' };
-import type { PackOptions, PackShow, Analysis, SeasonPlan, PackRelease, PlanEntry, Flag, Codec, SeasonDownloadResult, ScoreNote, LineScore, LineInfo, GroupInfo } from '../anime/seasonPack';
+import type { PackOptions, PackShow, Analysis, SeasonPlan, PackRelease, PackBatch, PlanEntry, Flag, Codec, SeasonDownloadResult, ScoreNote, LineScore, LineInfo, GroupInfo } from '../anime/seasonPack';
 
 const CODEC: Record<Codec, string> = { hevc: 'HEVC', avc: 'H.264', av1: 'AV1' };
 const FLAG: Record<Flag, Parameters<typeof t>[0]> = { otherGroup: 'sdlFlagOtherGroup', otherLine: 'sdlFlagOtherLine', notHevc: 'sdlFlagNotHevc', otherResolution: 'sdlFlagOtherRes', manual: 'sdlFlagManual', fixed: 'sdlFlagFixed', otherVariant: 'sdlFlagVariant' };
@@ -59,6 +61,11 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
   let show: PackShow | null = null; let pool: TorrentResult[] = []; let an: Analysis | null = null; let plan: SeasonPlan | null = null;
   let have = new Set<number>(); let done = 0; let total = 0; let searching = true; let cap = 500; let sources: SP.SourceTally[] = []; let none = false; let search: AbortController | null = null; let run: AbortController | null = null;
   let allGroups = false; let note = ''; let noteBad = false; let progress = '';
+  // (The choice: what is taken — episode by episode, the batch, or the batch and the rest one by one —, the episodes
+  // turned off, the batch's files set by hand. A batch's files are read once it is taken (undefined: being read;
+  // null: not to be had now — the choice is then made by episode and applied when the download knows them).)
+  let mode: 'eps' | 'batch' | 'plus' = 'eps'; const choice: SP.PackChoice = { off: new Set(), files: new Map() };
+  let packId = ''; let packFs: SP.PackFile[] | null | undefined;
   const pc = () => document.documentElement.classList.contains('pc');
   const searchFn = SP.sourceSearch(a);
   // (Each source's count joined across searches; a failure kept until a later answer from it.)
@@ -183,18 +190,59 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     })])));
   };
 
-  const episodes = (p: SeasonPlan) => {
-    const rows: [number, HTMLElement][] = p.entries.map((e) => {
-      const had = have.has(e.episode);
-      return [e.episode, h('div', { class: 'sp-ep' + (had ? ' had' : '') + (e.flags.includes('otherGroup') ? ' filled' : ''), 'data-ep': String(e.episode), title: e.release.title },
+  // (A row's tick: the app's own round tick (as the episode list's Select mode has it), 48 px to tap on a phone; the
+  // whole row toggles it too, but for its own «Change».)
+  const tick = (on: boolean, label: string, flip: () => void, locked = false) => h('button', { type: 'button', role: 'checkbox', 'aria-checked': String(on), 'aria-label': label, class: 'sp-tick' + (on ? ' on' : ''), disabled: locked || !!run,
+    onclick: (e: Event) => { e.stopPropagation(); flip(); } }, h('span', { class: 'sp-tick-c', 'aria-hidden': 'true' }, icon('check')));
+  const pickRow = (el: HTMLElement, on: boolean, flip: (() => void) | null) => { el.classList.add('sel'); if (!on) el.classList.add('off'); if (flip && !run) el.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('button, a, input')) flip(); }); return el; };
+  const flipEp = (n: number) => () => { if (choice.off.has(n)) choice.off.delete(n); else choice.off.add(n); draw(); };
+  const flipFile = (f: SP.PackFile) => () => { choice.files.set(f.index, !SP.fileOn(f, choice, have)); draw(); };
+  const tags0 = (xs: [string, string][]) => xs.length ? h('span', { class: 'sp-tags' }, ...xs.map(([x, k]) => h('span', { class: 'sp-tag ' + k }, x))) : null;
+
+  // (The rows «All» and «None» act on: the episodes and files that can be turned on.)
+  let shownRows: ({ ep: number } | { file: SP.PackFile })[] = [];
+  const setAll = (on: boolean) => { for (const r of shownRows) { if ('ep' in r) { if (on) choice.off.delete(r.ep); else choice.off.add(r.ep); } else choice.files.set(r.file.index, on); } draw(); };
+  const singleRows = (p: SeasonPlan, entries: PlanEntry[], missing: number[]) => {
+    const rows: [number, HTMLElement][] = entries.map((e) => {
+      const had = have.has(e.episode); const on = SP.epOn(e.episode, choice, have); if (!had) shownRows.push({ ep: e.episode });
+      return [e.episode, pickRow(h('div', { class: 'sp-ep' + (had ? ' had' : '') + (e.flags.includes('otherGroup') ? ' filled' : ''), 'data-ep': String(e.episode), title: e.release.title },
+        tick(on, t('episodeN', { n: n$(e.episode) }), flipEp(e.episode), had),
         h('span', { class: 'sp-ep-n' }, n$(e.episode)),
         h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-ep-rel' }, h('b', null, ltr(e.group)), h('span', { class: 'sp-ep-meta' }, ...relMeta(e.release))),
           tags(e.flags, had ? [h('span', { class: 'sp-tag f-have' }, t('downloaded'))] : [])),
-        e.candidates.length > 1 ? h('button', { type: 'button', class: 'btn text small sp-change', 'aria-label': `${t('sdlChange')} · ${t('episodeN', { n: n$(e.episode) })}`, onclick: () => pickSheet(e, p) }, t('sdlChange')) : null)];
+        e.candidates.length > 1 ? h('button', { type: 'button', class: 'btn text small sp-change', 'aria-label': `${t('sdlChange')} · ${t('episodeN', { n: n$(e.episode) })}`, onclick: () => pickSheet(e, p) }, t('sdlChange')) : null), on, had ? null : flipEp(e.episode))];
     });
-    for (const m of p.missing) rows.push([m, h('div', { class: 'sp-ep missing', 'data-ep': String(m) }, h('span', { class: 'sp-ep-n' }, n$(m)), h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-ep-none' }, t('sdlNotFound'))))]);
-    rows.sort((x, y) => x[0] - y[0]);
-    return h('section', { class: 'sp-eps' }, h('h4', { class: 'sp-label' }, t('sdlPerEpisode')), h('div', { class: 'sp-ep-list' }, ...rows.map((r) => r[1])));
+    for (const m of missing) rows.push([m, h('div', { class: 'sp-ep sel missing', 'data-ep': String(m) }, h('span', { class: 'sp-tick-gap', 'aria-hidden': 'true' }), h('span', { class: 'sp-ep-n' }, n$(m)), h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-ep-none' }, t('sdlNotFound'))))]);
+    return rows.sort((x, y) => x[0] - y[0]).map((r) => r[1]);
+  };
+  // (A batch's rows: its files once read — the videos, each with the episodes it holds; subtitles follow their video —,
+  // else its episodes by number.)
+  const packRows = (to: number): HTMLElement[] => {
+    if (!packFs) return Array.from({ length: to }, (_, i) => i + 1).map((n) => { const had = have.has(n); const on = SP.epOn(n, choice, have); if (!had) shownRows.push({ ep: n });
+      return pickRow(h('div', { class: 'sp-ep sp-pack-ep' + (had ? ' had' : ''), 'data-ep': String(n) }, tick(on, t('episodeN', { n: n$(n) }), flipEp(n), had), h('span', { class: 'sp-ep-n' }, n$(n)),
+        h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-ep-rel' }, h('b', null, t('episodeN', { n: n$(n) }))), tags0(had ? [[t('downloaded'), 'f-have']] : []))), on, had ? null : flipEp(n)); });
+    const first = (f: SP.PackFile) => f.eps.length ? Math.min(...f.eps) : 1e9;
+    return packFs.filter((f) => f.video).sort((a, b) => first(a) - first(b) || a.path.localeCompare(b.path, undefined, { numeric: true })).map((f) => {
+      const had = SP.fileHad(f, have); const on = SP.fileOn(f, choice, have); if (!had) shownRows.push({ file: f });
+      const ns = [...f.eps].sort((a, b) => a - b); const num = ns.length ? (ns.length > 1 ? `${n$(ns[0])}–${n$(ns[ns.length - 1])}` : n$(ns[0])) : '·';
+      return pickRow(h('div', { class: 'sp-ep sp-file' + (had ? ' had' : '') + (f.extra || !ns.length ? ' aside' : ''), 'data-file': String(f.index), title: f.path },
+        tick(on, f.name, flipFile(f), had), h('span', { class: 'sp-ep-n' }, num),
+        h('span', { class: 'sp-ep-main' }, h('span', { class: 'sp-file-name', dir: 'ltr' }, f.name),
+          h('span', { class: 'sp-ep-meta' }, formatBytes(f.size)), tags0([...(had ? [[t('downloaded'), 'f-have'] as [string, string]] : []), ...(f.extra ? [[t('sdlFileExtra'), 'f-extra'] as [string, string]] : !ns.length ? [[t('sdlFileOther'), 'f-other'] as [string, string]] : [])]))), on, had ? null : flipFile(f));
+    });
+  };
+  const episodes = (p: SeasonPlan) => {
+    shownRows = []; const m = modeOf(p); const b = packOf(p, m);
+    const list: HTMLElement[] = [];
+    let state: Node | null = null;
+    if (b) { readPack(b); const to = m === 'plus' ? b.to! : p.upTo; list.push(...packRows(to));
+      state = packFs === undefined ? h('p', { class: 'sp-pack-state', role: 'status' }, h('span', { class: 'spinner tiny' }), t('sdlPackReading')) : packFs === null ? h('p', { class: 'sp-pack-state src' }, t('sdlPackLater')) : null;
+      if (m === 'plus') list.push(...singleRows(p, p.entries.filter((e) => e.episode > to), p.missing.filter((n) => n > to))); }
+    else list.push(...singleRows(p, p.entries, p.missing));
+    const head = h('div', { class: 'sp-list-head' }, h('h4', { class: 'sp-label' }, t(b && packFs ? 'sdlPackFiles' : 'sdlPerEpisode')),
+      shownRows.length ? h('div', { class: 'chip-row sp-all' }, h('button', { type: 'button', class: 'chip small sp-pick-all', disabled: !!run, onclick: () => setAll(true) }, t('sdlPickAll')),
+        h('button', { type: 'button', class: 'chip small sp-pick-none', disabled: !!run, onclick: () => setAll(false) }, t('sdlPickNone'))) : null);
+    return h('section', { class: 'sp-eps' + (b ? ' pack' : '') }, head, state, h('div', { class: 'sp-ep-list' }, ...list));
   };
 
   // (A season from more than one line, said plainly: «Episodes 1–9 from A, 10–12 from B».)
@@ -216,19 +264,48 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     if (r.queued < r.total) { note = t('sdlPartial', { n: n$(r.queued), m: n$(r.total) }); noteBad = r.failed > 0; draw(); return; }
     toast(t('autoRangeDone', { n: n$(r.queued) })); sh.close();
   };
-  const start = async (batch: boolean | 'plus') => {
+  // (The pack the mode takes, and its files read once: the same source the download entry will hand the engine, so
+  // the answer is asked for once and shared.)
+  const packOf = (p: SeasonPlan, m = modeOf(p)): PackBatch | null => (m === 'batch' ? p.batch : m === 'plus' ? p.batchPlus?.batch ?? null : null);
+  const modeOf = (p: SeasonPlan) => (mode === 'batch' && p.batch ? 'batch' : mode === 'plus' && p.batchPlus ? 'plus' : 'eps');
+  const readPack = (b: PackBatch) => {
+    if (packId === b.id) return; packId = b.id; packFs = undefined; choice.files.clear();
+    if (b.raw.url) { packFs = null; return; }
+    void (async () => {
+      const [PF, PR] = await Promise.all([import('./pickFiles'), import('../anime/providers')]);
+      const fs = await PF.torrentFiles({ magnet: PR.magnetOf(b.raw) }).catch(() => null);
+      if (packId !== b.id) return; packFs = fs && fs.length > 1 && show ? SP.packFiles(fs, show) : null; draw();
+    })();
+  };
+  // (What is in, as the footer counts it and «Download» takes it.)
+  interface Pick { singles: number[]; files?: number[]; eps: number[]; count: number; size: number; about: boolean; filesShown: boolean; todo: number }
+  const picked = (p: SeasonPlan): Pick => {
+    const m = modeOf(p); const b = packOf(p, m); const to = m === 'plus' ? b!.to! : p.upTo;
+    const singlesOf = m === 'eps' ? p.entries : m === 'plus' ? p.entries.filter((e) => e.episode > to) : [];
+    const todoSingles = singlesOf.filter((e) => !have.has(e.episode)); const singles = todoSingles.filter((e) => SP.epOn(e.episode, choice, have));
+    const out: Pick = { singles: singles.map((e) => e.episode), eps: [], count: singles.length, size: singles.reduce((s, e) => s + (e.release.size || 0), 0), about: false, filesShown: false, todo: todoSingles.length };
+    if (b) {
+      if (packFs) { out.files = SP.chosenFiles(packFs, choice, have); out.eps = SP.chosenEps(packFs, 1, to, choice, have); const vids = packFs.filter((f) => SP.fileOn(f, choice, have));
+        out.count += vids.length; out.size += packFs.filter((f) => out.files!.includes(f.index)).reduce((s, f) => s + f.size, 0); out.filesShown = true; out.todo += packFs.filter((f) => f.video && !SP.fileHad(f, have)).length; }
+      else { out.eps = SP.chosenEps(null, 1, to, choice, have); out.count += out.eps.length; out.size += to ? Math.round((b.size * out.eps.length) / to) : 0; out.about = true;
+        out.todo += Array.from({ length: to }, (_, i) => i + 1).filter((n) => !have.has(n)).length; }
+    }
+    return out;
+  };
+  const start = async () => {
     if (run) { run.abort(); return; }
-    if (!plan) return; const p = plan; run = new AbortController(); note = ''; progress = ''; draw();
-    const each = (only?: number[]) => SP.downloadPlan(named, p, { signal: run!.signal, ...(only ? { only } : {}), onProgress: (d, n) => { progress = t('sdlAdding', { n: n$(d), m: n$(n) }); draw(); } });
+    if (!plan) return; const p = plan; const m = modeOf(p); const b = packOf(p, m); const k = picked(p); run = new AbortController(); note = ''; progress = ''; draw();
+    const each = (only: number[]) => SP.downloadPlan(named, p, { signal: run!.signal, only, onProgress: (d, n) => { progress = t('sdlAdding', { n: n$(d), m: n$(n) }); draw(); } });
+    const none: SeasonDownloadResult = { total: 0, queued: 0, failed: 0, skipped: 0 };
     let r: SeasonDownloadResult;
     try {
-      if (batch === 'plus' && p.batchPlus) { const b = await SP.downloadBatch(named, p.batchPlus.batch, p.batchPlus.batch.to!); const s = await each(p.batchPlus.singles);
-        r = { total: b.total + s.total, queued: b.queued + s.queued, failed: b.failed + s.failed, skipped: b.skipped + s.skipped }; }
-      else r = batch && p.batch ? await SP.downloadBatch(named, p.batch, p.upTo) : await each();
+      const pr = b && (k.files ? k.files.length : k.eps.length) ? await SP.downloadBatch(named, b, m === 'plus' ? b.to! : p.upTo, { eps: k.eps, ...(k.files ? { files: k.files } : {}) }) : none;
+      const sr = k.singles.length ? await each(k.singles) : none;
+      r = { total: pr.total + sr.total, queued: pr.queued + sr.queued, failed: pr.failed + sr.failed, skipped: pr.skipped + sr.skipped };
     } catch { r = { total: 1, queued: 0, failed: 1, skipped: 0 }; }
     // (What was taken is learned: the batch's group, else every group a run of episodes came from or one picked by hand.)
-    if (r.queued) learn(batch === 'plus' && p.batchPlus ? [p.batchPlus.batch.groupKey, ...p.segments.filter((x) => x.from > p.batchPlus!.batch.to!).map((x) => x.groupKey)] : batch && p.batch ? [p.batch.groupKey]
-      : [...p.segments.filter((x) => x.to - x.from >= 2 || x.groupKey === p.primary?.groupKey).map((x) => x.groupKey), ...p.entries.filter((e) => e.flags.includes('manual')).map((e) => e.release.groupKey)]);
+    if (r.queued) learn(b ? [b.groupKey, ...p.segments.filter((x) => m === 'plus' && x.from > b.to!).map((x) => x.groupKey)]
+      : [...p.segments.filter((x) => x.to - x.from >= 2 || x.groupKey === p.primary?.groupKey).map((x) => x.groupKey), ...p.entries.filter((e) => e.flags.includes('manual') && k.singles.includes(e.episode)).map((e) => e.release.groupKey)]);
     const aborted = run.signal.aborted; run = null; progress = ''; if (sh.el.isConnected) settle(r, aborted);
   };
 
@@ -240,22 +317,22 @@ export async function seasonPackSheet(a: Anime, so: SeasonSheetOptions = {}): Pr
     if (p && p.entries.length) {
       parts.push(groups(p), prefer(p), controls(p));
       if (p.segments.length > 1) parts.push(compose(p));
-      if (p.batch) parts.push(h('div', { class: 'sp-batch' }, h('span', { class: 'grow' }, t('sdlBatchOffer', { group: p.batch.group, n: n$(p.upTo), size: formatBytes(p.batch.size) })),
-        h('button', { type: 'button', class: 'btn text small', disabled: !!run, onclick: () => void start(true) }, t('sdlTakeBatch'))));
-      else if (p.batchPlus) { const bp = p.batchPlus; parts.push(h('div', { class: 'sp-batch sp-batch-plus' }, h('span', { class: 'grow' }, t('sdlBatchPlus', { group: bp.batch.group, n: n$(bp.batch.to!), m: n$(bp.singles.length), size: formatBytes(bp.size) })),
-        h('button', { type: 'button', class: 'btn text small', disabled: !!run, onclick: () => void start('plus') }, t('sdlTakeBatchPlus')))); }
+      // (Taking the batch shows its files to choose from; the same button goes back to the episodes one by one.)
+      const m = modeOf(p); const swap = (to: typeof mode, label: Key) => h('button', { type: 'button', class: 'btn text small sp-take', 'aria-pressed': String(m === to), disabled: !!run, onclick: () => { mode = m === to ? 'eps' : to; draw(); } }, t(m === to ? 'sdlUseSingles' : label));
+      if (p.batch) parts.push(h('div', { class: 'sp-batch' + (m === 'batch' ? ' on' : '') }, h('span', { class: 'grow' }, t('sdlBatchOffer', { group: p.batch.group, n: n$(p.upTo), size: formatBytes(p.batch.size) })), swap('batch', 'sdlTakeBatch')));
+      else if (p.batchPlus) { const bp = p.batchPlus; parts.push(h('div', { class: 'sp-batch sp-batch-plus' + (m === 'plus' ? ' on' : '') }, h('span', { class: 'grow' }, t('sdlBatchPlus', { group: bp.batch.group, n: n$(bp.batch.to!), m: n$(bp.singles.length), size: formatBytes(bp.size) })), swap('plus', 'sdlTakeBatchPlus'))); }
       parts.push(episodes(p));
     } else if (!searching) parts.push(empty());
     const focused = document.activeElement === field; const sel = [field.selectionStart, field.selectionEnd] as const;
     sh.body.replaceChildren(...parts.filter((x): x is Node => !!x)); sh.body.scrollTop = top;
     if (focused && field.isConnected) { field.focus({ preventScroll: true }); try { field.setSelectionRange(sel[0], sel[1]); } catch { /* none */ } }
-    const todo = p ? p.entries.filter((e) => !have.has(e.episode)) : [];
-    const size = todo.reduce((s, e) => s + (e.release.size || 0), 0);
-    const go = h('button', { type: 'button', class: 'btn primary sp-go', disabled: !run && (searching || !todo.length) }, run ? icon('stop') : icon('download'), run ? t('stop') : todo.length || !p?.entries.length ? t('sdlDownloadAll') : t('sdlAllHave'));
-    go.addEventListener('click', () => void start(false));
+    const k = p && p.entries.length ? picked(p) : null; const all = !!k && k.count === k.todo;
+    const go = h('button', { type: 'button', class: 'btn primary sp-go', disabled: !run && (searching || !k?.count) }, run ? icon('stop') : icon('download'),
+      run ? t('stop') : !k ? t('sdlDownloadAll') : !k.todo ? t('sdlAllHave') : all ? t('sdlDownloadAll') : t('sdlDownloadChosen'));
+    go.addEventListener('click', () => void start());
     const line = progress || note;
-    sh.actions.replaceChildren(...(p && p.entries.length ? [
-      h('span', { class: 'sp-total grow', role: 'status' }, line ? h('span', { class: 'sp-note' + (noteBad ? ' bad' : '') }, line) : t('sdlTotal', { n: n$(todo.length), size: formatBytes(size) })), go] : searching ? [h('span', { class: 'grow' }), go] : []));
+    sh.actions.replaceChildren(...(k ? [
+      h('span', { class: 'sp-total grow', role: 'status' }, line ? h('span', { class: 'sp-note' + (noteBad ? ' bad' : '') }, line) : t(k.filesShown ? 'sdlTotalFiles' : k.about ? 'sdlTotalAbout' : 'sdlTotal', { n: n$(k.count), size: formatBytes(k.size) })), go] : searching ? [h('span', { class: 'grow' }), go] : []));
   }
   draw();
   await find();
