@@ -52,6 +52,8 @@ public class MainActivity extends BridgeActivity {
                 @Override public boolean onRenderProcessGone(android.webkit.WebView view, android.webkit.RenderProcessGoneDetail detail) {
                     note(getApplicationContext(), "the page's renderer ended (" + (detail != null && detail.didCrash() ? "crashed" : "stopped by Android to free memory") + ")");
                     renderGoneCrash = detail != null && detail.didCrash(); renderGoneAt = System.currentTimeMillis();
+                    // (mpv stopped and its view let go: no page is left to stop it — its sound played on unseen.)
+                    try { KtMpv.get().close(); } catch (Throwable ignored) {}
                     try { recreate(); } catch (Throwable ignored) {}
                     return true;
                 }
