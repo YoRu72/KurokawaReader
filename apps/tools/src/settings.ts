@@ -16,6 +16,9 @@ export interface Settings {
   uiMode: UiMode;
   /** The interface's size, in percent (phones with big system fonts want less). */
   uiScale: number;
+  /** 100 % chosen by name on a computer: kept at any window size. Without it 100 is «Automatic» — growing with a big
+   *  window (styles/pcwide.css). */
+  uiScaleFixed?: boolean;
   darkTone: DarkTone;
   /** «AMOLED black» (P15): in the dark, every theme's ground and surfaces true black — a phone's and a computer's. */
   amoled?: boolean;
@@ -389,7 +392,8 @@ export function applyChrome(s: Settings = current): void {
   html.dataset.ui = light ? 'light' : 'dark';
   // (A theme's own size goes with the reader's: the two multiplied.)
   const zoom = ((s.uiScale || 100) / 100) * (def.scale ?? 1);
-  (html.style as CSSStyleDeclaration & { zoom?: string }).zoom = Math.abs(zoom - 1) > 0.001 ? String(+zoom.toFixed(3)) : '';
+  // (No zoom written leaves the computer's automatic size to the CSS — styles/pcwide.css; a size chosen by name is written, 100 % too.)
+  (html.style as CSSStyleDeclaration & { zoom?: string }).zoom = s.uiScaleFixed || zoom != 1 ? `${+zoom.toFixed(3)}` : '';
   html.dataset.dark = s.darkTone;
   // («AMOLED black»: true-black ground and surfaces in the dark, whatever the theme — styles/base.css.)
   if (s.amoled && !light) html.dataset.amoled = '1'; else delete html.dataset.amoled;

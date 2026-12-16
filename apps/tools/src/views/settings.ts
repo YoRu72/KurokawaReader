@@ -177,7 +177,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
       row(t(pc() ? 'navCustomizePc' : 'navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t(pc() ? 'navCustomizeHintPc' : 'navCustomizeHint')),
       toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t(pc() ? 'swipeTabsHintPc' : 'swipeTabsHint')),
-      row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
+      // (A computer: «Automatic» — 100 % in a small window, larger in a big one, styles/pcwide.css — or a size kept at any window, 100 % too.)
+      row(t('uiScale'), pickButton(t('uiScale'), [...(pc() ? [['auto', t('uiScaleAuto')] as [string, string]] : []), ['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], pc() && s.uiScale === 100 && !s.uiScaleFixed ? 'auto' : String(s.uiScale), (v) => { updateSettings(v === 'auto' ? { uiScale: 100, uiScaleFixed: undefined } : { uiScale: Number(v), uiScaleFixed: pc() || undefined }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
       ...titleBarRows(rerender),
     );
     const appearance = appearanceCard(rerender);

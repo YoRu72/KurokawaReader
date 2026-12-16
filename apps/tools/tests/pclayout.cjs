@@ -36,7 +36,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
   const labels = [...n.querySelectorAll('.rail-label, .rail-name, .rail-fab-label')].some((x) => getComputedStyle(x).display !== 'none');
   const items = n.querySelector('.rail-items').getBoundingClientRect();
   const act = n.querySelector('.rail-item.active'); const idle = n.querySelector('.rail-item:not(.active)');
-  return { menu: document.documentElement.dataset.menu, left: r.left, right: vw - r.right, top: r.top, bottom: vh - r.bottom, w: r.width, h: r.height, radius: parseFloat(cs.borderTopLeftRadius), btns, labels, itemsMid: (items.top + items.bottom) / 2, mid: (r.top + r.bottom) / 2, fold: getComputedStyle(n.querySelector('.rail-fold')).display,
+  return { z: parseFloat(getComputedStyle(document.documentElement).zoom) || 1, menu: document.documentElement.dataset.menu, left: r.left, right: vw - r.right, top: r.top, bottom: vh - r.bottom, w: r.width, h: r.height, radius: parseFloat(cs.borderTopLeftRadius), btns, labels, itemsMid: (items.top + items.bottom) / 2, mid: (r.top + r.bottom) / 2, fold: getComputedStyle(n.querySelector('.rail-fold')).display,
     first: btns[n.querySelector('.rail-brand img:not([hidden])') && getComputedStyle(n.querySelector('.rail-brand')).display !== 'none' ? 0 : 0]?.cls, fab: getComputedStyle(n.querySelector('.rail-fab')).backgroundColor, last: btns[btns.length - 1]?.l,
     act: act && { cur: act.getAttribute('aria-current'), bg: getComputedStyle(act).backgroundColor }, idleBg: idle && getComputedStyle(idle).backgroundColor, scroll: n.scrollHeight - n.clientHeight };
 };
@@ -68,7 +68,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
       const tag = `${lang} rail ${w}`; const { ctx, p } = await open(br, { lang, menu: 'rail', w, h: hh });
       await p.goto(base + '#/'); await p.waitForSelector('.nav-rail .rail-item.active'); await wait(400);
       const g = await p.evaluate(RAIL);
-      ok(`${tag}: a slim pill 68 px wide, 12 px from the window's ${rtl ? 'right' : 'left'}, top and bottom, rounded`, Math.abs(g.w - 68) < 1.5 && Math.abs((rtl ? g.right : g.left) - 12) < 1.5 && Math.abs(g.top - 12) < 1.5 && Math.abs(g.bottom - 12) < 1.5 && g.radius >= 30, g);
+      ok(`${tag}: a slim pill 68 px wide, 12 px from the window's ${rtl ? 'right' : 'left'}, top and bottom, rounded`, Math.abs(g.w - 68 * g.z) < 1.5 && Math.abs((rtl ? g.right : g.left) - 12 * g.z) < 1.5 && Math.abs(g.top - 12 * g.z) < 1.5 && Math.abs(g.bottom - 12 * g.z) < 1.5 && g.radius >= 30, g); // (× the zoom a big window gets by itself — styles/pcwide.css)
       const small = g.btns.filter((b) => b.w < 40 || b.h < 40); let touch = 0; for (let i = 1; i < g.btns.length; i++) if (g.btns[i].top - g.btns[i - 1].bottom < 4) touch++;
       ok(`${tag}: every button at least 40 px and none touching`, !small.length && !touch, { small, touch });
       ok(`${tag}: no names shown, every button named`, !g.labels && g.btns.every((b) => b.l.length > 1), g.btns.map((b) => b.l));

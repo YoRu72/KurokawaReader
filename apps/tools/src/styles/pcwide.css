@@ -1,0 +1,163 @@
+/* ======================================================================
+   The computer in a big window (2560 x 1080, 1920 x 1080, 4K, full screen): the interface grows with the window
+   instead of staying at its small-window size, and the pages use the width. Nothing here applies below 1440 px wide
+   (every rule is behind a min-width query or reads --kz-auto, 1 there), nor on a phone or a tablet (html.pc only).
+   ====================================================================== */
+
+/* 1. Automatic interface size. «Interface size» left on Automatic (no inline zoom: settings.ts applyChrome writes one
+   only for a size the reader chose, or a theme's own) follows the window: 1 up to 1440 px wide, 1.25 at 2560, 1.5 at
+   3840 (4K at 100 %), in 1 % steps so it reads as fluid; also held by the height (1 % per 8 px over 800) so a short
+   ultrawide does not grow taller than it is. The same zoom as the setting, so everything sized in px follows.
+   (The player keeps its own size: mpv's video surface is placed from the page's boxes — player/mpvBox.ts —, and its
+   controls are already drawn for the whole screen. Without :has() the rule is dropped: no growth, as before.) */
+@media (min-width: 1485px) and (min-height: 808px) { :root { --kz-auto: 1.01; } }
+@media (min-width: 1530px) and (min-height: 816px) { :root { --kz-auto: 1.02; } }
+@media (min-width: 1574px) and (min-height: 824px) { :root { --kz-auto: 1.03; } }
+@media (min-width: 1619px) and (min-height: 832px) { :root { --kz-auto: 1.04; } }
+@media (min-width: 1664px) and (min-height: 840px) { :root { --kz-auto: 1.05; } }
+@media (min-width: 1709px) and (min-height: 848px) { :root { --kz-auto: 1.06; } }
+@media (min-width: 1754px) and (min-height: 856px) { :root { --kz-auto: 1.07; } }
+@media (min-width: 1798px) and (min-height: 864px) { :root { --kz-auto: 1.08; } }
+@media (min-width: 1843px) and (min-height: 872px) { :root { --kz-auto: 1.09; } }
+@media (min-width: 1888px) and (min-height: 880px) { :root { --kz-auto: 1.10; } }
+@media (min-width: 1933px) and (min-height: 888px) { :root { --kz-auto: 1.11; } }
+@media (min-width: 1978px) and (min-height: 896px) { :root { --kz-auto: 1.12; } }
+@media (min-width: 2022px) and (min-height: 904px) { :root { --kz-auto: 1.13; } }
+@media (min-width: 2067px) and (min-height: 912px) { :root { --kz-auto: 1.14; } }
+@media (min-width: 2112px) and (min-height: 920px) { :root { --kz-auto: 1.15; } }
+@media (min-width: 2157px) and (min-height: 928px) { :root { --kz-auto: 1.16; } }
+@media (min-width: 2202px) and (min-height: 936px) { :root { --kz-auto: 1.17; } }
+@media (min-width: 2246px) and (min-height: 944px) { :root { --kz-auto: 1.18; } }
+@media (min-width: 2291px) and (min-height: 952px) { :root { --kz-auto: 1.19; } }
+@media (min-width: 2336px) and (min-height: 960px) { :root { --kz-auto: 1.20; } }
+@media (min-width: 2381px) and (min-height: 968px) { :root { --kz-auto: 1.21; } }
+@media (min-width: 2426px) and (min-height: 976px) { :root { --kz-auto: 1.22; } }
+@media (min-width: 2470px) and (min-height: 984px) { :root { --kz-auto: 1.23; } }
+@media (min-width: 2515px) and (min-height: 992px) { :root { --kz-auto: 1.24; } }
+@media (min-width: 2560px) and (min-height: 1000px) { :root { --kz-auto: 1.25; } }
+@media (min-width: 2611px) and (min-height: 1008px) { :root { --kz-auto: 1.26; } }
+@media (min-width: 2662px) and (min-height: 1016px) { :root { --kz-auto: 1.27; } }
+@media (min-width: 2714px) and (min-height: 1024px) { :root { --kz-auto: 1.28; } }
+@media (min-width: 2765px) and (min-height: 1032px) { :root { --kz-auto: 1.29; } }
+@media (min-width: 2816px) and (min-height: 1040px) { :root { --kz-auto: 1.30; } }
+@media (min-width: 2867px) and (min-height: 1048px) { :root { --kz-auto: 1.31; } }
+@media (min-width: 2918px) and (min-height: 1056px) { :root { --kz-auto: 1.32; } }
+@media (min-width: 2970px) and (min-height: 1064px) { :root { --kz-auto: 1.33; } }
+@media (min-width: 3021px) and (min-height: 1072px) { :root { --kz-auto: 1.34; } }
+@media (min-width: 3072px) and (min-height: 1080px) { :root { --kz-auto: 1.35; } }
+@media (min-width: 3123px) and (min-height: 1088px) { :root { --kz-auto: 1.36; } }
+@media (min-width: 3174px) and (min-height: 1096px) { :root { --kz-auto: 1.37; } }
+@media (min-width: 3226px) and (min-height: 1104px) { :root { --kz-auto: 1.38; } }
+@media (min-width: 3277px) and (min-height: 1112px) { :root { --kz-auto: 1.39; } }
+@media (min-width: 3328px) and (min-height: 1120px) { :root { --kz-auto: 1.40; } }
+@media (min-width: 3379px) and (min-height: 1128px) { :root { --kz-auto: 1.41; } }
+@media (min-width: 3430px) and (min-height: 1136px) { :root { --kz-auto: 1.42; } }
+@media (min-width: 3482px) and (min-height: 1144px) { :root { --kz-auto: 1.43; } }
+@media (min-width: 3533px) and (min-height: 1152px) { :root { --kz-auto: 1.44; } }
+@media (min-width: 3584px) and (min-height: 1160px) { :root { --kz-auto: 1.45; } }
+@media (min-width: 3635px) and (min-height: 1168px) { :root { --kz-auto: 1.46; } }
+@media (min-width: 3686px) and (min-height: 1176px) { :root { --kz-auto: 1.47; } }
+@media (min-width: 3738px) and (min-height: 1184px) { :root { --kz-auto: 1.48; } }
+@media (min-width: 3789px) and (min-height: 1192px) { :root { --kz-auto: 1.49; } }
+@media (min-width: 3840px) and (min-height: 1200px) { :root { --kz-auto: 1.50; } }
+html.pc:not([style*="zoom"]):not(:has(.kt-player)) { zoom: var(--kz-auto, 1); --kz: var(--kz-auto, 1); }
+/* (A size chosen by name — the inline zoom settings.ts writes — read back for the window-height rules below.) */
+html.pc[style*="zoom: 0.75;"] { --kz: .75; } html.pc[style*="zoom: 0.85;"] { --kz: .85; } html.pc[style*="zoom: 0.9;"] { --kz: .9; }
+html.pc[style*="zoom: 1.1;"] { --kz: 1.1; } html.pc[style*="zoom: 1.25;"] { --kz: 1.25; }
+/* The window's height under a zoom: a length in vh is zoomed like any other (100vh drawn 125 % of the window tall at
+   1.25), so the page's own height and the dialogs' caps are divided back by it (--kz, 1 with no zoom: the same values as
+   their own rules). */
+html.pc #app { min-height: calc(100dvh / var(--kz, 1)); }
+html.pc.pc .fab-menu { max-height: calc(100dvh / var(--kz, 1) - 92px - 64px); }
+html.pc.pc .files-view.pcx { height: calc(100dvh / var(--kz, 1)); }
+html.pc :is(.pcx-nav, .pcx-sep) { height: calc(100vh / var(--kz, 1)); }
+html.pc.pc .sheet { max-height: min(86vh / var(--kz, 1), 900px); }
+html.pc.pc .sheet.stacked { max-height: calc(70vh / var(--kz, 1)); }
+html.pc.pc .sheet.batch-sheet { max-height: min(90vh / var(--kz, 1), 880px); }
+html.pc.pc .batch-prev { height: min(58vh / var(--kz, 1), 560px); }
+html.pc.pc .sheet.anime-filters { height: min(88vh / var(--kz, 1), 860px); }
+html.pc.pc .sheet.sp-sheet { max-height: calc(90vh / var(--kz, 1)); }
+html.pc.pc .cap-gt-preview { max-height: calc(52vh / var(--kz, 1)); }
+html.pc.pc .cap-gt-pick .cap-res-tiles { max-height: calc(60vh / var(--kz, 1)); }
+html.pc.pc .cap-fg-preview { max-height: calc(46vh / var(--kz, 1)); }
+html.pc.pc .cap-ed-side { max-height: calc(100vh / var(--kz, 1) - 120px); }
+html.pc.pc .dc-hero { height: clamp(440px, 62vh / var(--kz, 1), 660px); }
+
+/* 2. The width used. --kz-auto (the window's own factor, 1 up to 1440 px) also widens the pages' columns, so the
+   wider the window the more of it a page takes: the column of a plain page from 1180 px to 1640 px at 2560 (capped
+   at 1700); a poster grid in it gets more columns, each card the zoom's size larger. */
+html.pc .view:not(.downloads-view) { --col: min(1700px, calc(1180px + (var(--kz-auto, 1) - 1) * 1840px)); }
+/* (The homes — Anime, TV & Movies, the libraries —: their 1680 px column grows to 2000 in a 4K-wide window, the
+   hero still edge to edge.) */
+@media (min-width: 2400px) {
+  html.pc .view:has(> .body.dc-page) { --col: 2000px; }
+  html.pc .view .body.dc-page { --dc-pad: max(var(--gut, 36px), calc((100cqw - var(--dc-rail) - 2000px) / 2 + var(--gut, 36px))); }
+}
+/* (The cards: about 200 px on screen whatever the zoom — larger than a 1258 px window's 170 —, so the grid gains columns.) */
+@media (min-width: 1441px) { html.pc { --card-base: max(168px, calc(200px / var(--kz-auto, 1))); } }
+
+/* Downloads, a list: as wide as the sheet up to 1700 px (beyond that centred, the status bar still from edge to edge
+   of the sheet), and with the room for them two more columns — the time left on its own beside the bar, and the day
+   it was added (views/dlPc.ts writes that cell and its header). Hidden in a narrower list: the rows as before. */
+html.pc .downloads-view .body > .dl-cols .dl-col:is([data-k='eta'], [data-k='added']), html.pc .downloads-view .task-main > .dl-added { display: none; }
+@container dl (min-width: 1780px) { html.pc .downloads-view .body > :is(.chips, .dl-cols, .task-list, .dl-search) { width: 100%; max-width: 1700px; margin-inline: auto; box-sizing: border-box; } }
+@container dl (min-width: 1300px) {
+  html.pc .downloads-view > .body > * { --dl-grid: 36px minmax(0, 1fr) clamp(160px, 16%, 280px) 104px 104px 150px 112px; }
+  html.pc .downloads-view .task-main .task-bar { grid-row: 1 / span 2; align-self: center; margin-bottom: 0; }
+  html.pc .downloads-view .task-main .task-line > [data-k='eta'] { grid-column: 4; grid-row: 1 / span 2; text-align: end; font: var(--t-body); font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+  html.pc .downloads-view .task-main .task-line > [data-k='sp'] { grid-column: 5; }
+  html.pc .downloads-view .task-main .task-line > [data-k='sz'] { grid-column: 6; }
+  html.pc .downloads-view .task-main .kt-spark { grid-column: 5; }
+  html.pc .downloads-view .task-main > .dl-added { display: block; grid-column: 7; grid-row: 1 / span 2; text-align: end; font: var(--t-caption); font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); white-space: nowrap; }
+  html.pc .downloads-view .body > .dl-cols .dl-col:is([data-k='eta'], [data-k='added']) { display: inline-flex; justify-self: end; flex-direction: row-reverse; }
+  html.pc .dl-cols-in > .dl-col[data-k='progress'] { grid-column: 3; }
+  html.pc .dl-cols-in > .dl-col[data-k='eta'] { grid-column: 4; }
+  html.pc .dl-cols-in > .dl-col[data-k='speed'] { grid-column: 5; }
+  html.pc .dl-cols-in > .dl-col[data-k='size'] { grid-column: 6; }
+  html.pc .dl-cols-in > .dl-col[data-k='added'] { grid-column: 7; }
+  html.pc .downloads-view .task-main .task-name { font-size: 15px; }
+}
+/* (Very wide: the details pane, opened from a row, docks at the side at a width that reads — not a strip beside a
+   gutter of list.) */
+@media (min-width: 2400px) { html.pc .downloads-view { --pane-w: clamp(480px, 30%, 640px); } }
+
+/* 3. Nothing yet, in a big window: the card larger, its words on the surface's own colour (clear over a wallpaper too),
+   the way to add a download a full button. */
+@media (min-width: 1600px) {
+  html.pc .downloads-view .body > .empty:not([hidden]) { width: min(720px, 100%); padding: 56px 64px; gap: 16px; }
+  html.pc .downloads-view .body > .empty .glyph { width: 96px; height: 96px; border-radius: 26px; }
+  html.pc .downloads-view .body > .empty .glyph svg { width: 44px; height: 44px; }
+  html.pc .downloads-view .body > .empty h2 { font: 650 28px/36px var(--font-ui); }
+  html.pc .downloads-view .body > .empty p { font: 400 16px/24px var(--font-ui); color: var(--md-on-surface); max-width: 52ch; }
+  html.pc .downloads-view .body > .empty .empty-go { min-height: 48px; padding-inline: 24px; font-size: 15px; }
+}
+
+/* Settings: its two panes; the page's card centred in the room beside the categories, not a strip at their side with
+   the window empty after it — and its title over the card's start. */
+@media (min-width: 1600px) {
+  html.pc .view.settings-view { --kset-content-max: 960px; }
+  /* (Full width up to the cap: a card centred by auto margins in the column shrinks to its content — 840 px on one page,
+     960 on another — and its start would no longer sit under the title.) */
+  html.pc .settings-view > .settings-body > .card { margin-inline: auto; inline-size: 100%; }
+  html.pc:not(.rail-off) .view.settings-view > .topbar { padding-inline-start: max(var(--kset-pad), calc(var(--kset-pad) + (100% - 2 * var(--kset-pad) - var(--kset-content-max)) / 2)); }
+}
+
+/* 4. The title bar's toolbar, with the room: every tool of the Downloads group named beside its icon (their own names,
+   in every language), «More» set apart as before. */
+@media (min-width: 1800px) {
+  html.pc .downloads-view > .topbar .topbar-actions > .icon-btn:not([data-icon='more']) { width: auto; padding-inline: 9px 12px; gap: 7px; grid-auto-flow: column; font: var(--t-label); color: var(--md-on-surface); }
+  html.pc .downloads-view > .topbar .topbar-actions > .icon-btn:not([data-icon='more']):not([data-icon='search'], [data-icon='check'])::after { content: attr(aria-label); white-space: nowrap; }
+}
+
+/* 5. What is placed at the pointer or beside a button by script (tooltips, menus, the downloads popover, Files' menu):
+   their left/top are read from the window (getBoundingClientRect, clientX) and would be zoomed once more. Each is taken
+   back to the window's own scale — its position lands where it was measured — and its content zoomed again inside it,
+   so it keeps the interface's size. (--kz 1 with no zoom: zoom 1, the same as before.) */
+html.pc :is(.kt-tip, .sheet.as-menu, .dl-popover, .pcx-menu) { zoom: calc(1 / var(--kz, 1)); }
+html.pc :is(.sheet.as-menu, .dl-popover, .pcx-menu) > * { zoom: var(--kz, 1); }
+html.pc .kt-tip { max-width: calc(260px * var(--kz, 1)); padding: calc(7px * var(--kz, 1)) calc(12px * var(--kz, 1)); font-size: calc(13px * var(--kz, 1)); border-radius: calc(var(--sh-sm, 8px) * var(--kz, 1)); }
+html.pc .sheet.as-menu { min-width: calc(220px * var(--kz, 1)); max-width: calc(340px * var(--kz, 1)); max-height: min(70vh, 560px * var(--kz, 1)); border-radius: calc(12px * var(--kz, 1)); }
+html.pc .dl-popover { inline-size: calc(340px * var(--kz, 1)); max-block-size: min(70vh, 480px * var(--kz, 1)); border-radius: calc(16px * var(--kz, 1)); }
+html.pc .pcx-menu { min-width: calc(200px * var(--kz, 1)); max-width: calc(320px * var(--kz, 1)); max-height: 70vh; border-radius: calc(14px * var(--kz, 1)); padding: calc(6px * var(--kz, 1)); }
+/* (Files' scroll bubble: placed in window pixels all through, so drawn at the window's scale.) */
+html.pc .files-fast.pc { zoom: calc(1 / var(--kz, 1)); }

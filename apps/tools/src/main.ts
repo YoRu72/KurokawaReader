@@ -13,6 +13,7 @@ import './styles/glass-tools.css';
 import './styles/pclayout.css';
 import './styles/settingspc.css';
 import './styles/desk.css';
+import './styles/pcwide.css';
 import './styles/playerstreams.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
