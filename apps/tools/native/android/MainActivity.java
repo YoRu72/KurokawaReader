@@ -51,8 +51,10 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         } catch (Throwable ignored) {}
-        // (Made again after the renderer ended: the intent that started the app is not handed over a second time.)
-        if (savedInstanceState == null || renderGoneAt == 0) handOver(getIntent());
+        // (Only a fresh launch hands its intent over. Made again — after the renderer ended, or with saved state after
+        // Android ended the process — or opened from Recents, the activity gets back the intent that first started it,
+        // already handled then: a magnet's sheet, shared files or a video would otherwise come back each time.)
+        if (savedInstanceState == null && (getIntent() == null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)) handOver(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
 
@@ -67,13 +69,14 @@ public class MainActivity extends BridgeActivity {
             // shown in the app's installer — what it is, its parts, then installed.)
             if (isAppFile(intent, d)) { handApp(d); return; }
             // (From the floating translator's menu or its tile: its page in the app.)
-            // (A folder pinned to the home screen: the Files page at it.)
-            if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getQuery() == null ? "" : d.getQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
+            // (A folder pinned to the home screen: the Files page at it. The query is passed on still encoded: the page
+            // reads it with URLSearchParams, so a decoded «&» or «+» in a folder's name would cut or change the path.)
+            if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
             // (Another app asked for a file and chose this app — KtPickActivity —: the Files page as a picker.)
             if ("kurokawatools".equals(d.getScheme()) && "pick".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/pick?t=" + System.currentTimeMillis() + "'", null), 400); return; }
             // (A file, files or a folder handed in by another app through one of the «Open with» entries — KtOpenActivity —:
             // the page's own place for them, #/open?kind=…&id=…)
-            if ("kurokawatools".equals(d.getScheme()) && "open".equals(d.getHost())) { final String q = d.getQuery() == null ? "" : d.getQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/open?" + q + "&t=" + System.currentTimeMillis()), null), 400); return; }
+            if ("kurokawatools".equals(d.getScheme()) && "open".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/open?" + q + "&t=" + System.currentTimeMillis()), null), 400); return; }
             if ("kurokawatools".equals(d.getScheme()) && "screen".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/screen'", null), 400); return; }
             // (A video or a sound file opened with «Kurokawa Player»: straight into the player, with what the caller
             // says — where to start, the title, subtitles, headers (MX Player's extras) —, the position handed back.)
