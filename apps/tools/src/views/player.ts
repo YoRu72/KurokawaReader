@@ -110,6 +110,12 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
   const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
-  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index }))) : undefined;
-  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
+  // (A batch's file: its own episode in the meta the player reads — batchEpisode.ts.)
+  const B = x.meta?.batch ? { ...(await import('../player/batchEpisode')), ...(await import('../anime/anitomy')) } : null;
+  const taskOf = (g: { index: number; path: string }): Task => (B ? B.taskForFile(x, g.index, () => B.parseFilename(g.path.split('/').pop() ?? g.path)) : x);
+  // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
+  // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
+  // player opens it (player.ts streamOf), the key its place is kept under.)
+  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: g.index === f?.index ? url : !fileComplete(x, g.index) && eng.streamUrl ? `stream:/${x.id}/${g.index}` : (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: taskOf(g), fileIndex: g.index }))) : undefined;
+  await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
 }
