@@ -218,6 +218,9 @@ final class KtFolderShare {
         @Override public IBinder onBind(Intent i) { return null; }
         @Override public int onStartCommand(Intent i, int flags, int id) {
             if (i != null && ACT_STOP.equals(i.getAction())) { get().stop(); stopSelf(); return START_NOT_STICKY; }
+            // (Restarted by Android after it ended the process — no intent —: the servers went with the process, so the
+            // notification would claim a share nothing serves. Only this case: a start from start() must reach startForeground.)
+            if (i == null && !get().running()) { stopSelf(); return START_NOT_STICKY; }
             if (Build.VERSION.SDK_INT >= 26) { android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class); if (nm != null && nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new android.app.NotificationChannel(CH, KtService.ar(this) ? "مشاركة المجلدات" : "Folder sharing", android.app.NotificationManager.IMPORTANCE_LOW)); }
             KtFolderShare fs = get(); boolean ar = KtService.ar(this); String web = fs.webUrl(), ftp = fs.ftpUrl();
             String text = (web == null ? "" : web) + (web != null && ftp != null ? "  ·  " : "") + (ftp == null ? "" : ftp);
