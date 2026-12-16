@@ -130,7 +130,7 @@ final class KtFolderShare {
         String first = KtStream.readLine(p); if (first == null) return 0;
         while (true) {
             String name = null; String h;
-            while ((h = KtStream.readLine(p)) != null && !h.isEmpty()) { java.util.regex.Matcher fm = java.util.regex.Pattern.compile("filename\\*?=\"?([^\";]+)").matcher(h); if (h.toLowerCase(Locale.ROOT).startsWith("content-disposition") && fm.find()) name = dec(fm.group(1).replaceFirst("^UTF-8''", "")); }
+            while ((h = KtStream.readLineUtf8(p)) != null && !h.isEmpty()) { java.util.regex.Matcher fm = java.util.regex.Pattern.compile("filename\\*?=\"?([^\";]+)").matcher(h); if (h.toLowerCase(Locale.ROOT).startsWith("content-disposition") && fm.find()) name = dec(fm.group(1).replaceFirst("^UTF-8''", "")); }
             if (h == null) break;
             File out = name == null || name.isEmpty() ? null : KtFiles.keepBoth(new File(dir, new File(name).getName()));
             try (OutputStream os = out == null ? new java.io.ByteArrayOutputStream() : new BufferedOutputStream(new FileOutputStream(out), 1 << 16)) {
@@ -155,7 +155,7 @@ final class KtFolderShare {
             sock.setSoTimeout(300000); InputStream in = sock.getInputStream(); OutputStream out = sock.getOutputStream();
             java.io.PrintWriter w = new java.io.PrintWriter(new java.io.OutputStreamWriter(out, StandardCharsets.UTF_8), true) { @Override public void println(String x) { print(x + "\r\n"); flush(); } };
             w.println("220 Kurokawa Tools"); String cwd = "/"; String user = ""; boolean ok = ftpUser.isEmpty() && ftpPass.isEmpty(); File rnfr = null; long rest = 0;
-            for (String line; (line = KtStream.readLine(in)) != null; ) {
+            for (String line; (line = KtStream.readLineUtf8(in)) != null; ) {
                 String cmd = line.trim(), arg = ""; int sp = cmd.indexOf(' '); if (sp > 0) { arg = cmd.substring(sp + 1).trim(); cmd = cmd.substring(0, sp); } cmd = cmd.toUpperCase(Locale.ROOT);
                 if (cmd.equals("USER")) { user = arg; if (ok) w.println("230 Logged in"); else w.println("331 Password"); continue; }
                 if (cmd.equals("PASS")) { if (ok || (user.equals(ftpUser) && arg.equals(ftpPass))) { ok = true; ftpLogins++; w.println("230 Logged in"); } else w.println("530 Login incorrect"); continue; }

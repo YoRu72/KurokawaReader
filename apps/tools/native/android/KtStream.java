@@ -419,6 +419,13 @@ final class KtStream {
         while ((c = in.read()) >= 0) { if (c == '\n') break; if (c != '\r') sb.append((char) c); if (sb.length() > 8192) break; }
         return c < 0 && sb.length() == 0 ? null : sb.toString();
     }
+    /** A line read as UTF-8 (the same cap and line ends as readLine): FTP commands, which FEAT says are UTF-8, and a
+     *  multipart part's headers, where browsers send the file's name as raw UTF-8 bytes. */
+    static String readLineUtf8(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); int c;
+        while ((c = in.read()) >= 0) { if (c == '\n') break; if (c != '\r') b.write(c); if (b.size() > 8192) break; }
+        return c < 0 && b.size() == 0 ? null : new String(b.toByteArray(), StandardCharsets.UTF_8);
+    }
     static String mimeOf(String name) {
         String n = name.toLowerCase();
         if (n.endsWith(".mp4") || n.endsWith(".m4v")) return "video/mp4"; if (n.endsWith(".mkv")) return "video/webm"; /* (a web view plays Matroska under WebM's name, and refuses it under its own) */ if (n.endsWith(".webm")) return "video/webm"; if (n.endsWith(".avi")) return "video/x-msvideo"; if (n.endsWith(".mov")) return "video/quicktime"; if (n.endsWith(".ts")) return "video/mp2t"; if (n.endsWith(".mp3")) return "audio/mpeg"; if (n.endsWith(".flac")) return "audio/flac"; if (n.endsWith(".m4a")) return "audio/mp4";
