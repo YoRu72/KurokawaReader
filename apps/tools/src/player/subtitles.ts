@@ -31,7 +31,8 @@ import type { PlayerSource } from './source';
 import { openMenu } from './menu/host';
 
 export interface SubTrack { id: string; name: string; lang?: string; cues: Cue[]; ass?: string; fmt: string; /** Its file on the device, when it is one (fonts beside it are looked for there). */ path?: string;
-  /** The file's (or source's) default and forced flags. */ default?: boolean; forced?: boolean; /** Read out of the video file itself. */ embedded?: boolean; /** Taken by itself only when nothing else is (a lone file beside the video). */ lastResort?: boolean }
+  /** The file's (or source's) default and forced flags. */ default?: boolean; forced?: boolean; /** Read out of the video file itself. */ embedded?: boolean; /** Taken by itself only when nothing else is (a lone file beside the video). */ lastResort?: boolean;
+  /** The file's bytes, read again when another encoding is picked. */ raw?: Uint8Array }
 /** What the subtitles need of the player around them. */
 export interface SubsCtx {
   P: PlayerPrefs; src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; root: HTMLElement; title: HTMLElement;
@@ -418,11 +419,22 @@ export function subtitlesPart(c: SubsCtx) {
     const dec = decodeSubtitleDetailed(bytes, getPrefs().subCodepage || undefined, lang ?? langOfTrack({ name })); const text = dec.text; const fmt = sniffFormat(name, text);
     if (!dec.healthy && !getPrefs().subCodepage && fmt !== 'unknown') toast(t('subEncodingDoubt', { name }), 'info', 7000);
     if (fmt === 'unknown') { toast(t('subsUnknownFormat', { name }), 'error'); return null; }
-    const tr: SubTrack = { id: `${name}:${bytes.length}`, name, lang, cues: parseCues(text, fmt), fmt, ass: fmt === 'ass' ? text : undefined };
+    const tr: SubTrack = { id: `${name}:${bytes.length}`, name, lang, cues: parseCues(text, fmt), fmt, ass: fmt === 'ass' ? text : undefined, raw: bytes };
     tracks = [...tracks.filter((x) => x.id !== tr.id), tr]; noteArrival({ k: 'page', id: tr.id }); queueSecond();
     // (Its translations made before, kept on the device: tracks of their own, there without a connection.)
     void import('./subtr').then(async ({ savedTargets, loadSaved }) => { const { SCREEN_LANGS } = await import('../screen/config'); for (const target of await savedTargets(tr)) { const texts = await loadSaved(tr, target); if (!texts || tracks.some((x) => x.id === `${tr.id}→${target}`)) continue; const label = SCREEN_LANGS.find(([c]) => c === target)?.[1] ?? target; tracks = [...tracks, { id: `${tr.id}→${target}`, name: `${tr.name} → ${label}`, lang: target, cues: tr.cues.map((c, i) => ({ ...c, text: texts[i] ?? '' })), fmt: 'srt' }]; } });
     return tr;
+  }
+  /** The encoding the page's tracks were read with; another picked (the phone's row, the computer's panel through
+   *  restyle): each read again from its bytes, the one on shown again — the line on screen is what the pick is for. */
+  let readWith = getPrefs().subCodepage || '';
+  function redecode(): void {
+    readWith = getPrefs().subCodepage || '';
+    for (const tr of tracks) {
+      if (!tr.raw) continue; const text = decodeSubtitleDetailed(tr.raw, readWith || undefined, tr.lang ?? langOfTrack({ name: tr.name })).text; const fmt = sniffFormat(tr.name, text); if (fmt === 'unknown') continue;
+      tr.cues = parseCues(text, fmt); tr.fmt = fmt; tr.ass = fmt === 'ass' ? text : undefined;
+    }
+    if (current?.raw) void useTrack(current); else { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }
   }
   async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (bytes.length > SUB_LIMITS.networkBytes) throw new Error(t('subTooLarge', { name })); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
   // Subtitles that came with an online source: the default one (or the only one) turned on.
@@ -798,7 +810,7 @@ export function subtitlesPart(c: SubsCtx) {
       default: return { phase: s0.kind };
     }
   };
-  const restyle = () => { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); };
+  const restyle = () => { if ((getPrefs().subCodepage || '') !== readWith) redecode(); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); };
   const liveHost = (): import('./pc/liveSync').LiveSyncHost => ({ cues: () => (current?.cues.length ? current.cues : null), timing: () => ({ delay: subDelay, rate: speedNow() }), setTiming: (d, k, keep) => { setTiming(d, k, keep); sayDelay(); } });
   /** Shift+H (a line heard now) and Shift+J (the guided card) on a computer. */
   async function liveKey(which: 'heard' | 'open'): Promise<void> { if (!c.api || c.gone()) return; const L = await import('./pc/liveSync'); if (which === 'heard') L.heardNow(c.api, liveHost()); else L.openLiveSync(c.api, liveHost()); }
@@ -998,7 +1010,7 @@ export function subtitlesPart(c: SubsCtx) {
       assRows!,
       subSwitch(t('subHideSdh'), t('subHideSdhHint'), subPrefs().hideSdh, (on) => { setSubPrefs({ hideSdh: on }); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }, 'kt-sdh'),
         sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }),
-      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); }, t('close'))),
+      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); redecode(); }, t('close'))),
         ...(exportRow ? [exportRow] : []), trBox,
         // (S1: how a track is chosen by itself.)
         h('h4', null, t('subChoosing')),

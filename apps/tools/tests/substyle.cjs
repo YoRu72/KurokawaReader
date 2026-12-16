@@ -36,6 +36,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('a change: only the changed row', JSON.stringify(w.writes) === JSON.stringify([['sub-scale', '1.5']]) && !w.reload, w);
   w = S.styleWrites([['sub-scale', 1.5], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'yes']], sent);
   ok('force LTR changed: written and the track read again (sub-reload)', w.writes.length === 1 && w.reload, w);
+  { const cs = new Map(); S.styleWrites([['sub-codepage', 'auto']], cs); const cw = S.styleWrites([['sub-codepage', 'windows-1256']], cs);
+    ok('encoding changed: written and the track read again (sub-reload), so the line on screen takes it', cw.writes.length === 1 && cw.reload, cw); }
   const conf = S.confStyleRows('# mine\nsub-scale=2\n--sub-color=#FF00FF00\nsub-fonts-dir=/x\nsub-font-provider=auto\ncache-secs=9\nsecondary-sub-pos=20\nsub-bold');
   ok('mpv.conf: «sub-*» and «secondary-sub-*» lines taken (in order, «--» dropped, bare name = yes); fonts folder, provider and other names not', JSON.stringify(conf) === JSON.stringify([['sub-scale', '2'], ['sub-color', '#FF00FF00'], ['secondary-sub-pos', '20'], ['sub-bold', 'yes']]), conf);
   w = S.styleWrites([['sub-scale', 1.5], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'yes'], ...conf], sent);

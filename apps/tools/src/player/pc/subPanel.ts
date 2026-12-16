@@ -224,7 +224,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
         h('details', { class: 'pcx-sp-more' }, h('summary', null, t('subChoosing')),
           sw(t('subPreferEmbedded'), () => subPrefs().preferEmbedded, (v) => setSubPrefs({ preferEmbedded: v })), sw(t('subForcedNative'), () => subPrefs().forcedWhenNativeAudio, (v) => setSubPrefs({ forcedWhenNativeAudio: v })),
           sw(t('subAutoUpgrade'), () => subPrefs().autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v })), sw(t('subStartOff'), () => subPrefs().startOff, (v) => setSubPrefs({ startOff: v })),
-          sel(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['windows-1250', 'Windows-1250'], ['windows-1255', 'Windows-1255'], ['windows-874', 'Windows-874'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], getPrefs().subCodepage, (v) => updatePrefs({ subCodepage: v }), 'pcx-sp-cp'),
+          sel(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['windows-1250', 'Windows-1250'], ['windows-1255', 'Windows-1255'], ['windows-874', 'Windows-874'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], getPrefs().subCodepage, (v) => { updatePrefs({ subCodepage: v }); host.restyle(); }, 'pcx-sp-cp'),
           sw(t('subForceLtr'), () => getPrefs().subForceLtr, (v) => { updatePrefs({ subForceLtr: v }); host.restyle(); })),
         host.fontsLine(() => pop.close()));
     };

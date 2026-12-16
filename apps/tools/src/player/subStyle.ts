@@ -22,7 +22,7 @@ export function phoneRows(s: PhoneStyle): [string, string][] {
   ];
 }
 /** Rows that only take effect when the track is read again (mpv's sub-reload). */
-export const RELOAD_ROWS = ['sub-vsfilter-bidi-compat'];
+export const RELOAD_ROWS = ['sub-vsfilter-bidi-compat', 'sub-codepage'];
 /** mpv's value as a string (booleans as yes/no). */
 export const mpvValue = (v: string | number | boolean): string => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v));
 
