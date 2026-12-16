@@ -83,7 +83,9 @@ async function ask(q, o, groups) {
   const rows = await rss(q.fetch, base, gs.length > 1 ? gs.map((g) => `(${g})`).join('|') : gs[0], categoryOf(o, q), String(o.filter ?? '0'));
   const seen = new Set(); return rows.filter((r) => !seen.has(r.hash) && seen.add(r.hash));
 }
-const named = (r, names) => { const t = words(r.title); return names.some((n) => { const w = words(seasonOf(n).base); return w && t.includes(w); }); };
+// (Every word of the name is in the release's — not as one run: «words» leaves out «Journey's», which a release spells
+// «Journeys» or «Journey`s» between the others.)
+const named = (r, names) => { const t = new Set(r.title.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u)); return names.some((n) => { const w = words(seasonOf(n).base); return w && w.split(' ').every((x) => t.has(x)); }); };
 const done = (rs) => rs.map(({ _look, ...r }) => r).sort((a, b) => b.seeders - a.seeders);
 
 export default {

@@ -288,8 +288,8 @@
       },
       "version": "0.3.0",
       "module": "anime/nyaa.mjs",
-      "sha256": "1a573f96b490bf6904dc596bdc5a0ee92b1b556a2dea7a7dfc0c22efae12bc38",
-      "size": 11403,
+      "sha256": "0d41fd77303a184e9df4da31353657baac027fb1fd55817a078fd09b60eeb32f",
+      "size": 11664,
       "icon": "magnet",
       "settings": [
         {
@@ -446,8 +446,8 @@
       },
       "version": "0.2.0",
       "module": "anime/animetosho.mjs",
-      "sha256": "320c02d989d76a3ccb3daf6a86f41093052122324ef94ef44d7c1b98cd40e35e",
-      "size": 6657,
+      "sha256": "4af996ca63dca56257afbd31457738a5e8bcc055602424fe631bd9618099063c",
+      "size": 7195,
       "icon": "magnet"
     },
     {

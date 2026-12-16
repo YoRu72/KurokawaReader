@@ -36,6 +36,14 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('Nyaa: entities in names decoded', rs.some((r) => r.title.endsWith('[720p] & more')), rs.map((r) => r.title));
     ok('Nyaa: a range in a name marks a batch', rs.find((r) => r.hash === HEX('4'))?.type === 'batch');
     ok('Nyaa: seeders first', rs.every((r, i) => !i || rs[i - 1].seeders >= r.seeders));
+    {
+      // (A name with an apostrophe — left out of the asked words — still names the show when a release spells it «Bakers»
+      // between the other words.)
+      const item = (t, h) => `<item><title>${t}</title><pubDate>Fri, 06 Nov 2026 10:00:00 -0000</pubDate><nyaa:seeders>9</nyaa:seeders><nyaa:infoHash>${h}</nyaa:infoHash><nyaa:size>1 GiB</nyaa:size></item>`;
+      const g = fake(() => ({ body: `<rss><channel>${item('Moonlit Bakers Tale S02E05 1080p WEB-DL', HEX('a'))}${item('Moonlit Bakers S02E05 1080p', HEX('b'))}</channel></rss>` }));
+      const xs = await nyaa.single({ titles: ["Moonlit Baker's Tale Season 2"], episode: 5, subLangs: ['en'], fetch: g }, {});
+      ok('Nyaa: a release spelling the apostrophe word its own way is sure; one missing a word is not', xs.find((r) => r.hash === HEX('a'))?.accuracy === 'medium' && xs.find((r) => r.hash === HEX('b'))?.accuracy === 'low', xs.map((r) => [r.title, r.accuracy]));
+    }
     // The section from the reader's subtitle languages; a set one wins.
     f = fake(() => ({ body: data('nyaa-hoshizora.xml') })); await nyaa.single({ ...SHOW, subLangs: ['ar', 'en'], fetch: f }, {});
     ok('Nyaa: an Arabic reader asks every anime section, and the Arabic name', new URL(f.asked[0]).searchParams.get('c') === '1_0' && qOf(f.asked[0]).includes('مخبز النجوم'), f.asked[0]);
@@ -77,7 +85,7 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
   /* ---------- AnimeTosho ---------- */
   {
     const A = (await mod('anime/animetosho.mjs')).default; const { readList } = await mod('anime/animetosho.mjs');
-    const pages = (u) => (/\/episode\/777$/.test(u) ? { body: data('tosho-episode.html') } : /\/series\/4242\?/.test(u) ? { body: data('tosho-series.html') } : /\/episode\/|\/series\//.test(u) ? { status: 404, body: '<html><title>Error</title></html>' } : /\/search\?/.test(u) ? { body: /aids=4242/.test(u) ? data('tosho-episode.html') : data('tosho-empty.html') } : { status: 500 });
+    const pages = (u) => (/\/episode\/777$/.test(u) ? { body: data('tosho-episode.html') } : /\/series\/hoshizora\.4242\?order=size-d$/.test(u) ? { body: data('tosho-series.html') } : /\/series\/4242(\?|$)/.test(u) ? { body: data('tosho-series.html').replace(/<div class="home_list_entry[\s\S]*?(?=<div class="home_list_pagination)/, '') } : /\/episode\/|\/series\//.test(u) ? { status: 404, body: '<html><title>Error</title></html>' } : /\/search\?/.test(u) ? { body: /aids=4242/.test(u) ? data('tosho-episode.html') : data('tosho-empty.html') } : { status: 500 });
     let f = fake(pages); let rs = await A.single({ ...SHOW, anidbEid: 777, anidbAid: 4242, fetch: f });
     ok('AnimeTosho: an episode by its AniDB episode id, one page, exact', f.asked.length === 1 && /animetosho\.org\/episode\/777$/.test(f.asked[0]) && rs.length === 2 && rs.every((r) => r.accuracy === 'high'), f.asked);
     const r = rs[0];
@@ -88,7 +96,8 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     f = fake(pages); rs = await A.single({ ...SHOW, fetch: f });
     ok('AnimeTosho: by name when no id; nothing found is an empty list', f.asked.length === 1 && /search\?q=Hoshizora%20Bakery%202nd%20Season%2005$/.test(f.asked[0]) && rs.length === 0, f.asked);
     f = fake(pages); rs = await A.batch({ ...SHOW, episode: 0, anidbAid: 4242, fetch: f });
-    ok('AnimeTosho batch: the show\'s page largest first, only packs', /series\/4242\?order=size-d$/.test(f.asked[0]) && rs.length === 1 && rs[0].type === 'batch' && rs[0].hash === HEX('4'), [f.asked, rs]);
+    // (The site's «/series/AID» redirects to «/series/slug.AID» and drops the query: the slug is read, then asked sorted.)
+    ok('AnimeTosho batch: the show\'s page largest first, only packs', /series\/4242$/.test(f.asked[0]) && /series\/hoshizora\.4242\?order=size-d$/.test(f.asked[1]) && rs.length === 1 && rs[0].type === 'batch' && rs[0].hash === HEX('4'), [f.asked, rs]);
     ok('AnimeTosho: a release with no magnet left out; paging seen', readList(data('tosho-series.html')).items.length === 2 && readList(data('tosho-series.html')).more === true);
     f = fake(() => ({ body: '<html><body><h1>Welcome to the new site</h1></body></html>' })); await throwsWords('AnimeTosho: a changed page', A.single({ ...SHOW, fetch: f }), /not what this source knows/);
     f = fake(() => ({ status: 403, body: '<div class="errorbox"><h2>Feed disabled</h2></div>' })); await throwsWords('AnimeTosho: refused', A.single({ ...SHOW, fetch: f }), /switched this off/);

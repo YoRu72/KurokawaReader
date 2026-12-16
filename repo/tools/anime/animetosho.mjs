@@ -31,7 +31,7 @@ export function readList(html) {
     out.push({ title, link: unent(mag[1]), hash, size: sz ? Number(sz[1].replace(/,/g, '')) : 0, seeders: sl ? Number(sl[1]) : 0, leechers: sl ? Number(sl[2]) : 0, downloads: 0, date: d ? new Date(Date.UTC(+d[3], +d[2] - 1, +d[1], +d[4], +d[5])) : undefined, accuracy: 'medium', page: a[1], files: files ? Number(files[1]) : 1 });
   }
   if (parts.length && !parts.some((p) => /<div class="link"><a href=/.test(p))) throw new Changed('releases without their links');
-  return { items: out, more: /home_list_pagination">[\s\S]{0,400}?\?page=\d+[^"]*">Older Entries/.test(html) };
+  return { items: out, more: /home_list_pagination">[\s\S]{0,400}?\?page=\d+[^"]*">Older Entries/.test(html), html };
 }
 // (A missing show or episode is a 404: not an error, nothing there. Asked twice when busy; the switched-off feed's
 // «Feed disabled» and any other refusal said in words.)
@@ -51,8 +51,9 @@ async function page(q, path) {
 }
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const title = (q) => (q.query || q.titles?.[0] || '').replace(/["*|()-]/g, ' ').replace(/\s+/g, ' ').trim();
-// (A release that holds several files, or says so in its name: a batch.)
-const isBatch = (r) => r.files > 1 || /\b(batch|complete)\b|\b\d{1,4}\s*[-~]\s*\d{1,4}\b/i.test(r.title);
+// (A release that holds several episodes' files — not one episode with its extras or a subtitle file —, or says so in
+// its name: a batch.)
+const isBatch = (r) => r.files > 3 || /\b(batch|complete)\b|\b\d{1,4}\s*[-~]\s*\d{1,4}\b/i.test(r.title);
 const strip = ({ page: _p, files: _f, ...r }) => r;
 
 export default {
@@ -71,8 +72,15 @@ export default {
   async batch(q) {
     let items = [];
     if (q.anidbAid && !q.query) {
-      // (The show's page, largest first: its season packs lead; a second page only when the first held none.)
-      for (let n = 1; n <= 2; n++) { const p = await page(q, `/series/${q.anidbAid}?${qs({ order: 'size-d', page: n > 1 ? n : undefined })}`); if (!p) break; items = items.concat(p.items.filter(isBatch)); if (items.length || !p.more) break; }
+      // (The show's page, largest first: its season packs lead; a second page only when the first held none. «/series/AID»
+      // redirects to «/series/slug.AID» and drops its query, so the slug is read from the first page — newest first,
+      // whose packs are kept when the slug cannot be found.)
+      const first = await page(q, `/series/${q.anidbAid}`);
+      if (first) {
+        const slug = new RegExp(`/series/([a-z0-9-]*\\.${Number(q.anidbAid)})(?=[?"#])`, 'i').exec(first.html)?.[1];
+        if (!slug) items = first.items.filter(isBatch);
+        else for (let n = 1; n <= 2; n++) { const p = await page(q, `/series/${slug}?${qs({ order: 'size-d', page: n > 1 ? n : undefined })}`); if (!p) break; items = items.concat(p.items.filter(isBatch)); if (items.length || !p.more) break; }
+      }
       if (items.length) return items.map((r) => strip({ ...r, type: 'batch' }));
     }
     const t = title(q); if (!t) return [];
