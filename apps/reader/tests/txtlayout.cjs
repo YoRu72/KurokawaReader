@@ -86,14 +86,14 @@ const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고,
     const starts = (blk) => { const out = []; const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (n.parentElement.closest('.kr-rule')) continue; let i = 0; for (const line of n.data.split('\n')) { if (line.trim()) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); out.push(Math.round(r.getClientRects()[0]?.left ?? -1)); } i += line.length + 1; } } return out; };
     const head = ps[0], intro = ps.find((x) => x.textContent.includes('【简介】'));
     const plain = starts(head).concat(starts(intro)), dialogue = ps.filter((x) => x.textContent.startsWith('“')).slice(0, 3).map((x) => starts(x)[0]);
-    document.querySelector('.reader-flow .kr-content').style.setProperty('--r-indent-own', '2em');
+    document.querySelector('.reader-flow .kr-content').style.setProperty('--r-indent', '5em');
     const indented = starts(head).concat(starts(intro), ps.filter((x) => x.textContent.startsWith('“')).slice(0, 3).map((x) => starts(x)[0]));
-    document.querySelector('.reader-flow .kr-content').style.removeProperty('--r-indent-own');
+    document.querySelector('.reader-flow .kr-content').style.removeProperty('--r-indent');
     return { lh, rules, plain, dialogue, indented, headText: head.textContent, paras: ps.length, anchors: document.querySelectorAll('.reader-flow p.kr-txt[id*="txt-c"]').length };
   });
   ok('every ruler line is drawn, one line high (none wrapped)', lay.rules.length === 3 + 2 * TITLES.length && lay.rules.every((h) => h > 0 && h <= lay.lh * 1.2), lay);
   ok('… and the text keeps its characters', lay.headText.startsWith(EQ + '\n书名：') && lay.headText.endsWith('\n' + EQ), lay.headText.slice(0, 80));
-  ok('every line of a block starts at the same place (no indent)', new Set(lay.plain.concat(lay.dialogue)).size === 1, lay);
+  ok('every line of a block starts at the same place', new Set(lay.plain.concat(lay.dialogue)).size === 1, lay);
   ok('… and with an indent chosen, every line alike', new Set(lay.indented).size === 1 && lay.indented[0] > lay.plain[0], lay);
   ok('lines of full-width spaces part the paragraphs', lay.paras === 2 + TITLES.length * (1 + 8 * LINES.length), lay.paras);
   ok('its chapter lines make its contents', lay.anchors === TITLES.length, lay.anchors);

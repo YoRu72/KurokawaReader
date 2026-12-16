@@ -218,10 +218,10 @@
 @keyframes flash { 0% { background: color-mix(in srgb, var(--r-link) 45%, transparent); } 100% { background: transparent; } }
 .kr-content .kr-txt { white-space: pre-wrap; }
 /* A plain text (formats/text.ts): each of its lines is a line of its own, and every one is set alike — the reader's
-   own indent on each (text-indent each-line; none unless one is chosen, as for Japanese, Chinese and Korean text: a
-   plain text carries its own leading spaces), not only on a block's first line, which put the first line of a block
+   indent on each (text-indent each-line; the same indent other books get, book formatting's included: the owner
+   wants the indent kept), not only on a block's first line, which put the first line of a block
    in and left the lines under it out. Its blank lines part the blocks by a paragraph's space. */
-.reader .kr-content.kr-text p.kr-txt { text-indent: var(--r-indent-own, 0) each-line; }
+.reader .kr-content.kr-text p.kr-txt { text-indent: var(--r-indent, 0) each-line; }
 .reader.book-format .kr-content.kr-text p.kr-txt { margin-block: 0 var(--r-para, .9em); }
 /* Its ruler lines («=====…», «#####…», formats/shared.ts fillLines) drawn as one rule across the line, never wrapped:
    the characters stay (search, positions), unseen. Double for «=», single for the rest. */
