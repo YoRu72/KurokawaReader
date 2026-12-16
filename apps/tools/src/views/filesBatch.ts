@@ -77,7 +77,9 @@ export const padWidth = (count: number, r: Recipe['num']): number => (r.pad > 0 
 /** The text of `pattern` with its tokens: {name} {ext} {name.ext} {n} {n:3} {size} {date} {time} {now}. */
 function expand(pattern: string, it: BItem, stem: string, ext: string, numStr: string, w: number, ctx: Ctx): string {
   const d = new Date(it.mtime); const now = new Date(ctx.now ?? Date.now()); const fmt = ctx.fmtSize ?? String;
-  return pattern.replace(/\{n(?::(\d))?\}/g, (_, x) => (x ? pad(Number(numStr), Number(x)) : pad(Number(numStr), w))).replace(/\{name\.ext\}/g, it.name).replace(/\{name\}/g, stem).replace(/\{ext\}/g, ext).replace(/\{size\}/g, fmt(it.size).replace(/\s/g, '')).replace(/\{date\}/g, ymd(d)).replace(/\{time\}/g, hm(d)).replace(/\{now\}/g, ymd(now));
+  // (One pass, each value from a function: a name's own «$&», «$$» or «{ext}» goes in as it is.)
+  return pattern.replace(/\{(?:n(?::(\d))?|(name\.ext|name|ext|size|date|time|now))\}/g, (_, x: string | undefined, k: string | undefined) => !k ? (x ? pad(Number(numStr), Number(x)) : pad(Number(numStr), w))
+    : k === 'name.ext' ? it.name : k === 'name' ? stem : k === 'ext' ? ext : k === 'size' ? fmt(it.size).replace(/\s/g, '') : k === 'date' ? ymd(d) : k === 'time' ? hm(d) : ymd(now));
 }
 /** What the find-and-replace asks for, or an error text (a regular expression that does not parse). */
 function finder(r: Recipe): { re: RegExp | null; error: string } {
