@@ -372,6 +372,8 @@ else {
   // (The offer to undo a restore, and the update check's code — it waits 3 s before it asks anyway —: nobody waits for them.)
   void import('./backup').then((m) => m.offerRestoreUndo());
   void import('./updates').then((m) => m.scheduleAutoCheck());
+  // (Caches grown too large, or the site's storage near its quota: trimmed once, well after start — storage/recovery.ts.)
+  window.setTimeout(() => void import('./storage/recovery').then((m) => m.proactiveStorageCleanup()).catch(() => undefined), 20000);
   void import('./ui/gestures').then((g) => g.pageSwipe({
     enabled: () => getSettings().swipeTabs !== false,
     view: () => current,

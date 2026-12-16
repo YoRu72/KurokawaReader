@@ -3,6 +3,7 @@
 // list has its own export) nor caches. Restored, the app reloads to take them up.
 import { saveText } from './native';
 import { safeStored } from './settingsSafe';
+import { setItemWithRecovery } from './storage/recovery';
 
 const SKIP = /^kt\.(cache|tmp|anilist\.token|debrid\.key)|token|secret|password/i;
 // (The secrets kept inside kt.settings itself, whose key name says nothing: aria2's secret, the local API's token, the
@@ -74,10 +75,11 @@ const UNDO = 'kt.tmp.restoreUndo';
 export function applyRestore(data: Record<string, string>, kr = false): number {
   const { keys } = restorePlan(data, kr); const prev: Record<string, string | null> = {};
   for (const k of keys) prev[k] = localStorage.getItem(k);
-  localStorage.setItem(UNDO, JSON.stringify({ at: Date.now(), n: keys.length, prev }));
+  // (Full: caches freed first — storage/recovery.ts —; still full, the restore stops here, as before.)
+  const undo = JSON.stringify({ at: Date.now(), n: keys.length, prev }); if (!setItemWithRecovery(UNDO, undo)) localStorage.setItem(UNDO, undo);
   // (Never a program to run nor its arguments: settingsSafe.ts.)
   const put = new Map(keys.map((k) => [k, restored(k, data[k])]));
-  let n = 0; for (const [k, v] of put) { try { localStorage.setItem(k, v); n++; } catch { /* full */ } }
+  let n = 0; for (const [k, v] of put) if (setItemWithRecovery(k, v)) n++;
   // (Until the reload the app's modules still hold the old settings in memory, and any of them that saves — a debrid
   // poll, an anime rule, the player's preferences — would write them back over the restored ones: put back as the page goes.)
   if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { for (const [k, v] of put) { try { localStorage.setItem(k, v); } catch { /* full */ } } }, { once: true });

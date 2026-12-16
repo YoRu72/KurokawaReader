@@ -481,7 +481,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         ...rows.map((r, i) => h('div', { class: 'usage-row' }, h('span', { class: 'dot', style: { '--c': `var(--cat-${i % 6})` } }), h('span', { class: 'grow' }, r.label, h('small', { class: 'src' }, ` · ${localDigits(r.n)}`)), h('b', null, formatBytes(r.size)))),
         h('div', { class: 'usage-row total' }, h('span', { class: 'grow' }, t('usageDownloads')), h('b', null, formatBytes(total))), free >= 0 ? h('div', { class: 'usage-row' }, h('span', { class: 'grow' }, t('usageFree')), h('b', null, formatBytes(free))) : h('span'));
     })();
-    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox) : null;
+    // (The caches, the app's data and, on a computer, its temporary files — on the web too: ./storageCaches.)
+    const cachesBox = h('div'); void import('./storageCaches').then((m) => cachesBox.replaceChildren(m.cacheSection())).catch(() => undefined);
+    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox, cachesBox) : card('storage', t('storageSection'), cachesBox);
     // Translate on screen (the add-on, Android): its own page.
     const screen = (plat === 'android' || plat === 'desktop') && s.addons.includes('screen') ? card('screen', t('scrTitle'), h('p', { class: 'hint' }, t('scrCardHint')), h('a', { class: 'btn filled', href: '#/screen' }, icon('translate'), t('scrOpenPage'))) : null;
     // Device battery (0.21): the computer's page (views/battery.ts); on Android its own, smaller one — the paired

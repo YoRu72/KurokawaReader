@@ -97,6 +97,11 @@ pub fn engine() -> Option<Arc<dyn StreamEngine>> {
     e.as_ref().map(|x| x.clone() as Arc<dyn StreamEngine>)
 }
 
+/// Whether the engine has started this run (its folder in the temp folder is then in use: tempfiles.rs leaves it).
+pub fn started() -> bool {
+    ENGINE.get().is_some_and(|e| e.is_some())
+}
+
 /// Why the session did not start (empty when it did, or was never asked).
 pub fn why() -> String {
     WHY.get().cloned().unwrap_or_default()

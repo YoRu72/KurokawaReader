@@ -46,6 +46,8 @@ mod fontinstall;
 // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — rules, then commands.)
 mod fontwin;
 mod fontwindow;
+// (Settings → Storage: the app's own temporary files, their size and «Clear»; swept at start — kt-core's tempsweep.rs.)
+mod tempfiles;
 mod rpc;
 mod selftest;
 // (Stage P3: the window's own title bar, the Reader's — the page draws it, src/ui/winbar.ts.)
@@ -233,6 +235,8 @@ fn main() {
             commands::kt_read_file,
             commands::kt_write_text,
             commands::kt_write_temp,
+            tempfiles::kt_temp_usage,
+            tempfiles::kt_temp_clear,
             commands::kt_write_temp_bytes,
             commands::kt_write_bytes,
             fontseed::kt_mpv_font_remove,
@@ -494,6 +498,8 @@ fn main() {
                     }
                 });
             }
+            // (The app's own temporary files a day old — a crash's leftovers — swept in the background: tempfiles.rs.)
+            tempfiles::sweep_at_start(app.handle());
             // (The subtitle faces the program carries — resources/fonts/ — into mpv's fonts folder: fontseed.rs.)
             fontseed::seed_at_start(app.handle());
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside

@@ -348,7 +348,8 @@ export const getSettings = (): Settings => current;
 export function updateSettings(patch: Partial<Settings>): Settings {
   current = withBuiltIn({ ...current, ...patch });
   if (patch.subLangs) try { localStorage.setItem('kt.subLangsChosen', '1'); } catch { /* private mode */ }
-  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* private mode */ }
+  // (Full: caches freed and tried again, else kept until the app is hidden — storage/recovery.ts; private mode: lost.)
+  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { const v = JSON.stringify(current); void import('./storage/recovery').then((m) => m.persistCritical(KEY, v)).catch(() => undefined); }
   applyChrome(current);
   listeners.forEach((fn) => fn(current));
   return current;
