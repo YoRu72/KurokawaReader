@@ -443,7 +443,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(SP.volume), onchange: (e: Event) => { setSp({ volume: Number((e.target as HTMLInputElement).value) }); playIt('complete'); } }) as HTMLInputElement;
     // (Notifications: the new-episode alerts come through here; the test shows how one looks and asks the system's permission.)
     const notifications = card('notifications', t('notificationsTitle'),
-      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')));
+      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')),
+      // (The alerts' list and «Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
+      ((slot) => { void import('./webhookRows').then((m) => m.notificationRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'hook-slot' })));
     const sounds = card('sounds', t('soundsSection'),
       toggle(t('soundsOn'), SP.on, (v) => { setSp({ on: v }); rerender(); }),
       ...(SP.on ? [

@@ -14,15 +14,18 @@ export const advisoryLine = (text: string): HTMLElement => h('p', { class: 'src 
 export const whereLine = (names: string[]): HTMLElement => h('p', { class: 'src p14-where', dir: 'auto' }, icon('apps'), t('whereToWatch', { names: names.map((n) => `⁨${n}⁩`).join('، ') }));
 
 /** The alert switch of a title: on, it keeps the episodes known now (so only later ones are told) and asks the system
- *  for notifications once, when the first alert is turned on. */
-export function alertSwitch(m: { id: string; name: string; kind: 'tv' | 'anime'; keys: () => string[] }, changed?: () => void): HTMLElement {
+ *  for notifications once, when the first alert is turned on; under it, while on, what it tells (alertsManager.ts). */
+export function alertSwitch(m: { id: string; name: string; kind: 'tv' | 'anime'; keys: () => string[]; poster?: string }, changed?: () => void): HTMLElement {
+  const kinds = h('div', { class: 'alert-kinds-slot' });
+  const drawKinds = () => { if (!alertOf(m.id)) { kinds.replaceChildren(); return; } void import('./alertsManager').then((x) => kinds.replaceChildren(x.alertKindRows(m.id))); };
   const input = h('input', { type: 'checkbox', role: 'switch', checked: !!alertOf(m.id), onchange: async () => {
     const on = (input as HTMLInputElement).checked;
-    if (on) { setAlert({ id: m.id, kind: m.kind, name: m.name, known: m.keys() }, true); if (!(await canNotify())) { if (!(await askNotify())) toast(t('alertDenied'), 'info', 5000); } void import('../tv/alerts').then((a) => a.startAlerts()); }
+    if (on) { setAlert({ id: m.id, kind: m.kind, name: m.name, known: m.keys(), ...(m.poster ? { poster: m.poster } : {}), open: location.hash }, true); if (!(await canNotify())) { if (!(await askNotify())) toast(t('alertDenied'), 'info', 5000); } void import('../tv/alerts').then((a) => a.startAlerts()); }
     else setAlert({ id: m.id, kind: m.kind, name: m.name }, false);
-    changed?.();
+    drawKinds(); changed?.();
   } });
-  return h('label', { class: 'row switch-row p14-alert' }, h('span', null, t('alertSwitch'), h('small', { class: 'src' }, t('alertSwitchHint'))), input);
+  drawKinds();
+  return h('div', { class: 'p14-alert-box' }, h('label', { class: 'row switch-row p14-alert' }, h('span', null, t('alertSwitch'), h('small', { class: 'src' }, t('alertSwitchHint'))), input), kinds);
 }
 export const keysOfMeta = (m: TvMeta): string[] => airedKeys(m.videos, (v) => aired(v)).map((x) => x.key);
 

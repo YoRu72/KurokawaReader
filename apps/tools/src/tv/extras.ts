@@ -68,10 +68,27 @@ export function randomEpisode(eps: TvEpisode[], isSeen: (v: TvEpisode) => boolea
 }
 
 /* ---------- release alerts ---------- */
-export interface AlertEp { key: string; label: string }
+/** `at`: when it aired (ms), when the data says. */
+export interface AlertEp { key: string; label: string; at?: number }
 /** The aired episodes of a series as keys («s:e») with their labels («S2E5»), specials left out, in order. */
 export function airedKeys(eps: TvEpisode[] | undefined, isAired: (v: TvEpisode) => boolean): AlertEp[] {
-  return (eps ?? []).filter((v) => v.season > 0 && v.episode > 0 && isAired(v)).map((v) => ({ key: `${v.season}:${v.episode}`, label: `S${v.season}E${v.episode}` }));
+  return (eps ?? []).filter((v) => v.season > 0 && v.episode > 0 && isAired(v)).map((v) => { const at = v.released ? Date.parse(v.released) : NaN; return { key: `${v.season}:${v.episode}`, label: `S${v.season}E${v.episode}`, ...(Number.isFinite(at) ? { at } : {}) }; });
+}
+/** How long after it aired an episode is still told (a device long offline does not announce last month's). */
+export const ALERT_FRESH_MS = 36 * 3600_000;
+const seasonOf = (key: string): number => Number(key.split(':')[0]) || 0;
+/** What one check of an alert says: the episodes newly aired and still fresh (aired within ALERT_FRESH_MS, and after
+ *  the alert was turned on — `since`; an episode with no date counts as fresh), the list to keep, and what to tell —
+ *  «season N has started» when seasons are wanted and a fresh one opens a season above every known one, else the
+ *  episodes when episodes are wanted, else nothing. */
+export function alertNotice(known: string[] | null | undefined, now: AlertEp[], want: { episodes?: boolean; seasons?: boolean; since?: number }, clock = Date.now()): { fresh: AlertEp[]; keep: string[]; tell: 'season' | 'episodes' | null; season?: number } {
+  const d = diffEpisodes(known, now);
+  const fresh = d.fresh.filter((x) => x.at === undefined || (clock - x.at <= ALERT_FRESH_MS && (!want.since || x.at > want.since)));
+  if (!fresh.length) return { fresh, keep: d.keep, tell: null };
+  const top = Math.max(0, ...(known ?? []).map(seasonOf));
+  const premiere = fresh.find((x) => seasonOf(x.key) > top);
+  if (want.seasons !== false && premiere) return { fresh, keep: d.keep, tell: 'season', season: seasonOf(premiere.key) };
+  return { fresh, keep: d.keep, tell: want.episodes !== false ? 'episodes' : null };
 }
 /** What a check finds: the episodes aired that the stored list did not hold (to tell the viewer of), and the list to
  *  store now. With nothing stored yet (the first look) nothing is told — the list is only kept, so turning an alert on

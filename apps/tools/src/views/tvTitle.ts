@@ -84,7 +84,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       main = h('section', { class: 'card anime-episodes' },
         // (Its next episode's «Watch» sits first among the title's actions, above.)
         h('div', { class: 'card-head' }, h('h3', null, t('episodes'))),
-        alertSwitch({ id: mm.id, name: mm.name, kind: 'tv', keys: () => keysOfMeta(mm) }),
+        alertSwitch({ id: mm.id, name: mm.name, kind: 'tv', keys: () => keysOfMeta(mm), poster: mm.poster }),
         tools(mm), search.el,
         // (The order, and the hidden ones shown again — only when some are hidden.)
         h('div', { class: 'chip-row ep-filters' }, EL.sortButton(() => draw()),

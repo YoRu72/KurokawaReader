@@ -40,13 +40,15 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
   body.append(views);
   const head = h('div', { class: 'chip-row wrap tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
   body.append(head, list);
+  // (The bell of the release alerts — their list, and how many told something since it was last opened.)
+  const bell = h('span', { class: 'tv-sched-bell' }); void import('./alertsManager').then((m) => bell.replaceChildren(m.alertsBell()));
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();
   let timer = 0;
   const until = async (secs: number) => (await import('./anime')).fmtUntil(secs);
   const paint = async () => {
     const now = Date.now() / 1000; const mineN = rows.filter((r) => r.mine).length;
     const chip = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); try { localStorage.setItem('kt.tv.schedMine', onlyMine ? '1' : '0'); } catch { /* full */ } void paint(); } }, label);
-    head.replaceChildren(chip(!onlyMine, t('tvAll'), () => { onlyMine = false; }), chip(onlyMine, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), () => { onlyMine = true; }));
+    head.replaceChildren(chip(!onlyMine, t('tvAll'), () => { onlyMine = false; }), chip(onlyMine, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), () => { onlyMine = true; }), bell);
     const shown = onlyMine ? rows.filter((r) => r.mine) : rows;
     if (!shown.length) { list.replaceChildren(h('p', { class: 'empty small' }, onlyMine ? t('tvSchedMineNone') : t('noResults'))); return; }
     const df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); const tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -65,6 +67,7 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
     }
     if (live()) list.replaceChildren(...out);
   };
+  head.append(bell);
   void (async () => {
     try {
       const mine = new Set([...watchlist().map((w) => w.id), ...watchingIds()]);

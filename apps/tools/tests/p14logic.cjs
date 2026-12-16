@@ -4,6 +4,8 @@
 // the alert diff (first look tells nothing; later only what newly aired) and the check that raises one notice per title,
 // «picked for you» ranking (hidden under three titles of history, watched or listed ones left out, best share first),
 // and the stores (alerts, genres, where to watch) kept per profile or shared as designed.
+// Release alerts (H11): what one tells (36 h freshness, a season's start, episodes), the unseen badge, the cap of notices,
+// and Discord / Telegram: entries checked, one message a channel, a sent-state so nothing is sent twice (a stub, no site).
 const path = require('node:path'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 400)); if (c) passes++; else fails++; };
@@ -77,9 +79,70 @@ const ep = (s, e, rating, released = '2020-01-01T00:00:00Z') => ({ id: `x:${s}:$
   n = await A.checkAlerts(load2, () => { told.push('again'); }); ok('check: the same episodes are not told twice', n === 0 && told.length === 1);
   n = await A.checkAlerts(async () => { throw new Error('offline'); }, () => { told.push('x'); }); ok('check: a failing lookup tells nothing and loses nothing', n === 0 && A.alerts().length === 2);
   A.setAlert({ id: 'tt1', kind: 'tv', name: 'Glass Harbour' }, false); ok('alert off removes it', !A.alertOf('tt1') && A.alerts().length === 1);
+  // what an alert tells (H11): fresh only (36 h, after it was turned on), a season's start, the episodes, as chosen
+  const H = 3600e3, T0 = Date.parse('2030-05-10T12:00:00Z'); const E = (s, e, hAgo) => ({ key: `${s}:${e}`, label: `S${s}E${e}`, ...(hAgo === undefined ? {} : { at: T0 - hAgo * H }) });
+  let nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 200), E(1, 3, 5)], {}, T0);
+  ok('notice: a new episode -> the episodes', nt.tell === 'episodes' && nt.fresh.map((x) => x.key).join() === '1:3', nt);
+  nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 200), E(1, 3, 40)], {}, T0);
+  ok('notice: aired over 36 h ago -> nothing told, but kept', nt.tell === null && nt.keep.includes('1:3'), nt);
+  nt = X.alertNotice(['1:1'], [E(1, 1, 400), E(1, 2, 5)], { since: T0 - 2 * H }, T0);
+  ok('notice: aired before the alert was turned on -> nothing told', nt.tell === null, nt);
+  nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 300), E(2, 1, 3)], {}, T0);
+  ok('notice: a new season above every known one -> «Season 2 has started»', nt.tell === 'season' && nt.season === 2, nt);
+  nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 300), E(2, 1, 3)], { seasons: false }, T0);
+  ok('notice: seasons off -> told as an episode', nt.tell === 'episodes', nt);
+  nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 300), E(1, 3, 3)], { episodes: false }, T0);
+  ok('notice: seasons only, a mid-season episode -> nothing', nt.tell === null, nt);
+  nt = X.alertNotice(['1:1', '1:2'], [E(1, 1, 400), E(1, 2, 300), E(2, 1, 3)], { episodes: false }, T0);
+  ok('notice: seasons only, a premiere -> told', nt.tell === 'season' && nt.season === 2, nt);
+  ok('notice: no date -> told (nothing to judge by)', X.alertNotice(['1:1'], [E(1, 1), E(1, 2)], {}, T0).tell === 'episodes');
+  ok('aired keys carry the air time', X.airedKeys([ep(1, 1, undefined, '2020-01-01T00:00:00Z')], () => true)[0].at === Date.parse('2020-01-01T00:00:00Z'));
+  // kinds, unseen badge, the cap of notices
+  A.setAlert({ id: 'k1', kind: 'tv', name: 'Velvet Orbit', known: ['1:1'], poster: 'https://img.invalid/p.jpg', open: '#/tv/series/k1', at: Date.now() - 5 * 3600e3 }, true);
+  ok('alert: both kinds on at first, its picture and page kept', A.alertOf('k1').episodes === true && A.alertOf('k1').seasons === true && A.alertOf('k1').poster && A.alertOf('k1').open === '#/tv/series/k1');
+  A.setAlertKinds('k1', { episodes: false }); A.setAlertKinds('k1', { seasons: false });
+  ok('alert kinds: the last one on cannot be turned off', A.alertOf('k1').episodes === false && A.alertOf('k1').seasons === true);
+  A.setAlertKinds('k1', { episodes: true });
+  let pinged = 0; const unsub = A.onAlerts(() => { pinged++; });
+  const told2 = []; const posted = [];
+  n = await A.checkAlerts(async (a) => (a.id === 'k1' ? [E(1, 1, 300), E(2, 1, 1)].map((x) => ({ ...x, at: Date.now() - 3600e3 })) : null), (a, f, season, i) => { told2.push(`${a.id}:${season}:${i}`); }, async (notes) => { posted.push(...notes.map((x) => x.text)); });
+  ok('check: a season premiere told as such, and handed on to the channels', n === 1 && told2.join() === 'k1:2:0' && posted.length === 1, { told2, posted });
+  ok('unseen: the told alert is marked (the badge), listeners told', A.unseenAlerts().join() === 'k1' && pinged > 0);
+  A.seenAlerts(); ok('unseen: cleared when the list is opened', A.unseenAlerts().length === 0); unsub();
+  for (let i = 0; i < 13; i++) A.setAlert({ id: `c${i}`, kind: 'tv', name: `Title ${i}`, known: ['1:1'] }, true);
+  const idx = []; n = await A.checkAlerts(async (a) => (a.id.startsWith('c') ? [{ key: '1:1', label: 'S1E1' }, { key: '1:2', label: 'S1E2' }] : null), (a, f, s, i) => { idx.push(A.noticeSlot(i)); }, null);
+  ok('cap: 13 notices -> ten shown, one «more», the rest quiet', n === 13 && idx.filter((x) => x === 'show').length === 10 && idx[10] === 'more' && idx.slice(11).every((x) => x === null), idx);
+  A.removeAlert('c0'); ok('remove: gone from the list and from the badge', !A.alertOf('c0') && !A.unseenAlerts().includes('c0'));
+  for (let i = 1; i < 13; i++) A.removeAlert(`c${i}`); A.removeAlert('k1');
+  // Discord / Telegram (H11-webhooks): off until set; the entries checked; one message a channel; never twice
+  const W = await load('tv/webhooks.ts');
+  ok('webhooks: off with nothing set', !W.webhooksOn());
+  ok('webhooks: a Discord address is recognised, others not', W.DISCORD_RE.test('https://discord.com/api/webhooks/123456/abcDEF-_x') && !W.DISCORD_RE.test('https://example.invalid/api/webhooks/1/x') && !W.DISCORD_RE.test('http://discord.com/api/webhooks/1/x'));
+  ok('webhooks: a Telegram token and chat id are checked', W.telegramOk({ discord: '', tgToken: '123456:ABCdefGhIJKlmnoPQRstuVWxyz', tgChat: '-100123456' }) && !W.telegramOk({ discord: '', tgToken: 'nope', tgChat: '-100123456' }) && !W.telegramOk({ discord: '', tgToken: '123456:ABCdefGhIJKlmnoPQRstuVWxyz', tgChat: '' }));
+  const db = W.discordBody('Head', [{ name: 'Paper Comets', text: 'Episode S1E3 is out', poster: 'https://img.invalid/a.jpg' }, { name: 'Glass', text: 'x', poster: 'data:image/png;base64,AA' }]);
+  ok('discord body: the headline, an embed a title in a cool colour, a picture only from https, no mentions', db.content === 'Head' && db.embeds.length === 2 && db.embeds[0].thumbnail.url === 'https://img.invalid/a.jpg' && !db.embeds[1].thumbnail && db.embeds[0].color === 0x2a9d8f && db.allowed_mentions.parse.length === 0, db);
+  const tb = W.telegramBody('Head', Array.from({ length: 10 }, (_, i) => ({ name: `T*${i}`, text: 'new' })), '-100123456');
+  ok('telegram body: plain text (no Markdown), at most eight lines and the rest counted', tb.chat_id === '-100123456' && !tb.parse_mode && tb.text.split('\n').length === 11 && tb.text.endsWith('+2') && tb.text.includes('T*0'), tb);
+  const calls = []; globalThis.kurokawaTools = { http: async (o) => { calls.push(o); return { status: 204, url: o.url, headers: {}, body: '' }; } };
+  W.setHookConfig({ discord: ' https://discord.com/api/webhooks/123456/abcDEF ', tgToken: '123456:ABCdefGhIJKlmnoPQRstuVWxyz', tgChat: '@my_channel' });
+  ok('webhooks: on once set (trimmed), kept out of backups by its key name', W.webhooksOn() && W.hookConfig().discord.startsWith('https://') && Object.keys(localStorage.m ? Object.fromEntries(localStorage.m) : {}).some((k) => /secret/.test(k)));
+  const note = (id, keys) => ({ a: { id, name: `Show ${id}`, kind: 'tv', known: [] }, fresh: keys.map((k) => ({ key: k, label: k })), text: 'Episode out' });
+  let pr = await W.postNotes([note('w1', ['1:3']), note('w2', ['2:1'])]);
+  ok('post: one message to each channel set, both titles in it', pr.length === 2 && pr.every((x) => x.ok && x.n === 2) && calls.length === 2 && calls[0].url.startsWith('https://discord.com/') && calls[1].url === 'https://api.telegram.org/bot123456:ABCdefGhIJKlmnoPQRstuVWxyz/sendMessage' && calls[0].method === 'POST', calls.map((c) => c.url));
+  ok('post: the Telegram body names the chat', JSON.parse(calls[1].body).chat_id === '@my_channel' && JSON.parse(calls[1].body).text.includes('Show w1'));
+  pr = await W.postNotes([note('w1', ['1:3']), note('w2', ['2:1'])]);
+  ok('post: the same episodes are never sent twice', pr.length === 0 && calls.length === 2);
+  pr = await W.postNotes([note('w1', ['1:3', '1:4'])]); ok('post: a newer episode of the same title is sent', pr.length === 2 && calls.length === 4);
+  const realSet = localStorage.setItem.bind(localStorage); localStorage.setItem = (k, v) => { if (k === 'kt.webhooks.sent') throw new Error('full'); realSet(k, v); };
+  pr = await W.postNotes([note('w3', ['1:1'])]); localStorage.setItem = realSet;
+  ok('post: the sent-state cannot be written -> nothing sent (no repeats)', pr.length === 0 && calls.length === 4);
+  globalThis.kurokawaTools.http = async () => ({ status: 401, url: '', headers: {}, body: '' });
+  ok('test message: a refused post is told with its status', (await W.sendTest('discord')).ok === false && (await W.sendTest('discord')).status === 401);
+  W.setHookConfig({ discord: '', tgToken: '', tgChat: '' }); ok('webhooks: cleared -> off', !W.webhooksOn());
+  delete globalThis.kurokawaTools;
   A.noteGenres('tt1', ['Drama', 'Crime']); ok('genres noted', A.genreLog().tt1.join() === 'Drama,Crime');
   A.recordWhere('tt1', ['My Add-on', 'My Add-on', 'Other']); ok('where to watch: names once each; cleared when none', A.whereOf('tt1').join() === 'My Add-on,Other' && (A.recordWhere('tt1', []), A.whereOf('tt1').length === 0));
   // per profile
-  const keys = P.PROFILE_KEYS; ok('alerts and genres are per profile; where-to-watch is shared', keys.includes('kt.tv.alerts') && keys.includes('kt.tv.genres') && !keys.includes('kt.tv.where'));
+  const keys = P.PROFILE_KEYS; ok('alerts, their badge and genres are per profile; where-to-watch is shared', keys.includes('kt.tv.alerts') && keys.includes('kt.tv.alertsUnseen') && keys.includes('kt.tv.genres') && !keys.includes('kt.tv.where'));
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
