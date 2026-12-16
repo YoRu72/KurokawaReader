@@ -167,7 +167,7 @@ final class KtEngine {
         AlertType t = a.type();
         if (t == AlertType.ADD_TORRENT) {
             AddTorrentAlert aa = (AddTorrentAlert) a;
-            if (aa.error().isError()) { Task x = byHash.get(hashOf(aa.params())); if (x != null) { x.state = "failed"; x.error = aa.error().getMessage(); } persist(); tell(true); return; }
+            if (aa.error().isError()) { Task x = byHash.get(hashOf(aa.params())); if (x != null && (x.th == null || !x.th.isValid())) { x.state = "failed"; x.error = aa.error().getMessage(); } persist(); tell(true); return; }
             TorrentHandle th = aa.handle(); String h = th.infoHash().toHex();
             Task x = byHash.get(h);
             // The handle an alert gives points into the alert itself, which libtorrent frees once the alert has been
@@ -199,7 +199,7 @@ final class KtEngine {
             while (session != null && session.isRunning()) {
                 try { Thread.sleep(700); } catch (InterruptedException e) { return; }
                 // (A torrent whose handle could not be had when it was added: asked of the session again.)
-                try { for (Task x : snapshot()) if ("torrent".equals(x.kind) && x.th == null && x.infoHash != null && !x.infoHash.isEmpty()) { TorrentHandle h = session.find(org.libtorrent4j.Sha1Hash.parseHex(x.infoHash)); if (h != null) { x.th = h; applyOwn(x); if (x.paused) h.pause(); } } } catch (Throwable ignored) {}
+                try { for (Task x : snapshot()) if ("torrent".equals(x.kind) && x.th == null && x.infoHash != null && !x.infoHash.isEmpty() && byHash.get(x.infoHash) == x) { TorrentHandle h = session.find(org.libtorrent4j.Sha1Hash.parseHex(x.infoHash)); if (h != null) { x.th = h; applyOwn(x); if (x.paused) h.pause(); } } } catch (Throwable ignored) {}
                 try { if (anyTorrentActive()) session.postTorrentUpdates(); else tell(false); } catch (Throwable ignored) {}
                 try { if (System.currentTimeMillis() % 600000 < 700) saveDht(); } catch (Throwable ignored) {}
                 try { releaseOthers(); } catch (Throwable ignored) {}
@@ -231,11 +231,30 @@ final class KtEngine {
         JSONArray files = o.optJSONArray("files");
         if (files != null) { x.priorities = new int[0]; List<Integer> want = new ArrayList<>(); for (int i = 0; i < files.length(); i++) want.add(files.getInt(i)); x.priorities = new int[Math.max(0, max(want) + 1)]; for (int i : want) x.priorities[i] = 1; }
         if (o.has("video") && x.source.has("url")) { x.kind = "video"; JSONObject v = o.getJSONObject("video"); if (x.meta == null) x.meta = new JSONObject(); x.meta.put("kind", "video"); for (java.util.Iterator<String> it = v.keys(); it.hasNext(); ) { String k = it.next(); x.meta.put(k, v.get(k)); } if (x.name == null) x.name = v.optString("title", x.source.getString("url")); synchronized (this) { tasks.put(x.id, x); } if (!x.paused) startVideo(x); else x.state = "paused"; }
-        else if (x.source.has("magnet") || x.source.has("torrent")) { x.kind = "torrent"; addTorrent(x); }
+        else if (x.source.has("magnet") || x.source.has("torrent")) { x.kind = "torrent"; Task same = sameTorrentAs(x); if (same != null) return join(same, x); addTorrent(x); }
         else if (x.source.has("url")) { x.kind = "http"; if (x.name == null) { x.name = nameFromUrl(x.source.getString("url")); x.autoName = true; } synchronized (this) { tasks.put(x.id, x); } if (x.paused) x.state = "paused"; else if (busyHttp() >= maxActive) x.state = "queued"; else startHttp(x); }
         else throw new IllegalArgumentException("source");
         persist(); tell(true);
         return json(x);
+    }
+    /** The torrent of this source the list holds already (not failed), or null. */
+    private Task sameTorrentAs(Task x) {
+        String h;
+        try { h = x.source.has("torrent") ? TorrentInfo.bdecode(android.util.Base64.decode(x.source.getString("torrent"), android.util.Base64.DEFAULT)).infoHash().toHex() : hashOf(AddTorrentParams.parseMagnetUri(x.source.getString("magnet"))); } catch (Throwable e) { return null; }
+        for (Task y : snapshot()) if (KtDlRules.sameTorrent(h, y.kind, y.infoHash, y.state)) return y;
+        return null;
+    }
+    /** A second ask for a torrent in the list (another episode of a batch, auto-download, the same magnet again): the
+     *  files it asks added to the one there, whose task is answered. (Its folder, placement and state stay the first's.) */
+    private JSONObject join(Task y, Task x) {
+        try { JSONObject fe = x.meta == null ? null : x.meta.optJSONObject("fileEps"); if (fe != null) { if (y.meta == null) y.meta = new JSONObject(); JSONObject have = y.meta.optJSONObject("fileEps"); if (have == null) { have = new JSONObject(); y.meta.put("fileEps", have); } for (Iterator<String> it = fe.keys(); it.hasNext(); ) { String k = it.next(); if (!have.has(k)) have.put(k, fe.get(k)); } } } catch (Exception e) { Log.w(TAG, "join", e); }
+        TorrentInfo ti = infoOf(y); int[] want = KtDlRules.mergeWanted(y.priorities, x.priorities, ti == null ? 0 : ti.numFiles());
+        if (KtDlRules.wantsMore(y.priorities, want)) {
+            if (want != null) setFiles(y.id, want); else { y.priorities = null; applyPriorities(y); }
+            if (KtDlRules.wakeToFetch(y.state, y.th != null && y.th.isValid(), rsTor.holds(y))) { y.doneAt = 0; try { resume(y.id); } catch (Exception e) { Log.w(TAG, "join resume", e); } }
+        }
+        persist(); tell(true);
+        return json(y);
     }
     private static int max(List<Integer> l) { int m = -1; for (int i : l) m = Math.max(m, i); return m; }
 
@@ -257,6 +276,9 @@ final class KtEngine {
             if (x.name == null) { String dn = p.getName(); x.name = dn != null && !dn.isEmpty() ? dn : "magnet"; }
             x.infoHash = hashOf(p);
         }
+        // (Another task in the list has this torrent: libtorrent would refuse it, and its alerts were taken from that one.)
+        { Task owner = byHash.get(x.infoHash); boolean listed; synchronized (this) { listed = owner != null && tasks.get(owner.id) == owner; }
+          if (!KtDlRules.takesHash(x.id, owner == null ? null : owner.id, listed, owner == null ? null : owner.state)) { x.state = "failed"; if (x.error == null) x.error = "duplicate torrent"; x.paused = true; synchronized (this) { tasks.put(x.id, x); } return; } }
         File res = new File(stateDir, x.id + ".fastresume");
         if (res.exists()) { try { byte[] rd = java.nio.file.Files.readAllBytes(res.toPath()); error_code ec = new error_code(); add_torrent_params rp = libtorrent.read_resume_data_ex(Vectors.bytes2byte_vector(rd), ec); if (!ec.failed()) { AddTorrentParams q = new AddTorrentParams(rp); if (x.torrentBytes != null) q.setTorrentInfo(TorrentInfo.bdecode(x.torrentBytes)); p = q; } } catch (Exception e) { Log.w(TAG, "fastresume", e); } }
         // (Public trackers added — never to a private torrent, whose tracker alone may know of it.)
@@ -312,7 +334,7 @@ final class KtEngine {
         JSONObject pp = x.meta == null ? null : x.meta.optJSONObject("placePaths"); if (pp == null) return null; String rel = pp.optString(String.valueOf(i), "");
         if (rel.isEmpty() || rel.startsWith("/") || rel.contains("..") || rel.contains("\\")) return null; return rel;
     }
-    private static String pathOf(Task x, FileStorage fs, int i) { String r = placeOf(x, i); return r != null && x.meta.optBoolean("placed") ? r : fs.filePath(i); }
+    private static String pathOf(Task x, FileStorage fs, int i) { String r = placeOf(x, i); return KtDlRules.filePath(r, r != null && x.meta.optBoolean("placed"), fs.filePath(i)); }
 
     void pause(String id) { Task x = task(id); if (x == null) return; if (rsTor.holds(x)) rsTor.pause(x); x.paused = true; x.heldBy = null; x.anyway = false; if ("video".equals(x.kind)) { KtVideo.cancel(x.id); bg.execute(this::pumpVideo); } if (x.th != null) { x.th.unsetFlags(TorrentFlags.AUTO_MANAGED); x.th.pause(); x.th.saveResumeData(TorrentHandle.SAVE_INFO_DICT); } if (x.cancel != null) { x.cancel.set(true); } x.state = "paused"; persist(); tell(true); if ("http".equals(x.kind)) bg.execute(() -> { try { if (x.httpThread != null) x.httpThread.join(3000); } catch (InterruptedException ignored) {} pumpQueue(); }); }
     void resume(String id) throws Exception { resume(id, false); }
@@ -338,6 +360,9 @@ final class KtEngine {
         if (holds.isEmpty()) for (Task x : snapshot()) x.anyway = false;
         tell(true);
     }
+    /** (After a restart: downloads held before come back marked; once the holds are known again — just before, in
+     *  configure — those nothing holds now are let go, as hold() lets them go when a hold passes.) */
+    private synchronized void recheckHeld() { for (Task x : snapshot()) if (x.heldBy != null && holdFor(x) == null) { try { resume(x.id); } catch (Exception e) { Log.w(TAG, "resume held", e); } } }
     /** Whether `reason` holds this task: a metered network holds those marked Wi-Fi only when the switch is off. */
     private boolean heldBy(Task x, String reason) { return KtDlRules.holds(reason, wifiOnly, x.meta != null && x.meta.optBoolean("wifiOnly")); }
     /** The hold that keeps this task from starting now, or null. */
@@ -367,7 +392,8 @@ final class KtEngine {
             if (lvl < 0) return; int pct = lvl * 100 / Math.max(1, scale); boolean held = holds.contains("battery");
             if (plug != 0 || pct >= 20) { if (held) hold("battery", false); } else if (pct <= 15 && !held) hold("battery", true);
         } };
-        try { ctx.registerReceiver(batteryRx, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)); } catch (Exception e) { Log.w(TAG, "battery", e); }
+        // (The level now — the sticky broadcast — read at once, so the holds are known before held downloads are looked at.)
+        try { android.content.Intent now = ctx.registerReceiver(batteryRx, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)); if (now != null) batteryRx.onReceive(ctx, now); } catch (Exception e) { Log.w(TAG, "battery", e); }
     }
     void remove(String id, boolean deleteFiles) {
         Task x; synchronized (this) { x = tasks.remove(id); } if (x == null) return;
@@ -376,8 +402,8 @@ final class KtEngine {
         // (A finished torrent not loaded after a restart: its files found from the copy kept, and deleted here.)
         TorrentInfo kept = deleteFiles && !loaded && "torrent".equals(x.kind) ? infoOf(x) : null;
         if (loaded) { infoOf(x); TorrentHandle h = x.th; x.th = null; if (deleteFiles) session.remove(h, SessionHandle.DELETE_FILES); else session.remove(h); }
-        if (kept != null) { java.util.Set<File> dirs = new java.util.HashSet<>(); for (int i = 0; i < kept.numFiles(); i++) { File f = new File(kept.files().filePath(i, x.dir)); f.delete(); new File(f.getPath() + ".part").delete(); File d = f.getParentFile(); while (d != null && !d.getAbsolutePath().equals(new File(x.dir).getAbsolutePath())) { dirs.add(d); d = d.getParentFile(); } } List<File> ds = new ArrayList<>(dirs); ds.sort((a, b) -> b.getAbsolutePath().length() - a.getAbsolutePath().length()); for (File d : ds) { String[] k = d.list(); if (k != null && k.length == 0) d.delete(); } }
-        if (x.infoHash != null) byHash.remove(x.infoHash);
+        if (kept != null) { java.util.Set<File> dirs = new java.util.HashSet<>(); for (int i = 0; i < kept.numFiles(); i++) { String rel = pathOf(x, kept.files(), i); if (!KtDlRules.deleteOnRemove(!rel.equals(kept.files().filePath(i)), x.priorities, i)) continue; File f = new File(x.dir, rel); f.delete(); new File(f.getPath() + ".part").delete(); File d = f.getParentFile(); while (d != null && !d.getAbsolutePath().equals(new File(x.dir).getAbsolutePath())) { dirs.add(d); d = d.getParentFile(); } } List<File> ds = new ArrayList<>(dirs); ds.sort((a, b) -> b.getAbsolutePath().length() - a.getAbsolutePath().length()); for (File d : ds) { String[] k = d.list(); if (k != null && k.length == 0) d.delete(); } }
+        if (x.infoHash != null) byHash.remove(x.infoHash, x);
         if (x.cancel != null) x.cancel.set(true);
         if ("video".equals(x.kind)) { KtVideo.cancel(x.id); bg.execute(this::pumpVideo); if (deleteFiles && x.httpOut != null) { File[] kids = new File(x.dir).listFiles(); String stem = x.httpOut.getName().replaceAll("\\.[^.]+$", ""); if (kids != null) for (File k : kids) if (k.getName().startsWith(stem)) k.delete(); } }
         if (deleteFiles && x.httpOut != null && !"video".equals(x.kind)) { x.httpOut.delete(); new File(x.httpOut.getPath() + ".part").delete(); }
@@ -541,8 +567,9 @@ final class KtEngine {
         sp.setBoolean(settings_pack.bool_types.anonymous_mode.swigValue(), anonymous);
     }
     void configure(JSONObject o) {
-        if (o.has("wifiOnly") && o.optBoolean("wifiOnly") != wifiOnly) { wifiOnly = o.optBoolean("wifiOnly"); watchNetwork(needNet()); }
+        if (o.has("wifiOnly")) { boolean changed = o.optBoolean("wifiOnly") != wifiOnly; wifiOnly = o.optBoolean("wifiOnly"); if (KtDlRules.watchNet(netCb != null, needNet(), changed)) watchNetwork(needNet()); }
         if (o.has("batteryGuard") && o.optBoolean("batteryGuard") != batteryGuard) { batteryGuard = o.optBoolean("batteryGuard"); watchBattery(batteryGuard); }
+        recheckHeld();
         if (o.has("seed")) seedAfterDone = o.optBoolean("seed");
         if (o.has("dht")) dht = o.optBoolean("dht", true); if (o.has("lsd")) lsd = o.optBoolean("lsd", true); if (o.has("upnp")) upnp = o.optBoolean("upnp", true); if (o.has("natpmp")) natpmp = o.optBoolean("natpmp", true);
         if (o.has("enc")) enc = o.optString("enc", "enabled"); if (o.has("seedRatio")) seedRatio = o.optDouble("seedRatio", 0); if (o.has("seedMinutes")) seedMinutes = o.optInt("seedMinutes", 0);
@@ -1037,11 +1064,11 @@ final class KtEngine {
             if (x.th != null && x.th.isValid()) continue;   // (one seeding is left where it is)
             try {
                 List<String> rels = new ArrayList<>();
-                if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti == null) continue; for (int i = 0; i < ti.numFiles(); i++) rels.add(ti.files().filePath(i)); }
+                if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti == null) continue; for (int i = 0; i < ti.numFiles(); i++) rels.add(pathOf(x, ti.files(), i)); }
                 else if (x.httpOut != null) rels.add(x.httpOut.getName()); else continue;
-                boolean ok = true;
-                for (String rel : rels) { File a = new File(x.dir, rel); if (!a.exists()) continue; File b = new File(to, rel); b.getParentFile().mkdirs(); if (!a.renameTo(b)) { try { java.nio.file.Files.copy(a.toPath(), b.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); a.delete(); } catch (Exception e) { ok = false; } } }
-                if (!ok) continue;
+                boolean ok = true; int moved = 0;
+                for (String rel : rels) { File a = new File(x.dir, rel); if (!a.exists()) continue; File b = new File(to, rel); b.getParentFile().mkdirs(); if (!a.renameTo(b)) { try { java.nio.file.Files.copy(a.toPath(), b.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); a.delete(); moved++; } catch (Exception e) { ok = false; } } else moved++; }
+                if (!KtDlRules.movedAll(ok, moved)) continue;
                 if (!"torrent".equals(x.kind)) x.httpOut = new File(to, x.httpOut.getName());
                 x.dir = to.getAbsolutePath(); n++; scan(x);
             } catch (Throwable e) { Log.w(TAG, "move", e); }
@@ -1053,7 +1080,7 @@ final class KtEngine {
     void scan(Task x) {
         try {
             List<String> paths = new ArrayList<>();
-            if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti != null) for (int i = 0; i < ti.numFiles() && paths.size() < 500; i++) if (x.priorities == null || i >= x.priorities.length || x.priorities[i] > 0) paths.add(new File(ti.files().filePath(i, x.dir)).getAbsolutePath()); }
+            if ("torrent".equals(x.kind)) { TorrentInfo ti = infoOf(x); if (ti != null) for (int i = 0; i < ti.numFiles() && paths.size() < 500; i++) if (x.priorities == null || i >= x.priorities.length || x.priorities[i] > 0) paths.add(new File(x.dir, pathOf(x, ti.files(), i)).getAbsolutePath()); }
             else if (x.httpOut != null) paths.add(x.httpOut.getAbsolutePath());
             if (!paths.isEmpty()) android.media.MediaScannerConnection.scanFile(ctx, paths.toArray(new String[0]), null, null);
         } catch (Throwable ignored) {}
@@ -1119,7 +1146,7 @@ final class KtEngine {
             for (int i = 0; i < arr.length(); i++) { try {
                 JSONObject o = arr.getJSONObject(i); Task x = new Task();
                 x.id = o.getString("id"); x.kind = o.getString("kind"); x.name = o.optString("name"); x.source = o.optJSONObject("source"); if (x.source == null) x.source = new JSONObject(); x.dir = o.optString("dir"); x.state = o.optString("state", "paused");
-                x.limitDown = o.optInt("limitDown", 0); x.limitUp = o.optInt("limitUp", 0); x.done = o.optLong("done"); x.total = o.optLong("total"); x.addedAt = o.optLong("addedAt", System.currentTimeMillis()); x.doneAt = o.optLong("doneAt"); x.meta = o.optJSONObject("meta"); x.sequential = o.optBoolean("sequential"); x.paused = o.optBoolean("paused"); x.infoHash = o.optString("infoHash", null); x.error = o.optString("error", null); x.wantConnections = o.optInt("connections", 8);
+                x.limitDown = o.optInt("limitDown", 0); x.limitUp = o.optInt("limitUp", 0); x.done = o.optLong("done"); x.total = o.optLong("total"); x.addedAt = o.optLong("addedAt", System.currentTimeMillis()); x.doneAt = o.optLong("doneAt"); x.meta = o.optJSONObject("meta"); x.sequential = o.optBoolean("sequential"); x.paused = o.optBoolean("paused"); x.infoHash = o.optString("infoHash", null); x.error = o.optString("error", null); x.wantConnections = o.optInt("connections", 8); x.heldBy = KtDlRules.heldAfterLoad(x.paused, o.optString("heldBy", null));
                 JSONArray pr = o.optJSONArray("priorities"); if (pr != null) { x.priorities = new int[pr.length()]; for (int k = 0; k < pr.length(); k++) x.priorities[k] = pr.getInt(k); }
                 // (A download that was running when the app died comes back paused and marked: the page offers to resume them all.)
                 boolean wasRunning = "downloading".equals(x.state) || "queued".equals(x.state);
@@ -1135,7 +1162,7 @@ final class KtEngine {
             // (A safe start, after the app closed twice right after starting: the torrents kept paused and the torrent
             // engine not started at all — resuming one starts it, so the one that ends the app is told apart.)
             boolean safe = false; try { android.content.SharedPreferences sp = ctx.getSharedPreferences("kt", Context.MODE_PRIVATE); safe = sp.getBoolean("safeStart", false); if (safe) sp.edit().putBoolean("safeStart", false).apply(); } catch (Throwable ignored) {}
-            if (safe) { for (Task x : snapshot()) if ("torrent".equals(x.kind) && !"done".equals(x.state)) { x.paused = true; x.state = "paused"; } any = false; persist(); }
+            if (safe) { for (Task x : snapshot()) if ("torrent".equals(x.kind) && !"done".equals(x.state)) { x.paused = true; x.heldBy = null; x.state = "paused"; } any = false; persist(); }
             if (any) { for (Task x : snapshot()) if ("torrent".equals(x.kind) && (!"done".equals(x.state) || seedAfterDone)) { try { if ("done".equals(x.state)) x.paused = !seedAfterDone; addTorrent(x); } catch (Exception e) { x.state = "failed"; x.error = e.getMessage(); } } }
         } catch (Exception e) { Log.w(TAG, "load", e); }
     }

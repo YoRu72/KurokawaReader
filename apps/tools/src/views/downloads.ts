@@ -450,12 +450,12 @@ export async function intoAnotherFolder(x: Task): Promise<void> {
 }
 /** Prism's «remove the ones whose files are gone»: finished downloads whose file was deleted outside the app. */
 async function removeMissing(ts: Task[]): Promise<void> {
-  const { existing } = await import('../downloads/net');
+  const { existing } = await import('../downloads/net'); const M = await import('../downloads/missing');
   const done = ts.filter((x) => (x.state === 'done' || x.state === 'seeding') && x.dir && !x.dir.startsWith('content:'));
-  const paths = done.map((x) => `${x.dir!.replace(/[\\/]$/, '')}/${x.kind === 'torrent' ? x.name : displayName(x)}`);
+  const lists = done.map((x) => M.presencePaths(x, x.kind === 'torrent' ? x.name : displayName(x))); const paths = lists.flat();
   const there = paths.length ? await existing(paths) : [];
   if (!there) { toast(t('notHere'), 'error'); return; }
-  const gone = done.filter((_, i) => !there[i]);
+  const goneAt = M.goneOf(lists, there); const gone = done.filter((_, i) => goneAt[i]);
   if (!gone.length) { toast(t('noneMissing')); return; }
   removeWithUndo(gone, t('removedMissing', { n: countNum(gone.length) }));
 }
