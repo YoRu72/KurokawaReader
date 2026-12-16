@@ -14,6 +14,9 @@ function queryOf(query, t) {
   if (!t || !(t.titles?.length || t.title)) return query;
   const names = [...new Set([t.title, ...(t.titles || [])].filter((x) => x && /[\p{L}\p{N}]/u.test(x)).map((x) => words(x)).filter(Boolean))].slice(0, 4);
   const ep = t.kind !== 'movie' && t.episode ? t.episode : undefined; const se = t.season && t.season > 1 ? t.season : 0;
+  // (A TV series' episode as live-action releases name it: «S01E02», or in a first season «E02» / «EP02». Nyaa matches
+  // a word's start, so «e02» does not find «S01E02», and a bare «02» finds any work sharing a word of the name.)
+  if (t.kind === 'series' && ep) { const g = names.flatMap((n) => [`${n} s${ep2(t.season || 1)}e${ep2(ep)}`, ...(se ? [] : [`${n} e${ep2(ep)}`, `${n} ep${ep2(ep)}`])]).slice(0, 12); return g.length > 1 ? g.map((p) => `(${p})`).join('|') : g[0]; }
   // (An episode as releases name it: «Title - 05», «S02E05», «S2 - 05».)
   const parts = names.flatMap((n) => (ep ? [`${n} ${ep2(ep)}`, ...(se ? [`${n} s${ep2(se)}e${ep2(ep)}`, `${n} s${se} ${ep2(ep)}`] : [])] : [n])).slice(0, 12);
   return parts.length > 1 ? parts.map((p) => `(${p})`).join('|') : parts[0] || query;
@@ -54,8 +57,11 @@ export async function search(query, ctx) {
   const cat = !cfg.category || cfg.category === 'auto' ? (t?.kind === 'anime' ? '1_0' : '0_0') : cfg.category;
   const filter = String(cfg.filter ?? '0');
   const q = queryOf(query, t);
-  // (The names all at once first; nothing back — a name Nyaa spells otherwise —: what was typed, as it is.)
-  const rows = await rss(ctx, base, q, cat, filter);
+  // (A picked film or TV series: only rows that carry one of its names — Nyaa's word matching lets in other works.)
+  const names = t && t.kind !== 'anime' ? [t.title, ...(t.titles || [])].map((x) => words(x || '', 99).replace(/ /g, '')).filter(Boolean) : [];
+  const mine = (rs) => (names.length ? rs.filter((r) => { const w = words(r.title, 99).replace(/ /g, ''); return names.some((n) => w.includes(n)); }) : rs);
+  // (The names all at once first; nothing of the work back — a name Nyaa spells otherwise —: what was typed, as it is.)
+  const rows = mine(await rss(ctx, base, q, cat, filter));
   if (rows.length || q === query) return rows;
-  return rss(ctx, base, query, cat, filter);
+  return mine(await rss(ctx, base, query, cat, filter));
 }

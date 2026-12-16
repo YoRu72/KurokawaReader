@@ -43,8 +43,8 @@
       },
       "version": "0.3.1",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "5abf8db35fa19f81e48491a050b04a96c59db93656785d9aeebf59dc71b94813",
-      "size": 5343,
+      "sha256": "02791dd62410028304549acae28029d3ed12a044105d0043d4b2602d2eb79379",
+      "size": 6286,
       "icon": "magnet",
       "settings": [
         {
@@ -387,8 +387,8 @@
       },
       "version": "0.2.1",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "5abf8db35fa19f81e48491a050b04a96c59db93656785d9aeebf59dc71b94813",
-      "size": 5343,
+      "sha256": "02791dd62410028304549acae28029d3ed12a044105d0043d4b2602d2eb79379",
+      "size": 6286,
       "icon": "magnet",
       "streams": true,
       "settings": [

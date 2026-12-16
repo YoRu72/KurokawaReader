@@ -110,6 +110,17 @@ const PAGE = { body: '<!DOCTYPE html><html><title>Just a moment…</title></html
     const settings = Object.fromEntries((live?.settings ?? []).map((s) => [s.id, s.value]));
     const rs = await N.search('Lantern Harbor', ctx(f, EP, settings));
     ok('Nyaa live action: its own section asked, with the title\'s name', new URL(f.asked[0]).searchParams.get('c') === '4_0' && /lantern harbor/i.test(new URL(f.asked[0]).searchParams.get('q')) && rs.length === 1, f.asked);
+    const it = (t, c) => `<item><title>${t}</title><guid>https://nyaa.si/view/${c}</guid><nyaa:seeders>3</nyaa:seeders><nyaa:infoHash>${HEX(c)}</nyaa:infoHash><nyaa:size>1 GiB</nyaa:size></item>`;
+    const rss = (...xs) => ({ body: `<rss><channel>${xs.join('')}</channel></rss>` });
+    let g = fake(() => rss(it('Lantern.Harbor.S01E02.1080p.WEB', '1'), it('[Grp] Lantern Harbor - E02 [720p]', '2'), it('Lantern Harbor EP02 1080p', '3'), it('[Raw] Harbor Lights - 02 [Lantern Edition]', '4'), it('The Lantern of Harbor Street E02', '5')));
+    const ls = await N.search('Lantern Harbor', ctx(g, EP, settings));
+    ok('Nyaa live action: an episode asked as «S01E02», «E02» and «EP02» in one request', new URL(g.asked[0]).searchParams.get('q') === '(lantern harbor s01e02)|(lantern harbor e02)|(lantern harbor ep02)', g.asked);
+    ok('Nyaa live action: only rows carrying the title\'s name kept', JSON.stringify(ls.map((r) => r.title)) === JSON.stringify(['Lantern.Harbor.S01E02.1080p.WEB', '[Grp] Lantern Harbor - E02 [720p]', 'Lantern Harbor EP02 1080p']), ls.map((r) => r.title));
+    g = fake(() => rss()); await N.search('Lantern Harbor', ctx(g, { ...EP, season: 2 }, settings));
+    ok('Nyaa live action: a later season asked as «S02E02» only (a row without a season is the first season\'s)', new URL(g.asked[0]).searchParams.get('q') === 'lantern harbor s02e02', g.asked);
+    g = fake((u, n) => (n === 1 ? rss(it('[Raw] Harbor Lights - 02', '4')) : rss(it('Lantern Harbor 第2話', '7'))));
+    const fb = await N.search('Lantern Harbor', ctx(g, EP, settings));
+    ok('Nyaa live action: other works only in the first answer → the name asked as it is', g.asked.length === 2 && new URL(g.asked[1]).searchParams.get('q') === 'Lantern Harbor' && fb.length === 1 && fb[0].magnet.includes(HEX('7')), { asked: g.asked, fb: fb.map((r) => r.title) });
   }
   /* ---------- the app's side (src/streams/sites.ts) ---------- */
   {
