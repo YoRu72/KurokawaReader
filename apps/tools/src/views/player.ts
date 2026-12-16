@@ -110,10 +110,14 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
   const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
-  // (An anime download's files each with their own episode — a batch's meta names none, a stream's only the first —: what is marked watched.)
+  // (An anime download's file: its own episode in the meta the player reads — a batch's meta names none, a stream's only
+  // the first —: what is marked watched, AniList, Continue watching, the skip times. epIndex.ts episodeOfFile.)
   const anime = !!(x.meta as { anilistId?: number } | undefined)?.anilistId;
   const [E, S] = anime ? await Promise.all([import('../anime/epIndex'), import('../anime/epState')]) : [null, null];
-  const metaOf = (i: number): Task['meta'] | undefined => (E && S ? { ...x.meta, episode: E.episodeOfFile(x, i, S.keptFileEps(x)) } as Task['meta'] : undefined);
-  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index, ...(anime ? { meta: metaOf(g.index) } : {}) }))) : undefined;
-  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...(anime && f ? { meta: metaOf(f.index) } : {}), ...extra });
+  const taskOf = (g: { index: number; path: string }): Task => (E && S ? { ...x, meta: { ...x.meta, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } as Task['meta'] } : x);
+  // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
+  // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
+  // player opens it (player.ts streamOf), the key its place is kept under.)
+  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: g.index === f?.index ? url : !fileComplete(x, g.index) && eng.streamUrl ? `stream:/${x.id}/${g.index}` : (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: taskOf(g), fileIndex: g.index }))) : undefined;
+  await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
 }

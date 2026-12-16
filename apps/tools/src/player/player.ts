@@ -63,7 +63,7 @@ import { attachRecovery } from './recoverHost';
 import { attachSkip, type SkipHost } from './skipHost';
 import { attachNext, type NextHost } from './nextHost';
 import { attachPauseOverlay, type PauseOverlay } from './pauseOverlay';
-import { watchedAt as watchedPoint, cardAt, preloadDue } from './nextRules';
+import { watchedAt as watchedPoint, cardAt, preloadDue, carriedSleep } from './nextRules';
 import { nextPrefs } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
 import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
@@ -76,10 +76,11 @@ export { parseTime, type PlayerSource } from './source';
 export { mpvExtra } from './engine';
 
 /** A sleep timer going on into the next video (the next episode, the same one in another engine). */
-let sleepCarry: { at: number; mins: number; ends: number } | null = null;
+let sleepCarry: { at: number; mins: number; ends: number; made: number } | null = null;
 export function openPlayer(src: PlayerSource): void {
-  const P = getPrefs(); const { key, urlKey } = keysOf(src);
-  const { video, mpv } = makeVideo(src, P, key, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
+  const P = getPrefs(); const { key, urlKey, altKey } = keysOf(src);
+  const mem = memoryOf(key) ?? (altKey ? memoryOf(altKey) : undefined) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
+  const { video, mpv } = makeVideo(src, P, mem, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
   // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
   let scr: { watched(): void; close(): void } | null = null;
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
@@ -94,7 +95,6 @@ export function openPlayer(src: PlayerSource): void {
   video.addEventListener('error', (e) => { if (rec.onError()) e.stopImmediatePropagation(); });
   const stage = h('div', { class: 'kt-stage' }, video, h('canvas', { class: 'kt-ass' }), h('div', { class: 'kt-subs' }), h('div', { class: 'kt-subs top' }));
   const assCanvas = stage.querySelector('.kt-ass') as HTMLCanvasElement; const subBox = stage.querySelector('.kt-subs:not(.top)') as HTMLElement; const subTop = stage.querySelector('.kt-subs.top') as HTMLElement;
-  const mem = memoryOf(key) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
   // (The end — the next episode's card or a film's post-play screen: nextHost.ts —; the skip button: skipHost.ts.
   // Both made once the player's root exists.)
   let nextH: NextHost | null = null; let skipH: SkipHost | null = null; let pauseOv: PauseOverlay | null = null;
@@ -105,7 +105,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- state
   let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
-  let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; let sleepAt = sleepCarry?.at ?? 0; let sleepMins = sleepCarry?.mins ?? 0; let sleepEnds = sleepCarry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
+  let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; const carry = carriedSleep(sleepCarry, Date.now()); let sleepAt = carry?.at ?? 0; let sleepMins = carry?.mins ?? 0; let sleepEnds = carry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
   let graphFailed = false;
   // (A computer's mpv goes to 600 %, as its volume-max; the web view's graph and the phone's mpv to 200 %.)
   const volCeil = mpv && nativePlatformIs('desktop') ? BOOST_MAX_PC_MPV : BOOST_MAX;
@@ -170,7 +170,7 @@ export function openPlayer(src: PlayerSource): void {
     const m = src.task?.meta ?? src.meta;
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
     if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
-    nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], leave: () => { goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = true; } });
+    nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1, leave: () => { if (sleepEnds === 2) sleepEnds = 1; goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = true; } });
     nextEpBtn.hidden = !nextH.canNext();
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
@@ -300,7 +300,7 @@ export function openPlayer(src: PlayerSource): void {
   video.addEventListener('ended', () => {
     // (A stream that stopped short — the time jumped to the end with no seek — is not the end: streamGuard.ts.)
     if (guard?.earlyEnd()) return;
-    if (sleepEnds === 1) { sleepEnds = 0; toast(t('sleepTimerDone')); close(); return; }
+    if (sleepEnds === 1) { sleepEnds = 0; markWatched(true); toast(t('sleepTimerDone')); close(); return; }
     if (sleepEnds === 2) sleepEnds = 1;
     if (repeat === 'one') { video.currentTime = 0; void video.play(); return; }
     markWatched(true);
@@ -386,10 +386,12 @@ export function openPlayer(src: PlayerSource): void {
     S.drawSubs(c);
     if (Math.abs(c - lastSavedAt) >= 5 || c < lastSavedAt) { lastSavedAt = c; void import('./returnTo').then((r) => r.touchPlayerOpen()); keepPlace(key, placeAt(c, d), src); }
     // (A stream's place as played — not a jump to the end where its data stopped short.)
-    if (d && P.markWatched && !watchedSent && (guard ? guard.played() : c) >= watchedPoint(d, skipH?.segments() ?? [], P.watchedAt)) markWatched(false);
+    // (A place reached by the seek bar or a swipe while it is held is not played: neither watched nor the card's time.)
+    const seeking = scrubbing || gesture === 'seek';
+    if (d && P.markWatched && !watchedSent && !seeking && (guard ? guard.played() : c) >= watchedPoint(d, skipH?.segments() ?? [], P.watchedAt)) markWatched(false);
     // (Halfway through an episode: the next one's best release starts coming — other apps' preload.)
     // (The next episode's streams asked for shortly before the end, when that is set — src/streams/preload.ts.)
-    skipH?.tick(c); nextH?.tick(c, d);
+    skipH?.tick(c); if (!seeking) nextH?.tick(c, d);
     if (d && !sourcesAsked && preloadDue(c, d, cardAt(d, skipH?.segments() ?? [], nextPrefs()), preLead)) { sourcesAsked = true; const m = src.task?.meta ?? src.meta; if (m?.episode && getSettings().streamPick?.preloadNextEpisodeSources === true) void import('../streams/preload').then((x) => x.preloadNextSources(m)).catch(() => undefined); }
     if (d && !preloadSent && c / d >= 0.5) { preloadSent = true; const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode && getSettings().animePreloadNext !== false) void import('../anime/watch').then((w) => w.preloadNext(m.anilistId!, m.episode!)).catch(() => undefined); }
     if (sleepAt && Date.now() >= sleepAt) { video.pause(); sleepAt = 0; sleepMins = 0; toast(t('sleepTimerDone')); }
@@ -428,9 +430,18 @@ export function openPlayer(src: PlayerSource): void {
     let nx = getPrefs().shuffle && dir > 0 && list.length > 1 ? list.filter((x) => x.url !== src.url)[Math.floor(Math.random() * (list.length - 1))] : list[i + dir];
     if (!nx && repeat === 'all' && list.length) nx = dir > 0 ? list[0] : list[list.length - 1];
     if (!nx) { if (!auto) toast(t(dir > 0 ? 'noNextFile' : 'noPreviousFile')); else showControls(); return; }
-    goingOn = true; close(); openPlayer({ ...nx, playlist: list, after: src.after, another: src.another });
+    openItem(nx, list);
   }
-  const playAt = (item: PlayerSource) => { goingOn = true; close(); openPlayer({ ...item, playlist: src.playlist, after: src.after, another: src.another }); };
+  const playAt = (item: PlayerSource) => openItem(item, src.playlist ?? []);
+  /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile). */
+  function openItem(it: PlayerSource, list: PlayerSource[]) {
+    goingOn = true; close();
+    if (!(it.task && !it.localPath && it.url.startsWith('stream:/'))) { openPlayer({ ...it, playlist: list, after: src.after, another: src.another }); return; }
+    void import('../engine').then((E) => E.getEngine().streamUrl?.(it.task!.id, it.fileIndex ?? 0)).catch(() => null).then((u) => {
+      if (!u) { toast(t('stateFailed'), 'error'); src.after?.(); return; }
+      const n = { ...it, url: u }; openPlayer({ ...n, playlist: list.map((x) => (x === it ? n : x)), after: src.after, another: src.another });
+    });
+  }
 
   // ---- the system's media controls (desktop keys, a notification where the browser shows one): mediaSession.ts
   let sessionOff: (() => void) | null = null;
@@ -548,7 +559,7 @@ export function openPlayer(src: PlayerSource): void {
     if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
       // (Once the fingers have settled and moved apart or together: the zoom follows the distance frame by frame.)
       if (!pinchOn) { if (performance.now() - pinchAt < GM.PINCH_SETTLE_MS || Math.abs(d - pinchPrev) <= GM.PINCH_START_PX) return; pinchOn = true; }
-      zoomLog = GM.pinchZoom(zoomLog, d, pinchPrev); pinchPrev = d; zoom = Math.max(1, Math.min(6, 2 ** zoomLog)); applyTransform(); phHud.pill(`${localDigits(Math.round(zoom * 100))}%`, 1000); return; }
+      zoomLog = GM.pinchZoom(zoomLog, d, pinchPrev); pinchPrev = d; zoom = Math.max(1, Math.min(6, 2 ** zoomLog)); applyTransform(false); phHud.pill(`${localDigits(Math.round(zoom * 100))}%`, 1000); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
     if (gesture === 'speed') {
       if (Math.abs(dy) > 4) moved = true;
@@ -569,7 +580,7 @@ export function openPlayer(src: PlayerSource): void {
     // is 30 px long, flat enough and past 100 ms; a vertical one that starts on an edge or a bar is the system's.)
     if (gesture === 'none' && subHit && Math.abs(dy) >= GM.AXIS_PX && Math.abs(dx) * GM.SUB_CLAIM < Math.abs(dy) * 2) { gesture = 'subdrag'; subG = { p0: getPrefs().subPos, s0: getPrefs().subSize, d0: 0 }; window.clearTimeout(pressTimer); return; }
     if (gesture === 'none') { const axis = GM.axisOf(dx, dy); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') { if (GM.seekStarts(dx, dy, performance.now() - start.at) && phoneUi() && getPrefs().subtitleSwipe !== false && GM.inSubSeekZone(start.y - r.top, r.height) && S.subOn()) { subSeek = 'armed'; return; } if (!P.swipeSeek) gesture = 'none'; else if (GM.seekStarts(dx, dy, performance.now() - start.at)) { gesture = 'seek'; seekBegin(); } else return; } else if (axis === 'y') { gesture = !phoneUi() || GM.nearEdge(start.x - r.left, start.y - r.top, r.width, r.height) ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); if (gesture === 'volume' || gesture === 'bright') levelsBegin(gesture); else if (gesture === 'none') { edgeStart = true; return; } } else return; }
-    if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(); }
+    if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(false); }
     else if (gesture === 'seek') { const to = GM.seekTarget(start.t, dx, video.duration || 0, getPrefs().swipeSensitivity); if (phoneUi()) phHud.seek(to, start.t, video.duration || 0, chapterOf(to)); else flashText(localDigits(GM.seekText(to, start.t)), true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; dragSeek.ask(to); if (!canPreview() && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; bubbleAt(br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width, to); } if (canPreview()) { showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
     else if (gesture === 'volume' && dev && volDrag) { devMove(e.clientY); showDevVol(left); }
     else if (gesture === 'volume') { const v = Math.max(0, Math.min(volMax(), start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, left); }
@@ -641,10 +652,10 @@ export function openPlayer(src: PlayerSource): void {
       // (Locked: the held speed stays — a hold and a swipe down lets it go —; else back to the speed set, in a few steps.)
       if (speedLocked && !cancelled) { if (hud) hud.hold(null); else phHud.pill(`${localDigits(heldSpeed)}×\n${t('speedLocked')}`, 1200); return; }
       speedLocked = false; rampRate(speed); if (hud) hud.hold(null); else phHud.pill(`${localDigits(speed)}×`, 700); return; }
-    if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; seekEnd(null); } if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
+    if (cancelled) { if (gesture === 'seek') { hidePreview(); (stage as HTMLElement & { _seekTo?: number })._seekTo = undefined; seekEnd(null); } if (gesture === 'pinch' && pts.size === 0) keepPicture(); if (gesture !== 'pinch' || pts.size === 0) gesture = 'none'; moved = false; edgeStart = false; return; }
     if (gesture === 'seek') { const to = (stage as HTMLElement & { _seekTo?: number })._seekTo; seekEnd(to ?? null); gesture = 'none'; hidePreview(); return; }
     if (gesture === 'speed') { gesture = 'none'; if (!moved && !cancelled) { const now0 = Date.now(); if (now0 - lastCtrlTap < 350) { setSpeed(1); speedShown(); lastCtrlTap = 0; } else lastCtrlTap = now0; } moved = false; return; }
-    if (gesture === 'pinch') { if (pts.size === 0) gesture = 'none'; return; }
+    if (gesture === 'pinch') { if (pts.size === 0) { gesture = 'none'; keepPicture(); } return; }
     if (gesture !== 'none') { gesture = 'none'; return; }
     if (moved || locked) return;
     // (A computer's mouse — another player's stage —: a click plays or pauses at once (or, as set, shows or hides the
@@ -670,7 +681,9 @@ export function openPlayer(src: PlayerSource): void {
 
   if (hud) stage.addEventListener('dblclick', (e) => { if (locked || (e.target as Element).closest('.kt-subs')) return; void fullscreen(); });
   // ---- picture: aspect, crop, rotation, mirroring, zoom, filters
-  function applyTransform() { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); remember(key, { zoom, rotate, flipH, flipV, crop }); }
+  function applyTransform(keep = true) { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); if (keep) keepPicture(); }
+  // (Kept once a pinch or a pan ends, not at each move: the whole memory is read and written each time.)
+  function keepPicture() { remember(key, { zoom, rotate, flipH, flipV, crop }); }
   function applyFilters() { pic.apply(getPrefs().filters, brightness, getPrefs().filterPreset); }
   applyFilters();
   // ---- sound: volume past 100%, the equaliser and the rest (the audio graph made when first needed)
@@ -1665,7 +1678,7 @@ export function openPlayer(src: PlayerSource): void {
   // ---- closing
   function close() {
     closeSheets(); closePop();
-    if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
+    if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
     scr?.close(); scr = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
