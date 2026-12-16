@@ -117,6 +117,14 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       // (Typing in the search field types; no key is captured.)
       await p.click('#shortcuts .kt-keys-box input[type="search"]'); await p.keyboard.type('tf'); await p.waitForTimeout(300);
       ok(`${L} typing in the search field types (no capture, filtered)`, await p.evaluate(() => document.querySelector('#shortcuts input[type="search"]').value === 'tf' && !document.querySelector('.kt-key-chip.capturing')));
+      // (Settings left with the mouse while a chip waits for a key: the next key types where it is meant to, no shortcut changed.)
+      await p.fill('#shortcuts input[type="search"]', ''); await p.waitForSelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)');
+      const keysWas = await p.evaluate(() => localStorage.getItem('kt.player.keys'));
+      await p.evaluate(() => document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)')?.click()); await p.waitForSelector('#shortcuts .kt-key-chip.capturing');
+      await p.evaluate(() => { location.hash = '#/'; }); await p.waitForFunction(() => !document.querySelector('#shortcuts'), null, { timeout: 5000 }).catch(() => undefined);
+      await p.evaluate(() => { const i = document.createElement('input'); i.id = 'kt-test-type'; document.body.append(i); i.focus(); }); await p.keyboard.type('zq'); await p.waitForFunction(() => document.querySelector('#kt-test-type')?.value === 'zq', null, { timeout: 1500 }).catch(() => undefined);
+      const left = await p.evaluate(() => ({ gone: !document.querySelector('#shortcuts'), typed: document.querySelector('#kt-test-type')?.value, keys: localStorage.getItem('kt.player.keys') }));
+      ok(`${L} Settings left while a chip waits: the next keys type, no shortcut changed`, left.gone && left.typed === 'zq' && left.keys === keysWas, left);
     } else {
       const rtl = await p.evaluate(() => { const rows = [...document.querySelectorAll('#shortcuts .kt-key-row')]; const ends = new Set(rows.map((r) => Math.round(r.querySelector('.kt-key-chips').getBoundingClientRect().left))); const starts = new Set(rows.map((r) => Math.round(r.querySelector('.grow').getBoundingClientRect().right))); return { rtl: document.documentElement.dir === 'rtl', ends: ends.size, starts: starts.size }; });
       ok(`${L} RTL: names on the right in one column, keys in one column`, rtl.rtl && rtl.ends === 1 && rtl.starts === 1, rtl);
