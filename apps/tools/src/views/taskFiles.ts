@@ -137,8 +137,8 @@ export function filesCard(task: Task, eng: Engine, opts: { open: boolean; onTogg
     crumbs.hidden = flat || !root.dirs.size;
     if (!crumbs.hidden) {
       const parts = at ? at.split('/') : [];
-      crumbs.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { at = ''; draw(); } }, icon('folder'), x.name || t('filesTitle')),
-        ...parts.map((p, i) => [h('span', { class: 'kt-crumb-sep' }, '›'), h('button', { type: 'button', class: 'chip small', onclick: () => { at = parts.slice(0, i + 1).join('/'); draw(); } }, p)]).flat());
+      crumbs.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { at = ''; draw(); } }, icon('folder'), h('span', { class: 'crumb-name', dir: 'auto' }, x.name || t('filesTitle'))),
+        ...parts.map((p, i) => [h('span', { class: 'kt-crumb-sep' }, '›'), h('button', { type: 'button', class: 'chip small', onclick: () => { at = parts.slice(0, i + 1).join('/'); draw(); } }, h('span', { class: 'crumb-name', dir: 'auto' }, p))]).flat());
     }
     const rows: HTMLElement[] = [];
     if (flat) rows.push(...shown.map((f) => fileRow(f, strip, true)));
