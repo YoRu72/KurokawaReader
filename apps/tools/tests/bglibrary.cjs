@@ -250,11 +250,11 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     ok(`${mode}: …the background drawn by the user-background run`, await waitFor(p, () => document.getElementById('kt-animbg')?.dataset.engine === 'scene' && document.getElementById('kt-animbg')?.dataset.state === 'still' || document.getElementById('kt-animbg')?.dataset.state === 'running', null, 8000));
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(3200);
     const rr = await p.evaluate(READ);
-    // (The home page is the Downloads page; empty, its chips with no tasks are left out (D9), so it has ten texts: the
-    // check names the ones that must be among those read — the title, the empty page's heading and its hint, the
-    // status bar — rather than only counting them.)
+    // (The home page is the Downloads page; empty, the computer's desk look leaves out its chips and column header
+    // (styles/desk.css), so it has eight texts: the check names the ones that must be among those read — the title,
+    // the empty page's heading and its hint, the status bar — rather than only counting them.)
     const missing = T.home.filter((x) => !rr.texts.some((y) => y.startsWith(x)));
-    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n >= 10 && !missing.length && rr.texts.some((y) => y.includes('0 B')), { at: rr.at, missing, texts: rr.texts });
+    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n >= 8 && !missing.length && rr.texts.some((y) => y.includes('0 B')), { at: rr.at, missing, texts: rr.texts });
     const acc = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { on: document.documentElement.classList.contains('abg-tint'), p: cs.getPropertyValue('--md-primary').trim(), g: getComputedStyle(document.documentElement).getPropertyValue('--abg-g').trim() }; });
     const [hh, ch] = HUE(acc.p);
     ok(`${mode}: «Match the app's colours»: the accent from the picture, out of the banned hues (${hh}°)`, acc.on && (ch < 0.06 || hh < 20 || hh > 85), acc);

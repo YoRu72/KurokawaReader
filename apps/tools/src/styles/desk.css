@@ -24,7 +24,9 @@ html.pc[data-ui='light'] {
 html.pc[data-glass] { --desk-frame: transparent; --desk-sheet: var(--g-pane, color-mix(in srgb, var(--md-surface) 60%, transparent)); --desk-raise: var(--g-card, var(--md-surface-container)); }
 
 /* ---------- the frame and the sheet ---------- */
-html.pc:not([data-glass]):not([data-menu='rail']) body { background: var(--desk-frame); }
+/* (Not while the reader's own picture or a scene shows through the window — `abg-scene`, not hidden away on another page:
+   a solid body box paints over the background's negative layer and would hide it.) */
+html.pc:not([data-glass]):not([data-menu='rail']):is(:not(.abg-scene), .abg-away) body { background: var(--desk-frame); }
 /* The sheet: one fixed layer under the page (a negative layer of the root, below every box of it — and over a glass
    theme's backdrop, body::before), from under the title bar to the window's corner; its rounded corner at the sidebar
    mirrors right-to-left by itself. Gone where the page is see-through: mpv's picture under it, the mini window. */
@@ -35,6 +37,10 @@ html.pc:not([data-menu='rail']):not(.rail-off) body::after {
 }
 html.pc[dir='rtl']:not([data-menu='rail']):not(.rail-off) body::after { box-shadow: inset -1px 1px 0 var(--desk-hair); }
 html.pc:is(.kt-mpv-on, .kt-mpvpip-doc, .mini) body::after { display: none !important; }
+/* (Over a background picture or scene the sheet keeps its corner and edge but no fill: the picture is the page's ground,
+   and its scrim — the veils of the panels, the dimming under bare text — is measured on the picture alone, not on a
+   pane laid between them.) */
+html.pc.abg-scene:not(.abg-away):not([data-menu='rail']) body::after { background: transparent; }
 /* (A page that scrolls under the corner keeps inside it.) */
 html.pc:not([data-menu='rail']):not(.rail-off) .view > .body { border-start-start-radius: var(--desk-r); }
 /* (A home's hero, a layer of its own, cut to the corner too.) */

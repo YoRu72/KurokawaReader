@@ -322,9 +322,13 @@ function grain(seed: number): string {
   for (let i = 0; i < im.data.length; i += 4) { const v = r() < 0.5 ? 0 : 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = Math.round(255 * GRAIN_A * (0.35 + r() * 0.65)); }
   g.putImageData(im, 0, 0); grainUrl = c.toDataURL('image/png'); return grainUrl;
 }
-/** What counts as a panel while a scene runs: each gets a veil of the ground of its own (--abg-p), measured under it. */
-const PANELS = '.nav-rail,.bottom-nav,.topbar,.dl-status,.card,.task-card,.video-row,.video-folder,.files-section,.release-group,.doh-card,.screen-step,.files-job,.sheet,.chip,.pick-btn,.empty .glyph';
+/** What counts as a panel while a scene runs: each gets a veil of the ground of its own (--abg-p), measured under it.
+ *  (`.empty`: the computer's empty page is a card of its own — styles/desk.css —; with no surface, as on a phone, it is
+ *  bare text, halo and all.) */
+const PANELS = '.nav-rail,.bottom-nav,.topbar,.dl-status,.card,.task-card,.video-row,.video-folder,.files-section,.release-group,.doh-card,.screen-step,.files-job,.sheet,.chip,.pick-btn,.empty,.empty .glyph';
 const CSS_ID = 'kt-animbg-css';
+// («Only the sidebar»: the computer's rail lies over #app's padding, so the page's ground is clipped to its content box,
+//  and the rail takes the same see-through look as over the whole window.)
 const CSS = `html.abg body{background:transparent}html.abg{background:var(--th-ground,var(--md-surface))}
 #kt-animbg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}
 html.kt-mpv-bg,html.kt-mpv-bg body{background:transparent!important}html.kt-mpv-bg body::before{display:none!important}
@@ -333,11 +337,11 @@ html.kt-mpv-bg,html.kt-mpv-bg body{background:transparent!important}html.kt-mpv-
 html.abg-scene :is(${PANELS}):not([data-abg-bare]){background-image:linear-gradient(rgb(var(--abg-g) / var(--abg-p,var(--abg-p0,0))),rgb(var(--abg-g) / var(--abg-p,var(--abg-p0,0))))!important}
 html.abg-glasslight :is(${PANELS}){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.abg-scene [data-abg-halo]{text-shadow:0 0 1px rgb(var(--abg-g) / .7),0 0 6px rgb(var(--abg-g) / .55),0 0 14px rgb(var(--abg-g) / .4)}
-html.abg-scene.abg-whole:not([data-glass]) .nav-rail{background-color:color-mix(in srgb,var(--md-surface-container-low,var(--md-surface)) 45%,transparent);border-color:transparent}
-html.abg-scene.abg-whole[data-glass] .nav-rail{background-color:var(--g-pane-t)}
+html.abg-scene:is(.abg-whole,.abg-side):not([data-glass]) .nav-rail{background-color:color-mix(in srgb,var(--md-surface-container-low,var(--md-surface)) 45%,transparent);border-color:transparent}
+html.abg-scene:is(.abg-whole,.abg-side)[data-glass] .nav-rail{background-color:var(--g-pane-t)}
 html.abg-scene.abg-whole .view>.topbar{-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);border-bottom-color:transparent;box-shadow:none}
 html.abg-scene.abg-whole:not(.pc) .view>.topbar{-webkit-mask-image:none;mask-image:none}
-html.abg-scene.abg-side #app{background:var(--th-ground,var(--md-surface))}
+html.abg-scene.abg-side #app{background:var(--th-ground,var(--md-surface));background-clip:content-box}
 html.abg-away #kt-animbg{visibility:hidden}html.abg-away.abg-scene :is(${PANELS}){background-image:none!important}html.abg-away [data-abg-halo]{text-shadow:none!important}
 html.abg-scene.abg-content :is(.nav-rail,.bottom-nav,.topbar,.dl-status){background:var(--th-solid-low,var(--md-surface-container-low,var(--md-surface)))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 .abg-ring{position:absolute;border-radius:50%;pointer-events:none;border:1.5px solid rgb(var(--abg-g-on,255 255 255) / .35);transform:translate(-50%,-50%)}
