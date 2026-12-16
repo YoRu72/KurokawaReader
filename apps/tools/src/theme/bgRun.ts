@@ -13,6 +13,7 @@
 import { contrast, over, type RGBA } from './themes';
 import { itemById, itemFile, thumbUrl, coloursOf, imageDecoder, lookOf, type BgItem, type Look } from './bgLib';
 import type { SceneTheme, SceneDom, SceneScrim } from './sceneHost';
+import { paintPicFx, bakeSheetBlur, type SheetBlur } from './wallFx';
 
 const PANEL_TARGET = 4.9, BARE_TARGET = 4.8, HALO = 0.35;
 /** A moving background's places measured again this often (ms). */
@@ -135,6 +136,9 @@ export class UserBgRun {
   }
   private fresh = false;
   rebake(): void { this.needBake = true; }
+  /** The raised sheet's place and blur (CSS pixels of the window; null: none): the still picture drawn again when it changes. */
+  sheet: SheetBlur | null = null;
+  setSheet(v: SheetBlur | null): void { if (JSON.stringify(v) === JSON.stringify(this.sheet)) return; this.sheet = v; this.base = null; this.needBake = true; }
   /** The picture as it is laid on the canvas: the ground, the media fitted and placed (blurred), its veil. */
   private paintMedia(g: CanvasRenderingContext2D, w: number, h: number, k: number): void {
     const m = this.media; const it = this.look; const src: CanvasImageSource | null = m.kind === 'image' ? m.bmp : m.kind === 'video' ? m.v : m.kind === 'mpv' ? m.c.still : m.frame as unknown as CanvasImageSource | null;
@@ -158,6 +162,11 @@ export class UserBgRun {
       // (A tint: the colour laid over the picture's colours, its light and dark kept.)
       if (it.tint && it.tintAmt > 0) { g.globalCompositeOperation = 'color'; g.globalAlpha = it.tintAmt; g.fillStyle = it.tint; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
     }
+    // (The computer's raised sheet blurred over a still picture — theme/wallFx.ts —: baked here once, never a live
+    //  backdrop blur over the whole page, which is drawn again at every scrolled frame.)
+    const sh = this.sheet; if (sh && m.kind === 'image' && src) bakeSheetBlur(g, w, h, k, sh);
+    // (Its opacity, vignette and grain — theme/wallFx.ts —: baked with it.)
+    paintPicFx(g, w, h, k, it.fx, this.veil);
     if (it.dim > 0) { g.fillStyle = css(this.veil, it.dim); g.fillRect(0, 0, w, h); }
   }
   render(g: CanvasRenderingContext2D, w: number, h: number, k: number): void {
@@ -168,6 +177,7 @@ export class UserBgRun {
       // as the canvas would have drawn it.)
       if (this.cw !== w || this.ch !== h) { this.cw = w; this.ch = h; this.needBake = true; }
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+      paintPicFx(g, w, h, k, this.look.fx, this.veil);
       const dm = this.look.dim; if (dm > 0) { g.fillStyle = css(this.veil, dm); g.fillRect(0, 0, w, h); }
       if (this.needBake && m.c.still) { const [c, cg] = mk(w, h); if (cg) { this.paintMedia(cg, w, h, k); this.bake(c, w, h, k); } }
     } else {
@@ -221,7 +231,7 @@ export class UserBgRun {
     // (Light glass: panels lose their blur, so they take a little more of the ground.)
     const floor = Math.min(0.9, look.veil + (this.glassLight ? 0.25 : 0));
     const panels = (dom?.panels ?? []).map((p) => {
-      const pt = p.tint; let need = floor;
+      const pt = p.tint; let need = p.floor ?? floor;
       const cs = p.text?.length ? p.text.flatMap(cellsOf) : cellsOf(p);
       for (const c of cs) need = Math.max(need, least((s) => { const b = mix(over(pt, c), this.veil, s); return texts.every((tx) => contrast(tx, b) >= PANEL_TARGET); }));
       return Math.min(1, need);
@@ -253,7 +263,7 @@ export class UserBgRun {
     this.glass();
     this.onScrim?.({ panels, max: this.st.panelScrim });
   }
-  stats(): Record<string, unknown> { return { kind: this.media.kind, item: this.item.id, playing: this.playing, running: this.running, draws: this.st.draws, drawMs: this.st.draws ? this.st.drawMs / this.st.draws : 0, bakes: this.st.bakes, panelScrim: +this.st.panelScrim.toFixed(3), scrimMax: +this.st.scrimMax.toFixed(3), autoDim: +this.autoDim.toFixed(3), glassLight: this.glassLight, live, steps: this.st.draws, stepMs: 0 }; }
+  stats(): Record<string, unknown> { return { kind: this.media.kind, item: this.item.id, playing: this.playing, running: this.running, draws: this.st.draws, drawMs: this.st.draws ? this.st.drawMs / this.st.draws : 0, bakes: this.st.bakes, panelScrim: +this.st.panelScrim.toFixed(3), scrimMax: +this.st.scrimMax.toFixed(3), autoDim: +this.autoDim.toFixed(3), glassLight: this.glassLight, sheetBlur: this.sheet?.blur ?? 0, live, steps: this.st.draws, stepMs: 0 }; }
   resetStats(): void { this.st.draws = 0; this.st.drawMs = 0; }
   hash(): number { return 0; }
   free(): void {

@@ -8,7 +8,8 @@
 import { h, icon, toast, openSheet, pickButton } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
-import { libItems, addFile, saveItem, renameItem, deleteItem, sweep, storageUsed, thumbUrl, itemFile, setDraft, coloursOf, cleanName, baseName, lookOf, hexOf, parseHex, shiftHue, BgError, RANGE, DEFAULTS, MAX_ITEMS, MAX_TOTAL, PIC_MAX_IN, ANIM_MAX_IN, VID_MAX_IN, VID_MAX_SEC, ANIM_MAX_FRAMES, NAME_MAX, type BgItem, type Fit, type GlassLight, type BgFault, type Look } from '../theme/bgLib';
+import { libItems, addFile, saveItem, renameItem, deleteItem, sweep, storageUsed, thumbUrl, itemFile, setDraft, coloursOf, cleanName, baseName, lookOf, hexOf, parseHex, shiftHue, BgError, RANGE, DEFAULTS, FX_RANGE, FX_DEFAULTS, BARS, MAX_ITEMS, MAX_TOTAL, PIC_MAX_IN, ANIM_MAX_IN, VID_MAX_IN, VID_MAX_SEC, ANIM_MAX_FRAMES, NAME_MAX, type BgItem, type Fit, type GlassLight, type BgFault, type Look, type BarKey, type Fx, type Surf } from '../theme/bgLib';
+import { PRESETS, PRESETS_MAX, ownPresets, savePreset, removePreset, samePreset, applyMockFx, wantSolid, type PresetLook } from '../theme/wallFx';
 import { weBridge, detect, listAll, sourcesFromChosen, previewBitmap, readInside, WeError, type WeItem, type WeSource, type WeType, type WeBridge } from '../theme/weLib';
 import { MAX_PIXELS } from '../anime/covers';
 import type { RGBA } from '../theme/themes';
@@ -75,6 +76,33 @@ html.pc .sheet.wall-sheet{max-width:720px}
 .wall-sheet .segmented button[aria-checked='true']{background:var(--md-primary);color:var(--md-on-primary);border-radius:var(--sh-full);font-weight:600}
 .wall-reset small{display:block;font-weight:400;margin-top:2px}
 .wall-sheet .wall-wide .abg-sample{pointer-events:none}
+.wfx-mock{position:absolute;inset:0;pointer-events:none;overflow:hidden;font-size:9.5px;line-height:1.25;color:var(--md-on-surface)}
+.wfx-mock b,.wfx-mock small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wfx-mock small{color:var(--md-on-surface-variant);font-size:8.5px}
+.wfx-m,.wfx-m-desk{position:absolute;box-sizing:border-box;padding:4px 6px;background-image:linear-gradient(rgb(var(--wfx-g) / var(--wfx-p,0)),rgb(var(--wfx-g) / var(--wfx-p,0)));transition:outline-color .2s}
+.wfx-m-rail,.wfx-m-top,.wfx-m-nav,.wfx-m-status{background-color:color-mix(in srgb,var(--wfx-bar-base) 85%,transparent)}
+.wfx-m-card{background-color:color-mix(in srgb,var(--wfx-pan-base) 88%,transparent);border-radius:7px;box-shadow:inset 0 0 0 1px var(--wfx-line)}
+.wfx-m-sht{background-color:color-mix(in srgb,var(--wfx-sht-base) 94%,transparent);border-radius:9px;box-shadow:inset 0 0 0 1px var(--wfx-line),0 8px 18px -8px rgb(0 0 0 / .5)}
+.wfx-m-desk{background:color-mix(in srgb,var(--wfx-desk-base) 92%,transparent);padding:0}
+.wfx-m i{display:block;height:5px;margin-top:5px;border-radius:3px;background:color-mix(in srgb,var(--md-on-surface) 30%,transparent)}
+.wall-wide .wfx-m-rail{inset-block:0;inset-inline-start:0;width:19%}.wall-wide .wfx-m-top{top:0;inset-inline:19% 0;height:12%;display:flex;align-items:center}
+.wall-wide .wfx-m-desk{inset-block:12% 0;inset-inline:19% 0;border-start-start-radius:8px}.wall-wide .wfx-m-status{bottom:0;inset-inline:19% 0;height:9%;display:flex;align-items:center}
+.wall-wide .wfx-m-card{top:19%;inset-inline-start:24%;width:42%;height:28%}.wall-wide .wfx-m-card+.wfx-m-card{top:52%;height:22%}
+.wall-wide .wfx-m-sht{bottom:13%;inset-inline-end:5%;width:30%;height:44%}
+.wall-tall .wfx-m-top{top:0;inset-inline:0;height:9%;display:flex;align-items:flex-end}.wall-tall .wfx-m-nav{bottom:0;inset-inline:0;height:9%;display:flex;align-items:center;justify-content:space-around}
+.wall-tall .wfx-m-card{top:13%;inset-inline:6%;height:17%}.wall-tall .wfx-m-card+.wfx-m-card{top:34%}
+.wall-tall .wfx-m-sht{bottom:0;inset-inline:0;height:30%;border-end-start-radius:0;border-end-end-radius:0}
+.wfx-prev.wfx-hl-bars [data-g=bars],.wfx-prev.wfx-hl-pan [data-g=pan],.wfx-prev.wfx-hl-sht [data-g=sht]{outline:2px solid var(--md-primary);outline-offset:-2px}
+.wall-sheet .wall-previews{position:sticky;top:-12px;z-index:3;padding-block:6px 10px;background:var(--th-solid-high,var(--md-surface-container-high,var(--md-surface)));box-shadow:0 10px 12px -12px rgb(0 0 0 / .45)}
+@media (max-height:640px){.wall-sheet .wall-previews{position:static;box-shadow:none}}
+html:not(.pc) .wall-sheet .wall-previews{max-width:340px}
+.wfx-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.wfx-head>h4{margin:0;font-size:13.5px;font-weight:650}
+.wfx-head .btn{min-height:36px}html:not(.pc) .wfx-head .btn{min-height:48px}
+.wfx-surf{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--md-on-surface) 10%,transparent)}.wfx-surf>h5{margin:0;font-size:13px;font-weight:600;color:var(--md-on-surface)}
+.wfx-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wfx-chips .chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:0;cursor:pointer;font:inherit;font-size:13px;background:var(--md-surface-container-high,var(--md-surface));color:var(--md-on-surface);box-shadow:inset 0 0 0 1px var(--md-outline-variant)}
+.wfx-chips .chip[aria-checked='true']{background:color-mix(in srgb,var(--md-primary) 24%,var(--md-surface-container-high,var(--md-surface)));color:var(--md-on-surface);box-shadow:inset 0 0 0 1.5px var(--md-primary);font-weight:600}.wfx-own:has(.chip[aria-checked='true']){box-shadow:inset 0 0 0 1.5px var(--md-primary)}.wfx-own .chip[aria-checked='true']{box-shadow:none}
+.wfx-own{display:inline-flex;align-items:center;border-radius:999px;box-shadow:inset 0 0 0 1px var(--md-outline-variant)}.wfx-own .chip{box-shadow:none}
+.wfx-own .icon-btn{width:40px;height:40px}html:not(.pc) .wfx-chips .chip{min-height:48px}html:not(.pc) .wfx-own .icon-btn{width:48px;height:48px}
 html:not(.pc) .bg-sheet .bgl-sw{width:48px;height:48px}html:not(.pc) .bg-sheet .bgl-sw.auto{width:auto;height:48px}html:not(.pc) .bg-sheet .bgl-sw.auto::before{top:15px}`;
 function css(): void { if (!document.getElementById(CSS_ID)) { const s = document.createElement('style'); s.id = CSS_ID; s.textContent = STYLE; document.head.append(s); } }
 const tk = (k: string, v?: Record<string, string | number>): string => t(k as 'bgAdd', v);
@@ -198,8 +226,17 @@ export function openControls(item: BgItem, rerender: () => void): void {
   const sh = openSheet(t('bgCtlTitle', { name: item.name }), t('close'), { onClose: () => { gone = true; clearTimeout(timer); timer = 0; for (const f of stops.splice(0)) f(); setDraft(null); if (ownUrl) URL.revokeObjectURL(picUrl); } });
   sh.el.classList.add('mix-sheet', 'bg-sheet', 'wall-sheet');
   // (Two previews — a wide window and an upright phone —, so the focus point can be seen kept at both shapes.)
-  const wide = h('div', { class: 'abg-preview mix-preview wall-wide', role: 'img', 'aria-label': t('wallPreviewWide') }, h('div', { class: 'abg-sample' }, h('b', null, t('animBgSample')), h('small', null, t('animBgSampleDim'))));
-  const tall = h('div', { class: 'abg-preview wall-tall', role: 'img', 'aria-label': t('wallPreviewTall') });
+  // (Each preview carries the app's surfaces in small — the bars, a raised sheet, cards, a menu — drawn with the
+  //  effects being edited, so each group's change shows at once; the group being changed is outlined.)
+  const mb = (cls: string, g: string, ...kids: Node[]) => h('div', { class: `wfx-m ${cls}`, 'data-g': g }, ...kids);
+  const wide = h('div', { class: 'abg-preview mix-preview wall-wide', role: 'img', 'aria-label': t('wallPreviewWide') },
+    h('div', { class: 'wfx-mock', 'aria-hidden': 'true' }, h('div', { class: 'wfx-m-desk', 'data-g': 'pan' }),
+      mb('wfx-m-rail', 'bars', h('b', null, t('wfxBarRail')), h('i'), h('i'), h('i')), mb('wfx-m-top', 'bars', h('b', null, t('wfxBarTop'))),
+      mb('wfx-m-card', 'pan', h('b', null, t('animBgSample')), h('small', null, t('animBgSampleDim'))), mb('wfx-m-card', 'pan', h('b', null, t('wfxGroupPanels'))),
+      mb('wfx-m-sht', 'sht', h('b', null, t('wfxGroupSheets')), h('i'), h('i'), h('i')), mb('wfx-m-status', 'bars', h('small', null, t('wfxBarStatus')))));
+  const tall = h('div', { class: 'abg-preview wall-tall', role: 'img', 'aria-label': t('wallPreviewTall') },
+    h('div', { class: 'wfx-mock', 'aria-hidden': 'true' }, mb('wfx-m-top', 'bars', h('b', null, t('wfxBarTop'))), mb('wfx-m-card', 'pan', h('b', null, t('animBgSample')), h('small', null, t('animBgSampleDim'))), mb('wfx-m-card', 'pan', h('b', null, t('wfxGroupPanels'))),
+      mb('wfx-m-sht', 'sht', h('b', null, t('wfxGroupSheets')), h('i'), h('i')), mb('wfx-m-nav', 'bars', h('i', { style: { width: '14px' } }), h('i', { style: { width: '14px' } }), h('i', { style: { width: '14px' } }))));
   const previews = h('div', { class: 'wall-previews' },
     h('figure', null, wide, h('figcaption', null, t('wallPreviewWide'))), h('figure', null, tall, h('figcaption', null, t('wallPreviewTall'))));
   // (The previews: the draft drawn as it will be — the look being edited, in this mode's colours — re-made a moment after
@@ -207,6 +244,22 @@ export function openControls(item: BgItem, rerender: () => void): void {
   const show = (): void => {
     if (gone) return; const l = look(); setDraft({ ...work, ...l, lt: undefined });
     clearTimeout(timer); timer = window.setTimeout(() => { timer = 0; if (gone) return; void import('../theme/animbg').then((m) => { if (gone) return; for (const f of stops.splice(0)) f(); stops.push(m.previewAnimBg(wide, 'scene:user:~draft', { art: true }), m.previewAnimBg(tall, 'scene:user:~draft', { art: true })); }); }, stops.length ? 220 : 0);
+  };
+  // (The surfaces' effects on the previews: at once, no redraw of the picture. The theme's colours read once.)
+  let th: { ground: RGBA; texts: RGBA[]; light: boolean } | null = null; let hlTimer = 0;
+  void import('../theme/animbg').then((m) => { if (gone) return; const x = m.sceneTheme(); th = { ground: x.ground, texts: x.texts, light: x.light }; showFx(); });
+  stops.push(() => clearTimeout(hlTimer));
+  const showFx = (group?: 'bars' | 'pan' | 'sht'): void => {
+    if (gone || !th) return; const l = look(); const ui = coloursOf(work);
+    const ctx = { ground: th.ground, texts: th.texts, pic: ui?.tint ?? ui?.accent ?? null, solid: wantSolid(l.light === 'on'), rtl: document.documentElement.dir === 'rtl' };
+    // (The picture's farthest colour from the ground — pushed toward its extreme, as a few of its pixels will be —, faded
+    //  and veiled as the look says: what a clear surface's text must be read over.)
+    const g = th.ground; const lumOf = (c: RGBA): number => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+    const pal = work.pal.map(parseHex); let worst: RGBA | null = pal.reduce<RGBA | null>((a, c) => (!a || Math.abs(lumOf(c) - lumOf(g)) > Math.abs(lumOf(a) - lumOf(g)) ? c : a), null);
+    const toward = (a: RGBA, b: RGBA, k: number): RGBA => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, 1];
+    if (worst) { worst = toward(worst, th.light ? [0, 0, 0, 1] : [255, 255, 255, 1], 0.3); worst = toward(worst, g, 1 - l.fx.op); worst = toward(worst, g, l.dim); }
+    for (const el of [wide, tall]) { el.style.setProperty('--wfx-g', `${Math.round(g[0])} ${Math.round(g[1])} ${Math.round(g[2])}`); applyMockFx(el, l.fx, ctx, worst); }
+    if (group) { for (const el of [wide, tall]) { el.classList.remove('wfx-hl-bars', 'wfx-hl-pan', 'wfx-hl-sht'); el.classList.add(`wfx-hl-${group}`); } clearTimeout(hlTimer); hlTimer = window.setTimeout(() => { for (const el of [wide, tall]) el.classList.remove('wfx-hl-bars', 'wfx-hl-pan', 'wfx-hl-sht'); }, 1400); }
   };
   // (The focus point, dragged on the whole picture: a picture larger than the window keeps it in the middle as far as it
   //  can; the arrow keys move it too.)
@@ -232,13 +285,28 @@ export function openControls(item: BgItem, rerender: () => void): void {
   let syncXY = (): void => undefined;
   const controls = h('div', { class: 'mix-controls' });
   const section = (key: string, title: string, ...kids: (Node | null)[]): HTMLElement => h('div', { class: 'mix-section', 'data-sec': key }, h('h4', null, title), ...kids);
+  /** A group of the effects: its name, its own Reset, its controls. */
+  const group = (key: string, title: string, reset: () => void, ...kids: (Node | null)[]): HTMLElement => h('div', { class: 'mix-section wfx-group', 'data-sec': key },
+    h('div', { class: 'wfx-head' }, h('h4', null, title), h('button', { type: 'button', class: 'btn tonal small', 'data-bg-act': `reset-${key}`, 'aria-label': t('wfxResetGroup', { group: title }), title: t('wfxResetGroup', { group: title }), onclick: reset }, icon('refresh'), t('wallReset'))), ...kids);
+  /** The look being edited saved as a preset of the reader's own (a small sheet with its name). */
+  const savePresetSheet = (): void => {
+    if (ownPresets().length >= PRESETS_MAX) { toast(t('wfxPresetFull', { n: localDigits(PRESETS_MAX) }), 'error', 6000); return; }
+    const d = openSheet(t('wfxSavePreset'), t('close'), { stack: true });
+    const input = h('input', { type: 'text', dir: 'auto', maxlength: '32', value: t('wfxPresetN', { n: localDigits(ownPresets().length + 1) }), 'aria-label': t('wfxPresetName'), 'data-bg': 'preset-name' }) as HTMLInputElement;
+    const go = (): void => { const l = look(); const p = savePreset(input.value, { dim: l.dim, blur: l.blur, fx: l.fx }); if (!p) { input.focus(); return; } d.close(); if (!gone) build(); toast(t('wfxPresetSaved', { name: p.name })); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    d.body.append(h('label', { class: 'field' }, h('span', { class: 'label' }, t('wfxPresetName')), input));
+    d.actions.classList.add('mix-actions');
+    d.actions.append(h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, t('bgCancel')), h('button', { type: 'button', class: 'btn primary', 'data-bg-act': 'preset-ok', onclick: go }, icon('check'), t('wfxSavePreset')));
+    queueMicrotask(() => { input.focus(); input.select(); });
+  };
   const build = (): void => {
     controls.replaceChildren(); const l = look();
     const row = (label: string, control: Node) => h('div', { class: 'mix-row' }, h('span', { class: 'mix-label' }, label), control);
     // (Dark and light: one look for both, or a look of its own for light mode — the one being edited chosen here.)
     const modes = h('div', { class: 'mix-section wall-modes', 'data-sec': 'modes' },
-      sw(t('wallOwnLight'), !!work.lt, (v) => { work.lt = v ? { ...lookOf(work, false) } : undefined; mode = v ? 'light' : 'dark'; build(); show(); }, t('wallOwnLightHint'), 'own-light'),
-      work.lt ? h('div', { class: 'segmented wall-mode-seg', role: 'radiogroup', 'aria-label': t('wallEditing') }, ...(['dark', 'light'] as const).map((m) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(mode === m), class: mode === m ? 'on' : '', 'data-wall-mode': m, onclick: () => { mode = m; build(); show(); } }, t(m === 'dark' ? 'wallEditDark' : 'wallEditLight')))) : null);
+      sw(t('wallOwnLight'), !!work.lt, (v) => { work.lt = v ? { ...lookOf(work, false) } : undefined; mode = v ? 'light' : 'dark'; build(); show(); showFx(); }, t('wallOwnLightHint'), 'own-light'),
+      work.lt ? h('div', { class: 'segmented wall-mode-seg', role: 'radiogroup', 'aria-label': t('wallEditing') }, ...(['dark', 'light'] as const).map((m) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(mode === m), class: mode === m ? 'on' : '', 'data-wall-mode': m, onclick: () => { mode = m; build(); show(); showFx(); } }, t(m === 'dark' ? 'wallEditDark' : 'wallEditLight')))) : null);
     const fits: [Fit, string][] = [['cover', t('bgFitCover')], ['contain', t('bgFitContain')], ['fill', t('bgFitFill')], ['tile', t('wallFitTile')], ['center', t('bgFitCenter')]];
     const xs = slider(t('bgPosX'), RANGE.pos, 0.01, l.x, pct, (v) => { set('x', v); sayFocus(); show(); }, 'x');
     const ys = slider(t('bgPosY'), RANGE.pos, 0.01, l.y, pct, (v) => { set('y', v); sayFocus(); show(); }, 'y');
@@ -258,10 +326,16 @@ export function openControls(item: BgItem, rerender: () => void): void {
     work.pal.slice(0, 5).forEach((hex, i) => tintRow.append(h('button', { type: 'button', class: 'bgl-sw' + (l.tint === hex ? ' on' : ''), role: 'radio', 'aria-checked': String(l.tint === hex), 'data-sw': `tint:p${i}`, 'aria-label': t('bgColSwatch', { n: localDigits(i + 1) }), title: hex, style: { '--sw': hex }, onclick: () => pickTint(hex) })));
     const ownT = !!l.tint && !work.pal.slice(0, 5).includes(l.tint);
     tintRow.append(h('label', { class: 'bgl-sw own' + (ownT ? ' on' : ''), title: t('bgColCustom'), style: ownT ? { background: l.tint } : {} }, ownT ? null : icon('pen'), h('input', { type: 'color', value: ownT ? l.tint : '#6f8fd8', 'aria-label': t('bgColCustom'), 'data-sw': 'tint:own', onchange: (e: Event) => pickTint((e.target as HTMLInputElement).value.toLowerCase()) })));
-    const tone = section('tone', t('wallTone'),
+    const px = (v: number): string => t('bgPx', { n: localDigits(Math.round(v)) });
+    const setFx = (f: Fx): void => set('fx', f);
+    const picFx = (k: 'op' | 'vig' | 'grain', v: number): void => { setFx({ ...look().fx, [k]: v }); show(); showFx(); };
+    const tone = group('picture', t('wfxGroupPicture'), () => { Object.assign(look(), { dim: DEFAULTS.dim, blur: 0, bri: 1, con: 1, sat: 1, tint: '', tintAmt: 0, fx: { ...look().fx, op: 1, vig: 0, grain: 0 } }); build(); show(); showFx(); },
       h('div', { class: 'mix-pair' },
-        slider(t('bgDim'), RANGE.dim, 0.01, l.dim, pct, (v) => { set('dim', v); show(); }, 'dim'),
-        slider(t('bgBlur'), RANGE.blur, 1, l.blur, (v) => t('bgPx', { n: localDigits(v) }), (v) => { set('blur', v); show(); }, 'blur'),
+        slider(t('wfxOpacity'), FX_RANGE.op, 0.01, l.fx.op, pct, (v) => picFx('op', v), 'pic-op'),
+        slider(t('bgBlur'), RANGE.blur, 1, l.blur, px, (v) => { set('blur', v); show(); }, 'blur'),
+        slider(t('bgDim'), RANGE.dim, 0.01, l.dim, pct, (v) => { set('dim', v); show(); showFx(); }, 'dim'),
+        slider(t('wfxVignette'), FX_RANGE.vig, 0.01, l.fx.vig, pct, (v) => picFx('vig', v), 'vig'),
+        slider(t('wfxGrain'), FX_RANGE.grain, 0.01, l.fx.grain, pct, (v) => picFx('grain', v), 'grain'),
         slider(t('wallBright'), RANGE.bri, 0.01, l.bri, pct, (v) => { set('bri', v); show(); }, 'bri'),
         slider(t('wallContrast'), RANGE.con, 0.01, l.con, pct, (v) => { set('con', v); show(); }, 'con'),
         slider(t('wallSat'), RANGE.sat, 0.01, l.sat, pct, (v) => { set('sat', v); show(); }, 'sat'),
@@ -270,10 +344,67 @@ export function openControls(item: BgItem, rerender: () => void): void {
     const panels: [GlassLight, string][] = [['off', t('wallPanelsGlass')], ['on', t('wallPanelsSolid')], ['auto', t('bgLightAuto')]];
     const read = section('read', t('wallReadable'),
       sw(t('wallGuard'), l.guard, (v) => { set('guard', v); show(); }, t('wallGuardHint'), 'guard'),
-      row(t('wallPanels'), pickButton(t('wallPanels'), panels, l.light, (v) => { set('light', v); }, t('close'))),
+      row(t('wallPanels'), pickButton(t('wallPanels'), panels, l.light, (v) => { set('light', v); showFx(); }, t('close'))),
       slider(t('wallPanelOpacity'), RANGE.veil, 0.01, l.veil, pct, (v) => { set('veil', v); }, 'veil'),
       h('p', { class: 'hint' }, t('wallReadHint')));
-    controls.append(modes, layout, tone, read);
+    // (The surfaces: each value unset is the theme's own — its slider says so until it is moved.)
+    const fxSlider = (label: string, r: readonly [number, number], step: number, v: number | undefined, d: number, say: (x: number) => string, put: (x: number) => void, key: string): HTMLElement => {
+      const el = slider(label, r, step, v ?? d, say, put, key); if (v === undefined) el.querySelector('output')!.textContent = t('wfxThemeOwn'); return el;
+    };
+    /** A surface changed (`patch`; a value undefined: back to the theme's): a bar — every bar while they are linked —,
+     *  the panels or the sheets. */
+    const setSurf = (key: BarKey | 'pan' | 'sht', patch: Surf): void => {
+      const f = look().fx; const put = (s: Surf): Surf => { const o: Surf = { ...s, ...patch }; for (const k of Object.keys(o) as (keyof Surf)[]) if (o[k] === undefined) delete o[k]; return o; };
+      if (key === 'pan' || key === 'sht') { setFx({ ...f, [key]: put(f[key]) }); showFx(key); return; }
+      const bars = { ...f.bars }; for (const b of f.link ? BARS : [key]) bars[b] = put(bars[b]); setFx({ ...f, bars }); showFx('bars');
+    };
+    const pc = isPc();
+    /** One surface's controls: opacity, the blur behind it, its colour (bars), a hairline, a shadow (panels). */
+    const surfBlock = (key: BarKey | 'pan' | 'sht', title: string | null, dk: string): HTMLElement => {
+      const f = look().fx; const s: Surf = key === 'pan' || key === 'sht' ? f[key] : f.bars[key]; const bar = key !== 'pan' && key !== 'sht';
+      const kids: (Node | null)[] = [title ? h('h5', null, title) : null,
+        h('div', { class: 'mix-pair' },
+          fxSlider(t('wfxOpacity'), FX_RANGE.sop, 0.01, s.op, key === 'sht' ? 0.92 : 0.85, pct, (v) => setSurf(key, { op: v }), `${dk}-op`),
+          fxSlider(t('wfxBlurBehind'), FX_RANGE.sblur, 1, s.blur, 0, px, (v) => setSurf(key, { blur: v }), `${dk}-blur`),
+          key === 'pan' ? fxSlider(t('wfxShadow'), FX_RANGE.shadow, 0.01, s.shadow, 0.3, pct, (v) => setSurf(key, { shadow: v }), `${dk}-shadow`) : null)];
+      if (bar) {
+        // (Its colour: the theme's, the picture's, or the reader's own — never yellow, and drawn toward the ground as far
+        //  as the text needs.)
+        const row = h('div', { class: 'bgl-sws', role: 'radiogroup', 'aria-label': t('wallTint') });
+        const pick = (v: string | undefined): void => { setSurf(key, { tint: v === undefined || v === 'pic' ? v : hexOf(shiftHue(parseHex(v))) }); build(); };
+        const pic = coloursOf(work); const pc0 = pic?.tint ?? pic?.accent;
+        const own = !!s.tint && s.tint !== 'pic';
+        row.append(...[h('button', { type: 'button', class: 'bgl-sw auto' + (!s.tint ? ' on' : ''), role: 'radio', 'aria-checked': String(!s.tint), 'data-sw': `${dk}-tint:theme`, style: { '--sw': 'var(--wfx-bar-base, var(--md-surface))' }, onclick: () => pick(undefined) }, t('wfxTintTheme')),
+          pc0 ? h('button', { type: 'button', class: 'bgl-sw auto' + (s.tint === 'pic' ? ' on' : ''), role: 'radio', 'aria-checked': String(s.tint === 'pic'), 'data-sw': `${dk}-tint:pic`, style: { '--sw': cssCol(pc0) }, onclick: () => pick('pic') }, t('wfxTintPic')) : null,
+          h('label', { class: 'bgl-sw own' + (own ? ' on' : ''), title: t('bgColCustom'), style: own ? { background: s.tint } : {} }, own ? null : icon('pen'), h('input', { type: 'color', value: own ? s.tint : '#3d5a80', 'aria-label': t('bgColCustom'), 'data-sw': `${dk}-tint:own`, onchange: (e: Event) => pick((e.target as HTMLInputElement).value.toLowerCase()) }))].filter((x): x is NonNullable<typeof x> => !!x));
+        kids.push(h('div', { class: 'bgl-swrow' }, h('span', null, t('wallTint')), row));
+      }
+      if (key !== 'sht') kids.push(sw(t('wfxLine'), s.line !== false, (v) => setSurf(key, { line: v }), t('wfxLineHint'), `${dk}-line`));
+      return h('div', { class: 'wfx-surf', 'data-surf': dk }, ...kids);
+    };
+    const f = l.fx;
+    // (The bars of this kind of device: a computer's sidebar, title bar and status bar; a phone's top and bottom bars.)
+    const here: [BarKey, string][] = pc ? [['rail', t('wfxBarRail')], ['top', t('wfxBarTop')], ['status', t('wfxBarStatus')]] : [['top', t('wfxBarTop')], ['nav', t('wfxBarNav')]];
+    const barsSec = group('bars', t('wfxGroupBars'), () => { setFx({ ...look().fx, link: true, bars: { ...FX_DEFAULTS.bars } }); build(); showFx('bars'); },
+      sw(t('wfxLink'), f.link, (v) => {
+        // (Linked again: every bar takes the first one's look.)
+        const cur = look().fx; const first = cur.bars[here[0][0]]; setFx({ ...cur, link: v, bars: v ? { rail: { ...first }, top: { ...first }, nav: { ...first }, status: { ...first } } : cur.bars }); build(); showFx('bars');
+      }, t('wfxLinkHint'), 'bars-link'),
+      ...(f.link ? [surfBlock(here[0][0], null, 'bars')] : here.map(([k, name]) => surfBlock(k, name, k))),
+      h('p', { class: 'hint' }, t('wfxBarsHint')));
+    const panSec = group('pan', t('wfxGroupPanels'), () => { setFx({ ...look().fx, pan: {} }); build(); showFx('pan'); }, surfBlock('pan', null, 'pan'));
+    const shtSec = group('sht', t('wfxGroupSheets'), () => { setFx({ ...look().fx, sht: {} }); build(); showFx('sht'); }, surfBlock('sht', null, 'sht'));
+    // (Presets: one tap sets the groups; the reader's own saved and removed.)
+    const cur: PresetLook = { dim: l.dim, blur: l.blur, fx: l.fx };
+    const usePreset = (pl: PresetLook): void => { set('dim', pl.dim); set('blur', pl.blur); setFx(pl.fx); build(); show(); showFx(); };
+    const chips = h('div', { class: 'wfx-chips', role: 'radiogroup', 'aria-label': t('wfxPresets') },
+      ...PRESETS.map((p) => { const pl = p.make(look()); const on = samePreset(cur, pl); return h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String(on), 'data-preset': p.id, onclick: () => usePreset(p.make(look())) }, tk(p.key)); }),
+      ...ownPresets().map((p) => h('span', { class: 'wfx-own' },
+        h('button', { type: 'button', class: 'chip', role: 'radio', 'aria-checked': String(samePreset(cur, p.look)), 'data-preset': `own:${p.id}`, dir: 'auto', onclick: () => usePreset(p.look) }, p.name),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('wfxPresetRemove', { name: p.name }), title: t('wfxPresetRemove', { name: p.name }), 'data-preset-rm': p.id, onclick: () => { const undo = removePreset(p.id); build(); toast(t('wfxPresetRemoved', { name: p.name }), 'info', 6000, { label: t('undo'), run: () => { undo(); if (!gone) build(); } }); } }, icon('close')))));
+    const presets = h('div', { class: 'mix-section wfx-presets', 'data-sec': 'presets' }, h('div', { class: 'wfx-head' }, h('h4', null, t('wfxPresets')),
+      h('button', { type: 'button', class: 'btn tonal small', 'data-bg-act': 'save-preset', onclick: () => savePresetSheet() }, icon('plus'), t('wfxSavePreset'))), chips, h('p', { class: 'hint' }, t('wfxPresetsHint')));
+    controls.append(presets, modes, layout, tone, barsSec, panSec, shtSec, read);
     // (The app's colours from this background: the switch is the page's own («Match the app's colours to the
     //  background»); each colour Auto, one of the picture's, or the reader's own.)
     const sec = h('div', { class: 'mix-section', 'data-sec': 'colours' }, h('h4', null, t('bgColours')),
@@ -291,7 +422,7 @@ export function openControls(item: BgItem, rerender: () => void): void {
     }
     sec.append(h('p', { class: 'hint' }, t('bgColNote')));
     controls.append(sec, h('div', { class: 'mix-row wall-reset' }, h('span', { class: 'mix-label' }, t('wallResetRow'), h('small', { class: 'hint' }, t('wallResetHint'))),
-      h('button', { type: 'button', class: 'btn tonal small', 'data-bg-act': 'reset', onclick: () => { const d = { ...DEFAULTS }; if (mode === 'light' && work.lt) work.lt = d; else Object.assign(work, d); build(); show(); } }, icon('refresh'), t('wallReset'))));
+      h('button', { type: 'button', class: 'btn tonal small', 'data-bg-act': 'reset', onclick: () => { const d = { ...DEFAULTS }; if (mode === 'light' && work.lt) work.lt = d; else Object.assign(work, d); build(); show(); showFx(); } }, icon('refresh'), t('wallReset'))));
     sayFocus();
   };
   build();

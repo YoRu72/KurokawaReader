@@ -39,7 +39,21 @@ export type ColChoice = string;
 export interface Look {
   fit: Fit; x: number; y: number; zoom: number; dim: number; blur: number; veil: number; light: GlassLight;
   bri: number; con: number; sat: number; tint: string; tintAmt: number; guard: boolean;
+  /** The picture's opacity, vignette and grain, and the app's surfaces over it (theme/wallFx.ts). */
+  fx: Fx;
 }
+/** A surface of the app over the wallpaper, as the reader set it — each value unset: the theme's own. op: opacity 0–1;
+ *  blur: the backdrop blur (px); tint: «pic» (the picture's colour) or a colour (no yellow); line: a hairline border;
+ *  shadow (panels): how deep their shadow is, 0–1. */
+export interface Surf { op?: number; blur?: number; tint?: string; line?: boolean; shadow?: number }
+/** The bars: the sidebar, the title bar, a phone's bottom bar, the Downloads status bar (never the player's). */
+export const BARS = ['rail', 'top', 'nav', 'status'] as const;
+export type BarKey = typeof BARS[number];
+/** The wallpaper's effects: the picture's opacity (faded into the theme's ground), vignette and grain; each bar (or
+ *  all of them together: `link`), the panels and cards, the sheets and menus. */
+export interface Fx { op: number; vig: number; grain: number; link: boolean; bars: Record<BarKey, Surf>; pan: Surf; sht: Surf }
+export const FX_DEFAULTS: Fx = Object.freeze({ op: 1, vig: 0, grain: 0, link: true, bars: Object.freeze({ rail: {}, top: {}, nav: {}, status: {} }), pan: Object.freeze({}), sht: Object.freeze({}) }) as Fx;
+export const FX_RANGE = { op: [0, 1], vig: [0, 1], grain: [0, 1], sop: [0, 1], sblur: [0, 40], shadow: [0, 1] } as const;
 export interface BgItem extends Look {
   id: string; name: string; kind: 'image' | 'anim' | 'video'; type: string;
   /** Bytes stored (the file and its small picture), its pixel size, a video's length (s), when it was added, where from. */
@@ -52,8 +66,8 @@ export interface BgItem extends Look {
   /** Its look in light mode, when it has one of its own (else the same look in both). */
   lt?: Look;
 }
-export const RANGE = { dim: [0, 0.8], blur: [0, 24], veil: [0, 0.9], pos: [0, 1], zoom: [1, 3], bri: [0.4, 1.6], con: [0.5, 1.6], sat: [0, 2], tintAmt: [0, 0.8] } as const;
-export const DEFAULTS: Look = { fit: 'cover', x: 0.5, y: 0.5, zoom: 1, dim: 0.15, blur: 0, veil: 0.2, light: 'auto', bri: 1, con: 1, sat: 1, tint: '', tintAmt: 0, guard: true };
+export const RANGE = { dim: [0, 0.8], blur: [0, 40], veil: [0, 0.9], pos: [0, 1], zoom: [1, 3], bri: [0.4, 1.6], con: [0.5, 1.6], sat: [0, 2], tintAmt: [0, 0.8] } as const;
+export const DEFAULTS: Look = { fit: 'cover', x: 0.5, y: 0.5, zoom: 1, dim: 0.15, blur: 0, veil: 0.2, light: 'auto', bri: 1, con: 1, sat: 1, tint: '', tintAmt: 0, guard: true, fx: FX_DEFAULTS };
 export const LOOK_KEYS = Object.keys(DEFAULTS) as (keyof Look)[];
 const ID_RE = /^[a-z0-9]{6,24}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/;
@@ -79,7 +93,27 @@ export function cleanLook(o: Record<string, unknown>): Look {
   const light: GlassLight = o.light === 'on' || o.light === 'off' ? o.light : 'auto';
   const tint = typeof o.tint === 'string' && HEX_RE.test(o.tint.toLowerCase()) ? hexOf(shiftHue(parseHex(o.tint.toLowerCase()))) : '';
   return { fit, x: clamp(o.x, RANGE.pos, 0.5), y: clamp(o.y, RANGE.pos, 0.5), zoom: clamp(o.zoom, RANGE.zoom, 1), dim: clamp(o.dim, RANGE.dim, DEFAULTS.dim), blur: clamp(o.blur, RANGE.blur, 0),
-    veil: clamp(o.veil, RANGE.veil, DEFAULTS.veil), light, bri: clamp(o.bri, RANGE.bri, 1), con: clamp(o.con, RANGE.con, 1), sat: clamp(o.sat, RANGE.sat, 1), tint, tintAmt: tint ? clamp(o.tintAmt, RANGE.tintAmt, 0) : 0, guard: o.guard !== false };
+    veil: clamp(o.veil, RANGE.veil, DEFAULTS.veil), light, bri: clamp(o.bri, RANGE.bri, 1), con: clamp(o.con, RANGE.con, 1), sat: clamp(o.sat, RANGE.sat, 1), tint, tintAmt: tint ? clamp(o.tintAmt, RANGE.tintAmt, 0) : 0, guard: o.guard !== false, fx: cleanFx(o.fx) };
+}
+/** A colour choice of a surface: the picture's («pic») or a colour moved out of the banned hues; else the theme's. */
+const cleanTint = (v: unknown): string | undefined => (v === 'pic' ? 'pic' : typeof v === 'string' && HEX_RE.test(v.toLowerCase()) ? hexOf(shiftHue(parseHex(v.toLowerCase()))) : undefined);
+/** A surface from anywhere: each value held to its range, left unset (the theme's own) when it is not one. */
+export function cleanSurf(v: unknown, shadow = false): Surf {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>; const out: Surf = {};
+  const num = (x: unknown, r: readonly [number, number]): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? +Math.min(r[1], Math.max(r[0], x)).toFixed(3) : undefined);
+  const op = num(o.op, FX_RANGE.sop), blur = num(o.blur, FX_RANGE.sblur), tint = cleanTint(o.tint);
+  if (op !== undefined) out.op = op; if (blur !== undefined) out.blur = Math.round(blur); if (tint) out.tint = tint; if (typeof o.line === 'boolean') out.line = o.line;
+  const sh = shadow ? num(o.shadow, FX_RANGE.shadow) : undefined; if (sh !== undefined) out.shadow = sh;
+  return out;
+}
+/** The effects from anywhere (none: the defaults — the theme's own surfaces, the picture as it is). */
+export function cleanFx(v: unknown): Fx {
+  const o = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const b = (o.bars && typeof o.bars === 'object' ? o.bars : {}) as Record<string, unknown>;
+  const sht = cleanSurf(o.sht); delete sht.tint; delete sht.line;
+  const pan = cleanSurf(o.pan, true); delete pan.tint;
+  return { op: clamp(o.op, FX_RANGE.op, 1), vig: clamp(o.vig, FX_RANGE.vig, 0), grain: clamp(o.grain, FX_RANGE.grain, 0), link: o.link !== false,
+    bars: { rail: cleanSurf(b.rail), top: cleanSurf(b.top), nav: cleanSurf(b.nav), status: cleanSurf(b.status) }, pan, sht };
 }
 /** The look an entry shows in this mode: its light one in light mode, when it has one. */
 export const lookOf = (it: BgItem, light: boolean): Look => { const src = light && it.lt ? it.lt : it; const out = {} as Record<string, unknown>; for (const k of LOOK_KEYS) out[k] = src[k]; return out as unknown as Look; };

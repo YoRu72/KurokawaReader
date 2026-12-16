@@ -24,6 +24,11 @@ import type { SceneRun } from './sceneHost';
 import type { UserBgRun } from './bgRun';
 /** What draws a scene's frames: the engine's run, or a background of the reader's own (theme/bgRun.ts, «scene:user:<id>»). */
 type Run = SceneRun | UserBgRun;
+/** The wallpaper's effects on the page (theme/wallFx.ts): loaded with a picture of the reader's own only. */
+let wallFx: typeof import('./wallFx') | null = null;
+/** Coloured text (a state in the accent, the second accent, the error colour) held to the text rule too, while those
+ *  effects make a surface clearer than the theme's: its text then lies over the picture, not the theme's own tone. */
+let colourText = false;
 
 /** The two drawn designs. */
 export type Design = 'drift' | 'flow';
@@ -121,7 +126,7 @@ export interface Palette { light: boolean; ground: RGBA; cols: RGBA[]; texts: RG
 export function readPalette(kind: Design, host: Element = document.documentElement): Palette {
   const html = document.documentElement; const light = html.dataset.ui === 'light';
   const ground = cssColour(host, 'var(--th-ground, var(--md-surface))', light ? [238, 240, 246, 1] : [18, 19, 20, 1]);
-  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))'].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
+  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))', ...(colourText ? ['var(--md-primary)', 'var(--md-tertiary, var(--md-primary))', 'var(--md-error, var(--md-primary))'] : [])].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
   const own = html.dataset.anim && getComputedStyle(html).getPropertyValue('--th-anim-a').trim();
   const role = (v: string, f: RGBA) => noYellow(cssColour(host, v, f));
   const pc = role(own ? 'var(--th-anim-a)' : 'var(--md-primary-container)', light ? [220, 225, 250, 1] : [58, 62, 69, 1]);
@@ -148,7 +153,7 @@ export function readPalette(kind: Design, host: Element = document.documentEleme
 export function sceneTheme(host: Element = document.documentElement): { light: boolean; ground: RGBA; texts: RGBA[]; panel: RGBA | null; role(name: string): RGBA; noYellow(c: RGBA): RGBA } {
   const html = document.documentElement; const light = html.dataset.ui === 'light';
   const ground = cssColour(host, 'var(--th-ground, var(--md-surface))', light ? [238, 240, 246, 1] : [18, 19, 20, 1]);
-  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))'].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
+  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))', ...(colourText ? ['var(--md-primary)', 'var(--md-tertiary, var(--md-primary))', 'var(--md-error, var(--md-primary))'] : [])].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
   const own = html.dataset.anim && getComputedStyle(html).getPropertyValue('--th-anim-a').trim();
   const OWN: Record<string, string> = { 'primary-container': '--th-anim-a', 'tertiary-container': '--th-anim-b', 'secondary-container': '--th-anim-c' };
   const p = noYellow(cssColour(host, 'var(--md-primary)', light ? [61, 78, 153, 1] : [201, 204, 210, 1]));
@@ -384,7 +389,7 @@ function perfHook(): void {
     hash: (): number | null => globalInst?.scene?.hash() ?? null,
     liveScenes: (): Promise<number> => import('./sceneHost').then((m) => m.liveScenes()),
     /** The background library's rules and the Wallpaper Engine reader (tests/bglibrary.cjs). */
-    bglib: () => Promise.all([import('./bgLib'), import('./bgRun'), import('./weLib'), import('../settings')]).then(([l, r, w, st]) => ({ lib: l, run: r, we: w, set: (x: Partial<import('../settings').Settings>) => st.updateSettings(x) })),
+    bglib: () => Promise.all([import('./bgLib'), import('./bgRun'), import('./weLib'), import('../settings'), import('./wallFx')]).then(([l, r, w, st, fx]) => ({ lib: l, run: r, we: w, fx, reload: reloadAnimBg, set: (x: Partial<import('../settings').Settings>) => st.updateSettings(x) })),
     /** The mixer's rules (tests/scenemix.cjs): compose, clean, the presets; `load` runs a mix in the engine once. */
     mix: (): Promise<unknown> => Promise.all([import('./sceneHost'), import('./sceneMix')]).then(([h, m]) => ({
       budget: m.MIX_BUDGET, presets: m.PRESETS, clean: m.cleanMix, cleanAll: m.cleanMixes,
@@ -419,9 +424,12 @@ function surfaced(el: Element): boolean {
 let lastPanels: HTMLElement[] = [];
 /** The panels' places when the scrim was last measured: a page change that moved none of them needs no new one. */
 let lastSig = '';
+/** What counts as a panel now: the scenes' own, and a page's whole body when the wallpaper's effects made it the
+ *  computer's raised sheet (wallFx.ts). */
+const panelSel = (): string => { const x = wallFx?.fxPanels() ?? ''; return x ? `${PANELS},${x}` : PANELS; };
 function pageSig(): string {
   const out: number[] = [];
-  for (const el of Array.from(document.querySelectorAll<HTMLElement>(PANELS))) {
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>(panelSel()))) {
     if (el.closest('#kt-animbg')) continue; const r = el.getBoundingClientRect();
     if (r.width >= 1 && r.height >= 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) out.push(Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height));
   }
@@ -429,18 +437,20 @@ function pageSig(): string {
 }
 /** The page as the scrim needs it: each visible panel (its rectangle in the background canvas's CSS pixels — the canvas
  *  reaches 16 px past the window — and its own tint), and each text with no panel under it (marked for a halo). */
-function sceneDom(): { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text: { x: number; y: number; w: number; h: number }[] }[]; bare: { x: number; y: number; w: number; h: number }[] } {
-  const panels: { x: number; y: number; w: number; h: number; tint: RGBA; text: { x: number; y: number; w: number; h: number }[] }[] = []; lastPanels = [];
+function sceneDom(): { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text: { x: number; y: number; w: number; h: number }[]; floor?: number }[]; bare: { x: number; y: number; w: number; h: number }[] } {
+  const panels: { x: number; y: number; w: number; h: number; tint: RGBA; text: { x: number; y: number; w: number; h: number }[]; floor?: number }[] = []; lastPanels = [];
   // (Marked bare this pass; the ones of earlier passes kept only while still on the page — a view's old tree let go.)
   const bares = new Set<Element>(); const sig: number[] = [];
   const inView = (r: DOMRect): boolean => r.width >= 1 && r.height >= 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+  const PANELS = panelSel();
   for (const el of Array.from(document.querySelectorAll<HTMLElement>(PANELS))) {
     if (el.closest('#kt-animbg')) continue; const r = el.getBoundingClientRect(); if (!inView(r)) continue;
     sig.push(Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height));
     // (A «panel» with no surface of its own — a menu item drawn as bare text — is bare text: a halo, not a veiled pill.)
     if (!surfaced(el)) { if (!el.hasAttribute('data-abg-bare')) el.setAttribute('data-abg-bare', ''); bares.add(el); continue; }
     if (el.hasAttribute('data-abg-bare')) el.removeAttribute('data-abg-bare');
-    lastPanels.push(el); panels.push({ x: r.left + 16, y: r.top + 16, w: r.width, h: r.height, tint: parseCol(getComputedStyle(el).backgroundColor), text: [] });
+    // (A surface the reader made clearer over the wallpaper — wallFx.ts —: veiled only as far as its text needs.)
+    lastPanels.push(el); panels.push({ x: r.left + 16, y: r.top + 16, w: r.width, h: r.height, tint: parseCol(getComputedStyle(el).backgroundColor), text: [], floor: wallFx?.fxFloor(el) });
   }
   const isPanel = new Map<Element, boolean>();
   const panelled = (el: Element): boolean => {
@@ -454,7 +464,7 @@ function sceneDom(): { panels: { x: number; y: number; w: number; h: number; tin
     for (const a of seen) isPanel.set(a, v);
     return v;
   };
-  const bare: { x: number; y: number; w: number; h: number }[] = []; const halos = new Set<Element>();
+  const bare: { x: number; y: number; w: number; h: number }[] = []; const halos = new Set<Element>(); const panelAt = new Map<Element, number>(lastPanels.map((e, j) => [e, j]));
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n: Node | null; let k = 0;
   while ((n = w.nextNode()) && k < 4000) {
     k++; if (!n.nodeValue || !n.nodeValue.trim()) continue; const el = n.parentElement; if (!el || el.closest('#kt-animbg,script,style,[hidden]')) continue;
@@ -462,13 +472,21 @@ function sceneDom(): { panels: { x: number; y: number; w: number; h: number; tin
     const rr = { x: r.left + 16, y: r.top + 16, w: r.width, h: r.height };
     if (!panelled(el)) { bare.push(rr); halos.add(el); continue; }
     // (Text on a panel: measured under that panel — the nearest one round it.)
-    const pe = el.closest<HTMLElement>(PANELS); const i = pe ? lastPanels.indexOf(pe) : -1; if (i >= 0) panels[i].text.push(rr);
+    // (A panel with no surface of its own — a row lying on a sheet — passes its text to the panel round it.)
+    let i = -1; for (let a: Element | null = el.closest(PANELS); a && i < 0; a = a.parentElement?.closest(PANELS) ?? null) i = panelAt.get(a) ?? -1;
+    if (i >= 0) panels[i].text.push(rr);
   }
   for (const el of touched.halos) if (!halos.has(el)) el.removeAttribute('data-abg-halo');
   for (const el of halos) if (!el.hasAttribute('data-abg-halo')) el.setAttribute('data-abg-halo', '');
   touched.halos = halos;
   for (const el of touched.bare) if (el.isConnected && !bares.has(el)) bares.add(el);
   touched.bare = bares; lastSig = sig.join(',');
+  // (The wallpaper's raised sheet blurred: its place told to the picture, which bakes the blur under it — wallFx.ts.)
+  const sc = globalInst?.scene;
+  if (sc && 'setSheet' in sc) {
+    const b = wallFx?.fxSheetBlur() ?? 0; const r = b > 0 && !document.documentElement.classList.contains('abg-side') ? document.querySelector('.view>.body')?.getBoundingClientRect() : null;
+    sc.setSheet(r && r.width > 8 ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(innerHeight - r.top), r: 16, blur: b } : null);
+  }
   return { panels, bare };
 }
 /** Each panel's veil, as the scrim measured it; the most of them for panels not yet measured (new rows). */
@@ -487,6 +505,7 @@ function clearScene(): void {
   const html = document.documentElement;
   for (const el of touched.panels) el.style.removeProperty('--abg-p'); for (const el of touched.halos) el.removeAttribute('data-abg-halo'); for (const el of touched.bare) el.removeAttribute('data-abg-bare');
   touched.panels = new Set(); touched.halos = new Set(); touched.bare = new Set(); lastPanels = []; lastSig = '';
+  wallFx?.clearPageFx(); colourText = false;
   for (const v of ['--abg-g', '--abg-p0', '--abg-g-on']) html.style.removeProperty(v);
   for (const c of ['abg-scene', 'abg-whole', 'abg-content', 'abg-side', 'abg-away', 'abg-glasslight']) if (html.classList.contains(c)) html.classList.remove(c);
   untint();
@@ -666,6 +685,16 @@ class Inst {
     if (where === 'home' && !isHome()) want.push('abg-away');
     for (const c of ['abg-scene', 'abg-whole', 'abg-content', 'abg-side', 'abg-away']) { const on = want.includes(c); if (html.classList.contains(c) !== on) html.classList.toggle(c, on); }
     if (getSettings().animBgTint) tint(sc.ui(sceneTheme(this.host).light), this.host); else untint();
+    // (A picture of the reader's own: its effects on the bars, panels and sheets — the scrim measured again when they
+    //  change what is under the text.)
+    const ur = 'look' in sc ? sc : null; const look = ur?.look;
+    if (ur && look) void import('./wallFx').then((m) => {
+      wallFx = m; if (this.dead || this.scene !== sc) return; const th = sceneTheme(this.host); const ui = sc.ui(th.light);
+      const before = document.getElementById('kt-wallfx')?.textContent ?? '';
+      m.applyPageFx(look.fx, { ground: th.ground, texts: th.texts, pic: ui?.tint ?? ui?.accent ?? null, solid: m.wantSolid(ur.glassLight), rtl: document.documentElement.dir === 'rtl' });
+      if ((document.getElementById('kt-wallfx')?.textContent ?? '') !== before) this.bakeIn(120, true);
+      if (m.fxClear() !== colourText) { colourText = m.fxClear(); this.refresh(); }
+    });
   }
   /** (Old name kept for the teardown paths: everything of the scene off the page.) */
   scrim(v: number): void {

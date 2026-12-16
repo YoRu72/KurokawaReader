@@ -58,6 +58,8 @@ export interface Settings {
   /** A computer's own pictures and videos as the background (theme/bgLib.ts): the list, cleaned (cleanItems) on every
    *  read; chosen as animBg «scene:user:<id>». The files themselves are in the app's storage, not in the backup. */
   animBgLib?: unknown[];
+  /** The wallpaper's effects saved as the reader's own presets (theme/wallFx.ts): cleaned on every read. */
+  wallFxPresets?: unknown[];
   /** The download folder (a path, or a content: URI on Android); '' = the engine's default. */
   downloadDir: string;
   /** (AN3-E) The folder layout under a picked root (KurokawaTools/Anime, TV, Movies, Downloads), each section overridable. */

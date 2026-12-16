@@ -329,7 +329,7 @@ interface StaticGroup { first: number; last: number; cv: HTMLCanvasElement; bx: 
  *  bare texts (rectangles); null: no page around (a preview): everything counts as bare text. */
 /** The page under a scene: each panel (with the text it holds — measured there, not under its whole surface — when the
  *  page knows it) and each text with no panel under it; rectangles in the canvas's CSS pixels. */
-export interface SceneDom { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text?: { x: number; y: number; w: number; h: number }[] }[]; bare: { x: number; y: number; w: number; h: number }[] }
+export interface SceneDom { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text?: { x: number; y: number; w: number; h: number }[]; floor?: number }[]; bare: { x: number; y: number; w: number; h: number }[] }
 /** What the scrim asks of the page: each panel's veil (0–PANEL_MAX), in the panels' order, and the most of them. */
 export interface SceneScrim { panels: number[]; max: number }
 

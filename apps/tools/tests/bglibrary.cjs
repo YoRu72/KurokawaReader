@@ -213,7 +213,7 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     ok('the rules reached in the page', !r.error, r.error);
     if (!r.error) {
       const c = r.clean;
-      ok('a stored entry cleaned: ranges clamped, unknown fit and glass choice back to defaults, bad colours dropped, junk fields out', c && c.x === 1 && c.dim === 0 && c.blur === 24 && c.veil === 0.2 && c.fit === 'cover' && c.light === 'auto' && c.pal.length === 2 && c.col.accent === 'auto' && c.col.accent2 === 'auto' && c.col.tint === '#abcdef' && !('extra' in c) && c.bytes === 0, c);
+      ok('a stored entry cleaned: ranges clamped, unknown fit and glass choice back to defaults, bad colours dropped, junk fields out', c && c.x === 1 && c.dim === 0 && c.blur === 40 && c.veil === 0.2 && c.fit === 'cover' && c.light === 'auto' && c.pal.length === 2 && c.col.accent === 'auto' && c.col.accent2 === 'auto' && c.col.tint === '#abcdef' && !('extra' in c) && c.bytes === 0, c);
       ok('…its name stripped of control and direction marks, cut to 40', c && c.name.length <= 40 && !/[\u0000-\u001f\u202a-\u202e]/.test(c.name) && c.name.startsWith('Bad name'), c && c.name);
       ok('not an entry (null, a number, a list, a bad id, an empty name, an unknown kind or type): refused', r.refused.every((x) => x === null), r.refused);
       ok(`at most 40 kept, ids unique, junk skipped (${r.many.length})`, r.many.length === 40 && new Set(r.many).size === 40 && r.notList === 0);
