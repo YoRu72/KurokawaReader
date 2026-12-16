@@ -154,6 +154,16 @@ const toCase = (p) => p.evaluate((n) => { const el = [...document.querySelectorA
   // phone, which does.)
   ok('at 19 px the paragraphs without a river are still justified, those with one set ragged', after2.some((x) => !x.rag && x.align === 'justify') && after2.every((x) => x.rag === (x.align === 'start')), after2.map((x) => [x.align, x.rag, Math.round((x.max - x.space) / x.size * 100) / 100]));
   await p.click('.reader-flow', { position: { x: 180, y: 390 } }).catch(() => {});
+  // A paragraph tried with its spaces as they are (data-kr-loose) or set ragged inside a quotation or list item: its spaces
+  // are a paragraph's own, not the narrowed ones the quotation itself has.
+  const nest = await p.evaluate(() => {
+    const c = [...document.querySelectorAll('.reader-flow .kr-content')].find((e) => e.offsetParent); const box = document.createElement('div');
+    box.innerHTML = '<p data-kr-loose>a b</p><blockquote><p data-kr-loose>a b</p><p data-kr-rag>a b</p></blockquote><ul><li><p data-kr-loose>a b</p></li></ul><blockquote><p>a b</p></blockquote>';
+    c.append(box); const ws = (q) => getComputedStyle(box.querySelector(q)).wordSpacing;
+    const r = { top: ws(':scope > p'), quoteLoose: ws('blockquote p[data-kr-loose]'), quoteRag: ws('blockquote p[data-kr-rag]'), liLoose: ws('li p'), quote: ws('blockquote:last-child'), plainInQuote: ws('blockquote:last-child p') };
+    box.remove(); return r;
+  });
+  ok('in a quotation or list item, a paragraph tried loose or set ragged has a paragraph\'s own spaces, not the narrowed ones', nest.quoteLoose === nest.top && nest.quoteRag === nest.top && nest.liLoose === nest.top && nest.plainInQuote !== nest.top, nest);
 
   // 4. Spacing reaches the text; centred; Book's own.
   await setVisual(p, { align: 'center', wordSpacing: 0.1, letterSpacing: 0.02, indent: 1.5 }); await reloadLib(p);

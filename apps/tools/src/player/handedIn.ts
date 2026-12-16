@@ -19,6 +19,9 @@ export function play(d: Handed, start?: Start): Promise<void> {
 let start: Start | null = null;
 /** Hand-overs left on the opening screen (its Back): what then arrives for them is not played. */
 const dropped = new Set<number>();
+/** Hand-overs already played: a «waiting» for one of them answered earlier (the start's, taken before its «kt:handed»
+ *  played it) opens nothing — no second opening screen over the video, no 'replaced' to the player just started. */
+const played = new Set<number>();
 let playing = 0;
 
 function nothingPlayed(): void { void (ktPlugin() as unknown as Plugin | null)?.playerDone?.({ position: 0, duration: 0, endBy: 'user' })?.catch(() => undefined); }
@@ -43,9 +46,10 @@ export async function handed(r?: Taken): Promise<void> {
     // (Told again: the phone only knows that the caller waits once the video is ready — MainActivity playingForCaller —,
     // so the first answer, from Back before that, went nowhere and the caller would wait for ever.)
     if (dropped.delete(id)) { nothingPlayed(); return; }
+    if (id) played.add(id);
     const st = opening(r.play.name, id); start = null; playing++;
     try { await play(r.play, st); } finally { playing--; }
-  } else if (r?.waiting) { if (!dropped.has(id)) opening(r.name, id); }
+  } else if (r?.waiting) { if (!dropped.has(id) && !(id && played.has(id))) opening(r.name, id); }
   // (Nothing coming — the hand-over failed —: the opening screen closed, none left black.)
   else if (start && !playing) { start.close(); start = null; }
 }

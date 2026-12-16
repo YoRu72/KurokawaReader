@@ -4,7 +4,9 @@
 // frame where the page shows through —, then the player; Back leads to the normal first page. A cold start with
 // nothing handed in is the usual Downloads. A warm hand-over over another page, and over another video playing, shows
 // the opening screen at once, then the new video, one player only. Back on the opening screen: the late video is not
-// played and the caller told (playerDone); a hand-over given up closes the opening screen. Java: tests/native/handed.sh.
+// played and the caller told (playerDone); a hand-over given up closes the opening screen. The start's «still coming»
+// answer arriving after its «kt:handed» already played the video: nothing opened over it, the video left playing.
+// Java: tests/native/handed.sh.
 // Run: node tests/handedplay.cjs
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist'); const FX = path.join(__dirname, 'fixtures');
@@ -22,7 +24,10 @@ function init(o) {
   window.__nativeReady = (d) => { H.play = d; H.soon = null; window.dispatchEvent(new CustomEvent('kt:handed')); };
   window.__nativeGone = () => { H.soon = null; window.dispatchEvent(new CustomEvent('kt:handed')); };
   const api = { addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }), orientation: async () => ({}), systemBars: async () => {}, mpvAvailable: async () => ({ available: false }),
-    takePlay: async () => { await new Promise((r) => setTimeout(r, 15)); let r = {}; if (H.play) { r = { play: H.play, id: H.id }; H.play = null; } else if (H.soon !== null) r = { waiting: true, name: H.soon, id: H.id }; H.took.push(r); return r; },
+    takePlay: async () => {
+      // (o.race: the start's answer — «still coming» — kept back while the video comes and its «kt:handed» plays it.)
+      if (o.race && !H.took.length) { const r = { waiting: true, name: H.soon, id: H.id }; H.took.push(r); setTimeout(() => { H.play = o.race; H.soon = null; window.dispatchEvent(new CustomEvent('kt:handed')); }, 100); await new Promise((res) => setTimeout(res, 1500)); return r; }
+      await new Promise((r) => setTimeout(r, 15)); let r = {}; if (H.play) { r = { play: H.play, id: H.id }; H.play = null; } else if (H.soon !== null) r = { waiting: true, name: H.soon, id: H.id }; H.took.push(r); return r; },
     playerDone: async (x) => { H.done.push(x); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }), App: { addListener: () => ({ remove() {} }) } }, PluginHeaders: [] };
   window.__frames = [];
@@ -118,6 +123,13 @@ function init(o) {
     await p.evaluate(() => window.__nativeGone()); await p.waitForTimeout(400);
     ok('given up: the opening screen closed, none left black', !(await p.$('.player-view')));
     ok('Back / given up: no page errors', !errors.length, errors); await ctx.close(); }
+
+  // ---- 6. cold start: the start's «still coming» answer arrives after the «kt:handed» that played the video
+  { const { ctx, p, errors } = await open({ soon: 'Lantern Grove 07.webm', race: VID('Lantern Grove 07.webm') });
+    await p.waitForSelector(real, { timeout: 15000 }); await p.waitForTimeout(2500);
+    const views = await p.$$eval('.player-view', (l) => l.map((e) => (e.classList.contains('kt-start') ? 'opening' : 'player') + ' ' + (e.querySelector('.kt-title')?.textContent ?? '')));
+    ok('late «still coming» after the video played: no opening screen over it, the video still playing', views.length === 1 && views[0].startsWith('player') && views[0].includes('Lantern Grove 07'), views);
+    ok('late «still coming»: no page errors', !errors.length, errors); await ctx.close(); }
 
   await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

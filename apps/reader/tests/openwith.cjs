@@ -7,7 +7,10 @@
 //     it is still opened; asked again, nothing (opened once);
 //  3. an older shell without takeOpened: the launch address (getLaunchUrl) opens it the same way;
 //  4. a warm hand-over while another book is open: «Opening…» over it, never the library between, the new book open;
-//  5. a file handed over that is not a book (a font): the screen goes, the app is usable.
+//  5. a file handed over that is not a book (a font): the screen goes, the app is usable;
+//  6. a cold start with an address of the app's own (kurokawareader://open — words or a link shared, a sign-in's
+//     return): the shell does not keep it (takeOpened answers nothing), the launch address is asked and it is followed;
+//     a file the launch address still names after its copy was taken is not opened again.
 // Fixtures are made up here. Screenshot (deviceScaleFactor 2) of the «Opening…» screen in KR_SHOTS when given.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -35,7 +38,7 @@ const CAP = () => {
   if (mode === 'keep') Kurokawa.takeOpened = async () => take();
   if (mode === 'late') Kurokawa.takeOpened = () => new Promise((r) => setTimeout(() => r(take()), 1500));
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
-    App: { addListener: (ev, fn) => { window.__cap[ev] = fn; return Promise.resolve({ remove() {} }); }, getLaunchUrl: async () => (mode === 'old' && launch ? { url: launch } : null), minimizeApp: async () => { window.__minimized = true; } },
+    App: { addListener: (ev, fn) => { window.__cap[ev] = fn; return Promise.resolve({ remove() {} }); }, getLaunchUrl: async () => (localStorage.getItem('t.launchUrl') ? { url: localStorage.getItem('t.launchUrl') } : mode === 'old' && launch ? { url: launch } : null), minimizeApp: async () => { window.__minimized = true; } },
     Kurokawa,
   } };
   // What is drawn, in order: the library, the «Opening…» screen, the book's text — each the first time it is seen.
@@ -129,6 +132,17 @@ async function session(fn) {
     await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('t.docs') || '{}'); d['content://media/doc/105'] = { name: 'Broken.ttf', data: btoa('not a font') }; localStorage.setItem('t.docs', JSON.stringify(d)); window.__cap.appUrlOpen({ url: 'content://media/doc/105' }); });
     await p.waitForFunction(() => !document.querySelector('.opening-file'), null, { timeout: 8000 }).catch(() => undefined);
     ok('not a book (a font that fails): the «Opening…» screen goes', await p.evaluate(() => !document.querySelector('.opening-file')));
+
+    // 6. a cold start with the app's own address: asked from the launch address (the shell keeps only files)
+    await p.evaluate(() => { localStorage.setItem('t.mode', 'keep'); localStorage.removeItem('t.pending'); localStorage.setItem('t.launchUrl', 'kurokawareader://open?to=%2Fsettings'); });
+    await p.goto(`http://127.0.0.1:${server.address().port}/#/`); await p.reload();
+    const followed = await p.waitForFunction(() => location.hash === '#/settings', null, { timeout: 6000 }).then(() => true).catch(() => false);
+    ok('a cold start with kurokawareader://open (the shell keeping nothing): the launch address followed', followed, await p.evaluate(() => location.hash));
+    await p.evaluate(() => localStorage.setItem('t.launchUrl', 'content://media/doc/101'));
+    await p.goto(`http://127.0.0.1:${server.address().port}/#/`); await p.reload(); await p.waitForSelector('.library-view'); await p.waitForTimeout(1200);
+    trace = await p.evaluate(() => window.__trace);
+    ok('a file the launch address still names, its kept copy taken: not opened again', firstOf(trace, 'opening') === null && (await shown(p)) === 'library', trace);
+    await p.evaluate(() => localStorage.removeItem('t.launchUrl'));
   });
   server.close();
   console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

@@ -171,7 +171,9 @@ const handed = isHandedFile(launch);
 // (A file handed over: «Opening <name>…» — src/native.ts — until its book shows; nothing is drawn beneath it until
 // then, and the book's view goes on top of this start's view (the library: Back leads there). Not a book after all —
 // fonts, a backup, a question, a failure —: the view of the address it left, its question kept open.)
-if (handed) void openLaunchUrl(launch).then(() => { if (!current) mount(parseRoute(), true); });
+// (A file slow to read and import: once «Opening…» gives way — after 20 s, src/native.ts showOpening —, the start's view
+// is drawn under it, not an empty screen; the book still opens over it when it is ready.)
+if (handed) { const slow = window.setTimeout(() => { if (!current) mount(parseRoute(), true); }, 20000); void openLaunchUrl(launch).then(() => { window.clearTimeout(slow); if (!current) mount(parseRoute(), true); }); }
 else mount(route0);
 if (launch && !handed) void openLaunchUrl(launch);
 // A book the app was ended under (by the system, for its memory) opened again where it was — not the library.

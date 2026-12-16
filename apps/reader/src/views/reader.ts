@@ -1099,12 +1099,22 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       pct = doc.allBlocks.length ? Math.min(1, Math.max(0, (Math.max(0, first) + within * blocks.length) / doc.allBlocks.length)) : (doc.chapter + within) / doc.chapters.length;
     }
     const tocIdx = block ? tocIndexFor(doc, block) : -1;
-    return { doc, loc: { bookId: doc.book.id, block: globalIdx >= 0 ? globalIdx : lo, offset, pct, chapter: doc.chapter, ...(tocIdx >= 0 ? { toc: tocIdx } : {}) } };
+    return { doc, loc: { bookId: doc.book.id, block: globalIdx >= 0 ? globalIdx : lo, offset, pct, chapter: doc.chapter, ...(tocIdx >= 0 ? { toc: tocIdx } : {}), ...(doc.book.format === 'txt' ? { split: 2 as const } : {}) } };
+  }
+  /** A plain text's place kept when its paragraphs were counted otherwise (db Locator.split): its block and the share
+   *  through it found among the paragraphs it is in now. */
+  function placeNow(doc: OpenDoc, loc: Locator): Locator {
+    const old = doc.render?.oldBlocks;
+    if (!old || loc.split || loc.block === undefined || doc.book.format !== 'txt') return loc;
+    const k = Math.min(Math.max(0, loc.block), old.length - 2); if (k < 0) return loc;
+    const n = old[k + 1] - old[k]; const at = Math.min(n - 1e-9, Math.max(0, (loc.offset ?? 0) * n));
+    return { ...loc, block: old[k] + Math.floor(at), offset: at - Math.floor(at), split: 2 };
   }
 
   function scrollToLocator(loc: Locator): void {
     const doc = docs.find((d) => d.book.id === loc.bookId) ?? docs[0];
     if (!doc) return;
+    loc = placeNow(doc, loc);
     for (const d of docs) if (d.render) sizeRuns(d.render.element);
     programmatic = performance.now();
     if (loc.anchor) { scrollToAnchor(loc.anchor); return; }
@@ -1616,7 +1626,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     speedReader(root, units, { onClose: (at) => {
       // Back in the text where the reading stopped.
       let k = 0; for (let j = 0; j < starts.length; j++) if (starts[j] <= at) k = j;
-      scrollToLocator({ bookId: cur.doc.book.id, block: from + k, offset: 0, pct: cur.loc.pct });
+      scrollToLocator({ bookId: cur.doc.book.id, block: from + k, offset: 0, pct: cur.loc.pct, ...(cur.loc.split ? { split: cur.loc.split } : {}) });
     } });
   }
 

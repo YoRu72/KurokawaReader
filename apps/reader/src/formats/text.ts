@@ -2,7 +2,7 @@
 import { marked } from 'marked';
 import type { FlowHandler, FlowRender, RenderContext, TocItem } from './types';
 import { titleFromFileName } from './types';
-import { collectImages, decodeText, el, markDirections, RULE_LINE, sanitize, textToParagraphs, tocFromHeadings } from './shared';
+import { collectImages, decodeText, el, markDirections, oldParagraphStarts, RULE_LINE, sanitize, textToParagraphs, tocFromHeadings } from './shared';
 import { isChapterLine } from './titles';
 
 export const txtHandler: FlowHandler = {
@@ -21,9 +21,11 @@ export const txtHandler: FlowHandler = {
   },
   async render(file, ctx): Promise<FlowRender> {
     const root = el('div', 'kr-content kr-text');
-    textToParagraphs(await decodeText(file), root);
+    const text = await decodeText(file);
+    textToParagraphs(text, root);
     const rtl = markDirections(root);
-    return { element: root, toc: chapterLines(root, ctx), images: [], rtl, dispose: () => undefined };
+    const oldBlocks = oldParagraphStarts(text) ?? undefined;
+    return { element: root, toc: chapterLines(root, ctx), images: [], rtl, dispose: () => undefined, ...(oldBlocks ? { oldBlocks } : {}) };
   },
 };
 

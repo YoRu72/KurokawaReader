@@ -302,11 +302,15 @@ export async function decodeText(blob: Blob, opts: { partial?: boolean } = {}): 
   const stream = { stream: !!opts.partial };
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf, stream);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(buf, stream);
+  const sample = bytes.subarray(0, 65536);
+  // (Asked first when zero bytes are a good share of the text: UTF-16 of English, or of Arabic little-endian — 06 after
+  // each letter, 00 after each space —, has every byte below 80 and so reads as UTF-8 too, full of NULs.)
+  const u16Early = utf16Unmarked(sample, 0.02);
+  if (u16Early) return new TextDecoder(u16Early).decode(buf, stream);
   try {
     // (Streaming, the decoder keeps an unfinished last character back instead of failing on it.)
     return new TextDecoder('utf-8', { fatal: true }).decode(buf, stream);
   } catch { /* not UTF-8 */ }
-  const sample = bytes.subarray(0, 65536);
   const u16 = utf16Unmarked(sample);
   if (u16) return new TextDecoder(u16).decode(buf, stream);
   const cjk = legacyCjk(sample);
@@ -321,11 +325,11 @@ export async function decodeText(blob: Blob, opts: { partial?: boolean } = {}): 
 
 /** UTF-16 without a byte-order mark: text never holds zero bytes, UTF-16 has them — its line ends are 0A 00 at an
  *  even place little-endian, 00 0A big-endian (and a Latin letter, digit or space has a zero on the odd bytes, or on
- *  the even ones). */
-export function utf16Unmarked(b: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+ *  the even ones). `minShare`: only when the zero bytes are at least that share of them all. */
+export function utf16Unmarked(b: Uint8Array, minShare = 0): 'utf-16le' | 'utf-16be' | null {
   let even = 0, odd = 0, le = 0, be = 0;
   for (let i = 0; i < b.length; i++) if (b[i] === 0) { if (i & 1) odd++; else even++; }
-  if (even + odd < 2) return null;
+  if (even + odd < Math.max(2, b.length * minShare)) return null;
   for (let i = 0; i + 1 < b.length; i += 2) {
     if ((b[i] === 0x0a || b[i] === 0x0d) && b[i + 1] === 0) le++;
     else if (b[i] === 0 && (b[i + 1] === 0x0a || b[i + 1] === 0x0d)) be++;
@@ -372,10 +376,23 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
 /** A ruler line of a plain text: only = # - * _ ~ (or their full-width forms, or box-drawing lines), eight or more. */
 export const RULE_LINE = /^[ \t\u3000]*[=#\-*_~＝＃－＊＿～\u2500-\u257f]{8,}[ \t\u3000]*$/;
 
+/** A plain text's paragraphs: apart at an empty line, or (now) at one of only spaces. */
+const PARA_BREAK = /\n(?:[ \t\u3000\u00a0]*\n)+/;
+const hasText = (t: string) => !!t.replace(/\n+$/, '').trim();
+/** Where each paragraph of the text as counted before lines of only spaces parted them (apart only at empty lines) starts among its paragraphs
+ *  now, and their number last — for a place kept by its paragraph's number then (db Locator.split, views/reader.ts).
+ *  null: counted the same either way. */
+export function oldParagraphStarts(text: string): number[] | null {
+  const starts: number[] = []; let n = 0;
+  for (const p of text.replace(/\r\n?/g, '\n').split(/\n{2,}/)) { if (!hasText(p)) continue; starts.push(n); n += Math.max(1, p.split(PARA_BREAK).filter(hasText).length); }
+  starts.push(n);
+  return n === starts.length - 1 ? null : starts;
+}
+
 export function textToParagraphs(text: string, container: HTMLElement): void {
   // Blank-line separated paragraphs (a line of spaces or full-width spaces is blank too: Chinese and Japanese web novels
   // often «empty» their lines that way); single newlines are kept as line breaks.
-  const paras = text.replace(/\r\n?/g, '\n').split(/\n(?:[ \t\u3000\u00a0]*\n)+/);
+  const paras = text.replace(/\r\n?/g, '\n').split(PARA_BREAK);
   // A long text in runs of paragraphs (div.kr-run), each laid out only when near the screen (content-visibility in
   // reader.css): a novel of several megabytes was laid out whole before its first line showed — seconds on a phone.
   // Until a run is laid out its height is reckoned from its characters and paragraphs (--kr-run-c, --kr-run-p; the

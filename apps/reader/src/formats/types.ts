@@ -58,6 +58,9 @@ export interface FlowRender {
    *  sections (the same elements); `toc`, `images` and `rtl` are then those of the whole book. Resolves false when the
    *  render was disposed first. */
   rest?(): Promise<boolean>;
+  /** A plain text whose paragraphs were counted otherwise before lines of only spaces parted them (formats/shared.ts oldParagraphStarts): where
+   *  each of those starts now, their number last — a place kept by number then is found again (views/reader.ts). */
+  oldBlocks?: number[];
 }
 
 export interface FlowHandler {

@@ -9,7 +9,9 @@
 //     the whole paragraph is ragged — with the switch on, and off (the picture's own setting, the book's formatting on);
 //  4. «Largest word gap»: a control under Alignment (Tight, Medium, Loose), stored; justified spaces set closer under
 //     Tight; no gap on the page or in the picture wider than a space and the limit (0.55 em under Tight);
-//  5. the switch remembered: turned off, stored off, and the sheet opened again starts off.
+//  5. the switch remembered: turned off, stored off, and the sheet opened again starts off;
+//  6. on, the book's formatting off: lines broken by <br> stay apart; a picture inside a paragraph is drawn; across
+//     paragraphs only the one the page sets ragged is ragged; a picture past a long passage's cut is drawn after its words.
 // With «ar»: an Arabic book and interface — the picture right to left, its lines the page's, no letter spacing.
 // Screenshots (deviceScaleFactor 2) in KR_SHOTS when given.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
@@ -39,9 +41,17 @@ async function makeEpub(file) {
   z.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   z.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
   const filler = Array.from({ length: 6 }, (_, i) => `<p>[F${i}] ${PARAS[0]}</p>`).join('');
-  z.file('OEBPS/c1.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${LANG}"><head><title>t</title></head><body><h2>One</h2>${filler}${PARAS.map((x, i) => `<p id="p${i}">${x}</p>`).join('')}${filler}</body></html>`);
+  // (Section 6: lines broken by <br>; a picture inside a paragraph; three paragraphs in a <div>, the middle one with a gap too wide
+  // to justify (a long word that cannot be broken, after two short ones); a passage longer than the picture holds, a
+  // picture past its cut.)
+  const longRun = Array.from({ length: 10 }, (_, i) => `<p id="L${i}">${PARAS[1]}</p>`).join('');
+  const extra = `<p id="poem">The woods are lovely<br/>dark and deep</p><p id="pp">Before the picture we waited <img src="dot.png" alt=""/> and after it we went home.</p>`
+    + `<div><p id="j1">[J1] ${PARAS[0]}</p><p id="j2">${PARAS[2].split(' ').slice(0, 3).join(' ')} 0123456789012345678901234567 ${PARAS[2]}</p><p id="j3">[J3] ${PARAS[0]}</p></div>`
+    + `${longRun}<p id="Lpic"><img src="dot.png" alt=""/></p><p id="Lend">${PARAS[2]}</p>`;
+  z.file('OEBPS/dot.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  z.file('OEBPS/c1.xhtml', `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="${LANG}"><head><title>t</title></head><body><h2>One</h2>${filler}${PARAS.map((x, i) => `<p id="p${i}">${x}</p>`).join('')}${filler}${extra}</body></html>`);
   z.file('OEBPS/nav.xhtml', '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">One</a></li></ol></nav></body></html>');
-  z.file('OEBPS/content.opf', `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">kr-tpr-${LANG}</dc:identifier><dc:title>Copper Boats</dc:title><dc:language>${LANG}</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`);
+  z.file('OEBPS/content.opf', `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">kr-tpr-${LANG}</dc:identifier><dc:title>Copper Boats</dc:title><dc:language>${LANG}</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="dot" href="dot.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>`);
   fs.writeFileSync(file, await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
 }
 
@@ -52,6 +62,7 @@ async function makeEpub(file) {
   const ctx = await br.newContext({ viewport: { width: 360, height: 804 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: LANG });
   const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
   // (Every piece of text drawn on the picture, with its face, place, direction and letter spacing.)
+  await p.addInitScript(() => { window.__pics = []; const di = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (img, ...r) { if (this.canvas.width === 1080 && img instanceof HTMLImageElement && img.naturalWidth === 1) window.__pics.push({ y: r[1], h: r[3], H: this.canvas.height }); return di.call(this, img, ...r); }; });
   await p.addInitScript(() => { window.__drawn = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t, x, y, ...r) { if (this.canvas.width === 1080) window.__drawn.push({ t, x, y: Math.round(y), font: this.font, dir: this.direction, align: this.textAlign, ls: this.letterSpacing, w: this.measureText(t).width, sp: this.measureText(' ').width }); return f.call(this, t, x, y, ...r); }; });
   await p.goto(`http://127.0.0.1:${server.address().port}/`);
   await p.evaluate((l) => { localStorage.setItem('kr.lang', l); localStorage.setItem('kr.update.lastCheck', String(Date.now())); localStorage.setItem('kr.visual', JSON.stringify({ readingMode: 'continuous', bookPage: 'never' })); }, LANG);
@@ -168,6 +179,47 @@ async function makeEpub(file) {
   await p.evaluate(() => document.querySelector('.snap-read-row .switch')?.click()); await p.waitForTimeout(500);
   ok('turned on again: stored on', (await stored()).snapReading === true);
   await close();
+  // 6. «Use my reading settings» on, the book's formatting off (as at first): lines broken by <br> stay apart; a
+  // picture inside a paragraph is drawn; across paragraphs, smart justify sets ragged only the paragraph the page sets
+  // ragged; a picture past the cut of a long passage is drawn after its words, not over the card's foot.
+  await setVisual({ justifyGap: 'medium' }); await openBook();
+  /** Select from the start of the first element matching `a` to the end of the one matching `b` (each found by a test on its text). */
+  const openSel = async (a, b) => {
+    await p.evaluate(([a, b]) => {
+      const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; const find = (k) => { const [kind, arg] = k; return kind === 'starts' ? ps.find((x) => x.textContent.startsWith(arg)) : kind === 'has' ? ps.find((x) => x.textContent.includes(arg)) : kind === 'after' ? ps[ps.findIndex((x) => x.textContent.includes(arg)) + 1] : kind === 'pic' ? ps.findLast((x) => x.querySelector('img') && !x.textContent.trim()) : ps[ps.length - 1]; };
+      const s0 = find(a), s1 = find(b); s0.scrollIntoView({ block: 'center' });
+      const r = document.createRange(); r.setStart(s0, 0); r.setEnd(s1, s1.childNodes.length);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); window.__drawn = []; window.__pics = [];
+    }, [a, b]);
+    await p.waitForTimeout(400); await p.evaluate(() => document.dispatchEvent(new Event('selectionchange'))); await p.waitForTimeout(500);
+    await p.click(`.sel-toolbar button:has-text("${LANG === 'ar' ? 'صوِّر النص' : 'Text as image'}")`, { timeout: 10000 });
+    await p.waitForSelector('.snap-preview'); await p.waitForTimeout(800);
+    if (await p.evaluate(() => document.querySelector('.snap-fmt-row input')?.checked)) { await p.evaluate(() => { window.__drawn = []; window.__pics = []; document.querySelector('.snap-fmt-row .switch')?.click(); }); await p.waitForTimeout(900); }
+  };
+  await openSel(['starts', 'The woods'], ['starts', 'The woods']);
+  const poem = (await picLines()).map((l) => l.words.join(' '));
+  ok('a line broken by <br>: two lines in the picture, the words not run together', !poem.some((l) => /lovelydark|lovely dark/.test(l)) && poem.some((l) => l.endsWith('lovely')) && poem.some((l) => l.startsWith('dark')), poem);
+  await close();
+  await openSel(['starts', 'Before the picture'], ['starts', 'Before the picture']);
+  const inPic = await p.evaluate(() => window.__pics.splice(0));
+  ok('a picture inside a paragraph (switch on at first): drawn in the picture', inPic.length === 1, inPic);
+  await close();
+  const rag = await p.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; const i = ps.findIndex((x) => x.textContent.includes('0123456789')); return [ps[i - 1], ps[i], ps[i + 1]].map((x) => x.hasAttribute('data-kr-rag')); });
+  ok('(set-up: on the page, only the middle paragraph is ragged)', rag.join() === 'false,true,false', rag);
+  const firstLines = await p.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; const el = ps.find((x) => x.textContent.startsWith('[J1]')); const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; });
+  await openSel(['starts', '[J1]'], ['starts', '[J3]']);
+  const jl = await picLines(); const before = jl.slice(0, firstLines);
+  ok('across paragraphs: the paragraph the page justifies is justified in the picture too (one wide gap elsewhere does not rag it)', firstLines > 2 && noShortLine(before) && before.slice(0, -1).some((l) => stretch(l) > 0.01), { firstLines, lines: before.map((l) => [Math.round(l.left), Math.round(l.right)]) });
+  await close();
+  // (The picture far down loaded first: pictures are fetched as they come near the screen.)
+  await p.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; ps.findLast((x) => x.querySelector('img') && !x.textContent.trim())?.scrollIntoView({ block: 'center' }); });
+  await p.waitForFunction(() => { const ps = [...document.querySelectorAll('.reader-flow .kr-content p')]; return ps.findLast((x) => x.querySelector('img') && !x.textContent.trim())?.querySelector('img').naturalWidth > 0; }, null, { timeout: 8000 }).catch(() => undefined);
+  await openSel(['after', '0123456789'], ['last']);
+  const cutPic = await p.evaluate(() => window.__pics.splice(0)); const cutText = await picLines();
+  const cp = cutPic[0];
+  ok('a picture past the cut of a long passage: drawn inside the picture, below the words, over no text', !!cp && cp.y + cp.h <= cp.H && cutText.every((l) => l.y < cp.y || l.y > cp.y + cp.h + 2) && cutText.some((l) => l.y < cp.y), { cp, ys: cutText.map((l) => l.y).slice(-6) });
+  await close();
+
   ok('no page errors', errors.length === 0, errors);
   await br.close(); server.close();
   console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

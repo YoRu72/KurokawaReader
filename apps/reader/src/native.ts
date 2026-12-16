@@ -167,8 +167,11 @@ export function launchUrl(wait = 800): Promise<string | null> {
   let late = false;
   const ask = (async () => {
     const kept = await takeOpened();
-    if (kept !== undefined) return kept;
-    return (await app.getLaunchUrl().catch(() => null))?.url ?? null;
+    if (kept) return kept;
+    // (The shell keeps only files: the app's own links it was started with — words or a link shared, kurokawareader://open,
+    // a sign-in's return — are asked for as before. A file it reports again is not taken: one kept was taken already.)
+    const u = (await app.getLaunchUrl().catch(() => null))?.url ?? null;
+    return kept === null && isHandedFile(u) ? null : u;
   })();
   void ask.then((u) => { if (late && u) void handleUrl(u); });
   return Promise.race([ask, new Promise<null>((res) => window.setTimeout(() => { late = true; res(null); }, wait))]);

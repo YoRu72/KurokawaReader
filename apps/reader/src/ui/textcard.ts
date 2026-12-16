@@ -115,18 +115,28 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
   let host: HTMLElement;
   if (bookFormat) host = ps.copy.cloneNode(true) as HTMLElement;
   else {
-    // (The copy's own words, block by block: its no-break spaces kept — a one-letter word held to the next as on the page.)
+    // (The copy's own words, block by block: its no-break spaces kept — a one-letter word held to the next as on the page;
+    // its line breaks kept — a <br>, a new line of a plain text or a <pre> — as LS until set again as <br>; and the
+    // picture drawn inside the words kept in its place between them, as OBJ.)
     host = ps.block.cloneNode(false) as HTMLElement;
+    const LS = '\u2028', OBJ = '\uFFFC';
     const leaves = [...ps.copy.querySelectorAll(BLOCK)].filter((e) => !e.querySelector(BLOCK));
-    const flat = (x: string) => x.replace(/[ \t\n\r\f]+/g, ' ').trim();
-    const words = (e: Element) => { const c = e.cloneNode(true) as Element; c.querySelectorAll('rt, rp, script, style').forEach((x) => x.remove()); return c.textContent ?? ''; };
-    // (… and the picture drawn inside the words kept in its place between them.)
+    const flat = (x: string) => x.replace(/[ \t\n\r\f]+/g, ' ').replace(/ ?\u2028 ?/g, LS).replace(/^\s+|\s+$/g, '');
     const isPic = (e: Element) => pic?.where === 'inside' && e instanceof HTMLImageElement && (pic.img.id ? e.id === pic.img.id : e.getAttribute('src') === pic.img.getAttribute('src'));
-    let paras: (string | Element)[] = leaves.length ? [...ps.copy.querySelectorAll(`${BLOCK}, img`)].flatMap((e): (string | Element)[] => (e.tagName === 'IMG' ? (isPic(e) ? [e.cloneNode(false) as Element] : []) : leaves.includes(e) ? [flat(words(e))] : [])) : [flat(words(ps.copy))];
+    const words = (e: Element) => {
+      const c = e.cloneNode(true) as Element; c.querySelectorAll('rt, rp, script, style').forEach((x) => x.remove());
+      c.querySelectorAll('br').forEach((x) => x.replaceWith(LS)); c.querySelectorAll('img').forEach((x) => { if (isPic(x)) x.replaceWith(OBJ); });
+      const t = c.textContent ?? ''; return e.closest('pre, .kr-txt') ? t.replace(/\r?\n/g, LS) : t;
+    };
+    const fill = (into: HTMLElement, x: string) => x.split(OBJ).forEach((part, i) => {
+      if (i) into.append(pic!.img.cloneNode(false));
+      part.split(LS).forEach((line, j) => { if (j) into.append(document.createElement('br')); if (line) into.append(line); });
+    });
+    let paras: (string | Element)[] = leaves.length ? [...ps.copy.querySelectorAll(`${BLOCK}, img`)].flatMap((e): (string | Element)[] => (e.tagName === 'IMG' ? (isPic(e) && !leaves.some((l) => l.contains(e)) ? [e.cloneNode(false) as Element] : []) : leaves.includes(e) ? [flat(words(e))] : [])) : [flat(words(ps.copy))];
     paras = paras.filter(Boolean);
     if (!paras.some((x) => typeof x === 'string')) paras = ps.text.replace(/\r/g, '').split(/\n+/).map(flat).filter(Boolean);
-    if (/^(P|LI|DD|DT|H[1-6]|FIGCAPTION|TD|TH|PRE|BLOCKQUOTE)$/.test(host.tagName)) host.textContent = paras.filter((x) => typeof x === 'string').join(' ');
-    else for (const x of paras) host.append(typeof x === 'string' ? Object.assign(document.createElement('p'), { textContent: x }) : x);
+    if (/^(P|LI|DD|DT|H[1-6]|FIGCAPTION|TD|TH|PRE|BLOCKQUOTE)$/.test(host.tagName)) paras.forEach((x, i) => { if (i && typeof x === 'string') host.append(' '); if (typeof x === 'string') fill(host, x); else host.append(x); });
+    else for (const x of paras) { if (typeof x === 'string') { const p = document.createElement('p'); fill(p, x); host.append(p); } else host.append(x); }
   }
   if (ps.dropCapGuard) host.prepend(document.createElement('p'));
   const bcs = getComputedStyle(ps.block);
@@ -147,7 +157,9 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
   try {
     // (Smart justify judges the copy as it would the page: a paragraph set again from the middle has other lines.)
     const align = document.querySelector<HTMLElement>('.reader')?.dataset.align;
-    const paras = [host, ...host.querySelectorAll<HTMLElement>('p, li, blockquote, dd')];
+    // (The host only when it is a paragraph itself: the page never judges the div a run of paragraphs is in — judged, one
+    // wide gap anywhere set every paragraph in it ragged.)
+    const paras = [...(host.matches('p, li, blockquote, dd') ? [host] : []), ...host.querySelectorAll<HTMLElement>('p, li, blockquote, dd')];
     for (const p of paras) { p.removeAttribute('data-kr-rag'); p.removeAttribute('data-kr-loose'); }
     if (align === 'smart' || align === 'book') for (const p of paras) sj.settle(p);
     const hcs = getComputedStyle(host); const hr = host.getBoundingClientRect();
@@ -201,7 +213,8 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
     const kept = items.filter((x) => x.top < cut);
     let bottom = Math.max(...kept.map((x) => x.bottom));
     let picBox: PageSet['pic'];
-    if (slot) { const r = slot.getBoundingClientRect(); picBox = { x: r.left - left, y: r.top - hr.top - top, w: r.width, h: r.height }; if (r.top - hr.top < cut) bottom = Math.max(bottom, r.bottom - hr.top); }
+    // (A picture past the cut is not placed: it would be drawn below the words, over the card's footer — it then comes after them.)
+    if (slot) { const r = slot.getBoundingClientRect(); if (r.top - hr.top < cut) { picBox = { x: r.left - left, y: r.top - hr.top - top, w: r.width, h: r.height }; bottom = Math.max(bottom, r.bottom - hr.top); } }
     for (const x of kept) { x.top -= top; x.bottom -= top; x.base -= top; }
     return { items: kept, w: cw, h: bottom - top, pic: picBox };
   } finally { host.remove(); }
@@ -349,7 +362,7 @@ export async function renderTextCanvas(o: TextCardOptions): Promise<HTMLCanvasEl
   // (With a picture inside the words: the words before it and after it as two runs, the picture between.)
   const runs: (string[] | 'pic')[] = [];
   const wrapText = (tx: string) => { const ls = wrap(measure, tx.trim(), W - pad * 2); const maxLines = 60; const out = ls.slice(0, maxLines); if (ls.length > maxLines) out[maxLines - 1] += ' …'; return out; };
-  if (set || page) { if (pic?.where === 'before') runs.push('pic'); runs.push([]); if (pic && pic.where !== 'before' && !(page && pic.where === 'inside')) runs.push('pic'); }
+  if (set || page) { if (pic?.where === 'before') runs.push('pic'); runs.push([]); if (pic && pic.where !== 'before' && !(page?.pic && pic.where === 'inside')) runs.push('pic'); }
   else if (pic?.where === 'inside') { if (pic.before) runs.push(wrapText(pic.before)); runs.push('pic'); if (pic.after) runs.push(wrapText(pic.after)); }
   else if (pic?.where === 'before') { runs.push('pic', wrapText(o.text)); }
   else { runs.push(wrapText(o.text)); if (pic) runs.push('pic'); }

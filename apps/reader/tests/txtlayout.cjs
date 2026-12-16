@@ -6,7 +6,10 @@
 //  3. every line of a block starts at the same place — with no indent and with one chosen (each line alike);
 //  4. its «第一章 …» lines between «#####» lines make its contents (the top bar names the chapter read);
 //  5. GBK, Big5, Shift-JIS, EUC-KR and UTF-16 without its mark open as text; CRLF and lines of full-width spaces
-//     part the paragraphs; the title is read from «书名：…» past a ruler line.
+//     part the paragraphs; the title is read from «书名：…» past a ruler line; UTF-16 without its mark whose bytes
+//     are all below 80 (English; Arabic little-endian) opens as text too, not as UTF-8 full of NULs;
+//  6. a place kept when lines of full-width spaces did not part paragraphs (Locator without `split`, its block counted
+//     over the larger paragraphs then) opens where it was, not at the paragraph that number names now.
 // The books are made here (made-up text; the legacy encodings built from the browser's own decoders).
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path'); const os = require('os');
 const DIST = process.env.KR_DIST ? path.resolve(process.env.KR_DIST) : path.resolve(__dirname, '../dist');
@@ -37,6 +40,8 @@ const encode = (text, enc) => { const t = table(enc); const out = []; for (const
 const ENC_ZH = '第一章 桥边的约定\n\n街道上人来人往，卖花的老人推着车慢慢走过。\n\n“这已经是第几次了？”他问道。';
 const ENC_TW = '第一章 橋邊的約定\n\n街道上人來人往，賣花的老人推著車慢慢走過。\n\n「這已經是第幾次了？」他問道。';
 const ENC_JA = '第一章 橋の約束\n\n通りには人が行き交い、花売りの老人が車をゆっくりと押していった。\n\n「これで何度目だろう」と彼は聞いた。';
+const ENC_EN = 'Chapter One\n\nThe ferryman rowed the empty boat across the grey lake.\n\nHe counted the lanterns on the far shore.';
+const ENC_AR = 'الفصل الأول\n\nجدف المراكبي بالقارب الفارغ عبر البحيرة الرمادية.\n\nوعد الفوانيس على الشاطئ البعيد.';
 const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고, 꽃을 파는 노인이 수레를 천천히 밀고 지나갔다.\n\n"이게 몇 번째야?" 그가 물었다.';
 
 (async () => {
@@ -46,6 +51,7 @@ const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고,
     novel: write('xinghe.txt', novel()), ja: write('chizu.txt', JA), zh: write('chuntian.txt', ZH),
     gbk: write('gbk.txt', encode(ENC_ZH, 'gb18030')), big5: write('big5.txt', encode(ENC_TW, 'big5')), sjis: write('sjis.txt', encode(ENC_JA, 'shift_jis')),
     euckr: write('euckr.txt', encode(ENC_KO, 'euc-kr')), u16le: write('u16le.txt', Buffer.from(ENC_ZH, 'utf16le')), u16be: write('u16be.txt', Buffer.from(ENC_ZH, 'utf16le').swap16()),
+    u16en: write('u16en.txt', Buffer.from(ENC_EN, 'utf16le')), u16enbe: write('u16enbe.txt', Buffer.from(ENC_EN, 'utf16le').swap16()), u16ar: write('u16ar.txt', Buffer.from(ENC_AR, 'utf16le')),
   };
   const br = await chromium.launch(); const errors = [];
   const ctx = await br.newContext({ viewport: { width: 360, height: 804 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block', locale: LANG });
@@ -104,6 +110,14 @@ const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고,
   const sb = await p.evaluate(() => { const e = [...document.querySelectorAll('.reader-flow .kr-rule')][0]; if (!e) return false; const r = e.getBoundingClientRect(); return r.width <= e.parentElement.getBoundingClientRect().width + 1; });
   ok('a ruler line is no wider than its paragraph', sb);
 
+  // 6: a place kept before lines of full-width spaces parted paragraphs: its old block 4 is the second chapter's text
+  // (now the paragraph after that chapter's title, 2 + 41 + 1 = 44), not today's paragraph 4.
+  await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(1000);
+  await p.evaluate((id) => new Promise((res) => { const r = indexedDB.open('kurokawa-reader'); r.onsuccess = () => { const st = r.result.transaction('books', 'readwrite').objectStore('books'); const q = st.get(id); q.onsuccess = () => { const b = q.result; b.progress = { bookId: id, block: 4, offset: 0, pct: 0.35 }; st.put(b).onsuccess = () => res(); }; }; }), nb.id);
+  await open(nb);
+  const at = await p.evaluate(() => { const ps = [...document.querySelectorAll('.reader-flow p.kr-txt')]; const i = ps.findIndex((x) => x.getBoundingClientRect().bottom > 70); return { i, text: ps[i]?.textContent.slice(0, 20), prev: ps[i - 1]?.textContent.slice(0, 80) }; });
+  ok('a place kept by the old paragraph count opens where it was (the second chapter\'s text)', Math.abs(at.i - 44) <= 1, at);
+
   // 1: other languages.
   await open(await importBook(files.ja));
   ok('kanji-heavy Japanese is still Japanese', (await cjk()) === 'ja', await cjk());
@@ -112,7 +126,7 @@ const ENC_KO = '제1장 다리의 약속\n\n거리에는 사람들이 오가고,
 
   // 5: encodings.
   const first = () => p.evaluate(() => [...document.querySelectorAll('.reader-flow p.kr-txt')].map((x) => x.textContent).join('\n\n'));
-  for (const [k, want, line] of [['gbk', ENC_ZH, '卖花的老人'], ['big5', ENC_TW, '賣花的老人'], ['sjis', ENC_JA, '花売りの老人'], ['euckr', ENC_KO, '꽃을 파는 노인'], ['u16le', ENC_ZH, '卖花的老人'], ['u16be', ENC_ZH, '卖花的老人']]) {
+  for (const [k, want, line] of [['gbk', ENC_ZH, '卖花的老人'], ['big5', ENC_TW, '賣花的老人'], ['sjis', ENC_JA, '花売りの老人'], ['euckr', ENC_KO, '꽃을 파는 노인'], ['u16le', ENC_ZH, '卖花的老人'], ['u16be', ENC_ZH, '卖花的老人'], ['u16en', ENC_EN, 'grey lake'], ['u16enbe', ENC_EN, 'grey lake'], ['u16ar', ENC_AR, 'البحيرة الرمادية']]) {
     await open(await importBook(files[k]));
     const got = (await first()).replace(/[“”]/g, '"');  // (typographic quotes are the reader's, on by default)
     ok(`${k}: opens as its text`, got === want.replace(/[“”]/g, '"'), got.slice(0, 60));
