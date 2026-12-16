@@ -16,7 +16,9 @@ import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, t
 import { streamHooks } from './hooks';
 import type { Debrid, DebridId } from '../debrid';
 
-export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number }
+export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number;
+  /** The title's name and year (the torrent sites that search by name, streams/sites.ts). */
+  name?: string; year?: number }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
 export type Target = TitleTarget | AnimeTarget;
 export interface Group { id: string; name: string; kind: SourceKind; order: number; state: 'loading' | 'done' | 'failed'; error?: string; items: StreamItem[] }
@@ -78,6 +80,15 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
       const T = await import('../tv/torrentio');
       return (await withTimeout(T.streamEntries(t.type, id), SOURCE_TIMEOUT, 'torrents')).flatMap(({ raw, rel }) => { const it = parseStreamEntry(raw, src); if (!it) return []; it.release = { ...rel, hints: it.release.hints }; it.seeders = rel.seeders; it.size ||= rel.size; return [it]; });
     } });
+  }
+  // (The torrent sites of the Torrent search add-on that serve a title's page — streams/sites.ts —: after the built-in
+  // torrents, before the user's own add-ons.)
+  if (scope !== 'plugins') {
+    const W = await import('./sites');
+    if (W.titleCtx(t)) (await W.titleSites()).forEach((a, k) => {
+      const src = { id: `site:${a.id}`, name: a.name, kind: 'provider' as const }; has.any = true;
+      out.push({ ...src, order: -1 + (k + 1) / 1000, run: () => W.askSite(a, t, src) });
+    });
   }
   all.forEach((p, i) => {
     if (p.format === 'stremio' && p.enabled && servesStreams(p)) has.any = true;

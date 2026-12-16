@@ -47,7 +47,7 @@ async function checkOne(f: Follow, limit: ReturnType<typeof AS.createLimiter>, s
     const key = AS.grabKey(f.id, v.season, v.episode); if (claimed.has(key) || now.grabbedKeys?.includes(key)) return;
     attempted++;
     // (Every source the «Ask for streams from» setting allows — the built-in torrents, the add-ons, the plugins.)
-    const items = await (async () => { const { gather } = await import('../streams/gather'); const s = await gather({ kind: 'title', type: 'series', metaId: f.id, season: v.season, episode: v.episode, videoId: v.id, tmdbId: m.tmdb }); await s.done; return s.items(); })().catch(() => []);
+    const items = await (async () => { const { gather } = await import('../streams/gather'); const s = await gather({ kind: 'title', type: 'series', metaId: f.id, season: v.season, episode: v.episode, videoId: v.id, tmdbId: m.tmdb, name: m.name }); await s.done; return s.items(); })().catch(() => []);
     const { resolveBestDownload } = await import('../streams/autoDownload');
     const pick = await resolveBestDownload(items, { allowP2p: now.allowP2p !== false, maxHeight: Number(now.quality || tvPrefs().quality) || null, hint: { season: v.season, episode: v.episode }, signal, ...(tvPrefs().debrid ? {} : { services: [] }) }).catch(() => null);
     if (!pick || signal.aborted) return;

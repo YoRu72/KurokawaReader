@@ -231,7 +231,7 @@ function pickFile(x: Task, v?: TvEpisode): number {
   return [...vids].sort((a, b) => b.size - a.size)[0].index;
 }
 /** The gathering target of a film or an episode (its own id from the title data). */
-const targetOf = (m: TvMeta, v?: TvEpisode): TitleTarget => ({ kind: 'title', type: m.type, metaId: m.id, season: v?.season, episode: v?.episode, videoId: v?.id, tmdbId: m.tmdb });
+const targetOf = (m: TvMeta, v?: TvEpisode): TitleTarget => ({ kind: 'title', type: m.type, metaId: m.id, season: v?.season, episode: v?.episode, videoId: v?.id, tmdbId: m.tmdb, name: m.name, year: Number(String(m.year ?? m.releaseInfo ?? '').slice(0, 4)) || undefined });
 const watchTarget = (m: TvMeta, v?: TvEpisode): WatchTarget => {
   const target = targetOf(m, v);
   return { title: titleOf(m, v), target, parentId: m.id, type: m.type, videoId: targetId(target), season: v?.season, episode: v?.episode,

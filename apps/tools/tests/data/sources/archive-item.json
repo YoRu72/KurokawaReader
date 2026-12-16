@@ -1,0 +1,54 @@
+{
+ "server": "ia000.example.test",
+ "dir": "/0/items/paper_lighthouse_1931",
+ "metadata": {
+  "identifier": "paper_lighthouse_1931",
+  "title": "The Paper Lighthouse",
+  "year": "1931",
+  "mediatype": "movies",
+  "collection": [
+   "feature_films"
+  ]
+ },
+ "files": [
+  {
+   "name": "PaperLighthouse.mp4",
+   "format": "h.264",
+   "size": "815842023",
+   "source": "original",
+   "height": "480"
+  },
+  {
+   "name": "PaperLighthouse.ogv",
+   "format": "Ogg Video",
+   "size": "436778768",
+   "source": "derivative",
+   "height": "300"
+  },
+  {
+   "name": "PaperLighthouse.gif",
+   "format": "Animated GIF",
+   "size": "358832",
+   "source": "derivative"
+  },
+  {
+   "name": "HD/Paper Lighthouse 1080.mp4",
+   "format": "h.264 HD",
+   "size": "1902907166",
+   "source": "original",
+   "height": "1080"
+  },
+  {
+   "name": "PaperLighthouse.srt",
+   "format": "SubRip",
+   "size": "30000",
+   "source": "original"
+  },
+  {
+   "name": "paper_lighthouse_1931_archive.torrent",
+   "format": "Archive BitTorrent",
+   "size": "50381",
+   "source": "metadata"
+  }
+ ]
+}

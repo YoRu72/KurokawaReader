@@ -21,7 +21,7 @@ export async function preloadNextSources(m: { anilistId?: number; imdbId?: strin
     const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);
     const vs = (meta.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === m.season && v.episode === m.episode); const next = i >= 0 ? vs[i + 1] : undefined;
     if (!next || !cm.aired(next)) return;
-    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
+    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb, name: meta.name });
     await (await import('./resolve')).warmSession(s, { season: next.season, episode: next.episode });
   } else if (m.anilistId) {
     const al = await import('../anilist'); const a = await al.media(m.anilistId);
