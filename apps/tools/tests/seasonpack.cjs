@@ -162,6 +162,55 @@ const xml = { apo: fs.readFileSync(path.join(FX, 'apothecary.xml'), 'utf8'), kur
   const br = await P.downloadBatch(anime, kAuto.batch, 24);
   ok('download: a batch handed over once, with the episodes not had', br.queued === 1 && calls.length === 1 && calls[0].ep === 0 && eqSet(calls[0].eps, range(3, 24)), calls[0]);
 
+  // ---------- what is included: episodes and a pack's files chosen before anything starts ----------
+  { const calls2 = []; globalThis.__add = async (a, r, ep, eps, o) => { calls2.push({ ep, eps, o }); };
+    globalThis.__have = new Set([2]);
+    const r1 = await P.downloadPlan(anime, auto, { only: [1, 3, 4] });
+    ok('choose: only the episodes turned on are handed over (2 had, 5–10 off)', r1.queued === 3 && eqSet(calls2.map((c) => c.ep), [1, 3, 4]), calls2.map((c) => c.ep));
+    // A pack of 12, its files read: «Show - 01..12», an NCOP, an .ass beside 03, a note, another season's file.
+    const SH2 = { titles: ['Test Show'], season: 1, episodes: 12, aired: 12 };
+    const files = [...range(1, 12).map((n) => ({ index: n - 1, path: `[Alpha] Test Show (01-12)/[Alpha] Test Show - ${String(n).padStart(2, '0')} [1080p].mkv`, size: 1000 + n })),
+      { index: 12, path: '[Alpha] Test Show (01-12)/Extras/[Alpha] Test Show - NCOP1 [1080p].mkv', size: 50 },
+      { index: 13, path: '[Alpha] Test Show (01-12)/[Alpha] Test Show - 03 [1080p].ass', size: 5 },
+      { index: 14, path: '[Alpha] Test Show (01-12)/readme.txt', size: 1 },
+      { index: 15, path: '[Alpha] Test Show (01-12)/[Alpha] Test Show S02E01 [1080p].mkv', size: 900 }];
+    const fs = P.packFiles(files, SH2); const have = new Set([1]); const c = { off: new Set([4]), files: new Map() };
+    ok('pack: files matched to episodes (12 episodes, the NCOP an extra, another season\'s file none)', fs.slice(0, 12).every((f, i) => f.video && JSON.stringify(f.eps) === `[${i + 1}]`) && fs[12].extra && !fs[12].eps.length && fs[13].sub && !fs[14].video && !fs[15].eps.length, fs.map((f) => [f.index, f.eps, f.extra]));
+    ok('pack: at first every episode not had (1) and not turned off (4); extras and other files out', eqSet(fs.filter((f) => P.fileOn(f, c, have)).map((f) => f.index), [1, 2, 4, 5, 6, 7, 8, 9, 10, 11]));
+    ok('pack: the files handed over — chosen videos and the subtitle beside 03', eqSet(P.chosenFiles(fs, c, have), [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13]) && eqSet(P.chosenEps(fs, 1, 12, c, have), [2, 3, 5, 6, 7, 8, 9, 10, 11, 12]));
+    c.files.set(12, true); c.files.set(2, false);
+    ok('pack: a file set by hand wins (NCOP on, 03 off → its subtitle out too)', eqSet(P.chosenFiles(fs, c, have), [1, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+    ok('pack: a file had is never on, even set by hand', (c.files.set(0, true), !P.fileOn(fs[0], c, have)));
+    ok('pack: its list not read → the episodes by number', eqSet(P.chosenEps(null, 1, 6, { off: new Set([3]), files: new Map() }, have), [2, 4, 5, 6]));
+    const pr = P.prioritiesForEps(files, SH2, [2, 3]);
+    ok('pack read later: the choice by episode → priorities (02, 03 and its subtitle)', pr && pr.length === 16 && eqSet(pr.map((v, i) => v ? i : -1).filter((i) => i >= 0), [1, 2, 13]), pr);
+    ok('pack read later: no file of those episodes → nothing changed (null)', P.prioritiesForEps(files, SH2, [40]) === null && P.prioritiesForEps(files.slice(0, 1), SH2, [1]) === null);
+    // The batch handed to the entry: its files when known, else held.
+    globalThis.__have = new Set([1]); calls2.length = 0;
+    const bb = { ...kAuto.batch };
+    await P.downloadBatch(anime, bb, 12, { eps: [2, 3, 5], files: [1, 2, 4, 13] });
+    await P.downloadBatch(anime, bb, 12, { eps: [1, 2, 3] });
+    const r0 = await P.downloadBatch(anime, bb, 12, { eps: [], files: [] });
+    ok('batch: the chosen files handed over; unknown files → held with the episodes (had dropped); nothing chosen → nothing', calls2.length === 2 && JSON.stringify(calls2[0].o) === '{"files":[1,2,4,13]}' && eqSet(calls2[0].eps, [2, 3, 5]) && calls2[1].o.hold === true && eqSet(calls2[1].eps, [2, 3]) && r0.total === 0, calls2);
+    // The hold: a stubbed engine; the files arrive while paused → the choice applied, then started.
+    const mkEng = () => { const subs = new Set(); const log = []; return { log, emit: (ts) => subs.forEach((f) => f(ts)), onChange: (f) => { subs.add(f); return () => subs.delete(f); }, setFiles: async (id, p) => { log.push(['setFiles', id, p.join('')]); }, resume: async (id) => { log.push(['resume', id]); } }; };
+    const tk = (files) => [{ id: 'k1', state: files.length ? 'paused' : 'metadata', files: files.map((f) => ({ ...f, done: 0, priority: 1 })) }];
+    const e1 = mkEng(); const h1 = P.holdForFiles(e1, 'k1', (xs) => P.prioritiesForEps(xs, SH2, [2, 3]), { wait: 5000 });
+    e1.emit(tk([])); e1.emit(tk(files));
+    ok('hold: files known while paused → set first, then started (never the whole)', await h1 && JSON.stringify(e1.log) === JSON.stringify([['setFiles', 'k1', '0110000000000100'], ['resume', 'k1']]), e1.log);
+    const e2 = mkEng(); const h2 = P.holdForFiles(e2, 'k1', (xs) => P.prioritiesForEps(xs, SH2, [5]), { wait: 30 });
+    e2.emit(tk([])); await new Promise((r) => setTimeout(r, 60)); e2.emit(tk(files));
+    ok('hold: an engine that fetches nothing while paused is started after the wait; the choice applied when the files come', await h2 && JSON.stringify(e2.log.map((x) => x[0])) === '["resume","setFiles"]' && e2.log[1][2] === '0000100000000000', e2.log);
+    const e3 = mkEng(); const h3 = P.holdForFiles(e3, 'k1', () => null, { wait: 5000 }); e3.emit(tk([])); e3.emit([]);
+    ok('hold: the download removed meanwhile → given up, nothing sent', (await h3) === false && !e3.log.length, e3.log);
+    // aria2 (the computer's engine): the paused magnet is a metadata step with one empty «[METADATA]» file; once resumed
+    // it is followed by the real download under another id (same hash) and the step leaves the list.
+    const H = 'ab'.repeat(20); const e4 = mkEng(); const h4 = P.holdForFiles(e4, 'g1', (xs) => P.prioritiesForEps(xs, SH2, [2, 3]), { wait: 30 });
+    e4.emit([{ id: 'g1', state: 'paused', infoHash: H, source: { magnet: 'magnet:?xt=urn:btih:' + H }, files: [{ index: 0, path: '[METADATA]' + H, size: 0, done: 0, priority: 1 }] }]);
+    await new Promise((r) => setTimeout(r, 60));
+    e4.emit([{ id: 'g2', state: 'downloading', infoHash: H, source: { magnet: 'magnet:?xt=urn:btih:' + H }, files: files.map((f) => ({ ...f, done: 0, priority: 1 })) }]);
+    ok('hold (aria2): the metadata step is not taken for the files; the follower (new id, same hash) gets the choice', await h4 && JSON.stringify(e4.log) === JSON.stringify([['resume', 'g1'], ['setFiles', 'g2', '0110000000000100'], ['resume', 'g2']]), e4.log); }
+
   // ---------- groups typed in order of preference ----------
   const pr1 = P.planSeason(APO, apo, { prefer: ['erai', 'VARYG', 'ToonsHub'] });
   ok('prefer: «erai» first → Erai-raws for every episode, told as the 1st choice', pr1.primary.groupKey === 'ERAIRAWS' && pr1.entries.every((e) => e.release.groupKey === 'ERAIRAWS') && pr1.preferred.index === 0 && !pr1.preferred.unknown.length, pr1.preferred);

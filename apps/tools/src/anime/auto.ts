@@ -57,7 +57,9 @@ export async function downloadedEpisodes(anilistId: number): Promise<Map<number,
 }
 /** A release added for an episode (or `eps`, a batch's wanted ones): from a batch, only those episodes' files
  *  (read from its list first), not the whole of it. */
-export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: number[]): Promise<Task | null> {
+/** `o` (a season's pack, from «Download season»): the files chosen when its list was read; else `hold` — when the list
+ *  cannot be read first, it is added paused and the episodes' files taken the moment the engine knows them. */
+export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: number[], o: { files?: number[]; hold?: boolean } = {}): Promise<Task | null> {
   const source = r.url ? { url: r.url, ...(r.headers ? { headers: r.headers } : {}) } : { magnet: magnetOf(r) };
   const meta = { anilistId: a.id, title: a.title, episode: ep || undefined, batch: (!ep && !!eps) || undefined, cover: a.cover, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx } as Task['meta'];
   // (Through debrid: a cached episode as its one file from the service — src/downloads/viaDebrid.ts —; an uncached
@@ -67,13 +69,17 @@ export async function addFor(a: al.Anime, r: TorrentResult, ep: number, eps?: nu
     const { sendToDebrid } = await import('../debrid/transfers'); await sendToDebrid(source, { meta }); return null;
   }
   const want = eps ?? (ep ? [ep] : []);
-  let files: number[] | undefined = !r.url && r.fileIdx !== undefined && want.length <= 1 ? [r.fileIdx] : undefined;
+  let files: number[] | undefined = !r.url && o.files?.length ? o.files : !r.url && r.fileIdx !== undefined && want.length <= 1 ? [r.fileIdx] : undefined;
+  // (A pack whose file list cannot be read now: never the whole of it in the meantime — added paused, see below.)
+  const unread = !files && !r.url && !!o.hold && want.length > 0 && !(await import('../views/pickFiles').then((PF) => PF.torrentFiles(source)).catch(() => null));
   // (AN3) A batch: its files read once, each mapped to this show's episodes (a second season counted from the first
   // brought into this one, extras and other shows left out) — only the wanted episodes' files and their subtitles.
-  if (!files && !r.url && want.length && (r.type === 'batch' || parseFilename(r.title).batch || !!eps)) files = (await batchFiles(a, source, want).catch(() => null)) ?? undefined;
+  if (!files && !unread && !r.url && want.length && (r.type === 'batch' || parseFilename(r.title).batch || !!eps)) files = (await batchFiles(a, source, want).catch(() => null)) ?? undefined;
   const S = await import('./epState'); const fe = await S.fileEpsForAdd(source, a).catch(() => undefined); if (fe && meta) meta.fileEps = fe; { const L = await import('../downloads/layoutRuntime'); const pp = await L.placePathsFor(source, a).catch(() => undefined); if (pp && meta) meta.placePaths = pp; }
   const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta));
-  return getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}) });
+  const tk = await getEngine().add({ source, name: r.url ? r.title : undefined, sequential: !!r.url, files, meta, ...(dir ? { dir } : {}), ...(unread ? { paused: true } : {}) });
+  if (unread) { const SP = await import('./seasonPack'); const show = await SP.packShowOf(a); void SP.holdForFiles(getEngine(), tk.id, (fs) => SP.prioritiesForEps(fs, show, want)); }
+  return tk;
 }
 
 /** A batch's files for some episodes by the episode index's own map (null: none found, or all of them — the whole is taken). */
