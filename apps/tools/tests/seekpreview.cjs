@@ -4,7 +4,7 @@
 // playing kept), ffmpeg's arguments (key frames only, 160 px, 10 × 3). In a browser (a computer 1280 and a phone 412,
 // English and Arabic) with ffmpeg stubbed (a made-up sheet): hover (computer) / drag (phone) shows the time at once and
 // the picture once its sheet is made, the nearest made picture meanwhile; a phone makes none on battery until «Also on
-// battery»; a stream shows the time alone; an intro found by sound drawn on the bar; Settings → Player rows (the
+// battery»; a stream's frames asked on hover (the time alone until one is made); an intro found by sound drawn on the bar; Settings → Player rows (the
 // switches, the cache's size and «Clear», «Forget found intros» with Undo), targets ≥ 40 / 48 px, no yellow, amber or
 // orange. P15: a file's chapters as ticks, every known part as a span in its kind's style, the chapter named in the
 // pill; none of it for a file without chapters. Shots only with --shots <dir>.
@@ -85,6 +85,8 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       // (ffmpeg stubbed: a sheet asked for is the test's made-up one, after `__sheetWait` ms; a sheet listed in `__holdSheets` waits until released.)
       const files = new Map(); window.__ff = []; window.__holdSheets = new Set(ex.hold || []); window.__release = {};
       const ffmpeg = async (o) => { const a = o.args; window.__ff.push(a); const out = a[a.length - 1];
+        // (A stream's frame — streamFrames.ts, one picture from the link —: the same made-up picture.)
+        if (a.includes('-rw_timeout')) files.set(out, new Uint8Array(await (await fetch(`${base}/media/sheet.jpg`)).arrayBuffer()));
         if (a.some((x) => /tile=10x3/.test(x))) { const from = Number(a[a.indexOf('-ss') + 1]); if (window.__holdSheets.has(from)) await new Promise((r) => { window.__release[from] = r; }); files.set(out, new Uint8Array(await (await fetch(`${base}/media/sheet.jpg`)).arrayBuffer())); }
         return { code: 0, log: '' }; };
       const writeTemp = async (n) => `/tmp/kt/${n}`; const listing = { entries: [entry] };
@@ -198,11 +200,16 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
       const r = await pg.evaluate(() => ({ ticks: document.querySelectorAll('.kt-seek .kt-chapter').length, marks: document.querySelectorAll('.kt-seek .kt-segmark').length, chap: document.querySelectorAll('.kt-pill-chap').length, txt: [...document.querySelectorAll('.kt-preview:not([hidden]) b, .kt-bubble:not([hidden]), .pcx-pill:not([hidden])')].map((b) => b.textContent).join('|') }));
       ok(`${tag}: no chapters — no tick, no mark, the pill the time alone (${r.txt})`, r.ticks === 0 && r.marks === 0 && r.chap === 0 && /^\d+:\d\d$/.test(r.txt.replace(/[٠-٩]/g, '0')), r);
       if (kind !== 'pc') await pg.mouse.up(); await ctx.close(); }
-    // (A stream: the time alone, no sheets.)
-    { const { p: pg, ctx } = await page(kind, lang, { charging: true }); await play(pg, `${BASE}/media/clip.webm`, null); await sleep(2800);
+    // (A stream — streamFrames.ts: no sheets made ahead; the frame under the pointer or the finger asked of ffmpeg from
+    // the link on hover, the time alone in the pill or the bubble meanwhile, the picture — a single one — once made.)
+    { const { p: pg, ctx } = await page(kind, lang, { charging: true }); const url = `${BASE}/media/clip.webm`; await play(pg, url, null); await sleep(2800);
       const q = await at(pg, 0.5); await pg.mouse.move(q.x, q.y); if (kind !== 'pc') { await pg.mouse.down(); await pg.mouse.move(q.x + 1, q.y); } await sleep(200);
-      const v = await view(pg); ok(`${tag}: a stream — the time alone (${v.bubble || v.label}), no picture, no sheets`, (v.bubble || (v.shown && !v.pic)) && !v.pic && (await pg.evaluate(() => window.__ff.length)) === 0, v);
-      await shot(pg, 'seek-stream'); await ctx.close(); }
+      const v = await view(pg); ok(`${tag}: a stream — the time at once (${v.bubble || v.label})`, !!(v.bubble || v.label), v);
+      await pg.waitForFunction(() => { const p = document.querySelector('.kt-preview:not([hidden]) .kt-preview-pic'); return !!p && !p.hidden; }, null, { timeout: 8000 }).catch(() => undefined);
+      const ff = await pg.evaluate(() => window.__ff); const w = await view(pg);
+      ok(`${tag}: a stream — no sheets, one frame at a time asked of the link`, ff.length > 0 && !ff.some((a) => a.some((x) => /tile=10x3/.test(x))) && ff.every((a) => a[a.indexOf('-i') + 1] === url && a[a.indexOf('-frames:v') + 1] === '1'), ff);
+      ok(`${tag}: a stream — the frame's picture once made, a single picture (the pill gone)`, w.shown && w.pic && /^160px/.test(await pg.$eval('.kt-preview-pic', (e) => e.style.backgroundSize)) && !(await pg.$('.kt-bubble:not([hidden]), .pcx-pill:not([hidden])')), w);
+      await shot(pg, 'seek-stream'); if (kind !== 'pc') await pg.mouse.up(); await ctx.close(); }
   }
   // ---- KR_REAL_VIDEO=<a real episode> (local only; never part of CI): played as a local file, its own chapters (as
   // ffprobe reads them) given to the player — the bar's ticks and marks exactly what they say (none for a file without
