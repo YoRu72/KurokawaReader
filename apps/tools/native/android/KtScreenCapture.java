@@ -44,6 +44,8 @@ final class KtScreenCapture {
         } catch (Throwable ignored) {}
     }
 
+    private static final ImageReader.OnImageAvailableListener ON_IMAGE = (r) -> { synchronized (KtScreenCapture.class) { try { Image i = r.acquireLatestImage(); if (i != null) { if (held != null) held.close(); held = i; heldAt = System.currentTimeMillis(); watch(i); } } catch (Throwable ignored) {} } };
+
     /** Started with the system's consent (from KtScreenCapture.Consent), inside the running foreground service. */
     static synchronized boolean start(Context ctx, int code, Intent data) {
         stop();
@@ -55,10 +57,26 @@ final class KtScreenCapture {
             DisplayMetrics dm = new DisplayMetrics(); ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
             width = dm.widthPixels; height = dm.heightPixels;
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
-            reader.setOnImageAvailableListener((r) -> { synchronized (KtScreenCapture.class) { try { Image i = r.acquireLatestImage(); if (i != null) { if (held != null) held.close(); held = i; heldAt = System.currentTimeMillis(); watch(i); } } catch (Throwable ignored) {} } }, h);
+            reader.setOnImageAvailableListener(ON_IMAGE, h);
             display = projection.createVirtualDisplay("kt-screen", width, height, dm.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, h);
             return true;
         } catch (Throwable e) { release(); return false; }
+    }
+    /** The screen turned: the capture made again at the screen's new size. (An auto-mirrored display keeps the size it
+     *  was made with and letterboxes the turned screen into it, so the text read would be boxed in the wrong places.) */
+    static synchronized void resize(Context ctx) {
+        if (display == null || reader == null || thread == null) return;
+        try {
+            DisplayMetrics dm = new DisplayMetrics(); ((WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+            int w = dm.widthPixels, h = dm.heightPixels; if (w == width && h == height) return;
+            ImageReader old = reader; ImageReader nr = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3);
+            nr.setOnImageAvailableListener(ON_IMAGE, new Handler(thread.getLooper()));
+            display.resize(w, h, dm.densityDpi); display.setSurface(nr.getSurface());
+            reader = nr; width = w; height = h;
+            // (A frame of the old size is not handed out: grab() waits for one of the new.)
+            if (held != null) held.close(); held = null;
+            old.close();
+        } catch (Throwable ignored) {}
     }
     static synchronized void stop() { try { if (projection != null) projection.stop(); } catch (Throwable ignored) {} release(); }
     private static void release() {
