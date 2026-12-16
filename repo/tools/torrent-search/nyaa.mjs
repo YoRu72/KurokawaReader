@@ -2,7 +2,8 @@
 // A picked work is asked for by all its names at once (Nyaa's «|» between groups of plain words, one request), its
 // episode with them; anime is looked for in the anime category; a mirror, the category and the filter are its settings.
 const TR = ['http://nyaa.tracker.wf:7777/announce', 'udp://open.stealth.si:80/announce', 'udp://tracker.opentrackr.org:1337/announce', 'udp://exodus.desync.com:6969/announce'].map((x) => `&tr=${encodeURIComponent(x)}`).join('');
-const text = (xml, tag) => { const m = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`).exec(xml); return m ? m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; };
+// (The tag itself, not one whose name starts with it: «nyaa:category» is not «nyaa:categoryId».)
+const text = (xml, tag) => { const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`).exec(xml); return m ? m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; };
 const size = (s) => { const m = /([\d.]+)\s*(KiB|MiB|GiB|TiB|B)/i.exec(s); if (!m) return undefined; return Math.round(Number(m[1]) * { b: 1, kib: 1024, mib: 1048576, gib: 1073741824, tib: 1099511627776 }[m[2].toLowerCase()]); };
 const ep2 = (n) => String(n).padStart(2, '0');
 // (A name as Nyaa matches it: plain words — Nyaa answers nothing to a quoted phrase inside a «(…)|(…)» group —, a

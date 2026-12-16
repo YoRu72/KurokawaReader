@@ -20,15 +20,15 @@ export function hashOf(magnet) {
   return out;
 }
 
-async function ask(q, search) {
-  const url = `${BASE}?${new URLSearchParams({ search, page: '1', pageSize: '50' })}`; let last;
+async function ask(q, search, page = 1) {
+  const url = `${BASE}?${new URLSearchParams({ search, page: String(page), pageSize: '50' })}`; let last;
   for (let i = 0; i < 2; i++) {
     try {
       const r = await q.fetch(url, { headers: { Accept: 'application/json' } });
       if (r.ok) {
         let j; try { j = JSON.parse(await r.text()); } catch { throw Object.assign(new Error('Anime Garden answered with a web page instead of results (it may be checking visitors); try again later'), { final: true }); }
         if (!Array.isArray(j?.resources)) throw Object.assign(new Error('Anime Garden answered in a form this source does not know; the source needs an update'), { final: true });
-        return j.resources;
+        return { rows: j.resources, full: j.resources.length >= 50 && j.pagination?.complete !== true };
       }
       last = new Error(r.status === 429 ? 'Anime Garden is limiting requests right now; try again in a minute' : `Anime Garden answered HTTP ${r.status}`); if (r.status !== 429 && r.status < 500) break;
     } catch (e) { if (e.final) throw e; last = new Error(`Anime Garden could not be reached (${e?.message || e})`); }
@@ -45,10 +45,16 @@ function map(r) {
   const date = r.createdAt ? new Date(r.createdAt) : undefined;
   return { title, link: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${TR}`, hash, size: Number(r.size) || 0, seeders: 0, leechers: 0, downloads: 0, date: date && isFinite(date) ? date : undefined, accuracy: 'low', group: typeof r.fansub?.name === 'string' ? r.fansub.name : undefined, type: r.type === '合集' || isBatch(title) ? 'batch' : undefined };
 }
+// (A batch asked by name on a long-running show: its episodes fill the first page, the collections may be on the
+// next — one more page then, never more; that page failing keeps the first.)
+async function deep(q, search, pages) {
+  const a = await ask(q, search); if (pages < 2 || !a.full) return a.rows;
+  const b = await ask(q, search, 2).catch(() => null); return b ? [...a.rows, ...b.rows] : a.rows;
+}
 // (Several searches at once; one that fails is left out unless all do, and then the first reason is said. The same
 // release listed by two indexes is kept once.)
-async function many(q, queries) {
-  const got = await Promise.allSettled([...new Set(queries)].map((x) => ask(q, x)));
+async function many(q, queries, pages = 1) {
+  const got = await Promise.allSettled([...new Set(queries)].map((x) => deep(q, x, pages)));
   if (got.every((g) => g.status === 'rejected')) throw got[0].reason;
   const seen = new Set(); const out = [];
   for (const g of got) if (g.status === 'fulfilled') for (const r of g.value) { const m = map(r); if (m && !seen.has(m.hash)) { seen.add(m.hash); out.push(m); } }
@@ -64,6 +70,6 @@ const judged = (rs, names, ep) => rs.map((r) => ({ ...r, accuracy: sure(r, names
 export default {
   async test(q = {}) { const r = await (q.fetch || fetch)(`${BASE}?page=1&pageSize=1`); return r.ok; },
   async single(q) { const ns = namesOf(q); const abs = q.absoluteEpisodeNumber && q.absoluteEpisodeNumber !== q.episode ? q.absoluteEpisodeNumber : 0; const rs = await many(q, [...ns.map((n) => `${n} ${pad(q.episode)}`), ...(abs && ns[0] ? [`${ns[0]} ${pad(abs)}`] : [])]); return rs.map((r) => ({ ...r, accuracy: sure(r, ns, q.episode) || (abs && sure(r, ns, abs)) ? 'medium' : 'low' })); },
-  async batch(q) { const ns = namesOf(q); return judged((await many(q, ns)).filter((r) => r.type === 'batch'), ns); },
+  async batch(q) { const ns = namesOf(q); return judged((await many(q, ns, 2)).filter((r) => r.type === 'batch'), ns); },
   async movie(q) { const ns = namesOf(q); return judged(await many(q, ns), ns); },
 };

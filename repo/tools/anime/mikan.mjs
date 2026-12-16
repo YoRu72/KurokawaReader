@@ -44,7 +44,10 @@ async function many(q, queries) {
   for (const g of got) if (g.status === 'fulfilled') for (const r of g.value) if (!seen.has(r.hash)) { seen.add(r.hash); out.push(r); }
   return out;
 }
-const isBatch = (t) => /合集|全集|batch|complete|\b\d{1,3}\s*[-~～]\s*\d{1,3}\b|\[\d{1,3}-\d{1,3}/i.test(t);
+// (A title ending in a number — «Mob Psycho 100 - 05», «86 - 05» — is one episode, as the app reads it: a range counts
+// only rising, and with spaces round its dash only when zero-padded — «01 - 12».)
+const ranged = (t) => [...t.matchAll(/(?<![\d.\-])\b(\d{1,3})(\s*[-~～]\s*)(\d{1,3})\b(?![\-.]\d)/g)].some((m) => Number(m[3]) > Number(m[1]) && (!/\s/.test(m[2]) || !m[2].includes('-') || m[1][0] === '0'));
+const isBatch = (t) => /合集|全集|batch|complete/i.test(t) || ranged(t);
 
 // (Found by name: «medium» only when the release names the show and the episode asked, «low» otherwise — as Nyaa's —,
 // so a loose match never outranks a well-seeded exact one.)

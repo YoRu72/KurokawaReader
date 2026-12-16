@@ -41,10 +41,10 @@
       "descriptions": {
         "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته (وصيغ موسمه «S02E05» و«S2 - 05»)؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "08d30b4e2ae814e0f980c7bb4d7bd533e9bb018d6469af783de3e28c243a5edb",
-      "size": 5233,
+      "sha256": "5abf8db35fa19f81e48491a050b04a96c59db93656785d9aeebf59dc71b94813",
+      "size": 5343,
       "icon": "magnet",
       "settings": [
         {
@@ -385,10 +385,10 @@
         "ko": "nyaa.si의 실사 드라마와 영화. 일본·한국·중국 드라마, 원본(raw), 팬 자막 등 다른 사이트에 없는 것을 찾습니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "来自 nyaa.si 的真人剧集和电影——日剧、韩剧、华语剧、生肉和字幕组版本，其他站点常常没有。也显示在电影和剧集页面。"
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "08d30b4e2ae814e0f980c7bb4d7bd533e9bb018d6469af783de3e28c243a5edb",
-      "size": 5233,
+      "sha256": "5abf8db35fa19f81e48491a050b04a96c59db93656785d9aeebf59dc71b94813",
+      "size": 5343,
       "icon": "magnet",
       "streams": true,
       "settings": [
@@ -694,10 +694,10 @@
         "ko": "Mikan Project의 중국어 자막 그룹 릴리스. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
         "zh": "来自蜜柑计划（Mikan Project）的中文字幕组发布。仅当字幕语言或应用语言包含中文时默认开启。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "anime/mikan.mjs",
-      "sha256": "47302a4473484a933f639eadf92596f68f108ca5588a1039baaa2fc1e64c548f",
-      "size": 5372,
+      "sha256": "d887d8ccc9e6316f0d87a538e3c4014959fea226fc1e874717d7ce94c8893403",
+      "size": 5759,
       "icon": "magnet",
       "minApp": "0.27.3",
       "langs": [
@@ -716,10 +716,10 @@
         "ko": "dmhy·Bangumi Moe·ANi의 중국어 자막 그룹 릴리스를 한 번에 검색(Anime Garden). 크기와 묶음 여부를 알려 줍니다. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
         "zh": "一次搜索动漫花园、萌番组与 ANi 的中文字幕组发布（Anime Garden），附大小并标明合集。仅当字幕语言或应用语言包含中文时默认开启。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "anime/animegarden.mjs",
-      "sha256": "59ef36927e2be18791b243a1d1a16bbe55b645f106e44ec67620848e7f64e0e1",
-      "size": 6095,
+      "sha256": "ad75da7d65e6bb4476f95ad53aa20f44d5f22cb949c29767ec9114b485f69fe7",
+      "size": 6623,
       "icon": "magnet",
       "minApp": "0.27.3",
       "langs": [

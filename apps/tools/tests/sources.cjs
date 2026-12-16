@@ -80,6 +80,7 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     const q = qOf(f.asked[0]); console.log('     q =', q);
     ok('Torrent search Nyaa: the names in plain-word groups with the season forms', q === '(hoshizora bakery 05)|(hoshizora bakery s02e05)|(hoshizora bakery s2 05)|(starlit bakery 05)|(starlit bakery s02e05)|(starlit bakery s2 05)', q);
     ok('Torrent search Nyaa: results', rs.length === 7 && rs[0].magnet.startsWith('magnet:') && rs[0].seeds === 410, rs.length);
+    ok('Torrent search Nyaa: the category read from its own tag, not from «nyaa:categoryId» before it (no markup in the date line)', rs.every((r) => !/[<>]/.test(r.date) && r.date.includes('Anime - English-translated')), rs[0].date);
     f = fake((u, n) => ({ body: n === 1 ? '<rss><channel></channel></rss>' : data('nyaa-hoshizora.xml') }));
     await T.search('typed words', { fetch: f, settings: {}, title: { kind: 'anime', title: 'Hoshizora Bakery', titles: ['Hoshizora Bakery'], episode: 5 } });
     ok('Torrent search Nyaa: nothing by the names → what was typed', f.asked.length === 2 && qOf(f.asked[1]) === 'typed words', f.asked);
@@ -150,6 +151,10 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     ok('Mikan: hash from the item\'s page, size, Beijing time, «medium» for the episode named', rs.length === 2 && a && a.accuracy === 'medium' && rs.find((r) => r.hash === HEX('b')).accuracy === 'low' && a.size === 1395864371 && a.date.toISOString() === '2026-11-06T15:42:00.000Z' && a.link.startsWith(`magnet:?xt=urn:btih:${HEX('a')}`), a);
     f = fake(() => ({ body: data('mikan-hoshizora.xml') })); const bs = await M.batch({ ...SHOW, episode: 0, fetch: f });
     ok('Mikan batch: «合集» and a range', bs.length === 1 && bs[0].hash === HEX('b') && bs[0].type === 'batch', bs);
+    { const it = (t, c) => `<item><link>https://mikan.example.test/Home/Episode/${HEX(c)}</link><title>${t}</title><contentLength>1</contentLength></item>`;
+      f = fake(() => ({ body: `<rss><channel>${it('[Lumen] Hoshizora Bakery 100 - 05 [1080p]', 'c')}${it('[Lumen] 星空面包房 86 - 05 [1080p]', 'd')}${it('[Lumen] Hoshizora Bakery [01-12][1080p]', 'e')}${it('[Lumen] Hoshizora Bakery - 01 ~ 12 [1080p]', 'f')}</channel></rss>` }));
+      const ms = await M.batch({ ...SHOW, episode: 0, fetch: f });
+      ok('Mikan batch: a title ending in a number is one episode; «[01-12]» and «01 ~ 12» are batches', JSON.stringify(ms.map((r) => r.hash).sort()) === JSON.stringify([HEX('e'), HEX('f')]), ms.map((r) => r.title)); }
     f = fake(() => ({ body: '<html>blocked</html>' })); await throwsWords('Mikan: a web page', M.single({ ...SHOW, fetch: f }), /web page instead of its feed/);
   }
   /* ---------- Anime Garden ---------- */
@@ -170,6 +175,19 @@ const throwsWords = async (what, p, re) => { try { await p; ok(what, false, 'no 
     { const one = (t, c) => ({ title: t, magnet: `magnet:?xt=urn:btih:${HEX(c)}`, size: 1, type: '动画' });
       f = fake(() => ({ body: JSON.stringify({ resources: [one('[Lumen] Hoshizora Bakery 100 - 05 [1080p]', 'a'), one('[Lumen] 星空面包房 [01-12][1080p]', 'b')] }) })); const ns = await G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
       ok('Anime Garden: a title ending in a number is one episode, «[01-12]» a batch', !ns.find((r) => r.hash === HEX('a'))?.type && ns.find((r) => r.hash === HEX('b'))?.type === 'batch', ns.map((r) => [r.title, r.type])); }
+    { const one = (t, c, type = '动画') => ({ title: t, magnet: `magnet:?xt=urn:btih:${HEX(c)}`, size: 1, type });
+      f = fake(() => ({ body: JSON.stringify({ resources: [one('[Lumen] Hoshizora Bakery S2 [BDRip 1080p]', 'c', '合集'), one('[Lumen] Hoshizora Bakery S2 [BDRip 1080p] v2', 'd')] }) }));
+      const cs = await G.batch({ ...SHOW, titles: ['Hoshizora Bakery'], episode: 0, fetch: f });
+      ok('Anime Garden: the index\'s own «合集» type makes a batch whose name says nothing of it', cs.length === 1 && cs[0].hash === HEX('c'), cs.map((r) => r.title)); }
+    { // (A long-running show: the first page full of its episodes, the collection on the second.)
+      const eps = Array.from({ length: 50 }, (_, i) => ({ title: `[Lumen] Hoshizora Bakery - ${String(i + 1).padStart(2, '0')} [1080p]`, magnet: `magnet:?xt=urn:btih:${(i + 1).toString(16).padStart(40, '0')}`, size: 1, type: '动画' }));
+      const page = (u) => (new URL(u).searchParams.get('page') === '1' ? { body: JSON.stringify({ resources: eps, pagination: { page: 1, pageSize: 50, complete: false } }) } : { body: JSON.stringify({ resources: [{ title: '[Lumen] Hoshizora Bakery [01-50][合集]', magnet: `magnet:?xt=urn:btih:${HEX('e')}`, size: 1, type: '合集' }], pagination: { page: 2, pageSize: 50, complete: true } }) });
+      f = fake(page); const ps = await G.batch({ ...SHOW, titles: ['Hoshizora Bakery'], episode: 0, fetch: f });
+      ok('Anime Garden batch: a full first page → the second asked too, its collection found; never a third', JSON.stringify(f.asked.map((u) => new URL(u).searchParams.get('page'))) === '["1","2"]' && ps.length === 1 && ps[0].hash === HEX('e'), { asked: f.asked, ps: ps.map((r) => r.title) });
+      f = fake(page); await G.single({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
+      ok('Anime Garden: an episode asks one page only', f.asked.length && f.asked.every((u) => new URL(u).searchParams.get('page') === '1'), f.asked);
+      f = fake(() => ({ body: JSON.stringify({ resources: eps.slice(0, 49), pagination: { page: 1, pageSize: 50, complete: true } }) })); await G.batch({ ...SHOW, titles: ['Hoshizora Bakery'], episode: 0, fetch: f });
+      ok('Anime Garden batch: a page not full → no second ask', f.asked.length === 1, f.asked); }
     f = fake((u, n) => (n === 1 ? { status: 429 } : { body: data('garden-hoshizora.json') })); const again = await G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f });
     ok('Anime Garden: 429 then asked once more', f.asked.length === 2 && again.length === 4, f.asked.length);
     f = fake(() => ({ status: 503 })); await throwsWords('Anime Garden: failing twice', G.movie({ ...SHOW, titles: ['Hoshizora Bakery'], fetch: f }), /HTTP 503/); ok('Anime Garden: no third try', f.asked.length === 2);
