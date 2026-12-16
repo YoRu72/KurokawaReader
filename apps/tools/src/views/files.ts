@@ -1526,7 +1526,12 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   if (!quiet && !pk && canJobs() && !queueOffered) { try { if (localStorage.getItem('kt.files.queue') || localStorage.getItem('kt.files.queue.unfinished')) void useQueue().then((m) => { if (!gone && !queueOffered) offUnfinished = m.offerUnfinished(resumeSaved, () => { queueOffered = true; }); }); } catch { /* none */ } }
   const pl = plug(); if (pl) void import('./filesMore').then((m) => m.pruneTrash());
   listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' })));
-  void (async () => { try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { status.textContent = t('filesNoStorage'); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); })();
+  // (No storage at all — none listed, or access not given yet —: the spinner goes, a card says so with Try again,
+  // which asks for the storages again.)
+  const noStorage = () => h('div', { class: 'files-state', 'data-state': 'failed', role: 'status' }, icon('storage'), h('b', null, t('filesNoStorage')),
+    h('div', { class: 'files-state-acts' }, h('button', { type: 'button', class: 'btn tonal files-state-retry', onclick: () => { listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' }))); void begin(); } }, icon('refresh'), t('tryAgain'))));
+  const begin = async () => { try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
+  void begin();
   let wake: { release(): Promise<void> } | null = null;
   if (prefs.keepOn) void (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => undefined);
   // Back (the phone's, a mouse's, Alt+←, the arrow in the bar): the open sheet or viewer closes first (the app's back

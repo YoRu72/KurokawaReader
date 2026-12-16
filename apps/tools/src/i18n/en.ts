@@ -1636,7 +1636,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   ppLayout: "Layout",
   ppAccent: "Accent colour",
   ppAccentHint: "The seek bar, the knob and the chips.",
-  ppAccentApp: "The app’s",
+  ppAccentApp: "Use the app’s colour",
   ppSeekThin: "Thin",
   ppSeekThick: "Thick",
   ppSeekWave: "Striped",

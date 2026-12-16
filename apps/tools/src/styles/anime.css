@@ -344,6 +344,9 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .pp-group { border-radius: 16px; background: var(--md-surface-container); padding: 6px 14px 4px; }
 .pp-group > summary { min-height: var(--tap, 44px); display: flex; align-items: center; cursor: pointer; list-style: none; }
 .pp-group > summary::-webkit-details-marker { display: none; }
+/* (The accent's swatch and its reset side by side, the reset as wide as its words — not a wide box under the swatch.) */
+.row-actions.pp-accent-acts { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.row-actions.pp-accent-acts > .btn { flex: none; }
 .pp-group .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; flex-wrap: wrap; }
 .pp-group .row > span { flex: 1 1 10em; min-width: 0; }
 .pp-group > :is(.row, .switch-row) + :is(.row, .switch-row) { margin-top: var(--tap-gap, 8px); } /* (a details can't gap its rows: each row after another keeps --tap-gap) */
