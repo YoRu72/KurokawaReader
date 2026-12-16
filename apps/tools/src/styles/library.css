@@ -342,3 +342,26 @@ html:not(.pc) .hist-eps { grid-template-columns: repeat(auto-fill, minmax(min(10
 .hist-cell:hover .hist-rm, .hist-cell:focus-within .hist-rm { opacity: 1; }
 .hist-empty h3 { margin: 4px 0; }
 .hist-eps .dc-cont { display: block; }
+/* ---- the play queue (views/queueSheet.ts): a row each — handle, place, picture, name and what it is, ↑/↓, play, remove */
+.q-list.ro-list { display: flex; flex-direction: column; gap: 6px; }
+.q-row { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 8px; border-radius: var(--sh-md); background: var(--md-surface-container-low); }
+.q-row.on { background: var(--md-secondary-container); }
+.q-pos { flex: 0 0 auto; min-width: 18px; text-align: center; color: var(--md-on-surface-variant); font-size: 13px; font-variant-numeric: tabular-nums; }
+.q-pic { flex: 0 0 auto; width: 36px; height: 52px; border-radius: 6px; overflow: hidden; background: var(--md-surface-container-highest); display: inline-grid; place-items: center; color: var(--md-on-surface-variant); }
+.q-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.q-pic svg, .q-sub svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.q-sub svg { width: 14px; height: 14px; vertical-align: -2px; color: var(--md-primary); }
+.q-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: 2px; }
+.q-text > * { max-width: 100%; }
+.q-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-del { color: var(--md-error); }
+.q-empty { padding: 24px 8px; }
+.q-sheet .sheet-actions > .btn { flex: 1 1 0; justify-content: center; }
+html:not(.pc) .q-row .icon-btn, html:not(.pc) .q-row .ro-handle { width: 48px; height: 48px; flex: 0 0 auto; }
+/* (A phone: dragged by the handle; the arrows and the place number left to a computer, for room.) */
+html:not(.pc) .q-row .ro-up, html:not(.pc) .q-row .ro-down, html:not(.pc) .q-pos { display: none; }
+.lib-queue { min-height: 40px; gap: 8px; flex: 0 0 auto; margin-inline-start: auto; }
+html:not(.pc) .lib-queue { min-height: 48px; }
+.queue-btn.on, .tv-act-grid .queue-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+/* (A phone: the name on two lines rather than cut after a few letters.) */
+html:not(.pc) .q-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.25; }

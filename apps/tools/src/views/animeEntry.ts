@@ -7,6 +7,7 @@ import { back, navigate } from '../router';
 import { getSettings, updateSettings } from '../settings';
 import { getEngine } from '../engine';
 import * as al from '../anilist';
+import { isQueued } from '../library/queue';
 import { episodePic } from '../ui/discover';
 import type { Anime, AlEntry } from '../anilist';
 import { fmtUntil, titleOf, fmtFormat, statusName, tickCountdowns } from './anime';
@@ -246,6 +247,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     if (st === 'none') row('download', t('epDownloadBest'), () => void downloadBest(n));
     if (st === 'gone') row('refresh', t('epDownloadAgain'), () => void torrentSheet(a!, n));
     row('magnet', local ? t('epAnotherVersion') : t('epChoose'), () => void torrentSheet(a!, n));
+    { const q = { kind: 'anime' as const, mid: String(a!.id), name: titleOf(a!), ...(a!.cover ? { poster: a!.cover } : {}), season: 1, episode: n }; row('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
     if (streams && !local) row('globe', t('streamWatch'), () => void import('./animeStream').then((m) => m.streamSheet(a!, n)));
     if (al.linked()) { const e = a!.entry; const set = (to: number) => void saveEntry({ ...(e ?? { status: 'CURRENT', progress: 0, score: 0, startedAt: al.today() }), progress: to }); row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => set(seen ? n - 1 : n)); if (!seen && n > 1) row('check', t('epMarkUpTo', { n: localDigits(n) }), () => set(n)); }
     row('note', noted ? t('noteEditEp') : t('noteWriteEp'), () => openNote(n));
@@ -290,7 +292,8 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
           e ? h('button', { type: 'button', class: 'btn text small', onclick: () => scoreSheet() }, icon('star'), e.score ? localDigits(e.score) : t('animeScore')) : h('button', { type: 'button', class: 'btn tonal small', onclick: () => void saveEntry({ status: 'PLANNING', progress: 0, score: 0 }) }, icon('bookmark'), t('animeAddToList')),
           e ? iconButton('trash', t('animeRemoveEntry'), () => void removeEntry()) : null));
     track.append(alertSwitch({ id: String(a.id), name: titleOf(a), kind: 'anime', keys: () => Array.from({ length: Math.max(0, airedCount) }, (_, i) => `1:${i + 1}`) }));
-    track.append(h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small col-add-btn', onclick: () => void import('./libraryUi').then((m) => m.addToCollectionSheet({ kind: 'anime', id: String(a!.id), name: titleOf(a!), poster: a!.cover, year: a!.seasonYear ? String(a!.seasonYear) : undefined, rating: a!.score ? (a!.score / 10).toFixed(1) : undefined })) }, icon('bookmarkAdd'), t('colAddTo'))));
+    track.append(h('div', { class: 'row-actions wrap' }, h('button', { type: 'button', class: 'btn tonal small col-add-btn', onclick: () => void import('./libraryUi').then((m) => m.addToCollectionSheet({ kind: 'anime', id: String(a!.id), name: titleOf(a!), poster: a!.cover, year: a!.seasonYear ? String(a!.seasonYear) : undefined, rating: a!.score ? (a!.score / 10).toFixed(1) : undefined })) }, icon('bookmarkAdd'), t('colAddTo')),
+      ((q) => { const on = isQueued(q); return h('button', { type: 'button', class: 'btn tonal small queue-btn' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => void import('../library/queuePlay').then((P) => { P.toggleQueued(q); draw(); }) }, icon('list'), on ? t('queueInQueue') : t('queueAdd')); })({ kind: 'anime' as const, mid: String(a.id), name: titleOf(a), ...(a.cover ? { poster: a.cover } : {}) })));
     // Synopsis
     const syn = a.description ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { class: 'clamp', dir: 'auto', onclick: (ev: Event) => (ev.currentTarget as HTMLElement).classList.toggle('clamp') }, a.description.replace(/\r/g, '').replace(/[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim())) : null;
     // Episodes — each row's state from the episode index (anime/epIndex.ts): one source for single downloads,

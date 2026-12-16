@@ -38,7 +38,8 @@ import { openAudioMenu, type AudioHost } from './pc/audioMenu';
 import { closePop, dismissedJustNow } from './pc/popover';
 import { nextRepeat, repeatKey, type PlayerApi, type SleepMode } from './core';
 import type { Task } from '../engine/types';
-import { getPrefs, updatePrefs, isPhone, memoryOf, remember, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
+import * as Q from '../library/queue';
+import { getPrefs, updatePrefs, isPhone, memoryOf, remember, history, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
 import { subPrefs, setSubPrefs } from './subPrefs';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
@@ -100,6 +101,14 @@ export function openPlayer(src: PlayerSource): void {
   // (The end — the next episode's card or a film's post-play screen: nextHost.ts —; the skip button: skipHost.ts.
   // Both made once the player's root exists.)
   let nextH: NextHost | null = null; let skipH: SkipHost | null = null; let pauseOv: PauseOverlay | null = null;
+  // (The play queue — library/queue.ts —: what plays as a queue key; what was watched since queued leaves it. Its
+  // neighbours drive the previous/next buttons where there is no playlist: the item after the one playing first, else —
+  // not queued — the next episode, then the queue's first item. At the natural end the item after starts.)
+  const qx = ((m) => (m?.anilistId ? { kind: 'anime' as const, mid: String(m.anilistId), season: 1, episode: m.episode } : m?.imdbId ? { kind: 'tv' as const, mid: m.imdbId, season: m.season, episode: m.episode } : null))(src.task?.meta ?? src.meta);
+  if (qx) Q.setPlaying(qx, history());
+  const qNav = (): { prev: Q.QueueItem | null; next: Q.QueueItem | null; inQ: boolean } => { if (!qx || (src.playlist?.length ?? 0) > 1) return { prev: null, next: null, inQ: false }; return { ...Q.navOf(qx), inQ: !!Q.itemOf(qx) }; };
+  const playQueued = (it: Q.QueueItem) => void import('../library/queuePlay').then((P) => P.playItem(it, () => { goingOn = true; close(); }));
+  const nextEpisode = () => { const n = qNav(); if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.goNext(); };
   // (src/streams/preload.ts leadMs: streaming through debrid, 90 s before the end so the next episode's links are prepared in time.)
   let sourcesAsked = false; const preLead = (getSettings().addons.includes('debrid') && getSettings().streamPick?.streamDebridCached !== false ? 90_000 : Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000))) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
@@ -151,7 +160,7 @@ export function openPlayer(src: PlayerSource): void {
     statsOn: () => !!statsOff || statsWant, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
     sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
-    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextH?.goNext(), rotateTurn: () => rotateTurn(),
+    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextEpisode(), queuePrev: () => { const p = qNav().prev; if (p) playQueued(p); }, queued: () => Q.queue().length > 0, rotateTurn: () => rotateTurn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b) => runCustom(b),
     sheet: (id, at) => { switch (id) {
@@ -161,6 +170,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
       case 'batch': if (pcUi) episodesPanel(); else batchSheet(); break; case 'more': moreSheet(); break;
       case 'episodes': episodesPanel(); break; case 'streams': streamsPanel(); break;
+      case 'queue': void import('../views/queueSheet').then((X) => X.queueSheet({ leave: () => { goingOn = true; close(); } })); break;
     } } };
   const ctl = makeControls(api);
   const chrome = (pcUi ? pcChrome : phoneChrome)(api, ctl);
@@ -172,8 +182,8 @@ export function openPlayer(src: PlayerSource): void {
     const m = src.task?.meta ?? src.meta;
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
     if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
-    nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1, leave: () => { if (sleepEnds === 2) sleepEnds = 1; goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = true; } });
-    nextEpBtn.hidden = !nextH.canNext();
+    nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1 || !!(qx && Q.after(qx)) || Q.stopAtEnd(), leave: () => { if (sleepEnds === 2) sleepEnds = 1; goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = !qNav().next; } });
+    nextEpBtn.hidden = !nextH.canNext() && !qNav().next; if (chrome.prevQBtn) chrome.prevQBtn.hidden = !qNav().prev;
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
       // (Silences of a local file — «Skip silences» —: jumped over quietly.)
@@ -308,6 +318,9 @@ export function openPlayer(src: PlayerSource): void {
     markWatched(true);
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     if (list.length && (getPrefs().autoplayNext || repeat === 'all') && (i + 1 < list.length || repeat === 'all' || getPrefs().shuffle)) { neighbour(1, true); return; }
+    // (The play queue's item after this one starts — before the next episode's card.)
+    { const qn = qx ? Q.after(qx) : null; if (qn) { playQueued(qn); return; } }
+    if (Q.stopAtEnd()) { Q.setStopAtEnd(false); toast(t('queueStopped')); close(); return; }
     // (The next episode's card counts down over the last picture, or offers the list: the end is its.)
     if (nextH?.ended()) { showControls(); return; }
     if (getPrefs().closeAtEnd) { close(); return; }
@@ -463,10 +476,10 @@ export function openPlayer(src: PlayerSource): void {
   let sessionOff: (() => void) | null = null;
   if (getSettings().playerMediaKeys !== false) {
     const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url); const m = src.task?.meta ?? src.meta;
-    const hasNext = list.length > 1 ? at + 1 < list.length || repeat === 'all' || !!getPrefs().shuffle : !!(m?.episode && (m.anilistId || m.imdbId));
-    const hasPrev = list.length > 1 && (at > 0 || repeat === 'all');
+    const hasNext = list.length > 1 ? at + 1 < list.length || repeat === 'all' || !!getPrefs().shuffle : !!(m?.episode && (m.anilistId || m.imdbId)) || !!qNav().next;
+    const hasPrev = list.length > 1 ? at > 0 || repeat === 'all' : !!qNav().prev;
     sessionOff = mediaSessionOn(src, video, { seekBy: (dt) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
-      next: hasNext ? () => { if (list.length > 1) neighbour(1); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => neighbour(-1) : undefined });
+      next: hasNext ? () => { const n = qNav(); if (list.length > 1) neighbour(1); else if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => { const p = qNav().prev; if (list.length <= 1 && p) playQueued(p); else neighbour(-1); } : undefined });
   }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
   // (The phone's floating window is this page: the video goes on there. «ktleft»: the app's own word that it was left
@@ -792,7 +805,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'nextSub': S.cycleSub(); break; case 'prevSub': S.prevSub(); break; case 'toggleSubs': void S.toggleSubs(); break; case 'nextAudio': cycleAudio(); break; case 'prevAudio': cycleAudio(-1); break; case 'crop': cycleCrop(); break;
       case 'rotate': rotate = ((rotate + 90) % 360) as 0; applyTransform(); flashText(`${localDigits(rotate)}°`); break;
       case 'subDelayMinus': S.nudgeSub(-0.1); break; case 'subDelayPlus': S.nudgeSub(0.1); break; case 'subDelayMinusFine': S.nudgeSub(-0.05); break; case 'subDelayPlusFine': S.nudgeSub(0.05); break; case 'syncHeard': void S.liveKey('heard'); break; case 'syncSeen': void S.liveKey('open'); break;
-      case 'next': if (!src.playlist?.length && nextH?.canNext()) nextH.goNext(); else neighbour(1); break; case 'prev': neighbour(-1); break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
+      case 'next': if (!src.playlist?.length && (nextH?.canNext() || qNav().next)) nextEpisode(); else neighbour(1); break; case 'prev': { const p = qNav().prev; if (!src.playlist?.length && p) playQueued(p); else neighbour(-1); } break; case 'showTime': flashText(`${fmtTime(video.currentTime)} / ${fmtTime(video.duration)}`, true); break;
       case 'info': infoSheet(); break; case 'bookmark': addBookmark(); break; case 'help': shortcutsSheet(); break; case 'undoSkip': if (!skipH?.undo()) return false; break;
       case 'home': seekTo(0); break; case 'end': seekTo((video.duration || 1) - 1); break;
       case 'seekPercent': { const d = /^(Digit|Numpad)(\d)$/.exec(e.code); if (!d || !video.duration) return false; seekTo(video.duration * Number(d[2]) / 10); break; }
@@ -1275,11 +1288,17 @@ export function openPlayer(src: PlayerSource): void {
       const pct = seen?.pos && seen.duration ? Math.round((seen.pos / seen.duration) * 100) : 0;
       return { key: it.url, label: localDigits(i + 1), title: it.name, facts: seen?.watched ? t('pcxEpWatched') : pct ? `${localDigits(pct)}%` : '', current: it.url === src.url, watched: !!seen?.watched, play: () => playAt(it) }; });
     if (batchFiles().length > 1) return (await batchList()).map((f) => ({ key: String(f.index), label: f.episode !== undefined ? localDigits(f.episode) : '–', title: f.name, facts: f.tags, current: f.cur, play: () => void switchTo(f.index) }));
-    if (!m?.episode || !(m.anilistId || m.imdbId)) return [];
+    if (!m?.episode || !(m.anilistId || m.imdbId)) return queueRows();
     const N = await import('../streams/nextUp'); const n = await N.nextOf(m);
     const rows: import('./pc/episodes').EpRow[] = [{ key: 'now', label: epLabel(m.season, m.episode), title: m.title || src.name, thumb: m.cover, current: true, play: () => undefined }];
     if (n) rows.push({ key: 'next', label: epLabel(n.w.season, n.w.episode), title: n.label, thumb: n.thumb, current: false, play: () => N.goNext(n, () => { goingOn = true; close(); }) });
-    return rows;
+    return [...rows, ...await queueRows()];
+  }
+  /** «Up next in queue»: the play queue's items after the one playing (all of them when it is not queued). */
+  async function queueRows(): Promise<import('./pc/episodes').EpRow[]> {
+    const l = Q.queue(); const it = qx ? Q.itemOf(qx) : null; const from = it ? l.findIndex((x) => x.id === it.id) + 1 : 0; if (from >= l.length) return [];
+    const { queueSub } = await import('../views/queueSheet');
+    return l.slice(from).map((x) => ({ key: `q:${x.id}`, label: x.episode !== undefined ? epLabel(x.kind === 'tv' ? x.season : undefined, x.episode) : '', title: x.name, thumb: x.poster, facts: `${t('queueUpNext')} · ${queueSub(x)}`, current: false, play: () => playQueued(x) }));
   }
   /** A known show's seasons (seasons.ts) as the drawer's rows — not for a playlist or a torrent's videos; none when the
    *  title data cannot be had within 4 s (the rows above then: this episode and the next). */
@@ -1752,7 +1771,7 @@ export function openPlayer(src: PlayerSource): void {
     scr?.close(); scr = null;
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
-    saveNow(); playerGone = true; for (const off of offs.splice(0)) off();
+    saveNow(); playerGone = true; for (const off of offs.splice(0)) off(); if (qx) Q.setPlaying(null, history());
     vis.stop();
     for (const id of [levelTimer, hintTimer, bigTimer, tapTimer, pressTimer, rampTimer, hold.timer, waitTimer, noticeTimer, firstFrameTimer, seekAcc.timer, (flash as HTMLElement & { _t?: number })._t ?? 0]) window.clearTimeout(id);
     window.clearTimeout(bigTimer); stopRepeat(); if (framePad) toggleFramePad(false);

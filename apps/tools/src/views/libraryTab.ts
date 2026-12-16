@@ -11,6 +11,7 @@ import type { SearchHooks } from '../ui/homeRows';
 import { watchlist, seen } from '../tv/library';
 import type { TvKind } from '../tv/cinemeta';
 import * as C from '../library/collections';
+import * as Q from '../library/queue';
 import { libView, setLibView, libShown, LIB_DEFAULT, type LibItem, type LibViewPrefs } from '../library/libView';
 import { collectionsSheet, withMenu, titleHrefOf } from './libraryUi';
 import { groupByDate, countByType, histPrefs, setHistPrefs } from '../library/history';
@@ -91,7 +92,9 @@ export function libraryTab(body: HTMLElement, o: { live: () => boolean; bar: { i
         h('button', { type: 'button', class: 'btn tonal lib-sf', 'aria-haspopup': 'dialog', onclick: (e: Event) => sheet(e) }, icon('filter'), h('span', null, t('libSortFilter')), on.length ? h('span', { class: 'lib-badge', 'aria-label': t('libActiveN', { n: localDigits(on.length) }) }, localDigits(on.length)) : null),
         h('span', { class: 'lib-sorted', dir: 'auto' }, icon('sort'), t('libSortedBy', { s: sortName })),
         // (In the order «when added»: cut by date, or one list — a computer's bar; a phone keeps its bar one row: in the sheet.)
-        v.sort === 'recent' && isPc() ? seg(t('libGrouping'), 'lib-flat', [['grouped', t('libGrouped'), !histPrefs().flatLib, () => { setHistPrefs({ flatLib: false }); draw(); }], ['flat', t('libOneList'), histPrefs().flatLib, () => { setHistPrefs({ flatLib: true }); draw(); }]]) : null),
+        v.sort === 'recent' && isPc() ? seg(t('libGrouping'), 'lib-flat', [['grouped', t('libGrouped'), !histPrefs().flatLib, () => { setHistPrefs({ flatLib: false }); draw(); }], ['flat', t('libOneList'), histPrefs().flatLib, () => { setHistPrefs({ flatLib: true }); draw(); }]]) : null,
+        // (The play queue — views/queueSheet.ts —, with how many wait in it.)
+        h('button', { type: 'button', class: 'btn tonal lib-queue', 'aria-haspopup': 'dialog', onclick: () => void import('./queueSheet').then((X) => X.queueSheet()) }, icon('list'), h('span', null, Q.queue().length ? t('queueN', { n: localDigits(Q.queue().length) }) : t('queueTitle')))),
       ...(on.length ? [h('div', { class: 'lib-active', role: 'group', 'aria-label': t('libFilters') }, ...on.map((f) => h('button', { type: 'button', class: 'chip on lib-active-chip', 'aria-label': t('libRemoveFilter', { name: `\u2068${f.label}\u2069` }), onclick: () => { setLibView(f.off); draw(); } }, h('span', { dir: 'auto' }, f.label), icon('close'))))] : []));
     // (A phone: the collections chosen for the library as rows over the titles, when no collection is picked.)
     cols.replaceChildren(...(!isPc() && !v.col ? C.collections().filter((c) => c.home && c.items.length).map((c) => h('section', { class: 'lib-col-row', 'data-col': c.id },
@@ -105,7 +108,7 @@ export function libraryTab(body: HTMLElement, o: { live: () => boolean; bar: { i
       : h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('bookmark')), h('p', null, all.length ? t('tvNoMatchFilters') : v.col ? t('colEmpty') : t('tvWatchlistEmpty'))));
   };
   if (o.bar) { o.bar.hooks.input = drawAll; o.bar.hooks.submit = drawAll; o.bar.input.placeholder = t('libSearchHint'); o.bar.input.setAttribute('aria-label', t('libSearchHint')); }
-  const off = C.onCollections(() => drawAll());
+  const off = C.onCollections(() => drawAll()); const offQ = Q.onQueue(() => drawAll());
   drawAll();
-  return () => { off(); if (o.bar) { o.bar.input.placeholder = t('homeSearchHint'); o.bar.input.setAttribute('aria-label', t('homeSearchHint')); } };
+  return () => { off(); offQ(); if (o.bar) { o.bar.input.placeholder = t('homeSearchHint'); o.bar.input.setAttribute('aria-label', t('homeSearchHint')); } };
 }

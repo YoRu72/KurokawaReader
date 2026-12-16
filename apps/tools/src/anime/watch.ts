@@ -120,12 +120,15 @@ export async function animeWatchTarget(anilistId: number, ep: number): Promise<i
 }
 /** The episode after `ep` for the player's next-episode card (src/streams/nextUp.ts): null when it has not aired. A
  *  download holding it, or a batch picked before that covers it, is ready — played as it is. */
-export async function nextUpAnime(anilistId: number, ep: number): Promise<import('../streams/nextUp').NextUp | null> {
+export async function nextUpAnime(anilistId: number, ep: number): Promise<import('../streams/nextUp').NextUp | null> { return upAnime(anilistId, ep + 1); }
+/** Episode `n` of a show as the player's queue plays it (src/library/queuePlay.ts) — with no `n`, the one after the
+ *  list's progress —: null when it has not aired. */
+export async function upAnime(anilistId: number, n?: number): Promise<import('../streams/nextUp').NextUp | null> {
   const al = await import('../anilist'); const a = await al.media(anilistId);
-  const n = ep + 1; const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (!aired || n > aired) return null;
+  n ??= (a.entry?.progress ?? 0) + 1; const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (!aired || n > aired || n < 1) return null;
   const { titleOf } = await import('../views/anime'); const title = `${titleOf(a)} · ${t('episodeN', { n })}`;
-  const plan = await watchPlan(a, n);
-  return { label: title, w: await animeTarget(a, n, title), ...(a.cover ? { thumb: a.cover } : {}), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, n, title) } : {}) };
+  const plan = await watchPlan(a, n); const ep = n;
+  return { label: title, w: await animeTarget(a, ep, title), ...(a.cover ? { thumb: a.cover } : {}), ...(plan.task || plan.picked ? { ready: () => plainEpisode(a, ep, title) } : {}) };
 }
 async function plainEpisode(a: Anime, ep: number, title: string, release?: TorrentResult, after?: () => void): Promise<void> {
   // (As in the torrent-streaming app: the releases to choose from, the best one first — unless one is already here (or a batch

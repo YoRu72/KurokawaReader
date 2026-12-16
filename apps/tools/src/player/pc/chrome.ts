@@ -64,6 +64,8 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const epBtn = (dir: 'prev' | 'next', label: string, run: () => void) => btn(`pcx-ep ${dir}`, () => label, run, dir === 'prev' ? 'prev' : 'next', ...(dir === 'prev' ? [pcIcon('chevronsLeft', 20, 2.2), h('span', { class: 'pcx-ep-label' }, label)] : [h('span', { class: 'pcx-ep-label' }, label), pcIcon('chevronsRight', 20, 2.2)]));
   // (An episode with no list: the next one, from the card's rules — there even after its card was put away.)
   const nextEpBtn = epBtn('next', t('nextGroup'), () => api.nextEpisode()); nextEpBtn.hidden = true;
+  // (No list: the play queue's item before the one playing — library/queue.ts —, shown when there is one.)
+  const prevQBtn = epBtn('prev', t('queuePrev'), () => api.queuePrev()); prevQBtn.hidden = true;
   const list = !!src.playlist?.length;
   const customBox = h('span', { class: 'kt-custom pcx-custom' });
   const fsBtn = tipIcon(iconButton('fullscreen', t('fullscreen'), () => void api.fullscreen()), t('fullscreen'), 'fullscreen');
@@ -74,9 +76,9 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
     back: btn('pcx-back', () => t('back'), () => api.close(), 'close', pcIcon('chevronLeft', 26, 2.2)), title, clock,
     'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioTracks'), () => api.sheet('audio')),
     // (The episodes drawer — pc/episodes.ts —: a playlist, a torrent's other videos, or a known show's episodes.)
-    batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
+    batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) || api.queued() ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
     'time-start': timeNow, 'time-end': timeEnd,
-    lock: lockBtn, prev: list ? epBtn('prev', t('previous'), () => api.neighbour(-1)) : null,
+    lock: lockBtn, prev: list ? epBtn('prev', t('previous'), () => api.neighbour(-1)) : prevQBtn,
     'seek-back': seekStepButton(api, 'back', tips), 'play-pause': playBtn, 'seek-forward': seekStepButton(api, 'forward', tips),
     next: list ? epBtn('next', t('next'), () => api.neighbour(1)) : nextEpBtn, volume: pcVolume(api, tips),
     custom: customBox, 'tools-grid': gridBtn, fullscreen: fsBtn,
@@ -127,7 +129,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const measure = () => { const w = bottom.clientWidth; if (!w || w === lastW) return; lastW = w; root.classList.toggle('pcx-mid', w < BREAK.mid); root.classList.toggle('pcx-compact', w < BREAK.compact); root.classList.toggle('pcx-tight', w < BREAK.tight); fit(); };
   // (Measured a frame later: what it changes is not the observer's own loop.)
   let raf = 0; if (typeof ResizeObserver === 'function') new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); }).observe(bottom);
-  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, paintPlay, pcSeek: seek,
+  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, prevQBtn, paintPlay, pcSeek: seek,
     drawTools, drawCustom: () => drawCustomIn(customBox, api),
     // (The button draws what it will do: the corners out to enter, in to leave.)
     paintFull: (on) => { fsBtn.replaceChildren(icon(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.setAttribute('aria-label', t(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.setAttribute('aria-pressed', String(on)); tipIcon(fsBtn, t(on ? 'fullscreenExit' : 'fullscreen'), 'fullscreen'); } };

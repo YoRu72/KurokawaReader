@@ -17,6 +17,7 @@ import { bestOf, tvPrefs, type TvRelease } from '../tv/torrentio';
 import { targetId, type TitleTarget, type Group } from '../streams/gather';
 import type { WatchTarget } from '../streams/autoplay';
 import * as lib from '../tv/library';
+import { isQueued, type QueueNew } from '../library/queue';
 import { episodePic, rail, poster } from '../ui/discover';
 import { ratingChip, advisoryLine, whereLine, alertSwitch, keysOfMeta, ratingGridSheet } from './tvExtras';
 import { ratingValue, ratingGrid, randomEpisode } from '../tv/extras';
@@ -144,6 +145,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       : x.packSheet({ key: `imdb:${mm.id}`, title: mm.name, imdbId: mm.id, movie: true, year: Number(String((mm as { year?: string | number; releaseInfo?: string }).year ?? (mm as { releaseInfo?: string }).releaseInfo ?? '').slice(0, 4)) || undefined }));
     const grid = [
       b(inWl ? 'on wl-btn' : 'wl-btn', 'bookmark', inWl ? t('tvInWatchlist') : t('tvAddWatchlist'), () => { const on = lib.toggleWatchlist(mm); toast(on ? t('tvAddedWl') : t('tvRemovedWl')); draw(); }),
+      ((q) => { const on = isQueued(q); return b(on ? 'on queue-btn' : 'queue-btn', 'list', on ? t('queueInQueue') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => { P.toggleQueued(q); draw(); })); })(queueItemFor(mm)),
       b('col-add-btn', 'bookmarkAdd', t('colAddTo'), () => addToCollectionSheet({ kind: 'tv', id: mm.id, type: mm.type, name: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year, rating: mm.imdbRating })),
       mm.type === 'series' ? b(folOn ? 'on follow-btn' : 'follow-btn', 'bell', folOn ? t('autoOn') : t('tvFollow'), () => followSheet(mm, draw)) : null,
       imdb ? b('subs-btn', 'subtitles', t('navSubs'), subs) : null,
@@ -245,6 +247,8 @@ function progressLine(x: Task): HTMLElement {
   return h('div', { class: 'ep-sheet-prog' }, h('div', { class: 'task-bar' }, h('i', { style: { width: `${pct}%` } })), h('small', { class: 'src' }, dlText(x)));
 }
 const idOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.id}:${v.season}:${v.episode}` : m.id);
+/** A film, a series (its next episode to watch) or one episode as a play-queue item (library/queue.ts). */
+const queueItemFor = (m: TvMeta, v?: TvEpisode): QueueNew => ({ kind: 'tv', mid: m.id, type: m.type === 'movie' ? 'movie' : 'series', name: m.name, ...(m.poster ? { poster: m.poster } : {}), ...(v ? { season: v.season, episode: v.episode } : {}) });
 const titleOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : m.name);
 const metaOf = (m: TvMeta, r: TvRelease, v?: TvEpisode): Task['meta'] => ({ imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx });
 /** The episode's file in a release (its own index from the stream service, else matched by S/E, else the largest video). */
@@ -277,6 +281,16 @@ export async function nextUpTv(imdbId: string, season: number, episode: number):
   if (!v || !cm.aired(v)) return null;
   const got = (await tasksOf(m.id)).find((x) => x.meta?.season === v.season && x.meta?.episode === v.episode);
   return { label: titleOf(m, v), w: watchTarget(m, v), ...(v.thumbnail ? { thumb: v.thumbnail } : {}), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
+}
+/** A queued film or episode as the player's queue plays it (src/library/queuePlay.ts): a series queued without an
+ *  episode gives its next one to watch; null when there is none (or it has not aired). */
+export async function queuedUpTv(id: string, type: 'movie' | 'series', season?: number, episode?: number): Promise<import('../streams/nextUp').NextUp | null> {
+  const series = type === 'series'; const m = await cm.meta(series ? 'series' : 'movie', id);
+  const v = !series ? undefined : episode !== undefined ? (m.videos ?? []).find((x) => x.season === (season ?? 1) && x.episode === episode) : lib.nextUp(m) ?? undefined;
+  if (series && (!v || !cm.aired(v))) return null;
+  const got = (await tasksOf(m.id)).find((x) => (v ? x.meta?.season === v.season && x.meta?.episode === v.episode : x.meta?.episode === undefined));
+  const thumb = v?.thumbnail ?? m.poster;
+  return { label: titleOf(m, v), w: watchTarget(m, v), ...(thumb ? { thumb } : {}), ...(got ? { ready: () => plainWatch(m, v) } : {}) };
 }
 /** «Watch now» as the app does it when picking by itself is off: the best release by the quality settings. */
 async function plainWatch(m: TvMeta, v?: TvEpisode): Promise<void> {
@@ -342,6 +356,7 @@ function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boole
   if (v.name) sh.body.append(h('p', { class: 'src', dir: 'auto' }, v.name));
   row('play', got?.state === 'done' ? t('play') : t('epWatchNow'), () => void watch(m, v));
   row('magnet', t('epChoose'), () => void releasesSheet(m, v));
+  { const q = queueItemFor(m, v); row('list', isQueued(q) ? t('queueRemove') : t('queueAdd'), () => void import('../library/queuePlay').then((P) => P.toggleQueued(q))); }
   row(seen ? 'circle' : 'check', seen ? t('epMarkUnseen') : t('animeMarkSeen'), () => { lib.setSeen(epKey(m, v), !seen); changed(); });
   if (!seen && v.episode > 1) row('check', t('epMarkUpTo', { n: localDigits(v.episode) }), () => { for (const x of season) if (x.episode <= v.episode && cm.aired(x)) lib.setSeen(epKey(m, x), true); changed(); });
   { const hid = EL.hiddenOf(m.id).has(`${v.season}:${v.episode}`); row(hid ? 'eye' : 'eyeOff', hid ? t('epUnhide') : t('epHide'), () => { EL.setHidden(m.id, v.season, v.episode, !hid); changed(); }); }
