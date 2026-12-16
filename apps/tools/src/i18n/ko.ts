@@ -4927,6 +4927,8 @@ export const ko: Partial<Strings> = {
   uifBlurbCabinet: "에디토리얼, 힘 있는 제목.",
   uifBlurbPlex: "기술적. IBM의 공개 글꼴 계열.",
   uifBlurbJakarta: "기하학적 휴머니스트 산세리프.",
+  uifBlurbManga: "만화풍 제목, 나머지는 앱 글꼴.",
+  uifBlurbSpooky: "핼러윈 분위기 제목, 나머지는 앱 글꼴.",
   uifBlurbSystem: "시스템이 쓰는 글꼴.",
   uifOwnBlurb: "내 글꼴",
   uifUpload: "글꼴 추가",

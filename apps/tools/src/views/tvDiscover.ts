@@ -112,7 +112,9 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   }).catch(() => { if (o.live()) heroBox.replaceChildren(); });
   // (Each row asks for itself, and asks again — «Retry», or the connection coming back — through its own `reload`.)
   for (const row of rows) {
-    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); drawPicked(); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(netReason(e), e); });
+    // (Harbor's movie and series Top 10: the rank numbers in its rank face, --font-rank — fetched once, the app's font meanwhile.)
+    if (row.rank) row.r.el.classList.add('dc-ranked');
+    const ask = () => void cm.catalog(row.type, row.cat, row.genre).then((r) => { if (!o.live()) return; for (const x of r.metas) known.set(x.id, x); drawPicked(); if (row.rank) void import('../theme/displayFaces').then((m) => m.ensureFace('rank')); row.r.fill(visible(r.metas).slice(0, 24).map((m, i) => card(m, row.rank ? `#${localDigits(i + 1)}` : undefined, row.rank && i < 3))); }).catch((e) => { if (o.live()) row.r.fail(netReason(e), e); });
     row.r.reload = ask; ask();
   }
   void cm.catalog('movie', 'top', 'Animation').then((r) => { if (o.live()) anim.fill(visible(r.metas).slice(0, 24).map((m) => card(m))); }).catch(() => { anim.el.hidden = true; });

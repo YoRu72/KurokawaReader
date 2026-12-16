@@ -4927,6 +4927,8 @@ export const ja: Partial<Strings> = {
   uifBlurbCabinet: "エディトリアル、力強い見出し。",
   uifBlurbPlex: "技術的。IBM のオープンなファミリー。",
   uifBlurbJakarta: "幾何学的でヒューマニストなサンセリフ。",
+  uifBlurbManga: "マンガ風の見出し、ほかはアプリのフォント。",
+  uifBlurbSpooky: "ハロウィン風の見出し、ほかはアプリのフォント。",
   uifBlurbSystem: "お使いのシステムのフォント。",
   uifOwnBlurb: "自分のフォント",
   uifUpload: "フォントを追加",

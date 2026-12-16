@@ -5984,6 +5984,8 @@ export const ar: Partial<Strings> = {
   uifBlurbCabinet: "تحريري، بعناوين قوية.",
   uifBlurbPlex: "تقني. عائلة IBM المفتوحة.",
   uifBlurbJakarta: "خط غير مذيَّل هندسي إنساني.",
+  uifBlurbManga: "عناوين بأسلوب المانغا، وخط التطبيق لما سواها.",
+  uifBlurbSpooky: "عناوين بطابع الهالوين، وخط التطبيق لما سواها.",
   uifBlurbSystem: "ما يستعمله نظامك.",
   uifOwnBlurb: "خطُّك الخاص",
   uifUpload: "أضف خطًّا",

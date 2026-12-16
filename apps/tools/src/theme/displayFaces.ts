@@ -57,6 +57,9 @@ async function entry(id: string, io: FacesIo): Promise<DisplayFont | undefined> 
 }
 
 const asked = new Map<string, Promise<boolean>>(); const failedAt = new Map<string, number>();
+// (Several faces can arrive at once — the font picker asks for three: the kept list is read again and written one at a
+//  time, or the last one in would drop the others from it.)
+let keeping: Promise<unknown> = Promise.resolve();
 /** A role's face (its catalogue id) on the page: registered from the device when kept; else its file fetched, checked
  *  (size and SHA-256), registered and kept. true once it is there; false — the app's own font stays — when it cannot be
  *  had (tried again a minute later at the soonest). */
@@ -81,7 +84,7 @@ export function ensureFace(id: string, io: FacesIo = appIo()): Promise<boolean> 
     // (Registered first: a file that is not a font throws here, before anything is kept.)
     for (const [i, b] of got.entries()) await io.add(f.family, b.slice().buffer as ArrayBuffer, f.faces[i]);
     for (const [i, b] of got.entries()) await io.putFile(fileKey(id, i), new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' }));
-    await io.setMeta(KEPT, [...kept.filter((x) => x.id !== id), f]);
+    await (keeping = keeping.catch(() => undefined).then(async () => io.setMeta(KEPT, [...((await io.getMeta<DisplayFont[]>(KEPT).catch(() => undefined)) ?? []).filter(validFont).filter((x) => x.id !== id), f])));
     return true;
   })().catch(() => false).then((ok) => { if (!ok) { asked.delete(id); failedAt.set(id, Date.now()); } return ok; });
   asked.set(id, p);

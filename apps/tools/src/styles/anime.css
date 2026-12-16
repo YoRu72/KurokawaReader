@@ -583,6 +583,9 @@ html.pc .dc-arrow { display: inline-grid; }
 .dc-badge.k-rank { background: var(--md-primary); color: var(--md-on-primary); }
 /* (Harbor's anime Top 10: the rank numeral in the anime display face — --font-anime, fonts.css.) */
 .dc-badge.k-top { font-family: var(--font-anime); font-size: 17px; font-weight: 700; line-height: 1.1; padding: 3px 12px 4px; letter-spacing: .01em; }
+/* (Harbor's movie and series Top 10: the rank numbers in Oswald — --font-rank, fonts.css. The line height is fixed so
+   the badge keeps its height when the face arrives.) */
+.dc-ranked .dc-badge { font-family: var(--font-rank); font-size: 14px; font-weight: 600; line-height: 16px; letter-spacing: .02em; }
 .dc-badge.k-new { background: rgb(240 240 240 / .92); color: #111; }
 .dc-badge.k-live { background: color-mix(in srgb, #2f9e8f 72%, #000); color: #fff; } /* (UIHUNT2: the same teal, deep enough for white 12 px text ≥ 4.5:1) */
 .dc-overlay { position: absolute; inset-inline: 0; bottom: 0; padding: 26px 8px 10px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .78)); z-index: 1; }

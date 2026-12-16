@@ -4927,6 +4927,8 @@ export const zh: Partial<Strings> = {
   uifBlurbCabinet: "编辑风格，标题醒目。",
   uifBlurbPlex: "技术感。IBM 的开源字体家族。",
   uifBlurbJakarta: "几何人文无衬线体。",
+  uifBlurbManga: "漫画风格的标题，其余使用应用的字体。",
+  uifBlurbSpooky: "万圣节风格的标题，其余使用应用的字体。",
   uifBlurbSystem: "使用系统的字体。",
   uifOwnBlurb: "你自己的字体",
   uifUpload: "添加字体",

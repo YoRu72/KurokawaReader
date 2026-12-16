@@ -34,8 +34,12 @@
   --font-ui-ar: 'Sultan', 'Inter', 'Noto Naskh Arabic', system-ui, sans-serif;
   /* Harbor's role faces (its src/index.css). --font-anime: the anime Top 10's rank numerals in Wonderful Fonty Cure —
      not shipped: fetched on the device the first time they show (theme/displayFaces.ts, repo/tools/fonts.json), the
-     app's own font meanwhile. --font-mono: code and file names, the system's monospace (nothing fetched). */
+     app's own font meanwhile. --font-rank: the TV & Movies Top 10's rank numbers in Oswald, the same way. Its
+     manga, channel and spooky faces (--font-manga …) are interface fonts to choose instead (theme/uiFont.ts), fetched
+     the same way when chosen.
+     --font-mono: code and file names, the system's monospace (nothing fetched). */
   --font-anime: 'WonderfulFontyCure', var(--font-ui);
+  --font-rank: 'Oswald', var(--font-ui);
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Consolas', 'Menlo', monospace;
 }
 html[dir='rtl'] { --font-ui: var(--font-ui-ar); }

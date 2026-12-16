@@ -5989,6 +5989,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   uifBlurbCabinet: "Editorial, with strong headlines.",
   uifBlurbPlex: "Technical. IBM's open family.",
   uifBlurbJakarta: "Geometric humanist sans.",
+  uifBlurbManga: "Manga-style headings, the app's font for the rest.",
+  uifBlurbSpooky: "Halloween headings, the app's font for the rest.",
   uifBlurbSystem: "Whatever your system uses.",
   uifOwnBlurb: "Your own font",
   uifUpload: "Add a font",

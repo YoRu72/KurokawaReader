@@ -13,8 +13,10 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
   // (Harbor's anime display face — theme/displayFaces.ts —: a made-up catalogue on this machine, the fixture font's bytes.)
   const FACE = fs.readFileSync(path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf')); const faceAsked = [];
   const statics = serve(DIST); const web = http.createServer((req, res) => {
-    if (req.url === '/fx/fonts.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ kurokawa: 'fonts', app: 'tools', format: 1, fonts: [{ id: 'anime', name: 'Wonderful Fonty Cure', family: 'WonderfulFontyCure', role: '--font-anime', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/cure.ttf`, weight: '400 900', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] }] })); return; }
-    if (req.url === '/fx/cure.ttf') { faceAsked.push(req.url); res.writeHead(200, { 'content-type': 'font/ttf' }); res.end(FACE); return; }
+    if (req.url === '/fx/fonts.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ kurokawa: 'fonts', app: 'tools', format: 1, fonts: [{ id: 'anime', name: 'Wonderful Fonty Cure', family: 'WonderfulFontyCure', role: '--font-anime', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/cure.ttf`, weight: '400 900', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] },
+      // (and the TV & Movies Top 10's rank face, the same way)
+      { id: 'rank', name: 'Oswald', family: 'Oswald', role: '--font-rank', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/made-up-rank.ttf`, weight: '200 700', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] }] })); return; }
+    if (req.url === '/fx/cure.ttf' || req.url === '/fx/made-up-rank.ttf') { faceAsked.push(req.url); res.writeHead(200, { 'content-type': 'font/ttf' }); res.end(FACE); return; }
     statics.emit('request', req, res);
   }).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const errors = []; const check = (what, ok) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errors.push(what); };
@@ -63,6 +65,12 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
     // TV
     await p.goto(`http://127.0.0.1:${port}/#/tv?tab=discover`); await p.waitForSelector('.dc-hero-slide'); await p.waitForSelector('.dc-poster'); await p.waitForTimeout(800);
     check(`${tag}: tv rails`, (await p.$$('.dc-rail:not([hidden])')).length >= 7);
+    // (Harbor's movie and series Top 10: the rank numbers in its rank face, fetched once and kept; the app's font meanwhile.)
+    const ranks = await p.$$eval('.dc-ranked .dc-badge', (b) => b.map((x) => [x.textContent, getComputedStyle(x).fontFamily, x.getBoundingClientRect().height]));
+    check(`${tag}: the popular series and films ranked in the rank face (--font-rank), the app's own font after it`, ranks.length >= 20 && ranks.every(([n, f]) => /^#/.test(n) && /^"?Oswald"?, .*Inter/.test(f)));
+    const rankGot = await p.waitForFunction(() => [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Oswald' && f.status === 'loaded'), null, { timeout: 10000 }).then(() => true, () => false);
+    const ranks2 = await p.$$eval('.dc-ranked .dc-badge', (b) => b.map((x) => x.getBoundingClientRect().height));
+    check(`${tag}: … the face fetched by its catalogue and kept on the device; the badges' height the same before and after`, rankGot && faceAsked.filter((u) => /made-up-rank/.test(u)).length >= 1 && ranks2.every((hh, i) => Math.abs(hh - ranks[i][2]) < 0.5) && await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-tools'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').get('font:display:rank:0'); q.onsuccess = () => res(!!q.result); }; })));
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/tv-${tag}.png` });
     await p.click('.dc-tile >> nth=0'); await p.waitForSelector('.tv-card');
     check(`${tag}: genre tile opens Browse`, (await p.$$('.tv-card')).length > 0 && await p.evaluate(() => location.hash.includes('browse')));
