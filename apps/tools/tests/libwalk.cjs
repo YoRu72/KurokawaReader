@@ -208,7 +208,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await shot(p, `library-phone${w}-${lang}`);
       await p.click('.lib-sf'); await p.waitForSelector('.lib-sheet .lib-group');
       const sh = await p.evaluate(() => { const s = document.querySelector('.lib-sheet'); const b = [...s.querySelectorAll('.sheet-actions .btn')].map((x) => Math.round(x.getBoundingClientRect().width)); return { menu: s.classList.contains('as-menu'), groups: s.querySelectorAll('.lib-group').length, b, edit: !!s.querySelector('.lib-col-edit') }; });
-      ok(`${tag}: «Sort and filter» is a bottom sheet: sort, type, watched, collection (with its edit), «Reset» and «Done» of equal width`, !sh.menu && sh.groups === 4 && sh.edit && sh.b.length === 2 && Math.abs(sh.b[0] - sh.b[1]) <= 1, sh);
+      ok(`${tag}: «Sort and filter» is a bottom sheet: sort, type, grouping (the order «when added»), watched, collection (with its edit), «Reset» and «Done» of equal width`, !sh.menu && sh.groups === 5 && sh.edit && sh.b.length === 2 && Math.abs(sh.b[0] - sh.b[1]) <= 1, sh);
       const sk = await p.evaluate(new Function(`return ${small('.lib-sheet button', 48)}`));
       ok(`${tag}: its controls 48 px`, sk.filter((x) => !/icon-btn/.test(x.c) || x.w < 40).length === 0, sk);
       await p.click('.lib-sheet .lib-group >> nth=1 >> .chip >> nth=1');

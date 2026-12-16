@@ -298,3 +298,47 @@ html:not(.pc) .hl-renamed { min-height: 48px; }
 .hp-list.on { color: var(--md-primary); }
 .hp-list:disabled { cursor: default; }
 [dir='rtl'] .hp-go:not(.play) svg { transform: scaleX(-1); }
+
+/* The library's panes (watchlist / History), its featured titles, the date groups and the History's cards
+   (src/views/libraryTab.ts, libraryHistory.ts, libraryHero.ts). */
+.lib-panes { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.lib-seg { flex-wrap: nowrap; }
+.lib-seg button { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; height: 40px; white-space: nowrap; }
+.lib-seg button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.lib-pane { flex: 1 1 auto; max-width: 420px; }
+.lib-pane button { flex: 1 1 0; }
+.lib-feat { height: 40px; gap: 6px; margin-inline-start: auto; }
+.lib-feat svg { width: 16px; height: 16px; }
+html:not(.pc) .lib-seg button, html:not(.pc) .lib-feat, html:not(.pc) .hist-type { min-height: 48px; height: 48px; }
+.lib-count { margin-inline-start: 6px; font-size: .86em; font-weight: 600; opacity: .72; font-variant-numeric: tabular-nums; }
+.lib-hero-box { margin-bottom: 16px; }
+.lib-hero .dc-hero { border-radius: var(--sh-xl, 24px); }
+/* (A phone: the home's shape, without the synopsis — the titles stay the page's first thing, not all of it.) */
+html:not(.pc) .lib-hero .dc-hero-desc { display: none; }
+/* (A computer: inside the page, not bled behind its top as on the home — no fade under it, its corners round.) */
+html.pc .lib-hero .dc-hero { --dc-bleed: 0px; height: clamp(300px, 40vh, 400px); max-height: none; overflow: hidden; border-radius: var(--sh-xl, 24px); }
+html.pc .lib-hero .dc-hero-track { inset: 0; }
+html.pc .lib-hero .dc-hero-slide { -webkit-mask-image: none; mask-image: none; }
+html.pc .lib-hero .dc-hero-text { bottom: 48px; inset-inline-start: 40px; }
+html.pc .lib-hero .dc-hero-desc { -webkit-line-clamp: 2; }
+html.pc .lib-hero .dc-hero-logo { max-height: 80px; }
+.hist-bar { gap: 10px; }
+.hist-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.hist-type { height: 40px; }
+.hist-top { flex-wrap: wrap; gap: 10px; }
+.lib-top .lib-flat { margin-inline-start: auto; }
+.hist-q { width: 100%; min-height: 48px; box-sizing: border-box; }
+.hist-count { margin: 0 0 4px; color: var(--md-on-surface-variant); }
+.hist-group + .hist-group { margin-top: 8px; }
+.hist-h { display: flex; align-items: baseline; gap: 2px; font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--md-on-surface-variant); }
+.hist-line { display: block; font-size: 12px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-line.done { color: var(--md-primary); font-weight: 600; }
+.hist-eps { display: grid; gap: var(--card-gap, 12px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+html:not(.pc) .hist-eps { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.hist-eps .kc, .hist-cell > .kc { width: 100%; }
+.hist-cell { position: relative; min-width: 0; }
+.hist-rm { position: absolute; top: 6px; inset-inline-end: 6px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; background: rgb(10 12 16 / .78); color: #fff; opacity: 0; transition: opacity var(--dur-short, .15s); }
+.hist-rm svg { width: 18px; height: 18px; }
+.hist-cell:hover .hist-rm, .hist-cell:focus-within .hist-rm { opacity: 1; }
+.hist-empty h3 { margin: 4px 0; }
+.hist-eps .dc-cont { display: block; }

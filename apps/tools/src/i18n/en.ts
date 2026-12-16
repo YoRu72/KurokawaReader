@@ -6605,6 +6605,29 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   hpList: "List",
   hpSeason1: "1 season",
   hpSeasons: "{n} seasons",
+  // (H4 library history, date groups, featured)
+  libPanes: "Library view",
+  libPaneHistory: "History",
+  libFeatured: "Featured",
+  libFeaturedHint: "Show a few of these titles at the top",
+  libGrouping: "Grouping",
+  libGrouped: "Grouped",
+  libOneList: "One list",
+  histView: "History view",
+  histPosters: "Posters",
+  histEpisodes: "Episodes",
+  histToday: "Today",
+  histWeek: "This week",
+  histMonth: "This month",
+  histNoDate: "No date",
+  histEmpty: "Nothing watched yet",
+  histEmptyHint: "Press play on something. It shows up here once you start watching.",
+  histRemove: "Remove from history",
+  histRemoved: "«{name}» removed from history",
+  histSearchHint: "Search history",
+  histCount: "{n} titles",
+  histResume: "Resume",
+  // (/H4 library history, date groups, featured)
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };
