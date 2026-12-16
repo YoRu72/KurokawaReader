@@ -5,12 +5,55 @@ import { saveText } from './native';
 import { safeStored } from './settingsSafe';
 
 const SKIP = /^kt\.(cache|tmp|anilist\.token|debrid\.key)|token|secret|password/i;
+// (The secrets kept inside kt.settings itself, whose key name says nothing: aria2's secret, the local API's token, the
+// Hugging Face token, the TMDB key, a media server's password and token, an add-on's key-like fields.)
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const SECRET_FIELD = /(?:^|[^a-z])(?:api)?key|key$|token|secret|passw|^pass$|cookie/i;
+/** Each secret slot of a settings object: a name for it, the object holding it, the field. */
+function slots(s: Obj): [string, Obj, string][] {
+  const out: [string, Obj, string][] = [];
+  for (const [o, f] of [['aria2', 'secret'], ['localApi', 'token'], ['hf', 'token']]) if (isObj(s[o])) out.push([`${o}.${f}`, s[o] as Obj, f]);
+  out.push(['pluginTmdbKey', s, 'pluginTmdbKey']);
+  if (Array.isArray(s.mediaServers)) for (const m of s.mediaServers) if (isObj(m)) for (const f of ['pass', 'token']) out.push([`ms.${String(m.id)}.${f}`, m, f]);
+  if (isObj(s.addonSettings)) for (const [id, o] of Object.entries(s.addonSettings)) if (isObj(o)) for (const f of Object.keys(o)) if (SECRET_FIELD.test(f)) out.push([`ad.${id}.${f}`, o, f]);
+  return out;
+}
+/** kt.settings without its secrets (unchanged when it is not JSON). */
+export function scrubSettings(json: string): string {
+  let s: unknown; try { s = JSON.parse(json); } catch { return json; }
+  if (!isObj(s)) return json;
+  for (const [, o, f] of slots(s)) delete o[f];
+  return JSON.stringify(s);
+}
+/** A restored kt.settings with this device's secrets kept where the backup has none (a backup made now carries none). */
+export function keepSecrets(json: string, here: string | null): string {
+  let b: unknown, c: unknown; try { b = JSON.parse(json); c = JSON.parse(here ?? 'null'); } catch { return json; }
+  if (!isObj(b) || !isObj(c)) return json;
+  const mine = new Map(slots(c).map(([n, o, f]) => [n, o[f]]));
+  // (An add-on's secret fields, taken away by the scrub, are named again in the backup's add-on so they are filled below.)
+  if (isObj(c.addonSettings) && isObj(b.addonSettings)) for (const [id, o] of Object.entries(c.addonSettings)) if (isObj(o) && isObj(b.addonSettings[id])) for (const f of Object.keys(o)) if (SECRET_FIELD.test(f) && !(f in (b.addonSettings[id] as Obj))) (b.addonSettings[id] as Obj)[f] = undefined;
+  for (const [n, o, f] of slots(b)) { const v = mine.get(n); if ((o[f] === undefined || o[f] === '') && v !== undefined) o[f] = v; }
+  return JSON.stringify(b);
+}
+/** A key's value as a backup carries it. */
+const backedUp = (k: string): string => { const v = localStorage.getItem(k) ?? ''; return k === 'kt.settings' ? scrubSettings(v) : v; };
+/** A key's value as a restore writes it. */
+const restored = (k: string, v: string): string => { const w = safeStored(k, v); return k === 'kt.settings' ? keepSecrets(w, localStorage.getItem(k)) : w; };
 export function backupText(): string {
   const data: Record<string, string> = {};
-  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('kt.') && !SKIP.test(k)) data[k] = localStorage.getItem(k) ?? ''; }
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('kt.') && !SKIP.test(k)) data[k] = backedUp(k); }
   return JSON.stringify({ app: 'kurokawa-tools', kind: 'settings', version: 1, at: new Date().toISOString(), data }, null, 1);
 }
 export async function saveBackup(): Promise<string | null> { return saveText(`kurokawa-tools-settings-${new Date().toISOString().slice(0, 10)}.json`, backupText(), 'application/json'); }
+/** The full backup (Settings › Backup): the same keys, kr.* besides. */
+export function fullBackupText(version: string): string {
+  const data: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && backupKey(k, true)) data[k] = backedUp(k); }
+  return JSON.stringify({ kurokawa: 'tools-backup', version, at: new Date().toISOString(), data }, null, 1);
+}
+/** Saved through the app (a phone's web view drops a page's own download): where, or null. */
+export async function saveFullBackup(version: string): Promise<string | null> { return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, fullBackupText(version), 'application/json'); }
 /** Whether a key travels in a backup and comes back from one: the app's own (`kr.` too for the full backup),
  *  never a secret, a cache or a scratch value. */
 export const backupKey = (k: string, kr = false): boolean => (k.startsWith('kt.') || (kr && k.startsWith('kr.'))) && !SKIP.test(k);
@@ -23,7 +66,7 @@ export function parseBackup(text: string): Record<string, string> {
 /** What a restore would do: the keys it writes, and how many of them differ from what is here now. */
 export function restorePlan(data: Record<string, string>, kr = false): { keys: string[]; differ: number } {
   const keys = Object.keys(data).filter((k) => backupKey(k, kr) && typeof data[k] === 'string');
-  return { keys, differ: keys.filter((k) => localStorage.getItem(k) !== safeStored(k, data[k])).length };
+  return { keys, differ: keys.filter((k) => localStorage.getItem(k) !== restored(k, data[k])).length };
 }
 /** A restore that can be taken back: what each key held before (or that it was not there) kept first, until the
  *  «Undo restore» after the reload is dismissed; then the backup's keys written. How many were. */
@@ -33,7 +76,11 @@ export function applyRestore(data: Record<string, string>, kr = false): number {
   for (const k of keys) prev[k] = localStorage.getItem(k);
   localStorage.setItem(UNDO, JSON.stringify({ at: Date.now(), n: keys.length, prev }));
   // (Never a program to run nor its arguments: settingsSafe.ts.)
-  let n = 0; for (const k of keys) { try { localStorage.setItem(k, safeStored(k, data[k])); n++; } catch { /* full */ } }
+  const put = new Map(keys.map((k) => [k, restored(k, data[k])]));
+  let n = 0; for (const [k, v] of put) { try { localStorage.setItem(k, v); n++; } catch { /* full */ } }
+  // (Until the reload the app's modules still hold the old settings in memory, and any of them that saves — a debrid
+  // poll, an anime rule, the player's preferences — would write them back over the restored ones: put back as the page goes.)
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { for (const [k, v] of put) { try { localStorage.setItem(k, v); } catch { /* full */ } } }, { once: true });
   return n;
 }
 /** Asked first — how many settings the backup writes, how many of them differ from these — then restored (null: not). */

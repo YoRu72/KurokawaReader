@@ -16,7 +16,9 @@ const pad = (n: number, w: number) => String(n).padStart(w, '0');
 export function patternName(e: NamedEntry, pattern: string, i: number, start: number, find: string, replace: string, fmtSize: (n: number) => string = String): string {
   const [stem, ext] = splitExt(e.name, e.dir);
   const d = new Date(e.mtime); const now = new Date(); const ymd = (x: Date) => `${x.getFullYear()}-${pad(x.getMonth() + 1, 2)}-${pad(x.getDate(), 2)}`; const hm = (x: Date) => `${pad(x.getHours(), 2)}${pad(x.getMinutes(), 2)}`;
-  let out = pattern.replace(/\{n(?::(\d))?\}/g, (_, w) => pad(start + i, Number(w ?? 1))).replace(/\{name\.ext\}/g, e.name).replace(/\{name\}/g, stem).replace(/\{ext\}/g, ext).replace(/\{size\}/g, fmtSize(e.size).replace(/\s/g, '')).replace(/\{date\}/g, ymd(d)).replace(/\{time\}/g, hm(d)).replace(/\{now\}/g, ymd(now));
+  // (One pass, each value from a function: a name's own «$&», «$$» or «{ext}» goes in as it is.)
+  let out = pattern.replace(/\{(?:n(?::(\d))?|(name\.ext|name|ext|size|date|time|now))\}/g, (_, w: string | undefined, k: string | undefined) => !k ? pad(start + i, Number(w ?? 1))
+    : k === 'name.ext' ? e.name : k === 'name' ? stem : k === 'ext' ? ext : k === 'size' ? fmtSize(e.size).replace(/\s/g, '') : k === 'date' ? ymd(d) : k === 'time' ? hm(d) : ymd(now));
   if (find) out = out.split(find).join(replace);
   const keepExt = !e.dir && !!ext && !/\{(ext|name\.ext)\}/.test(pattern);
   // (A name the pattern leaves as it was stays exactly so — «notes.» is not quietly renamed «notes».)

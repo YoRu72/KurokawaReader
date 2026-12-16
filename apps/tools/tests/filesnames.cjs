@@ -50,6 +50,9 @@ t('order by name is natural: 2 before 10', ['10.txt', '2.txt'], { nameMode: 'rep
 t('order by date: the older first', [it('a.txt', { mtime: 300 }), it('b.txt', { mtime: 100 }), it('c.txt', { mtime: 200 })], { nameMode: 'replace', nameText: 'n', num: { on: true, order: 'date' } }, ['n - 3.txt', 'n - 1.txt', 'n - 2.txt']);
 t('order by the current sort', ['a.txt', 'b.txt', 'c.txt'], { nameMode: 'replace', nameText: 'n', num: { on: true, order: 'sort' } }, ['n - 3.txt', 'n - 1.txt', 'n - 2.txt'], { sortIndex: new Map([[`${D}/a.txt`, 2], [`${D}/b.txt`, 0], [`${D}/c.txt`, 1]]) });
 t('the number in the pattern: {n:3}, no second number added', ['a.mkv', 'b.mkv'], { nameMode: 'pattern', nameText: 'Ep {n:3}', num: { on: true, start: 7 } }, ['Ep 007.mkv', 'Ep 008.mkv']);
+// (A name's own «$$», «$&», «$`», «$'» and «{ext}» go in as they are — never read as a replacement's specials.)
+t('batch pattern: a name with $ signs and braces kept as it is', ['Ca$$h $& $` $\' {ext}.mkv'], { nameMode: 'pattern', nameText: '{n} {name}', num: { on: true } }, ['1 Ca$$h $& $` $\' {ext}.mkv']);
+ok('pattern rename: a name with $ signs and braces kept as it is', P('Ca$$h $& $` $\' {ext}.mkv', '{n} {name}') === '1 Ca$$h $& $` $\' {ext}.mkv' && P('Ca$$h $&.mkv', '{name.ext}') === 'Ca$$h $&.mkv', P('Ca$$h $& $` $\' {ext}.mkv', '{n} {name}'));
 ok('the last number: from 1 step 1 for 12 = 12; from 3 step 2 for 4 = 9', B.lastNumber(12, rec().num) === 12 && B.lastNumber(4, { ...rec().num, start: 3, step: 2 }) === 9);
 ok('a chosen end smaller than needed is flagged', plan(eps, { num: { on: true, end: 5 } }).endShort && !plan(eps, { num: { on: true, end: 12 } }).endShort && !plan(eps, { num: { on: false, end: 3 } }).endShort);
 ok('a numbering position is told on each row (picked order, number)', (() => { const p = plan(['b.txt', 'a.txt'], { num: { on: true, order: 'name', start: 10 } }); return p.rows[0].picked === 1 && p.rows[0].num === 11 && p.rows[1].num === 10; })());

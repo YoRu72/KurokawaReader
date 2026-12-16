@@ -3,6 +3,7 @@
 // how many tries are left, the fifth makes it wait 30 s), the profiles managed (add, edit, delete with a question and
 // Undo until the app closes, «Ask at start», a profile's file out and in) and one profile edited (name, colour, glyph, PIN).
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
+import { pushLayer } from '../ui/backstack';
 import { t, localDigits } from '../i18n';
 import { offerUndo, confirmSheet } from '../ui/undo';
 import * as P from '../library/profiles';
@@ -22,7 +23,9 @@ export function avatar(p: Profile, cls = ''): HTMLElement {
   return el;
 }
 /** The profile in use, again (the page reloads so nothing of the other one stays in memory). */
-function become(id: string): void { if (id === P.activeId()) return; P.setActive(id); location.reload(); }
+// (The choice, its PIN already given, is marked for this tab's next load so the start's «Who is watching?» is not asked again.)
+const CHOSEN = 'kt.profiles.chosen';
+function become(id: string): void { if (id === P.activeId()) return; P.setActive(id); try { sessionStorage.setItem(CHOSEN, id); } catch { /* none */ } location.reload(); }
 /** A profile chosen: its PIN first, when it has one. */
 async function choose(p: Profile, done: () => void): Promise<void> {
   if (p.pin && !(await pinPad(p, 'check'))) return;
@@ -31,6 +34,7 @@ async function choose(p: Profile, done: () => void): Promise<void> {
 
 /** «Who is watching?»: every profile, «Manage profiles». At the start it cannot be closed without a choice. */
 export function chooser(o: { start?: boolean } = {}): void {
+  if (o.start) { let m: string | null = null; try { m = sessionStorage.getItem(CHOSEN); sessionStorage.removeItem(CHOSEN); } catch { /* none */ } if (m && m === P.activeId()) return; }
   document.querySelector('.prof-chooser')?.remove();
   const close = () => { el.remove(); window.removeEventListener('keydown', esc, true); };
   const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !o.start && !document.querySelector('.prof-pin, .sheet')) { e.preventDefault(); close(); } };
@@ -55,7 +59,7 @@ export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null
     const head = h('h3', { class: 'pin-head' });
     const label = () => { head.textContent = mode === 'check' ? t('pinEnterFor', { name: wrap(nameOf(p)) }) : first ? t('pinAgain') : t('pinNew'); };
     const paint = (err = false) => { [...dots.children].forEach((d, i) => { d.classList.toggle('on', i < typed.length); d.classList.toggle('err', err); }); };
-    const finish = (v: string | null) => { window.clearInterval(timer); window.removeEventListener('keydown', key, true); el.remove(); done(v); };
+    const finish = (v: string | null) => { window.clearInterval(timer); window.removeEventListener('keydown', key, true); unLayer(); el.remove(); done(v); };
     const waitOut = (ms: number) => {
       busy = true; const until = Date.now() + ms; const tick = () => { const s = Math.ceil((until - Date.now()) / 1000); if (s <= 0) { window.clearInterval(timer); busy = false; msg.textContent = ''; pad.classList.remove('locked'); return; } msg.textContent = t('pinWait', { n: localDigits(s) }); };
       pad.classList.add('locked'); tick(); timer = window.setInterval(tick, 500);
@@ -78,6 +82,9 @@ export function pinPad(p: Profile, mode: 'check' | 'set'): Promise<string | null
     const el = h('div', { class: 'prof-pin', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('pinTitle') },
       h('div', { class: 'pin-box' }, avatar(p, 'pin-av'), head, dots, msg, pad, h('button', { type: 'button', class: 'btn text pin-cancel', onclick: () => finish(null) }, t('cancel'))));
     document.body.append(el); window.addEventListener('keydown', key, true); label(); paint();
+    // (Back cancels, as Esc does — else the fallback pressed the first labelled button, the «1» key. Kind 'sheet' so it
+    // goes before the Edit sheet the pad may sit over.)
+    const unLayer = pushLayer({ kind: 'sheet', name: 'pin pad', back: () => { finish(null); return true; }, on: () => el.isConnected });
     if (mode === 'check') { const w = P.lockedFor(p.id); if (w) waitOut(w); }
     requestAnimationFrame(() => el.querySelector<HTMLElement>('.pin-key')?.focus());
   });

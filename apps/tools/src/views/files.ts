@@ -1391,6 +1391,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     if (!el && !rec) { if (ends(ev)) void load(); return; }
     if (ev.status === 'progress') { if (!el) return; const b = el.querySelector('.files-job-bar i') as HTMLElement; const pct = ev.total ? Math.round(((ev.done ?? 0) / ev.total) * 100) : 0; b.style.width = `${pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = `${ev.name ?? ''} · ${formatBytes(ev.done ?? 0)}${ev.total ? ` / ${formatBytes(ev.total)}` : ''} · ${localDigits(ev.files ?? 0)}/${localDigits(ev.ofFiles ?? 0)}`; return; }
     if (ev.status === 'conflict') { conflictSheet(ev); return; }
+    { const q = asks.findIndex((a) => a.id === ev.id); if (q >= 0) asks.splice(q, 1); }
     el?.remove(); void load();
     if (rec) { rec.ended = true; setTimeout(() => liveJobs.delete(ev.id), 2000); }
     liveNote(ev.id, null);
@@ -1407,10 +1408,15 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       ...(ev.mismatch?.length ? [h('p', { class: 'hint files-verify-note' }, icon('info'), h('span', null, t('filesVerifyMismatchNote', { n: localDigits(ev.mismatch.length) })))] : []),
       h('ul', { class: 'files-failed' }, ...failed.slice(0, 30).map((f) => h('li', { dir: 'auto' }, f))), ...(failed.length > 30 ? [h('p', { class: 'hint' }, '…')] : []));
   };
+  // (One question at a time: a second job's question waits for the first to be answered, never closing it — which
+  // cancelled that job — nor a sheet the reader has open, which it goes over.)
+  let asking: { id: string; el: HTMLElement } | null = null; const asks: JobEvent[] = [];
   const conflictSheet = (ev: JobEvent) => {
+    if (asking?.el.isConnected) { if (asking.id !== ev.id && !asks.some((a) => a.id === ev.id)) asks.push(ev); return; }
     const pl = jobs()!; let answered = false;
     // (Closed unanswered — the button, Escape, the scrim, or another sheet over it —: the job is cancelled, not left waiting.)
-    const sh = openSheet(t('filesNameTakenTitle'), t('cancel'), { onClose: () => { if (!answered) void pl.filesCancel({ id: ev.id }); } });
+    const sh = openSheet(t('filesNameTakenTitle'), t('cancel'), { stack: !!document.querySelector('.sheet'), onClose: () => { if (!answered) void pl.filesCancel({ id: ev.id }); asking = null; const next = asks.shift(); if (next) conflictSheet(next); } });
+    asking = { id: ev.id, el: sh.el };
     const name = baseOf(ev.to ?? ''); const all = h('input', { type: 'checkbox' }) as HTMLInputElement;
     sh.body.append(h('p', null, t('filesNameTakenAsk', { name: `\u2068${name}\u2069` })),
       h('div', { class: 'files-compare' }, h('div', null, h('small', { class: 'src' }, t('filesIncoming')), h('span', null, ...(ev.dir ? [t('filesAFolder')] : metaNodes(joinMeta([formatBytes(ev.size ?? 0), ev.mtime ? formatDate(ev.mtime) : '']))))), h('div', null, h('small', { class: 'src' }, t('filesExisting')), h('span', null, ...metaNodes(joinMeta([formatBytes(ev.existingSize ?? 0), ev.existingMtime ? formatDate(ev.existingMtime) : '']))))),
