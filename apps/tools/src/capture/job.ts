@@ -267,10 +267,11 @@ export const currentGifEncoder = (): GifEncoder => gifEncoder;
 /* ---------- leftovers ---------- */
 const PART_DIRS = 'kt.capture.partDirs';
 /** A folder a run stages in («.<batch>.kt-part», «name.kt-part.ext»), recorded for the sweep below (the last 20). */
-function notePartDir(dir: string): void {
+export function notePartDir(dir: string): void {
   try { const xs = (JSON.parse(localStorage.getItem(PART_DIRS) ?? '[]') as string[]).filter((x) => x !== dir); xs.push(dir); localStorage.setItem(PART_DIRS, JSON.stringify(xs.slice(-20))); } catch { /* no storage: no sweep */ }
 }
-const isPart = (name: string): boolean => /^\..+\.kt-part$/.test(name) || /\.kt-part\.[a-z0-9]+$/i.test(name);
+// («name.kt-part.0.mp4»: a join's segments.)
+const isPart = (name: string): boolean => /^\..+\.kt-part$/.test(name) || /\.kt-part(\.\d+)?\.[a-z0-9]+$/i.test(name);
 /** What a run the app did not see end (killed, crashed) left behind — its staging folder or «.kt-part» files —
  *  removed from the folders runs recorded, never while a run is under way; nothing else is touched. The count. */
 export async function sweepParts(io: CaptureIO = captureIO()): Promise<number> {
