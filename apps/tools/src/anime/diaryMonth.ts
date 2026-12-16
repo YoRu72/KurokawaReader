@@ -4,12 +4,12 @@
 import { h, iconButton } from '../ui/dom';
 import { t, localDigits, dateLocale, getLang, countEpisodes } from '../i18n';
 import type { DiaryDay } from './guide';
-import { weekStartFor, shiftMonth, monthCells, weekdayOrder, level, dayKey } from './monthGrid';
+import { weekStartPref, shiftMonth, monthCells, weekdayOrder, level, dayKey } from './monthGrid';
 
 export function diaryMonth(days: Map<string, DiaryDay>, showDay: (key: string) => void): HTMLElement {
   const now = new Date(); const today = dayKey(now.getFullYear(), now.getMonth(), now.getDate());
   let y = now.getFullYear(); let m = now.getMonth(); let picked = '';
-  const ws = weekStartFor(getLang()); const box = h('div', { class: 'diary-month', 'data-no-page-swipe': '' });
+  const ws = weekStartPref(getLang()); const box = h('div', { class: 'diary-month', 'data-no-page-swipe': '' });
   const isLast = () => y === now.getFullYear() && m === now.getMonth();
   const go = (delta: number) => { const n = shiftMonth(y, m, delta); if (n.y * 12 + n.m > now.getFullYear() * 12 + now.getMonth()) return; y = n.y; m = n.m; draw(true); };
   const count = (key: string) => { const d = days.get(key); return d ? d.items.reduce((s, x) => s + Math.max(1, x.episodes.length), 0) : 0; };

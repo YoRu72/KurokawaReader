@@ -3,6 +3,11 @@
 
 /** 0 = Sunday … 6 = Saturday. Arabic calendars start the week on Saturday; the other languages here on Sunday. */
 export const weekStartFor = (lang: string): number => (lang === 'ar' ? 6 : 0);
+/** The switch «Start the week on Monday» (the release calendar's options), shared by every month calendar. */
+export const MONDAY_KEY = 'kt.cal.monday';
+export const mondayFirst = (): boolean => { try { return localStorage.getItem(MONDAY_KEY) === '1'; } catch { return false; } };
+/** The week's first day as the user set it: Monday when asked for, else the language's own. */
+export const weekStartPref = (lang: string): number => (mondayFirst() ? 1 : weekStartFor(lang));
 
 /** The month `delta` months from year `y`, month `m` (0–11), across year ends either way. */
 export function shiftMonth(y: number, m: number, delta: number): { y: number; m: number } {

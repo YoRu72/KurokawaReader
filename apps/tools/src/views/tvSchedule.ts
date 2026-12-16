@@ -22,8 +22,23 @@ async function dayOf(url: string): Promise<MazeEp[]> {
   const eps = JSON.parse(r.body) as MazeEp[]; cache.set(url, { at: Date.now(), eps }); return eps;
 }
 
+/** The schedule tab: this week's list, or the month calendar (views/releaseCal.ts) — the one last chosen. */
 export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
-  const head = h('div', { class: 'chip-row tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
+  let stop = () => {}; let gen = 0;
+  const show = (v: 'week' | 'month') => {
+    stop(); const my = ++gen; const on = () => my === gen && live(); body.replaceChildren(); try { localStorage.setItem('kt.cal.view', v); } catch { /* full */ }
+    if (v === 'week') { stop = weekList(body, on, () => show('month')); return; }
+    let inner: (() => void) | null = null; stop = () => inner?.();
+    void import('./releaseCal').then((m) => { if (on()) inner = m.releaseCal(body, { from: 'tv', live: on, week: () => show('week') }); });
+  };
+  show((() => { try { return localStorage.getItem('kt.cal.view') === 'month' ? 'month' : 'week'; } catch { return 'week'; } })());
+  return () => { gen++; stop(); };
+}
+
+function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): () => void {
+  const views = h('div', { class: 'chip-row wrap rc-views' }, h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true' }, t('calWeek')), h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: toMonth }, t('calMonth')));
+  body.append(views);
+  const head = h('div', { class: 'chip-row wrap tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
   body.append(head, list);
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();
   let timer = 0;

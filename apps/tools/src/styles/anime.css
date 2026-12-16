@@ -1945,3 +1945,48 @@ html:not(.pc) .bd-empty .btn { min-height: 48px; }
 .al-char-pic { width: 110px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--sh-lg); flex: none; }
 .al-char-head .al-titles { flex: 1; min-width: 0; }
 .al-char-role { margin: 0 0 6px; }
+
+/* ---------- the release calendar (views/releaseCal.ts): a month of TV, anime and dubs ---------- */
+.rc { display: flex; flex-direction: column; gap: 8px; }
+.rc-views { margin-bottom: 4px; }
+.rc-sep { width: 1px; align-self: stretch; margin-inline: 4px; background: var(--md-outline-variant); }
+.rc-head { flex-wrap: nowrap; gap: 4px; align-items: center; } .rc-head h2 { flex: 1; text-align: center; font-size: 18px; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:not(.pc) .rc-head h2 { font-size: 16px; } html:not(.pc) .rc-today { padding-inline: 12px; }
+/* (A phone keeps the filters on one line, scrolled sideways, so the month stays high on the screen.) */
+html:not(.pc) .rc-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } html:not(.pc) .rc-filters::-webkit-scrollbar { display: none; } .rc-filters > .chip { flex: none; }
+.rc-head .icon-btn { width: 48px; height: 48px; flex: none; } html:not(.pc) .rc-today { min-height: 48px; } .rc-today:disabled { opacity: .45; }
+.rc-note { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rc-wd { text-align: center; font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; padding-bottom: 2px; }
+.rc-wd:dir(rtl) { font-size: 11px; }
+.rc-day { all: unset; box-sizing: border-box; min-height: 64px; min-width: 0; border-radius: 10px; background: var(--md-surface-container-low); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 2px; cursor: pointer; }
+.rc-day.empty { background: none; cursor: default; }
+.rc-day.past:not(.today) { opacity: .72; }
+.rc-day.today { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.rc-day:focus-visible, .rc-chip:focus-visible, .rc-n:focus-visible, .rc-more:focus-visible { outline: 2px solid var(--md-on-surface); outline-offset: 2px; }
+.rc-n { font-size: 13px; font-weight: 600; line-height: 1.1; } .rc-day.today .rc-n { font-weight: 800; color: var(--md-primary); }
+.rc-thumbs { display: flex; gap: 2px; justify-content: center; }
+.rc-thumb { width: 18px; height: 26px; border-radius: 3px; object-fit: cover; background: var(--md-surface-container-high); display: block; }
+.rc.large .rc-day { min-height: 84px; } .rc.large .rc-thumb { width: 21px; height: 31px; }
+.rc-plus { font-size: 10px; font-weight: 700; line-height: 1; color: var(--md-primary); }
+.rc.wide .rc-grid { gap: 6px; }
+.rc.wide .rc-wd { text-align: start; padding-inline: 8px; }
+.rc.wide .rc-day { min-height: 132px; align-items: stretch; padding: 6px; gap: 4px; border: 1px solid var(--md-outline-variant); cursor: default; }
+.rc.wide.large .rc-day { min-height: 170px; }
+.rc.wide .rc-day.empty { border: none; }
+.rc.wide .rc-day.today { border-color: var(--md-primary); box-shadow: inset 0 0 0 1px var(--md-primary); }
+.rc.wide .rc-n { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 600; padding: 2px 6px; border-radius: 6px; }
+.rc.wide .rc-n small { font-size: 11px; font-weight: 600; color: var(--md-on-surface-variant); }
+.rc.wide .rc-n:hover, .rc-more:hover { background: var(--md-surface-container-high); }
+.k-tv { --k: var(--md-tertiary); } .k-movie { --k: color-mix(in srgb, var(--md-tertiary) 45%, var(--md-on-surface)); } .k-anime { --k: var(--md-primary); } .k-dub { --k: color-mix(in srgb, var(--md-primary) 45%, var(--md-tertiary)); }
+.rc-chip { all: unset; box-sizing: border-box; display: flex; gap: 6px; align-items: center; padding: 4px; border-radius: 8px; background: var(--md-surface-container); cursor: pointer; min-width: 0; border-inline-start: 3px solid var(--k); }
+.rc-chip:hover { background: var(--md-surface-container-high); }
+.rc-cp { width: 24px; height: 34px; border-radius: 4px; object-fit: cover; flex: none; background: var(--md-surface-container-high); display: block; }
+.rc.large .rc-cp { width: 36px; height: 52px; }
+.rc-ct { display: flex; flex-direction: column; min-width: 0; } .rc-ct b { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rc-ct small { font-size: 11px; color: var(--md-on-surface-variant); }
+.rc-more { all: unset; box-sizing: border-box; cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--md-primary); padding: 2px 6px; border-radius: 6px; align-self: flex-start; }
+.rc-tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; margin-inline-end: 6px; background: color-mix(in srgb, var(--k) 22%, transparent); color: var(--k); }
+.rc-row .rc-noimg { width: 40px; height: 56px; border-radius: 8px; flex: none; background: var(--md-surface-container-high); }
+.rc-sheet.large .rc-row img, .rc-sheet.large .rc-row .rc-noimg { width: 60px; height: 84px; }
+/* (The «yours» mark beside a title in the week list and a day's sheet: a small bookmark, not the svg's own size.) */
+.tv-sched-mine { display: inline-flex; vertical-align: -2px; margin-inline-start: 6px; color: var(--md-primary); } .tv-sched-mine svg { width: 14px; height: 14px; }

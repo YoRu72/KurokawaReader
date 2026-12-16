@@ -6630,6 +6630,26 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   histCount: "{n} titles",
   histResume: "Resume",
   // (/H4 library history, date groups, featured)
+  // (release calendar: month view, filters, options)
+  calWeek: "Week",
+  calMonth: "Month",
+  calTv: "TV",
+  calDub: "Dub",
+  calEverything: "Everything",
+  calMore: "+{n} more",
+  calChecking: "Checking {n} of {total}…",
+  calDayCount: "Releases: {n}",
+  calOptions: "Calendar options",
+  calMonday: "Start the week on Monday",
+  calLarge: "Large posters",
+  calNone: "Nothing comes out this month.",
+  calMineNone: "None of your shows has an episode this month.",
+  calMineEmpty: "Add series to your watchlist or follow them to see them here.",
+  calNoDay: "Nothing on this day.",
+  calFilm: "Film",
+  calMovies: "Movies",
+  calMovieKey: "Only the films on your watchlist are shown. With a TMDB key of your own, every film coming out is shown.",
+  calMovieKeyEnter: "Enter a key",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

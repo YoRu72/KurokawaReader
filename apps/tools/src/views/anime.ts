@@ -23,6 +23,7 @@ import { hoverWarm } from '../anime/hoverWarm';
 import { putPlate } from '../ui/discover';
 import { idleWarm } from '../anime/idleWarm';
 import { diaryMonth } from '../anime/diaryMonth';
+import { myAnimeIds, isMyAnime } from '../tv/calendarMine';
 
 export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
 const TAB_KEY = 'kt.anime.tab';
@@ -251,31 +252,42 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       };
       body.append(head, list); load();
       timer = tickCountdowns(list);
+    } else if (current === 'schedule' && localStorage.getItem('kt.cal.view') === 'month') {
+      // (The month calendar, TV and anime together: views/releaseCal.ts; its «Week» comes back here.)
+      void import('./releaseCal').then((m) => { if (my === token) m.releaseCal(body, { from: 'anime', live: () => my === token, week: () => draw() }); });
     } else if (current === 'schedule') {
-      const list = h('div'); body.append(list);
+      const list = h('div'); const mineRow = h('div', { class: 'chip-row wrap tv-sched-head' }); let onlyMine = localStorage.getItem('kt.anime.schedMine') === '1'; const mineIds = myAnimeIds();
+      const views = h('div', { class: 'chip-row wrap rc-views' }, h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true' }, t('calWeek')), h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: () => { try { localStorage.setItem('kt.cal.view', 'month'); } catch { /* full */ } draw(); } }, t('calMonth')));
+      body.append(views, mineRow, list);
+      const showSched = (all: al.AiringItem[], box: HTMLElement): void => {
+        // («Yours»: the shows on your list — not dropped or finished —, with an alert on, or in your files.)
+        const isMine = (it: al.AiringItem) => isMyAnime(mineIds, it.media.id, it.media.entry?.status); const mineN = all.filter(isMine).length;
+        const chip = (on: boolean, label: string, v: boolean) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { onlyMine = v; try { localStorage.setItem('kt.anime.schedMine', v ? '1' : '0'); } catch { /* full */ } showSched(all, box); } }, label);
+        mineRow.replaceChildren(chip(!onlyMine, t('tvAll'), false), chip(onlyMine, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), true));
+        const items = onlyMine ? all.filter(isMine) : all;
+        const now = Math.floor(Date.now() / 1000);
+        const days = new Map<string, HTMLElement[]>(); const shown: al.AiringItem[] = [];
+        let df: Intl.DateTimeFormat, tf: Intl.DateTimeFormat;
+        try { df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch { df = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
+        // (A row that cannot be drawn is left out; the day and the rest stay.)
+        for (const it of items) {
+          try {
+            const row = h('button', { type: 'button', class: 'sched-row' + (it.airingAt <= now ? ' aired' : ''), onclick: () => navigate(`/anime/${it.media.id}`) },
+              h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(it.airingAt * 1000))), coverOf(it.media) ? h('img', { src: coverOf(it.media), alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }),
+              h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(it.media)), h('small', { class: 'src' }, `${t('episodeN', { n: it.episode })}${it.media.episodes ? ` / ${localDigits(it.media.episodes, 'prose')}` : ''}${it.media.entry?.status ? ` · ${statusName(it.media.entry.status)}` : ''}`)),
+              h('span', { class: 'sched-until' }, it.airingAt <= now ? t('animeAiredNow') : fmtUntil(it.airingAt - now)));
+            const k = df.format(new Date(it.airingAt * 1000)); (days.get(k) ?? days.set(k, []).get(k)!).push(row); shown.push(it);
+          } catch { /* left out */ }
+        }
+        box.replaceChildren(...[...days].map(([day, rows]) => h('section', { class: 'sched-day' }, h('h3', null, day), ...rows)));
+        if (!days.size) box.replaceChildren(h('p', { class: 'empty small' }, onlyMine ? t('tvSchedMineNone') : t('noResults')));
+        window.clearInterval(timer);
+        timer = window.setInterval(() => { const n = Math.floor(Date.now() / 1000); box.querySelectorAll<HTMLElement>('.sched-row').forEach((row, i) => { const it = shown[i]; if (!it) return; const u = row.querySelector('.sched-until'); if (!u) return; u.textContent = it.airingAt <= n ? t('animeAiredNow') : fmtUntil(it.airingAt - n); row.classList.toggle('aired', it.airingAt <= n); }); }, 30000);
+      };
       netLoad<al.AiringItem[]>({
         host: list, signal: sc.next(), live: () => my === token, key: `schedule:${getSettings().animeAdult ? 1 : 0}`, empty: (x) => !x.length,
         ask: async (net, part) => { const now = Math.floor(Date.now() / 1000); const keep = (xs: al.AiringItem[]) => xs.filter((x) => getSettings().animeAdult || !x.media.isAdult); return keep(await al.airing(now - 6 * 3600, now + 7 * 86400, { ...net, part: (x: al.AiringItem[]) => part(keep(x)) } as al.HybridNet, getSettings().animeAdult)); },
-        show: (items, box) => {
-          const now = Math.floor(Date.now() / 1000);
-          const days = new Map<string, HTMLElement[]>(); const shown: al.AiringItem[] = [];
-          let df: Intl.DateTimeFormat, tf: Intl.DateTimeFormat;
-          try { df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch { df = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
-          // (A row that cannot be drawn is left out; the day and the rest stay.)
-          for (const it of items) {
-            try {
-              const row = h('button', { type: 'button', class: 'sched-row' + (it.airingAt <= now ? ' aired' : ''), onclick: () => navigate(`/anime/${it.media.id}`) },
-                h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(it.airingAt * 1000))), coverOf(it.media) ? h('img', { src: coverOf(it.media), alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }),
-                h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(it.media)), h('small', { class: 'src' }, `${t('episodeN', { n: it.episode })}${it.media.episodes ? ` / ${localDigits(it.media.episodes, 'prose')}` : ''}${it.media.entry?.status ? ` · ${statusName(it.media.entry.status)}` : ''}`)),
-                h('span', { class: 'sched-until' }, it.airingAt <= now ? t('animeAiredNow') : fmtUntil(it.airingAt - now)));
-              const k = df.format(new Date(it.airingAt * 1000)); (days.get(k) ?? days.set(k, []).get(k)!).push(row); shown.push(it);
-            } catch { /* left out */ }
-          }
-          box.replaceChildren(...[...days].map(([day, rows]) => h('section', { class: 'sched-day' }, h('h3', null, day), ...rows)));
-          if (!days.size) box.replaceChildren(h('p', { class: 'empty small' }, t('noResults')));
-          window.clearInterval(timer);
-          timer = window.setInterval(() => { const n = Math.floor(Date.now() / 1000); box.querySelectorAll<HTMLElement>('.sched-row').forEach((row, i) => { const it = shown[i]; if (!it) return; const u = row.querySelector('.sched-until'); if (!u) return; u.textContent = it.airingAt <= n ? t('animeAiredNow') : fmtUntil(it.airingAt - n); row.classList.toggle('aired', it.airingAt <= n); }); }, 30000);
-        },
+        show: showSched,
       });
     } else if (current === 'library') {
       void libraryTab(body, () => my === token, grid);
