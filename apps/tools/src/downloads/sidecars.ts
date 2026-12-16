@@ -40,7 +40,7 @@ const stemOf = (x: Task): { dir: string; stem: string } | null => { const f = x.
 const seen = new Set<string>();
 /** A finished video given its sidecars, once. */
 async function afterDone(x: Task): Promise<void> {
-  if (seen.has(x.id)) return; seen.add(x.id);
+  if (seen.has(x.id) || x.meta?.kind === 'trailer') return; seen.add(x.id);
   const s = getSettings(); if (!s.sidecarNfo && !s.sidecarComments && !s.sidecarChapters && !s.sidecarLyrics) return;
   const isVideoTask = x.kind === 'video' || x.meta?.kind === 'video' || !!x.meta?.anilistId || !!x.meta?.imdbId; if (!isVideoTask) return;
   const at = stemOf(x); if (!at) return;

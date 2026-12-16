@@ -149,7 +149,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       b('col-add-btn', 'bookmarkAdd', t('colAddTo'), () => addToCollectionSheet({ kind: 'tv', id: mm.id, type: mm.type, name: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year, rating: mm.imdbRating })),
       mm.type === 'series' ? b(folOn ? 'on follow-btn' : 'follow-btn', 'bell', folOn ? t('autoOn') : t('tvFollow'), () => followSheet(mm, draw)) : null,
       imdb ? b('subs-btn', 'subtitles', t('navSubs'), subs) : null,
-      mm.trailer ? b('trailer-btn', 'play', t('tvTrailer'), () => void openExternal(`https://www.youtube.com/watch?v=${mm.trailer}`)) : null,
+      mm.trailer ? b('trailer-btn', 'play', t('tvTrailer'), () => void import('./trailer').then((x) => x.playTrailer(mm.trailer!, mm.name))) : null,
       imdb ? b('tv-more-btn', 'more', t('more'), more) : null,
     ].filter((x): x is HTMLButtonElement => !!x);
     grid.find((x) => x.classList.contains('tv-more-btn'))?.setAttribute('aria-haspopup', 'menu');

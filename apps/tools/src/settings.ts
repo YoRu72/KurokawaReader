@@ -255,7 +255,7 @@ export interface Settings {
   /** Archives (HatchZip): space never used by an extraction in place (bytes), every checksum read before an archive is cut, the sheet closed when done. */
   archiveKeepFree: number; archiveVerifyFirst: boolean; archiveCloseWhenDone: boolean;
   /** The Video add-on: the quality taken when none is picked, the container, the cover and sponsor-skip. */
-  videoQuality: 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio'; videoContainer: 'mp4' | 'mkv' | 'webm'; videoEmbedThumb: boolean; videoSponsor: boolean;
+  videoQuality: 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio'; /** A title's trailer played in the app (views/trailer.ts): its size (unset: by the connection). */ trailerQuality?: 'auto' | '360p' | '720p' | '1080p' | 'best'; videoContainer: 'mp4' | 'mkv' | 'webm'; videoEmbedThumb: boolean; videoSponsor: boolean;
   /** Sponsor segments: cut the segments out, or mark them as chapters; which categories (comma-separated yt-dlp names). */
   videoSponsorMode?: 'off' | 'remove' | 'mark'; videoSponsorCats?: string[];
   /** Sidecars beside finished videos for media servers: a media-server .nfo (and the info.json kept), the cover picture. */

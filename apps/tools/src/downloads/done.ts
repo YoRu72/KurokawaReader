@@ -27,8 +27,9 @@ let watching = false;
 export function startDoneWatch(): void {
   if (watching) return; watching = true;
   const seen = new Map<string, string>(); let first = true; let busy = false;
-  const look = (ts: Task[]) => {
-    const p = soundPrefs();
+  const look = (all: Task[]) => {
+    // (A trailer fetched to be played at once — views/trailer.ts — is no download of the user's: no sound, no card.)
+    const ts = all.filter((x) => x.meta?.kind !== 'trailer'); const p = soundPrefs();
     if (!first) for (const x of ts) {
       const was = seen.get(x.id);
       if (was && was !== x.state) {

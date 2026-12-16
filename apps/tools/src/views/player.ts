@@ -93,7 +93,7 @@ function bare(url: string, name: string, meta?: { anilistId?: number; episode?: 
 }
 /** A task's file in the player: streamed while it comes, or the finished file from disk; the task's other videos as the playlist. */
 import { localPathOf } from '../engine/localPath';
-export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> = {}): Promise<void> {
+export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> & { /** The player's title (default: the file's name). */ name?: string } = {}): Promise<void> {
   const eng = getEngine();
   // (A download still coming, played from where the user is — a card's Stream button —: the player's own screen opens at
   // once and waits for the stream's address and first data; Back there stops it and leaves the page as it was.)
@@ -104,7 +104,7 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
     const start = openStart({ title: first?.path.split('/').pop() ?? x.name, meta: x.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
     try { await playTaskFile(x, fileIndex, { ...extra, start }); } catch (e) { start.fail(String((e as Error).message ?? e), { retry: () => void playTaskFile(x, fileIndex, { ...extra, start }) }); }
     return;
-  } const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = f?.path.split('/').pop() ?? x.name;
+  } const { name: named, ...rest } = extra; const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = named || (f?.path.split('/').pop() ?? x.name);
   const localOf = (g: { index: number }) => localPathOf(x, g.index);
   const { localFileUrl } = await import('../player/files');
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
@@ -119,5 +119,5 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
   // player opens it (player.ts streamOf), the key its place is kept under.)
   const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: g.index === f?.index ? url : !fileComplete(x, g.index) && eng.streamUrl ? `stream:/${x.id}/${g.index}` : (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: taskOf(g), fileIndex: g.index }))) : undefined;
-  await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
+  await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...rest });
 }
