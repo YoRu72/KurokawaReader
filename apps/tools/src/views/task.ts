@@ -18,7 +18,8 @@ import { getEngine, displayName, isVideo, mainFilePath } from '../engine';
 import { trailOf, autoRelinkOn, setAutoRelink, expired, replayTrail } from '../downloads/relink';
 import type { Task } from '../engine/types';
 import { back, navigate } from '../router';
-import { stateLabel, openTaskMenu } from './downloads';
+import { stateLabel } from './downloads';
+import { openTaskMenu } from './downloadsMenu';
 import { showRoute } from './downloadsOptions';
 import { historyOf, fileMap, lanes, speedChart, logList, meter, infoList } from './taskmap';
 import { torEngineBadge } from './engineInfo';
@@ -96,7 +97,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/extras').then((m) => { const sh = openSheet(t('taskNote'), t('close')); const area = h('textarea', { class: 'text-input', rows: '3', dir: 'auto', value: m.noteOf(x.id), placeholder: t('taskNoteHint') }) as HTMLTextAreaElement; area.value = m.noteOf(x.id); sh.body.append(area); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { m.setNote(x.id, area.value); sh.close(); toast(t('saved')); } }, icon('check'), t('save'))); }) }, icon('pen'), t('taskNote')));
     // (A show's episode or film: back to its page.)
     { const go = showRoute(x.meta); if (go) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'show', onclick: () => navigate(go) }, icon('tv'), t('dlGoToShow'))); }
-    acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloads').then((m) => m.removeSheet([x], leave)) }, icon('trash'), t('removeTask')));
+    acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloadsMenu').then((m) => m.removeSheet([x], leave)) }, icon('trash'), t('removeTask')));
     const files = x.files.length > 1 || (x.files.length === 1 && x.kind === 'torrent') ? filesEl(x) : null;
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
@@ -104,7 +105,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x), fileMap(x), tidyLine(x, draw), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, errorText(x.error)), plainEngineError(x.error) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
-        h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloads').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
+        h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloadsMenu').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
       panel, (x.kind === 'torrent' ? swarmEl() : null) ?? h('span'), files ?? h('span'), (x.kind === 'http' ? relinkCard(x) : null) ?? h('span'), h('section', { class: 'card' }, h('h3', null, t('infoTitle')), infoList(x, torEngineInfo(x))), (x.kind === 'video' && ktPlugin() ? commandCard(x) : null) ?? h('span'), h('section', { class: 'card' }, h('h3', null, t('logTitle')), logList(hst)));
   };
   // (The files' card: made once and kept, so a search typed or a folder opened survives the redraws.)
