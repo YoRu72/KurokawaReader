@@ -4,7 +4,7 @@
 // (MIT); its title, year and cinema-window rules need a parsed release we do not keep.
 import type { StreamItem } from './parse';
 
-type Trusted = Pick<StreamItem, 'name' | 'title' | 'description' | 'filename' | 'url' | 'infoHash' | 'ytId' | 'externalUrl' | 'nzbUrl' | 'size' | 'videoSize'>;
+type Trusted = Pick<StreamItem, 'name' | 'title' | 'description' | 'filename' | 'url' | 'infoHash' | 'ytId' | 'externalUrl' | 'nzbUrl' | 'size' | 'videoSize' | 'loose'>;
 const FILENAME_BLACKLIST = ['.exe', '.zip', '.rar', '.lnk', '.scr', '.bat', '.iso', '.img'];
 const TRAILER_RX = /(?<![A-Za-z0-9])(?:trailer|teaser|tlr|trl|tra(?:iler)?|sneak[\s.\-_]?peek|preview|behind[\s.\-_]?the[\s.\-_]?scenes|featurette|making[\s.\-_]?of|deleted[\s.\-_]?scene|bloopers?|gag[\s.\-_]?reel|extras?|promo)(?![A-Za-z0-9])/i;
 const PLACEHOLDER_BANNER_RX = /(?:🚫|⚠️?|❗|ℹ️?)\s*(?:no\s+streams?\s+(?:found|available)|streams?\s+filtered|streams?\s+blocked|filtered)/iu;
@@ -26,6 +26,7 @@ function withoutTitleWords(haystack: string, titles: string[]): string {
 /** Why a stream is not picked by itself, or null when it may be. `titles`: the show's own names. */
 export function untrusted(s: Trusted, titles: string[] = []): string | null {
   if (!s.url && !s.infoHash && !s.ytId && !s.externalUrl && !s.nzbUrl) return 'no-playable-source';
+  if (s.loose) return 'not-sure-of-title';
   const tnd = `${s.title ?? ''} ${s.name ?? ''} ${s.description ?? ''}`;
   if (PLACEHOLDER_BANNER_RX.test(tnd)) return 'addon-placeholder-banner';
   if (!s.infoHash && !/\.(mkv|mp4|m4v|avi|webm|mov|ts)(?:\?|$)/i.test(s.url ?? '') && STATUS_LINE_RX.test(tnd) && !s.videoSize && !s.filename) return 'addon-status-card';

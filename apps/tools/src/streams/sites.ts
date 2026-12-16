@@ -9,10 +9,11 @@ import type { AddonEntry } from '../addons';
 import type { SearchResult, TitleCtx } from '../addons/search';
 import type { TitleTarget } from './gather';
 
-/** The installed sites that serve a title's page, in the catalogue's order. */
-export async function titleSites(): Promise<AddonEntry[]> {
+/** The installed sites that serve a title's page, in the catalogue's order; given a kind, only those serving it (a
+ *  site of films only is not shown, empty, on an episode's page). */
+export async function titleSites(kind?: TitleTarget['type']): Promise<AddonEntry[]> {
   const A = await import('../addons'); const ix = await A.loadIndex().catch(() => null); if (!ix) return [];
-  return ix.addons.filter((a) => a.kind === 'torrent-search' && a.streams === true && !!a.module && A.installed(a.id) && !A.needsApp(a));
+  return ix.addons.filter((a) => a.kind === 'torrent-search' && a.streams === true && !!a.module && A.installed(a.id) && !A.needsApp(a) && (!kind || !a.serves || a.serves.includes(kind)));
 }
 /** What a site is told of the title; null when it has neither a name nor an IMDb id to be asked by. */
 export function titleCtx(t: TitleTarget): TitleCtx | null {
@@ -54,27 +55,51 @@ export function fits(name: string, t: TitleTarget, sure = false): 'one' | 'pack'
 }
 
 const RES = /\b(2160p|4k|1440p|1080p|720p|576p|480p)\b/i;
-/** One site's row as a stream (null: not this title, or nothing a player can take — a torrent only as a file address). */
-export function asStream(r: SearchResult, t: TitleTarget, src: { id: string; name: string; kind: SourceKind }): StreamItem | null {
-  const m = (r.meta ?? {}) as { exact?: 'episode' | 'title'; file?: string; fileIdx?: number; site?: string; direct?: boolean };
-  const hash = /btih:([a-f0-9]{40})(?![a-z0-9])/i.exec(r.magnet ?? '')?.[1]?.toLowerCase();
+const hashOf = (r: SearchResult) => /btih:([a-f0-9]{40})(?![a-z0-9])/i.exec(r.magnet ?? '')?.[1]?.toLowerCase();
+// (A title's own words blanked, so a work named «Extras» or «The Collection» is not taken for an extra or a pack.)
+const without = (s: string, name = '') => name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).reduce((x, w) => x.replace(new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, 'giu'), ' '), s);
+/** A folder of a pack's extras, by its first word («Featurettes/…/Podcast 02.mkv», «Season 00»), not its episodes (a
+ *  pack's own folder, «Show Complete + Extras», does not start so). */
+const EXTRAS = /^[^\p{L}\p{N}]*(?:featurettes?|extras?|bonus(?:es)?|specials?|special[\s._-]?features|behind[\s._-]?the[\s._-]?scenes|deleted[\s._-]?scenes|interviews?|podcasts?|trailers?|samples?|commentar(?:y|ies)|minisodes?|webisodes?|season[\s._-]?0+|s00)(?![a-z0-9])/iu;
+/** A film's release that holds several films: a range of years or numbers, «Pack», «Collection», «Trilogy»… */
+const FILM_PACK = /(?<![a-z0-9])(?:pack|collection|trilogy|duology|tetralogy|quadrilogy|pentalogy|hexalogy|anthology|saga|box[\s._-]?set|complete)(?![a-z0-9])|(?<!\d)(?:19|20)\d{2}\s*[-–~]\s*(?:19|20)\d{2}(?!\d)|(?<![\d.])\d\s*[-–~]\s*\d(?![\d.])/i;
+/** One site's row as a stream (null: not this title, or nothing a player can take — a torrent only as a file address).
+ *  `rows`: the site's whole answer, to weigh a pack's file against the same pack's other files. */
+export function asStream(r: SearchResult, t: TitleTarget, src: { id: string; name: string; kind: SourceKind }, rows: SearchResult[] = []): StreamItem | null {
+  const m = (r.meta ?? {}) as { exact?: 'episode' | 'title'; file?: string; path?: string; fileIdx?: number; site?: string; direct?: boolean };
+  const hash = hashOf(r);
   const direct = !hash && m.direct && r.url && /^https?:/i.test(r.url) ? r.url : undefined;
   if (!hash && !direct) return null;
-  // (A site sure of the episode is believed, but not against the file's own name: TorrentsDB also answers with a big
-  // pack's extras and other seasons' «02» — «S05 02.mkv», «S02 Extra» — for S01E02.)
-  if (m.exact === 'episode' && m.file && t.type === 'series' && t.season !== undefined) { const p = read(m.file); if (p.season !== undefined && (p.season > t.season || (p.seasonEnd ?? p.season) < t.season)) return null; }
-  const fit = m.exact === 'episode' ? 'one' : fits(r.title, t, m.exact === 'title') ?? (m.file ? fits(m.file, t, m.exact === 'title') : null);
+  // (A site sure of the episode is believed, but not against the file itself: TorrentsDB also answers with a big
+  // pack's extras, other seasons' «02» — «S05 02.mkv», «S02 Extra» —, the other show's S01E02 in a two-show pack.)
+  let loose = false;
+  if (m.exact === 'episode' && m.file && t.type === 'series' && t.season !== undefined) {
+    const p = read(m.file); if (p.season !== undefined && (p.season > t.season || (p.seasonEnd ?? p.season) < t.season)) return null;
+    // (In a folder of extras.)
+    if (m.path && m.path.split('/').slice(0, -1).some((d) => EXTRAS.test(without(d, t.name).trim()))) return null;
+    // (The same pack's other files: one naming the show and the episode, this one not — or far smaller — is not it.)
+    const named = (f?: string) => !!f && !!t.name && fits(f, t) === 'one';
+    const sibs = rows.filter((x) => x !== r && hash && hashOf(x) === hash && named((x.meta as { file?: string } | undefined)?.file));
+    const big = Math.max(0, ...sibs.map((x) => Number(x.size) || 0));
+    if (sibs.length && (!named(m.file) || (Number(r.size) > 0 && Number(r.size) < big / 4))) return null;
+    // (Alone, a file naming neither the show nor a season — «Podcast 02.mkv» — is listed, never picked by itself.)
+    loose = !named(m.file) && p.season === undefined && !/(?<![a-z0-9])(?:s\d{1,2}[\s._-]?e\d|\d{1,2}x\d{2}(?!\d)|season|saison|temporada|staffel)/i.test(m.file);
+  }
+  let fit = m.exact === 'episode' ? 'one' : fits(r.title, t, m.exact === 'title') ?? (m.file ? fits(m.file, t, m.exact === 'title') : null);
   if (!fit) return null;
+  // (A film's release holding several films, even one a site matched by the film's id, is a pack: listed, not picked.)
+  if (t.type === 'movie' && FILM_PACK.test(without(r.title, t.name))) { fit = 'pack'; loose = true; }
   const res = (r.quality ?? RES.exec(`${r.title} ${m.file ?? ''}`)?.[1] ?? '').toLowerCase().replace('4k', '2160p') || undefined;
   const rel: TorrentResult & { file?: string } = { title: r.title, file: m.file, link: hash ? r.magnet! : direct!, hash: hash ?? '', size: Math.max(0, Number(r.size) || 0), seeders: Math.max(0, Number(r.seeds) || 0), leechers: Math.max(0, Number(r.peers) || 0), downloads: 0,
-    accuracy: m.exact ? 'high' : 'medium', provider: m.site || src.name, resolution: res, ...(typeof m.fileIdx === 'number' ? { fileIdx: m.fileIdx } : {}), ...(direct ? { url: direct } : {}),
+    accuracy: m.exact && !loose ? 'high' : 'medium', provider: m.site || src.name, resolution: res, ...(typeof m.fileIdx === 'number' ? { fileIdx: m.fileIdx } : {}), ...(direct ? { url: direct } : {}),
     ...(fit === 'pack' ? { type: 'batch' as const } : {}), ...(t.episode !== undefined && t.type === 'series' ? { episode: t.episode } : {}) };
-  return fromRelease(rel, src);
+  const s = fromRelease(rel, src); if (loose) s.loose = true;
+  return s;
 }
 /** One site asked for a title: its rows that are this title, as streams. */
 export async function askSite(a: AddonEntry, t: TitleTarget, src: { id: string; name: string; kind: SourceKind }): Promise<StreamItem[]> {
   const ctx = titleCtx(t); if (!ctx) return [];
   const S = await import('../addons/search');
   const rows = await S.askSource(a, ctx.title || ctx.imdb || '', ctx);
-  return rows.flatMap((r) => { const s = asStream(r, t, src); return s ? [s] : []; });
+  return rows.flatMap((r) => { const s = asStream(r, t, src, rows); return s ? [s] : []; });
 }

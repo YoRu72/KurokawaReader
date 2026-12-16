@@ -33,11 +33,13 @@ export async function search(query, ctx) {
     const lines = String(st.title || st.description || '').split('\n'); const info = lines.find((l) => /👤|💾|⚙️/.test(l)) || '';
     const title = (lines[0] || '').trim(); if (!title) continue;
     const sz = /💾\s*([\d.]+)\s*(TB|GB|MB|KB)/.exec(info); const site = /⚙️\s*(.+)$/.exec(info)?.[1]?.trim();
-    const file = st.behaviorHints?.filename || (lines.length > 2 ? lines[1].split('/').pop().trim() : undefined);
+    // (A pack's file comes on the second line with its folders — «Featurettes/…/Podcast 02.mkv» —, kept for the app.)
+    const path = lines.length > 2 && !/👤|💾|⚙️/.test(lines[1]) ? lines[1].trim() : undefined;
+    const file = st.behaviorHints?.filename || (path ? path.split('/').pop().trim() : undefined);
     const tr = (st.sources || []).filter((x) => String(x).startsWith('tracker:')).map((x) => `&tr=${encodeURIComponent(String(x).slice(8))}`).join('');
     out.push({ title, source: 'torrentsdb', magnet: `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(title)}${tr}`, size: sz ? Math.round(Number(sz[1]) * UNIT[sz[2]]) : undefined,
       seeds: Number(/👤\s*(\d+)/.exec(info)?.[1]) || 0, peers: 0, date: site, quality: /\b(2160p|1080p|720p|480p)\b/i.exec(`${st.name || ''} ${title}`)?.[1],
-      meta: { exact: 'episode', file, ...(Number.isInteger(st.fileIdx) ? { fileIdx: st.fileIdx } : {}), ...(site ? { site } : {}) } });
+      meta: { exact: 'episode', file, ...(path && path.includes('/') ? { path } : {}), ...(Number.isInteger(st.fileIdx) ? { fileIdx: st.fileIdx } : {}), ...(site ? { site } : {}) } });
   }
   return out;
 }

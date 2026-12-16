@@ -23,6 +23,9 @@ export interface StreamItem extends StreamHints {
   cached: Partial<Record<DebridId, boolean>>;
   /** The release the app's player and downloader take (a torrent's magnet and file, or the direct address). */
   release: TorrentResult;
+  /** A site's row the app is not sure is the title asked (a film pack, a file that names neither the show nor a
+   *  season): listed, never picked by itself (./trust.ts). */
+  loose?: boolean;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

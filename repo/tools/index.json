@@ -268,10 +268,10 @@
         "ko": "IMDb ID로 영화와 에피소드를 찾습니다(먼저 작품 선택). EZTV, YTS, 1337x, LimeTorrents, Rutor, Torrent9, 1lou 등 여러 사이트에서 가져오며 시즌 팩 안의 파일도 알려 줍니다. 영화·에피소드 페이지에도 나옵니다.",
         "zh": "按 IMDb ID 查找电影和剧集（先选作品），来自 EZTV、YTS、1337x、LimeTorrents、Rutor、Torrent9、1lou 等众多站点，并指明季包中的对应文件。也显示在电影和剧集页面。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "torrent-search/torrentsdb.mjs",
-      "sha256": "c512f7a91c401844e3c02d1fe60e6dfd33ebc65779b96a6f9dd0f7b45503fb28",
-      "size": 3330,
+      "sha256": "7ed87cf4adc62e673a2ee2dd19d33e767e461c48b1295ef3ac650cde64e7219b",
+      "size": 3593,
       "icon": "magnet",
       "streams": true,
       "settings": [
@@ -454,6 +454,9 @@
       "size": 4729,
       "icon": "film",
       "streams": true,
+      "serves": [
+        "movie"
+      ],
       "settings": [
         {
           "id": "items",

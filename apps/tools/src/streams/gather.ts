@@ -85,7 +85,7 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
   // torrents, before the user's own add-ons.)
   if (scope !== 'plugins') {
     const W = await import('./sites');
-    if (W.titleCtx(t)) (await W.titleSites()).forEach((a, k) => {
+    if (W.titleCtx(t)) (await W.titleSites(t.type)).forEach((a, k) => {
       const src = { id: `site:${a.id}`, name: a.name, kind: 'provider' as const }; has.any = true;
       out.push({ ...src, order: -1 + (k + 1) / 1000, run: () => W.askSite(a, t, src) });
     });
