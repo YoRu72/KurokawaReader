@@ -92,17 +92,18 @@ export function collectionsSheet(onChange?: () => void): void {
 /* ---------- the computer's home layout ---------- */
 export interface HomeRow { key: string; el: HTMLElement; label: string }
 /** The rows put in the profile's order after the hero (the first row locked), hidden ones hidden, the hero and the
- *  density as chosen. A computer only: a phone keeps its classic home. */
+ *  density as chosen. The order and the hidden rows a computer's only: a phone keeps its rows as they come. */
 export function applyHomeLayout(body: HTMLElement, page: L.HomePage, heroBox: HTMLElement, rows: HomeRow[], locked: string): void {
   // (A row's own name, phone and computer alike: its title and its spoken name; the row's name kept to come back to.)
   for (const r of rows) { const tl = r.el.querySelector<HTMLElement>('.dc-title'); if (!tl) continue; r.el.dataset.name0 ??= r.label; const n = L.rowName(page, r.key, r.el.dataset.name0); if (tl.textContent !== n) { tl.textContent = n; r.el.setAttribute('aria-label', n); } r.el.classList.toggle('dc-renamed', n !== r.el.dataset.name0); body.querySelectorAll(`.dc-cat[data-for="${CSS.escape(r.key)}"] .dc-cat-text b`).forEach((b) => { if (b.textContent !== n) b.textContent = n; }); }
+  // (The hero and the density, phone and computer alike — the home chosen at the first start, ui/onboard.ts —; the rows'
+  // order and which show stay the computer's.)
+  const l = L.layout(); heroBox.classList.toggle('dc-hero-off', !l.hero); body.classList.toggle('dc-compact', l.density === 'compact'); body.classList.toggle('dc-nohero', !l.hero);
   if (!isPc()) return;
-  const l = L.layout(); const by = new Map(rows.map((r) => [r.key, r]));
+  const by = new Map(rows.map((r) => [r.key, r]));
   const order = L.arrange(page, rows.map((r) => r.key), locked);
   let after: Element = heroBox;
   for (const k of order) { const r = by.get(k); if (!r) continue; after.after(r.el); after = r.el; r.el.dataset.row = k; r.el.classList.toggle('dc-row-off', L.isHidden(page, k)); }
-  heroBox.classList.toggle('dc-hero-off', !l.hero); body.classList.toggle('dc-compact', l.density === 'compact');
-  body.classList.toggle('dc-nohero', !l.hero);
 }
 /** The button at the foot of a computer's home that opens its layout. */
 export function customizeButton(open: () => void): HTMLElement {

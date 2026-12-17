@@ -59,6 +59,23 @@ const ep = (s, e, rating, released = '2020-01-01T00:00:00Z') => ({ id: `x:${s}:$
   const r = X.pickedForYou(hist, cands, new Set(['seen']));
   ok('picked: best share first, ties by rating, none of other genres, seen left out', r.map((m) => m.id).join() === 'e,b,c,d', r.map((m) => m.id));
   ok('picked: hidden until three titles of history', X.pickedForYou(hist.slice(0, 2), cands, new Set()).length === 0 && X.pickedForYou([{ genres: [] }, ...hist.slice(0, 2)], cands, new Set()).length === 0);
+  // (the genres picked at the first start, ui/onboard.ts: no history needed, they lead until history outweighs them)
+  const seeded = X.pickedForYou([], cands, new Set(['seen']), 20, ['Comedy']);
+  ok('picked: genres picked at the first start fill the row without any history', seeded.map((m) => m.id).join() === 'a', seeded.map((m) => m.id));
+  const mixed = X.pickedForYou(hist.slice(0, 1), cands, new Set(['seen']), 20, ['Mystery']);
+  ok('picked: picks and a short history together, the pick weighed as two titles', mixed[0].id === 'd' && mixed.map((m) => m.id).includes('c'), mixed.map((m) => m.id));
+  ok('picked: no picks and a short history: still hidden', X.pickedForYou(hist.slice(0, 1), cands, new Set(), 20, []).length === 0);
+  const TP = await load('tv/tastePicks.ts');
+  TP.setTastePicks(['Drama', 'Drama', 'Comedy', 'War', 'Crime', 'Horror', 'Western']);
+  ok('taste picks: kept once each, five at most', TP.tastePicks().join() === 'Drama,Comedy,War,Crime,Horror', TP.tastePicks());
+  localStorage.setItem('kt.taste.genres', '{"x":1}'); ok('taste picks: junk stored → none', TP.tastePicks().length === 0);
+  ok('taste picks: AniList spells «Sport» «Sports»', TP.anilistGenre('Sport') === 'Sports' && TP.anilistGenre('Drama') === 'Drama');
+  const PR = await load('library/profiles.ts'); ok('taste picks are per profile', PR.PROFILE_KEYS.includes('kt.taste.genres'));
+  const HL = await load('library/homeLayout.ts');
+  ok('home presets: the default home is «featured»', HL.presetOf() === 'featured');
+  HL.applyPreset('simple'); ok('home presets: «simple» = no hero, compact', !HL.layout().hero && HL.layout().density === 'compact' && HL.presetOf() === 'simple');
+  HL.setLayout({ hero: false, density: 'comfortable' }); ok('home presets: a mix of one\'s own is neither', HL.presetOf() === null);
+  HL.applyPreset('featured'); ok('home presets: «featured» = the hero with the spotlight, roomy', HL.layout().hero && HL.layout().spotlight && HL.layout().density === 'comfortable');
   ok('names: each once', X.uniqueNames([' A ', 'B', 'A', '']).join() === 'A,B');
 
   // an add-on's title data: rating, advisory, related titles, episode ratings read; a plain one adds none of them

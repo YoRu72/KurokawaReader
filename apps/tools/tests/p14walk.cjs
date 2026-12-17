@@ -156,7 +156,20 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
     {
       const tag = `${lang} phone412 home`; const { ctx, p } = await openPage(br, { w: 412, h: 860, lang });
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-rail', { state: 'attached' }); await p.waitForTimeout(1200);
-      ok(`${tag}: no genre chips, no picked row, no spotlight switch`, !(await p.$('.p14-genre')) && !(await p.$('[data-row=picked]')) && !(await p.$('.dc-customize:not([hidden])') && await p.$eval('.dc-customize', (e) => e.offsetParent !== null).catch(() => false)));
+      const pickedShown = () => p.evaluate(() => { const r = document.querySelector('[data-row=picked]'); return { shown: !!r && !r.hidden && r.offsetParent !== null, n: r ? r.querySelectorAll('.kc:not(.kc-skel)').length : 0 }; });
+      ok(`${tag}: no genre chips, no spotlight switch; «Picked for you» hidden with no history and no genres picked`, !(await p.$('.p14-genre')) && !(await pickedShown()).shown && !(await p.$('.dc-customize:not([hidden])') && await p.$eval('.dc-customize', (e) => e.offsetParent !== null).catch(() => false)));
+      // (the genres picked at the first start — ui/onboard.ts — fill «Picked for you» on a phone too, with no history)
+      await p.evaluate(() => localStorage.setItem('kt.taste.genres', JSON.stringify(['Drama'])));
+      await p.reload(); await p.waitForSelector('.dc-row .kc:not(.kc-skel)'); await p.waitForTimeout(1200);
+      const ps = await pickedShown(); ok(`${tag}: a genre picked → «Picked for you» shown on the phone, with cards`, ps.shown && ps.n > 0, ps);
+      if (SHOTS) { await p.evaluate(() => document.querySelector('[data-row=picked]')?.scrollIntoView({ block: 'start' })); await shot(p, `home-picked-phone-${lang}`); }
+      // (the «Simple» home chosen there: no hero, compact cards — on a phone as on a computer)
+      const w0 = await p.$eval('[data-row=picked] .kc:not(.kc-skel)', (e) => e.getBoundingClientRect().width);
+      await p.evaluate(() => localStorage.setItem('kt.home.layout', JSON.stringify({ v: 1, order: {}, hidden: {}, hero: false, spotlight: true, density: 'compact', hideUnreleased: false })));
+      await p.reload(); await p.waitForSelector('.dc-row .kc:not(.kc-skel)'); await p.waitForTimeout(1200);
+      const simple = await p.evaluate(() => ({ heroOff: document.querySelector('.dc-hero-box')?.offsetParent === null, compact: !!document.querySelector('.body.dc-page.dc-compact'), w: document.querySelector('[data-row=picked] .kc:not(.kc-skel)').getBoundingClientRect().width }));
+      ok(`${tag}: the «Simple» home on a phone: no hero, smaller cards`, simple.heroOff && simple.compact && simple.w < w0, { ...simple, w0 });
+      ok(`${tag}: no page errors`, p.errs.length === 0, p.errs);
       await ctx.close();
     }
   }

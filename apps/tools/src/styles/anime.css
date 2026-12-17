@@ -1601,6 +1601,9 @@ html.pc .kt-sublang-row { min-height: 40px; }
 .kt-sublang-row .grow { min-width: 0; overflow-wrap: anywhere; }
 html:not(.pc) .kt-sublang-row .icon-btn { width: 48px; height: 48px; }
 html.pc .kt-sublang-row .icon-btn { width: 40px; height: 40px; }
+/* (A narrow phone — 320 px —: four 48 px buttons leave the name a sliver broken letter by letter; the name takes its own
+   line beside the handle, the arrows and the remove button go under it at the end.) */
+@media (max-width: 380px) { html:not(.pc) .kt-sublang-row { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; } html:not(.pc) .kt-sublang-row .grow { flex: 1 1 calc(100% - 64px); overflow-wrap: break-word; } }
 .kt-sublang-row.dragging { z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
 .kt-sublang-add { align-self: flex-start; min-height: 48px; }
 html.pc .kt-sublang-add { min-height: 40px; }

@@ -331,7 +331,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}`) }, icon('external'), t('sourceCode')),
       h('button', { type: 'button', class: 'btn text small', 'data-act': 'report-problem', onclick: () => void import('./bugReport').then((m) => m.bugReportSheet()) }, icon('note'), t('reportIssue')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses')),
-      h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
+      h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle')),
+      // (The first start's setup again — ui/onboard.ts, loaded only now.)
+      h('button', { type: 'button', class: 'btn text small ob-replay', title: t('obReplayHint'), onclick: () => void import('../ui/onboard').then((m) => m.showOnboarding()).catch(() => undefined) }, icon('refresh'), t('obReplay'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
     const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
     // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.

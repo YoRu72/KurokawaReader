@@ -24,6 +24,7 @@ import { dedupeRows } from '../ui/rowDedupe';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
 import { genreLog } from '../tv/alerts';
 import { pickedForYou } from '../tv/extras';
+import { tastePicks } from '../tv/tastePicks';
 import { netReason } from '../ui/netReason';
 
 const isPc = () => document.documentElement.classList.contains('pc');
@@ -73,8 +74,9 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     { r: rail(t('tvTopFilms'), 'star', { kind: 'land', seeAll: () => o.browse({ type: 'movie', cat: 'imdbRating', genre: '' }) }), type: 'movie', cat: 'imdbRating', key: 'movie:rated', ic: 'star' },
   ];
   const genres = rail(t('dcGenres'), 'grid', { kind: 'tile' });
-  // (A computer's extras: «Browse by genre» as chips that open Browse filtered, and «Picked for you» — from the genres this
-  // profile watched, among the titles the rows above already hold; hidden until there is history enough.)
+  // (A computer's extra: «Browse by genre» as chips that open Browse filtered. Phone and computer: «Picked for you» — from
+  // the genres this profile watched and those it picked at the first start (ui/onboard.ts), among the titles the rows
+  // above already hold; hidden until there is history or a pick.)
   const genreChips = h('section', { class: 'dc-rail p14-genre', 'aria-label': t('browseByGenre') }, h('div', { class: 'dc-head' }, h('span', { class: 'dc-head-ic' }, icon('grid')), h('h3', { class: 'dc-title' }, t('browseByGenre'))),
     h('div', { class: 'p14-genre-row' }, ...cm.GENRES.movie.map((g) => h('button', { type: 'button', class: 'chip', 'data-genre': g, onclick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }, tvGenreName(g)))));
   const picked = rail(t('pickedForYou'), 'star', { kind: 'land', count: 0 }); picked.el.hidden = true; /* (hidden until it has cards: no placeholders in it) */ picked.el.dataset.row = 'picked'; picked.row.classList.remove('dc-k-land'); // (a landscape row only once it holds cards: the rows above it stay the first)
@@ -88,13 +90,13 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   const genreTiles: CatTile[] = cm.GENRES.movie.slice(0, 8).map((g) => ({ label: tvGenreName(g), icon: 'grid', sub: t('dcGenres'), onClick: () => o.browse({ type: browseType(), cat: 'top', genre: g }) }));
   const drawCats = (more: CatTile[] = []) => cats.fill([...catTiles, ...more, ...genreTiles].map(catTile));
   drawCats();
-  body.append(top, cont.el, newEps.el, ...(isPc() ? [picked.el] : []), rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, lists.el, rows[4].r.el, rows[5].r.el);
+  body.append(top, cont.el, newEps.el, picked.el, rows[0].r.el, ...(isPc() ? [cats.el, genreChips] : []), rows[1].r.el, genres.el, rows[2].r.el, rows[3].r.el, anim.el, lists.el, rows[4].r.el, rows[5].r.el);
   body.classList.add('dc-page');
   if (isPc()) rowKeys(body); const stopScrub = scrubber(body);
   // ---- the profile's layout (a computer): the rows' order and which show, the hero, the density; its collections as rows
   // (In the page's own order: the defaults of the layout.)
   const rowOf = (i: number): HomeRow => ({ key: rows[i].key, el: rows[i].r.el, label: rows[i].r.el.getAttribute('aria-label') ?? rows[i].key });
-  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, { key: 'newEps', el: newEps.el, label: t('neTitle') }, ...(isPc() ? [{ key: 'picked', el: picked.el, label: t('pickedForYou') }] : []), rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
+  const homeRows: HomeRow[] = [{ key: 'cont', el: cont.el, label: t('continueWatching') }, { key: 'newEps', el: newEps.el, label: t('neTitle') }, { key: 'picked', el: picked.el, label: t('pickedForYou') }, rowOf(0), ...(isPc() ? [{ key: 'cats', el: cats.el, label: t('homeCatalogues') }, { key: 'genrechips', el: genreChips, label: t('browseByGenre') }] : []), rowOf(1), { key: 'genres', el: genres.el, label: t('dcGenres') },
     rowOf(2), rowOf(3), { key: 'anim', el: anim.el, label: t('tvAnimation') }, { key: 'lists', el: lists.el, label: t('flRow') }, rowOf(4), rowOf(5)];
   let heroPick: TvMeta[] = []; let heroSpot = layout().spotlight; const heroKnown = new Map<string, TvMeta>();
   // (The rows of titles: each asks its catalogue; the profile can give each the Top-10 numerals and choose which feed the hero.)
@@ -124,10 +126,10 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   void collectionRows().then((cr) => { if (!o.live() || !cr.length) return; const at = homeRows.findIndex((r) => r.key === 'cont') + 1; homeRows.splice(at, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
 
   const drawPicked = () => {
-    if (!isPc() || !o.live()) return;
+    if (!o.live()) return;
     const log = genreLog(); const watchedIds = new Set([...Object.keys(seen()).map((k) => k.split(':')[0]), ...watchlist().map((w) => w.id)]);
     const taste = Object.entries(log).filter(([id]) => watchedIds.has(id)).map(([, genres]) => ({ genres }));
-    const list = pickedForYou(taste, visible([...known.values()]), watchedIds, 20);
+    const list = pickedForYou(taste, visible([...known.values()]), watchedIds, 20, tastePicks());
     if (list.length) { picked.row.classList.add('dc-k-land'); picked.fill(list.map((m) => card(m))); } else { picked.row.classList.remove('dc-k-land'); picked.el.hidden = true; }
   };
   // ---- the rows without repeats (ui/rowDedupe.ts): in the page's order each row claims its titles, the hero's stay out

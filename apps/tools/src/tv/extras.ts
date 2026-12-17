@@ -111,9 +111,12 @@ export const PICK_MIN_HISTORY = 3;
 /** The titles to show: those not seen or listed already, best first by the share of their genres the profile watches
  *  (a title with none of them is left out), then by rating, then by the order they came in. Empty (the row stays hidden)
  *  until the history holds PICK_MIN_HISTORY titles. */
-export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Set<string>, limit = 20): TvMeta[] {
-  if (watched.filter((w) => w.genres.length).length < PICK_MIN_HISTORY) return [];
-  const taste = tasteOf(watched); const top = Math.max(1, ...taste.values());
+/** How much each genre picked at the first start (tv/tastePicks.ts) counts: as two watched titles of it. */
+export const SEED_WEIGHT = 2;
+/** `seeds`: the genres the profile picked; with any, the row does not wait for a history. */
+export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Set<string>, limit = 20, seeds: string[] = []): TvMeta[] {
+  if (watched.filter((w) => w.genres.length).length < PICK_MIN_HISTORY && !seeds.length) return [];
+  const taste = tasteOf(seeds.length ? [...watched, { genres: seeds, weight: SEED_WEIGHT }] : watched); const top = Math.max(1, ...taste.values());
   const scored = candidates.filter((m) => !exclude.has(m.id) && m.genres.length).map((m, i) => {
     const g = [...new Set(m.genres)]; const s = g.reduce((a, x) => a + (taste.get(x) ?? 0) / top, 0) / g.length;
     return { m, s, r: Number(ratingValue(m.imdbRating) ?? 0), i };

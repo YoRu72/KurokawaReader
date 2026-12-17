@@ -32,6 +32,12 @@ export function setLayout(patch: Partial<HomeLayout>): HomeLayout { const n = { 
 export function resetLayout(): string | null { const was = localStorage.getItem(key()); const l = layout(); setLayout({ ...LAYOUT_DEFAULT, order: {}, hidden: {}, names: {}, ranked: {}, heroRows: {}, hideUnreleased: l.hideUnreleased, hideAnime: l.hideAnime }); return was; }
 export function putLayout(raw: string | null): void { if (raw === null) localStorage.removeItem(key()); else try { localStorage.setItem(key(), raw); } catch { /* full */ } }
 
+/** The two ready-made homes offered at the first start (ui/onboard.ts) and in Settings → TV & Movies: «featured» — the hero
+ *  turning through titles over roomy rows —, «simple» — no hero, compact rows. Null: the profile's own mix. */
+export type HomePreset = 'featured' | 'simple';
+export const presetOf = (l: HomeLayout = layout()): HomePreset | null => (l.hero && l.density === 'comfortable' ? 'featured' : !l.hero && l.density === 'compact' ? 'simple' : null);
+export const applyPreset = (p: HomePreset): HomeLayout => setLayout(p === 'featured' ? { hero: true, spotlight: true, density: 'comfortable' } : { hero: false, density: 'compact' });
+
 /** The rows in the profile's order: `locked` first, then the saved order, a row not placed yet at its default place. */
 export function arrange(page: HomePage, defaults: string[], locked?: string): string[] {
   const saved = (layout().order[page] ?? []).filter((k) => defaults.includes(k) && k !== locked);

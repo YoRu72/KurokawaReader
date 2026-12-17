@@ -340,7 +340,9 @@ else {
     const ho = () => import('./handover'); const hs = () => import('./ui/handoversheet');
     try { Object.defineProperty(window, '__KT_HANDOVER__', { configurable: true, value: Object.freeze({ make: () => ho().then((m) => m.makeHandover()), beforeInstall: () => hs().then((m) => m.handoverBeforeInstall()), snapshot: () => ho().then((m) => m.profileSnapshot()), atStart: () => hs().then((m) => m.handoverAtStart()), restore: (dir?: string, mode?: 'auto' | 'copy' | 'merge') => ho().then(async (m) => { const f = await m.handoverApi()!.find!(dir); return m.restoreHandover(f, undefined, { mode }); }) }) }); } catch { /* defined already */ }
   }
-  if ((window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') void import('./ui/firstrun').then((m) => m.startScreens()).catch(() => undefined);
+  if ((window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') void import('./ui/firstrun').then((m) => m.startScreens()).catch(() => undefined)
+  // (Phone and web: the first start's setup in steps, ui/onboard.ts — loaded only while it is not done.)
+  else try { if (localStorage.getItem('kt.onboard') !== 'done' && !navigator.webdriver) { const fresh = !localStorage.getItem('kt.settings'); void import('./ui/onboard').then((m) => m.startOnboarding(fresh)).catch(() => undefined); } } catch { /* private mode */ }
   // (After the hand-over: the downloads both versions share run in one of them — told when the other holds them.)
   if ((window as unknown as { kurokawaHandover?: { owner?: unknown } }).kurokawaHandover?.owner) void import('./ui/ownersheet').then((m) => m.startOwnerWatch()).catch(() => undefined);
   else if ((window as unknown as { kurokawaHandover?: { shell?: string } }).kurokawaHandover?.shell === 'electron') window.setTimeout(() => void import('./rustswitch').then((m) => m.offerRustSwitch()).catch(() => undefined), 20000);

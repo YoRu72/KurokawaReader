@@ -39,6 +39,8 @@ export async function startScreens(): Promise<void> {
     if (g && !g.found && g.electron?.library && el.isConnected) (el as FirstRunEl).__left?.(g);
     return;
   }
+  // (The setup's steps after this screen, left half-way when the app closed: shown again — ui/onboard.ts.)
+  try { if (localStorage.getItem('kt.onboard') === 'open') { void import('./onboard').then((m) => m.showOnboarding({ afterFirstRun: true })).catch(() => undefined); return; } } catch { /* private mode */ }
   // (A moment after the start, out of its way.)
   await new Promise((r) => setTimeout(r, 1500));
   await hs().then((m) => m.handoverAtStart()).catch(() => undefined);
@@ -57,7 +59,7 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
   // (left: no hand-over, but the earlier copy's data is still in it — it must be opened once and updated.)
   let bring: { state: 'idle' | 'busy' | 'none' } | { state: 'left'; program: boolean } | { state: 'offer'; f: Found; atStart: boolean } = { state: 'idle' };
   let offerTile: HTMLElement | null = null; let restoring = false; let restored = false;
-  const close = (reload = false) => {
+  const close = (reload = false, next = false) => {
     if (restoring) return;
     try { localStorage.setItem(DONE, String(Date.now())); } catch { /* private mode: shown again next time */ }
     off(); window.removeEventListener('keydown', onKey, true);
@@ -65,6 +67,8 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
     el.classList.add('leaving'); setTimeout(() => el.remove(), 220);
     // (Brought over and then closed some other way than «Continue»: the page takes up what came all the same.)
     if (restored) setTimeout(() => location.reload(), 240);
+    // («Start»: the setup's other steps follow — the home, subtitles and audio, genres; ui/onboard.ts.)
+    else if (next) void import('./onboard').then((m) => m.showOnboarding({ afterFirstRun: true })).catch(() => undefined);
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && el.isConnected && !document.querySelector('.sheet')) { e.preventDefault(); e.stopPropagation(); close(); } };
   window.addEventListener('keydown', onKey, true);
@@ -117,7 +121,7 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
         h('span', { class: 'fr-tile-icon' }, icon('link')),
         h('div', { class: 'fr-tile-text' }, h('b', null, t('frDefaultTitle')), h('p', null, magnetSaid === 'done' ? t('frDefaultDone') : magnetSaid === 'failed' ? t('frDefaultFailed') : t('frDefaultBody'))),
         magnetSaid === 'done' ? null : h('button', { type: 'button', class: 'btn outlined small fr-default', onclick: async () => { try { await desk!.registerMagnet!(); magnetSaid = 'done'; } catch { magnetSaid = 'failed'; } render(); } }, icon('check'), t('frDefaultBtn'))) : null,
-      h('div', { class: 'fr-actions' }, h('button', { type: 'button', class: 'btn primary large fr-start', disabled: restoring, onclick: () => close() }, t('frStart'), icon('arrowRight')))));
+      h('div', { class: 'fr-actions' }, h('button', { type: 'button', class: 'btn primary large fr-start', disabled: restoring, onclick: () => close(false, true) }, t('frStart'), icon('arrowRight')))));
   };
   /** «Bring my data»: the hand-over looked for (also one not offered at the start: declined before, or brought into
    *  this profile already — it then merges); its offer in the tile, or «none found». */

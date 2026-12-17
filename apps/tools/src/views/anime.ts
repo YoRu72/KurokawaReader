@@ -11,6 +11,7 @@ import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
 import * as al from '../anilist';
 import * as guide from '../anime/guide';
+import { tastePicks } from '../tv/tastePicks';
 import type { Anime, Season, AlStatus } from '../anilist';
 import { pullToRefresh } from '../ui/gestures';
 import { coverOf } from '../anime/covers';
@@ -191,7 +192,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       type Chart = { r: Anime[]; fits?: Record<number, number>; partial?: boolean };
       // (The header is built once; a load only updates its words, so the button just pressed keeps the focus.)
       const title = h('h2'); const leftChip = h('button', { type: 'button', class: 'chip', onclick: () => { leftovers = !leftovers; load(); } }, t('animeLeftovers'));
-      const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() ? ['FOR_YOU'] : [])]; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
+      const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() || tastePicks().length ? ['FOR_YOU'] : [])] /* (signed out: by the genres picked at the first start, anime/guide.ts) */; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
       head.append(iconButton('chevronLeft', t('back'), () => { at = al.seasonShift(at, -1); load(); }), title, iconButton('chevronRight', t('next'), () => { at = al.seasonShift(at, 1); load(); }), h('div', { class: 'grow' }), leftChip, sortChip);
       // (The next season's first page asked ahead when idle: going on to it paints at once.)
       const idleSig = idleCtl.signal;

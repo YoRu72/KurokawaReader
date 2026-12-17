@@ -1,0 +1,122 @@
+// node tests/onboard.cjs [--shots <dir>]: the first start's setup in steps (src/ui/onboard.ts) in the built app (dist/),
+// phone (390) and computer (1258) web pages, made-up titles only (tests/homefix.cjs answers every request):
+//   a fresh profile → the setup at the first start: welcome (the language: Arabic lays the page right to left at once;
+//   the look), the home («Simple» → no hero, compact rows in the profile's layout), subtitles and audio (the subtitle list
+//   is Settings' own; audio languages kept in the order tapped; «Original language first» a switch), genres (five at
+//   most: a sixth waits), the summary, «Start» → gone for good; the app closed half-way → shown again; Escape and the
+//   close button end it; an install in use before (settings stored) never sees it; never under a test driver;
+//   phone tap targets 48 px; Settings → TV & Movies carries «Home layout» and «Genres you like».
+const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs');
+const args = process.argv.slice(2); const at = args.indexOf('--shots'); const SHOTS = at >= 0 ? args[at + 1] : null; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
+setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
+
+async function page(br, base, o) {
+  const ctx = await br.newContext(o.pc ? { viewport: { width: 1258, height: 820 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' });
+  await F.routes(ctx, {});
+  await ctx.addInitScript((o) => {
+    if (!o.driver) Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    if (!sessionStorage.getItem('primed')) { sessionStorage.setItem('primed', '1'); localStorage.setItem('kr.lang', o.lang || 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); if (o.used) localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark' })); if (o.state) localStorage.setItem('kt.onboard', o.state); }
+  }, o);
+  const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
+  await p.goto(base); return { ctx, p };
+}
+const shot = async (p, name) => { if (!SHOTS) return; await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+const step = (p) => p.$eval('.ob-card', (e) => e.dataset.step);
+const next = async (p) => { await p.click('.ob-next'); await p.waitForTimeout(320); };
+const small = (p) => p.evaluate(() => [...document.querySelectorAll('.onboard button, .onboard input[role=switch]')].filter((b) => b.offsetParent && !b.closest('.kt-sublang-row')).map((b) => { const r = (b.closest('label') ?? b).getBoundingClientRect(); return { c: b.className, w: Math.round(r.width), h: Math.round(r.height) }; }).filter((r) => r.h < 48 || r.w < 44));
+
+(async () => {
+  const web = F.serve(); await new Promise((r) => web.listening ? r() : web.on('listening', r)); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
+  for (const pc of [false, true]) {
+    const tag = pc ? 'pc' : 'phone'; const { ctx, p } = await page(br, base, { pc });
+    await p.waitForSelector('.onboard .ob-card');
+    ok(`${tag}: a fresh profile → the setup at the first start, on its welcome step`, (await step(p)) === 'welcome' && await p.isVisible('.ob-next'));
+    ok(`${tag}: the open setup is remembered (a restart mid-way shows it again)`, (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'open');
+    if (!pc) ok(`${tag}: every button 48 px tall at least`, (await small(p)).length === 0, await small(p));
+    if (!pc) ok(`${tag}: the whole screen, nothing wider than it`, await p.evaluate(() => { const r = document.querySelector('.ob-card').getBoundingClientRect(); return r.width === innerWidth && document.documentElement.scrollWidth <= innerWidth; }));
+    await shot(p, `onboard-welcome-${tag}-en`);
+    // the language: Arabic at once, then back
+    await p.click('.ob-langs .ob-radio[data-v="ar"]'); await p.waitForFunction(() => document.documentElement.dir === 'rtl');
+    ok(`${tag}: Arabic chosen → the setup in Arabic, right to left, at once`, /مرحبًا/.test(await p.textContent('.ob-card')) && await p.evaluate(() => { const c = document.querySelector('.ob-close').getBoundingClientRect(); return c.left < innerWidth / 2; }));
+    if (!pc) await shot(p, 'onboard-welcome-phone-ar');
+    await p.click('.ob-langs .ob-radio[data-v="en"]'); await p.waitForFunction(() => document.documentElement.dir === 'ltr');
+    await p.click('.ob-radios:not(.ob-langs) .ob-radio[data-v="light"]'); await p.waitForTimeout(150);
+    ok(`${tag}: the look chosen is kept in the settings`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings') || '{}').uiMode === 'light'));
+    await p.click('.ob-radios:not(.ob-langs) .ob-radio[data-v="dark"]'); await p.waitForTimeout(150);
+    // the home
+    await next(p); ok(`${tag}: step 2: the home layout, «Featured» chosen by default`, (await step(p)) === 'layout' && (await p.getAttribute('.ob-layouts .ob-radio[data-v="featured"]', 'aria-checked')) === 'true');
+    await p.click('.ob-layouts .ob-radio[data-v="simple"]');
+    const lay = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.home.layout') || '{}'));
+    ok(`${tag}: «Simple» → no hero, compact rows in the profile's home layout`, lay.hero === false && lay.density === 'compact' && (await p.getAttribute('.ob-layouts .ob-radio[data-v="simple"]', 'aria-checked')) === 'true', lay);
+    await shot(p, `onboard-layout-${tag}-en`);
+    if (!pc) { await p.click('.ob-back'); await p.click('.ob-langs .ob-radio[data-v="ar"]'); await p.waitForFunction(() => document.documentElement.dir === 'rtl'); await next(p); await shot(p, 'onboard-layout-phone-ar'); await p.click('.ob-back'); await p.click('.ob-langs .ob-radio[data-v="en"]'); await p.waitForFunction(() => document.documentElement.dir === 'ltr'); await next(p); await p.click('.ob-layouts .ob-radio[data-v="simple"]'); }
+    // subtitles and audio
+    await next(p); ok(`${tag}: step 3: subtitles and audio, with Settings' own subtitle list (Arabic, English by default)`, (await step(p)) === 'subs' && (await p.$$eval('.onboard .kt-sublang-name', (e) => e.map((x) => x.dataset.lang).join())) === 'ar,en');
+    await p.click('.ob-audio .ob-chip[data-lang="ja"]'); await p.click('.ob-audio .ob-chip[data-lang="en"]');
+    ok(`${tag}: audio languages kept in the order tapped, numbered`, (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player') || '{}').audioLangs?.join())) === 'ja,en' && (await p.textContent('.ob-audio .ob-chip[data-lang="en"] .ob-num')) === '2');
+    ok(`${tag}: «Original language first» is a switch`, (await p.getAttribute('.ob-orig input', 'role')) === 'switch');
+    await p.click('.ob-orig input'); ok(`${tag}: … turned on, kept`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player') || '{}').audioOriginal === true));
+    if (!pc) ok(`${tag}: step 3: every button 48 px tall at least`, (await small(p)).length === 0, await small(p));
+    await shot(p, `onboard-subs-${tag}-en`);
+    // genres
+    await next(p); ok(`${tag}: step 4: genres, «Skip for now» offered`, (await step(p)) === 'taste' && await p.isVisible('.ob-skip'));
+    for (const g of ['Drama', 'Mystery', 'Sci-Fi', 'Comedy', 'Thriller']) await p.click(`.ob-genres .ob-chip[data-genre="${g}"]`);
+    ok(`${tag}: five picked → kept per profile; the others wait`, (await p.evaluate(() => localStorage.getItem('kt.taste.genres'))) === JSON.stringify(['Drama', 'Mystery', 'Sci-Fi', 'Comedy', 'Thriller']) && await p.$eval('.ob-genres .ob-chip[data-genre="War"]', (b) => b.disabled));
+    await p.click('.ob-genres .ob-chip[data-genre="Comedy"]'); ok(`${tag}: one let go → another can be picked`, !(await p.$eval('.ob-genres .ob-chip[data-genre="War"]', (b) => b.disabled)));
+    await shot(p, `onboard-taste-${tag}-en`);
+    // the summary
+    await next(p); const sum = await p.textContent('.ob-sum');
+    ok(`${tag}: the last step sums up what was chosen`, (await step(p)) === 'done' && /Simple/.test(sum) && /Japanese/.test(sum) && /Drama/.test(sum) && /Sci-Fi/.test(sum), sum);
+    await shot(p, `onboard-done-${tag}-en`);
+    await p.click('.ob-start'); await p.waitForTimeout(400);
+    ok(`${tag}: «Start» closes it for good`, !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done');
+    await p.reload(); await p.waitForTimeout(1500); ok(`${tag}: not shown at the next start`, !(await p.$('.onboard')));
+    if (!pc) {
+      // Settings → TV & Movies: the home and the genres can be changed there (the TV add-on installed)
+      await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.addons = [...new Set([...(s.addons || []), 'tv'])]; localStorage.setItem('kt.settings', JSON.stringify(s)); });
+      await p.goto(`${base}#/settings/tv`); await p.reload(); await p.waitForSelector('#tv .tv-taste');
+      ok(`${tag}: Settings → TV & Movies: «Home layout» shows «Simple», the genres picked are on`, /Simple/.test(await p.textContent('#tv')) && (await p.$$eval('#tv .tv-taste .chip.on', (c) => c.map((x) => x.dataset.genre).join())) === 'Drama,Mystery,Sci-Fi,Thriller');
+      if (SHOTS) { await p.evaluate(() => document.querySelector('#tv .tv-taste')?.scrollIntoView({ block: 'center' })); await shot(p, 'settings-tv-phone-en'); }
+      await p.click('#tv .tv-taste .chip[data-genre="Drama"]'); ok(`${tag}: … a genre let go there`, !(await p.evaluate(() => localStorage.getItem('kt.taste.genres'))).includes('Drama'));
+    }
+    ok(`${tag}: no page errors`, p.errs.length === 0, p.errs); await ctx.close();
+  }
+  // half-way: shown again; Escape ends it; the close button ends it
+  {
+    const { ctx, p } = await page(br, base, { used: true, state: 'open' }); await p.waitForSelector('.onboard .ob-card');
+    ok('the app closed half-way → shown again at the next start', true);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    ok('Escape ends it for good', !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done'); await ctx.close();
+  }
+  {
+    const { ctx, p } = await page(br, base, {}); await p.waitForSelector('.onboard .ob-card'); await p.click('.ob-close'); await p.waitForTimeout(400);
+    ok('the close button ends it for good', !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done'); await ctx.close();
+  }
+  // the dots go to their step (Harbor's Dots onJump); Settings → About replays the setup; a narrow Arabic phone's foot fits
+  {
+    const { ctx, p } = await page(br, base, { lang: 'ar' }); await p.setViewportSize({ width: 320, height: 640 }); await p.waitForSelector('.onboard .ob-card');
+    const pips = await p.$$('.ob-pipb'); ok('the dots: one per counted step, each a button named for its step', pips.length === 4 && /[2٢]/.test(await pips[1].getAttribute('aria-label') || ''));
+    await pips[2].click(); await p.waitForTimeout(320); ok('a dot → its step', (await step(p)) === 'subs' && (await p.$eval('.ob-pipb[aria-current="step"]', (b) => [...b.parentNode.children].indexOf(b))) === 2);
+    const pr = await p.evaluate(() => [...document.querySelectorAll('.ob-pipb')].map((b) => b.getBoundingClientRect().left)); ok('Arabic: the dots run right to left', pr[0] > pr[3], pr);
+    const over = await p.evaluate(() => { const f = document.querySelector('.ob-foot').getBoundingClientRect(); return [...document.querySelectorAll('.ob-foot button')].filter((b) => { const r = b.getBoundingClientRect(); return r.left < f.left - 1 || r.right > f.right + 1 || r.height < 48; }).map((b) => b.className); });
+    ok('Arabic, 320 px: the foot\'s buttons fit, 48 px tall', over.length === 0, over);
+    const wide = await p.evaluate(() => document.querySelector('.ob-body').scrollWidth - document.querySelector('.ob-body').clientWidth); ok('Arabic, 320 px: nothing wider than the screen', wide <= 1, wide);
+    if (SHOTS) { await shot(p, 'onboard-subs-phone320-ar'); await next(p); await shot(p, 'onboard-taste-phone320-ar'); await next(p); await shot(p, 'onboard-done-phone320-ar'); }
+    await p.click('.ob-close'); await p.waitForTimeout(400);
+    await p.goto(`${base}#/settings/about`); await p.reload(); await p.waitForSelector('.ob-replay'); await p.click('.ob-replay'); await p.waitForSelector('.onboard .ob-card');
+    ok('Settings → About: «Replay setup» shows it again from its welcome', (await step(p)) === 'welcome');
+    ok('no page errors (dots, replay)', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  // an install in use before the setup existed; a test driver
+  {
+    const { ctx, p } = await page(br, base, { used: true }); await p.waitForTimeout(2000);
+    ok('an install already in use (settings stored) never sees it, and it is marked done', !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done'); await ctx.close();
+  }
+  {
+    const { ctx, p } = await page(br, base, { driver: true }); await p.waitForTimeout(2000);
+    ok('never under a test driver (nor marked done)', !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === null); await ctx.close();
+  }
+  await br.close(); web.close();
+  console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
