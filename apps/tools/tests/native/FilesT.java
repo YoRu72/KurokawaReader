@@ -39,7 +39,15 @@ public class FilesT {
     { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "a.txt", "NEW"); mk(d, "a.txt", "OLD");
       job("move", Arrays.asList(f), d, "ask:replace", null, null); ok("move + replace: replaced, the source gone, no part left", "NEW".equals(read(new File(d, "a.txt"))) && !f.exists() && !parts(d)); }
     { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "a.txt", "NEW"); mk(d, "a.txt", "OLD");
-      job("move", Arrays.asList(f), d, "ask:keep", null, null); ok("move + keep both: both there, the source gone", "OLD".equals(read(new File(d, "a.txt"))) && "NEW".equals(read(new File(d, "a (2).txt"))) && !f.exists()); }
+      JSONObject e = job("move", Arrays.asList(f), d, "ask:keep", null, null); ok("move + keep both: both there, the source gone", "OLD".equals(read(new File(d, "a.txt"))) && "NEW".equals(read(new File(d, "a (2).txt"))) && !f.exists());
+      // (The page moves the file's resume point to where it was written: the end says that name, not the plain one.)
+      JSONObject pl = e.optJSONObject("placed"); ok("move + keep both: the end names where it was written (a (2).txt)", pl != null && new File(d, "a (2).txt").getAbsolutePath().equals(pl.optString(f.getAbsolutePath()))); }
+    { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "b.txt", "B");
+      JSONObject e = job("move", Arrays.asList(f), d, "ask", null, null); JSONObject pl = e.optJSONObject("placed");
+      ok("move, nothing in the way: placed names the plain name", pl != null && new File(d, "b.txt").getAbsolutePath().equals(pl.optString(f.getAbsolutePath()))); }
+    { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "c.txt", "NEW"); mk(d, "c.txt", "OLD");
+      JSONObject e = job("move", Arrays.asList(f), d, "skip", null, null); JSONObject pl = e.optJSONObject("placed");
+      ok("move + skip: nothing placed for the file left behind", pl != null && !pl.has(f.getAbsolutePath())); }
     // the same folder: nothing ever deleted
     for (String c : new String[] { "replace", "skip", "keep", "ask:replace" }) {
       File s = fresh(root, "s"); File f = mk(s, "a.txt", "MINE"); List<JSONObject> asked = new ArrayList<>();

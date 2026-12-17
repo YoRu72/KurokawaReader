@@ -17,7 +17,7 @@ import { readMem, writeMem, memoryMoved, memoryGone } from './vlibMem';
 import type { Vid, Mem, LibPrefs } from './vlib';
 
 type Entry = L.WalkEntry;
-type JobEv = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; failed?: string[]; message?: string };
+type JobEv = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; failed?: string[]; message?: string; /** (The end) each file that arrived: where it was → the path it was written as («keep both» names it anew). */ placed?: Record<string, string> };
 type Plug = {
   mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }>; mediaVideos?(): Promise<{ videos: Vid[] }>;
   videoThumb?(o: { id: number; path?: string; mtime?: number; size?: number; pos?: number; covers?: boolean }): Promise<{ url: string }>; videoThumbsClear?(): Promise<unknown>;
@@ -385,7 +385,8 @@ export async function fileJob(op: 'copy' | 'move' | 'delete', vs: { path: string
     const failed = e.failed ?? [];
     if (e.status === 'done' || e.status === 'cancelled') {
       const ok = vs.map((v) => v.path).filter((p) => !failed.includes(p));
-      if (op === 'move' && dest) for (const p of ok) memoryMoved(p, `${dest}/${L.baseOf(p)}`);
+      // (Its resume point goes where the job wrote it — «keep both» gives it another name —; a shell that does not say: the plain name.)
+      if (op === 'move' && dest) for (const p of ok) memoryMoved(p, e.placed?.[p] ?? `${dest}/${L.baseOf(p)}`);
       if (op === 'delete') memoryGone(ok);
       toast(failed.length ? t('filesSomeFailed', { n: localDigits(failed.length), why: '' }) : op === 'delete' ? t('filesDeleted', { n }) : t('vlJobDone'), failed.length ? 'error' : 'info');
     } else toast(e.message || t('filesFailed'), 'error');

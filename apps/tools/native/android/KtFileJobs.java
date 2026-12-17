@@ -36,6 +36,8 @@ final class KtFileJobs {
     /** One copy or move under way: where it stands, what failed, what was skipped and left behind. */
     static final class Run {
         final Job j; final Events ev; final boolean move; boolean sameVol; final long[] done = { 0, 0 }, total = { 0, 0 }, lastTold = { 0 }; final JSONArray failed = new JSONArray(); int skipped, left;
+        /** Where the file or folder copied last arrived, under the name it was written as (a «keep both» renames it). */
+        File arrived;
         Run(Job j, Events ev, boolean move) { this.j = j; this.ev = ev; this.move = move; }
         void fail(File f, String why) { failed.put(f.getName() + ": " + why); }
         /** `f` stays where it was (a move): its files counted as left. */
@@ -49,7 +51,7 @@ final class KtFileJobs {
         try {
             if (!op.equals("delete")) for (File f : paths) count(f, r.total, j.cancel);
             else for (File f : paths) { long[] t = { 0, 0, 0 }; walkSize(f, t, j.cancel); r.total[0] += t[0]; r.total[1] += t[1] + t[2] + 1; }
-            JSONArray remaining = new JSONArray();
+            JSONArray remaining = new JSONArray(); JSONObject placed = new JSONObject();
             for (File f : paths) {
                 if (j.cancel.get()) { if (r.move && f.exists()) { r.leave(f); remaining.put(f.getAbsolutePath()); } continue; }
                 try {
@@ -61,12 +63,12 @@ final class KtFileJobs {
                     // (Pasted where it already is: a move has nothing to do; a copy makes a second one beside it — never «replace» it with itself.)
                     if (same(f, to)) { if (r.move) continue; to = keepBoth(to, f.isDirectory()); }
                     r.sameVol = r.move && sameStorage(f, dest);
-                    transfer(f, to, r);
+                    r.arrived = null; if (transfer(f, to, r) && r.arrived != null) placed.put(f.getAbsolutePath(), r.arrived.getAbsolutePath());
                 } catch (Exception e) { if (!j.cancel.get()) r.fail(f, String.valueOf(e.getMessage())); }
                 if (r.move && f.exists()) remaining.put(f.getAbsolutePath());
             }
             JSONObject end = new JSONObject(); end.put("id", id); end.put("status", j.cancel.get() ? "cancelled" : "done"); end.put("done", r.done[0]); end.put("total", r.total[0]); end.put("files", r.done[1]); end.put("failed", r.failed);
-            end.put("skipped", r.skipped); if (r.move) { end.put("left", r.left); end.put("remaining", remaining); }
+            end.put("skipped", r.skipped); end.put("placed", placed); if (r.move) { end.put("left", r.left); end.put("remaining", remaining); }
             ev.on(end);
         } catch (Exception e) {
             try { JSONObject end = new JSONObject(); end.put("id", id); end.put("status", "failed"); end.put("message", String.valueOf(e.getMessage())); ev.on(end); } catch (Exception ignored) {}
@@ -78,7 +80,7 @@ final class KtFileJobs {
         Job j = r.j; if (j.cancel.get()) { r.leave(from); return false; }
         boolean link = link(from);
         // (A move on one storage: a rename, the whole of it at once — only when nothing is in the way.)
-        if (r.move && r.sameVol && !to.exists() && from.renameTo(to)) { long[] t = { 0, 0 }; count(to, t, null); r.done[0] += t[0]; r.done[1] += t[1]; progress(r, to.getName(), true); return true; }
+        if (r.move && r.sameVol && !to.exists() && from.renameTo(to)) { long[] t = { 0, 0 }; count(to, t, null); r.done[0] += t[0]; r.done[1] += t[1]; progress(r, to.getName(), true); r.arrived = to; return true; }
         if (from.isDirectory() && link) { r.fail(from, "a link to a folder, left as it is"); r.leave(from); return false; }
         if (from.isDirectory()) {
             File into = to; boolean swap = false;
@@ -93,8 +95,9 @@ final class KtFileJobs {
             for (File c : k) { if (j.cancel.get()) { r.leave(c); all = false; continue; } if (!transfer(c, new File(into, c.getName()), r)) all = false; }
             // (A folder replacing a file: built under another name, put in the file's place only once complete.)
             if (swap && all) { if (!to.delete() || !into.renameTo(to)) { r.fail(from, "cannot replace " + to.getName()); return false; } }
+            if (all) r.arrived = to;
             if (!all || !r.move) return all;
-            String[] rest = from.list(); if (rest != null && rest.length == 0 && from.delete()) return true;
+            String[] rest = from.list(); if (rest != null && rest.length == 0 && from.delete()) { r.arrived = to; return true; }
             r.fail(from, "cannot remove the folder"); return false;
         }
         if (to.exists()) {
@@ -115,7 +118,7 @@ final class KtFileJobs {
         if (!putInPlace(part, to)) { part.delete(); r.fail(from, "cannot write " + to.getName()); r.leave(from); return false; }
         to.setLastModified(from.lastModified()); r.done[1]++; progress(r, from.getName(), true);
         if (r.move && !from.delete()) { r.fail(from, "copied, but cannot remove the original"); r.leave(from); return false; }
-        return true;
+        r.arrived = to; return true;
     }
     /** The finished `part` named `to`; a file already there is set aside first and put back if the rename fails. */
     private static boolean putInPlace(File part, File to) {
