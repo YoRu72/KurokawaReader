@@ -124,8 +124,9 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     const kid = (label: string, where: string, sec: string, go: () => void) => h('button', { type: 'button', role: 'listitem', class: 'kset-rail-kid' + (sec === cur ? ' is-on' : ''), onclick: go },
       h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(band(sec)?.glyph ?? 'sliders')),
       h('span', { class: 'kset-rail-stack' }, h('span', { class: 'kset-rail-label', dir: 'auto' }, label), h('span', { class: 'kset-rail-where', dir: 'auto' }, where)));
-    // (One row shown once: the same setting met twice — the subtitle font's switch in two of the page's groups — listed at its first place.)
-    const seen = new Set<string>(); const shown = hits.filter((x) => { const k = fold(x.label); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_HITS);
+    // (One row shown once: the same setting met twice — the subtitle font's switch in two of the page's groups — listed at its
+    // first place. Within one card only: two pages' settings of one name are two settings.)
+    const seen = new Set<string>(); const shown = hits.filter((x) => { const k = `${x.sec.split('/')[0]}|${fold(x.label)}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_HITS);
     firstHit = pg.length ? () => pick(pg[0].id) : shown[0]?.go ?? null;
     results.replaceChildren(
       ...(pg.length || shown.length ? [] : [h('p', { class: 'kset-rail-empty' }, t('setSearchEmpty'))]),
