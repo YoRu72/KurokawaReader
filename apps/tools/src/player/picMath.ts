@@ -9,11 +9,12 @@ export const clampZoom = (z: number): number => (Number.isFinite(z) ? Math.max(Z
 export const snapZoom = (z: number): number => { const c = clampZoom(z); return Math.abs(c - 1) < 0.01 ? 1 : c; };
 /** The furthest the picture may move each way at this zoom: its edge reaches the screen's, no further. */
 export const maxPan = (zoom: number): number => Math.max(0, (zoom - 1) / (2 * zoom));
-export const clampPan = (p: number, zoom: number): number => { const m = maxPan(zoom); return Math.max(-m, Math.min(m, p)) || 0; };
+/** `keep`: a pan already further out (a slider's offset, free of the limit) that a pinch may keep but not pass. */
+export const clampPan = (p: number, zoom: number, keep = 0): number => { const m = Math.max(maxPan(zoom), Math.abs(keep)); return Math.max(-m, Math.min(m, p)) || 0; };
 /** (REX's own feel: the picture moves 2.2× the finger, the same at 150 % and at 400 %.) */
 export const PAN_SENSITIVITY = 2.2;
 /** The pan after a finger moved `dPx`, the picture `sizePx` wide (or high) at 100 % on screen. */
-export const panBy = (pan: number, dPx: number, sizePx: number, zoom: number): number => (sizePx > 0 && zoom > 0 ? clampPan(pan + (dPx * PAN_SENSITIVITY) / (sizePx * zoom), zoom) : pan);
+export const panBy = (pan: number, dPx: number, sizePx: number, zoom: number, keep = 0): number => (sizePx > 0 && zoom > 0 ? clampPan(pan + (dPx * PAN_SENSITIVITY) / (sizePx * zoom), zoom, keep) : pan);
 /** A slider's pan (−1…1, free: it may move the picture past an edge, out of a camera cut-out). */
 export const PAN_SLIDER = 1;
 /** One axis stretched alone (REX's «Advanced zoom»): 50 %…200 %. */

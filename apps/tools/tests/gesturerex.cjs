@@ -43,7 +43,7 @@ async function open(br, port, lang, prefs) {
   const cdp = await ctx.newCDPSession(p);
   const pt = (x, y) => [{ x, y, id: 1 }];
   const T = {
-    p, ctx, errs,
+    p, ctx, errs, cdp,
     down: (x, y) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(x, y) }),
     move: (x, y) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(x, y) }),
     up: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
@@ -163,7 +163,7 @@ async function open(br, port, lang, prefs) {
   }
   // ---- Arabic; the hold and the subtitle drag off
   {
-    const T = await open(br, port, 'ar', { holdSpeedOn: false, subDrag: false, reverseDoubleTap: true }); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
+    const T = await open(br, port, 'ar', { holdSpeedOn: false, subDrag: false, reverseDoubleTap: true, pinchZoom: false }); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
     await T.down(cx, cy); await p.waitForTimeout(800); const r = await T.rate(); await T.up(); await p.waitForTimeout(300);
     ok('G6: «Hold for speed» off: a held finger changes nothing', r === 1, r);
     await p.waitForTimeout(500);
@@ -175,9 +175,21 @@ async function open(br, port, lang, prefs) {
     if (!(await T.hidden())) { await T.tap(cx, cy); await p.waitForTimeout(500); }
     const sy = s.t + (vr.h ? vr.t + vr.h - 15 : s.h - 40); await T.down(cx, sy); await p.waitForTimeout(200); for (let i = 1; i <= 6; i++) { await T.move(cx, sy - i * 12); await p.waitForTimeout(30); } await T.up(); await p.waitForTimeout(250);
     ok('G21: the subtitle drag off: its place unchanged', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos ?? 100)) === 100);
+    // A second finger with «Pinch to zoom» off: the first finger's drag is not measured from it (no seek, no level).
+    { await p.waitForTimeout(400); await T.reset(); const A = (dx) => ({ x: s.l + 60 + dx, y: cy, id: 1 }), B = { x: s.l + s.w - 60, y: cy, id: 2 };
+      await T.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0)] }); await p.waitForTimeout(30);
+      await T.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0), B] }); await p.waitForTimeout(30);
+      for (let i = 1; i <= 6; i++) { await T.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [A(i), B] }); await p.waitForTimeout(40); }
+      await T.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [A(6)] }); await p.waitForTimeout(30); await T.up(); await p.waitForTimeout(300);
+      const lg = await T.log(); ok('two fingers, pinch off: a 6 px move of the first one seeks nothing, pauses nothing', !lg.cmds.some((c) => c[0] === 'seek') && !lg.sets.some((x) => x[0] === 'pause'), lg); }
     // C32: Slide to unlock left to right in Arabic.
     if (await T.hidden()) { await T.tap(cx, cy); await p.waitForTimeout(400); }
     ok('C32: the lock button is in the bar', await p.evaluate(() => { const b = document.querySelector('.kt-bottom [data-lbtn="lock"]'); b?.click(); return !!b; })); await p.waitForTimeout(300);
+    // Locked: a pause from outside (a headset, a call) or the end does not bring the bars back.
+    await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: true })); await p.waitForTimeout(300);
+    const lk = await p.evaluate(() => ({ hide: document.querySelector('.kt-player').classList.contains('hide-ui'), top: getComputedStyle(document.querySelector('.kt-top')).display, bottom: getComputedStyle(document.querySelector('.kt-bottom')).display }));
+    ok('locked: a pause from outside leaves the bars hidden', lk.hide && lk.top === 'none' && lk.bottom === 'none', lk);
+    await p.evaluate(() => window.__emit('mpv', { prop: 'pause', value: false })); await p.waitForTimeout(200);
     await T.tap(cx, cy); await p.waitForTimeout(300);
     const su = await p.evaluate(() => { const el = document.querySelector('.kt-slideunlock'); const k = el.querySelector('.kt-su-knob').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { shown: !el.hidden, dir: getComputedStyle(el).direction, knobLeft: k.left - r.left, w: r.width, kx: k.left + k.width / 2, ky: k.top + k.height / 2, page: document.documentElement.dir }; });
     ok('C32: in Arabic the slider is left to right, its knob at the left', su.shown && su.page === 'rtl' && su.dir === 'ltr' && su.knobLeft < 20, su);

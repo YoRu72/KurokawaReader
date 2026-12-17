@@ -22,6 +22,7 @@ ok('a zoom within 1 % of 100 % lands on it', P.snapZoom(1.004) === 1 && P.snapZo
 // G12 pan
 ok('no pan room at 100 % or below', P.maxPan(1) === 0 && P.maxPan(0.5) === 0 && P.clampPan(0.3, 0.8) === 0);
 ok('pan room (zoom−1)/(2·zoom): at 2× a quarter of the zoomed picture each way', near(P.maxPan(2), 0.25) && near(P.maxPan(4), 0.375));
+ok('a pinch keeps a slider\'s free offset (out of a camera cut-out) but never pushes it further', P.clampPan(0.08, 1, 0.08) === 0.08 && P.panBy(0.08, 0, 400, 1, 0.08) === 0.08 && near(P.panBy(0.08, 5000, 400, 1, 0.08), 0.08) && P.panBy(0.08, -50, 400, 1, 0.08) < 0.08);
 ok('a drag never moves the picture off the screen', near(P.panBy(0.2, 5000, 400, 2), 0.25) && near(P.panBy(-0.2, -5000, 400, 2), -0.25));
 const at = (z) => P.panBy(0, 10, 400, z) * 400 * z; // (the move on screen, px, for a 10 px drag)
 ok('the drag feels the same at 150 % and at 400 % (REX: 2.2× the finger)', near(at(1.5), 22) && near(at(4), 22), [at(1.5), at(4)]);
