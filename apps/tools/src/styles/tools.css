@@ -1297,7 +1297,7 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 .downloads-view .body > .chips { position: sticky; top: -8px; z-index: 6; margin-top: -8px; padding-top: 8px; padding-bottom: 8px; background: var(--md-surface); }
 html.pc .downloads-view .body > .chips { top: -18px; margin-top: -18px; padding-top: 18px; }
 /* (The pull-up only covers the body's top padding when the chips come first: with the search field open it covered the field.) */
-.downloads-view .body:has(> .dl-search:not([hidden])) > .chips { margin-top: 0; }
+.downloads-view .body > .dl-search:not([hidden]) + .chips { margin-top: 0; } /* (the field stands right before the chips: a sibling rule, because :has() on the body made every row update re-check the list) */
 .downloads-view .body > .dl-search:not([hidden]) { margin-bottom: 0; }
 .view .body > :is(.filter-chips, .chip-row, .folder-chips, .chips, .tabs, .seg-tabs) { flex-shrink: 0; }
 
