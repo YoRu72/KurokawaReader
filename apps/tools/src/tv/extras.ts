@@ -127,3 +127,6 @@ export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Se
 
 /** Add-on names joined for «Where to watch» (each once, in the order given). */
 export const uniqueNames = (names: string[]): string[] => { const seen = new Set<string>(); return names.map((n) => n.trim()).filter((n) => n && !seen.has(n) && !!seen.add(n)); };
+
+/** Trakt's or Simkl's own application values entered in Settings → Sync (sync/store.ts creds). */
+export const hasTrackers = (): boolean => { try { return ['trakt', 'simkl'].some((s) => /"id":"[^"]/.test(localStorage.getItem(`kt.sync.secret.${s}`) ?? '')); } catch { return false; } };

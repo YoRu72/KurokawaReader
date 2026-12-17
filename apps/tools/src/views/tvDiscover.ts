@@ -23,7 +23,7 @@ import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/home
 import { dedupeRows } from '../ui/rowDedupe';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
 import { genreLog } from '../tv/alerts';
-import { pickedForYou } from '../tv/extras';
+import { pickedForYou, hasTrackers } from '../tv/extras';
 import { tastePicks } from '../tv/tastePicks';
 import { netReason } from '../ui/netReason';
 
@@ -123,6 +123,8 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     if (layout().spotlight !== heroSpot) { heroSpot = layout().spotlight; if (heroPick.length) { renderHero(); pickHero(); drawRows(); } } else if (had && had !== rs && got.size) drawRows();
   };
   layoutNow();
+  // (The profile's Trakt and Simkl rows — views/trackRails.ts —, only when a service's application values are here.)
+  if (hasTrackers()) void import('./trackRails').then((x) => { const tr = x.trackRows(o.live); if (!o.live() || !tr.length) return; const at = homeRows.findIndex((r) => r.key === 'cont') + 1; homeRows.splice(at, 0, ...tr); [...tr].reverse().forEach((r) => cont.el.after(r.el)); layoutNow(); });
   void collectionRows().then((cr) => { if (!o.live() || !cr.length) return; const at = homeRows.findIndex((r) => r.key === 'cont') + 1; homeRows.splice(at, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
 
   const drawPicked = () => {

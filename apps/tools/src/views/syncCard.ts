@@ -104,6 +104,12 @@ function serviceBlock(svc: SvcId, redraw: () => void, syncing: (s: SvcId) => boo
     kids.push(h('div', { class: 'row-actions sync-btns' },
       h('button', { type: 'button', class: 'btn tonal sync-now', disabled: run, onclick: () => void syncOnce(svc, redraw) }, icon('refresh'), run ? t('syncing') : t('syncNow')),
       h('button', { type: 'button', class: 'btn tonal sync-out', onclick: async () => { const { signOut } = await import('../sync/device'); await signOut(def, () => store.forget(svc)); toast(t('syncSignedOut', { name: def.name })); redraw(); } }, icon('close'), t('syncSignOut'))));
+    // (Beyond the sync: Trakt's own lists brought into Collections; Simkl's lists by status and the profile's numbers.)
+    kids.push(h('div', { class: 'row-actions sync-btns sync-more' }, svc === 'trakt'
+      ? h('button', { type: 'button', class: 'btn tonal sync-lists', onclick: async (ev: Event) => { const b = ev.currentTarget as HTMLButtonElement; b.disabled = true;
+        try { const r = await (await import('../sync/listsImport')).importTraktLists(); toast(r.lists ? t('trkListsDone', { n: localDigits(r.lists), m: localDigits(r.added) }) : t('trkListsNone')); }
+        catch (e) { toast(errText(def.name, (e as { why?: string }).why ?? 'bad'), 'error', 5000); } finally { b.disabled = false; } } }, icon('list'), t('trkLists'))
+      : h('button', { type: 'button', class: 'btn tonal sync-sk-lists', onclick: () => void import('./simklLists').then((m) => m.simklListsSheet()) }, icon('list'), t('skLists'))));
     const p = st.prefs; const set = (x: Partial<store.Prefs>) => store.setPrefs(svc, x);
     kids.push(
       sw(t('syncScrobble'), p.scrobble, (v) => set({ scrobble: v }), 'sync-sw-scrobble', t('syncScrobbleHint')),

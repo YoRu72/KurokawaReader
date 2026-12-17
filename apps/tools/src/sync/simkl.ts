@@ -53,10 +53,13 @@ export const simkl: ServiceDef = {
       if (x.status !== 'completed') continue; const id = x.movie?.ids?.imdb;
       if (isImdb(id)) items.push({ key: filmKey(id), at: msOf(x.last_watched_at) || 1 }); else skipped++;
     }
+    const anime = new Set(j.anime ?? []);
     for (const x of [...(j.shows ?? []), ...(j.anime ?? [])]) {
       const id = x.show?.ids?.imdb; const eps = (x.seasons ?? []).flatMap((s) => (s.episodes ?? []).filter((e) => e.watched_at !== null).map((e) => ({ s: s.number, e: e.number, at: e.watched_at })));
       if (!eps.length) continue;
-      if (!isImdb(id)) { skipped += eps.length; continue; }
+      // (An anime without an IMDb id belongs to the anime section — known there by its MAL and AniList ids, sent by
+      // sync/simklAnime.ts —, not a title the sync failed to read.)
+      if (!isImdb(id)) { if (!anime.has(x)) skipped += eps.length; continue; }
       for (const e of eps) if (Number.isInteger(e.s) && Number.isInteger(e.e)) items.push({ key: epKey(id, e.s!, e.e!), at: msOf(e.at) || 1 }); else skipped++;
     }
     return { items, skipped };

@@ -9,6 +9,7 @@ import { skeletonRows } from '../ui/cards';
 import { request } from '../http';
 import { netReason } from '../ui/netReason';
 import { watchlist, watchingIds } from '../tv/library';
+import { hasTrackers } from '../tv/extras';
 
 interface MazeShow { id: number; name: string; image?: { medium?: string } | null; externals?: { imdb?: string | null }; network?: { name: string } | null; webChannel?: { name: string } | null; type?: string; language?: string | null }
 interface MazeEp { id: number; season: number; number: number | null; name: string; airstamp: string; show?: MazeShow; _embedded?: { show: MazeShow } }
@@ -43,12 +44,15 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
   // (The bell of the release alerts — their list, and how many told something since it was last opened.)
   const bell = h('span', { class: 'tv-sched-bell' }); void import('./alertsManager').then((m) => bell.replaceChildren(m.alertsBell()));
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();
-  let timer = 0;
+  let timer = 0; const tracks = hasTrackers(); let prem = tracks && (() => { try { return localStorage.getItem('kt.tv.schedPrem') === '1'; } catch { return false; } })();
   const until = async (secs: number) => (await import('./anime')).fmtUntil(secs);
   const paint = async () => {
     const now = Date.now() / 1000; const mineN = rows.filter((r) => r.mine).length;
-    const chip = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); try { localStorage.setItem('kt.tv.schedMine', onlyMine ? '1' : '0'); } catch { /* full */ } void paint(); } }, label);
-    head.replaceChildren(chip(!onlyMine, t('tvAll'), () => { onlyMine = false; }), chip(onlyMine, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), () => { onlyMine = true; }), bell);
+    const chip = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); try { localStorage.setItem('kt.tv.schedMine', onlyMine ? '1' : '0'); localStorage.setItem('kt.tv.schedPrem', prem ? '1' : '0'); } catch { /* full */ } void paint(); } }, label);
+    head.replaceChildren(chip(!onlyMine && !prem, t('tvAll'), () => { onlyMine = false; prem = false; }), chip(onlyMine && !prem, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), () => { onlyMine = true; prem = false; }),
+      // (The coming premieres from Trakt and Simkl — views/trackSched.ts —, when a service's application values are here.)
+      ...(tracks ? [chip(prem, t('schedPrem'), () => { prem = true; })] : []), bell);
+    if (prem) { if (!list.querySelector('.prem-row')) list.replaceChildren(skeletonRows(6)); await import('./trackSched').then((m) => m.premieresView(list, () => live() && prem)); return; }
     const shown = onlyMine ? rows.filter((r) => r.mine) : rows;
     if (!shown.length) { list.replaceChildren(h('p', { class: 'empty small' }, onlyMine ? t('tvSchedMineNone') : t('noResults'))); return; }
     const df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); const tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -69,6 +73,7 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
   };
   head.append(bell);
   void (async () => {
+    if (prem) void paint();
     try {
       const mine = new Set([...watchlist().map((w) => w.id), ...watchingIds()]);
       const dates = Array.from({ length: 7 }, (_, i) => day(new Date(Date.now() + i * 86400_000)));
@@ -81,6 +86,14 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
       rows = got.flat().map((e) => ({ e, show: e._embedded?.show ?? e.show })).filter((x): x is { e: MazeEp; show: MazeShow } => !!x.show?.externals?.imdb && !seen.has(x.e.id) && !!seen.add(x.e.id))
         .map(({ e, show }) => ({ at: Date.parse(e.airstamp) / 1000, show, imdb: show.externals!.imdb!, season: e.season, episode: e.number, title: e.name, mine: mine.has(show.externals!.imdb!) }))
         .filter((r) => r.at >= start && isFinite(r.at)).sort((a, b) => a.at - b.at);
+      // (The profile's own coming episodes on Trakt and Simkl: their shows marked yours, the episodes the schedule lacks added.)
+      if (tracks) {
+        const extra = await import('./trackSched').then((m) => m.tracked(start * 1000, Date.now() + 7 * 86400_000)).catch(() => []); if (!live()) return;
+        const mineIds = new Set(extra.map((x) => x.imdb).filter(Boolean)); for (const r of rows) if (mineIds.has(r.imdb)) r.mine = true;
+        const have = new Set(rows.map((r) => `${r.imdb}:${r.season}:${r.episode}`));
+        for (const x of extra) if (x.imdb && x.season !== undefined && !have.has(`${x.imdb}:${x.season}:${x.episode}`)) { have.add(`${x.imdb}:${x.season}:${x.episode}`); rows.push({ at: Date.parse(x.at!) / 1000, show: { id: 0, name: x.name, image: x.poster ? { medium: x.poster } : null }, imdb: x.imdb, season: x.season, episode: x.episode ?? null, title: x.epTitle ?? '', mine: true }); }
+        rows.sort((a, b) => a.at - b.at);
+      }
       if (!rows.length && got.every((x) => !x.length)) throw new Error('TVmaze: nothing came back');
       await paint();
       timer = window.setInterval(() => void paint(), 60_000);

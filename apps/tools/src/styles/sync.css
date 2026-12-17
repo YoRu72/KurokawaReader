@@ -42,3 +42,54 @@ html:not(.pc) .sync-svc { padding: 12px; }
 /* The Stremio account's add-ons sheet: its button as tall as the card's. */
 .stremio-addons-sheet .sheet-actions .btn, .stremio-addons-sheet .btn.stremio-add { min-height: 40px; }
 html:not(.pc) .stremio-addons-sheet .btn.stremio-add { min-height: 48px; }
+
+/* Trakt and Simkl beyond the sync (views/trackTitle.ts, trackRails.ts, trackSched.ts, simklLists.ts): cool accents only
+   (tertiary / secondary, cool hues only), targets of 48 px on a phone, right-to-left as written. */
+.trk-card { display: flex; flex-direction: column; gap: 12px; }
+.trk-card > h3 { margin: 0; }
+.trk-chips:empty { display: none; }
+.trk-score { gap: 6px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.trk-score small { font-weight: 400; opacity: .85; }
+.trk-acts .btn.on { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.trk-comments { display: flex; flex-direction: column; gap: 10px; }
+.trk-comments .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trk-comments h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.trk-write-btn { min-height: 40px; }
+.trk-list { display: flex; flex-direction: column; gap: 10px; }
+.trk-comment { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--sh-md); background: var(--md-surface-container-high); }
+.trk-comment.reply { background: var(--md-surface-container-highest); margin-inline-start: 14px; border-inline-start: 3px solid var(--md-tertiary); }
+.trk-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.trk-meta .src { margin-inline-start: auto; }
+.trk-urate { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; color: var(--md-tertiary); }
+.trk-urate svg, .trk-likes svg { width: 15px; height: 15px; }
+.trk-review { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.trk-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.trk-text.trk-spoil { filter: blur(6px); user-select: none; pointer-events: none; max-height: 4.5em; overflow: hidden; }
+.trk-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.trk-foot .btn, .trk-reveal { min-height: 40px; }
+.trk-likes { display: inline-flex; align-items: center; gap: 4px; padding-inline: 10px; color: var(--md-on-surface-variant); font-size: 13px; }
+.trk-like.on { color: var(--md-tertiary); }
+.trk-replies:empty { display: none; }
+.trk-replies { display: flex; flex-direction: column; gap: 8px; }
+.trk-more { align-self: center; min-height: 44px; }
+.trk-stars { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding-block: 4px 8px; }
+.trk-stars .btn { min-height: 48px; justify-content: center; font-size: 17px; font-variant-numeric: tabular-nums; }
+.trk-stars .btn.on { background: var(--md-tertiary); color: var(--md-on-tertiary); }
+.trk-input { width: 100%; box-sizing: border-box; min-height: 120px; padding: 10px 12px; border-radius: var(--sh-md); border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; resize: vertical; }
+.trk-five { margin: 6px 0 0; }
+html:not(.pc) .trk-foot .btn, html:not(.pc) .trk-reveal, html:not(.pc) .trk-write-btn, html:not(.pc) .trk-more { min-height: 48px; }
+.sk-stats { margin: 0 0 10px; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+.sk-status-row, .sk-kind-row { margin-bottom: 10px; }
+html:not(.pc) .sk-status-row .chip, html:not(.pc) .sk-kind-row .chip { min-height: 48px; }
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 14px 10px; }
+html.pc .sk-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.sk-grid .kc { width: auto; }
+.sk-empty { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; justify-content: center; }
+.prem-kind { display: grid; place-items: center; color: var(--md-tertiary); }
+html.pc .sk-status-row .chip, html.pc .sk-kind-row .chip { min-height: 40px; }
+.trk-acts .tv-act-l { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; text-align: start; }
+.trk-sort { display: flex; gap: 8px; }
+.trk-review { height: 26px; padding: 0 10px; font-size: 12px; }
+.tv-sched-mine { display: inline-flex; vertical-align: middle; margin-inline-start: 6px; color: var(--md-tertiary); }
+.tv-sched-mine svg, .prem-kind svg { width: 16px; height: 16px; }
+.prem-kind svg { width: 20px; height: 20px; }

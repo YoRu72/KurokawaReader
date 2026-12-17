@@ -35,6 +35,8 @@ const malNow = () => import('./mal').then((m) => (m.malLinked() ? m : null)).cat
  *  is behind it again: a rewatch). Unreachable, or the AniList sign-in ended: kept and tried again later (online, signed
  *  in again), the entry read anew then. `fromDownload`: a finished download (no «once» mark). */
 export async function markWatched(anilistId: number, episode: number, title?: string, fromDownload = false): Promise<void> {
+  // (Watched — not only downloaded —: told to Simkl as well when signed in there, by its own switch — sync/simklAnime.ts.)
+  if (!fromDownload && /"id":"[^"]/.test(localStorage.getItem('kt.sync.secret.simkl') ?? '')) void import('../sync/simklAnime').then((m) => m.sendAnimeWatched(anilistId, episode)).catch(() => undefined);
   if (!autoOn()) return;
   const k = `${anilistId}:${episode}`; const once = !fromDownload && sentList().includes(k);
   const keep = () => { const w = waiting(); w[k] = { id: anilistId, ep: episode, title, dl: fromDownload || undefined }; keepWaiting(w); };

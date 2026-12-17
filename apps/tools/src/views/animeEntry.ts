@@ -30,7 +30,7 @@ import { epDlButton, type EpDlButton } from './epDlButton';
 import { epMenuButton } from './epDownloadsMenu';
 import * as EL from './epList';
 import { matchEp, scrollTarget, type EpProgress } from '../tv/epLogic';
-import { randomEpisode } from '../tv/extras';
+import { randomEpisode, hasTrackers } from '../tv/extras';
 import type { TvEpisode } from '../tv/cinemeta';
 
 export function animeEntryView(id: number): HTMLElement & { dispose?: () => void } {
@@ -38,7 +38,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const title = h('div', { class: 'title' }, h('span', null, ''));
   const root = h('div', { class: 'view anime-entry-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/anime')), title, h('div', { class: 'topbar-actions' })), body) as HTMLElement & { dispose?: () => void };
   const ctl = new AbortController();
-  let a: Anime | null = null; let gone = false; let range = -1; let fillers = new Set<number>(); let streams = 0; let art = new Map<number, al.EpisodeArt>();
+  let a: Anime | null = null; let trk: HTMLElement | null | undefined; let skProg = 0; let gone = false; let range = -1; let fillers = new Set<number>(); let streams = 0; let art = new Map<number, al.EpisodeArt>();
   // (The user's notes on this show — loaded with its page, kept on the device — and the module that draws them.)
   let notes: ShowNote[] = []; let NV: typeof import('./animeNotes') | null = null;
   // (Its further parts — other titles, tags, related covers, characters, statistics, recommendations, discussions —
@@ -204,8 +204,11 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   /** One episode's row: its picture (lazy, fixed 16:9, blurred until watched when spoilers are hidden), title, state, date and length, one bar of its own, one group of buttons. */
   const epRow = (n: number, aired: boolean, ie: EpInfo | undefined, at: number | undefined, st0: { title: string; thumbnail?: string } | undefined, df: Intl.DateTimeFormat, now: number, pc: boolean): HTMLElement => {
     const e = a!.entry; const seen = !!e && n <= e.progress; const ar = art.get(n);
+    // (No AniList entry for this show: Simkl's count of watched episodes marks the rows — shown only; the row's own
+    // «seen» button still writes AniList from where AniList is.)
+    const skSeen = !e && n <= skProg; const shownSeen = seen || skSeen; const upTo = e ? e.progress : skProg;
     const filler = fillers.has(n); const noted = notes.some((x) => !x.review && x.ep === n);
-    const mask = EL.maskOf(seen, n === Math.max(1, (e?.progress ?? 0) + 1)); const spoil = mask.thumb;
+    const mask = EL.maskOf(shownSeen, n === Math.max(1, upTo + 1)); const spoil = mask.thumb;
     const p = prog.get(String(n));
     const name = ar?.title || st0?.title?.replace(/^Episode\s*\d+\s*[-–:]?\s*/i, '') || '';
     const epTitle = name ? t('epTitleN', { n: localDigits(n, 'prose'), title: name }) : t('episodeN', { n });
@@ -217,11 +220,11 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const runtime = ar?.runtime || a!.duration || 0;
     const when = at ? (aired ? df.format(new Date(at * 1000)) : fmtUntil(at - now)) : ar?.airdate && aired ? df.format(new Date(ar.airdate)) : aired ? t('animeAired') : t('animeNotYet');
     const det = detailLine(ie);
-    const pw = EL.progressWords(p, undefined, seen);
+    const pw = EL.progressWords(p, undefined, shownSeen);
     const line2 = [det ? (pc ? `${det} · ${when}` : det) : [when, runtime ? t('minShort', { n: localDigits(runtime) }) : ''].filter(Boolean).join(' · '), pw].filter(Boolean).join(' · ');
-    EL.watchBar(pic, p, seen);
+    EL.watchBar(pic, p, shownSeen);
     const bar = ie && (st === 'downloading' || st === 'paused') ? h('div', { class: 'task-bar thin ep-prog' + (st === 'paused' ? ' paused' : '') }, h('i', { style: { width: `${Math.max(2, ie.pct ?? 0)}%` } })) : null;
-    const row = h('div', { class: 'ep-row' + (seen ? ' seen' : '') + (aired ? '' : ' future') + (st === 'downloaded' || st === 'ondisk' ? ' have' : ''), dataset: { ep: String(n), state: st }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined,
+    const row = h('div', { class: 'ep-row' + (shownSeen ? ' seen' : '') + (skSeen ? ' sk-seen' : '') + (aired ? '' : ' future') + (st === 'downloaded' || st === 'ondisk' ? ' have' : ''), dataset: { ep: String(n), state: st }, role: aired ? 'button' : undefined, tabindex: aired ? '0' : undefined,
       onclick: (ev: Event) => {
         // (Selecting: a tap picks; on a computer Ctrl/⌘+click picks — and starts the selection —, Shift+click picks a run.)
         const me = ev as MouseEvent; if (sel || ((me.ctrlKey || me.metaKey) && pcNow())) { ev.preventDefault(); toggleEp(n, !!sel && me.shiftKey); return; }
@@ -384,7 +387,10 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const awardsSec = AWU ? AWU.awardsCard(a) : null;
     // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
     const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', [['track', t('tracking')], ['syn', t('animeSynopsis')], ['awards', t('awardsTitle')], ['eps', t('episodes')], ['notes', t('notesTitle')], ['rel', t('animeRelations')], ['links', t('animeLinks')]], draw)) }, icon('layout'), t('dlayOpen'));
-    body.replaceChildren(head, ...arrangeSections('anime', [['track', track], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []).map((el, i): [string, HTMLElement | null] => [`mt${i}`, el]), ['eps', epsSec], ['notes', notesSec], ['rel', MORE?.ready ? null : relSec], ...(MORE?.bottom ?? []).map((el, i): [string, HTMLElement | null] => [`mb${i}`, el]), ['links', linkSec]]), arrangeBtn);
+    // (Simkl's score, rating and list for this anime by its MAL and AniList ids — views/trackTitle.ts —, when Simkl's application values are here.)
+    if (trk === undefined) { trk = null; const aa = a; if (hasTrackers()) void import('./trackTitle').then((x) => { if (a !== aa) return; const by = { anilist: aa.id, ...(aa.idMal ? { mal: aa.idMal } : {}) }; trk = x.trackCard({ type: aa.format === 'MOVIE' ? 'movie' : 'series', name: titleOf(aa), anime: true, ...by }); if (trk) draw();
+      void x.simklWatchedCount(by).then((n) => { if (a === aa && !gone && n !== skProg) { skProg = n; draw(); } }); }); }
+    body.replaceChildren(head, ...arrangeSections('anime', [['track', track], ['trk', trk ?? null], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []).map((el, i): [string, HTMLElement | null] => [`mt${i}`, el]), ['eps', epsSec], ['notes', notesSec], ['rel', MORE?.ready ? null : relSec], ...(MORE?.bottom ?? []).map((el, i): [string, HTMLElement | null] => [`mb${i}`, el]), ['links', linkSec]]), arrangeBtn);
     paintSel();
     // (Opened at the next episode — once; never over a row the player asked to show, or while searching.)
     if (!query && !pending('kt.anime.focusEp') && !a.mirror) auto.go(((n) => (n ? `.ep-row[data-ep="${n}"]` : null))(scrollTarget(e?.progress ? nextUp : null, 1)));

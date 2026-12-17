@@ -20,7 +20,7 @@ import * as lib from '../tv/library';
 import { isQueued, type QueueNew } from '../library/queue';
 import { episodePic, rail, poster } from '../ui/discover';
 import { ratingChip, advisoryLine, whereLine, alertSwitch, keysOfMeta, ratingGridSheet } from './tvExtras';
-import { ratingValue, ratingGrid, randomEpisode } from '../tv/extras';
+import { ratingValue, ratingGrid, randomEpisode, hasTrackers } from '../tv/extras';
 import { whereOf, noteGenres } from '../tv/alerts';
 import { getSettings } from '../settings';
 import { magnetOf } from '../anime/providers';
@@ -45,7 +45,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const root = h('div', { class: 'view anime-entry-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), title), body) as HTMLElement & { dispose?: () => void };
   let m: TvMeta | null = null; let similar: TvMeta[] = []; let gone = false; let tasks: Task[] = []; let sel = season ?? -1;
   // (The episodes' search — every season at once —, hidden ones shown or not, each one's watched share, the list opened at the next one.)
-  let query = ''; let showHidden = false; let prog = new Map<string, EpProgress>();
+  let query = ''; let showHidden = false; let prog = new Map<string, EpProgress>(); let trk: HTMLElement | null | undefined;
   const search = EL.searchBox((q) => { query = q.trim(); draw(); }); const auto = EL.autoScroller(root);
   const draw = () => {
     if (!m || gone) return; const mm = m;
@@ -123,7 +123,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
     // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
     const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', [['main', mm.type === 'movie' ? t('tvWatch') : t('episodes')], ['syn', t('animeSynopsis')], ['where', t('dlayWhere')], ['like', t('tvMoreLikeThis')]], draw)) }, icon('layout'), t('dlayOpen'));
-    body.replaceChildren(head, ...arrangeSections('tv', [['main', main], ['syn', syn], ['where', whereEl], ['like', like]]), arrangeBtn);
+    // (Trakt's and Simkl's card — views/trackTitle.ts —, fetched only when a service's application values are here.)
+    if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) draw(); }); }
+    body.replaceChildren(head, ...arrangeSections('tv', [['main', main], ['syn', syn], ['trk', trk ?? null], ['where', whereEl], ['like', like]]), arrangeBtn);
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
     auto.again();
