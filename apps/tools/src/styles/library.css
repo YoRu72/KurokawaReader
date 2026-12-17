@@ -191,6 +191,12 @@ html.pc .tv-actions { padding-inline-start: calc(16px + 120px + 16px); }
 .tv-actions .tv-watch-main { min-height: 48px; justify-content: center; }
 .tv-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 html.pc .tv-act-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+/* A title's actions (views/tvTitle.ts): no row left part-empty — two columns where narrow, where wide as many as split the
+   count evenly (--cols); an odd count gives the first button, «Rate», two places. */
+.tv-actions { container: tvacts / inline-size; }
+html.pc .tv-actions > .tv-act-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container tvacts (min-width: 720px) { html.pc .tv-actions > .tv-act-grid, html .tv-actions > .tv-act-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
+.tv-actions > .tv-act-grid.odd > .btn:first-child { grid-column: span 2; }
 .tv-act-grid .btn { min-height: 48px; min-width: 0; justify-content: center; padding-inline: 12px; }
 .tv-act-grid .btn .tv-act-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.pc .tv-actions .btn { min-height: 40px; }

@@ -174,9 +174,12 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
       imdb ? b('tv-more-btn', 'more', t('more'), more) : null,
     ].filter((x): x is HTMLButtonElement => !!x);
     grid.find((x) => x.classList.contains('tv-more-btn'))?.setAttribute('aria-haspopup', 'menu');
+    // (Rows always full, whatever the count — six to eight here: with an odd one the first, «Rate», takes two places, and
+    // a wide grid gets as many columns as split the places evenly; library.css.)
+    const cells = grid.length + (grid.length % 2), cols = Math.min(cells, cells % 4 === 0 ? 4 : cells % 3 === 0 ? 3 : cells % 5 === 0 ? 5 : 4);
     return h('div', { class: 'tv-actions' },
       next ? h('button', { type: 'button', class: 'btn primary tv-watch-main', onclick: () => void watch(mm, next) }, icon('play'), `${t('epWatchNow')} · S${localDigits(next.season)}E${localDigits(next.episode)}`) : null,
-      h('div', { class: 'tv-act-grid' }, ...grid));
+      h('div', { class: 'tv-act-grid' + (grid.length % 2 ? ' odd' : ''), style: `--cols:${cols}` }, ...grid));
   };
   const rate = (mm: TvMeta) => void import('./ratingsUi').then((R) => R.rateSheet({ id: mm.id, type: mm.type, title: mm.name, poster: mm.poster, year: mm.releaseInfo ?? mm.year }, draw));
   const myRateChip = (mm: TvMeta): HTMLElement => { const r = ratingOf(mm.id)!; return h('button', { type: 'button', class: 'chip small my-rate-chip', title: t('rateYours'), 'aria-label': `${t('rateYours')}: ${t('rateOutOf', { n: localDigits(r.score) })}`, onclick: () => rate(mm) }, icon('star'), localDigits(r.score)); };

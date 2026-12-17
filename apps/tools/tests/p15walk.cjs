@@ -1,8 +1,9 @@
 // node tests/p15walk.cjs [en|ar] [--only title,...] [--shots <dir>] : the P15 interface pieces walked in the app (dist/),
 // with made-up titles and fakes only:
 //   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
-//   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
-//   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
+//   tonal buttons (rows always full: two columns on a phone, an odd count's «Rate» on two places), targets 40/48 px,
+//   nothing touching, the same order in RTL; the rare actions (its page on the web, its link copied) only in the «More»
+//   menu (opaque, contrast, nothing through it).
 //   settings — Settings → Player in sub-groups (another player's thirteen; a computer's Shortcuts a section of its own):
 //   each a page of the rail's — beside the page on a computer, the Playback band's list on a phone, the arrow going up —,
 //   kept in the address over a reload; the search's «jump to» list: a found row shown on its page, scrolled into view and lit.
@@ -40,7 +41,7 @@ const NOW = Date.now(); const DAY = 86400e3; const iso = (d) => new Date(NOW + d
 const vid = (s, e, d = -100) => ({ id: `tt3000001:${s}:${e}`, season: s, episode: e, title: `Made-up episode ${s}.${e}`, released: iso(d) });
 const META = { id: 'tt3000001', imdb_id: 'tt3000001', type: 'series', name: 'Glass Harbour', poster: 'https://img.example/poster/1.png', background: 'https://img.example/bg/1.png', releaseInfo: '2021–', imdbRating: '7.4', genres: ['Drama', 'Mystery'], runtime: '50 min', description: 'A harbour town and a missing lighthouse keeper.', trailers: [{ source: 'abcdefghijk', type: 'Trailer' }],
   videos: [vid(1, 1), vid(1, 2), vid(1, 3), vid(1, 4), vid(2, 1)] };
-const MOVIE = { id: 'tt3100007', imdb_id: 'tt3100007', type: 'movie', name: 'Paper Lanterns', poster: 'https://img.example/poster/2.png', background: 'https://img.example/bg/2.png', releaseInfo: '2019', genres: ['Drama'], runtime: '101 min', description: 'A made-up film.' };
+const MOVIE = { id: 'tt3100007', imdb_id: 'tt3100007', type: 'movie', name: 'Paper Lanterns', poster: 'https://img.example/poster/2.png', background: 'https://img.example/bg/2.png', releaseInfo: '2019', genres: ['Drama'], runtime: '101 min', description: 'A made-up film.', trailers: [{ source: 'zzzzzzzzzzz', type: 'Trailer' }] };
 const VPS = [{ n: 'pc', pc: true, w: 1280, h: 860 }, { n: 'phone412', w: 412, h: 860 }, { n: 'phone360', w: 360, h: 780 }];
 
 /** A pretend computer shell or phone (Settings → Player shows only there): every call answered with nothing. */
@@ -63,6 +64,12 @@ async function openPage(br, o) {
 const boxes = (p, sel) => p.$$eval(sel, (els) => els.filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), c: e.className, txt: e.textContent.trim().slice(0, 30) }; }));
 /** The settings as they are now, with `patch` over them, kept through a reload. */
 const keepReload = async (p, patch = {}) => { await p.evaluate((x) => { const cur = JSON.parse(localStorage.getItem('kt.settings') || '{}'); sessionStorage.setItem('p15.over', JSON.stringify({ ...cur, ...x })); }, patch); await p.reload(); };
+/** A grid with no row part-empty: each row reaches both outer edges; the buttons of one width, save an odd count's first
+ *  («Rate»), which takes two places (views/tvTitle.ts). */
+const evenGrid = (g) => { const L = Math.min(...g.map((b) => b.l)), R = Math.max(...g.map((b) => b.r)); const tops = [...new Set(g.map((b) => b.t))];
+  const full = tops.every((t) => { const row = g.filter((b) => b.t === t); return Math.abs(Math.min(...row.map((b) => b.l)) - L) <= 1 && Math.abs(Math.max(...row.map((b) => b.r)) - R) <= 1; });
+  const unit = g.length % 2 ? g.slice(1) : g; const w = unit.map((b) => b.w); const one = Math.max(...w) - Math.min(...w) <= 1;
+  const span = g.length % 2 ? g[0].w > 2 * Math.min(...w) : true; return { ok: full && one && span, rows: tops.length, perRow: tops.map((t) => g.filter((b) => b.t === t).length), w: g.map((b) => b.w) }; };
 const touching = (bs) => bs.some((a, i) => bs.some((c, j) => j > i && !(a.r + 4 <= c.l || c.r + 4 <= a.l || a.b + 4 <= c.t || c.b + 4 <= a.t)));
 
 async function titleWalk(br, base, lang) {
@@ -75,10 +82,12 @@ async function titleWalk(br, base, lang) {
     ok(`${tag}: one primary «Watch» on the page (none left in the episodes card's head)`, (await p.$$('.anime-episodes > .card-head .btn')).length === 0);
     const g = await boxes(p, '.tv-act-grid > .btn');
     const cls = g.map((b) => b.c.split(' ').find((c) => /-btn$/.test(c)));
-    ok(`${tag}: the grid: watchlist, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['wl-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
-    ok(`${tag}: all grid buttons are tonal and of one width`, g.every((b) => / tonal /.test(` ${b.c} `)) && Math.max(...g.map((b) => b.w)) - Math.min(...g.map((b) => b.w)) <= 1, g.map((b) => b.w));
+    ok(`${tag}: the grid: rate, watchlist, queue, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['rate-btn', 'wl-btn', 'queue-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
+    const ev = evenGrid(g);
+    ok(`${tag}: all grid buttons are tonal and of one width, every row full`, g.every((b) => / tonal /.test(` ${b.c} `)) && ev.ok, ev);
     ok(`${tag}: targets ${min}px tall at least, nothing touching`, g.every((b) => b.h >= min) && !touching(g), g.map((b) => b.h));
-    if (!vp.pc) { const tops = [...new Set(g.map((b) => b.t))]; ok(`${tag}: two columns on a phone`, tops.length === 3 && g.filter((b) => b.t === tops[0]).length === 2, tops); }
+    // (Eight here: two columns of four rows on a phone, two rows of four on a computer.)
+    ok(`${tag}: ${vp.pc ? 'four columns on a computer' : 'two columns on a phone'}`, JSON.stringify(ev.perRow) === JSON.stringify(vp.pc ? [4, 4] : [2, 2, 2, 2]), ev);
     const rtl = lang === 'ar'; const row0 = g.filter((b) => b.t === g[0].t);
     ok(`${tag}: the reading order runs ${rtl ? 'right to left' : 'left to right'}`, row0.length < 2 || (rtl ? row0[0].l > row0[1].l : row0[0].l < row0[1].l), row0.map((b) => b.l));
     ok(`${tag}: no «Open on the web» or «Copy the link» among the visible actions`, !(await p.$$eval('.tv-actions .btn', (bs, x) => bs.some((b) => x.some((y) => b.textContent.includes(y))), lang === 'ar' ? ['الويب', 'نسخ الرابط'] : ['on the web', 'Copy the link'])));
@@ -93,7 +102,10 @@ async function titleWalk(br, base, lang) {
     // a film: no «Follow»; its own Watch card follows the head
     await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-movie'); await p.waitForTimeout(400);
     const mg = await boxes(p, '.tv-act-grid > .btn');
-    ok(`${tag}: a film's grid has no «Follow», equal widths`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length >= 3 && Math.max(...mg.map((b) => b.w)) - Math.min(...mg.map((b) => b.w)) <= 1, mg.map((b) => b.c));
+    const mev = evenGrid(mg);
+    if (vp.n !== 'phone412') await shot(p, `film-${vp.n}-${lang}`);
+    // (Seven — an odd count —: «Rate» takes two places, so no row is left part-empty.)
+    ok(`${tag}: a film's grid has no «Follow», seven buttons, «Rate» on two places, every row full`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length === 7 && /rate-btn/.test(mg[0].c) && mev.ok, { c: mg.map((b) => b.c), ...mev });
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
@@ -248,8 +260,8 @@ async function streamWalk(br, base, lang) {
     ok(`${tag}: «Resume from 12:34» on top`, !!res && /12:34/.test(res.t) && res.first && res.h >= min, res);
     const heads = await p.$$eval('.stream-group-head', (hs) => hs.map((x) => ({ tag: x.tagName, h: Math.round(x.getBoundingClientRect().height), src: x.closest('.stream-group').dataset.source })));
     ok(`${tag}: one group per source, each head a button ${min}px tall at least`, heads.length >= 3 && heads.every((x) => x.tag === 'BUTTON' && x.h >= min), heads);
-    // one filter row
-    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
+    // one filter row (counted by the chips' middles: the Blu-ray chip is 48 px, the others 40, all on one line)
+    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top + r.height / 2))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
     if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
     else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
     ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
