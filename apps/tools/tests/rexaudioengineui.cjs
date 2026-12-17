@@ -69,7 +69,7 @@ function pcStub([lang]) {
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1200);
     const calls = () => p.evaluate(() => window.__calls); const mark = async () => (await calls()).length; const since = async (n) => (await calls()).slice(n);
     // ---- the audio menu
-    await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-ph-tools [data-icon="music"]')?.click(); });
+    await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-top .kt-rg.tr [data-icon="music"]')?.click(); });
     await p.waitForSelector('.sheet[data-menu="audio"] .kt-sync', { timeout: 8000 }).catch(() => undefined);
     const has = await p.evaluate(() => ({ chips: [...document.querySelectorAll('.sheet .kt-chan-chips .chip')].map((b) => b.dataset.chan), add: !!document.querySelector('.sheet .kt-audio-add'), def: !!document.querySelector('.sheet .kt-delay-default'), sync: document.querySelectorAll('.sheet .kt-sync-btn').length }));
     ok(`${tag}: the audio menu has the channels (5), an audio file, «Set as default», the sync assistant`, has.chips.join() === 'auto,all,stereo,mono,swap' && has.add && has.def && has.sync === 2, has);
