@@ -24,11 +24,14 @@ export interface LiveSyncHost {
   save?(map: (t: number) => number, shown: { start: number; end: number; text: string }[]): Promise<string | null>;
   toast?(msg: string): void;
 }
-let cur: { close(keep: boolean): void; heard(): void } | null = null;
+// (Held with its player's root: one left by a player that went away — next episode, Back — is closed, not kept.)
+let cur: { root: HTMLElement; close(keep: boolean): void; heard(): void } | null = null;
+const stale = (api: PlayerApi): void => { if (cur && !(cur.root === api.root && api.root.isConnected)) cur.close(false); };
+export const closeLiveSync = (): void => cur?.close(false);
 /** Shift+H: the line on screen is heard now (the card opened when it is not). */
-export function heardNow(api: PlayerApi, host: LiveSyncHost): void { if (!cur) openLiveSync(api, host); cur?.heard(); }
+export function heardNow(api: PlayerApi, host: LiveSyncHost): void { stale(api); if (!cur) openLiveSync(api, host); cur?.heard(); }
 export function openLiveSync(api: PlayerApi, host: LiveSyncHost): void {
-  if (cur) return; const cues = host.cues(); const was = host.timing();
+  stale(api); if (cur) return; const cues = host.cues(); const was = host.timing();
   const card = h('div', { class: 'pcx-ls', role: 'dialog', 'aria-label': t('psLiveSync'), dir: document.documentElement.dir || 'ltr' });
   if (!cues?.length) { card.append(h('header', { class: 'pcx-ls-head' }, h('b', null, t('psLiveSync')), h('button', { type: 'button', class: 'pcx-pop-close', 'aria-label': t('close'), onclick: () => close(false) }, pcIcon('x', 14, 2.2))), h('p', { class: 'pcx-pop-note', dir: 'auto' }, t('psLiveNoLines'))); }
   let points: SyncPoint[] = []; let nudge = 0; let secs: Section[] = [];
@@ -99,7 +102,7 @@ export function openLiveSync(api: PlayerApi, host: LiveSyncHost): void {
     h('div', { class: 'pcx-ls-tools' }, secBtn, ...(host.save ? [h('button', { type: 'button', class: 'pcx-sp-use ghost pcx-ls-save', onclick: () => { void save().then((ok) => { if (ok) close(true, true); }); } }, pcIcon('save', 12, 2.2), t('lsSave'))] : [])),
     h('div', { class: 'pcx-ls-foot' }, resetBtn, h('span', { class: 'grow' }),
       h('button', { type: 'button', class: 'pcx-sp-use ghost', onclick: () => close(false) }, t('cancel')), h('button', { type: 'button', class: 'pcx-sp-use pcx-ls-done', onclick: () => { if (secs.length && host.save) void save().then((ok) => close(true, ok)); else close(true); } }, pcIcon('check', 12, 2.6), t('psDone'))));
-  const tick = window.setInterval(() => { if (!card.isConnected) { window.clearInterval(tick); return; } paint(); }, 250);
+  const tick = window.setInterval(() => { if (!card.isConnected) { close(false); return; } paint(); }, 250);
   const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); close(false); };
   window.addEventListener('keydown', onKey, true);
   /** keep: the timing stays (this video remembers it); saved: a new track took it (its own timing set by the host). */
@@ -108,6 +111,6 @@ export function openLiveSync(api: PlayerApi, host: LiveSyncHost): void {
     if (saved) return; host.preview?.(null);
     const tm = host.timing(); if (keep && !secs.length) host.setTiming(tm.delay, tm.rate, true); else host.setTiming(was.delay, was.rate, false);
   }
-  cur = { close, heard: () => { if (!cues?.length) return; const i = lineAt(shown(), api.video.currentTime); if (i >= 0) heardLine(i); } };
+  cur = { root: api.root, close, heard: () => { if (!cues?.length) return; const i = lineAt(shown(), api.video.currentTime); if (i >= 0) heardLine(i); } };
   api.root.append(card); api.holdChrome(true, 'panel'); paint();
 }

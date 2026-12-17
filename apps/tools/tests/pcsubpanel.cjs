@@ -94,6 +94,10 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await sleep(300);
     const grew = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.kt-subs .kt-cue') ?? document.body).fontSize));
     ok(`${T} the size stepper: the lines grow at once (no reopen)`, grew > before.size || grew > 0 && before.size === 0, [before.size, grew]);
+    // (Delay + pressed, then the button replaced under the finger — as a redraw does —: no step runs on by itself.)
+    const hd0 = await p.evaluate(() => { const b = document.querySelectorAll('.pcx-sp-delay .pcx-sp-step')[1]; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.replaceWith(b.cloneNode(true)); return document.querySelector('.kt-player')._kt?.subDelay ?? null; });
+    await sleep(900); const hd1 = await p.evaluate(() => document.querySelector('.kt-player')._kt?.subDelay ?? null);
+    ok(`${T} delay + held, the button replaced while pressed: the delay does not run on`, hd0 === hd1, [hd0, hd1]);
     // ---- the second subtitle's place: top, above, or its own place with its slider (as the phone's dualRows.ts)
     { const setSel = (sel, v) => p.evaluate(([sel, v]) => { const s = document.querySelector(sel); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
       await setSel('.pcx-sp-two select', 'ar'); await sleep(250); await setSel('.pcx-sp-twoplace select', 'pos'); await sleep(250);
@@ -211,6 +215,11 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     const lk = await p.evaluate(() => ({ size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim(), pressed: [...document.querySelectorAll('.pcx-sb-look[aria-pressed="true"]')].map((b) => b.textContent) }));
     ok(`${T} a look applied: its size, and it shows as the one in use`, lk.size === '125' && lk.pressed.length === 1, lk);
     await shot(p, 'looks');
+    // (The size value's arrows size the lines only: the player's → (seek) and ↑ (volume) do not run too.)
+    const ar0 = await p.evaluate(() => { document.querySelector('.pcx-sb-sizev').focus(); const v = document.querySelector('.kt-player video'); return { t: v.currentTime, vol: v.volume, size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim() }; });
+    await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowUp'); await sleep(200);
+    const ar1 = await p.evaluate(() => { const v = document.querySelector('.kt-player video'); return { t: v.currentTime, vol: v.volume, size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim() }; });
+    ok(`${T} the size value's arrows: the lines 10 % larger, no seek, the volume as it was`, Number(ar1.size) === Number(ar0.size) + 10 && Math.abs(ar1.t - ar0.t) < 3 && ar1.vol === ar0.vol, { ar0, ar1 });
     await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(250);
     const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length, opacity: !!document.querySelector('.pcx-sb-advmenu .pcx-sb-opacity'), boxColor: !!document.querySelector('.pcx-sb-advmenu input[type=color].pcx-sb-boxcol') }));
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[0].click()); await sleep(250);

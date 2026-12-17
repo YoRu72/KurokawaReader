@@ -1098,7 +1098,7 @@ export function openPlayer(src: PlayerSource): void {
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected || mini) return;
     if (e.type === 'keyup' && hold.code && e.code === hold.code) { e.preventDefault(); if (releaseHold() === 'tap' && !locked) toggle(); return; }
-    if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, .pcx-epd, .pcx-sw, input, textarea, [contenteditable="true"]')) return;
+    if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, .pcx-epd, .pcx-sw, .pcx-sb-wrap, .pcx-sb-menu, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlocker.show(); (unlocker.el.querySelector('button') as HTMLElement | null)?.focus(); } return; }
@@ -2259,6 +2259,9 @@ export function openPlayer(src: PlayerSource): void {
     void url.then((u) => (u ? keepCwFrame(key, u) : undefined)).catch(() => undefined);
   }
   function close() {
+    // (The computer's live sync card and style bar go with the player — their modules are loaded when either is open.)
+    if (root.querySelector('.pcx-ls')) void import('./pc/liveSync').then((m) => m.closeLiveSync());
+    if (root.querySelector('.pcx-sb-wrap')) void import('./pc/subStyleBar').then((m) => m.closeStyleBar());
     closeSheets(); closePop(); keepFrame(); miniUi?.remove(); miniUi = null; mini = false; playerKeys(false);
     if (goingOn) handedOverAt = Date.now();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)

@@ -57,9 +57,12 @@ const sw = (label: string, on: () => boolean, set: (v: boolean) => void, hint?: 
 };
 /** A button that repeats while held (after 0.4 s, every 70 ms); a tap is one step. */
 export function holdRepeat(el: HTMLButtonElement, fn: () => void): HTMLButtonElement {
-  let held = false; let tm = 0; let iv = 0; const stop = () => { window.clearTimeout(tm); window.clearInterval(iv); };
+  // (Stops on a release anywhere, and once the button has left the page — a redraw can replace it while held.)
+  let held = false; let tm = 0; let iv = 0;
+  const stop = () => { window.clearTimeout(tm); window.clearInterval(iv); window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
+  const step = () => { if (!el.isConnected) { stop(); return; } fn(); };
   el.addEventListener('click', () => { if (held) { held = false; return; } fn(); });
-  el.addEventListener('pointerdown', () => { held = false; stop(); tm = window.setTimeout(() => { held = true; fn(); iv = window.setInterval(fn, 70); }, 400); });
+  el.addEventListener('pointerdown', () => { held = false; stop(); window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop); tm = window.setTimeout(() => { if (!el.isConnected) { stop(); return; } held = true; fn(); iv = window.setInterval(step, 70); }, 400); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, stop);
   return el;
 }
@@ -209,6 +212,8 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     };
     // ---- the settings column
     let delayBox: HTMLElement = h('div');
+    // (A sync's progress repaints only the timing's value and verdict, so a held stepper, an open select or a half-typed rate survive it.)
+    let vBox: HTMLElement = h('div'); let paintTiming = () => {};
     const drawSide = () => {
       const d = stepper(t('subDelay'), () => fmtDelay(host.delay()), () => { host.setDelay(host.delay() - 0.05); showReset(); }, () => { host.setDelay(host.delay() + 0.05); showReset(); }, 'pcx-sp-delay', true);
       // (REX: Reset goes back to the default delay; «Set as default» makes the delay now every video's.)
@@ -218,6 +223,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       // (Shown as soon as the delay leaves the default, not at the next redraw.)
       function showReset(): void { const away = Math.abs(host.delay() - def) >= 0.005; zero.hidden = !away; if (setDef) setDef.hidden = !away; }
       d.el.querySelector('.pcx-sp')?.after(zero, ...(setDef ? [setDef] : [])); delayBox = d.el;
+      vBox = verdictBox(); paintTiming = () => { d.paint(); showReset(); const nb = verdictBox(); vBox.replaceWith(nb); vBox = nb; };
       const size = stepper(t('subSize'), () => `${localDigits(getPrefs().subSize)}%`, () => { updatePrefs({ subSize: Math.max(40, getPrefs().subSize - 5) }); host.restyle(); }, () => { updatePrefs({ subSize: Math.min(250, getPrefs().subSize + 5) }); host.restyle(); }, 'pcx-sp-size');
       const pos = stepper(t('subPosition'), () => `${localDigits(getPrefs().subPos)}%`, () => { updatePrefs({ subPos: Math.max(0, getPrefs().subPos - 2) }); host.restyle(); }, () => { updatePrefs({ subPos: Math.min(100, getPrefs().subPos + 2) }); host.restyle(); }, 'pcx-sp-pos');
       const sel = <T extends string>(label: string, opts: [T, string][], cur: T, set: (v: T) => void, cls: string) => { const s = h('select', { class: 'pcx-select', 'aria-label': label, onchange: () => set(s.value as T) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur }, l))) as HTMLSelectElement; return h('div', { class: `pcx-am-row ${cls}` }, h('span', { class: 'pcx-am-label', dir: 'auto' }, label), s); };
@@ -232,7 +238,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       const POS: OffsetPos[] = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
       const pill = (p: Partial<typeof op>) => { setSubPrefs({ offsetPill: { ...subPrefs().offsetPill, ...p } }); void import('./offsetPill').then((m) => m.showOffsetPill(api.root, host.delay(), true)); };
       side.replaceChildren(
-        h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, verdictBox(),
+        h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subTiming'))), d.el, vBox,
         // (S8: auto-sync and, while it is on, applying what the audio alone found — autoSyncRows.ts's on the settings page.)
         sw(t('autoSyncOn'), () => subPrefs().autoSync, (v) => { setSubPrefs({ autoSync: v }); drawSide(); }, t('autoSyncOnHint'), 'pcx-sp-autosync'),
         ...(subPrefs().autoSync ? [sw(t('autoSyncApply'), () => subPrefs().autoSyncApply, (v) => setSubPrefs({ autoSyncApply: v }), t('autoSyncApplyHint'), 'pcx-sp-autoapply')] : []),
@@ -283,6 +289,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     // (Tracks arriving, a search ending, a sync's steps: drawn again while open — the list only when it changed.)
     let sig = ''; const sigOf = () => JSON.stringify([rows().map((r) => [r.id, r.on, r.second]), host.auto(), host.sync(), packOk]);
     sig = sigOf();
-    timer = window.setInterval(() => { if (!pop.el.isConnected) { window.clearInterval(timer); return; } const s = sigOf(); if (s === sig) return; const syncOnly = JSON.stringify(JSON.parse(s).slice(0, 2)) === JSON.stringify(JSON.parse(sig).slice(0, 2)); sig = s; if (syncOnly && mode !== 'tracks') { drawSide(); paintSyncBtn(); return; } if (mode === 'search') { drawRail(); drawSide(); paintSyncBtn(); return; } redraw(); }, 500);
+    timer = window.setInterval(() => { if (!pop.el.isConnected) { window.clearInterval(timer); return; } const s = sigOf(); if (s === sig) return; const [a, b] = [JSON.parse(s) as unknown[], JSON.parse(sig) as unknown[]]; const same = (i: number) => JSON.stringify(a[i]) === JSON.stringify(b[i]);
+      const syncOnly = same(0) && same(1); sig = s; if (syncOnly && same(3)) { paintTiming(); paintSyncBtn(); return; } if (syncOnly && mode !== 'tracks') { drawSide(); paintSyncBtn(); return; } if (mode === 'search') { drawRail(); drawSide(); paintSyncBtn(); return; } redraw(); }, 500);
   }
 }

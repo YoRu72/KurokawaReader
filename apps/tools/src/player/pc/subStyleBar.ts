@@ -19,10 +19,12 @@ export interface StyleBarHost { restyle(): void; fontChanged(): void; fontsList(
 /** No yellow: white, mint, sky, rose, lilac. */
 export const SWATCHES = ['#ffffff', '#9ae6b4', '#93c5fd', '#fca5a5', '#c4b5fd'];
 const IDLE_MS = 7000;
-let open: { close(): void } | null = null;
+let open: { root: HTMLElement; close(): void } | null = null;
 export const closeStyleBar = (): void => open?.close();
 
 export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
+  // (A bar left by a player that went away is closed first, and this press opens the new one.)
+  if (open && !(open.root === api.root && api.root.isConnected)) open.close();
   if (open) { open.close(); return; }
   const dir = document.documentElement.dir || 'ltr';
   const now = () => snapshot(getPrefs(), subPrefs());
@@ -59,7 +61,7 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
   sizeV.addEventListener('pointermove', (e) => { if (!drag) return; const n = stepSize(drag.v, Math.round((e.clientX - drag.x) / 6) * 5); if (n !== getPrefs().subSize) set({ subSize: n }); });
   const endDrag = (e: PointerEvent) => { if (sizeV.hasPointerCapture(e.pointerId)) sizeV.releasePointerCapture(e.pointerId); drag = null; };
   sizeV.addEventListener('pointerup', endDrag); sizeV.addEventListener('pointercancel', endDrag);
-  sizeV.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); set({ subSize: stepSize(getPrefs().subSize, d) }); });
+  sizeV.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); set({ subSize: stepSize(getPrefs().subSize, d) }); });
   const smaller = h('button', { type: 'button', class: 'pcx-sb-a small', 'aria-label': t('psSmaller'), onclick: () => set({ subSize: stepSize(getPrefs().subSize, -5) }) }, 'A');
   const larger = h('button', { type: 'button', class: 'pcx-sb-a large', 'aria-label': t('psLarger'), onclick: () => set({ subSize: stepSize(getPrefs().subSize, 5) }) }, 'A');
   const bold = h('button', { type: 'button', class: 'pcx-sb-bold', 'aria-label': t('subBold'), title: t('subBold'), onclick: () => set({ subBold: !getPrefs().subBold }) }, 'B');
@@ -132,11 +134,11 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
     any.value = /^#[0-9a-f]{6}$/i.test(p.subColor) ? p.subColor : '#ffffff'; paintFont(); if (!naming) drawLooks();
   }
   // ---- open, the idle timer, Escape
-  let idle = 0; const bump = () => { window.clearTimeout(idle); idle = window.setTimeout(() => { if (!menu && !naming) close(); else bump(); }, IDLE_MS); };
+  let idle = 0; const bump = () => { window.clearTimeout(idle); idle = window.setTimeout(() => { if (!wrap.isConnected || (!menu && !naming)) close(); else bump(); }, IDLE_MS); };
   const onKey = (e: KeyboardEvent) => { bump(); if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); if (menu) { const b = menuOf; closeMenu(); b?.focus(); } else close(); };
   const onDown = (e: PointerEvent) => { bump(); if (menu && !menu.contains(e.target as Node) && !menuOf?.contains(e.target as Node)) closeMenu(); };
   window.addEventListener('keydown', onKey, true); window.addEventListener('pointerdown', onDown, true); window.addEventListener('pointermove', bump);
   function close() { if (!open) return; open = null; window.clearTimeout(idle); closeMenu(); wrap.remove(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('pointermove', bump); api.holdChrome(false, 'panel'); }
-  open = { close };
+  open = { root: api.root, close };
   api.root.append(wrap); api.holdChrome(true, 'panel'); paint(); bump(); fontBtn.focus({ preventScroll: true });
 }
