@@ -239,7 +239,9 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
         h('div', { class: 'pcx-pop-head' }, h('span', { class: 'pcx-pop-title' }, t('subsStyle'))), size.el, pos.el,
         // (S9: the second language, turned on by itself beside the main one, and where its line sits — dualRows.ts.)
         sel(t('dualLang'), secondLangOptions(), subPrefs().second.lang, (v) => { setSecond({ lang: v }); drawSide(); }, 'pcx-sp-two'),
-        ...(subPrefs().second.lang ? [sel(t('dualWhere'), [['top', t('dualTop')], ['above', t('dualAbove')]], subPrefs().second.place, (v) => setSecond({ place: v as 'top' }), 'pcx-sp-twoplace')] : []),
+        ...(subPrefs().second.lang ? [sel(t('dualWhere'), [['top', t('dualTop')], ['above', t('dualAbove')], ['pos', t('dualOwn')]], subPrefs().second.place, (v) => { setSecond({ place: v, pos: v === 'pos' ? (subPrefs().second.pos ?? 10) : null }); drawSide(); }, 'pcx-sp-twoplace'),
+          // (As the phone's dualRows.ts: its own place has its slider, 0 at the top to 150 — mpv's secondary-sub-pos.)
+          ...(subPrefs().second.place === 'pos' ? [secondPosSlider()] : [])] : []),
         sw(t('subHideSdh'), () => subPrefs().hideSdh, (v) => { setSubPrefs({ hideSdh: v }); host.restyle(); }, undefined, 'pcx-sp-sdh'),
         sel(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(getPrefs().subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); host.setDelay(host.delay()); }, 'pcx-sp-fps'),
         ...[fpsRow()].filter((x): x is HTMLElement => !!x),
@@ -253,6 +255,12 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
           sel(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', 'Windows-1251'], ['windows-1250', 'Windows-1250'], ['windows-1255', 'Windows-1255'], ['windows-874', 'Windows-874'], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], getPrefs().subCodepage, (v) => { updatePrefs({ subCodepage: v }); host.restyle(); }, 'pcx-sp-cp'),
           sw(t('subForceLtr'), () => getPrefs().subForceLtr, (v) => { updatePrefs({ subForceLtr: v }); host.restyle(); })),
         host.fontsLine(() => pop.close()));
+    };
+    const secondPosSlider = (): HTMLElement => {
+      const fmt = (v: number) => `${localDigits(v)}%`; const v0 = subPrefs().second.pos ?? 10;
+      const out = h('span', { class: 'pcx-am-val', dir: 'ltr' }, fmt(v0));
+      const r = h('input', { type: 'range', class: 'pcx-range', min: '0', max: '150', step: '1', value: String(v0), 'aria-label': t('subPosSecond'), dir: 'ltr', oninput: () => { setSecond({ pos: Number(r.value) }); out.textContent = fmt(Number(r.value)); } }) as HTMLInputElement;
+      return h('div', { class: 'pcx-am-slider pcx-sp-twopos' }, h('div', { class: 'pcx-am-row' }, h('span', { class: 'pcx-am-label', dir: 'auto' }, t('subPosSecond')), out), r);
     };
     // ---- the auto-sync verdict (five states and Undo)
     const verdictBox = (): HTMLElement => {

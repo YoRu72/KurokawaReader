@@ -94,6 +94,17 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await sleep(300);
     const grew = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.kt-subs .kt-cue') ?? document.body).fontSize));
     ok(`${T} the size stepper: the lines grow at once (no reopen)`, grew > before.size || grew > 0 && before.size === 0, [before.size, grew]);
+    // ---- the second subtitle's place: top, above, or its own place with its slider (as the phone's dualRows.ts)
+    { const setSel = (sel, v) => p.evaluate(([sel, v]) => { const s = document.querySelector(sel); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
+      await setSel('.pcx-sp-two select', 'ar'); await sleep(250); await setSel('.pcx-sp-twoplace select', 'pos'); await sleep(250);
+      await p.evaluate(() => { const r = document.querySelector('.pcx-sp-twopos input[type="range"]'); if (r) { r.value = '40'; r.dispatchEvent(new Event('input', { bubbles: true })); } }); await sleep(250);
+      const tp = await p.evaluate(() => { const s = document.querySelector('.pcx-sp-twoplace select'); const r = document.querySelector('.pcx-sp-twopos input[type="range"]'); const pl = document.querySelector('.kt-player');
+        return { opts: s ? [...s.options].map((o) => o.value) : [], val: s?.value, slider: !!r, min: r?.min, max: r?.max, out: document.querySelector('.pcx-sp-twopos .pcx-am-val')?.textContent, sub2: pl?.dataset.sub2, pos: getComputedStyle(pl).getPropertyValue('--sub2-pos').trim(), kept: JSON.parse(localStorage.getItem('kt.player.subs.v1') || '{}').second }; });
+      ok(`${T} the second subtitle's place: top · above · its own place; «own place» shows as chosen with its slider (0–150), the line moved there at once`, tp.opts.join() === 'top,above,pos' && tp.val === 'pos' && tp.slider && tp.min === '0' && tp.max === '150' && nd(tp.out) === '40%' && tp.sub2 === 'pos' && Math.abs(parseFloat(tp.pos) - 0.4) < 0.001 && tp.kept?.place === 'pos' && tp.kept?.pos === 40, tp);
+      await shot(p, 'secondpos');
+      await setSel('.pcx-sp-twoplace select', 'top'); await sleep(200);
+      ok(`${T} back at the top: the slider gone`, await p.evaluate(() => !document.querySelector('.pcx-sp-twopos') && document.querySelector('.kt-player').dataset.sub2 === 'top'));
+      await setSel('.pcx-sp-two select', ''); await sleep(200); }
     // ---- the grip
     if (full) {
       await p.focus('.pcx-sp-grip'); await p.keyboard.press('ArrowRight'); await sleep(150);
