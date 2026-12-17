@@ -22,6 +22,9 @@
 //   every row (a cam plain and outlined), the user's own filter made in its sheet and kept as a chip (only what it
 //   lets through; a filter nothing passes shows everything, said), «peer to peer» only torrents; Settings → Streaming's
 //   new rows (kind of stream, source order, speed, each add-on's wait, streams that failed with Clear, my filters).
+//   library — a film's picker with a Real-Debrid and a TorBox key (PC 1258, phone 390, scale 2): the account's ready copies
+//   of the film in a group of their own, first, marked «in your library»; the same torrent in another group marked too;
+//   held, a torrent nobody holds offers «Cache on TorBox» (handed over, said), one in the library does not.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
@@ -395,6 +398,54 @@ async function cachedWalk(br, base, lang) {
   }
 }
 
+// (DL-LIB, Q-CACHE) The user's debrid library and «Cache on …», with a Real-Debrid and a TorBox key, made-up answers.
+async function libraryWalk(br, base, lang) {
+  const REPO = path.join(__dirname, '..', '..', '..', 'repo'); const H = (c) => c.repeat(40);
+  for (const vp of [{ n: 'pc', pc: true, w: 1258, h: 800, dpr: 2 }, { n: 'phone390', w: 390, h: 844, dpr: 2 }]) {
+    const tag = `${lang} ${vp.n} library`;
+    const { ctx, p } = await openPage(br, { ...vp, lang, settings: { uiMode: 'dark', addons: ['player', 'anime', 'tv', 'debrid'], addonSettings: { debrid: { realdebridKey: 'rd-test', torboxKey: 'tb-test' } }, playerWith: 'app' } });
+    await ctx.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, headers: F.cors, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: F.cors }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: CTORRENTS } }));
+    const rdLib = [{ id: 'R1', filename: 'Test.Film.2001.1080p.BluRay.REMUX', hash: H('d'), bytes: 24e9, progress: 100, status: 'downloaded' }, { id: 'R2', filename: 'Test.Film.2001.720p.WEB', hash: H('b'), bytes: 9e8, progress: 100, status: 'downloaded' }, { id: 'R3', filename: 'Another.Made.Up.Film.1999.1080p', hash: H('e'), bytes: 2e9, progress: 100, status: 'downloaded' }, { id: 'R4', filename: 'Test.Film.2001.2160p.WEB', hash: H('f'), bytes: 1e10, progress: 40, status: 'downloading' }];
+    let rdAsked = 0; const created = [];
+    await ctx.route(/api\.real-debrid\.com\//, (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const u = r.request().url(); if (/\/torrents\?limit=100/.test(u)) { rdAsked++; return r.fulfill({ headers: F.cors, json: rdLib }); } return r.fulfill({ status: 404, headers: F.cors, json: {} }); });
+    await ctx.route(/api\.torbox\.app\//, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const u = new URL(r.request().url());
+      if (u.pathname.endsWith('/checkcached')) return r.fulfill({ headers: F.cors, json: { success: true, data: {} } });
+      if (u.pathname.endsWith('/createtorrent')) { created.push(r.request().postData() ?? ''); return r.fulfill({ headers: F.cors, json: { success: true, data: { torrent_id: 7 } } }); }
+      return r.fulfill({ headers: F.cors, json: { success: true, data: [] } }); });
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    await p.goto(`${base}#/tv/movie/tt0000777`); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    const LG = '.stream-group[data-source="debrid:library"]';
+    await p.waitForSelector(`${LG} .result-row`, { timeout: 15000 });
+    const lib = await p.$$eval(`${LG} .result-row`, (rs) => rs.map((r) => ({ title: r.querySelector('.result-title').textContent, badge: r.querySelector('.t-cached')?.textContent ?? '', inLib: !!r.querySelector('.t-cached.in-lib'), label: r.querySelector('.t-cached')?.getAttribute('aria-label') ?? '' })));
+    ok(`${tag}: the library's group holds the account's copies of this film only (ready ones; another film and one still coming left out)`, lib.length === 2 && lib.every((x) => /Test\.Film\.2001/.test(x.title)) && !lib.some((x) => /2160p/.test(x.title)), lib);
+    ok(`${tag}: each said to be in the Real-Debrid library («RD», drawn apart)`, lib.every((x) => x.badge === 'RD' && x.inLib && /Real-Debrid/.test(x.label)), lib);
+    const G0 = '.stream-group[data-source="builtin:torrents"]';
+    await p.waitForSelector(`${G0} .result-row .t-cached.in-lib`, { timeout: 15000 });
+    const tor = await p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => ({ title: r.querySelector('.result-title').textContent, inLib: !!r.querySelector('.t-cached.in-lib') })));
+    ok(`${tag}: a torrent the account holds is marked in the torrents' group too; the others not`, tor.filter((x) => x.inLib).map((x) => x.title).join() === tor.filter((x) => /720p/.test(x.title)).map((x) => x.title).join() && tor.some((x) => !x.inLib), tor);
+    ok(`${tag}: the account listed once for the whole list`, rdAsked === 1, rdAsked);
+    const order = await p.$$eval('.stream-list > .stream-group', (gs) => gs.map((g) => g.dataset.source));
+    ok(`${tag}: the library first among the sources`, order.filter((x) => x !== 'best')[0] === 'debrid:library', order);
+    if (SHOTS) { await p.$eval(LG, (g) => g.scrollIntoView({ block: 'start' })); await p.waitForTimeout(600); await p.screenshot({ path: path.join(SHOTS, `library-${vp.n}-${lang}.png`) }); }
+    // (Held: a torrent nobody holds offers «Cache on TorBox»; one in the library does not.)
+    const menuOf = async (re) => { await p.locator(`${G0} .result-row`, { hasText: re }).first().click({ button: 'right' }); await p.waitForSelector('.stream-menu', { timeout: 5000 }); await p.waitForTimeout(300); return p.$$eval('.stream-menu .dest-row', (rs) => rs.map((r) => ({ t: r.textContent.trim(), h: Math.round(r.getBoundingClientRect().height) }))); };
+    const closeMenu = async () => { await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.stream-menu'), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(300); };
+    let rows = await menuOf(/720p/);
+    ok(`${tag}: a held torrent: no «Cache on»`, rows.length >= 2 && !rows.some((x) => /TorBox/.test(x.t)), rows);
+    await closeMenu();
+    rows = await menuOf(/2160p/);
+    const cacheRow = rows.find((x) => /TorBox/.test(x.t));
+    ok(`${tag}: a torrent nobody holds: «Cache on TorBox», ${vp.pc ? 40 : 48} px tall at least`, !!cacheRow && cacheRow.h >= (vp.pc ? 40 : 48), rows);
+    if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `cache-menu-${vp.n}-${lang}.png`) }); }
+    await p.locator('.stream-menu .dest-row', { hasText: /TorBox/ }).click();
+    await p.waitForSelector('.toast', { timeout: 5000 }); const msg = await p.$eval('.toast', (e) => e.textContent);
+    ok(`${tag}: handed to TorBox (its magnet), the user told it is being fetched`, created.length === 1 && created[0].includes(H('c')) && /TorBox/.test(msg) && !(await p.$('.toast.error')), { created, msg });
+    ok(`${tag}: no horizontal overflow, no native dialog, no page error`, (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)) && p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
@@ -405,6 +456,7 @@ async function cachedWalk(br, base, lang) {
     if (on('streams')) await streamWalk(br, base, lang);
     if (on('cached')) await cachedWalk(br, base, lang);
     if (on('recommend')) await recommendWalk(br, base, lang);
+    if (on('library')) await libraryWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

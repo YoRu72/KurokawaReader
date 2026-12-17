@@ -9,7 +9,7 @@ import { pickPrefs } from './pick';
 import type { Session, Target } from './gather';
 export { dropPrepared };
 
-type Stream = { infoHash?: string; fileIdx?: number; url?: string; cached?: Partial<Record<DebridId, boolean>>; size?: number; release?: unknown };
+type Stream = { infoHash?: string; fileIdx?: number; libraryFile?: string; url?: string; cached?: Partial<Record<DebridId, boolean>>; size?: number; release?: unknown };
 export type ResolveResult = { ok: true; data: DebridLink; via: Debrid } | { ok: false; code: string; tried: { debrid: Debrid; fail: DebridFail }[] };
 const ERROR_VIDEO_MAX_BYTES = 80 * 1024 * 1024;
 /** How long a stream not checked yet waits for the services' answer (ms). */
@@ -65,6 +65,8 @@ export async function resolveViaDebrids(s: Stream, debrids: Debrid[], signal: Ab
   const tried: { debrid: Debrid; fail: DebridFail }[] = [];
   const holding = debrids.filter((d) => s.cached?.[d.id] === true);
   if (!s.infoHash || !holding.length) return { ok: false, code: 'not-cached', tried };
+  // (A stream from the account's library: its file asked by name.)
+  if (s.libraryFile) hint = { season: hint?.season ?? null, episode: hint?.episode ?? null, file: s.libraryFile };
   for (const d of holding) {
     if (signal.aborted) return { ok: false, code: 'aborted', tried };
     const ready = await preparedLink(s, d, hint, signal);

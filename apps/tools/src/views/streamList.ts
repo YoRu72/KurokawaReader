@@ -17,7 +17,7 @@ import { openExternal } from '../native';
 import { gather, type Target, type Session, type Group } from '../streams/gather';
 import { sizeBadge, playbackId, type StreamItem } from '../streams/parse';
 import { cachedBadge, cachedOn } from '../streams/cached';
-import { DEBRID_NAMES } from '../debrid';
+import { DEBRID_NAMES, type DebridId } from '../debrid';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 import { streamDl, completedFor } from '../streams/localFirst';
@@ -119,11 +119,13 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   const leads = new Map<HTMLElement, StreamItem>();
   const setCached = (el: HTMLElement, s: StreamItem) => {
     const b = cachedBadge(s) ?? ((s.release as { cached?: boolean }).cached ? { short: [], checked: false } : null);
-    const k = b ? `${b.checked}:${b.short.join()}` : ''; if ((el.dataset.cached ?? '') === k) return;
+    // (Held by the user's own account — its library —: said so, and drawn apart from «cached».)
+    const lib = (Object.keys(s.inLibrary ?? {}) as DebridId[]).filter((id) => s.inLibrary?.[id]);
+    const k = b ? `${b.checked}:${b.short.join()}:${lib.join()}` : ''; if ((el.dataset.cached ?? '') === k) return;
     el.dataset.cached = k; el.querySelector('.t-cached')?.remove(); if (!b) return;
     const names = b.checked ? cachedOn(s).map((id) => DEBRID_NAMES[id]) : b.short;
-    const what = names.length ? t('tvCachedOn', { service: names.join(', ') }) : t('tvCached');
-    el.append(h('span', { class: `rel-tag t-cached${b.checked ? ' checked' : ''}`, role: 'img', title: what, 'aria-label': what, dir: 'ltr' }, (b.short[0] ?? '✓') + (b.short.length > 1 ? '+' : '')));
+    const what = lib.length ? t('streamInLibrary', { service: lib.map((id) => DEBRID_NAMES[id]).join(', ') }) : names.length ? t('tvCachedOn', { service: names.join(', ') }) : t('tvCached');
+    el.append(h('span', { class: `rel-tag t-cached${b.checked ? ' checked' : ''}${lib.length ? ' in-lib' : ''}`, role: 'img', title: what, 'aria-label': what, dir: 'ltr' }, (b.short[0] ?? '✓') + (b.short.length > 1 ? '+' : '')));
   };
   // (Its download: a tag at the end of the row's tags, put in place as the engine changes.)
   let tasks: Task[] = []; const hint = o.target.kind === 'title' ? { season: o.target.season, episode: o.target.episode } : undefined;
@@ -161,10 +163,14 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (link) item('copy', t('copyLink'), () => void navigator.clipboard?.writeText(link).then(() => toast(t('copied'))).catch(() => undefined));
     if (link) item('external', t('streamOpenOther'), () => void openExternal(link));
     if (s.url || s.infoHash) item('download', t('download'), () => void add(s, false));
+    // (Not cached yet: a service that fetches for later — TorBox — asked to, so it plays at once next time; Harbor's
+    // «Cache on debrid».)
+    if (s.infoHash && !cachedOn(s).length) void import('../streams/cacheLater').then(async (C) => { const d = await C.cacheService(); if (d && m.el.isConnected) item('cloud', t('streamCacheOn', { service: d.name }), () => void C.cacheLater(s, d)); }).catch(() => undefined);
   };
   const draw = () => {
     leads.clear(); dls.clear();
-    const groups = [...(session?.groups ?? []), ...extra];
+    // (The user's debrid library only when it holds something of this title: nothing there is no news.)
+    const groups = [...(session?.groups ?? []), ...extra].filter((g) => g.id !== 'debrid:library' || g.items.length);
     srcChips.replaceChildren(...(groups.length > 1 ? [h('button', { type: 'button', class: 'chip small' + (!only ? ' on' : ''), onclick: () => { only = ''; draw(); } }, t('streamAllSources')),
       ...groups.map((g) => h('button', { type: 'button', class: 'chip small' + (only === g.id ? ' on' : '') + (g.state === 'failed' ? ' failed' : ''), onclick: () => { only = only === g.id ? '' : g.id; draw(); } }, name(g)))] : []));
     qualChips.replaceChildren(...QUALS.map((q) => h('button', { type: 'button', class: 'chip small' + (qual === q ? ' on' : ''), onclick: () => { qual = q; draw(); } }, q ? `${q}p` : t('allQualities'))));

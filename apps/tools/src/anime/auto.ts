@@ -16,7 +16,9 @@ export { subFit };
 
 export interface AutoRule extends AS.AutoStatus { anilistId: number; title: string; cover?: string; resolution: string; group: string; dub: 'any' | 'sub' | 'dub'; require: string; avoid: string; next: number; enabled: boolean; at?: number;
   /** The media-server app's finer rules: at least this many seeders; at most this size (MB); only these providers (names, comma-separated); taken this many hours after airing, not at once. */
-  minSeeders?: number; maxSizeMb?: number; providers?: string; delayHours?: number }
+  minSeeders?: number; maxSizeMb?: number; providers?: string; delayHours?: number;
+  /** False: only a release cached on a debrid service, never a torrent (Harbor's allowP2p; TV follows have it too). */
+  allowP2p?: boolean }
 export const rules = (): AutoRule[] => (getSettings().animeAuto ?? []) as AutoRule[];
 export const ruleOf = (id: number): AutoRule | undefined => rules().find((r) => r.anilistId === id);
 export function saveRule(r: AutoRule): void { updateSettings({ animeAuto: [...rules().filter((x) => x.anilistId !== r.anilistId), r] }); }
@@ -150,12 +152,14 @@ export async function planRange(a: al.Anime, o: RangeOptions, onEach: (it: PlanI
 /** A new episode fetched from the releases that fit (best first), as Harbor's auto-download picks
  *  (src/streams/autoDownload.ts): one cached on a debrid service as its one file first, then a torrent with seeders,
  *  files under 10 MB and samples never. */
-export async function grab(a: al.Anime, fits: TorrentResult[], ep: number): Promise<boolean> {
+export async function grab(a: al.Anime, fits: TorrentResult[], ep: number, o: { allowP2p?: boolean } = {}): Promise<boolean> {
   if (!fits.length) return false;
   const [{ fromRelease }, { resolveBestDownload }] = await Promise.all([import('../streams/parse'), import('../streams/autoDownload')]);
   const items = fits.map((r) => fromRelease(r, { id: r.provider, name: r.provider, kind: 'provider' }));
   // (The rule's own order kept — resolution, group, subtitle languages —, not the score's.)
-  const pick = await resolveBestDownload(items, { allowP2p: true, ordered: true, hint: { season: null, episode: ep }, ...(getSettings().debridDefault ? {} : { services: [] }) }).catch(() => null);
+  // (Cached only: the services asked whatever the «send to debrid» choice — there is no other way then.)
+  const allowP2p = o.allowP2p !== false;
+  const pick = await resolveBestDownload(items, { allowP2p, ordered: true, hint: { season: null, episode: ep }, ...(getSettings().debridDefault || !allowP2p ? {} : { services: [] }) }).catch(() => null);
   if (!pick) return false;
   const meta = { anilistId: a.id, title: a.title, episode: ep, cover: a.cover, provider: pick.stream.release.provider, hash: pick.stream.release.hash, fileIdx: pick.stream.release.fileIdx } as Task['meta'];
   if (pick.kind === 'debrid') { const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta)).catch(() => undefined); await (await import('../downloads/viaDebrid')).addDebridLink(pick, { meta, dir }); return true; }
@@ -201,7 +205,7 @@ async function checkRule(r: AutoRule, limit: ReturnType<typeof AS.createLimiter>
     const key = AS.grabKey(r.anilistId, null, e.episode); if (now.grabbedKeys?.includes(key)) return;
     attempted++;
     const q = await buildQuery(a, e.episode); const rs = await searchAll(q, () => undefined).catch(() => [] as TorrentResult[]);
-    const got = await grab(a, fitsFor(rs, e.episode, { ...now, season }), e.episode).catch(() => false); if (!got) return;   // (not out yet in the wanted form: tried again next time)
+    const got = await grab(a, fitsFor(rs, e.episode, { ...now, season }), e.episode, { allowP2p: now.allowP2p }).catch(() => false); if (!got) return;   // (not out yet in the wanted form: tried again next time)
     found++; n++; const after = ruleOf(r.anilistId); if (after) saveRule(AS.recordGrab(after, key, AS.epLabel(e)));
     toast(t('autoAdded', { title: r.title, n: e.episode }));
   })));

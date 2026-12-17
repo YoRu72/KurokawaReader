@@ -545,7 +545,15 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const add = async (r: TorrentResult, choose = false) => {
     try {
       const source = r.url ? { url: r.url, ...(r.headers ? { headers: r.headers } : {}) } : { magnet: magnetOf(r) }; const meta = { anilistId: a.id, title: titleOf(a), episode: episode || undefined, batch: !episode || undefined, cover: a.cover, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx };
-      if (mode !== 'stream' && !r.url && getSettings().debridDefault && getSettings().addons.includes('debrid')) { const { sendToDebrid } = await import('../debrid/transfers'); const d = await sendToDebrid(source, { meta }); toast(d.kind === 'cloud' ? t('debridSent', { name: d.name }) : t('taskAdded', { name: d.name }), 'info', 5000, { label: t('toastShow'), run: () => navigate('/') }); sh.close(); return; }
+      if (mode !== 'stream' && !r.url && getSettings().debridDefault && getSettings().addons.includes('debrid')) {
+        // (One episode cached on a service: only its file, as one direct download — src/downloads/viaDebrid.ts —, not
+        // the whole torrent fetched to the cloud first; Harbor's pick → debrid → download.)
+        if (episode && r.hash && !choose) {
+          const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta as Task['meta'])).catch(() => undefined);
+          const via = await import('../downloads/viaDebrid').then((D) => D.addViaDebrid({ infoHash: r.hash, fileIdx: r.fileIdx }, { hint: { season: null, episode }, meta: meta as Task['meta'], ...(dir ? { dir } : {}) })).catch(() => null);
+          if (via) { toast(t('dlViaDebrid', { service: (await import('../debrid')).DEBRID_NAMES[via.meta?.debrid as 'torbox'] ?? via.meta?.debrid ?? '' }), 'info', 4000); void import('../anime/watch').then((w) => w.rememberPick(a.id, r)); void import('../ui/dlFloat').then((m) => m.downloadStarted(via, r.title)); sh.close(); return; }
+        }
+        const { sendToDebrid } = await import('../debrid/transfers'); const d = await sendToDebrid(source, { meta }); toast(d.kind === 'cloud' ? t('debridSent', { name: d.name }) : t('taskAdded', { name: d.name }), 'info', 5000, { label: t('toastShow'), run: () => navigate('/') }); sh.close(); return; }
       if (mode === 'stream') {
         // (Watched now: the file chosen first when asked; played while it comes; the release remembered.)
         let pick = r;
@@ -633,6 +641,8 @@ function ruleSheet(a: Anime, next: number, changed: () => void): void {
   const numF = (label: string, k: 'minSeeders' | 'maxSizeMb' | 'delayHours', hint?: string) => h('label', { class: 'num-field' }, h('span', null, label, hint ? h('small', { class: 'src' }, ` ${hint}`) : null), h('input', { type: 'number', min: '0', value: String(c[k] ?? ''), placeholder: '0', inputmode: 'numeric', onchange: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); c[k] = v > 0 ? v : undefined; } }));
   const provIn = h('input', { type: 'text', dir: 'ltr', value: c.providers ?? '', placeholder: 'site-a, site-b', onchange: (e: Event) => { c.providers = (e.target as HTMLInputElement).value.trim() || undefined; } });
   sh.body.append(h('p', { class: 'hint' }, t('autoHint')), h('label', { class: 'num-field' }, h('span', null, t('fromEpisode')), from), ...choiceFields(c),
+    // (Torrents too, or only what a debrid service holds — views/autoManager.ts has the same choice.)
+    h('div', { class: 'row auto-source' }, h('span', { class: 'grow' }, t('autoSourceLabel')), pickButton(t('autoSourceLabel'), [['p2p', t('autoAllowP2p')], ['cached', t('autoCachedOnly')]], c.allowP2p === false ? 'cached' : 'p2p', (v) => { c.allowP2p = v === 'p2p' ? undefined : false; if (v === 'cached') void import('./autoManager').then((M) => M.cachedKeyHint()); }, t('close'))),
     h('details', { class: 'auto-more' }, h('summary', null, t('autoMoreRules')), numF(t('autoMinSeeders'), 'minSeeders'), numF(t('autoMaxSize'), 'maxSizeMb', 'MB'), numF(t('autoDelay'), 'delayHours', t('hoursUnit')), h('label', { class: 'field' }, h('span', { class: 'label' }, t('autoProviders'), h('small', { class: 'src' }, ` ${t('autoProvidersHint')}`)), provIn)));
   sh.actions.append(...(ruleOf(a.id) ? [h('button', { type: 'button', class: 'btn tonal', onclick: () => { dropRule(a.id); toast(t('autoOff')); sh.close(); changed(); } }, icon('trash'), t('autoStop'))] : []),
     h('button', { type: 'button', class: 'btn primary', onclick: async () => { saveRule({ ...c, enabled: true }); startAuto(); sh.close(); changed(); toast(t('autoOn')); await checkRules(false); } }, icon('bell'), t('autoSave')));

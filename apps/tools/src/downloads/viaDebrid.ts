@@ -8,7 +8,7 @@ import type { Task } from '../engine/types';
 import { debridOn, debridServices, type Debrid, type DebridId, type DebridLink, type EpisodeHint } from '../debrid';
 import { checkCached, resolveViaDebrids } from '../streams/resolve';
 
-export interface DebridSource { infoHash?: string; fileIdx?: number; cached?: Partial<Record<DebridId, boolean>> }
+export interface DebridSource { infoHash?: string; fileIdx?: number; libraryFile?: string; cached?: Partial<Record<DebridId, boolean>> }
 /** The services a download may go through: those with a key, when the Debrid add-on is on. */
 export const downloadServices = async (): Promise<Debrid[]> => (debridOn() ? debridServices().catch(() => [] as Debrid[]) : []);
 

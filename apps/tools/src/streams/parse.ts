@@ -21,6 +21,10 @@ export interface StreamItem extends StreamHints {
   seeders?: number;
   /** What the debrid services with a key answered for its hash in the gathering (a service missing: not asked yet). */
   cached: Partial<Record<DebridId, boolean>>;
+  /** The services whose account holds its torrent already (./library.ts): cached there, and said so. */
+  inLibrary?: Partial<Record<DebridId, boolean>>;
+  /** Its file's name in that library: the file asked of the service by name (no file index — each numbers its own). */
+  libraryFile?: string;
   /** The release the app's player and downloader take (a torrent's magnet and file, or the direct address). */
   release: TorrentResult;
   /** A site's row the app is not sure is the title asked (a film pack, a file that names neither the show nor a

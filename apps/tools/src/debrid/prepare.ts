@@ -3,7 +3,7 @@
 // thirty an hour at most; a link kept two minutes (64 at most), a request under way shared, a bad link let go.
 import { magnetFromHash, type Debrid, type DebridLink, type EpisodeHint } from './index';
 
-type Stream = { infoHash?: string; fileIdx?: number; url?: string; cached?: Partial<Record<Debrid['id'], boolean>> };
+type Stream = { infoHash?: string; fileIdx?: number; libraryFile?: string; url?: string; cached?: Partial<Record<Debrid['id'], boolean>> };
 const PREPARED_LINK_TTL_MS = 2 * 60 * 1000;
 const MAX_PREPARES_PER_MINUTE = 6;
 const MAX_PREPARES_PER_HOUR = 30;
@@ -16,9 +16,11 @@ const prepareStarts: number[] = [];
 const clientIds = new WeakMap<Debrid, number>(); let nextClientId = 0;
 const clientId = (d: Debrid): number => { let id = clientIds.get(d); if (id == null) clientIds.set(d, (id = ++nextClientId)); return id; };
 
+/** A stream from the account's library asks its file by name (../streams/library.ts). */
+const hintFor = (s: Stream, hint?: EpisodeHint): EpisodeHint | undefined => (s.libraryFile ? { season: hint?.season ?? null, episode: hint?.episode ?? null, file: s.libraryFile } : hint);
 function preparationKey(s: Stream, d: Debrid, hint?: EpisodeHint): string | null {
   const hash = s.infoHash?.trim().toLowerCase(); if (!hash) return null;
-  return [d.id, clientId(d), hash, s.fileIdx ?? '', hint?.season ?? '', hint?.episode ?? ''].join('|');
+  return [d.id, clientId(d), hash, s.fileIdx ?? '', hint?.season ?? '', hint?.episode ?? '', s.libraryFile ?? ''].join('|');
 }
 const isVerifiedFor = (s: Stream, d: Debrid): boolean => s.cached?.[d.id] === true;
 
@@ -55,7 +57,7 @@ async function prepareOne(s: Stream, d: Debrid, hint: EpisodeHint | undefined, s
   activeProviders.add(d.id);
   const pending = (async () => {
     try {
-      const r = await d.playableUrl(magnetFromHash(s.infoHash!), s.fileIdx, signal, hint);
+      const r = await d.playableUrl(magnetFromHash(s.infoHash!), s.fileIdx, signal, hintFor(s, hint));
       if (!r.ok || signal.aborted) return null;
       prepared.set(key, { data: r.data, expiresAt: Date.now() + PREPARED_LINK_TTL_MS }); prune(); return r.data;
     } catch { return null; } finally { activeProviders.delete(d.id); inFlight.delete(key); }

@@ -7,6 +7,7 @@
 // through debrid as one file, or as a torrent with its file when nothing is cached. A stream's own task found (by
 // hash and file, by hash and episode for a whole pack, by address; a failed one never; one done before one running)
 // for the stream list's tags and for playing from the disk.
+// An anime rule set to «cached only» (src/anime/auto.ts grab): the services asked, a cached one fetched, never a torrent.
 const path = require('node:path'); const esb = require('esbuild'); const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const DEBRID = `export const magnetFromHash = (h) => 'magnet:?xt=urn:btih:' + h; export const debridServices = async () => globalThis.__services; export const debridOn = () => true; export const debridMessage = (s, r) => s + ':' + r.code; export const DEBRID_NAMES = {};`;
@@ -17,8 +18,10 @@ const STUBS = {
   engine: `export const getEngine = () => ({ list: async () => globalThis.__tasks ?? [], add: async (o) => { if (globalThis.__addFails) throw new Error('no'); globalThis.__added.push(o); return { id: 't' + globalThis.__added.length, ...o }; } });`,
   'ui/dom': `export const toast = (m) => globalThis.__toasts.push(m);`,
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : '');`,
-  settings: `export const getSettings = () => ({ addons: ['debrid'] });`,
-  'anime/providers': `export const magnetOf = (r) => 'magnet:?xt=urn:btih:' + r.hash;`,
+  settings: `export const getSettings = () => ({ addons: ['debrid'] }); export const updateSettings = () => {};`,
+  'debrid/transfers': `export const sendToDebrid = async () => ({ kind: 'cloud', name: 'x' });`, 'views/pickFiles': `export const torrentFiles = async () => null;`,
+  'anime/providers': `export const magnetOf = (r) => 'magnet:?xt=urn:btih:' + r.hash; export const buildQuery = async () => ({}); export const searchAll = async () => []; export const rank = (x) => x;`,
+  anilist: `export const titlesOf = () => [];`, http: `export const request = async () => { throw new Error('no network in tests'); };`,
   'downloads/layoutRuntime': `export const dirForMeta = async () => '/dl/Show';`,
   'tv/torrentio': `export const tvPrefs = () => ({ quality: '1080', debrid: true });`,
   'tv/cinemeta': `export const meta = async () => globalThis.__meta; export const aired = (v) => !v.future;`,
@@ -36,8 +39,8 @@ const svc = (id, o = {}) => { const d = { id, name: id.toUpperCase(), plays: [],
 let n = 0; const it = (o) => ({ key: `k${n++}`, sourceId: 'a', sourceName: 'Src', sourceKind: 'addon', resolution: 1080, size: 900 * MB, cached: {}, seeders: 50, ...o, release: { title: o.name ?? 'Rel', hash: o.infoHash ?? '', provider: 'Src', fileIdx: o.fileIdx, url: o.url } });
 
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * as A from './streams/autoDownload'; export * as V from './downloads/viaDebrid'; export * as T from './tv/auto'; export * as L from './streams/localFirst';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { A, V, T, L } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const out = await esb.build({ stdin: { contents: `export * as A from './streams/autoDownload'; export * as V from './downloads/viaDebrid'; export * as T from './tv/auto'; export * as L from './streams/localFirst'; export * as AN from './anime/auto';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
+  const { A, V, T, L, AN } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   globalThis.__added = []; globalThis.__toasts = []; globalThis.window = globalThis;
 
   // ---------- the pick ----------
@@ -132,6 +135,20 @@ let n = 0; const it = (o) => ({ key: `k${n++}`, sourceId: 'a', sourceName: 'Src'
   ok('a download made through debrid keeps the hash: found, its one file played', L.completedFor(ts, { infoHash: H(62) }, { season: 1, episode: 5 })?.task.id === 'deb' && L.completedFor(ts, { infoHash: H(62) }, { season: 1, episode: 5 }).fileIndex === 0 && L.taskOfStream(ts, { infoHash: H(62) }, { season: 1, episode: 6 }) === null);
   ok('by address: queued, not done', L.streamDl(ts, { url: 'https://cdn.test/v.mp4' }).kind === 'queued' && L.completedFor(ts, { url: 'https://cdn.test/v.mp4' }) === null && L.streamDl(ts, { url: 'https://other.test/' }).kind === 'none');
   ok('the row\'s state and percent', L.streamDl([ts[0]], { infoHash: H(60), fileIdx: 1 }).kind === 'downloading' && L.streamDl([ts[0]], { infoHash: H(60), fileIdx: 1 }).pct === 40);
+
+  // ---------- an anime rule's source (D10): cached only, or torrents too ----------
+  { const rel = (h, o = {}) => ({ title: `[Grp] Show - 03 [1080p] ${h}`, link: '', hash: H(h), size: 900 * MB, seeders: 40, leechers: 0, downloads: 0, accuracy: 'high', provider: 'Site', resolution: '1080p', ...o });
+    const show = { id: 7, title: 'Show', cover: '' };
+    let tb = svc('torbox', { holds: [H(21)] }); globalThis.__services = [tb]; globalThis.__added = [];
+    let got = await AN.grab(show, [rel(20), rel(21)], 3, { allowP2p: false });
+    ok('anime cached only: the services asked even with «send to debrid» off, the cached one fetched as its one file', got === true && tb.checks.length === 1 && globalThis.__added.length === 1 && globalThis.__added[0].meta.debrid === 'torbox' && globalThis.__added[0].meta.episode === 3 && tb.plays[0].hint.episode === 3, { got, checks: tb.checks, added: globalThis.__added });
+    tb = svc('torbox', { holds: [] }); globalThis.__services = [tb]; globalThis.__added = [];
+    got = await AN.grab(show, [rel(20), rel(21)], 3, { allowP2p: false });
+    ok('anime cached only, nothing cached: nothing added (tried again next time), no torrent', got === false && !globalThis.__added.length && tb.checks.length === 1, { got, added: globalThis.__added });
+    tb = svc('torbox', { holds: [H(21)] }); globalThis.__services = [tb];
+    await AN.grab(show, [rel(20)], 3, {}).catch(() => false);
+    ok('anime torrents too, «send to debrid» off: the services not asked (as before)', tb.checks.length === 0, tb.checks);
+  }
 
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

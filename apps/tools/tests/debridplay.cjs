@@ -4,6 +4,7 @@
 // under way shared, six a minute), a prepared link used and a bad one let go; Watch now's cached hash going to the
 // HTTP player, a refused key said and peer to peer taken, an uncached one or the setting off peer to peer at once;
 // a stream already downloaded played from the disk first (its file), one still downloading not.
+// «Cache on …»: the service that fetches for later chosen, the magnet handed over, the outcome said.
 const path = require('node:path'); const esb = require('esbuild'); const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const DEBRID = `export const magnetFromHash = (h) => 'magnet:?xt=urn:btih:' + h; export const debridServices = async () => globalThis.__services; export const debridMessage = (service, r) => 'msg:' + service + ':' + r.code;`;
@@ -39,10 +40,24 @@ const svc = (id, o = {}) => {
 };
 
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './streams/autoplay'; export * as R from './streams/resolve'; export * as P from './debrid/prepare';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './streams/autoplay'; export * as R from './streams/resolve'; export * as P from './debrid/prepare'; export * as C from './streams/cacheLater';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
-  const { R, P } = M;
+  const { R, P, C } = M;
   globalThis.__prefs = { streamDebridCached: true }; globalThis.__toasts = []; globalThis.__players = []; globalThis.__starts = [];
+
+  // ---------- «Cache on …» (src/streams/cacheLater.ts, Harbor's onCache) ----------
+  { const queued = []; const tbq = { ...svc('torbox'), name: 'TorBox', queueCache: async (m) => { queued.push(m); return m.includes(H(41)) ? { ok: false, code: 'rate-limited', status: 429 } : { ok: true, data: { id: '9' } }; } };
+    const rd = svc('realdebrid');
+    ok('the service a torrent is cached on: the first that fetches for later; none can → none', (await C.cacheService([rd, tbq])) === tbq && (await C.cacheService([rd])) === null);
+    globalThis.__toasts = [];
+    const took = await C.cacheLater({ infoHash: H(40) }, tbq);
+    ok('handed over as a magnet, the user told it is being fetched', took === true && queued[0] === `magnet:?xt=urn:btih:${H(40)}` && /^streamCacheQueued/.test(globalThis.__toasts[0]?.[0] ?? ''), { queued, toasts: globalThis.__toasts });
+    globalThis.__toasts = [];
+    const no = await C.cacheLater({ infoHash: H(41) }, tbq);
+    ok('refused: said in the service\'s words, as an error', no === false && globalThis.__toasts[0]?.[0] === 'msg:TorBox:rate-limited' && globalThis.__toasts[0]?.[1] === 'error', globalThis.__toasts);
+    ok('no hash, or a service that cannot: nothing asked', (await C.cacheLater({}, tbq)) === false && (await C.cacheLater({ infoHash: H(42) }, rd)) === false && queued.length === 2);
+  }
+  globalThis.__toasts = [];
 
   // ---------- the link checked, the services in turn ----------
   ok('a link under 80 MiB is a stub; one of 900 MiB, or of no size given, is taken', !R.validateLink({ url: 'u', name: 'n', size: 10 * MB }) && R.validateLink({ url: 'u', name: 'n', size: 900 * MB }) && R.validateLink({ url: 'u', name: 'n' }));
@@ -83,7 +98,7 @@ const svc = (id, o = {}) => {
   ok('a dropped link asked for again', r.ok && a.plays.length === 3, a.plays.length);
 
   // ---------- Watch now ----------
-  const w = (extra = {}) => { const x = { title: 'Show', parentId: 'p', type: 'series', videoId: 'v', season: 1, episode: 2, meta: {}, torrents: [], list: () => {}, async torrent(rel) { x.torrents.push(rel); }, ...extra }; return x; };
+  const w = (extra = {}) => { const x = { title: 'Show', target: { kind: 'title', type: 'series', metaId: 'tt1', name: 'Show', season: 1, episode: 2 }, parentId: 'p', type: 'series', videoId: 'v', season: 1, episode: 2, meta: {}, torrents: [], list: () => {}, async torrent(rel) { x.torrents.push(rel); }, ...extra }; return x; };
   const item = (h, cached = {}) => ({ key: h, infoHash: h, cached, sourceName: 'Src', sourceKind: 'addon', release: { title: 'Rel', hash: h }, headers: { Referer: 'addon' } });
   a = svc('torbox', { holds: [H(20)] }); globalThis.__services = [a];
   let wt = w(); await M.play(wt, item(H(20)), globalThis.__prefs, { auto: false, session: null });
@@ -125,6 +140,7 @@ const svc = (id, o = {}) => {
   a = svc('premiumize'); const many = Array.from({ length: 12 }, (_, i) => ({ infoHash: H(100 + i), cached: { premiumize: true } }));
   for (let i = 0; i < 12; i += 2) await P.prepareCached(many.slice(i, i + 2), [a], undefined, sig());
   ok('at most six preparations a minute (with those above)', a.plays.length < 12 && a.plays.length <= 6, a.plays.length);
+
 
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

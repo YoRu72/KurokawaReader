@@ -28,7 +28,7 @@ import { parseFilename } from '../anime/anitomy';
 import { epDl, taskFor } from '../downloads/epDlState';
 import { epDlButton, type EpDlButton } from './epDlButton';
 import { epMenuButton } from './epDownloadsMenu';
-import { pendingTv, perEpisode, fromPack, isSeasonPack } from '../tv/seasonDownload';
+import { pendingTv, perEpisode, fromPack, isSeasonPack, packViaDebrid } from '../tv/seasonDownload';
 import * as EL from './epList';
 import { matchEp, scrollTarget, masked, type EpProgress, type SpoilerMask } from '../tv/epLogic';
 import { ratingOf } from '../ratings/store';
@@ -205,7 +205,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     toast(t('watchFinding'));
     // (A season pack first — one torrent, the episodes' files taken in one go —; what it does not hold, and everything
     // when there is none, each episode's best release.)
-    const pk = list.length > 1 && canPick() ? await packSeason(mm, list, tasks).catch(() => null) : null;
+    const pk = list.length > 1 && (canPick() || tvPrefs().debrid) ? await packSeason(mm, list, tasks).catch(() => null) : null;
     const rest = pk ? pk.missing : list;
     const r = rest.length ? await perEpisode(rest, async (v) => { const best = bestOf(await found(mm, v)); return best ? addRelease(mm, best, v) : false; }) : { total: 0, queued: 0, failed: 0 };
     const queued = r.queued + (pk?.queued ?? 0); const total = list.length;
@@ -328,17 +328,27 @@ async function found(m: TvMeta, v?: TvEpisode): Promise<TvRelease[]> {
 }
 const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles;
 /** The season from a pack among the first episode's releases (the best by the quality settings), or null when none is
- *  one; its episodes' files taken in one download (tv/seasonDownload.ts fromPack). */
+ *  one; its episodes' files taken in one download (tv/seasonDownload.ts fromPack) — or, when the engine cannot take it
+ *  (or this device cannot choose a torrent's files), each episode's file from a debrid service that holds the pack
+ *  (packViaDebrid, Harbor's season-download.ts). */
 async function packSeason(m: TvMeta, list: TvEpisode[], tasks: Task[]): Promise<{ queued: number; missing: TvEpisode[] } | null> {
   const season = list[0].season; const pack = bestOf((await found(m, list[0])).filter((r) => isSeasonPack(r, season)));
   if (!pack?.hash) return null;
   const meta: Task['meta'] = { ...metaOf(m, pack), season, batch: true, fileIdx: undefined };
-  const dir = await import('../downloads/layoutRuntime').then((L) => L.dirForMeta(meta, { year: m.year }));
+  const L = await import('../downloads/layoutRuntime'); const dir = await L.dirForMeta(meta, { year: m.year });
   const eng = getEngine();
-  return fromPack(list, { magnet: magnetOf(pack) }, pack.hash, { tasks,
+  const viaEngine = canPick() ? await fromPack(list, { magnet: magnetOf(pack) }, pack.hash, { tasks,
     info: (s) => eng.torrentInfo!(s),
     add: async (s, files) => { const tk = await eng.add({ source: s, files, meta, ...(dir ? { dir } : {}) }); void import('../ui/dlFloat').then((f) => f.downloadStarted(tk, pack.title)); },
-    setFiles: async (id, p) => { await eng.setFiles?.(id, p); } });
+    setFiles: async (id, p) => { await eng.setFiles?.(id, p); } }).catch(() => null) : null;
+  if (viaEngine || !tvPrefs().debrid) return viaEngine;
+  const D = await import('../downloads/viaDebrid'); const services = await D.downloadServices(); if (!services.length) return null;
+  // (One stream for every episode: the services are asked once whether they hold the pack.)
+  const src = { infoHash: pack.hash }; let via = '';
+  const r = await packViaDebrid(list, (v) => D.debridLinkFor(src, { hint: { season: v.season, episode: v.episode }, services }),
+    async (v, l) => { via = l.via.name; const em = { ...metaOf(m, pack, v), fileIdx: undefined }; const ed = await L.dirForMeta(em, { year: m.year }); const tk = await D.addDebridLink(l, { meta: em, ...(ed ? { dir: ed } : {}) }); void import('../ui/dlFloat').then((f) => f.downloadStarted(tk, l.link.name || pack.title)); });
+  if (r.queued) toast(t('sdlViaDebrid', { n: localDigits(r.queued), service: via }), 'info', 4000);
+  return r.queued ? r : null;
 }
 /** A release added: only the episode's file of a season pack (the stream service names it); `choose` shows the pack's
  *  files to tick first. False when the choice was cancelled. */

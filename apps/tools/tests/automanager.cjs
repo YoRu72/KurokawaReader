@@ -1,8 +1,8 @@
 // node tests/automanager.cjs : «New episodes» (src/views/autoManager.ts) in a browser at 360×800, in en and ar, the
 // phone shell stubbed and nothing asked of the network: opened from Settings → TV & Movies (the old follow list gone,
 // one link in its place); a TV follow and an anime rule listed with their status (fetched, the last one, no sources
-// found, first check pending, next air, limit reached); the choices (quality, cached only / torrents too — a series
-// only —, the stop rule) saved on the entry; Stop with undo; «Check now»; 48 px targets, no sideways scroll, RTL.
+// found, first check pending, next air, limit reached); the choices (quality, cached only / torrents too — series
+// and anime —, the stop rule) saved on the entry; Stop with undo; «Check now»; 48 px targets, no sideways scroll, RTL.
 // Env: SHOTS=<dir> to keep pictures.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const A = require('./uiaudit.cjs');
@@ -34,8 +34,8 @@ const DAY = 864e5;
       ok('status: no sources found, limit reached (2 of 2)', /No sources found|2 fetched/.test(rows[1].status) && /Limit reached/.test(rows[1].status), rows[1].status);
       ok('status: first check pending', /First check pending/.test(rows[2].status), rows[2].status);
     }
-    ok(`${lang}: a series has three choices, an anime two (no torrents choice)`, rows[0].picks === 3 && rows[2].picks === 2);
-    if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `automanager-${lang}.png`) });
+    ok(`${lang}: a series and an anime have three choices each (quality, source, stop)`, rows[0].picks === 3 && rows[2].picks === 3, rows.map((r) => r.picks));
+    if (process.env.SHOTS) { await p.waitForTimeout(800); await p.screenshot({ path: path.join(process.env.SHOTS, `automanager-${lang}.png`) }); }
     // (Choices: the stop rule of the first series, then its source.)
     const one = () => p.waitForFunction(() => document.querySelectorAll('.sheet').length === 1, null, { timeout: 5000 }).catch(() => undefined);
     const pickOpt = async (rowIdx, btnIdx, optText) => { await one(); await p.locator('.auto-row').nth(rowIdx).locator('.auto-picks > button').nth(btnIdx).click(); await p.waitForFunction(() => document.querySelectorAll('.sheet').length === 2, null, { timeout: 5000 }); await p.locator('.sheet').last().locator('.dest-row', { hasText: optText }).first().click(); await one(); };
@@ -43,9 +43,10 @@ const DAY = 864e5;
       await pickOpt(0, 2, 'For 3 more episodes');
       await pickOpt(0, 1, 'Cached only');
       await pickOpt(2, 0, '1080p');
+      await pickOpt(2, 1, 'Cached only');
       const st = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')));
       const f = st.tvFollows.find((x) => x.id === 'tt0001'); const r = st.animeAuto[0];
-      ok('choices saved: a count of 3 counted from the 4 fetched, cached only, the anime\'s quality', f.stop?.kind === 'count' && f.stop.value === 3 && f.stop.from === 4 && f.allowP2p === false && r.resolution === '1080', { stop: f.stop, p2p: f.allowP2p, res: r.resolution });
+      ok('choices saved: a count of 3 counted from the 4 fetched, cached only, the anime\'s quality and cached only', f.stop?.kind === 'count' && f.stop.value === 3 && f.stop.from === 4 && f.allowP2p === false && r.resolution === '1080' && r.allowP2p === false, { stop: f.stop, p2p: f.allowP2p, res: r.resolution, ap2p: r.allowP2p });
       await p.locator('.auto-row').nth(1).locator('.auto-stop').click(); await p.waitForTimeout(300);
       let n = await p.$$eval('.auto-row', (es) => es.length); const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).tvFollows.length);
       ok('Stop: the series gone from the list and the settings', n === 2 && stored === 1, [n, stored]);
