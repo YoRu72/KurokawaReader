@@ -12,9 +12,6 @@ const LAST = 'kt.restore.last';
 
 /** `route`: the place the page was at (read before this load could write over it). */
 export async function afterRendererLoss(route: string | null): Promise<void> {
-  // (The phone's first-run welcome — once, on a new install only —: started from here, the phone's early lazy step,
-  // so the start's own code stays as it is: ui/phoneWelcome.ts.)
-  void import('./phoneWelcome').then((m) => m.startWelcome()).catch(() => undefined);
   const p = ktPlugin() as unknown as { pageRestored?(): Promise<{ gone?: boolean; crashed?: boolean }> } | null;
   let gone = false; let crashed = false; try { const r = await p?.pageRestored?.(); gone = !!r?.gone; crashed = !!r?.crashed; } catch { return; }
   if (!gone) return;

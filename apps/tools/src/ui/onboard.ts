@@ -1,5 +1,7 @@
 // The first start's setup, in steps (phone, web and — after its own first-run screen, ui/firstrun.ts — the computer):
 //   1. welcome: the interface's language and its look (system / light / dark);
+//   (Android, when the native side offers it: the phone's videos — access asked with why, or «Continue without»: the
+//   Videos tab asks again when opened. Never on a computer or the web);
 //   2. the home: «Featured» (the hero turning over roomy rows) or «Simple» (compact rows, no hero) — library/homeLayout.ts
 //      presets, for the TV & Movies and Anime homes;
 //   3. subtitles and audio: the ordered subtitle languages (the same list as Settings, player/langRows.ts) and the audio
@@ -19,9 +21,15 @@ import { GENRES } from '../tv/cinemeta';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { LANG_ORDER, langLabel } from '../player/langPrefs';
 import { subLangRows } from '../player/langRows';
+import { ktPlugin, nativePlatform } from '../native';
 
 export const ONBOARD = 'kt.onboard';
-type Step = 'welcome' | 'layout' | 'subs' | 'taste' | 'done';
+type Step = 'welcome' | 'access' | 'layout' | 'subs' | 'taste' | 'done';
+type Access = 'idle' | 'busy' | 'granted' | 'partial' | 'denied';
+type MediaPlug = { mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }> };
+/** Marks of a phone in use before this setup (a language chosen, a Videos tab opened, a player's memory, the earlier
+ *  phone welcome seen): such an install is never shown the setup, even with no settings stored yet. */
+const USED = ['kt.welcome.done', 'kt.videos.tab', 'kt.player.memory', 'kt.firstrun.done'];
 /** The audio languages offered as chips (the common ones the subtitle list also puts first). */
 const AUDIO_LANGS = LANG_ORDER.slice(0, 12);
 
@@ -32,7 +40,8 @@ export function startOnboarding(fresh: boolean): void {
   if (w.__KT_SELFTEST__ || w.__KTH_CHECK__ || (typeof navigator !== 'undefined' && navigator.webdriver)) return;
   let st: string | null; try { st = localStorage.getItem(ONBOARD); } catch { return; }
   if (st === 'done') return;
-  if (st !== 'open' && !fresh) { try { localStorage.setItem(ONBOARD, 'done'); } catch { /* private mode */ } return; }
+  let used = false; try { used = USED.some((k) => localStorage.getItem(k) !== null); } catch { /* private mode */ }
+  if (st !== 'open' && (!fresh || used)) { try { localStorage.setItem(ONBOARD, 'done'); } catch { /* private mode */ } return; }
   showOnboarding();
 }
 
@@ -44,8 +53,9 @@ const langName = (c: string): string => { const n = langLabel(c, getLang()); ret
 export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement {
   document.querySelector('.onboard')?.remove();
   try { localStorage.setItem(ONBOARD, 'open'); } catch { /* private mode: shown again next time */ }
-  const steps: Step[] = [...(o.afterFirstRun ? [] : ['welcome' as const]), 'layout', 'subs', 'taste', 'done'];
-  let at = 0; let picks = tastePicks();
+  const plug = nativePlatform() === 'android' ? ktPlugin() as unknown as MediaPlug | null : null;
+  const steps: Step[] = [...(o.afterFirstRun ? [] : ['welcome' as const]), ...(plug?.mediaAccess ? ['access' as const] : []), 'layout', 'subs', 'taste', 'done'];
+  let at = 0; let picks = tastePicks(); let access: Access = 'idle';
   const el = h('div', { class: 'onboard', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ob-title' });
   const finish = () => {
     try { localStorage.setItem(ONBOARD, 'done'); } catch { /* private mode */ }
@@ -70,6 +80,26 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
       h('div', null, h('h1', { id: 'ob-title' }, t('frWelcome')), h('p', { class: 'ob-lead' }, t('obSub')))),
     field(t('language'), radios<Lang>(t('language'), LANGS.map(([c, n]) => [c, n]), getLang(), (v) => setLangPref(v), 'ob-chips ob-langs', true)),
     field(t('appearance'), radios<'system' | 'light' | 'dark'>(t('appearance'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode === 'light' || s.uiMode === 'dark' ? s.uiMode : 'system', (v) => { updateSettings({ uiMode: v }); render(); }, 'ob-chips'))];
+  };
+  /** The system's question, answered in its own window: looked at again until it says, a minute at most. */
+  const ask = async () => {
+    if (!plug?.mediaAccess) return;
+    access = 'busy'; render();
+    try {
+      await plug.mediaAccess({ ask: true });
+      for (let k = 0; k < 60 && el.isConnected; k++) { const a = await plug.mediaAccess({}).catch(() => null); if (a?.granted || a?.partial) { access = a.granted ? 'granted' : 'partial'; render(); return; } await new Promise((r) => setTimeout(r, 1000)); }
+      access = 'denied';
+    } catch { access = 'denied'; }
+    if (el.isConnected) render();
+  };
+  const accessStep = (): Node[] => {
+    const ok = access === 'granted' || access === 'partial';
+    const text = access === 'granted' ? t('welcomeAccessGranted') : access === 'partial' ? t('welcomeAccessPartial') : access === 'denied' ? t('welcomeAccessDenied') : access === 'busy' ? t('checking') : null;
+    return [h('div', { class: 'ob-access-badge' + (ok ? ' ok' : ''), 'aria-hidden': 'true' }, icon(ok ? 'check' : 'film')),
+      h('h1', { id: 'ob-title' }, t('welcomeAccessTitle')), h('p', { class: 'ob-lead' }, t('welcomeAccessBody')),
+      h('div', { class: 'ob-access-box' + (ok ? ' ok' : ''), 'aria-live': 'polite' },
+        text ? h('p', { class: 'ob-access-state' }, text) : null,
+        access === 'idle' || access === 'denied' ? h('button', { type: 'button', class: 'btn primary ob-grant', onclick: () => void ask() }, icon('check'), t('welcomeGrant')) : null)];
   };
   const layoutStep = (): Node[] => {
     const cur = presetOf() ?? 'featured';
@@ -107,6 +137,7 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
     return [h('div', { class: 'ob-done-badge', 'aria-hidden': 'true' }, icon('check')), h('h1', { id: 'ob-title' }, t('obDoneTitle')), h('p', { class: 'ob-lead' }, t('obDoneLead')),
       h('ul', { class: 'ob-sum' },
         line('translate', t('language'), LANGS.find(([c]) => c === getLang())?.[1] ?? getLang()),
+        steps.includes('access') ? line('film', t('welcomeAccessTitle'), access === 'granted' ? t('obAccessOn') : access === 'partial' ? t('obAccessPart') : t('obAccessOff')) : null,
         line('layout', t('obHomeLayout'), pr === 'simple' ? t('obSimple') : pr === 'featured' ? t('obFeatured') : t('obHomeOwn')),
         line('subtitles', t('obSubsShort'), subs.join(t('obListSep')) || t('obNone')),
         line('volume', t('obAudioTitle'), aud.join(t('obListSep')) || t('obNone')),
@@ -114,8 +145,9 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
   };
 
   const render = (moved = false) => {
-    const step = steps[at]; const last = at === steps.length - 1; const optional = step === 'subs' || step === 'taste';
-    const body = step === 'welcome' ? welcome() : step === 'layout' ? layoutStep() : step === 'subs' ? subsStep() : step === 'taste' ? tasteStep() : doneStep();
+    const step = steps[at]; const last = at === steps.length - 1;
+    const optional = step === 'subs' || step === 'taste' || (step === 'access' && access !== 'granted' && access !== 'partial');
+    const body = step === 'welcome' ? welcome() : step === 'access' ? accessStep() : step === 'layout' ? layoutStep() : step === 'subs' ? subsStep() : step === 'taste' ? tasteStep() : doneStep();
     const count = steps.length - 1; // (the last step is not one of the counted ones)
     const card = h('div', { class: `ob-card ob-${step}`, 'data-step': step },
       h('button', { type: 'button', class: 'icon-btn ob-close', 'aria-label': t('obSkipAll'), title: t('obSkipAll'), onclick: finish }, icon('close')),
@@ -125,7 +157,7 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
         // (The dots go to their step, as Harbor's do; the last step is reached only through the others.)
         h('div', { class: 'ob-dots' }, ...steps.slice(0, count).map((_, i) => h('button', { type: 'button', class: 'ob-pipb', 'aria-label': t('obStepGo', { n: localDigits(i + 1) }), 'aria-current': i === at ? 'step' : undefined, onclick: () => { if (i !== at) go(i); } }, h('span', { class: 'ob-pip' + (i === at ? ' on' : i < at ? ' past' : '') })))),
         h('div', { class: 'ob-btns' },
-          optional ? h('button', { type: 'button', class: 'btn text ob-skip', onclick: () => go(at + 1) }, t('obSkip')) : null,
+          optional ? h('button', { type: 'button', class: 'btn text ob-skip', onclick: () => go(at + 1) }, step === 'access' ? t('welcomeSkip') : t('obSkip')) : null,
           at > 0 && !last ? h('button', { type: 'button', class: 'btn text ob-back', onclick: () => go(at - 1) }, t('obBack')) : null,
           last ? h('button', { type: 'button', class: 'btn primary ob-next ob-start', onclick: finish }, t('obStart'), icon('arrowRight'))
             : h('button', { type: 'button', class: 'btn primary ob-next', onclick: () => go(at + 1) }, step === 'welcome' ? t('obGetStarted') : t('obContinue'), icon('arrowRight')))));
@@ -135,6 +167,8 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
   const off = onLangChange(() => render());
   render();
   document.body.append(el);
+  // (Access given before — a replay from Settings, a start half-way —: said so at once on its step.)
+  void plug?.mediaAccess?.({}).then((a) => { if (access === 'idle' && (a?.granted || a?.partial)) { access = a.granted ? 'granted' : 'partial'; if (el.isConnected) render(); } }).catch(() => undefined);
   requestAnimationFrame(() => (el.querySelector('.ob-next') as HTMLElement | null)?.focus({ preventScroll: true }));
   return el;
 }

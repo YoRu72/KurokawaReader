@@ -5,18 +5,27 @@
 //   is Settings' own; audio languages kept in the order tapped; «Original language first» a switch), genres (five at
 //   most: a sixth waits), the summary, «Start» → gone for good; the app closed half-way → shown again; Escape and the
 //   close button end it; an install in use before (settings stored) never sees it; never under a test driver;
-//   phone tap targets 48 px; Settings → TV & Movies carries «Home layout» and «Genres you like».
+//   phone tap targets 48 px; Settings → TV & Movies carries «Home layout» and «Genres you like»;
+//   Android (the plugin faked): one more step after the welcome, the phone's videos — access asked (the system's answer
+//   said in place, granted or refused), «Continue without», its line in the summary, en and ar, upright and turned —;
+//   none on the web or a computer; a phone in use before (a player's memory, no settings stored) never sees the setup.
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs');
 const args = process.argv.slice(2); const at = args.indexOf('--shots'); const SHOTS = at >= 0 ? args[at + 1] : null; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
 
 async function page(br, base, o) {
-  const ctx = await br.newContext(o.pc ? { viewport: { width: 1258, height: 820 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' });
+  const ctx = await br.newContext(o.pc ? { viewport: { width: 1258, height: 820 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' } : { viewport: o.vp || { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' });
   await F.routes(ctx, {});
   await ctx.addInitScript((o) => {
     if (!o.driver) Object.defineProperty(navigator, 'webdriver', { get: () => false });
-    if (!sessionStorage.getItem('primed')) { sessionStorage.setItem('primed', '1'); localStorage.setItem('kr.lang', o.lang || 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); if (o.used) localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark' })); if (o.state) localStorage.setItem('kt.onboard', o.state); }
+    if (o.android) {
+      // (The phone's plugin: video access granted a moment after it is asked, or refused outright with o.deny.)
+      window.__calls = []; let granted = false;
+      const api = { addListener: () => ({ remove() {} }), mediaAccess: async (a) => { if (a.ask) { window.__calls.push('ask'); if (o.deny) throw new Error('denied'); setTimeout(() => { granted = true; }, 300); } return { granted }; } };
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }), App: { addListener: () => ({ remove() {} }), minimizeApp: () => {}, exitApp: () => {} } } };
+    }
+    if (!sessionStorage.getItem('primed')) { sessionStorage.setItem('primed', '1'); localStorage.setItem('kr.lang', o.lang || 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); if (o.used) localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark' })); if (o.state) localStorage.setItem('kt.onboard', o.state); if (o.memory) localStorage.setItem('kt.player.memory', '{}'); }
   }, o);
   const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
   await p.goto(base); return { ctx, p };
@@ -107,6 +116,41 @@ const small = (p) => p.evaluate(() => [...document.querySelectorAll('.onboard bu
     await p.goto(`${base}#/settings/about`); await p.reload(); await p.waitForSelector('.ob-replay'); await p.click('.ob-replay'); await p.waitForSelector('.onboard .ob-card');
     ok('Settings → About: «Replay setup» shows it again from its welcome', (await step(p)) === 'welcome');
     ok('no page errors (dots, replay)', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  // Android: the phone's videos, a step of the setup (en, then ar; upright, then turned)
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await page(br, base, { android: true, lang }); await p.waitForSelector('.onboard .ob-card');
+    const tag = `android ${lang}`;
+    ok(`${tag}: the setup starts at its welcome, five counted steps`, (await step(p)) === 'welcome' && (await p.$$('.ob-pipb')).length === 5);
+    await next(p); ok(`${tag}: step 2: the phone's videos, access not yet asked`, (await step(p)) === 'access' && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip') && !(await p.evaluate(() => window.__calls.includes('ask'))));
+    ok(`${tag}: its kicker says step 2 of 5`, /[2٢]/.test(await p.textContent('.ob-kicker')) && /[5٥]/.test(await p.textContent('.ob-kicker')));
+    ok(`${tag}: in the language chosen, the page's direction its own`, (await p.evaluate(() => document.documentElement.dir)) === (lang === 'ar' ? 'rtl' : 'ltr') && (lang === 'ar' ? /فيديوهاتك/ : /Your videos/).test(await p.textContent('.ob-card')));
+    ok(`${tag}: every button 48 px tall at least`, (await small(p)).length === 0, await small(p));
+    await shot(p, `onboard-access-phone-${lang}`);
+    await p.click('.ob-grant'); await p.waitForSelector('.ob-access-badge.ok', { timeout: 8000 });
+    ok(`${tag}: «Allow access» asks the system; granted → said in place, the button gone, «Continue without» too`, await p.evaluate(() => window.__calls.includes('ask')) && !(await p.$('.ob-grant')) && !(await p.$('.ob-skip')) && (lang === 'ar' ? /تم السماح/ : /Allowed/).test(await p.textContent('.ob-access-state')));
+    await shot(p, `onboard-access-granted-phone-${lang}`);
+    await next(p); ok(`${tag}: then the home layout`, (await step(p)) === 'layout');
+    for (let i = 0; i < 3; i++) await next(p);
+    const sum = await p.textContent('.ob-sum'); ok(`${tag}: the summary says the videos are allowed`, (await step(p)) === 'done' && (lang === 'ar' ? /فيديوهاتك\s*مسموح/ : /Your videos\s*Allowed/).test(sum), sum);
+    if (lang === 'ar') await shot(p, 'onboard-done-android-ar');
+    await p.click('.ob-start'); await p.waitForTimeout(400); await p.reload(); await p.waitForTimeout(1500);
+    ok(`${tag}: done once: not shown at the next start`, !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done');
+    ok(`${tag}: no page errors`, p.errs.length === 0, p.errs); await ctx.close();
+  }
+  {
+    const { ctx, p } = await page(br, base, { android: true, deny: true, lang: 'ar', vp: { width: 844, height: 390 } }); await p.waitForSelector('.onboard .ob-card'); await next(p);
+    await p.click('.ob-grant'); await p.waitForTimeout(400);
+    ok('android, refused: said in place, «Allow access» offered again, «Continue without» kept', /لم يُسمح/.test(await p.textContent('.ob-access-state')) && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
+    const over = await p.evaluate(() => [...document.querySelectorAll('.ob-access-box button, .ob-foot button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 48 || r.left < -1 || r.right > innerWidth + 1; }).map((b) => b.className));
+    ok('android, phone turned, Arabic: the step\'s buttons fit, 48 px tall', over.length === 0, over);
+    await shot(p, 'onboard-access-denied-phone-turned-ar');
+    await p.click('.ob-skip'); await p.waitForTimeout(320); ok('android: «Continue without» → the home layout', (await step(p)) === 'layout');
+    ok('android, refused: no page errors', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  {
+    const { ctx, p } = await page(br, base, { android: true, memory: true }); await p.waitForTimeout(2000);
+    ok('android: a phone in use before (a player\'s memory, no settings stored) never sees it, and it is marked done', !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done'); await ctx.close();
   }
   // an install in use before the setup existed; a test driver
   {

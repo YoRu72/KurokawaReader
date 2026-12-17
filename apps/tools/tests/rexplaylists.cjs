@@ -5,7 +5,7 @@
 //   · Servers: the Files connections listed (connected / offline), one browsed (sorted, folders first), a video played
 //     from its local stream (remoteStreamUrl — not fetched first); a WebDAV server edited in place (anonymous, HTTPS);
 //     the Jellyfin cast switch;
-//   · the phone's first-run welcome: languages (Arabic turns the page right-to-left), video access asked, Start;
+//   (the phone's video access at the first start is a step of the setup now: tests/onboard.cjs);
 //   · Appearance: «Colours from the wallpaper» takes the phone's accent (an orange moved out of the band);
 //   · a computer's settings search: a typo («subtile») and an abbreviation («hwdec») still find their settings.
 // SHOTS=<dir>: pictures of each screen (phone upright and turned, en and ar; the computer's search).
@@ -14,12 +14,11 @@ const DIST = path.join(__dirname, '..', 'dist'); const SHOTS = process.env.SHOTS
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = () => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(DIST, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
 function phoneInit(o) {
-  // (A new install for the welcome: none of the marks of a used one — a language chosen, a player memory — set.)
-  if (!o.welcome) localStorage.setItem('kr.lang', o.lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', mediaServers: [{ id: 'dav1', type: 'webdav', name: 'Home NAS', url: 'https://nas.example/dav', user: 'me', pass: 'pw' }, { id: 'jf1', type: 'jellyfin', name: 'Living room', url: 'http://jf.example:8096', user: 'me', token: 'T', userId: 'U' }] }));
-  if (!o.welcome) { localStorage.setItem('kt.welcome.done', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); } else window.__KT_WELCOME_TEST__ = true;
-  if (!o.welcome) localStorage.setItem('kt.player.memory', JSON.stringify({ '/sdcard/Movies/Film A.mkv': { pos: 600, duration: 1200, at: Date.now() - 1000, plays: 4 }, '/sdcard/DCIM/clip.mp4': { pos: 10, duration: 10, watched: true, at: Date.now() - 5000, plays: 1 } }));
+  localStorage.setItem('kr.lang', o.lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', mediaServers: [{ id: 'dav1', type: 'webdav', name: 'Home NAS', url: 'https://nas.example/dav', user: 'me', pass: 'pw' }, { id: 'jf1', type: 'jellyfin', name: 'Living room', url: 'http://jf.example:8096', user: 'me', token: 'T', userId: 'U' }] }));
+  localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+  localStorage.setItem('kt.player.memory', JSON.stringify({ '/sdcard/Movies/Film A.mkv': { pos: 600, duration: 1200, at: Date.now() - 1000, plays: 4 }, '/sdcard/DCIM/clip.mp4': { pos: 10, duration: 10, watched: true, at: Date.now() - 5000, plays: 1 } }));
   if (o.tab) localStorage.setItem('kt.videos.tab', o.tab);
-  window.__calls = []; let granted = !o.welcome;
+  window.__calls = []; let granted = true;
   const V = (id, p, folder, d, size, mt) => ({ id, path: p, name: p.split('/').pop(), folder, duration: d, size, width: 1920, height: 1080, mtime: mt });
   const api = {
     addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }),
@@ -161,32 +160,6 @@ function phoneInit(o) {
       const s = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).mediaServers.find((x) => x.id === 'dav1'));
       check('WebDAV edited in place: anonymous, plain http, same id', s && s.user === '' && s.url === 'http://nas.example/dav' && s.pass === '', s);
     }
-    await ctx.close();
-  }
-  /* ---------- the phone's welcome ---------- */
-  for (const vp of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
-    const { ctx, p } = await phone({ lang: 'en', welcome: true }, vp);
-    await p.waitForSelector('.phone-welcome', { timeout: 15000 });
-    check(`welcome ${vp.width}: shown on a new install`, true);
-    await shot(p, `welcome-en-${vp.width}x${vp.height}`);
-    await p.click('.welcome-lang[lang="ar"]'); await p.waitForFunction(() => document.documentElement.dir === 'rtl');
-    check(`welcome ${vp.width}: Arabic picked → right to left`, true);
-    await shot(p, `welcome-ar-${vp.width}x${vp.height}`);
-    if (vp.width === 390) {
-      await p.click('.welcome-grant'); await p.waitForSelector('.phone-welcome .fr-tile.ok', { timeout: 8000 });
-      check('welcome: video access asked and granted', await p.evaluate(() => window.__calls.includes('ask')));
-      await shot(p, 'welcome-granted-ar-390x844');
-      const small = await p.$$eval('.phone-welcome button', (e) => e.filter((b) => b.getBoundingClientRect().height < 47.5).map((b) => b.textContent));
-      check('welcome: every button at least 48 px tall', !small.length, small);
-      await p.click('.phone-welcome .fr-start'); await p.waitForTimeout(400);
-      check('welcome: gone after Start, not shown again', !(await p.$('.phone-welcome')) && !!(await p.evaluate(() => localStorage.getItem('kt.welcome.done'))));
-    }
-    await ctx.close();
-  }
-  { // (An install that was already used: never shown.)
-    const { ctx, p } = await phone({ lang: 'en', welcome: true });
-    await p.evaluate(() => { localStorage.setItem('kt.player.memory', '{}'); }); await p.reload(); await p.waitForTimeout(2500);
-    check('welcome: not shown to an install already used', !(await p.$('.phone-welcome')));
     await ctx.close();
   }
   /* ---------- Material You ---------- */
