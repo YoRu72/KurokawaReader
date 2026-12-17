@@ -133,6 +133,8 @@ export function subtitlesPart(c: SubsCtx) {
     if (p.accent) st.setProperty('--kt-accent', p.accent); else st.removeProperty('--kt-accent');
     st.setProperty('--kt-dim', String(p.controlsDim / 100)); root.dataset.seek = p.seekStyle; root.dataset.size = p.controlSize; applyLook(root, p);
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
+    // (The seek bar's bounce and frosted track, the loading circle hidden: another player's choices.)
+    root.classList.toggle('kt-bounce', !!p.seekBounce && !p.reduceMotion); root.classList.toggle('kt-seekglass', !!p.seekGlass); root.classList.toggle('kt-noring', p.loadingCircle === false);
     // (A: the same style reaches what is not drawn by the page's CSS — mpv's own options, the styled renderer's
     // dialogue styles — at once, nothing reopened.)
     if (phoneMpv) sendPhoneStyle();

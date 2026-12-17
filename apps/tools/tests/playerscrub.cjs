@@ -1,7 +1,7 @@
 // node tests/playerscrub.cjs
 // The player on a phone (the Android plugin faked, a 40 s WebM made by ffmpeg and served here, nothing real reached):
-// - the seek bar held at 95 % and dragged back to 40 % before it is let go: not watched, no next-episode card; played
-//   past 90 % afterwards: watched.
+// - the seek bar dragged to 95 % and held there, then back to 40 % before it is let go: not watched, no next-episode
+//   card; played past 90 % afterwards: watched.
 // - a pinch of 20 moves on the picture: the video's memory written once, when the fingers lift, the zoom kept.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -38,21 +38,23 @@ let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', wha
   await p.waitForFunction(() => { const v = document.querySelector('.kt-video'); return v.currentTime > 0.3 && v.duration > 30; }, null, { timeout: 15000 });
   const mem = () => p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/kt\.player\.memory/.test(k)) return JSON.parse(localStorage.getItem(k))['/sdcard/Download/clip.webm'] ?? null; } return null; });
 
-  // ---- the seek bar held at 95 %, dragged back to 40 %, then let go
+  // ---- the seek bar dragged to 95 % and held there, dragged back to 40 %, then let go (a drag counts from where
+  // playback was — 5 s — and the video waits while dragged: another player's bar, seekDrag.ts)
   await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = 5; });
   await p.waitForTimeout(300);
-  const at = await p.evaluate(() => { const b = document.querySelector('.kt-seek').getBoundingClientRect(); return { y: b.top + b.height / 2, x95: b.left + b.width * 0.95, x40: b.left + b.width * 0.4 }; });
+  const at = await p.evaluate(() => { const b = document.querySelector('.kt-seek').getBoundingClientRect(); return { y: b.top + b.height / 2, x0: b.left + b.width * 0.1, w: b.width }; });
   // (Real touches, through the browser's own input: a pointer the page can capture.)
   const cdp = await p.context().newCDPSession(p);
   const tp = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([id, x, y]) => ({ id, x, y })) });
-  await tp('touchStart', [[1, at.x95, at.y]]);
-  // (Held there while the video plays on past 90 %.)
+  await tp('touchStart', [[1, at.x0, at.y]]);
+  for (let i = 1; i <= 5; i++) { await tp('touchMove', [[1, at.x0 + (at.w * 0.825 * i) / 5, at.y]]); await p.waitForTimeout(60); }
+  // (Held there: the place 95 %, the video waiting.)
   await p.waitForTimeout(1500);
-  const held = await p.evaluate(() => document.querySelector('.kt-video').currentTime / document.querySelector('.kt-video').duration);
-  for (let i = 1; i <= 5; i++) { await tp('touchMove', [[1, at.x95 - ((at.x95 - at.x40) * i) / 5, at.y]]); await p.waitForTimeout(60); }
+  const held = await p.evaluate(() => ({ f: document.querySelector('.kt-video').currentTime / document.querySelector('.kt-video').duration, paused: document.querySelector('.kt-video').paused }));
+  for (let i = 1; i <= 5; i++) { await tp('touchMove', [[1, at.x0 + at.w * 0.825 - ((at.w * 0.55) * i) / 5, at.y]]); await p.waitForTimeout(60); }
   await tp('touchEnd', []); await p.waitForTimeout(800);
   const m1 = await mem(); const t1 = await p.evaluate(() => document.querySelector('.kt-video').currentTime / document.querySelector('.kt-video').duration);
-  ok('the bar held at 95 % (the video there past 90 %), dragged back to 40 %: not watched', held > 0.9 && !m1?.watched && t1 < 0.6, { held, t1, m1 });
+  ok('the bar dragged to 95 % and held (the video waiting there), dragged back to 40 %: not watched', held.f > 0.9 && held.paused && !m1?.watched && t1 < 0.6, { held, t1, m1 });
   ok('…and no next-episode card', !(await p.$('.kt-next')));
   // ---- played past 90 %: watched
   await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.currentTime = v.duration * 0.91; void v.play(); });

@@ -149,6 +149,18 @@ export interface PlayerPrefs {
   /** The content advisory at the start of a title (its age rating and what it holds), asked of the public title
    *  database: off unless turned on. */
   advisoryToast: boolean;
+  /** The seek bar on a phone (another player's): a tap does not seek (only a drag); a drag counts from where playback was,
+   *  not from under the finger; let go near where it began, the video goes back there. The video pauses while dragged. */
+  seekNoTap: boolean; seekRelative: boolean; seekReleaseCancel: boolean;
+  /** The remaining time at the playback speed (and up to the A/B loop's B); the wavy bar's bounce; a frosted track. */
+  speedRemaining: boolean; seekBounce: boolean; seekGlass: boolean;
+  /** The loading circle (with how much is loaded); the controls shown as a video starts; the screen kept on while paused
+   *  (a phone); a video opened playing (off: paused); seeks landing on the exact frame. */
+  loadingCircle: boolean; controlsOnPlay: boolean; keepScreenPaused: boolean; autoplayOnOpen: boolean; preciseSeek: boolean;
+  /** «Ask» resumes by itself and offers to restart (off: starts over and offers to resume). */
+  autoResumeAsk: boolean;
+  /** The stats overlay's page (stats.ts), the one shown at open when `statsAtOpen`. */
+  statsPage: 'overview' | 'frames' | 'cache' | 'keys' | 'tracks' | 'system';
 }
 export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contrast: 100, saturation: 100, hue: 0, gamma: 100, sharpness: 0, temperature: 0 };
 export const DEFAULT_PREFS: PlayerPrefs = {
@@ -172,6 +184,8 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
   seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
   titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,
+  seekNoTap: false, seekRelative: true, seekReleaseCancel: true, speedRemaining: true, seekBounce: false, seekGlass: false,
+  loadingCircle: true, controlsOnPlay: true, keepScreenPaused: false, autoplayOnOpen: true, preciseSeek: false, autoResumeAsk: true, statsPage: 'overview',
 };
 const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 // (Tools an update puts on the bar, once each.)

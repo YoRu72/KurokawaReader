@@ -2270,3 +2270,49 @@ html.pc .kt-blockwords { min-height: 40px; }
 .kt-blockwords-chips { max-width: 520px; } .kt-blockwords-chips:empty { display: none; }
 .kt-blockwords-chips .chip { pointer-events: none; }
 .kt-blockwords-row > span { display: flex; flex-direction: column; gap: 4px; }
+
+/* ---- The seek bar, the loading percent, the resume pill, the stops sheet and the stats pages (another player's). */
+/* «Wavy»: the played part drawn by waveBar.ts on its canvas; the plain played line hidden under it. */
+.kt-seek .kt-wave { position: absolute; inset-inline: 0; top: 8px; width: 100%; height: 24px; pointer-events: none; }
+.kt-player[data-seek='wave'] .kt-seek:has(.kt-wave) .kt-played { background: transparent; }
+html.pc .kt-player.pcx .kt-seek .kt-wave { top: calc(50% - 12px); }
+/* Bookmarks: gaps in the track like the chapters', a little taller, shown even when the chapter marks are not. */
+.kt-seek .kt-bm { top: 50%; bottom: auto; height: 12px; width: 3px; border-radius: 1px; transform: translate(-50%, -50%); background: var(--md-surface-container-lowest, #0c0d0e); box-shadow: 0 0 0 1px rgb(255 255 255 / .55); z-index: 1; }
+html.pc .kt-player.pcx .kt-seek .kt-bm { top: 50%; height: 14px; }
+/* «Release to cancel»: the knob shrinks while letting go would put the video back. */
+.kt-seek .kt-knob { transition: scale .18s ease-out; }
+.kt-seek.kt-cancel .kt-knob { scale: .7; }
+/* «Bouncy seek bar»: the track squeezes under the finger, the knob grows, both bounce back when it lifts; the levels too. */
+.kt-player.kt-bounce .kt-seek::before, .kt-player.kt-bounce .kt-seek .kt-played, .kt-player.kt-bounce .kt-seek .kt-buf, .kt-player.kt-bounce .kt-seek .kt-wave { transition: scale .5s cubic-bezier(.34, 1.9, .5, 1); }
+.kt-player.kt-bounce .kt-seek .kt-knob { transition: scale .5s cubic-bezier(.34, 1.9, .5, 1); }
+.kt-player.kt-bounce .kt-seek.kt-pressed::before, .kt-player.kt-bounce .kt-seek.kt-pressed .kt-played, .kt-player.kt-bounce .kt-seek.kt-pressed .kt-buf { scale: 1 1.8; transition-duration: .15s; }
+.kt-player.kt-bounce .kt-seek.kt-pressed .kt-knob { scale: 1.35; transition-duration: .15s; }
+.kt-player.kt-bounce .kt-seek.kt-pressed.kt-cancel .kt-knob { scale: .8; }
+.kt-player.kt-bounce .kt-level:not([hidden]) { animation: kt-bounce-in .45s cubic-bezier(.34, 1.9, .5, 1); }
+@keyframes kt-bounce-in { from { scale: .85 .7; } to { scale: 1; } }
+/* «Glass seek bar»: a frosted track behind it. */
+.kt-player.kt-seekglass .kt-seek::after { content: ''; position: absolute; inset: 8px -10px; border-radius: 999px; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .14); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); z-index: -1; pointer-events: none; }
+.kt-player.kt-seekglass .kt-seek { isolation: isolate; }
+/* The loading percent in the ring (mpv's cache, 1–99 %); the ring hidden when «Loading circle» is off. */
+.kt-centre .kt-loadpct { display: none; }
+.kt-player:not(.kt-start) .kt-centre.busy .kt-loadpct:not([hidden]) { display: grid; place-items: center; position: absolute; left: calc(50% - 22px); top: max(8px, calc(var(--vr-t, 0px) + var(--vr-h, 100%) * .3 - 22px)); width: 44px; height: 44px; color: #fff; font: 700 11px/1 var(--font-ui), system-ui, sans-serif; font-variant-numeric: tabular-nums; pointer-events: none; z-index: 17; }
+html.pc .kt-player.pcx:not(.kt-start) .kt-centre.busy .kt-loadpct:not([hidden]) { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; font-size: 10px; }
+.kt-player.kt-noring .kt-centre.busy::after, .kt-player.kt-noring .kt-centre.busy::before, .kt-player.kt-noring .kt-centre .kt-loadpct { display: none !important; }
+/* The resume pill: under the top bar, the video plays on under it. */
+.kt-resume-pill { position: absolute; left: 0; right: 0; margin-inline: auto; width: max-content; z-index: 7; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 520px); padding-block: 6px; padding-inline: 16px 6px; border-radius: 999px; background: rgb(18 20 24 / .86); color: #f1f3f6; font: 600 14px/1.3 var(--font-ui), system-ui, sans-serif; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .7); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: kt-stats-in .2s ease-out; }
+.kt-resume-pill .kt-resume-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.kt-resume-pill .kt-resume-act { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--kt-accent) 55%, transparent); background: color-mix(in srgb, var(--kt-accent) 24%, transparent); color: #fff; font: 700 13px/1 var(--font-ui), system-ui, sans-serif; cursor: pointer; }
+.kt-resume-pill .kt-resume-act svg { width: 16px; height: 16px; }
+html:not(.pc) .kt-resume-pill .kt-resume-act { min-height: 48px; padding: 0 16px; }
+/* The stops sheet: «Add bookmark here» first, a bookmark marked by its icon, the stop playing now lit. */
+.kt-stops .dest-row { grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; text-align: start; } .kt-stops .dest-row > small { margin: 0; align-self: center; } .kt-stops .dest-row .name { text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kt-stops .dest-row > .ep-num, .kt-stops .dest-row > svg { justify-self: center; }
+.kt-stops .kt-stop-add { color: var(--md-primary); font-weight: 600; } .kt-stops .kt-stop-add > svg { width: 20px; height: 20px; }
+.kt-stops .kt-stop.bookmark > svg { width: 18px; height: 18px; color: var(--md-primary); }
+html:not(.pc) .kt-stops .dest-row { min-height: 52px; }
+.sheet[data-menu='bookmark-edit'] input[type='text'] { width: 100%; box-sizing: border-box; }
+/* The stats overlay's page: the one part of it that takes a tap. */
+.kt-player .kt-stats .kt-stats-page { pointer-events: auto; display: block; margin: 0 0 8px; padding: 4px 10px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .16); background: rgb(255 255 255 / .06); color: #eceef3; font: 600 12px/1.4 var(--font-ui), system-ui, sans-serif; cursor: pointer; }
+html:not(.pc) .kt-player .kt-stats .kt-stats-page { min-height: 48px; padding: 0 14px; }
+@media (prefers-reduced-motion: reduce) { .kt-player.kt-bounce .kt-level:not([hidden]) { animation: none; } .kt-resume-pill { animation: none; } }
+.kt-cancel-note { position: absolute; left: 0; right: 0; margin-inline: auto; width: max-content; max-width: 90vw; z-index: 8; padding: 10px 18px; border-radius: 999px; background: rgb(18 20 24 / .9); color: #fff; font: 700 15px/1.2 var(--font-ui), system-ui, sans-serif; pointer-events: none; box-shadow: 0 8px 24px -10px rgb(0 0 0 / .7); }
+.kt-cancel-note[hidden] { display: none; }

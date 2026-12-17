@@ -73,7 +73,7 @@ function bufferOpen(): Record<string, string> {
   return mpvBufferOptions(clampBuffer(getSettings().playerBuffer, plat, mem), plat, mem);
 }
 /** The element the player drives: mpv's stand-in for a <video> (mpv.ts), or the web view's own. */
-export function makeVideo(src: PlayerSource, P: PlayerPrefs, mem: VideoMemory | undefined, before?: () => Promise<Record<string, string>>): { video: HTMLVideoElement; mpv: MpvControl | null } {
+export function makeVideo(src: PlayerSource, P: PlayerPrefs, mem: VideoMemory | undefined, before?: () => Promise<Record<string, string>>, paused = false): { video: HTMLVideoElement; mpv: MpvControl | null } {
   // (mpv when it is here — every codec, the file's own subtitles —, else the web view's <video>; the player is the same.)
   const slang = mpvLangs(getSettings().subLangs ?? []);
   // (The title's original language before the reader's audio languages, when asked: found while the fonts are put in place, 2.5 s at most.)
@@ -83,6 +83,6 @@ export function makeVideo(src: PlayerSource, P: PlayerPrefs, mem: VideoMemory | 
     return lang ? { alang: mpvLangs(O.audioLanguageOrder(P.audioLangs, null, lang)) } : {};
   } : undefined;
   const opening = original ? async () => { const [a, b] = await Promise.all([before ? before().catch(() => ({})) : {}, original().catch(() => ({}))]); return { ...a, ...b }; } : before;
-  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { start: mpvStart({ startAt: src.startAt, mem, resume: P.resume }), slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(mem?.subsHidden ? { sid: 'no' } : {}), ...bufferOpen(), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before: opening, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P, !!(src.meta ?? src.task?.meta)?.anilistId) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
+  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { paused, start: mpvStart({ startAt: src.startAt, mem, resume: P.resume, autoResumeAsk: P.autoResumeAsk }), slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(mem?.subsHidden ? { sid: 'no' } : {}), ...bufferOpen(), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before: opening, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P, !!(src.meta ?? src.task?.meta)?.anilistId) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
   return { video, mpv: (video as HTMLVideoElement & { _mpv?: MpvControl })._mpv ?? null };
 }

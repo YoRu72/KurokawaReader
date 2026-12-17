@@ -65,7 +65,9 @@ import { fmtTime, keysOf, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } 
 import { downloadLine } from './dlLine';
 import { mediaSessionOn, mediaSessionOff } from './mediaSession';
 import { subtitlesPart, type Subtitles } from './subtitles';
-import { keepPlace, startChoice, askResume, type PlaceNow } from './resume';
+import { keepPlace, startChoice, resumePill, type PlaceNow } from './resume';
+import * as SD from './seekDrag';
+import { waveBar } from './waveBar';
 import { attachRecovery } from './recoverHost';
 import { attachSkip, type SkipHost } from './skipHost';
 import { attachNext, type NextHost } from './nextHost';
@@ -86,10 +88,14 @@ export { mpvExtra } from './engine';
 
 /** A sleep timer going on into the next video (the next episode, the same one in another engine). */
 let sleepCarry: { at: number; mins: number; ends: number; made: number } | null = null;
+/** When the player last handed over to the next video (the next file, a reopen, recovery): that one plays on whatever
+ *  «Play when opened» says — the choice is for a video the reader opens. */
+let handedOverAt = 0;
 export function openPlayer(src: PlayerSource): void {
   const P = getPrefs(); const { key, urlKey, altKey } = keysOf(src);
   const mem = memoryOf(key) ?? (altKey ? memoryOf(altKey) : undefined) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
-  const { video, mpv } = makeVideo(src, P, mem, () => import('./subFont').then((m) => m.mpvOpenFonts()));   // (PLY2: fonts folder + family before the load)
+  const openPaused = !P.autoplayOnOpen && Date.now() - handedOverAt > 60_000; handedOverAt = 0;
+  const { video, mpv } = makeVideo(src, P, mem, () => import('./subFont').then((m) => m.mpvOpenFonts()), openPaused);   // (PLY2: fonts folder + family before the load)
   // (The tracking services the profile is signed into, told what plays — sync/scrobble.ts; never in playback's way.)
   let scr: { watched(): void; close(): void } | null = null;
   // (Parental controls' daily limit, when the profile has one: the seconds played counted, the player closed once it is
@@ -108,7 +114,7 @@ export function openPlayer(src: PlayerSource): void {
   // good place, then the next source, the outside mpv, or the failure screen. Its error listener
   // is the first one: what it takes, the stream guard and the file's own handling do not see.)
   const guarded = !mpv && !src.localPath && /^https?:/i.test(src.url);
-  const rec = attachRecovery({ src, video, mpv, key, guarded, gone: () => playerGone,
+  const rec = attachRecovery({ src, video, mpv, key, guarded, openedPaused: openPaused, gone: () => playerGone,
     guardRetry: () => { if (!guard) return false; guard.retry(); return true; },
     reopen: (next) => { goingOn = true; close(); openPlayer(next); }, closeQuiet: () => { goingOn = true; close(); }, leave: () => close(),
     openWith: () => openWith(), setBusy: (on) => { if (on) setBusy(); else unbusy(); } });
@@ -191,7 +197,7 @@ export function openPlayer(src: PlayerSource): void {
     backgroundNow: () => backgroundNow(), nextChapter: () => nextChapter(),
     editLayout: () => { if (pcUi) ctl.layoutSheet(); else void import('./layoutEditor').then((m) => m.openLayoutEditor({ api, ctl, chrome: chrome as PhoneChrome })); },
     sheet: (id, at) => { switch (id) {
-      case 'chapters': chaptersSheet(); break; case 'bookmarks': bookmarksSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('speed'); break; case 'decoder': decoderSheet(); break;
+      case 'chapters': case 'bookmarks': stopsSheet(); break; case 'speed': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('speed'); break; case 'decoder': decoderSheet(); break;
       case 'zoom': zoomSheet(); break; case 'audio': if (pcUi) pcAudio(); else phoneAudio(); break; case 'subs': void S.subsSheet(at); break; case 'sleep': if (pcUi) openSpeedMenu(api, anchorOf('speed')); else phoneSpeed('sleep'); break;
       case 'quality': qualitySheet(); break; case 'cut': void cutSheet(); break; case 'capture': void captureSheet(); break; case 'jump': jumpSheet(); break;
       case 'info': infoSheet(); break; case 'shortcuts': shortcutsSheet(); break; case 'fab': fabChooser(); break;
@@ -309,7 +315,8 @@ export function openPlayer(src: PlayerSource): void {
   const keepPlug = ktPlugin() as unknown as { keepScreen?(o: { on: boolean }): Promise<void> } | null;
   const keepAwake = (on: boolean) => { if (P.keepScreenOn || !on) void keepPlug?.keepScreen?.({ on }).catch(() => undefined); };
   for (const ev of ['play', 'playing'] as const) listen(video, ev, () => keepAwake(true));
-  for (const ev of ['pause', 'ended'] as const) listen(video, ev, () => keepAwake(false));
+  // («Keep the screen on while paused»: kept on at a pause too; let go at the end.)
+  listen(video, 'pause', () => { if (!getPrefs().keepScreenPaused || video.ended) keepAwake(false); }); listen(video, 'ended', () => keepAwake(false));
   // (The system bars away while the player is up, as chosen; back when it closes.)
   const barsPlug = ktPlugin() as unknown as { systemBars?(o: { mode: 'both' | 'status' | 'show' }): Promise<void> } | null; if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
   // (The screen's turn: the phone's own when the app is on one — the web view's lock does not always let go —, else the
@@ -346,10 +353,14 @@ export function openPlayer(src: PlayerSource): void {
   if (!mpv) video.src = src.url; video.preservesPitch = P.pitchCorrection; video.playbackRate = speed;
   video.addEventListener('loadedmetadata', () => {
     timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(false); drawMarks();  /* (not kept: the video's own picture is read back below, not written over) */
-    { const sc = startChoice({ startAt: src.startAt, mem, duration: video.duration, resume: P.resume, mpv: !!mpv }); if (sc.seek !== undefined) video.currentTime = sc.seek; else if (sc.ask !== undefined) askResume(sc.ask, (s) => { video.currentTime = s; }); }
+    { const sc = startChoice({ startAt: src.startAt, mem, duration: video.duration, resume: P.resume, autoResumeAsk: P.autoResumeAsk, mpv: !!mpv }); if (sc.seek !== undefined) video.currentTime = sc.seek;
+      // (Where it starts said in a pill, never a question in its way: «Restart», or «Resume» when it started over.)
+      if (sc.resumed !== undefined || sc.offer !== undefined) offs.push(resumePill(root, { ...sc, seek: (s) => { seekTo(s); showControls(); }, top: () => Math.max(12, top.getBoundingClientRect().bottom + 8) })); }
+    // («Precise seeking»: every seek on its exact frame, the drags' too — else mpv's own, exact for a jump to a time.)
+    if (mpv && P.preciseSeek) mpv.set('hr-seek', 'yes');
     if (mem?.speed) setSpeed(mem.speed); S.restoreTiming();
     restorePicture();
-    void video.play().catch(() => undefined);
+    if (openPaused) { video.pause(); showControls(); } else void video.play().catch(() => undefined);
     // (A torrent watched while it comes, on a phone: its length told, so the download keeps ~30 s of it ahead.)
     if (src.task?.kind === 'torrent' && Number.isFinite(video.duration) && video.duration > 0) { const f = src.task.files.find((g) => g.index === (src.fileIndex ?? 0)); void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { streamHint?(o: { id: string; fileIndex: number; duration: number; size: number }): Promise<void> } | null)?.streamHint?.({ id: src.task!.id, fileIndex: src.fileIndex ?? 0, duration: video.duration, size: f?.size ?? 0 }).catch(() => undefined)); }
     measureFps(); void checkSound(); window.setTimeout(() => void S.autoSubs(), 4000);
@@ -429,19 +440,30 @@ export function openPlayer(src: PlayerSource): void {
       const st = await d?.streamStats?.({ id: tk.id }).catch(() => null);
       if (st) { down = st.down; peers = st.peers; } else { const { getEngine } = await import('../engine'); const x = (await getEngine().list().catch(() => [] as Task[])).find((y) => y.id === tk.id); if (x) { down = x.downSpeed; peers = x.peers; } }
       waitLine.textContent = guard?.line() ?? (peers === 0 ? t('waitNoPeers') : t('waitSwarm', { speed: `${formatBytes(down)}/s`, n: localDigits(peers ?? 0) }));
-    } else waitLine.textContent = guard?.line() ?? t('waitBuffering');
+    } else waitLine.textContent = guard?.line() ?? (pctNow ? t('loadingPct', { n: localDigits(pctNow) }) : t('waitBuffering'));
     waitLine.hidden = false; fitWait(); waitTimer = window.setTimeout(() => void waitTick(), 1000);
   };
   // (0.26.7) The words under the ring are drawn only where they stay above the subtitle zone: else screen readers only.
   const fitWait = () => { waitLine.classList.remove('sr'); const cs = getComputedStyle(root); const vt = parseFloat(cs.getPropertyValue('--vr-t')) || 0, vh = parseFloat(cs.getPropertyValue('--vr-h')) || root.clientHeight; const rr = root.getBoundingClientRect(); const r = waitLine.getBoundingClientRect(); if (r.bottom > rr.top + vt + vh * 0.6 || r.top < rr.top + vt - 1) waitLine.classList.add('sr'); };
-  const setBusy = () => { if (centre.classList.contains('busy')) return; centre.classList.add('busy'); clearTimeout(waitTimer); waitTimer = window.setTimeout(() => void waitTick(), 1500); };
-  const unbusy = () => { gate.stop(); centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; };
+  // (How much is loaded while mpv waits for data — its cache-buffering-state, 1–99 % —: in the ring, and «Loading 42%»
+  // for screen readers; asked twice a second while the ring shows.)
+  const pctEl = h('b', { class: 'kt-loadpct', 'aria-hidden': 'true', hidden: true }); centre.append(pctEl); let pctNow = 0; let pctTimer = 0;
+  const pctTick = async () => {
+    pctTimer = 0; if (!mpv || playerGone || !centre.classList.contains('busy')) { pctNow = 0; pctEl.hidden = true; return; }
+    const v = Math.round(Number(await mpv.get('cache-buffering-state').catch(() => null)));
+    if (playerGone || !centre.classList.contains('busy')) { pctNow = 0; pctEl.hidden = true; return; }
+    pctNow = v >= 1 && v <= 99 ? v : 0; pctEl.hidden = !pctNow; if (pctNow) pctEl.textContent = `${localDigits(pctNow)}%`;
+    pctTimer = window.setTimeout(() => void pctTick(), 500);
+  };
+  const pctStop = () => { window.clearTimeout(pctTimer); pctTimer = 0; pctNow = 0; pctEl.hidden = true; };
+  const setBusy = () => { if (centre.classList.contains('busy')) return; centre.classList.add('busy'); clearTimeout(waitTimer); waitTimer = window.setTimeout(() => void waitTick(), 1500); if (mpv && !pctTimer) pctTimer = window.setTimeout(() => void pctTick(), 250); };
+  const unbusy = () => { gate.stop(); centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; pctStop(); };
   // (0.26.7) One ring, only while playback really waits for data (mpv: paused for cache, or a seek until it lands —
   // never a paused picture whose data is there), after BUSY_DELAY so a short wait does not flicker, gone at once when
   // it ends; the words under it are for screen readers (and the first moments before any picture), never drawn over
   // the subtitles (styles: .kt-centre.busy, .kt-wait).
   const waitsNow = (): boolean => { const k = (video as unknown as { ktWaiting?: boolean }).ktWaiting; return k === undefined ? true : k; };
-  const gate = busyGate({ show: setBusy, hide: () => { centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; } });
+  const gate = busyGate({ show: setBusy, hide: () => { centre.classList.remove('busy'); clearTimeout(waitTimer); waitLine.hidden = true; pctStop(); } });
   video.addEventListener('waiting', () => { if (waitsNow()) gate.set(true); });
   video.addEventListener('kt-busy', () => gate.set(waitsNow()));
   const settled = () => { if (!mpv || !waitsNow()) unbusy(); };
@@ -497,8 +519,14 @@ export function openPlayer(src: PlayerSource): void {
   const playedEl = bar.querySelector('.kt-played') as HTMLElement; const knobEl = bar.querySelector('.kt-knob') as HTMLElement; const painted = { now: '', end: '', pct: '', max: '', val: '' };
   function paintTime(c = video.currentTime, d = video.duration || 0, force = false) {
     if (!controlsOn && !force) return;
+    // (While the bar is dragged on a phone, the time follows the place dragged to, not the coarse seeks behind it.)
+    if (scrubbing && scrubTo !== null && !pcUi) c = scrubTo;
     const now = fmtTime(c); if (now !== painted.now) { painted.now = now; timeNow.textContent = now; }
-    if (d) { const end = endsAt ? t('endsAt', { t: new Date(Date.now() + ((d - c) / (video.playbackRate || 1)) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime((d - c) / (video.playbackRate || 1))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
+    // (The time left — seekDrag.ts remaining —: at the playback speed and up to the A/B loop's B, «Remaining time at the
+    // playback speed»; else the file's own.)
+    if (d) { const left = (adjust: boolean) => SD.remaining({ pos: c, duration: d, speed: video.playbackRate || 1, adjust, loopEnd: abLoops && abA !== null ? abB : null });
+      // («Ends at» is a clock: always at the speed.)
+      const end = endsAt ? t('endsAt', { t: new Date(Date.now() + left(true) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime(left(getPrefs().speedRemaining))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
     const pct = d ? `${Math.round(((chrome.pcSeek ? chrome.pcSeek.shownAt(c) : c) / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
     if (d) { const max = String(Math.round(d)); if (max !== painted.max) { painted.max = max; bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', max); } const val = String(Math.round(c)); if (val !== painted.val) { painted.val = val; bar.setAttribute('aria-valuenow', val); bar.setAttribute('aria-valuetext', now); } }
   }
@@ -581,6 +609,8 @@ export function openPlayer(src: PlayerSource): void {
   const hideControls = (byTap = false) => vis.hide(byTap);
   function lock(on: boolean) { locked = on; root.classList.toggle('locked', on); if (on) { root.classList.add('hide-ui'); unlocker.show(); } else showControls(); }
   if (pcUi) vis.wake(); else vis.schedule();
+  // («Show controls when a video starts» off: once it plays, the picture alone — a tap or the pointer brings them.)
+  if (!P.controlsOnPlay) listen(video, 'playing', () => { if (!locked && !scrubbing && !video.paused && !playerGone) hideControls(true); }, { once: true });
 
   // ---- seek bar (with previews of the time under the finger)
   // (Not for a torrent still coming: each preview would fetch pieces far from where it plays.)
@@ -602,15 +632,48 @@ export function openPlayer(src: PlayerSource): void {
   function bubbleAt(clientX: number, t: number) { if (!video.duration) return; if (chrome.pcSeek) { chrome.pcSeek.pill(clientX, t); return; } if (!bubble.isConnected) bar.append(bubble); const r = bar.getBoundingClientRect(); bubble.hidden = false; bubble.textContent = fmtTime(t); { const name = chapterName(t); if (name) bubble.append(h('span', { class: 'kt-pill-chap', dir: 'auto' }, name)); } const w = bubble.offsetWidth || 56; bubble.style.left = `${Math.max(0, Math.min(r.width - w, clientX - r.left - w / 2))}px`; }
   const previewAt = (clientX: number) => { if (!video.duration) return; if (chrome.pcSeek?.onDot(clientX)) { hidePreview(); return; } hoverX = clientX; const f = fracAt(clientX); if (!canPreview() || !pictureFor(f * video.duration)) { preview?.hide(); bubbleAt(clientX, f * video.duration); return; } bubble.hidden = true; chrome.pcSeek?.pill(null); const rr = bar.parentElement!.getBoundingClientRect(); ensurePreview().show(f * video.duration, clientX - rr.left, rr.width); };
   const fracAt = (clientX: number) => { const r = bar.getBoundingClientRect(); const rtl = getComputedStyle(bar).direction === 'rtl'; let f = (clientX - r.left) / r.width; if (rtl) f = 1 - f; return Math.max(0, Math.min(1, f)); };
-  const seekToX = (clientX: number) => { if (video.duration) seekTo(fracAt(clientX) * video.duration); };
+  // (A tap within 8 px of a bookmark lands on it: seekDrag.ts.)
+  const tapTime = (clientX: number) => SD.snapToBookmark(fracAt(clientX) * video.duration, marks.map((m) => m.t), bar.getBoundingClientRect().width, video.duration);
+  const seekToX = (clientX: number) => { if (video.duration) seekTo(tapTime(clientX)); };
+  /** Where time `tm` is on the bar, as a clientX (the preview follows the place, not the finger, in a relative drag). */
+  const xAt = (tm: number) => { const r = bar.getBoundingClientRect(); const f = video.duration ? Math.max(0, Math.min(1, tm / video.duration)) : 0; return r.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f : f) * r.width; };
   // (0.26.7) While the thumb is dragged: the place follows with a few coarse seeks at most (as a sideways swipe);
   // let go, an exact seek to where it was left.
-  let scrubTo: number | null = null; const scrubSeek = (clientX: number) => { if (!video.duration) return; scrubTo = fracAt(clientX) * video.duration; dragSeek.ask(scrubTo); };
+  // (A phone — another player's seek bar —: a tap seeks when the finger lifts (or never, «Seek only by dragging»); a drag
+  // counts from where playback was («Drag from where playback is», the default) or follows the finger; the video
+  // waits while it is dragged; let go near where the drag began — «Release to cancel» — and it goes back there. A
+  // computer's bar seeks where it is clicked and dragged, as before.)
+  let scrubTo: number | null = null; let scrubX0 = 0; let scrubDragged = false; let scrubMoves = 0; let scrubCancel = false; let scrubPlayed = false;
+  const scrubSeek = (clientX: number) => {
+    const d = video.duration; if (!d) return; const P2 = getPrefs();
+    scrubTo = pcUi || !P2.seekRelative ? fracAt(clientX) * d : SD.relativeTo(scrubFrom, clientX - scrubX0, bar.getBoundingClientRect().width, d, getComputedStyle(bar).direction === 'rtl');
+    dragSeek.ask(scrubTo); scrubMoves++;
+    scrubCancel = !pcUi && SD.inCancelZone({ on: P2.seekReleaseCancel, to: scrubTo, from: scrubFrom, duration: d, moves: scrubMoves });
+    bar.classList.toggle('kt-cancel', scrubCancel);
+  };
   const previewSoon = perFrame(previewAt); offs.push(previewSoon.cancel);
-  bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; previewSoon.cancel(); scrubbing = true; scrubFrom = video.currentTime; bar.setPointerCapture(e.pointerId); seekToX(e.clientX); previewAt(e.clientX); e.stopPropagation(); showControls(); vis.hold('scrub', true); });
-  bar.addEventListener('pointermove', (e) => { if (scrubbing) { scrubSeek(e.clientX); flashText(fmtTime(scrubTo ?? video.currentTime)); previewSoon(e.clientX); } else if (e.pointerType === 'mouse') previewSoon(e.clientX); });
-  // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where the finger was.)
-  const endScrub = (e: Event) => { if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); dragSeek.drop(); if (e.type === 'pointercancel') seekTo(scrubFrom); else if (scrubTo !== null) { seekTo(scrubTo); chrome.pcSeek?.landed(scrubTo); } scrubTo = null; vis.hold('scrub', false); };
+  const cancelNote = h('div', { class: 'kt-cancel-note', role: 'status', hidden: true }, t('seekCancelNow'));
+  const cancelSaid = (on: boolean) => { if (on === !cancelNote.hidden) return; if (on) { root.querySelector('.kt-resume-pill')?.remove(); if (!cancelNote.isConnected) root.append(cancelNote); cancelNote.style.top = `${Math.max(12, top.getBoundingClientRect().bottom + 8)}px`; } cancelNote.hidden = !on; };
+  // (The «Wavy» look: the played part a moving wave, flat at a pause and while dragged — waveBar.ts.)
+  const wave = waveBar({ bar, root, video, dragging: () => scrubbing || gesture === 'seek', reduce: () => getPrefs().reduceMotion }); offs.push(() => wave.dispose());
+  bar.addEventListener('pointerdown', (e) => { if (locked || scrubbing) return; previewSoon.cancel(); scrubbing = true; scrubFrom = video.currentTime; scrubX0 = e.clientX; scrubDragged = false; scrubMoves = 0; scrubCancel = false; scrubPlayed = false; bar.setPointerCapture(e.pointerId); bar.classList.add('kt-pressed');
+    if (pcUi) { seekToX(e.clientX); previewAt(e.clientX); } e.stopPropagation(); showControls(); vis.hold('scrub', true); });
+  bar.addEventListener('pointermove', (e) => {
+    if (!scrubbing) { if (e.pointerType === 'mouse') previewSoon(e.clientX); return; }
+    if (!pcUi && !scrubDragged) { if (Math.abs(e.clientX - scrubX0) < SD.DRAG_SLOP_PX) return; scrubDragged = true; bar.classList.add('kt-dragging'); scrubPlayed = !video.paused; if (scrubPlayed) video.pause(); }
+    // («Release to cancel» in a pill under the top bar — the preview may cover the middle —, gone once the place leaves the zone.)
+    scrubSeek(e.clientX); if (scrubCancel) phHud.pill(null); else flashText(fmtTime(scrubTo ?? video.currentTime)); previewSoon(scrubTo !== null ? xAt(scrubTo) : e.clientX); cancelSaid(scrubCancel);
+    if (scrubTo !== null && !pcUi) paintTime(scrubTo, video.duration || 0);
+  });
+  // (A cancel — the browser took the finger — puts the video back where it was; a release leaves it where it was dragged.)
+  const endScrub = (e: Event) => {
+    if (!scrubbing) return; scrubbing = false; previewSoon.cancel(); hidePreview(); dragSeek.drop(); bar.classList.remove('kt-pressed', 'kt-dragging', 'kt-cancel'); cancelSaid(false);
+    if (e.type === 'pointercancel') seekTo(scrubFrom);
+    else if (!pcUi && !scrubDragged) { if (!getPrefs().seekNoTap) seekToX((e as PointerEvent).clientX); }
+    else if (scrubCancel) { seekTo(scrubFrom); flashText(fmtTime(scrubFrom)); }
+    else if (scrubTo !== null) { seekTo(scrubTo); chrome.pcSeek?.landed(scrubTo); }
+    if (scrubPlayed) void video.play().catch(() => undefined);
+    scrubTo = null; scrubCancel = false; scrubPlayed = false; vis.hold('scrub', false); };
   bar.addEventListener('pointerup', endScrub); bar.addEventListener('pointercancel', endScrub); bar.addEventListener('pointerleave', () => { vis.hold('seek', false); if (!scrubbing) { previewSoon.cancel(); hidePreview(); } });
   // (A computer: the bars held open while the pointer is on the seek bar.)
   bar.addEventListener('pointerenter', (e) => { if (pcUi && e.pointerType === 'mouse') vis.hold('seek', true); });
@@ -773,7 +836,9 @@ export function openPlayer(src: PlayerSource): void {
   // seeks at most, exact ones for a short video —, lands exactly where it is let go and plays on; a second finger or a
   // cancelled touch puts it back where it began.
   const remoteSrc = !src.localPath && /^https?:/i.test(src.url) && !/^https?:\/\/(127\.0\.0\.1|localhost)/i.test(src.url);
-  const coarseSeek = (tt: number) => { if (mpv) mpv.command('seek', tt.toFixed(3), `absolute+${GM.dragSeekMode(video.duration || 0)}`); else { const v = video as HTMLVideoElement & { fastSeek?(t: number): void }; if (v.fastSeek && GM.dragSeekMode(video.duration || 0) === 'keyframes') v.fastSeek(tt); else video.currentTime = tt; } };
+  // («Precise seeking»: the drags land on exact frames too.)
+  const dragMode = () => (getPrefs().preciseSeek ? 'exact' : GM.dragSeekMode(video.duration || 0));
+  const coarseSeek = (tt: number) => { if (mpv) mpv.command('seek', tt.toFixed(3), `absolute+${dragMode()}`); else { const v = video as HTMLVideoElement & { fastSeek?(t: number): void }; if (v.fastSeek && dragMode() === 'keyframes') v.fastSeek(tt); else video.currentTime = tt; } };
   const dragSeek = GM.coalescer(coarseSeek, remoteSrc ? GM.COALESCE_REMOTE_MS : GM.COALESCE_LOCAL_MS);
   let seekWasPlaying = false;
   function seekBegin(): void { seekWasPlaying = !video.paused; if (seekWasPlaying) video.pause(); }
@@ -1440,11 +1505,34 @@ export function openPlayer(src: PlayerSource): void {
   /** A phone's speed and sleep-timer menu (menu/speed.ts). */
   const phoneSpeed = (at: 'speed' | 'sleep') => void import('./menu/speed').then((M) => M.phoneSpeedMenu(api, at));
   function addBookmark() { const tm = video.currentTime; marks = [...marks.filter((m) => Math.abs(m.t - tm) > 1), { t: tm, label: fmtTime(tm) }].sort((a, b) => a.t - b.t); remember(key, { marks }); drawMarks(); flashText(`🔖 ${fmtTime(tm)}`); }
-  function bookmarksSheet() {
-    const sh = openMenu(t('bookmarks')); const list = h('div', { class: 'dest-list' });
-    const draw = () => list.replaceChildren(...(marks.length ? marks.map((m, i) => h('div', { class: 'dest-row kt-mark-row' }, h('button', { type: 'button', class: 'grow plain', onclick: () => { seekTo(m.t); sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name', dir: 'auto' }, m.label), h('small', { class: 'src' }, fmtTime(m.t))),
-      iconButton('pen', t('rename'), () => { const v = prompt(t('rename'), m.label); if (v !== null) { m.label = v.trim() || fmtTime(m.t); remember(key, { marks }); draw(); drawMarks(); } }), iconButton('trash', t('delete'), () => { const was = [...marks]; const put = (l: Bookmark[]) => { marks = [...l]; remember(key, { marks }); draw(); drawMarks(); }; const left = marks.filter((x) => x !== m); put(left); offerUndo(t('bookmarkRemoved', { t: m.label }), () => put(was), () => put(left), { scope: 'player' }); }))) : [h('p', { class: 'src' }, t('bookmarksNone'))]));
-    draw(); sh.body.append(list); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { addBookmark(); draw(); } }, icon('bookmarkAdd'), t('bookmarkHere', { t: fmtTime(video.currentTime) })));
+  /** The chapters and the bookmarks in one list by time (another player's sheet): «Add bookmark here» at its head, the
+   *  stop playing now lit; a bookmark held (or right-clicked) is renamed or deleted. */
+  function stopsSheet() {
+    const sh = openMenu(t('toolChaptersBookmarks'), { id: 'stops' }); const list = h('div', { class: 'dest-list kt-stops' });
+    const draw = () => {
+      const stops = SD.mergeStops(chapters, marks); const on = SD.activeStop(stops, video.currentTime);
+      const add = h('button', { type: 'button', class: 'dest-row kt-stop-add', onclick: () => { addBookmark(); draw(); } }, icon('bookmarkAdd'), h('span', { class: 'name grow' }, t('bookmarkAddHere')), h('small', { class: 'src', dir: 'ltr' }, fmtTime(video.currentTime)));
+      list.replaceChildren(add, ...stops.map((st, i) => {
+        const row = h('button', { type: 'button', class: `dest-row kt-stop ${st.kind}${i === on ? ' on' : ''}`, 'data-kind': st.kind, onclick: () => { seekTo(st.at); sh.close(); } },
+          st.kind === 'bookmark' ? icon('bookmark') : h('span', { class: 'ep-num' }, localDigits(st.index + 1)),
+          h('span', { class: 'name grow', dir: 'auto' }, st.title || (st.kind === 'chapter' ? t('chapterN', { n: localDigits(st.index + 1) }) : fmtTime(st.at))), h('small', { class: 'src', dir: 'ltr' }, fmtTime(st.at)));
+        if (st.kind === 'bookmark') { const m = marks[st.index]; onLongPress(row, () => editBookmark(m, draw)); }
+        return row; }),
+        h('p', { class: 'hint' }, t(marks.length ? 'bookmarkHoldHint' : 'bookmarksNone')));
+      list.querySelector<HTMLElement>('.kt-stop.on')?.scrollIntoView?.({ block: 'nearest' });
+    };
+    draw(); sh.body.append(list);
+  }
+  /** A bookmark's name changed, or the bookmark deleted (with Undo). */
+  function editBookmark(m: Bookmark, redraw: () => void) {
+    const sh = openMenu(t('bookmarkName'), { id: 'bookmark-edit', stack: true }); const input = h('input', { type: 'text', dir: 'auto', value: m.label, 'aria-label': t('bookmarkName') }) as HTMLInputElement;
+    const put = (l: Bookmark[]) => { marks = [...l]; remember(key, { marks }); drawMarks(); redraw(); };
+    const save = () => { m.label = input.value.trim() || fmtTime(m.t); put(marks); sh.close(); };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    sh.body.append(input);
+    sh.actions.append(h('button', { type: 'button', class: 'btn text kt-bm-del', onclick: () => { const was = [...marks]; const left = marks.filter((x) => x !== m); put(left); sh.close(); offerUndo(t('bookmarkRemoved', { t: m.label }), () => put(was), () => put(left), { scope: 'player' }); } }, icon('trash'), t('delete')),
+      h('button', { type: 'button', class: 'btn primary', onclick: save }, t('rename')));
+    setTimeout(() => input.select(), 50);
   }
   function jumpSheet() {
     const sh = openMenu(t('jumpToTime')); const input = h('input', { type: 'text', dir: 'ltr', inputmode: 'numeric', placeholder: '1:23:45', value: fmtTime(video.currentTime).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))) }) as HTMLInputElement;
@@ -1774,7 +1862,9 @@ export function openPlayer(src: PlayerSource): void {
       const key = KT.keysOf(KT.loadKeys()).stats.map(KT.comboLabel).join(' / ');
       const subName = () => { if (mpv) { const x = mpv.tracks().find((y) => y.type === 'sub' && y.selected); return x ? x.title || x.lang || `#${x.id}` : null; } return S.current ? S.current.name : null; };
       const audioName = () => { if (mpv) { const y = mpv.tracks().find((z) => z.type === 'audio' && z.selected); return y ? y.title || y.lang || `#${y.id}` : null; } const x = (audioRows() ?? []).find((y) => y.selected); return x ? x.title || x.lang || null : null; };
-      statsOff = m.openStats(root, { video, engine: () => (mpv ? 'mpv' : beside ? 'webff' : 'web'), fps: () => fps, mpvGet: mpv ? (n) => mpv.get(n) : null, audio: audioName, sub: subName, level: () => video.volume * boost, key });
+      statsOff = m.openStats(root, { video, engine: () => (mpv ? 'mpv' : beside ? 'webff' : 'web'), fps: () => fps, mpvGet: mpv ? (n) => mpv.get(n) : null, audio: audioName, sub: subName, level: () => video.volume * boost, key,
+        // (The page chosen in Settings → Player → Recovery & stats; the keys page lists the reader's real keys.)
+        page: getPrefs().statsPage, keys: () => { const tbl = KT.keysOf(KT.loadKeys()); return KT.KEY_ACTIONS.filter((x) => tbl[x.id].length).map((x) => [x.id === 'seekPercent' ? '0–9' : tbl[x.id].map(KT.comboLabel).join(' / '), t(x.label as 'scPlayPause')] as [string, string]); } });
       drawTools();
     });
   }
@@ -1806,13 +1896,13 @@ export function openPlayer(src: PlayerSource): void {
       ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? episodesPanel() : batchSheet()), localDigits(batchFiles().length))] : []),
       ...(!(src.playlist && src.playlist.length > 1) && batchFiles().length <= 1 && metaNow()?.episode && (metaNow()?.anilistId || metaNow()?.imdbId) ? [row('list', t('episodes'), () => episodesPanel())] : []),
       ...(metaNow()?.anilistId || metaNow()?.imdbId || src.another ? [row('swap', t('scStreams'), () => streamsPanel())] : []),
-      row('bookmark', t('bookmarks'), () => bookmarksSheet(), marks.length ? localDigits(marks.length) : undefined),
+      row('bookmark', t('bookmarks'), () => stopsSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
       ...(src.playlist && src.playlist.length > 1 ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
       row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
-      ...(chapters.length ? [row('toc', t('chapters'), () => chaptersSheet(), localDigits(chapters.length))] : []),
+      ...(chapters.length ? [row('toc', t('chapters'), () => stopsSheet(), localDigits(chapters.length))] : []),
       row(pictureOff ? 'eye' : 'music', pictureOff ? t('pictureOn') : t('pictureOff'), () => { pictureOff = !pictureOff; root.classList.toggle('picture-off', pictureOff); }),
       row('heart', getPrefs().ambient ? t('ambientOff') : t('ambientOn'), () => { updatePrefs({ ambient: !getPrefs().ambient }); ambientTick(); }),
       ...(remote && !video.disableRemotePlayback ? [row('tv', t('castTo'), () => void cast())] : []),
@@ -1869,11 +1959,14 @@ export function openPlayer(src: PlayerSource): void {
       if (keys.includes('aspect')) { aspect = getPrefs().aspect; applyAspect(); }
       if (keys.includes('showClock')) clock.hidden = !getPrefs().showClock;
       if (keys.includes('gesturesInPanels')) syncGp();
-      if (keys.some((k) => ['accent', 'seekStyle', 'controlsDim', 'showTitle', 'chapterMarks', 'controlSize', 'titleScale'].includes(k) || /^seek(Height|Dot|Color|Buf)/.test(k))) S.applySubStyle();
+      if (keys.some((k) => ['accent', 'seekStyle', 'controlsDim', 'showTitle', 'chapterMarks', 'controlSize', 'titleScale', 'seekBounce', 'seekGlass', 'loadingCircle', 'reduceMotion'].includes(k) || /^seek(Height|Dot|Color|Buf)/.test(k))) S.applySubStyle();
       if (keys.includes('titleSeriesFirst')) chrome.paintTitle?.(); if (keys.includes('hdrBadge')) chrome.paintQuality?.();
       if (keys.some((k) => /^fsClock/.test(k))) fsc?.refresh();
       if (keys.some((k) => ['bar', 'abSeparate', 'topTools', 'portraitTools', 'playControls', 'showPrevNext', 'phoneLayout', 'ctlStyle'].includes(k))) drawTools();
-      if (keys.includes('showRemaining')) onTime();
+      if (keys.includes('showRemaining') || keys.includes('speedRemaining')) onTime();
+      // (Precise seeking, at once for the file playing.)
+      if (keys.includes('preciseSeek') && mpv) mpv.set('hr-seek', getPrefs().preciseSeek ? 'yes' : 'default');
+      if (keys.includes('seekStyle')) wave.restyle();
       if (keys.includes('repeat')) repeat = getPrefs().repeat;
       if (keys.includes('ambient')) ambientTick();
       if (keys.includes('pitchCorrection')) video.preservesPitch = getPrefs().pitchCorrection;
@@ -1939,7 +2032,6 @@ export function openPlayer(src: PlayerSource): void {
     if (video.duration) draw(); else video.addEventListener('loadedmetadata', draw, { once: true });
   })();
   function chapterStep(dir: number) { if (!chapters.length) { seekBy(dir * getPrefs().doubleTapSeek); return; } const c = video.currentTime; const i = chapters.findIndex((x) => c >= x.start && c < x.end); const nx = chapters[(i < 0 ? 0 : i) + dir]; if (nx) { seekTo(nx.start); flashText(nx.title || t('chapterN', { n: chapters.indexOf(nx) + 1 })); } }
-  function chaptersSheet() { const sh = openMenu(t('chapters')); sh.body.append(h('div', { class: 'dest-list' }, ...chapters.map((c, i) => h('button', { type: 'button', class: 'dest-row' + (video.currentTime >= c.start && video.currentTime < c.end ? ' on' : ''), onclick: () => { video.currentTime = c.start; sh.close(); } }, h('span', { class: 'ep-num' }, localDigits(i + 1)), h('span', { class: 'name grow', dir: 'auto' }, c.title || t('chapterN', { n: i + 1 })), h('small', { class: 'src' }, fmtTime(c.start)))))); }
   // Dragging the subtitles up or down moves them (another player's way); the position is kept. A pinch on them
   // resizes them.
   // (A swipe sideways on them goes to the next or the previous line; two fingers pinching them change their size.)
@@ -2000,6 +2092,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   function close() {
     closeSheets(); closePop(); keepFrame();
+    if (goingOn) handedOverAt = Date.now();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);
     scr?.close(); scr = null; srvRep?.close(); srvRep = null;

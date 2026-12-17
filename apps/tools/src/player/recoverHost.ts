@@ -18,6 +18,8 @@ export interface RecoverHost {
   gone(): boolean;
   /** A web-view stream's guard (streamGuard.ts) runs: its network rules first. */
   guarded: boolean;
+  /** Opened paused on purpose (recovery.ts openedPaused). */
+  openedPaused?: boolean;
   /** The guard's own «ask again» (Retry on the failure screen), when there is a guard. */
   guardRetry(): boolean;
   /** This player closed to open `next` (no return to the page). */
@@ -41,7 +43,7 @@ export function attachRecovery(o: RecoverHost): Recover {
   const { src, video, mpv, key } = o; const plat = nativePlatform(); const engine: 'mpv' | 'web' = mpv ? 'mpv' : 'web';
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
-  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck, stallMs: stallWaitMs(getPrefs().stallWait) });
+  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck, stallMs: stallWaitMs(getPrefs().stallWait), openedPaused: o.openedPaused });
   let stopped = false; let screen: { close(): void } | null = null;
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's

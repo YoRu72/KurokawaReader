@@ -86,9 +86,9 @@ export function resumeAllowed(pos: number, dur: number, watched = false): boolea
 }
 /** mpv's start, given when it opens (it is not sought later: resume.ts): the place asked for by the opener, else the
  *  kept place under the same rules as the web view's — a finished episode starts again from the beginning. */
-export function mpvStart(o: { startAt?: number; mem?: { pos: number; duration: number; watched?: boolean }; resume: string }): number {
+export function mpvStart(o: { startAt?: number; mem?: { pos: number; duration: number; watched?: boolean }; resume: string; /** «Ask» resuming by itself (resume.ts). */ autoResumeAsk?: boolean }): number {
   if (o.startAt) return o.startAt;
-  const m = o.mem; return m && o.resume === 'always' && resumeAllowed(m.pos, m.duration, !!m.watched) ? m.pos : 0;
+  const m = o.mem; return m && (o.resume === 'always' || (o.resume === 'ask' && o.autoResumeAsk === true)) && resumeAllowed(m.pos, m.duration, !!m.watched) ? m.pos : 0;
 }
 /** A sleep timer carried into the next video: only for the hand-over itself — a next player that never opened leaves
  *  it behind, not for a video opened later. */

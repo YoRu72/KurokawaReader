@@ -51,6 +51,9 @@ export interface RecoveryOpts {
   black?: boolean; stuck?: boolean;
   /** The reader's own stall wait (stallWaitMs); else REC.stallMs. */
   stallMs?: number;
+  /** Opened paused on purpose («Play when opened» off): a start whose data is there waits for the play button —
+   *  no «kick» into playback, no start failure counted while it waits. */
+  openedPaused?: boolean;
 }
 
 export class Recovery {
@@ -72,7 +75,7 @@ export class Recovery {
     if (sig !== this.sig) { this.sig = sig; this.lastMove = this.active; }
     // (Held: hidden, offline, or paused once it has started — or paused at the start with its data there: the play
     // button is the answer, not a spinner. Held time is not counted, and nothing has stalled.)
-    const readyPaused = !this.started && s.paused && s.readyState >= 2 && this.kickedAt >= 0;
+    const readyPaused = !this.started && s.paused && s.readyState >= 2 && (this.kickedAt >= 0 || !!this.o.openedPaused);
     if (s.hidden || s.offline || (this.started && s.paused && !s.waiting) || readyPaused) { this.lastMove = this.active; if (this.stableFrom >= 0) this.stableFrom = this.active; return null; }
     this.active += dt;
     if ((s.w ?? 0) > 0 && (s.h ?? 0) > 0) this.seen = true;

@@ -84,7 +84,7 @@ const serve = () => http.createServer((req, res) => {
   check('reset takes it all back', !(await p.$eval('.kt-video', (v) => v.style.transform)));
   // Bookmarks.
   await seek(4); await p.waitForTimeout(150);
-  await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Bookmarks' }).click(); await p.locator('.sheet .btn.primary', { hasText: 'Bookmark' }).click(); await p.waitForTimeout(150);
+  await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Bookmarks' }).click(); await p.locator('.sheet .kt-stop-add').click(); await p.waitForTimeout(150);
   check('a bookmark on the bar and remembered', (await p.$$('.kt-seek .kt-bm')).length === 1 && await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('kt.player.memory'))).some((m) => (m.marks || []).length === 1)));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   // Jump to a time.
