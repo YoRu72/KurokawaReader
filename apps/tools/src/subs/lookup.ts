@@ -62,3 +62,22 @@ export async function enrich(c: TitleCard): Promise<TitleCard> {
   if (c.kind === 'series' && c.ids.imdb && !c.seasons) { const r = await request(`https://v3-cinemeta.strem.io/meta/series/${c.ids.imdb}.json`).catch(() => null); if (r?.status === 200) { const m = (JSON.parse(r.body) as { meta?: { videos?: { season: number }[] } }).meta; if (m?.videos) c.seasons = Math.max(0, ...m.videos.map((v) => v.season)); } }
   return c;
 }
+
+/** (S5d) When this episode (or the film) came out, asked only when a search found nothing: an anime's from ani.zip, a
+ *  series' episode and a film from the catalogue. Undefined when no one says. */
+export async function airDate(c: TitleCard, season?: number, episode?: number): Promise<string | undefined> {
+  try {
+    if (c.kind === 'anime' && c.ids.anilist && episode != null) {
+      const r = await request(`https://api.ani.zip/mappings?anilist_id=${c.ids.anilist}`); if (r.status !== 200) return undefined;
+      const e = (JSON.parse(r.body) as { episodes?: Record<string, { airdate?: string; airDate?: string; airDateUtc?: string }> }).episodes?.[String(episode)];
+      return e?.airDateUtc || e?.airdate || e?.airDate || undefined;
+    }
+    if (!c.ids.imdb) return undefined;
+    const r = await request(`https://v3-cinemeta.strem.io/meta/${c.kind === 'movie' ? 'movie' : 'series'}/${c.ids.imdb}.json`); if (r.status !== 200) return undefined;
+    const m = (JSON.parse(r.body) as { meta?: { released?: string; videos?: { season?: number; episode?: number; number?: number; released?: string }[] } }).meta;
+    if (c.kind === 'movie') return m?.released || undefined;
+    return m?.videos?.find((v) => v.season === (season ?? 1) && (v.episode ?? v.number) === episode)?.released || undefined;
+  } catch { return undefined; }
+}
+/** Out less than two weeks ago (or not yet): subtitles are seldom published by then. */
+export function isVeryNew(date: string | undefined, now = Date.now()): boolean { if (!date) return false; const at = Date.parse(date); return Number.isFinite(at) && (now - at) / 86_400_000 < 14; }

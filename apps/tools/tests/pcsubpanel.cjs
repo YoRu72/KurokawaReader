@@ -69,7 +69,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await openPanel();
     const g = await p.evaluate(() => {
       const pop = document.querySelector('.pcx-subpanel'); if (!pop) return null; const r = pop.getBoundingClientRect(); const cols = ['.pcx-sp-rail', '.pcx-sp-mid', '.pcx-sp-side'].map((s) => pop.querySelector(s).getBoundingClientRect());
-      const rows = [...pop.querySelectorAll('.pcx-sp-row')].map((x) => ({ t: x.querySelector('.pcx-track-title').textContent, pct: x.querySelector('.pcx-sp-est span:last-child').textContent, on: x.classList.contains('sel') }));
+      const rows = [...pop.querySelectorAll('.pcx-sp-row')].map((x) => ({ t: x.querySelector('.pcx-track-title').dataset.raw, pct: x.querySelector('.pcx-sp-est span:last-child').textContent, on: x.classList.contains('sel') }));
       return { w: Math.round(r.width), h: Math.round(r.height), right: Math.round(innerWidth - r.right), dir: pop.getAttribute('dir'), cols: cols.map((c) => [Math.round(c.left), Math.round(c.width)]), checks: pop.querySelectorAll('input[type=checkbox]').length, switches: [...pop.querySelectorAll('[role=switch]')].length, nonSwitchToggles: [...pop.querySelectorAll('[aria-checked]')].filter((x) => x.getAttribute('role') !== 'switch').length,
         rows, langs: [...pop.querySelectorAll('.pcx-sp-lang')].map((b) => b.textContent), better: pop.querySelector('.pcx-sp-better')?.textContent ?? null };
     });
@@ -87,7 +87,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await shot(p, 'panel');
     // ---- a row picked; the size stepper live
     const before = await p.evaluate(() => ({ cue: document.querySelector('.kt-subs .kt-cue')?.textContent ?? '', size: parseFloat(getComputedStyle(document.querySelector('.kt-subs .kt-cue') ?? document.body).fontSize) }));
-    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => !x.classList.contains('sel') && /\.srt$/.test(x.querySelector('.pcx-track-title').textContent)); r?.querySelector('.pcx-sp-pick').click(); });
+    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => !x.classList.contains('sel') && /\.srt$/.test(x.querySelector('.pcx-track-title').dataset.raw)); r?.querySelector('.pcx-sp-pick').click(); });
     await sleep(700);
     const picked = await p.evaluate(() => ({ cue: document.querySelector('.kt-subs .kt-cue')?.textContent ?? '', sel: document.querySelector('.pcx-sp-row.sel .pcx-track-title')?.textContent, open: !!document.querySelector('.pcx-subpanel') }));
     ok(`${T} a row picked: its dot, its lines on screen, the panel still open`, !!picked.sel && picked.open && picked.cue !== before.cue, { before: before.cue, picked });
@@ -163,7 +163,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     // ---- a styled subtitle: the bar's colour reaches it with «Override with my style»
     if (full) {
       await openPanel(); await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-lang')].find((b) => /English|الإنجليزية/.test(b.textContent))?.click()); await sleep(200);
-      await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-row')].find((x) => /\.ass$/.test(x.querySelector('.pcx-track-title').textContent))?.querySelector('.pcx-sp-pick').click()); await sleep(2500);
+      await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-row')].find((x) => /\.ass$/.test(x.querySelector('.pcx-track-title').dataset.raw))?.querySelector('.pcx-sp-pick').click()); await sleep(2500);
       await p.keyboard.press('Escape'); await sleep(200); await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-tools .pcx-pop-close').click()); await sleep(300);
       await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(200);
       await p.evaluate(() => { const s = document.querySelector('.pcx-sb-override'); if (s?.getAttribute('aria-checked') === 'false') s.click(); }); await sleep(200);

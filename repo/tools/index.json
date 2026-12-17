@@ -804,7 +804,8 @@
         "subs-subf2m",
         "subs-animetosho",
         "subs-jimaku",
-        "subs-yify"
+        "subs-yify",
+        "subs-wyzie"
       ]
     },
     {
@@ -971,6 +972,37 @@
       "sha256": "5fc851f2d7c2effe43c75a140afe69ff1a42a3a142945446fe63b21ad0664c1d",
       "size": 2281,
       "icon": "subtitles"
+    },
+    {
+      "id": "subs-wyzie",
+      "kind": "subtitle-source",
+      "parent": "subtitles",
+      "name": "Wyzie Subs",
+      "description": "sub.wyzie.io — films and series by IMDb id, many sites in one search; a free key from sub.wyzie.io/redeem.",
+      "descriptions": {
+        "ar": "sub.wyzie.io — الأفلام والمسلسلات بمعرّف IMDb، مواقع عدة في بحث واحد؛ مفتاح مجاني من sub.wyzie.io/redeem.",
+        "ja": "sub.wyzie.io — IMDb ID で映画とシリーズを検索、複数のサイトを一度に。無料キーは sub.wyzie.io/redeem で。",
+        "ko": "sub.wyzie.io — IMDb ID로 영화와 시리즈를 찾고 여러 사이트를 한 번에 검색합니다. 무료 키는 sub.wyzie.io/redeem에서.",
+        "zh": "sub.wyzie.io — 按 IMDb ID 查找电影和剧集，一次搜索多个网站；免费密钥见 sub.wyzie.io/redeem。"
+      },
+      "version": "0.1.0",
+      "module": "subs/wyzie.mjs",
+      "sha256": "1ba8009353452d1dc62e66fd3cf6895ad41c927bcf0955cac1c551792882b2ec",
+      "size": 2566,
+      "icon": "subtitles",
+      "settings": [
+        {
+          "id": "apiKey",
+          "label": "Wyzie API key",
+          "labels": {
+            "ar": "مفتاح واجهة Wyzie",
+            "ja": "Wyzie の API キー",
+            "ko": "Wyzie API 키",
+            "zh": "Wyzie API 密钥"
+          },
+          "type": "password"
+        }
+      ]
     },
     {
       "id": "video",

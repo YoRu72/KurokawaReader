@@ -912,7 +912,8 @@ export function subtitlesPart(c: SubsCtx) {
   async function tracksTab(sh: { close(): void; body: HTMLElement }): Promise<Node[]> {
     // (The list mirrors the engine — mpv's sid / secondary-sid, the page's own track and second line —; no «off» row
     // and no «off» words: a switch turned off says it.)
-    const list = h('div', { class: 'dest-list kt-sublist' });
+    const list = h('div', { class: 'dest-list kt-sublist' }); const matchBox = h('div', { class: 'kt-submatch' });
+    const [TM, streamF] = await Promise.all([import('./trackMatch'), streamNow()]);
     // (S9, as Harbor's rows: the switch makes a track the main subtitle — off turns them off —; «2nd» on any other text
     // track shows it as the second for this video.)
     const subRow = (slot: Slot, name: string, meta: string, marks: string[] = [], picture = false) => {
@@ -928,9 +929,13 @@ export function subtitlesPart(c: SubsCtx) {
       // (Each row's marks: the file's default and forced flags, a track for the hard of hearing — S1/S3.)
       // (S4: the classification labels — releaseMatch.ts classLabels, Harbor's —, after the file's default flag.)
       const marks = (o: { default?: boolean; forced?: boolean; name?: string; title?: string; id?: string | number }) => [o.default ? t('subMarkDefault') : '', ...classLabels({ hearingImpaired: isSdhTrack(o), forced: !!o.forced || isForcedTrack({ ...o, id: '' }), machineTranslated: String(o.id ?? '').includes('→') }, t, 'compact').map((x) => x.label)].filter(Boolean);
-      if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); return subRow({ k: 'mpv', id: x.id }, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), marks(x), isPictureCodec(x.codec)); }));
-      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); return subRow({ k: 'page', id: tr.id }, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr)); }));
+      // (S4b: each row kept with what trackMatch.ts judges and filters it by)
+      const items: import('./trackMatch').TrackItem[] = []; const now = slotsNow();
+      const item = (el: HTMLElement, slot: Slot, text: string, external: boolean, o: { forced?: boolean; name?: string; title?: string }) => { items.push({ el, slot, text, external, forced: !!o.forced || isForcedTrack({ ...o, id: '' }), sdh: isSdhTrack(o), on: sameSlot(now[0], slot) }); return el; };
+      if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); const slot: Slot = { k: 'mpv', id: x.id }; return item(subRow(slot, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), marks(x), isPictureCodec(x.codec)), slot, x.title ?? '', false, x); }));
+      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); const slot: Slot = { k: 'page', id: tr.id }; return item(subRow(slot, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr)), slot, tr.name, true, tr); }));
       list.replaceChildren(...rows); hint.hidden = !!rows.length && !hintOpen;
+      matchBox.replaceChildren(...TM.decorate(items, streamF(), (slot) => void pickMain(slot), drawList));
     };
     const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); if (await loadPicked([{ name: f.name, bytes }])) sh.close(); void offerFrom(f, bytes); fileIn.value = ''; } }) as HTMLInputElement;   // (chosen by hand, like every other way in: a pack arriving later keeps off it, the show remembers it)
     // (The ways to add one: one compact row of equal buttons — a file, a search, the phone's own files, the voice, a
@@ -955,7 +960,7 @@ export function subtitlesPart(c: SubsCtx) {
     // («Find subtitles automatically» here, under the ways to add one — where it is looked for —, as well as in Settings.)
     const autoSw = h('label', { class: 'dest-row switch-row kt-auto-switch' }, h('span', { class: 'grow' }, h('span', { class: 'name' }, t('subAutoOn')), h('small', { class: 'src' }, t('subAutoMenuHint'))),
       h('input', { type: 'checkbox', role: 'switch', class: 'kt-auto-sw', checked: !!getPrefs().autoSubs, 'aria-label': t('subAutoOn'), onchange: (e: Event) => void setAuto((e.target as HTMLInputElement).checked) }));
-    return [list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, autoSw, fileIn];
+    return [matchBox, list, ...(autoGetBox.firstChild ? [autoGetBox] : []), fontsLine(sh.close), ...(autoBox ? [autoBox] : []), ...(packBox ? [packBox] : []), addHead, hint, adds, autoSw, fileIn];
   }
   /** The settings tabs: the type (font, size, weight, outline, background), the colours (swatches and R/G/B), the
    *  rest (place, the second subtitle, how styled subtitles take the style, the encoding, how a track is chosen, the

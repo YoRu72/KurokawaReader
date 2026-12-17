@@ -61,7 +61,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await sleep(2500);
     const wake = async () => { await p.mouse.move(W / 2, H / 3); await p.mouse.move(W / 2 + 20, H / 3 + 20); await sleep(250); };
     await wake(); await p.evaluate(() => (document.querySelector('[data-ctl="subs-menu"]') ?? document.querySelector('[data-ctl="subs"]'))?.click()); await p.waitForSelector('.pcx-subpanel', { timeout: 5000 }).catch(() => undefined); await sleep(400);
-    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => /FLUX\.en\.srt$/.test(x.querySelector('.pcx-track-title').textContent)); if (r && !r.classList.contains('sel')) r.querySelector('.pcx-sp-pick').click(); }); await sleep(600);
+    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => /FLUX\.en\.srt$/.test(x.querySelector('.pcx-track-title').dataset.raw)); if (r && !r.classList.contains('sel')) r.querySelector('.pcx-sp-pick').click(); }); await sleep(600);
     const b0 = await p.evaluate(() => { const b = document.querySelector('.pcx-subpanel .pcx-sp-popout'); return b ? { labels: [...document.querySelectorAll('.pcx-subpanel .pcx-pop-close')].map((x) => x.getAttribute('aria-label')), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), cue: document.querySelector('.kt-subs .kt-cue')?.textContent ?? '' } : null; });
     ok(`${T} the panel's head has «Pop out subtitles», not pressed; a line on screen`, !!b0 && b0.pressed === 'false' && !!b0.label && /Line 2/.test(b0.cue), b0);
     await shot(p, 'subpop-button');

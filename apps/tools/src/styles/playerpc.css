@@ -602,6 +602,47 @@ html.pc .kt-player.pcx .pcx-pop .pcx-sp-res:hover { background: rgb(255 255 255 
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-res.busy { opacity: .6; cursor: progress; }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-res.done { box-shadow: inset 0 0 0 1px rgb(134 239 172 / .35); }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-res.fail { box-shadow: inset 0 0 0 1px rgb(252 165 165 / .4); }
+/* (S5b–S5d) the title suggestions, the steppers, the filters, a row's details and «Download to disk» */
+html.pc .kt-player.pcx .pcx-sp-qwrap { position: relative; flex: 1; min-width: 0; }
+html.pc .kt-player.pcx .pcx-sp-qwrap .pcx-pop-search { width: 100%; box-sizing: border-box; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-back { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 999px; color: rgb(255 255 255 / .6); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-back:hover { background: rgb(255 255 255 / .1); color: #fff; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-back[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-sp-suggest { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 6; max-height: 300px; overflow-y: auto; padding: 6px; border-radius: 6px; background: #26272c; border: 1px solid rgb(255 255 255 / .08); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); }
+html.pc .kt-player.pcx .pcx-sp-suggest[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-sug { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; text-align: start; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-sug:is(:hover, .on) { background: rgb(255 255 255 / .08); }
+html.pc .kt-player.pcx .pcx-sp-sug .pcx-track-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+html.pc .kt-player.pcx .pcx-sp-sugcover { flex: none; display: grid; place-items: center; width: 32px; height: 48px; overflow: hidden; border-radius: 4px; background: rgb(255 255 255 / .06); color: rgb(255 255 255 / .45); }
+html.pc .kt-player.pcx .pcx-sp-sugcover img { width: 100%; height: 100%; object-fit: cover; }
+html.pc .kt-player.pcx .pcx-sp-sugline { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px; font: 400 12.5px var(--font-ui); color: rgb(255 255 255 / .6); }
+html.pc .kt-player.pcx .pcx-sp-target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+html.pc .kt-player.pcx .pcx-sp-target:not(:has(> :not([hidden]))) { display: none; }
+html.pc .kt-player.pcx .pcx-sp-kind { display: inline-flex; align-items: center; gap: 5px; font: 600 11.5px var(--font-ui); color: rgb(255 255 255 / .7); }
+html.pc .kt-player.pcx .pcx-sp-kind[hidden], html.pc .kt-player.pcx .pcx-sp-stepnum[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-sp-stepnum { display: flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 8px; background: rgb(255 255 255 / .06); }
+html.pc .kt-player.pcx .pcx-sp-steplabel { padding-inline: 4px 2px; font: 700 10.5px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-stepnum .pcx-sp-num { width: 34px; height: 26px; padding: 0; background: transparent; text-align: center; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-stepnum .pcx-sp-step { width: 24px; height: 24px; border-radius: 6px; }
+html.pc .kt-player.pcx .pcx-sp-sfilters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; }
+html.pc .kt-player.pcx .pcx-sp-sfilters[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-sp-shown { margin-inline-start: auto; font: 400 11px var(--font-ui); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .45); }
+html.pc .kt-player.pcx .pcx-sp-resline { display: flex; align-items: flex-start; gap: 2px; }
+html.pc .kt-player.pcx .pcx-sp-resline .pcx-sp-res { flex: 1; min-width: 0; }
+html.pc .kt-player.pcx .pcx-sp-res .pcx-track-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-ibtn { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 6px; border-radius: 6px; color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-ibtn:hover { background: rgb(255 255 255 / .08); color: #fff; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-ibtn:is(.on, .done) { color: var(--kt-accent, var(--md-primary)); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-ibtn.fail { color: rgb(252 165 165); }
+html.pc .kt-player.pcx .pcx-sp-details { margin: 0 4px 8px; padding: 8px 12px; border-radius: 6px; background: rgb(255 255 255 / .04); font: 400 12px var(--font-ui); color: rgb(255 255 255 / .85); }
+html.pc .kt-player.pcx .pcx-sp-details[hidden] { display: none; }
+html.pc .kt-player.pcx .pcx-sp-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 6px; }
+html.pc .kt-player.pcx .pcx-sp-details dt { color: rgb(255 255 255 / .5); } html.pc .kt-player.pcx .pcx-sp-details dd { margin: 0; overflow-wrap: anywhere; }
+html.pc .kt-player.pcx .pcx-sp-dl { display: inline-flex; align-items: center; gap: 3px; }
+html.pc .kt-player.pcx .pcx-sp-toonew { color: #fff; }
+/* (S24) a long name sliding into view while pointed at (ui/marquee.ts) */
+.kt-mq-on { text-overflow: clip !important; } .kt-mq { display: inline-block; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .kt-mq { transform: none !important; transition: none !important; } }
 html.pc .kt-player.pcx .pcx-sp-badge { flex: none; min-width: 30px; padding: 2px 4px; border-radius: 4px; background: rgb(255 255 255 / .1); text-align: center; font: 700 11px/1.4 var(--font-ui); }
 /* (the pack's and the automatic search's rows, the phone's lists inside the panel) */
 html.pc .kt-player.pcx .pcx-sp-legacy :is(.dest-row, .pack-file) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 6px; color: #fff; text-align: start; font: 400 12.5px var(--font-ui); }

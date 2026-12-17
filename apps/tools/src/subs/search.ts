@@ -10,7 +10,7 @@ import { langRankOf, normLang } from '../player/langPrefs';
 import type { TitleCard } from './lookup';
 
 export interface SubQuery { title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow tt-id when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
-export interface SubResult { title: string; note?: string; language?: string; site: string; url?: string; page?: string; hi?: boolean; partial?: boolean; ai?: boolean; downloads?: number; rating?: number; season?: number; episode?: number; archive?: 'zip' | 'rar' | '7z' | 'xz'; size?: number; resolve?: Record<string, unknown>; addon: string }
+export interface SubResult { title: string; note?: string; language?: string; site: string; url?: string; page?: string; hi?: boolean; /** Only the parts in another language (signs, songs). */ forced?: boolean; partial?: boolean; ai?: boolean; downloads?: number; rating?: number; season?: number; episode?: number; archive?: 'zip' | 'rar' | '7z' | 'xz'; size?: number; resolve?: Record<string, unknown>; addon: string }
 type Mod = { search(q: SubQuery, ctx: { settings: Record<string, unknown>; lang: string }): Promise<SubResult[]>; resolve?(r: SubResult, q: SubQuery, ctx: { settings: Record<string, unknown> }): Promise<{ url: string; name?: string }> };
 
 const mods = new Map<string, Promise<Mod>>();

@@ -16,6 +16,8 @@ import { pcIcon } from './icons';
 import { openPop, type Pop, type PopSpec } from './popover';
 import { readPanelSize, savePanelSize, fitPanelSize, keySize, DEFAULT_PANEL_SIZE, type PanelSize } from './panelSize';
 import { classLabels, rankByRelease, bestMatch, type ReleaseTags, type MatchReason } from '../../subs/releaseMatch';
+import { releaseLabel } from '../../subs/releaseLabel';
+import { armMarquee } from '../../ui/marquee';
 import type { SyncPhase } from '../textSync';
 import type { Slot } from '../subSelect';
 import type { PlayerApi } from '../core';
@@ -110,6 +112,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     // ---- the columns
     const rail = h('nav', { class: 'pcx-sp-rail', 'aria-label': t('psLanguages') });
     const mid = h('section', { class: 'pcx-sp-mid' }); const side = h('aside', { class: 'pcx-sp-side' });
+    armMarquee(mid, '.pcx-sp-row');   // (S24: a long name slides into view while pointed at)
     const rows = () => host.rows();
     const groupKey = (r: PanelRow) => normLang(r.lang) ?? 'und';
     const groups = () => { const m = new Map<string, PanelRow[]>(); for (const r of rows()) { const k = groupKey(r); (m.get(k) ?? m.set(k, []).get(k)!).push(r); } return [...m.entries()].map(([k, v]) => ({ k, label: k === 'und' ? t('psUnknownLang') : host.langName(k) || k, rows: v })); };
@@ -140,7 +143,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
       return h('div', { class: 'pcx-sp-row' + (r.on ? ' sel' : '') + (r.second ? ' sec' : ''), dataset: { slot: `${r.slot.k}:${r.slot.id}` } },
         h('button', { type: 'button', class: 'pcx-sp-pick', 'aria-pressed': String(r.on), onclick: () => { void host.pick(r.on ? null : r.slot).then(redraw); } },
           h('span', { class: 'pcx-track-dot', 'aria-hidden': 'true' }, r.on ? pcIcon('check', 9, 3) : null),
-          h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.name }, r.name),
+          h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.name, dataset: { raw: r.name } }, (r.external && releaseLabel(r.name)) || r.name),
             h('span', { class: 'pcx-sp-meta' }, h('b', { dir: 'auto' }, host.langName(r.lang) || (r.lang ?? '').toUpperCase() || t('psUnknownLang')), h('span', { 'aria-hidden': 'true' }, '·'), h('span', { class: r.imported ? 'acc' : '' }, src), r.fmt ? h('span', { 'aria-hidden': 'true' }, '·') : null, r.fmt ? h('span', { dir: 'ltr' }, r.fmt.toUpperCase()) : null,
               ...tags(r).map(([l, tone]) => h('span', { class: `pcx-sp-tag ${tone}` }, l))))),
         !r.on ? h('button', { type: 'button', class: 'pcx-sp-sec' + (r.second ? ' on' : ''), 'aria-pressed': String(r.second), title: r.second ? t('psStop2nd') : t('psShow2nd'), 'aria-label': r.second ? t('psStop2nd') : t('psShow2nd'), onclick: () => { void host.second(r.second ? null : r.slot).then(redraw); } }, pcIcon('languages', 12, 2.4)) : null,
