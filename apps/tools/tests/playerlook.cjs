@@ -166,9 +166,10 @@ const ADV = { data: { title: { certificate: { rating: 'TV-14' }, parentsGuide: {
       ok(`${tag}: «Not for this title» — gone, kept`, ig.gone && ig.kept.includes('tt0000777'), ig);
       await c2.close(); }
   }
-  { // Off (the default): nothing asked, no card, no clock
+  { // Off (the default): nothing asked, no card, no clock (only the title database's own host counts: the skip-time
+    // services, on by default, are asked by IMDb id — imdb_id= in their address — and are not the advisory)
     const { p, ctx } = await page('pc', 'en', {}); await play(p); await sleep(1500);
-    const r = await p.evaluate(() => ({ card: !!document.querySelector('.kt-advisory'), asked: window.__asked.filter((u) => /imdb/.test(u)).length, clock: !!document.querySelector('.kt-fsclock:not([hidden])'), seekh: document.querySelector('.kt-player').dataset.seekh ?? null, title: document.querySelector('.pcx-title')?.textContent, sub: document.querySelector('.pcx-title2')?.textContent }));
+    const r = await p.evaluate(() => ({ card: !!document.querySelector('.kt-advisory'), asked: window.__asked.filter((u) => /^https?:\/\/[^/?#]*imdb\.com\//.test(u)).length, clock: !!document.querySelector('.kt-fsclock:not([hidden])'), seekh: document.querySelector('.kt-player').dataset.seekh ?? null, title: document.querySelector('.pcx-title')?.textContent, sub: document.querySelector('.pcx-title2')?.textContent }));
     ok('defaults: no advisory asked or shown, no full-screen clock, the seek bar its style\'s own, the show first', !r.card && r.asked === 0 && !r.clock && r.seekh === null && r.title === 'Lantern Bay' && /1/.test(r.sub || ''), r);
     await ctx.close();
   }
