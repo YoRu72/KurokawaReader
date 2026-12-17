@@ -169,6 +169,9 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   await P.findSegments(chapterQ, [P.chaptersProvider, prov, P.fingerprintProvider()], base + '/other');
   ok('…another address → asked again', asked.length === n0 + 2);
   P.clearSegmentCache(); await P.findSegments(chapterQ, [P.chaptersProvider, prov], base); ok('…cleared → asked again', asked.length === n0 + 3);
+  { let up = false; const flaky = P.timestampsProvider({ base: () => base, fetch: fetcher, malOf: async (id) => id + 1000, online: () => up }); const fq = { ...q, key: q.key + '|offline' };
+    const a1 = await P.findSegments(fq, [flaky], base); const n1 = asked.length; up = true; const a2 = await P.findSegments(fq, [flaky], base); const n2 = asked.length; await P.findSegments(fq, [flaky], base);
+    ok('…offline (no answer, not «nothing there») → not kept: asked once back online, then kept', a1.length === 0 && a2.length > 0 && n2 === n1 + 1 && asked.length === n2, [a1.length, a2.length, n1, n2, asked.length]); }
 
   // ---- consensus between the sources (segConsensus.ts)
   const sv = (kind, start, end, service, o = {}) => seg(kind, start, end, 'timestamps', { service, ...o });

@@ -4,7 +4,7 @@
 // (on by default), online, 4 s at most each; a failure is «nothing», and a service that errs is left alone 10 minutes.
 // One of them takes a key of the viewer's own (optional: it answers without one too); none is kept in the code.
 import type { Segment, SegKind } from './segments';
-import { LOOKUP_TIMEOUT_MS, type Fetcher, type SegmentProvider, type SegQuery } from './segSources';
+import { LOOKUP_TIMEOUT_MS, noAnswer, type Fetcher, type SegmentProvider, type SegQuery } from './segSources';
 
 export type ServiceId = 'skipdb' | 'theintrodb' | 'introdb-app';
 /** Their order (after the anime service): the first that has a kind supplies it, unless outvoted. */
@@ -83,15 +83,15 @@ export function serviceProviders(o: { fetch: Fetcher; online?: () => boolean; ke
   return SERVICES.map((id) => ({
     id: 'timestamps' as const,
     async find(q: SegQuery): Promise<Segment[]> {
-      if (o.online && !o.online()) return [];
       const url = serviceUrl(id, q, o.bases?.[id]); if (!url) return [];
+      if (o.online && !o.online()) return noAnswer();
       const key = id === 'theintrodb' ? (o.key?.() ?? '').trim() : '';
-      const coolKey = `${id}|${key}`; if ((cooling.get(coolKey) ?? 0) > now()) return [];
+      const coolKey = `${id}|${key}`; if ((cooling.get(coolKey) ?? 0) > now()) return noAnswer();
       try {
         const r = await o.fetch(url, { timeoutMs: LOOKUP_TIMEOUT_MS, ...(key ? { headers: { 'X-API-Key': key } } : {}) });
-        if (r.status !== 200) { if (r.status !== 404) cooling.set(coolKey, now() + COOL_MS); return []; }
+        if (r.status !== 200) { if (r.status === 404) return []; cooling.set(coolKey, now() + COOL_MS); return noAnswer(); }
         return id === 'skipdb' ? readSkipDb(r.body) : id === 'theintrodb' ? readTheIntroDb(r.body, q.duration) : readIntroDbApp(r.body);
-      } catch { return []; }
+      } catch { return noAnswer(); }
     },
   }));
 }
