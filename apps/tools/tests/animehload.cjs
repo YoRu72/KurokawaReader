@@ -137,7 +137,8 @@ const idb = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.o
 
   // ---- a card pointed at warms its page
   { S.slowPages = true; S.log = []; const { p, ctx } = await open('#/anime?tab=season');
-    const media = () => S.log.filter((x) => /Media\(id: \$id/.test(x.q)).map((x) => x.v.id);
+    // (The show's own request — not its page's further facts, anime/alDetail.ts, asked once the page is up.)
+    const media = () => S.log.filter((x) => /Media\(id: \$id/.test(x.q) && !/tags \{ name rank/.test(x.q)).map((x) => x.v.id);
     const at = (i) => p.evaluate((k) => { const c = document.querySelectorAll('.vgrid .anime-card')[k]; const b = c.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 3, Number(c.dataset.key)]; }, i);
     // (AniList busy with what the screen asked — the season's later pages —: nothing asked ahead.)
     await waitFor(p, () => document.querySelectorAll('.vgrid .anime-card').length >= 10); await sleep(300);
@@ -159,14 +160,16 @@ const idb = (p) => p.evaluate(() => new Promise((res) => { const r = indexedDB.o
 
   // ---- a search's next page by scrolling
   { const { p, ctx } = await open('#/anime?tab=search&q=Show');
+    // (The best match stands above the grid — the top box —: the shows are the grid's and that one.)
+    const shows = (n) => `Number(document.querySelector('.vgrid')?.dataset.count) + (document.querySelector('.top-box')?.dataset.id ? 1 : 0) === ${n}`;
     const pages = () => S.log.filter((x) => /\$q: String, \$page/.test(x.q)).map((x) => x.v.page || 1);
-    await waitFor(p, () => document.querySelector('.vgrid')?.dataset.count === '50'); await sleep(500);
+    await waitFor(p, shows(50)); await sleep(500);
     ok('scroll: the first page alone at first', Math.max(...pages()) === 1, pages());
     await p.evaluate(`(() => { const s = ${scrollerJs}; s.scrollTop = s.scrollHeight; })()`);
-    ok('scroll: the next page asked by scrolling, no click', await waitFor(p, () => document.querySelector('.vgrid')?.dataset.count === '100'), pages());
+    ok('scroll: the next page asked by scrolling, no click', await waitFor(p, shows(100)), pages());
     ok('scroll: the button kept for the keyboard', await p.evaluate(() => { const b = document.querySelector('.anime-more'); return !!b && b.tagName === 'BUTTON' && !b.hidden; }));
     await p.focus('.anime-more'); await p.keyboard.press('Enter');
-    ok('scroll: the last page reached, the button gone', await waitFor(p, () => document.querySelector('.vgrid')?.dataset.count === '150' && document.querySelector('.anime-more').hidden), pages());
+    ok('scroll: the last page reached, the button gone', await waitFor(p, `${shows(150)} && document.querySelector('.anime-more').hidden`), pages());
     ok('scroll: no page asked twice', new Set(pages()).size === pages().length, pages());
     await ctx.close(); }
 
