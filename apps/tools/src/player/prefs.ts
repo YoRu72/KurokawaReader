@@ -1,5 +1,6 @@
 import { pk } from '../library/profiles';
 import { foldLegacy } from './subPrefs';
+import { getSettings } from '../settings';
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
 // apart from the app's settings; the keys are other players' ideas in the app's words.
 /** What a tap does in a zone: also the subtitle line before/after (a plain seek when there are none), the playlist's
@@ -243,10 +244,17 @@ const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM(
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];
 /** Every memory (read only: the tracking services' resume positions are matched to them, sync/run.ts). */
 export const memories = (): Readonly<Memory> => memory();
+/** The library's history settings (views/vlib.ts LibPrefs; read here without loading it). */
+const libHistory = (): { historyExternal: boolean; historyMax: number } => { try { const o = JSON.parse(localStorage.getItem('kt.videos.lib') ?? '{}') as { historyExternal?: boolean; historyMax?: number }; return { historyExternal: o.historyExternal !== false, historyMax: typeof o.historyMax === 'number' ? o.historyMax : 1000 }; } catch { return { historyExternal: true, historyMax: 1000 }; } };
+/** (LIB-21) The video playing came from another app (its «Open with»): kept out of the history when asked. */
+let fromOtherApp = false;
+export const historyFrom = (external: boolean): void => { fromOtherApp = external; };
 export function remember(key: string, m: Partial<VideoMemory>): void {
+  // (LIB-21) Nothing kept with Incognito on, nor for a video another app handed in when the library says so.
+  if (getSettings().incognito) return; const lp = libHistory(); if (fromOtherApp && !lp.historyExternal) return;
   const all = memory(); const prev: VideoMemory = all[key] ?? { pos: 0, duration: 0, at: 0 }; all[key] = { ...prev, ...m, at: Date.now() };
-  // The oldest forgotten past three hundred videos.
-  const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
+  // The oldest forgotten past the number chosen in the library's settings (none: all kept).
+  const cap = lp.historyMax; const keys = Object.keys(all); if (cap > 0 && keys.length > cap) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - cap)) delete all[k];
   try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ }
 }
 /** A place brought from another app (sync/stremio.ts) with its own time: kept only where nothing newer is remembered
@@ -256,7 +264,7 @@ export function bringMemory(key: string, m: Pick<VideoMemory, 'pos' | 'duration'
   if (Object.values(all).some((x) => same(x) && x.at >= m.at)) return false;
   // (Watched again there since: no longer finished here.)
   all[key] = { ...(all[key] ?? {}), ...m, watched: false };
-  const keys = Object.keys(all); if (keys.length > 300) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 300)) delete all[k];
+  const cap = libHistory().historyMax; const keys = Object.keys(all); if (cap > 0 && keys.length > cap) for (const k of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - cap)) delete all[k];
   try { localStorage.setItem(MEM(), JSON.stringify(all)); } catch { /* full */ } return true;
 }
 /** The track a video's remembered delay and scale belong to: the one they were set on, else (older memories) the one

@@ -22,8 +22,8 @@ const load = (file) => { const esbuild = require(path.join(ROOT, 'node_modules',
 
 function table() {
   const T = JSON.parse(fs.readFileSync(path.join(A, 'openwith.json'), 'utf8')); const E = T.entries; const gen = E.filter((e) => e.generated);
-  ok('seven aliases written from the table, four hand-written ones switchable', gen.map((e) => e.alias).join() === 'KtArchive,KtArchiveShare,KtFolder,KtImage,KtText,KtAnyFile,KtBrowse' && E.filter((e) => !e.generated).map((e) => e.alias).join() === 'KtSave,KtPickActivity,KtInstaller,KtPlayer');
-  ok('defaults: picture, text and the catch-all off, the rest on', E.filter((e) => !e.on).map((e) => e.id).join() === 'image,text,any');
+  ok('eight aliases written from the table (Media info the last), four hand-written ones switchable', gen.map((e) => e.alias).join() === 'KtArchive,KtArchiveShare,KtFolder,KtImage,KtText,KtAnyFile,KtBrowse,KtMediaInfo' && E.filter((e) => !e.generated).map((e) => e.alias).join() === 'KtSave,KtPickActivity,KtInstaller,KtPlayer');
+  ok('defaults: picture, text, the catch-all and Media info off, the rest on', E.filter((e) => !e.on).map((e) => e.id).join() === 'image,text,any,mediaInfo');
   ok('every filter with path patterns has android:host="*" and content/file', gen.every((e) => e.filters.every((f) => !f.exts || (f.host === '*' && JSON.stringify(f.schemes) === '["content","file"]'))));
   const arc = E.find((e) => e.id === 'archive'); const exts = arc.filters[1].exts;
   ok('archives: what archives.ts reads (zip, cbz, 7z, rar, tar, tgz, txz, tbz2, gz, xz, bz2, .001, .z01)', ['zip', 'cbz', '7z', 'rar', 'tar', 'tgz', 'txz', 'tbz2', 'gz', 'xz', 'bz2', '001', 'z01'].every((x) => exts.includes(x)));
@@ -157,6 +157,7 @@ function logic(L) {
   ok('folder here → that folder; a file\'s folder; not on the phone → said so', step('folder', [it({ dir: true, path: '/s/D' })]).path === '/s/D' && step('folder', [it({ path: '/s/D/f.txt' })]).path === '/s/D' && step('folder', [it({ dir: true })]).why === 'notHere');
   ok('browse with nothing → Downloads; with a root → that folder', step('browse', []).to === 'downloads' && step('browse', [it({ dir: true, path: '/storage/emulated/0' })]).path === '/storage/emulated/0');
   ok('a link nobody can read → «unreadable»; nothing came → «nothing»', step('text', [it({ readable: false })]).why === 'unreadable' && step('any', []).why === 'nothing');
+  ok('mediaInfo → the Media info sheet (a video handed in by Open with or Share)', step('mediaInfo', [it({ name: 'a.mkv' })]).to === 'mediainfo' && step('mediaInfo', [it({ name: 'a.mkv' })]).item.name === 'a.mkv');
   ok('image → viewer, text → editor, any → the sheet', step('image', [it()]).to === 'viewer' && step('text', [it()]).to === 'editor' && step('any', [it()]).to === 'any');
   const ts = new Uint8Array(564); ts[0] = ts[188] = ts[376] = 0x47; const m2ts = new Uint8Array(600); m2ts[4] = m2ts[196] = m2ts[388] = 0x47;
   ok('«.ts»: MPEG-TS and M2TS packets are video; TypeScript is not', L.sniffTs(ts) && L.sniffTs(m2ts) && !L.sniffTs(new TextEncoder().encode('import { h } from "./dom";\nexport const x: number = 1;\n'.repeat(10))) && !L.sniffTs(new Uint8Array([0x47])));
@@ -290,7 +291,7 @@ async function pages(C) {
     ok(`[${lang}] Files settings: «Show Kurokawa in other apps» and «Default apps»`, !!(await p.$('.ow-open-settings')) && !!(await p.$('.ow-open-defaults')));
     await p.click('.ow-open-settings'); await p.waitForTimeout(500);
     const rows = await p.$$eval('.ow-switch', (rs) => rs.map((r) => [r.querySelector('input').dataset.alias, r.querySelector('input').checked, r.querySelector('small').textContent]));
-    ok(`[${lang}] eleven switches, each with a line; picture, text, catch-all off`, rows.length === 11 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile', rows.map((r) => r.slice(0, 2)));
+    ok(`[${lang}] twelve switches, each with a line; picture, text, catch-all, Media info off`, rows.length === 12 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile,KtMediaInfo', rows.map((r) => r.slice(0, 2)));
     await shot(p, lang === 'en' ? 'openwith-settings.png' : 'openwith-settings-ar.png');
     const chip = (id) => p.$eval(`.pm-chips [data-pm="${id}"]`, (b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true');
     ok(`[${lang}] file pickers: «its own browser» in force (read from the plugin), storage places off`, (await chip('own')) && !(await chip('storage')) && (await p.textContent('.pm-block .hint:not(.pm-kept)')).length > 40);
@@ -324,7 +325,7 @@ async function pages(C) {
       ok('switches: picture on, archive off and on again (back to as installed)', JSON.stringify(await p.evaluate(() => window.__sets)) === '["KtImage:on","KtArchive:off","KtArchive:default"]', await p.evaluate(() => window.__sets));
       await p.click('.ow-settings .sheet-actions .btn'); await p.waitForTimeout(500);
       const sets = await p.evaluate(() => window.__sets.slice(3));
-      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 11 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
+      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 12 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
       await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
       // The chooser: a PDF has no Kurokawa way: the apps; Just once, then Always, then straight there.
       await p.click('.files-row:has(.files-name[title="book.pdf"])'); await p.waitForTimeout(600);

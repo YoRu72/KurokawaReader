@@ -2,9 +2,8 @@
 // its thumbnails), each with how far it was watched; the ones played lately, to carry on; and media servers —
 // a media server (signed in, its libraries browsed, played straight from it) and WebDAV (a NAS, a cloud folder) — whose
 // videos play in the app's player like any other. A video file can also be opened from anywhere.
-import { h, icon, iconButton, toast, openSheet, pickButton, onLongPress, debounce } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, pickButton } from '../ui/dom';
 import { offerUndo } from '../ui/undo';
-import { pk } from '../library/profiles';
 import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, up, back } from '../router';
@@ -12,20 +11,13 @@ import { onBack } from '../ui/backstack';
 import { ktPlugin, nativePlatform, openExternal } from '../native';
 import { getSettings, updateSettings } from '../settings';
 import { request } from '../http';
-import { fold } from '../util/arNorm';
 import type { Route } from '../router';
 
-type Vid = { id: number; path: string; name: string; folder: string; duration: number; size: number; width: number; height: number; mtime: number };
-type Plug = { mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }>; mediaVideos?(): Promise<{ videos: Vid[] }>; videoThumb?(o: { id: number; path?: string; mtime?: number; size?: number }): Promise<{ url: string }>; localUrl?(o: { path: string }): Promise<{ url: string }>; proxyUrl?(o: { url: string; headers?: Record<string, string> }): Promise<{ url: string }> };
+type Plug = { proxyUrl?(o: { url: string; headers?: Record<string, string> }): Promise<{ url: string }> };
 const plug = () => ktPlugin() as unknown as Plug | null;
 type Server = NonNullable<ReturnType<typeof getSettings>['mediaServers']>[number];
-type Mem = { pos: number; duration: number; watched?: boolean; at: number };
-const memory = (): Record<string, Mem> => { try { return JSON.parse(localStorage.getItem(pk('kt.player.memory')) ?? '{}') as Record<string, Mem>; } catch { return {}; } };
 const dur = (ms: number) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return localDigits(hh ? `${hh}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`); };
-const resName = (w: number, hgt: number) => { const p = Math.min(w, hgt); return p >= 2000 ? '4K' : p >= 1400 ? '1440p' : p >= 1000 ? '1080p' : p >= 700 ? '720p' : p >= 450 ? '480p' : p ? `${p}p` : ''; };
 const VIDEO_RE = /\.(mp4|mkv|webm|avi|mov|m4v|ts|m2ts|mts|wmv|flv|3gp|mpg|mpeg|ogv)$/i;
-
-let cache: Vid[] | null = null;
 
 export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLElement & { dispose?: () => void } {
   const tab = route.tab ?? (localStorage.getItem('kt.videos.tab') || 'phone');
@@ -39,14 +31,15 @@ export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLEleme
   };
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', hidden: true, onchange: () => { const f = fileIn.files?.[0]; if (f) void play(URL.createObjectURL(f), f.name); } }) as HTMLInputElement;
   const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, iconButton('upload', t('videosOpenFile'), () => void openFile()))), fileIn, body) as HTMLElement & { dispose?: () => void };
-  const TABS: [string, string, string][] = [['phone', nativePlatform() === 'android' ? t('videosPhone') : t('videosFiles'), 'folder'], ['recent', t('videosRecent'), 'history'], ['servers', t('videosServers'), 'cloud'], ...(getSettings().addons.includes('video') ? [['followed', t('videosFollowed'), 'bell'] as [string, string, string]] : [])];
+  const TABS: [string, string, string][] = [['phone', nativePlatform() === 'android' ? t('videosPhone') : t('videosFiles'), 'folder'], ['recent', t('videosRecent'), 'history'], ...(nativePlatform() === 'android' || (window.kurokawaTools as unknown as { listDir?: unknown } | undefined)?.listDir ? [['shorts', t('vlShorts'), 'film'] as [string, string, string]] : []), ['servers', t('videosServers'), 'cloud'], ...(getSettings().addons.includes('video') ? [['followed', t('videosFollowed'), 'bell'] as [string, string, string]] : [])];
   const chips = h('div', { class: 'chips filter-chips' }, ...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (tab === k ? ' on' : ''), onclick: () => { try { localStorage.setItem('kt.videos.tab', k); } catch { /* */ } navigate(`/videos?tab=${k}`, true); } }, icon(ic), label)));
   body.append(chips);
   const content = h('div', { class: 'videos-content' }); body.append(content); const offs: (() => void)[] = [];
-  if (tab === 'recent') recent(content); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void phone(content, route.folder, offs);
+  // (The phone's own videos, Recent and Shorts: views/videosLocal.ts and videoShorts.ts, loaded with the tab.)
+  if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs));
   // Back inside a folder (the phone's, a server's): up one level, as the arrow beside its name does — the tab is
   // left only from its top. (A kept view, out of the page, answers nothing.)
-  const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { upFolder(); return true; } if (tab === 'servers' && route.srv) { upServer(); return true; } return false; }, 'drill', 'videos folder');
+  const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { const f = route.folder; void import('./videosLocal').then((m) => up(m.parentRoute(f)), () => upFolder()); return true; } if (tab === 'servers' && route.srv) { upServer(); return true; } return false; }, 'drill', 'videos folder');
   root.dispose = () => { unBack(); offs.forEach((f) => f()); };
   return root;
 }
@@ -60,109 +53,6 @@ async function play(url: string, name: string, o: import('./player').PlayOpts = 
   const { openPlayer } = await import('./player'); await openPlayer(url, name, o);
 }
 async function urlOf(path: string): Promise<string | null> { const { localFileUrl } = await import('../player/files'); return localFileUrl(path); }
-async function playLocal(list: Vid[], i: number): Promise<void> {
-  const v = list[i]; const url = await urlOf(v.path); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
-  // (The folder as the playlist: the videos around this one, so next and previous go through it.)
-  const near = list.slice(Math.max(0, i - 50), i + 50);
-  const playlist = (await Promise.all(near.map(async (x) => ({ url: (await urlOf(x.path)) ?? '', name: x.name, localPath: x.path })))).filter((x) => x.url);
-  await play(url, v.name, { localPath: v.path, playlist });
-}
-
-/* ---------- the phone's videos ---------- */
-async function phone(out: HTMLElement, folder?: string, offs: (() => void)[] = []): Promise<void> {
-  const p = plug();
-  if (!p?.mediaVideos) { out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('playCircle')), h('p', null, t('videosNoIndex')), h('button', { type: 'button', class: 'btn primary', onclick: () => (document.querySelector('.videos-view input[type=file]') as HTMLInputElement)?.click() }, icon('upload'), t('videosOpenFile')))); return; }
-  const acc: { granted: boolean; partial?: boolean } = await p.mediaAccess?.({}).catch(() => ({ granted: false })) ?? { granted: false };
-  if (!acc.granted && !acc.partial) {
-    const ask = h('button', { type: 'button', class: 'btn primary', onclick: async () => { await p.mediaAccess?.({ ask: true }); for (let k = 0; k < 60; k++) { await new Promise((r) => setTimeout(r, 1000)); const a = await p.mediaAccess?.({}).catch(() => null); if (a?.granted || a?.partial) { cache = null; out.replaceChildren(); void phone(out, folder, offs); return; } } } }, icon('key'), t('videosAllow'));
-    out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('playCircle')), h('p', null, t('videosAllowWhy')), ask)); return;
-  }
-  out.append(skeletonRows(6));
-  try { cache ??= (await p.mediaVideos()).videos; } catch (e) { out.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); return; }
-  const all = cache;
-  const partialNote = acc.partial ? h('p', { class: 'hint' }, t('videosPartial'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void p.mediaAccess?.({ ask: true }) }, t('videosAllowMore'))) : null;
-  const search = h('input', { type: 'search', class: 'settings-search', placeholder: t('videosSearch') }) as HTMLInputElement;
-  const sortKey = (localStorage.getItem('kt.videos.sort') ?? 'date') as 'date' | 'name' | 'size' | 'length';
-  let sort = sortKey;
-  const sortBtn = pickButton(t('sortBy'), [['date', t('sortNewest')], ['name', t('sortName')], ['size', t('sortSize')], ['length', t('videosSortLength')]], sort, (v) => { sort = v; try { localStorage.setItem('kt.videos.sort', v); } catch { /* */ } draw(); }, t('close'));
-  const list = h('div', { class: 'videos-list' });
-  const sorted = (vs: Vid[]) => [...vs].sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, undefined, { numeric: true }) : sort === 'size' ? b.size - a.size : sort === 'length' ? b.duration - a.duration : b.mtime - a.mtime));
-  // (A long list drawn a slice at a time: the first screenfuls at once, the next as the list is scrolled toward them —
-  // a folder of a thousand videos opens as fast as one of twenty.)
-  let moreIo: IntersectionObserver | null = null; offs.push(() => moreIo?.disconnect());
-  const fill = (vs: Vid[], cap = vs.length) => {
-    moreIo?.disconnect(); moreIo = null; const end = Math.min(vs.length, cap); let n = Math.min(end, 120);
-    list.replaceChildren(...vs.slice(0, n).map((v) => videoRow(v, vs)));
-    if (n >= end || typeof IntersectionObserver !== 'function') { if (n < end) list.append(...vs.slice(n, end).map((v) => videoRow(v, vs))); return; }
-    const more = h('div', { class: 'videos-more', 'aria-hidden': 'true' }); list.append(more);
-    moreIo = new IntersectionObserver((es) => { if (!es.some((x) => x.isIntersecting)) return; const m = Math.min(end, n + 100); more.before(...vs.slice(n, m).map((v) => videoRow(v, vs))); n = m; if (n >= end) { moreIo?.disconnect(); moreIo = null; more.remove(); return; } moreIo?.unobserve(more); moreIo?.observe(more); }, { rootMargin: '1500px 0px' });
-    moreIo.observe(more);
-  };
-  const draw = () => {
-    const q = fold(search.value);
-    if (q) { const hits = sorted(all.filter((v) => fold(v.name).includes(q))); if (hits.length) fill(hits, 300); else { moreIo?.disconnect(); list.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); } return; }
-    if (folder !== undefined) { const vs = sorted(all.filter((v) => v.folder === folder)); fill(vs); return; }
-    moreIo?.disconnect(); moreIo = null;
-    // Folders, the newest first; each with its count, its size, and its newest video's picture.
-    const by = new Map<string, Vid[]>(); for (const v of all) { const k = v.folder || '—'; (by.get(k) ?? by.set(k, []).get(k)!).push(v); }
-    const folders = [...by.entries()].sort((a, b) => (sort === 'name' ? a[0].localeCompare(b[0]) : sort === 'size' ? b[1].reduce((s, v) => s + v.size, 0) - a[1].reduce((s, v) => s + v.size, 0) : Math.max(...b[1].map((v) => v.mtime)) - Math.max(...a[1].map((v) => v.mtime))));
-    list.replaceChildren(...(folders.length ? folders.map(([name, vs]) => h('button', { type: 'button', class: 'video-folder', onclick: () => navigate(`/videos?tab=phone&folder=${encodeURIComponent(name)}`) }, thumb(vs[0]), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, name), h('small', { class: 'src' }, `${t('videosCount', { n: localDigits(vs.length) })} · ${formatBytes(vs.reduce((s, v) => s + v.size, 0))}`)), icon('chevronRight'))) : [h('p', { class: 'empty small' }, t('videosNone'))]));
-  };
-  search.addEventListener('input', debounce(() => { if (out.isConnected) draw(); }, 120));
-  // (Back with a search typed: the search let go first, the folder stays.)
-  offs.push(onBack(() => { if (!out.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
-  out.replaceChildren(...(partialNote ? [partialNote] : []),
-    ...(folder !== undefined ? [h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), upFolder), h('b', { class: 'grow', dir: 'auto' }, folder))] : []),
-    h('div', { class: 'videos-tools' }, search, sortBtn), list);
-  draw();
-}
-/** A video's picture: from Android's media index (kept on disk by the plugin), asked for when its row comes near
- *  the screen, a few at a time; the film icon stays when there is none. Its badges (length, progress) stay on it. */
-function thumb(v: Vid): HTMLElement {
-  const box = h('span', { class: 'video-thumb' }, icon('film'));
-  const p = plug(); if (!p?.videoThumb) return box;
-  void import('../ui/thumbs').then((m) => m.lazyThumb(box, `v:${v.id}:${v.mtime}:${v.size}`, async () => (await p.videoThumb!({ id: v.id, path: v.path, mtime: v.mtime, size: v.size })).url || null, (u) => m.placeImg(box, u)));
-  return box;
-}
-function videoRow(v: Vid, list: Vid[]): HTMLElement {
-  const m = memory()[v.path]; const f = m?.watched ? 1 : m && m.duration ? Math.min(1, m.pos / m.duration) : 0;
-  const tb = thumb(v); tb.append(h('i', { class: 'video-dur' }, dur(v.duration)), ...(f > 0 ? [h('i', { class: 'video-prog', style: { width: `${f * 100}%` } })] : []));
-  const row = h('button', { type: 'button', class: 'video-row' + (m?.watched ? ' seen' : ''), onclick: () => void playLocal(list, list.indexOf(v)) }, tb,
-    h('span', { class: 'grow' }, h('b', { dir: 'auto' }, v.name), h('small', { class: 'src' }, [resName(v.width, v.height), formatBytes(v.size), m?.watched ? t('videosWatched') : f > 0 ? t('videosLeftAt', { t: dur(m!.pos * 1000) }) : ''].filter(Boolean).join(' · '))));
-  onLongPress(row, (ev) => videoMenu(v, list, ev));
-  return row;
-}
-function videoMenu(v: Vid, list: Vid[], at?: Event): void {
-  const sh = openSheet(v.name, t('close'), { at });
-  const row = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
-  const mem = memory(); const watched = !!mem[v.path]?.watched;
-  const setMem = (o: Partial<Mem> | null) => { const all = memory(); if (o === null) delete all[v.path]; else all[v.path] = { ...(all[v.path] ?? { pos: 0, duration: v.duration / 1000 }), ...o, at: Date.now() }; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(all)); } catch { /* */ } };
-  sh.body.append(h('div', { class: 'dest-list' },
-    row('play', t('play'), () => void playLocal(list, list.indexOf(v))),
-    ...(mem[v.path]?.pos ? [row('refresh', t('videosFromStart'), () => { setMem({ pos: 0 }); void playLocal(list, list.indexOf(v)); })] : []),
-    row(watched ? 'circle' : 'check', watched ? t('videosMarkUnwatched') : t('videosMarkWatched'), () => { setMem(watched ? { watched: false, pos: 0 } : { watched: true }); navigate(location.hash.slice(1), true); }),
-    ...(ktPlugin() ? [row('external', t('openWithPlayer'), () => void (ktPlugin() as unknown as { openWith?(o: { path: string; mime: string; title: string }): Promise<void> }).openWith?.({ path: v.path, mime: 'video/*', title: v.name }))] : []),
-    row('info', t('details'), () => { const s2 = openSheet(v.name, t('close')); s2.body.append(h('dl', { class: 'kv' }, ...([[t('duration'), dur(v.duration)], [t('resolution'), v.width ? `${localDigits(v.width)}×${localDigits(v.height)}` : '—'], [t('size'), formatBytes(v.size)], [t('videosFolder'), v.folder], [t('videosPath'), v.path]] as [string, string][]).flatMap(([k, x]) => [h('dt', null, k), h('dd', { dir: 'auto' }, x)]))); })));
-}
-
-/* ---------- played lately ---------- */
-function recent(out: HTMLElement): void {
-  const all = Object.entries(memory()).sort((a, b) => b[1].at - a[1].at).slice(0, 200);
-  const list = h('div', { class: 'videos-list' });
-  const name = (k: string) => decodeURIComponent(k.split(/[\\/]/).pop()?.split('?')[0] ?? k);
-  const draw = () => list.replaceChildren(...(all.length ? all.map(([k, m]) => {
-    const f = m.watched ? 1 : m.duration ? Math.min(1, m.pos / m.duration) : 0; const local = k.startsWith('/') || /^[A-Za-z]:[\\/]/.test(k); const playable = local || /^https?:/.test(k);
-    return h('div', { class: 'video-row' + (m.watched ? ' seen' : '') }, h('span', { class: 'video-thumb' }, icon(local ? 'film' : 'cloud'), f > 0 ? h('i', { class: 'video-prog', style: { width: `${f * 100}%` } }) : null),
-      h('button', { type: 'button', class: 'grow plain', disabled: !playable, onclick: async () => { const u = local ? await urlOf(k) : k; if (u) void play(u, name(k), local ? { localPath: k } : {}); } }, h('b', { dir: 'auto' }, name(k)), h('small', { class: 'src' }, [m.watched ? t('videosWatched') : m.pos ? t('videosLeftAt', { t: dur(m.pos * 1000) }) : '', new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · '))),
-      iconButton('close', t('videosForget'), () => {
-        // (undo-redo) Undo: the video's memory (where it stopped, its marks) and its place in the list, as they were.
-        const at = all.findIndex((x) => x[0] === k); const item = all[at]; const kept = memory()[k];
-        const forget = () => { const mem = memory(); delete mem[k]; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(mem)); } catch { /* */ } const i = all.findIndex((x) => x[0] === k); if (i >= 0) all.splice(i, 1); draw(); };
-        forget(); offerUndo(t('videoForgotten', { name: name(k) }), () => { const mem = memory(); mem[k] = kept; try { localStorage.setItem(pk('kt.player.memory'), JSON.stringify(mem)); } catch { /* */ } if (!all.some((x) => x[0] === k)) all.splice(Math.min(at, all.length), 0, item); draw(); }, forget); }));
-  }) : [h('p', { class: 'empty small' }, t('videosNoRecent'))]));
-  draw();
-  out.append(list, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; localStorage.removeItem(pk('kt.player.memory')); all.length = 0; draw(); } }, icon('trash'), t('videosClear')))] : []));
-}
 
 /* ---------- media servers: a media server, WebDAV ---------- */
 const servers_ = (): Server[] => getSettings().mediaServers ?? [];
@@ -285,10 +175,10 @@ async function browse(out: HTMLElement, srvId: string, at?: string): Promise<voi
 async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   if (s.type === 'jellyfin') { await playServer(s, vids, i); return; }
   const resolve = async (x: Entry) => { if (!x.url) return ''; if (x.headers && plug()?.proxyUrl) return (await plug()!.proxyUrl!({ url: x.url, headers: x.headers })).url; return x.url; };
-  const near = vids.slice(Math.max(0, i - 30), i + 30);
+  // (LIB-03) The whole folder as the queue — a season of 150 episodes plays on to its end.
   // (A media server's video carries its id there: the server told how far it got and when watched — src/media/report.ts.)
   const metaOf = (x: Entry) => (s.type === 'webdav' ? undefined : { title: x.meta?.title ?? x.name, season: x.meta?.season, episode: x.meta?.episode, srv: s.id, srvItem: x.id });
-  const playlist = (await Promise.all(near.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name, meta: metaOf(x) })))).filter((x) => x.url);
+  const playlist = (await Promise.all(vids.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name, meta: metaOf(x) })))).filter((x) => x.url);
   const url = await resolve(vids[i]); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
   if (s.type === 'webdav' && !plug()?.proxyUrl && vids[i].headers) toast(t('serversNoRelay'));
   // (Its headers kept with it: another app reads it through the relay — on a computer too, where the page has none.)
@@ -300,7 +190,7 @@ async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
  *  left on the server, with its subtitles, its IMDb identity (tracking, Continue watching) and the server told what
  *  plays; its neighbours in the folder the same, as the playlist. */
 async function playServer(s: Server, vids: Entry[], i: number): Promise<void> {
-  const m = await ms(); const near = vids.slice(Math.max(0, i - 30), i + 30).filter((x) => x.jf);
+  const m = await ms(); const near = vids.filter((x) => x.jf); // (LIB-03) the whole folder
   // (An episode's show's IMDb id, asked once per show — most folders are one season of one show.)
   const shows = new Map<string, string | undefined>();
   await Promise.all([...new Set(near.map((x) => x.jf!.Type === 'Episode' ? x.jf!.SeriesId : undefined).filter(Boolean) as string[])].map(async (id) => { shows.set(id, await m.seriesImdb(s, id)); }));

@@ -59,6 +59,15 @@
         { "actions": ["android.intent.action.VIEW"], "schemes": ["content"], "mimes": ["vnd.android.document/root"] }
       ]
     },
+    {
+      "id": "mediaInfo", "alias": "KtMediaInfo", "res": "kt_ow_mediainfo", "on": false, "generated": true, "dest": "mediainfo",
+      "label": { "en": "Media info", "ar": "معلومات الوسائط" },
+      "filters": [
+        { "actions": ["android.intent.action.SEND"], "mimes": ["video/*", "audio/*"] },
+        { "actions": ["android.intent.action.VIEW"], "schemes": ["content", "file"], "mimes": ["*/*"], "host": "*",
+          "exts": ["mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "flv", "3gp", "mpg", "mpeg", "ogv", "mp3", "m4a", "flac", "ogg", "opus", "wav", "aac"] }
+      ]
+    },
     { "id": "save", "alias": "KtSave", "res": "kt_save", "on": true, "generated": false, "dest": "save", "label": { "en": "Kurokawa Tools · Save to device", "ar": "أدوات كوروكاوا · احفظ في الجهاز" } },
     { "id": "pick", "alias": "KtPickActivity", "res": "kt_pick", "on": true, "generated": false, "dest": "pick", "label": { "en": "Kurokawa Tools · Files", "ar": "أدوات كوروكاوا · الملفات" } },
     { "id": "installer", "alias": "KtInstaller", "res": "kt_installer", "on": true, "generated": false, "dest": "install", "label": { "en": "Kurokawa Installer", "ar": "مثبّت كوروكاوا" } },

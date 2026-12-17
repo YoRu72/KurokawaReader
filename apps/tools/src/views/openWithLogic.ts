@@ -8,7 +8,7 @@ export type OwFilter = { actions: string[]; schemes?: string[]; host?: string; m
 export type OwEntry = { id: string; alias: string; res: string; on: boolean; generated: boolean; dest: string; label: { en: string; ar: string }; filters?: OwFilter[] };
 /** Every entry, in the order Settings lists them. */
 export const ENTRIES: OwEntry[] = (TABLE as unknown as { entries: OwEntry[] }).entries;
-export const KINDS = ['archive', 'archiveShare', 'folder', 'image', 'text', 'any', 'browse'] as const;
+export const KINDS = ['archive', 'archiveShare', 'folder', 'image', 'text', 'any', 'browse', 'mediaInfo'] as const;
 export type OwKind = (typeof KINDS)[number];
 
 /** Whether an entry shows in other apps: Android's own state when set (1 on, 2 off), else as installed. */
@@ -35,7 +35,7 @@ export function nameOfUri(u: string): string { const last = u.replace(/[?#].*$/,
 
 export type Step =
   | { to: 'archive'; item: OpenItem } | { to: 'extract'; items: OpenItem[] } | { to: 'folder'; path: string } | { to: 'downloads' }
-  | { to: 'viewer'; item: OpenItem } | { to: 'editor'; item: OpenItem } | { to: 'any'; item: OpenItem }
+  | { to: 'viewer'; item: OpenItem } | { to: 'editor'; item: OpenItem } | { to: 'any'; item: OpenItem } | { to: 'mediainfo'; item: OpenItem }
   | { to: 'error'; why: 'nothing' | 'unreadable' | 'notHere' };
 /** Where a request goes: the kind chosen in the other app's list, the files that came. Archives that are not files
  *  here are fetched first by the page (the only kind that needs a file of its own); a folder must be one the phone
@@ -51,6 +51,7 @@ export function stepFor(req: OpenRequest): Step {
     case 'archiveShare': return { to: 'extract', items: ok };
     case 'image': return { to: 'viewer', item: ok[0] };
     case 'text': return { to: 'editor', item: ok[0] };
+    case 'mediaInfo': return { to: 'mediainfo', item: ok[0] };
     default: return { to: 'any', item: ok[0] };
   }
 }

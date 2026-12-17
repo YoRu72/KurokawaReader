@@ -41,7 +41,7 @@ import { closePop, dismissedJustNow } from './pc/popover';
 import { nextRepeat, repeatKey, type PlayerApi, type SleepMode } from './core';
 import type { Task } from '../engine/types';
 import * as Q from '../library/queue';
-import { getPrefs, updatePrefs, isPhone, memoryOf, remember, history, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
+import { getPrefs, updatePrefs, isPhone, memoryOf, remember, history, historyFrom, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
 import { subPrefs, setSubPrefs } from './subPrefs';
 import { rgbA, textOpacity, avoidBlockedAudio, blockWords } from './subLook';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
@@ -99,6 +99,7 @@ export function openPlayer(src: PlayerSource): void {
   // (C26: a player playing on behind the mini bar gives way to the new one — one mpv, one sound.)
   document.querySelectorAll('.player-view.kt-player.kt-mini').forEach((el) => el.dispatchEvent(new CustomEvent('kt-close', { detail: 'replaced' })));
   const P = getPrefs(); const { key, urlKey, altKey } = keysOf(src);
+  historyFrom(!!src.forCaller);
   const mem = memoryOf(key) ?? (altKey ? memoryOf(altKey) : undefined) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
   const openPaused = !P.autoplayOnOpen && Date.now() - handedOverAt > 60_000; handedOverAt = 0;
   const { video, mpv } = makeVideo(src, P, mem, () => import('./subFont').then((m) => m.mpvOpenFonts()), openPaused);   // (PLY2: fonts folder + family before the load)
@@ -577,6 +578,13 @@ export function openPlayer(src: PlayerSource): void {
   /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile). */
   function openItem(it: PlayerSource, list: PlayerSource[]) {
     miniCarry = mini; goingOn = true; close();
+    // (A library folder's queue — views/videosLocal.ts —: each file's address asked for only when it plays.)
+    if (it.url.startsWith('kt-local:') && it.localPath) {
+      void import('./files').then((F) => F.localFileUrl(it.localPath!)).catch(() => null).then((u) => {
+        if (!u) { toast(t('playerCantPlay'), 'error'); return; }
+        const n = { ...it, url: u }; openPlayer({ ...n, playlist: list.map((x) => (x === it ? n : x)), after: src.after, another: src.another });
+      }); return;
+    }
     if (!(it.task && !it.localPath && it.url.startsWith('stream:/'))) { openPlayer({ ...it, playlist: list, after: src.after, another: src.another }); return; }
     void import('../engine').then((E) => E.getEngine().streamUrl?.(it.task!.id, it.fileIndex ?? 0)).catch(() => null).then((u) => {
       if (!u) { toast(t('stateFailed'), 'error'); src.after?.(); return; }

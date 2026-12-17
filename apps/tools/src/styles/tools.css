@@ -767,6 +767,91 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
 .video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+/* (REX library port) The Videos library: grid and columns, chosen facts, NEW and pins, the last played lit, the selection
+   and its bar, Play, the fast scroller, the tree's steps, the options' chips, Shorts, the player's queue. */
+.vl-tools-row .videos-tools { flex: 1; margin-bottom: 6px; }
+.vl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.vl-chips:empty { display: none; }
+.video-row { position: relative; cursor: pointer; }
+.video-row > .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.vl-full .video-row b, .vl-full .video-folder b { -webkit-line-clamp: unset; display: block; overflow-wrap: anywhere; }
+.vl-badges { display: flex; gap: 6px; align-items: center; }
+.vl-new { font: 700 11px/1 var(--font-ui); letter-spacing: .04em; padding: 3px 6px; border-radius: 6px; background: var(--md-primary); color: var(--md-on-primary); font-style: normal; }
+.vl-pin svg { width: 16px; height: 16px; color: var(--md-primary); }
+.video-folder .vl-pin { display: grid; }
+.video-row .src > span:not(:empty) ~ span:not(:empty)::before { content: ' · '; }
+.vl-selecting .vl-fab { display: none; }
+.vl-subs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vl-subs:empty { display: none; }
+.vl-chip { font: 600 11px/1 var(--font-ui); font-style: normal; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--md-outline-variant); direction: ltr; }
+.vl-chip.in { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
+.video-row.vl-last { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.video-row.sel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.vl-selecting .video-row::before { content: ''; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--md-outline); box-sizing: border-box; }
+.vl-selecting .video-row.sel::before { background: var(--md-primary); border-color: var(--md-primary); box-shadow: inset 0 0 0 3px var(--md-secondary-container); }
+.vl-list.vl-grid { display: grid; grid-template-columns: repeat(var(--vl-cols-p, 2), minmax(0, 1fr)); gap: 10px; }
+@media (orientation: landscape) { .vl-list.vl-grid { grid-template-columns: repeat(var(--vl-cols-l, 4), minmax(0, 1fr)); } }
+.vl-grid .video-row, .vl-grid .video-folder { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
+.vl-grid .video-thumb, .vl-grid .video-folder .video-thumb { width: 100%; }
+.vl-grid .video-row > .icon-btn { position: absolute; top: 6px; inset-inline-end: 6px; background: rgb(0 0 0 / .45); color: #fff; border-radius: 50%; }
+.vl-grid .video-folder > svg:last-child { display: none; }
+.vl-grid .videos-more { grid-column: 1 / -1; }
+.vl-selbar { position: sticky; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 6px; margin-top: 10px; border-radius: 28px; background: var(--md-surface-container-highest); box-shadow: 0 6px 20px rgb(0 0 0 / .25); overflow-x: auto; scrollbar-width: none; }
+.vl-selcount { flex: none; padding: 0 10px; font-weight: 600; white-space: nowrap; }
+.vl-selbtn { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 20px; background: none; color: inherit; font: 500 11px var(--font-ui); cursor: pointer; }
+.vl-selbtn:hover, .vl-selbtn:focus-visible { background: var(--md-surface-container-high); }
+.vl-selbtn svg { width: 22px; height: 22px; }
+.vl-fab { position: sticky; bottom: 16px; z-index: 5; margin: 12px 0 0 auto; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 18px; background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: 0 4px 14px rgb(0 0 0 / .3); cursor: pointer; }
+[dir='rtl'] .vl-fab { margin: 12px auto 0 0; }
+.vl-fab svg { width: 26px; height: 26px; }
+.vl-fab[hidden], .vl-selbar[hidden] { display: none; }
+.vl-fast { position: fixed; top: 140px; bottom: calc(var(--nav-h, 64px) + 24px + var(--safe-bottom, 0px)); inset-inline-end: 0; width: 28px; z-index: 7; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.vl-fast.on { opacity: 1; pointer-events: auto; }
+.vl-fast-thumb { position: absolute; inset-inline-end: 2px; width: 24px; height: 48px; margin-top: -24px; border-radius: 12px; background: var(--md-primary); touch-action: none; cursor: grab; }
+.vl-fast.drag .vl-fast-thumb { cursor: grabbing; }
+html.pc .vl-fast { display: none; }
+.vl-pull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .15s; }
+.vl-pull svg { width: 24px; height: 24px; opacity: .6; transition: transform .2s; }
+.vl-pull.ready svg { transform: rotate(180deg); opacity: 1; color: var(--md-primary); }
+.vl-crumb-name { display: flex; flex-direction: column; min-width: 0; }
+.vl-path { overflow-wrap: anywhere; }
+.vl-tree-crumb { flex-wrap: wrap; }
+.vl-steps { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.vl-steps .chip { flex: none; }
+.vl-opts .vl-opt { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.vl-opt-label { font-size: 13px; color: var(--md-on-surface-variant); }
+.vl-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.vl-seg .chip, .vl-chips .chip { min-height: 40px; }
+.vl-dir svg { width: 18px; height: 18px; }
+.vl-progress { width: 100%; height: 8px; }
+.vl-ask { margin-top: 10px; }
+.vl-info-body h4 { margin: 14px 0 4px; }
+.vl-h { margin: 6px 0; }
+.vl-recent-folders { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 10px; scrollbar-width: none; }
+.vl-recent-folders .chip { flex: none; max-width: 60vw; }
+.vl-recent-folders .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-job { display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-bottom: 8px; border-radius: 16px; background: var(--md-surface-container-high); }
+.vl-shorts-head { align-items: center; gap: 4px; margin-bottom: 6px; }
+.vl-shorts { height: calc(100dvh - 330px); min-height: 280px; overflow-y: auto; scroll-snap-type: y mandatory; border-radius: 20px; background: #000; overscroll-behavior: contain; }
+.vl-short { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; color: #fff; }
+.vl-short-play { all: unset; position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; }
+.vl-short-pic.video-thumb { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background: #000; }
+.vl-short-pic img { object-fit: contain; }
+.vl-short-icon { position: absolute; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgb(0 0 0 / .45); }
+.vl-short-icon svg { width: 32px; height: 32px; }
+.vl-short-side { position: absolute; inset-inline-end: 8px; bottom: 8px; display: flex; gap: 8px; }
+.vl-short-side .icon-btn { min-width: 48px; min-height: 48px; border-radius: 50%; background: rgb(0 0 0 / .45); color: #fff; }
+.vl-short-side .icon-btn.on { color: var(--md-primary); background: rgb(255 255 255 / .9); }
+.vl-short-text { position: absolute; inset-inline: 12px; bottom: 66px; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 3px rgb(0 0 0 / .8); pointer-events: none; }
+.vl-short-text .src { color: rgb(255 255 255 / .85); }
+.kt-pl-bar { align-items: center; gap: 6px; margin-bottom: 6px; min-height: 48px; }
+.kt-plrow { gap: 6px; padding-inline-end: 4px; }
+.kt-plrow .kt-pl-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 48px; }
+.kt-pl-thumb.video-thumb { width: 72px; }
+.kt-plrow.sel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 14px; }
+.kt-plrow.dragging { position: relative; z-index: 2; box-shadow: 0 6px 18px rgb(0 0 0 / .35); background: var(--md-surface-container-highest); border-radius: 14px; }
+.kt-pl-drag { flex: none; display: grid; place-items: center; width: 48px; height: 48px; cursor: grab; touch-action: none; opacity: .7; }
+.kt-pl-drag svg { width: 22px; height: 22px; }
 /* A media server: whether it answers (a dot and a word), its quality beside its name, a video's watched mark. */
 .srv-line { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .srv-line .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

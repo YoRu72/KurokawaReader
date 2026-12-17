@@ -1667,10 +1667,14 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void mediaVideos(PluginCall call) {
         bg.execute(() -> {
             JSArray out = new JSArray();
-            String[] cols = { android.provider.MediaStore.Video.Media._ID, android.provider.MediaStore.Video.Media.DATA, android.provider.MediaStore.Video.Media.DISPLAY_NAME, android.provider.MediaStore.Video.Media.BUCKET_DISPLAY_NAME, android.provider.MediaStore.Video.Media.DURATION, android.provider.MediaStore.Video.Media.SIZE, android.provider.MediaStore.Video.Media.WIDTH, android.provider.MediaStore.Video.Media.HEIGHT, android.provider.MediaStore.Video.Media.DATE_MODIFIED };
+            String[] cols = { android.provider.MediaStore.Video.Media._ID, android.provider.MediaStore.Video.Media.DATA, android.provider.MediaStore.Video.Media.DISPLAY_NAME, android.provider.MediaStore.Video.Media.BUCKET_DISPLAY_NAME, android.provider.MediaStore.Video.Media.DURATION, android.provider.MediaStore.Video.Media.SIZE, android.provider.MediaStore.Video.Media.WIDTH, android.provider.MediaStore.Video.Media.HEIGHT, android.provider.MediaStore.Video.Media.DATE_MODIFIED, Build.VERSION.SDK_INT >= 29 ? "orientation" : android.provider.MediaStore.Video.Media.DATE_MODIFIED };
             try (android.database.Cursor cu = getContext().getContentResolver().query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null, android.provider.MediaStore.Video.Media.DATE_MODIFIED + " DESC")) {
                 if (cu != null) while (cu.moveToNext() && out.length() < 20000) {
-                    JSObject o = new JSObject(); o.put("id", cu.getLong(0)); o.put("path", cu.getString(1)); o.put("name", cu.getString(2)); o.put("folder", cu.getString(3)); o.put("duration", cu.getLong(4)); o.put("size", cu.getLong(5)); o.put("width", cu.getInt(6)); o.put("height", cu.getInt(7)); o.put("mtime", cu.getLong(8) * 1000); out.put(o);
+                    JSObject o = new JSObject(); o.put("id", cu.getLong(0)); o.put("path", cu.getString(1)); o.put("name", cu.getString(2)); o.put("folder", cu.getString(3)); o.put("duration", cu.getLong(4)); o.put("size", cu.getLong(5)); o.put("width", cu.getInt(6)); o.put("height", cu.getInt(7)); o.put("mtime", cu.getLong(8) * 1000);
+                    // (LIB-01) The folder by its full path: two folders of one name stay two. The picture's turn, for Shorts.
+                    String data = cu.getString(1); int cut = data == null ? -1 : data.lastIndexOf('/'); if (cut > 0) o.put("dir", data.substring(0, cut));
+                    if (Build.VERSION.SDK_INT >= 29) o.put("rot", cu.getInt(9));
+                    out.put(o);
                 }
                 JSObject r = new JSObject(); r.put("videos", out); call.resolve(r);
             } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
@@ -1689,13 +1693,17 @@ public class KtPlugin extends Plugin {
      *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
         final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
+        // (LIB-31) A cover beside the video first when asked; the frame at the share of its length chosen (-1: as before).
+        final int pos = (int) longArg(call, "pos", -1L); final boolean covers = Boolean.TRUE.equals(call.getBoolean("covers", false));
         bg.execute(() -> {
             try {
-                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size;
+                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size + (pos >= 0 ? "|p" + pos : "") + (covers ? "|c" : "");
                 String kept = KtFiles.diskThumb(getContext(), key);
                 if (kept != null) { JSObject r = new JSObject(); r.put("url", kept); call.resolve(r); return; }
                 android.graphics.Bitmap b = null;
-                if (id > 0) {
+                if (covers && path != null && !path.isEmpty()) b = coverBeside(new File(path), 320);
+                if (b == null && pos >= 0 && path != null && !path.isEmpty()) b = frameAt(new File(path), 320, pos);
+                if (b == null && id > 0) {
                     try {
                         Uri u = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id);
                         if (Build.VERSION.SDK_INT >= 29) b = getContext().getContentResolver().loadThumbnail(u, new android.util.Size(320, 180), null);
@@ -1710,6 +1718,57 @@ public class KtPlugin extends Plugin {
                 byte[] bytes = bo.toByteArray(); KtFiles.keepThumb(getContext(), key, bytes);
                 JSObject r = new JSObject(); r.put("url", "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)); call.resolve(r);
             } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
+    /** (LIB-31) The picture beside a video (KtLibPlan.coverFor), shrunk to at most `px` a side; null when there is none. */
+    private static android.graphics.Bitmap coverBeside(File video, int px) {
+        try {
+            File dir = video.getParentFile(); String[] names = dir == null ? null : dir.list(); String c = KtLibPlan.coverFor(video.getName(), names); if (c == null) return null;
+            File f = new File(dir, c); android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options(); o2.inSampleSize = KtLibPlan.sampleSize(o.outWidth, o.outHeight, px);
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        } catch (Throwable e) { return null; }
+    }
+    /** (LIB-31) One frame at `pct` % of the video's length (KtLibPlan.frameAtUs), at most `px` a side; null when none. */
+    private static android.graphics.Bitmap frameAt(File f, int px, int pct) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getAbsolutePath()); long dur = 0; try { String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION); if (d != null) dur = Long.parseLong(d); } catch (Throwable ignored) {}
+            long us = KtLibPlan.frameAtUs(dur, pct); if (us < 0) return null;
+            if (Build.VERSION.SDK_INT >= 27) { android.graphics.Bitmap b = r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px, px); if (b != null) return b; }
+            android.graphics.Bitmap full = r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC); if (full == null) return null;
+            float k = Math.min(1f, px / (float) Math.max(full.getWidth(), full.getHeight())); if (k >= 1f) return full;
+            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(full, Math.max(1, Math.round(full.getWidth() * k)), Math.max(1, Math.round(full.getHeight() * k)), true); if (sm != full) full.recycle(); return sm;
+        } catch (Throwable e) { return null; } finally { try { r.release(); } catch (Throwable ignored) {} }
+    }
+    /** (LIB-31) The kept list pictures let go of (Settings of the library: «Clear the picture cache»). */
+    @PluginMethod public void videoThumbsClear(PluginCall call) {
+        bg.execute(() -> { int n = 0; File[] all = new File(getContext().getCacheDir(), "kt-thumbs").listFiles(); if (all != null) for (File f : all) if (f.delete()) n++; JSObject r = new JSObject(); r.put("removed", n); call.resolve(r); });
+    }
+    /** (LIB-15/32) A file's tracks by Android's own reader (no ffmpeg pack needed): {container, duration s, bitrate,
+     *  streams: [{type, codec, lang, width, height, fps, channels, rate, bitrate}]} — the page's Probe (views/vlib.ts). */
+    @PluginMethod public void videoProbe(PluginCall call) {
+        final String path = call.getString("path", "");
+        bg.execute(() -> {
+            android.media.MediaExtractor ex = new android.media.MediaExtractor();
+            try {
+                ex.setDataSource(path); JSArray st = new JSArray(); long durUs = 0;
+                for (int i = 0; i < ex.getTrackCount(); i++) {
+                    android.media.MediaFormat f = ex.getTrackFormat(i); String mime = f.containsKey(android.media.MediaFormat.KEY_MIME) ? f.getString(android.media.MediaFormat.KEY_MIME) : "";
+                    JSObject o = new JSObject(); o.put("type", KtLibPlan.trackType(mime)); o.put("codec", KtLibPlan.codecOf(mime));
+                    if (f.containsKey(android.media.MediaFormat.KEY_LANGUAGE)) { String l = f.getString(android.media.MediaFormat.KEY_LANGUAGE); if (l != null && !l.isEmpty() && !"und".equals(l)) o.put("lang", l); }
+                    if (f.containsKey(android.media.MediaFormat.KEY_WIDTH)) o.put("width", f.getInteger(android.media.MediaFormat.KEY_WIDTH));
+                    if (f.containsKey(android.media.MediaFormat.KEY_HEIGHT)) o.put("height", f.getInteger(android.media.MediaFormat.KEY_HEIGHT));
+                    if (f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) { try { o.put("fps", f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE)); } catch (ClassCastException e) { try { o.put("fps", (double) f.getFloat(android.media.MediaFormat.KEY_FRAME_RATE)); } catch (Throwable ignored) {} } }
+                    if (f.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) o.put("channels", f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT));
+                    if (f.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) o.put("rate", f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE));
+                    if (f.containsKey(android.media.MediaFormat.KEY_BIT_RATE)) { try { o.put("bitrate", f.getInteger(android.media.MediaFormat.KEY_BIT_RATE)); } catch (Throwable ignored) {} }
+                    if (f.containsKey(android.media.MediaFormat.KEY_DURATION)) { try { durUs = Math.max(durUs, f.getLong(android.media.MediaFormat.KEY_DURATION)); } catch (Throwable ignored) {} }
+                    st.put(o);
+                }
+                long bytes = new File(path).length(); JSObject r = new JSObject(); r.put("container", KtLibPlan.containerOf(path)); r.put("duration", durUs / 1_000_000.0); r.put("bitrate", durUs > 0 ? bytes * 8L * 1_000_000L / durUs : 0); r.put("streams", st); call.resolve(r);
+            } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } finally { try { ex.release(); } catch (Throwable ignored) {} }
         });
     }
 
