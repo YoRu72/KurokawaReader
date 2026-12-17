@@ -7,7 +7,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
 const cors = { 'access-control-allow-origin': '*' };
 const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'Night Shift', poster: '', releaseInfo: '2020–', imdbRating: '8.1', genres: ['Drama'], description: 'A hospital at night.',
-  videos: [1, 2, 3].map((e) => ({ id: `tt1234567:1:${e}`, season: 1, episode: e, name: `Hour ${e}`, ...(e === 1 ? { thumbnail: 'https://episodes.metahub.space/tt1234567/1/1/w780.jpg' } : {}), released: '2020-01-0' + e + 'T00:00:00.000Z' })).concat([{ id: 'tt1234567:2:1', season: 2, episode: 1, name: 'Dawn', released: '2021-01-01T00:00:00.000Z' }]) };
+  videos: [1, 2, 3].map((e) => ({ id: `tt1234567:1:${e}`, season: 1, episode: e, name: `Hour ${e}`, ...(e === 1 ? { thumbnail: 'https://episodes.metahub.space/tt1234567/1/1/w780.jpg' } : {}), released: '2020-01-0' + e + 'T00:00:00.000Z' })).concat([{ id: 'tt1234567:2:1', season: 2, episode: 1, name: 'Dawn', released: '2021-01-01T00:00:00.000Z' }, { id: 'tt1234567:2:2', season: 2, episode: 2, name: 'Dusk', released: '2021-01-02T00:00:00.000Z' }]) };
 (async () => {
   const web = serve(DIST).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
@@ -37,6 +37,12 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   await p.waitForSelector('.tv-head .chip.on'); const nCards = await p.waitForFunction(() => document.querySelectorAll('.tv-card').length === 2, null, { timeout: 8000 }).then(() => 2).catch(() => p.$$eval('.tv-card', (e) => e.length));
   if (nCards !== 2) console.log('browse cards:', nCards, await p.$$eval('.tv-card', (e) => e.map((x) => x.textContent.slice(0, 30))));
   check('discover shows the catalogue', nCards === 2);
+  // («Newest», then Films: the year kept — it is that catalogue's filter —, then back to popular series.)
+  await p.locator('.tv-head .chip', { hasText: 'Newest' }).click(); await p.locator('.tv-head .chip', { hasText: 'Films' }).click(); await p.waitForTimeout(400);
+  const yr = String(new Date().getFullYear());
+  const kept = await p.evaluate(() => Object.entries(localStorage).find(([k]) => k.endsWith('kt.tv.discover'))?.[1] ?? '{}');
+  check('Newest kept on switching to films: the year chip on, the year kept', (await p.textContent('.tv-genres .chip.on', { timeout: 2000 }).catch(() => '')) === yr && /"type":"movie"/.test(kept) && kept.includes(`"genre":"${yr}"`));
+  await p.locator('.tv-head .chip', { hasText: 'Series' }).click(); await p.click('.tv-head .chip >> nth=2'); await p.waitForFunction(() => document.querySelectorAll('.tv-card').length === 2, null, { timeout: 8000 }).catch(() => undefined);
   await p.click('.tv-card >> nth=0'); await p.waitForSelector('.ep-row');
   check('series page with season 1 episodes', (await p.$$('.ep-row')).length === 3);
   await p.waitForFunction(() => document.querySelectorAll('.ep-row .ep-pic img').length === 3, null, { timeout: 4000 }).catch(() => undefined);
@@ -67,6 +73,13 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   check('holding an episode opens its options', opts.some((x) => /Watch now/.test(x)) && opts.some((x) => /Mark watched up to episode 3/.test(x)));
   await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
   check('marked watched up to it', (await p.$$('.ep-row.seen')).length === 3);
+  // (A search lists every season: «up to» on another season's episode marks that season's, not the one picked.)
+  await p.fill('.ep-search-in', '2'); await p.waitForSelector('.ep-row[data-se="2:2"]');
+  await p.dispatchEvent('.ep-row[data-se="2:2"]', 'contextmenu'); await p.waitForSelector('.ep-menu .dest-row');
+  await p.locator('.ep-menu .dest-row', { hasText: 'Mark watched up to' }).click(); await p.waitForTimeout(300);
+  await p.fill('.ep-search-in', ''); await p.waitForSelector('.ep-ranges .chip'); await p.click('.ep-ranges .chip >> nth=1'); await p.waitForSelector('.ep-row[data-se="2:1"]');
+  check('searched: «up to» marks the held episode\'s own season', (await p.$$('.ep-row.seen')).length === 2);
+  await p.click('.ep-ranges .chip >> nth=0'); await p.waitForSelector('.ep-row[data-se="1:1"]');
   // The download ring: a running download's percentage, a failed one so badged, and a tap on the ring opens the delete sheet.
   await p.evaluate(() => { const tk = (id, state, episode) => ({ id, kind: 'torrent', name: `Night.Shift.S01E0${episode}.mkv`, source: { magnet: 'magnet:?xt=urn:btih:' + 'c'.repeat(40) }, dir: '/d', state, done: 42, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: `Night.Shift.S01E0${episode}.mkv`, size: 100, done: 42, priority: 1 }], meta: { imdbId: 'tt1234567', season: 1, episode } });
     window.__tasks.push(tk('r1', 'downloading', 1), tk('f3', 'failed', 3)); window.__push(); });

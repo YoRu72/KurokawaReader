@@ -2,7 +2,7 @@
 // series, by genre —, Search, the Watchlist, and «Continue watching» (the next episode of what you are in). Each
 // card leads to the title's page, where episodes and films are watched now or downloaded from the stream service.
 import { myRateMark } from '../ratings/peek';
-import { h, icon, iconButton, debounce } from '../ui/dom';
+import { h, icon, iconButton, debounce, toast } from '../ui/dom';
 import { getSettings } from '../settings';
 import { t, localDigits } from '../i18n';
 import { navigate, back } from '../router';
@@ -145,22 +145,24 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       let p: { type: TvKind; cat: Catalog; genre: string; min?: number } = { type: 'series', cat: 'top', genre: '' };
       try { p = { ...p, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<typeof p>) }; } catch { /* first time */ }
       const head = h('div', { class: 'chip-row wrap tv-head' }); const genres = h('div', { class: 'chip-row tv-genres' }); const list = h('div'); const more = h('button', { type: 'button', class: 'btn tonal small anime-more', hidden: true }, t('loadMore')) as HTMLButtonElement;
-      let skip = 0; let all: TvMeta[] = [];
+      let skip = 0; let all: TvMeta[] = []; let runs = 0;
       // (A lowest rating chosen: only the titles at or above it.)
       const shownGrid = () => { const r = p.min ? all.filter((m) => Number(m.imdbRating ?? 0) >= p.min!) : all; return r.length ? grid(r) : h('p', { class: 'empty small' }, all.length ? t('tvNoMatchFilters') : t('noResults')); };
       const save = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } };
       const drawHead = () => {
         const c = (on: boolean, label: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), onclick: fn }, label);
-        head.replaceChildren(c(p.type === 'series', t('tvSeriesPl'), () => { p.type = 'series'; p.genre = ''; save(); drawHead(); void load(); }), c(p.type === 'movie', t('tvFilmsPl'), () => { p.type = 'movie'; p.genre = ''; save(); drawHead(); void load(); }), h('span', { class: 'chip-sep' }),
+        head.replaceChildren(c(p.type === 'series', t('tvSeriesPl'), () => { p.type = 'series'; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); void load(); }), c(p.type === 'movie', t('tvFilmsPl'), () => { p.type = 'movie'; p.genre = p.cat === 'year' ? (p.genre || String(new Date().getFullYear())) : ''; save(); drawHead(); void load(); }), h('span', { class: 'chip-sep' }),
           c(p.cat === 'top', t('sortPopular'), () => { p.cat = 'top'; p.genre = ''; save(); drawHead(); void load(); }), c(p.cat === 'year', t('sortNewest'), () => { p.cat = 'year'; p.genre = String(new Date().getFullYear()); save(); drawHead(); void load(); }), c(p.cat === 'imdbRating', t('sortScore'), () => { p.cat = 'imdbRating'; p.genre = ''; save(); drawHead(); void load(); }));
         head.append(h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => c(Number(p.min ?? 0) === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { p.min = n; save(); drawHead(); list.replaceChildren(shownGrid()); })));
         const opts = p.cat === 'year' ? Array.from({ length: 30 }, (_, i) => String(new Date().getFullYear() - i)) : cm.GENRES[p.type];
         genres.replaceChildren(...(p.cat === 'year' ? [] : [c(!p.genre, t('allFiles'), () => { p.genre = ''; save(); drawHead(); void load(); })]), ...opts.map((g) => c(p.genre === g, p.cat === 'year' ? localDigits(g) : g, () => { p.genre = g; save(); drawHead(); void load(); })));
       };
       const load = async (next = false) => {
+        const mine = ++runs;
         if (!next) { skip = 0; all = []; list.replaceChildren(spinner()); } else more.disabled = true;
-        try { const r = await cm.catalog(p.type, p.cat, p.genre || undefined, skip); if (my !== token) return; all = all.concat(r.metas); skip += r.metas.length; list.replaceChildren(shownGrid()); more.hidden = !r.more; more.disabled = false; }
-        catch (e) { list.replaceChildren(fail(e)); }
+        try { const r = await cm.catalog(p.type, p.cat, p.genre || undefined, skip); if (my !== token || mine !== runs) return; all = all.concat(r.metas); skip += r.metas.length; list.replaceChildren(shownGrid()); more.hidden = !r.more; more.disabled = false; }
+        // (A later page failing keeps the pages already shown and lets «Load more» be tried again.)
+        catch (e) { if (my !== token || mine !== runs) return; if (next) { more.disabled = false; toast(netReason(e), 'error'); } else list.replaceChildren(fail(e)); }
       };
       more.addEventListener('click', () => void load(true));
       const cont = h('div'); body.append(cont, head, genres, list, more); drawHead(); void load(); void continueRow(cont, my);
