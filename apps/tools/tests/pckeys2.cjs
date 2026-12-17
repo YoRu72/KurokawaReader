@@ -5,7 +5,7 @@
 //     wins over a new default (that action left unbound and flagged);
 //   · the player (a computer): + and - change the volume; Ctrl + drag up/down changes the speed with an indicator and
 //     snaps to 1×, a plain drag changes nothing; the «?» list shows the table's groups;
-//   · Settings: «Shortcuts» its own section right after «General» on a computer, none on a phone; rebind (press a key),
+//   · Settings: «Shortcuts» its own section right after «General» on a computer, the player's keys only on a phone; rebind (press a key),
 //     the conflict said with Swap / Cancel, Reset, kept after a reload; typing in its search field types; RTL in Arabic.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
@@ -133,7 +133,10 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   }
   { const { ctx, p } = await ctxOf('en', 'pc', 'light'); await p.goto(`http://127.0.0.1:${port}/#/settings/shortcuts`); await p.waitForSelector('#shortcuts', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600); await shot(p, 'settings-shortcuts-en-light'); await ctx.close(); }
   { const { ctx, p } = await ctxOf('en', 'phone'); await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('.settings-view', { timeout: 15000 }); await p.waitForTimeout(800);
-    ok('phone: no Shortcuts section, no shortcuts table anywhere', await p.evaluate(() => !document.querySelector('#shortcuts') && !document.querySelector('.kt-keys'))); await ctx.close(); }
+    // (keys-android: a keyboard, a TV box's remote or a controller drives the phone's player, so its Shortcuts section is
+    // there — the player's keys only: none of the app's computer keys, none of Windows' RTX/HDR — androidplay.cjs.)
+    const ph = await p.evaluate(() => { const r = [...document.querySelectorAll('#shortcuts .kt-key-row')]; return { tables: [...new Set(r.map((x) => x.dataset.table))], acts: r.map((x) => x.dataset.action) }; });
+    ok('phone: the Shortcuts section has the player\'s keys only (no app table, no Windows-only rows)', ph.tables.join() === 'player' && ph.acts.includes('playPause') && !ph.acts.some((x) => /^(rtxHdr|rtxVsr|hdrToSdr)$/.test(x)), ph); await ctx.close(); }
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })();
