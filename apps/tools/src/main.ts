@@ -16,6 +16,7 @@ import './styles/desk.css';
 import './styles/pcwide.css';
 import './styles/playerstreams.css';
 import './styles/extras.css';
+import './styles/tvmode.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
@@ -75,7 +76,11 @@ const DESTS = (): [string, string, string, () => void][] => {
 };
 const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
-const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
+// (TV mode — Settings → Controllers & TV, ui/padMap.ts: «auto» is on for Android with no touch screen and no mouse.
+// Read here, without that module, so the big layout is there at the first paint; a TV takes the computer's rail.)
+const tvOn = (): boolean => { try { const v = localStorage.getItem('kt.tvmode'); return v === 'on' || (v !== 'off' && window.Capacitor?.getPlatform?.() === 'android' && matchMedia('(any-pointer: none)').matches); } catch { return false; } };
+document.documentElement.classList.toggle('tv-mode', tvOn());
+const isPc = () => (document.documentElement.classList.contains('tv-mode') && matchMedia('(min-width: 720px)').matches) || (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
@@ -188,6 +193,10 @@ function markNav(r: Route): void {
   nav?.querySelectorAll<HTMLElement>('[data-dest], [data-menu]').forEach((b) => { const on = b.dataset.dest ? b.dataset.dest === dest : b.dataset.menu!.split(',').includes(dest); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 wide.addEventListener('change', placeNav);
+window.addEventListener('kt:tvmode', () => { document.documentElement.classList.toggle('tv-mode', tvOn()); placeNav(); });
+// (A game controller: its module only once one is used — ui/gamepad.ts —, at once in TV mode for the remote's arrows.)
+const padGo = (e?: Event): void => void import('./ui/gamepad').then((m) => m.startGamepad(e as GamepadEvent | undefined));
+window.addEventListener('gamepadconnected', padGo, { once: true }); if (document.documentElement.classList.contains('tv-mode')) padGo();
 
 function mount(route: Route): void {
   try { mountInner(route); } catch (e) { console.error(e); currentKey = ''; current?.remove(); current = h('div', { class: 'view' }, h('div', { class: 'body' }, h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('p', null, t('crashBody')), h('pre', { class: 'crash-detail', dir: 'ltr' }, `${String((e as Error)?.message ?? e)}\n${String((e as Error)?.stack ?? '').slice(0, 1200)}`), h('button', { type: 'button', class: 'btn tonal', onclick: () => { currentKey = ''; mount(parseRoute()); } }, t('retry')), reportBtn(e)))) as HTMLElement & { dispose?: () => void }; app.appendChild(current); }

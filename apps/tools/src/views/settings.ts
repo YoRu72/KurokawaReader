@@ -4,6 +4,7 @@ import { bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows, seekPreviewRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
+import { controllerRows } from './controllers';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { fold } from '../util/arNorm';
@@ -527,7 +528,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const shortcuts = nativePlatform() === 'desktop' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
-    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)
+    const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)

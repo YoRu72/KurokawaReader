@@ -1,0 +1,80 @@
+/* A game controller and TV mode (ui/gamepad.ts, ui/padMap.ts). The controller's focus: a thick ring in the accent
+   colour wherever the focus is while a controller or a remote is in use (html.pad-nav), gone with the mouse or a
+   finger. TV mode (html.tv-mode, a «10-foot» layout): bigger cards and gaps, the focused card raised and ringed, bigger
+   targets in the player. Colours: the app's own tokens only. */
+html.pad-nav :focus { outline: 3px solid var(--md-primary); outline-offset: 3px; }
+html.pad-nav .kc:focus, html.tv-mode .kc:focus-visible { outline: none; }
+html.pad-nav .kc:focus .kc-pic, html.tv-mode .kc:focus-visible .kc-pic { box-shadow: 0 0 0 3px var(--md-surface), 0 0 0 7px var(--md-primary), 0 14px 32px -12px rgba(0, 0, 0, .7); }
+.kc .kc-pic { transition: transform .16s ease, box-shadow .16s ease; }
+html.pad-nav .kc:focus .kc-pic { transform: scale(1.04); }
+
+html.tv-mode { --card-base: clamp(150px, 15vw, 250px); --card-gap: 22px; --card-target: 56px; }
+html.tv-mode .kc:focus-visible .kc-pic, html.tv-mode.pad-nav .kc:focus .kc-pic { transform: scale(1.07); }
+html.tv-mode .kc:focus-visible .anime-title, html.tv-mode.pad-nav .kc:focus .anime-title { color: var(--md-primary); }
+html.tv-mode :focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
+html.tv-mode .rail-item { min-height: 52px; }
+html.tv-mode .rail-item:focus-visible, html.tv-mode.pad-nav .rail-item:focus { outline-offset: -3px; }
+html.tv-mode .player-view button { min-width: 52px; min-height: 52px; }
+html.tv-mode .player-view .kt-skipseg { font-size: 1.15em; padding: 14px 24px; }
+html.tv-mode .card .row, html.tv-mode .card .switch-row { min-height: 56px; }
+@media (prefers-reduced-motion: reduce) { .kc .kc-pic { transition: none; } html.pad-nav .kc:focus .kc-pic, html.tv-mode .kc:focus-visible .kc-pic { transform: none; } }
+
+/* The toast when a controller connects: a card that rises from the bottom, holds three seconds and drops. */
+.pad-toast { position: fixed; z-index: 400; inset-inline: 0; bottom: calc(var(--nav-real, 0px) + var(--safe-bottom, 0px) + 28px); margin-inline: auto; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 16px; padding: 14px 22px 14px 16px; border-radius: 20px; pointer-events: none;
+  background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--md-outline-variant); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .8);
+  transform: translateY(140%); opacity: 0; transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .32s; }
+.pad-toast.in { transform: none; opacity: 1; }
+.pad-toast svg { width: 64px; height: auto; flex: none; }
+.pad-toast .pt-body { fill: var(--md-surface-container-highest); stroke: var(--md-outline); stroke-width: 2.5; }
+.pad-toast .pt-k { fill: var(--md-surface); }
+.pad-toast .pt-a { fill: var(--md-primary); }
+.pad-toast-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pad-toast-text b { font-size: 16px; font-weight: 600; }
+.pad-toast-text span { font-size: 13px; color: var(--md-on-surface-variant); }
+html.tv-mode .pad-toast svg { width: 84px; }
+html.tv-mode .pad-toast-text b { font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .pad-toast { transition: none; } }
+
+/* Settings → Controllers & TV: the connected controllers and the player's buttons. */
+.pad-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.pad-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--md-surface-container); min-height: 48px; box-sizing: border-box; }
+.pad-item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--md-primary); flex: none; }
+.pad-item .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pad-item.none { color: var(--md-on-surface-variant); }
+.pad-glyph { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 28px; padding: 0 8px; box-sizing: border-box; border-radius: 14px;
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-size: 12.5px; font-weight: 600; direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+#controllers .pad-map > .row:not([hidden]) { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+#controllers .pad-map > .row > span { display: flex; align-items: center; gap: 10px; flex: none; }
+#controllers .pad-map > .row > .pick-btn { min-height: 48px; max-width: 62%; }
+.pad-browse { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 6px 0 14px; }
+
+/* The controller's pointer (ui/padCursor.ts): over everything, never in the way of a click; the accent colour. */
+.pad-cursor { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; color: var(--md-primary); opacity: 0; transition: opacity .2s; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); }
+.pad-cursor.on { opacity: 1; }
+.pad-cursor svg, .pad-cursor img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.pad-cur-look { display: inline-flex; align-items: center; gap: 14px; }
+.pad-cur-prev { --sz: 30px; width: 72px; height: 72px; display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 14px; background: var(--md-surface-container); color: var(--md-primary); }
+.pad-cur-prev > * { width: var(--sz); height: var(--sz); object-fit: contain; }
+.pad-cur-own .row-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.pad-cur-own .row-btns .btn { min-height: 48px; }
+.pad-cur-bad { color: var(--md-error); }
+
+/* The controller's on-screen keyboard (ui/padKeyboard.ts): at the bottom, over everything; Latin keys left to right
+   in Arabic too, as on a keyboard. */
+.pad-kbd { position: fixed; z-index: 2147482000; inset-inline: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px calc(14px + var(--safe-bottom, 0px));
+  background: color-mix(in srgb, var(--md-surface-container) 96%, transparent); border-top: 1px solid var(--md-outline-variant); box-shadow: 0 -20px 50px -20px rgba(0, 0, 0, .7);
+  transform: translateY(100%); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+.pad-kbd.in { transform: none; }
+.pad-kbd .pk-rows { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
+.pad-kbd .pk-row { display: flex; gap: 6px; justify-content: center; width: 100%; max-width: 760px; }
+.pad-kbd .pk-key { flex: 1 1 0; min-width: 0; max-width: 56px; height: 48px; border: 0; border-radius: 24px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; transition: transform .12s, background .12s; }
+.pad-kbd .pk-key:hover { background: color-mix(in srgb, var(--md-primary) 22%, var(--md-surface-container-highest)); }
+.pad-kbd .pk-key.hit { transform: scale(.82); background: var(--md-primary); color: var(--md-on-primary); }
+.pad-kbd .pk-wide { max-width: none; flex: 1 1 auto; padding: 0 14px; border-radius: 14px; font-size: 15px; white-space: nowrap; }
+.pad-kbd .pk-space { flex-grow: 4; }
+.pad-kbd .pk-enter { background: var(--md-primary); color: var(--md-on-primary); }
+.pad-kbd .pk-key:focus-visible, html.pad-nav .pad-kbd .pk-key:focus { outline: 3px solid var(--md-primary); outline-offset: 2px; }
+html.tv-mode .pad-kbd .pk-key { height: 56px; max-width: 64px; font-size: 20px; }
+html.tv-mode .pad-kbd .pk-wide { max-width: none; }
+@media (prefers-reduced-motion: reduce) { .pad-kbd, .pad-cursor { transition: none; } }

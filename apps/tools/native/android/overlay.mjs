@@ -9,7 +9,7 @@ const app = path.join(root, 'android', 'app');
 // (The accessibility service that reads the screen's text for the screen translator is declared only in the «-a11y»
 // build (KT_A11Y=1, or `node native/android/a11y.mjs` on a prepared project): Google Play Protect blocks the install of
 // an app from a file that declares one, so the ordinary build reads the screen as a picture instead.)
-import { patchManifest } from './manifest.mjs';
+import { patchManifest, tvBannerXml } from './manifest.mjs';
 const pkgDir = path.join(app, 'src/main/java/app/kurokawa/tools');
 const LIBTORRENT4J = '2.1.0-39';
 
@@ -21,6 +21,9 @@ let manifest = await fs.readFile(manifestPath, 'utf8');
 // (Permissions, services, intent filters and the «Open with» aliases: native/android/manifest.mjs.)
 manifest = patchManifest(manifest, { a11y: process.env.KT_A11Y === '1' });
 await fs.writeFile(manifestPath, manifest);
+// (The Android TV launcher's banner the manifest names: a vector, written here.)
+await fs.mkdir(path.join(app, 'src/main/res/drawable'), { recursive: true });
+await fs.writeFile(path.join(app, 'src/main/res/drawable/kt_tv_banner.xml'), tvBannerXml());
 
 // --- names ---
 const stringsPath = path.join(app, 'src/main/res/values/strings.xml');

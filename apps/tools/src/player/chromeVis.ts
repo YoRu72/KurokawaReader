@@ -61,6 +61,8 @@ export function chromeVis(host: VisHost): ChromeVis {
     if (kb && !host.keyboardPauseShows()) { off(); return; }
     wake();
   };
+  // (A game controller pressed — ui/gamepad.ts —: the bars come up, as for the mouse; then its D-pad moves over them.)
+  host.listen(window, 'kt:padactivity', () => { kb = false; if (!host.locked() && !host.pip()) wake(); });
   if (host.pc) {
     const { listen } = host;
     const activity = () => { kb = false; if (!host.locked() && !host.pip()) wake(); };

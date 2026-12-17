@@ -276,7 +276,32 @@ if (!manifest.includes('app.kurokawa.reader')) manifest = manifest.replace('</ma
   // («Always open .mkv with…»: the apps that open a type, asked with queryIntentActivities).
   if (!manifest.includes('open-with:start')) manifest = manifest.replace('</application>', `${openWithXml()}\n    </application>`);
   if (!manifest.includes('<data android:mimeType="*/*" /></intent>')) manifest = manifest.replace('  </queries>', '    <intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="*/*" /></intent>\n  </queries>');
+  // Android TV: the app on the television's launcher row (LEANBACK_LAUNCHER on the main activity's own launcher filter,
+  // the banner tvBannerXml() draws), and installable on a TV — no touch screen required. The page's TV mode turns on by
+  // itself there (no touch screen and no mouse: src/main.ts).
+  if (!manifest.includes('LEANBACK_LAUNCHER')) {
+    manifest = manifest.replace(/(<action android:name="android\.intent\.action\.MAIN" \/>\s*<category android:name="android\.intent\.category\.LAUNCHER" \/>)/, '$1\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
+    manifest = manifest.replace('<application', `<uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application android:banner="@drawable/kt_tv_banner"`);
+  }
   const faults = checkFilters(manifest);
   if (faults.length) throw new Error(`AndroidManifest.xml: ${faults.join('; ')}`);
   return manifest;
+}
+
+/** The Android TV banner (320×180 dp, res/drawable/kt_tv_banner.xml): the app's mark (native/icon/foreground.svg's
+ *  arrows) on the dark ground of its icon, drawn as a vector so no picture is committed. */
+export function tvBannerXml() {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+  <path android:fillColor="#101722" android:pathData="M0,0h320v180h-320z" />
+  <group android:pivotX="51.5" android:pivotY="51.5" android:scaleX="1.7" android:scaleY="1.7" android:translateX="108.5" android:translateY="38.5">
+    <path android:strokeColor="#1F7FE0" android:strokeWidth="12" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M38,26v46" />
+    <path android:strokeColor="#1F7FE0" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M27,62l11,13 11,-13" />
+    <path android:strokeColor="#55B6FF" android:strokeWidth="12" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M76,27L53,52" />
+    <path android:strokeColor="#55B6FF" android:strokeWidth="12" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M56,49l20,28" />
+  </group>
+</vector>
+`;
 }

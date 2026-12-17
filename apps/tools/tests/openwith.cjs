@@ -139,7 +139,9 @@ async function manifest() {
   ok('the build stops when a new filter claims what an alias claims', threw);
   // (Nothing else changed: the output with the intended additions taken out is the snapshot of the output before.)
   // (Capture's keep-alive service: its one line taken out too.)
-  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
+  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '')
+    // (Android TV — tests/gamepad.cjs: the launcher category, the two features, the banner.)
+    .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
   ok('nothing else in the manifest changed (snapshot of the output before)', stripped === before, (() => { const a = stripped.split('\n'), b = before.split('\n'); const i = a.findIndex((l, k) => l !== b[k]); return i < 0 ? 'lengths' : [i, a[i], b[i]]; })());
 }

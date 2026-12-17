@@ -70,7 +70,8 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   function hide(): void { shown = null; btn.hidden = true; xBtn.hidden = true; paintOn(); stopPad(); }
   // (A gamepad's A button — the standard mapping's first — pressed while the button shows.)
   let pad = 0; let padWas = true;
-  const padDown = (): boolean => { try { return [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.buttons?.[0]?.pressed); } catch { return false; } };
+  // (Not while the app's controller support runs — ui/gamepad.ts presses it then, A being play there otherwise.)
+  const padDown = (): boolean => { if (document.documentElement.dataset.pad) return false; try { return [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.buttons?.[0]?.pressed); } catch { return false; } };
   const startPad = () => { if (pad || typeof navigator.getGamepads !== 'function') return; padWas = padDown(); pad = window.setInterval(() => { const d = padDown(); if (d && !padWas) press(); padWas = d; }, 100); };
   function stopPad(): void { window.clearInterval(pad); pad = 0; }
   void (async () => {

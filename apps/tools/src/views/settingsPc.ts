@@ -20,7 +20,7 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'addons', label: 'setBandAddons', glyph: 'puzzle', cards: ['addons', 'anime', 'tv', 'video', 'archives', 'models'] },
   { id: 'downloads', label: 'setBandDownloads', glyph: 'download', cards: ['downloads', 'connection', 'aria2', 'antivirus'] },
   { id: 'appearance', label: 'setBandAppearance', glyph: 'palette', cards: ['appearance', 'sounds', 'notifications'] },
-  { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'screen', 'battery', 'lan'] },
+  { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'controllers', 'screen', 'battery', 'lan'] },
   { id: 'system', label: 'setBandSystem', glyph: 'sliders', cards: ['window', 'storage', 'privacy', 'advanced'] },
   { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['updates', 'backup', 'apps'] },
   { id: 'help', label: 'setBandHelp', glyph: 'help', cards: ['about'] },
