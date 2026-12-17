@@ -108,7 +108,7 @@ export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => bo
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { give(); return; }
     tr = null; axis = '';
-    if (isPc() || !o.enabled() || document.querySelector('.sheet, body > .kt-player, .side-drawer')) return;
+    if (isPc() || !o.enabled() || document.querySelector('.sheet, body > .kt-player:not(.kt-mini), .side-drawer')) return;
     const t = e.target as Element;
     if (!t.closest('#app, .bottom-nav') || t.closest(`${FIELD}, [data-swipe], [data-no-page-swipe], video, canvas, .kt-player`)) return;
     if (scroller(t, null, 'x')) return;

@@ -525,7 +525,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
-    const shortcuts = nativePlatform() === 'desktop' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
+    // (keys-android: a keyboard, a TV box's remote or a controller drives the phone's player too — its keys changed here.)
+    const shortcuts = nativePlatform() === 'desktop' || nativePlatform() === 'android' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
     // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)

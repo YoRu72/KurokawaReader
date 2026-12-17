@@ -939,6 +939,9 @@ public class KtPlugin extends Plugin {
                 b.setActions(acts);
             } catch (Throwable ignored) {}
         }
+        // (C22: where the picture is on screen — the letterboxed video, in window pixels, from the page —: the system
+        // shrinks from it into the window instead of from the whole screen.)
+        int[] rr = MainActivity.pipRect; if (rr != null && rr[2] > 0 && rr[3] > 0) try { b.setSourceRectHint(new android.graphics.Rect(rr[0], rr[1], rr[0] + rr[2], rr[1] + rr[3])); } catch (Throwable ignored) {}
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(true);
         return b.build();
     }
@@ -946,7 +949,11 @@ public class KtPlugin extends Plugin {
     private static void pipState(PluginCall call) {
         MainActivity.pipActions = Boolean.TRUE.equals(call.getBoolean("actions", MainActivity.pipActions));
         MainActivity.pipPlaying = Boolean.TRUE.equals(call.getBoolean("playing", MainActivity.pipPlaying));
+        Integer rx = call.getInt("rx"), ry = call.getInt("ry"), rw = call.getInt("rw"), rh = call.getInt("rh");
+        if (rx != null && ry != null && rw != null && rh != null) MainActivity.pipRect = new int[] { rx, ry, rw, rh };
     }
+    /** The player up on screen (on) or not: the volume keys move its card instead of Android's panel (MainActivity). */
+    @PluginMethod public void playerKeys(PluginCall call) { MainActivity.playerKeys = Boolean.TRUE.equals(call.getBoolean("on", false)); call.resolve(); }
     @PluginMethod public void pip(PluginCall call) {
         if (android.os.Build.VERSION.SDK_INT < 26) { call.reject("unsupported"); return; }
         final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);

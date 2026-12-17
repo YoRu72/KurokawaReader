@@ -149,6 +149,8 @@ export function placeToast(el: HTMLElement): void {
   // (Over the player: placed just above its control bar, never on top of the controls, a computer's and a phone's.)
   const bar = document.querySelector<HTMLElement>('.kt-player .kt-bottom'); const r = bar?.getBoundingClientRect();
   if (bar && r && r.height > 0) el.style.bottom = `${Math.max(16, Math.round(window.innerHeight - r.top + 12))}px`;
+  // (C26: above the mini player's bar while it shows.)
+  else if (document.querySelector('.kt-minibar')) { const q = document.querySelector<HTMLElement>('.kt-minibar')!.getBoundingClientRect(); if (q.height > 0) el.style.bottom = `${Math.round(window.innerHeight - q.top + 12)}px`; }
   // (Tools 0.25.1, Capture: above a selection's bar or the results' save bar held along the bottom — never over their buttons.)
   // (Kept so while it shows: a bar that comes or goes under it moves it.)
   else if (document.querySelector('.cap-view')) {

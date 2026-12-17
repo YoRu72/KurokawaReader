@@ -81,6 +81,7 @@ import { busyGate } from './busy';
 import * as GM from './gestureMath';
 import { TapEngine } from './tapEngine';
 import { deviceLevels } from './deviceLevels';
+import * as AP from './androidPlay';
 import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { openMenu } from './menu/host';
 export { parseTime, type PlayerSource } from './source';
@@ -91,7 +92,11 @@ let sleepCarry: { at: number; mins: number; ends: number; made: number } | null 
 /** When the player last handed over to the next video (the next file, a reopen, recovery): that one plays on whatever
  *  «Play when opened» says — the choice is for a video the reader opens. */
 let handedOverAt = 0;
+/** (C26) The next file opened from the mini bar (its buttons, or the end of one) opens in the mini bar too. */
+let miniCarry = false;
 export function openPlayer(src: PlayerSource): void {
+  // (C26: a player playing on behind the mini bar gives way to the new one — one mpv, one sound.)
+  document.querySelectorAll('.player-view.kt-player.kt-mini').forEach((el) => el.dispatchEvent(new CustomEvent('kt-close', { detail: 'replaced' })));
   const P = getPrefs(); const { key, urlKey, altKey } = keysOf(src);
   const mem = memoryOf(key) ?? (altKey ? memoryOf(altKey) : undefined) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
   const openPaused = !P.autoplayOnOpen && Date.now() - handedOverAt > 60_000; handedOverAt = 0;
@@ -140,6 +145,8 @@ export function openPlayer(src: PlayerSource): void {
   let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; /** (REX) each axis stretched alone; the picture's size on screen at 100 % (the pan's unit on the page). */ let scaleX = 1, scaleY = 1; let picW = 0, picH = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
   let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; const carry = carriedSleep(sleepCarry, Date.now()); let sleepAt = carry?.at ?? 0; let sleepMins = carry?.mins ?? 0; let sleepEnds = carry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
+  /** (C26) The player hidden behind the mini bar, the video going on. */
+  let mini = false; let mpvUnder = false; let miniUi: { remove(): void } | null = null; const startMini = miniCarry; miniCarry = false;
   let graphFailed = false;
   // (A computer's mpv goes to 600 %, as its volume-max; the web view's graph and the phone's mpv to 200 %.)
   const volCeil = mpv && nativePlatformIs('desktop') ? BOOST_MAX_PC_MPV : BOOST_MAX;
@@ -190,7 +197,7 @@ export function openPlayer(src: PlayerSource): void {
     statsOn: () => !!statsOff || statsWant, toggleStats: () => toggleStats(), sleepOn: () => !!sleepAt || !!sleepEnds,
     sleep: () => ({ mode: sleepEnds === 2 ? 'ep2' : sleepEnds ? 'ep' : sleepAt ? sleepMins : 'off', remainingMs: sleepAt ? Math.max(0, sleepAt - Date.now()) : null }), setSleep: (m) => setSleep(m),
     flash: (text, long) => flashText(text, long), redraw: () => drawTools(),
-    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextEpisode(), queuePrev: () => { const p = qNav().prev; if (p) playQueued(p); }, queued: () => Q.queue().length > 0, rotateTurn: () => rotateTurn(),
+    close: () => leaveAsk(), neighbour: (d) => neighbour(d), nextEpisode: () => nextEpisode(), queuePrev: () => { const p = qNav().prev; if (p) playQueued(p); }, queued: () => Q.queue().length > 0, rotateTurn: () => rotateTurn(), mini: () => void miniOn(),
     toggleTimeEnd: () => { const p = getPrefs(); if (p.showRemaining && !endsAt) { endsAt = true; } else { endsAt = false; updatePrefs({ showRemaining: !p.showRemaining }); } onTime(); },
     level: () => video.volume * boost, volMax: () => volMax(), holdChrome: (on, by = 'popover') => vis.hold(by, on), batchCount: () => batchFiles().length, runCustom: (b, held) => runCustom(b, held),
     decoder: () => hwNow, resetZoom: () => { zoom = 1; panX = panY = 0; applyTransform(); flashText(`${t('toolZoom')}: ${localDigits(100)}%`); },
@@ -274,7 +281,7 @@ export function openPlayer(src: PlayerSource): void {
   const topRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => topEnd()) : null; topRo?.observe(top); topRo?.observe(root); let levelTimer = 0; let hintTimer = 0; let hintWaits = false;
   // (On the back stack: Back with the screen locked only shows the unlock button; else the player closes. Its full
   // screen is a layer of its own above it — Back leaves the full screen first.)
-  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected, back: () => { if (locked) { unlocker.show(); return true; } leaveAsk(); return true; } });
+  const unBackPlayer = pushLayer({ kind: 'player', name: 'player', on: () => root.isConnected && !mini, back: () => { if (locked) { unlocker.show(); return true; } backPress(); return true; } });
   let unBackFull: (() => void) | null = null;
   // (The full screen: on a phone the player's own — the system bars away —; on a computer the browser's, else the own —
   // one layer on the back stack either way.)
@@ -314,7 +321,7 @@ export function openPlayer(src: PlayerSource): void {
   // video plays, let go at pause and when the player closes.)
   const keepPlug = ktPlugin() as unknown as { keepScreen?(o: { on: boolean }): Promise<void> } | null;
   const keepAwake = (on: boolean) => { if (P.keepScreenOn || !on) void keepPlug?.keepScreen?.({ on }).catch(() => undefined); };
-  for (const ev of ['play', 'playing'] as const) listen(video, ev, () => keepAwake(true));
+  for (const ev of ['play', 'playing'] as const) listen(video, ev, () => { if (!mini) keepAwake(true); });
   // («Keep the screen on while paused»: kept on at a pause too; let go at the end.)
   listen(video, 'pause', () => { if (!getPrefs().keepScreenPaused || video.ended) keepAwake(false); }); listen(video, 'ended', () => keepAwake(false));
   // (The system bars away while the player is up, as chosen; back when it closes.)
@@ -323,21 +330,25 @@ export function openPlayer(src: PlayerSource): void {
   // browser's; put back to what the phone does by itself when the player closes.)
   // (0.27.1: «device» — the phone's sensor as the system allows it, while the player is up —; «auto» — the app's own turn
   // given back —; `release`: a lock of the rotate button lets go once the phone is held that way — KtPlugin.orientation.)
-  const turnScreen = async (to: 'landscape' | 'portrait' | 'device' | 'auto', release = false): Promise<void> => {
+  const turnScreen = async (to: AP.TurnWord | 'auto', release = false): Promise<void> => {
     const n = ktPlugin() as unknown as { orientation?(o: { to: string; release?: boolean }): Promise<void> } | null;
     if (n?.orientation) { await n.orientation(release ? { to, release } : { to }); return; }
     const o = screen.orientation as ScreenOrientation & { lock?(x: string): Promise<void>; unlock?(): void };
-    if (to === 'auto' || to === 'device') o.unlock?.(); else await o.lock!(to);
+    const w = to === 'auto' ? null : AP.webLock(to); if (!w) o.unlock?.(); else await o.lock!(w);
   };
   // («Turn the screen»: as the phone is held (the default), always sideways (either way), or — «As the video» — sideways
   // for a wide video and upright for a tall one once its size is known: the phone's mpv tells «loadedmetadata» before
   // the picture's size, so a size still 0×0 waits for the first «resize».)
-  const tallVideo = (): boolean => video.videoHeight > video.videoWidth * 1.05;
-  const prefTurn = (): 'landscape' | 'portrait' | 'device' => { const o = getPrefs().orientation; return o === 'auto' ? 'device' : o === 'video' ? (tallVideo() ? 'portrait' : 'landscape') : 'landscape'; };
-  if (P.orientation === 'video') {
-    let turned = false; const byShape = (): void => { if (turned || playerGone || !(video.videoWidth > 0 && video.videoHeight > 0)) return; turned = true; void turnScreen(prefTurn()).catch(() => undefined); };
+  // (C20, REX Player's choices: one way only, either way of a side, the video's shape, or «Smart» — the way the reader
+  // turned this video last, kept with its memory —; a turn by the rotate button wins over the shape until the next file.)
+  let manualTurn: 'landscape' | 'portrait' | null = null;
+  const prefTurn = (): AP.TurnWord => AP.turnFor(getPrefs().orientation, AP.tallOf(video.videoWidth, video.videoHeight) ?? false, mem?.turn, manualTurn) ?? 'landscape';
+  if ((P.orientation === 'video' || P.orientation === 'smart') && !(P.orientation === 'smart' && mem?.turn)) {
+    let turned = false; const byShape = (): void => { if (turned || playerGone || manualTurn || !(video.videoWidth > 0 && video.videoHeight > 0)) return; turned = true; void turnScreen(prefTurn()).catch(() => undefined); };
     listen(video, 'loadedmetadata', byShape); listen(video, 'resize', byShape);
   } else void turnScreen(prefTurn()).catch(() => undefined);
+  /** A turn by hand: kept for the file (and with its memory, «Smart»). */
+  const turnedByHand = (to: 'landscape' | 'portrait' | null) => { manualTurn = to; if (to && getPrefs().orientation === 'smart') remember(key, { turn: to }); };
   const clockTick = () => { clock.textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }); };
   // (Battery: the clock and the ambient light tick only while the video plays on a visible page; paused or hidden, no
   // timer runs — the clock is set again when it shows.)
@@ -559,7 +570,7 @@ export function openPlayer(src: PlayerSource): void {
   const playAt = (item: PlayerSource) => openItem(item, src.playlist ?? []);
   /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile). */
   function openItem(it: PlayerSource, list: PlayerSource[]) {
-    goingOn = true; close();
+    miniCarry = mini; goingOn = true; close();
     if (!(it.task && !it.localPath && it.url.startsWith('stream:/'))) { openPlayer({ ...it, playlist: list, after: src.after, another: src.another }); return; }
     void import('../engine').then((E) => E.getEngine().streamUrl?.(it.task!.id, it.fileIndex ?? 0)).catch(() => null).then((u) => {
       if (!u) { toast(t('stateFailed'), 'error'); src.after?.(); return; }
@@ -576,22 +587,59 @@ export function openPlayer(src: PlayerSource): void {
     const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url); const m = src.task?.meta ?? src.meta;
     const hasNext = list.length > 1 ? at + 1 < list.length || repeat === 'all' || !!getPrefs().shuffle : !!(m?.episode && (m.anilistId || m.imdbId)) || !!qNav().next;
     const hasPrev = list.length > 1 ? at > 0 || repeat === 'all' : !!qNav().prev;
+    // (C30, G24 — REX Player's: what previous and next do, the headset's and the lock screen's: the file before or
+    // after (as before, the play queue's too), a seek by the double tap's amount, a chapter, play or pause, nothing.)
+    const trackNext = () => { const n = qNav(); if (list.length > 1) neighbour(1); else if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.offerNow(); };
+    const trackPrev = () => { const p = qNav().prev; if (list.length <= 1 && p) playQueued(p); else neighbour(-1); };
+    const runMedia = (which: 'next' | 'previous') => {
+      const p = getPrefs(); const r = AP.mediaRun(which, which === 'next' ? p.mediaNext : p.mediaPrev, { track: which === 'next' ? hasNext : hasPrev, chapters: chapters.length > 1 });
+      if (r.kind === 'track') { if (which === 'previous') trackPrev(); else trackNext(); }
+      else if (r.kind === 'seek') seekBy(r.dir * getPrefs().doubleTapSeek); else if (r.kind === 'chapter') chapterStep(r.dir); else if (r.kind === 'playpause') toggle();
+    };
+    const cycleRepeat = () => { const n = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off'; api.setRepeat(n); flashText(t(n === 'off' ? 'repeatOff' : n === 'all' ? 'repeatAll' : 'repeatOne')); drawTools(); };
     const ctl = { seekBy: (dt: number) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
-      next: hasNext ? () => { const n = qNav(); if (list.length > 1) neighbour(1); else if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.offerNow(); } : undefined, previous: hasPrev ? () => { const p = qNav().prev; if (list.length <= 1 && p) playQueued(p); else neighbour(-1); } : undefined };
+      next: AP.mediaOffers(P.mediaNext ?? 'track', hasNext) ? () => runMedia('next') : undefined, previous: AP.mediaOffers(P.mediaPrev ?? 'track', hasPrev) ? () => runMedia('previous') : undefined,
+      extras: { background: () => bgNow(), repeat: () => repeat, cycleRepeat, shuffle: () => !!getPrefs().shuffle, queue: list.length > 1,
+        toggleShuffle: () => { updatePrefs({ shuffle: !getPrefs().shuffle }); flashText(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); drawTools(); }, frame: () => frameArt() } };
     const keys = getSettings().playerMediaKeys !== false;
     if (keys) sessionOff = mediaSessionOn(src, video, ctl);
     if (typeof (window.kurokawaTools as unknown as { playbar?: unknown } | undefined)?.playbar === 'function') void import('./deskSession').then((d) => { if (!deskGone) deskOff = d.deskSessionOn(src, video, ctl, keys); }).catch(() => undefined);
   }
+  /** (C27) A small frame of the video for the lock screen and the notification (no cover known): mpv's, or the page's own picture. */
+  async function frameArt(): Promise<string | null> {
+    if (audioOnly() || playerGone) return null;
+    let img: CanvasImageSource; let w = video.videoWidth, hh = video.videoHeight;
+    if (mpv) { const d = await mpv.frame({ subs: false, format: 'jpg' }); const im = new Image(); im.src = d; await im.decode(); img = im; w = im.naturalWidth; hh = im.naturalHeight; } else img = video;
+    if (!(w > 0 && hh > 0)) return null; const k = Math.min(1, 320 / Math.max(w, hh));
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(hh * k); c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+    try { return c.toDataURL('image/jpeg', 0.8); } catch { return null; }
+  }
   // (Away from the app: paused, unless playing on in the background was chosen or the picture floats.)
   // (The phone's floating window is this page: the video goes on there. «ktleft»: the app's own word that it was left
   // — the screen off, another app in front, the floating window closed —, heard even when the page is not told it is hidden.)
-  const leftPause = () => { if (!getPrefs().backgroundPlay && !document.pictureInPictureElement && !video.paused) video.pause(); };
-  const onHidden = () => { if (document.visibilityState !== 'hidden') return; saveNow(); if (!root.classList.contains('kt-pip')) leftPause(); };
+  // (C24: by kind, REX Player's — everything, sound files only, videos only —; the mini bar plays on whatever the choice.)
+  function audioOnly(): boolean {
+    const nm = src.localPath ?? src.name; if (AP.isAudioOnly(nm, 1, 1, false)) return true;
+    // (mpv: no video track at all once its tracks are known — its picture's size comes a moment after the load.)
+    if (mpv) return mpv.tracksKnown() && !mpv.tracks().some((x) => x.type === 'video');
+    return AP.isAudioOnly(nm, video.videoWidth, video.videoHeight, video.readyState >= 1);
+  }
+  function bgNow(): boolean { return mini || AP.bgPlays(getPrefs(), audioOnly()); }
+  const leftPause = () => { if (!bgNow() && !document.pictureInPictureElement && !video.paused) video.pause(); else if (!video.paused && !root.classList.contains('kt-pip')) pictureAway(true); };
+  const onHidden = () => { if (document.visibilityState !== 'hidden') { if (!mini) pictureAway(false); return; } saveNow(); if (!root.classList.contains('kt-pip')) leftPause(); };
   listen(document, 'visibilitychange', onHidden); listen(window, 'ktleft', () => { saveNow(); leftPause(); });
   // (A computer's shell: paused when the window is minimised or loses the focus and played on when it is back, as
   // chosen in Settings → Window — winActivity.ts, loaded only where the shell tells the window's state.)
   let winActOff: (() => void) | null = null; let winActGone = false;
   if ((window.kurokawaTools as unknown as { onWindowActivity?: unknown } | undefined)?.onWindowActivity) void import('./winActivity').then((m) => { if (!winActGone) winActOff = m.pauseOnInactive(video, () => root.classList.contains('kt-pip') || !!document.pictureInPictureElement || !!mpv?.separate()); }).catch(() => undefined);
+  // (C25, REX Player's: mpv's picture decoding off while nothing shows it — playing on in the background, the mini bar —
+  // and back on return; a sound file's cover is left as it is.)
+  let vidBefore: string | null = null;
+  function pictureAway(off: boolean): void {
+    if (!mpv) return;
+    if (off) { if (vidBefore !== null || audioOnly()) return; vidBefore = ''; void mpv.get('vid').then((v) => { if (vidBefore !== '' || playerGone) return; if (!v || v === 'no' || v === 'false') { vidBefore = null; return; } vidBefore = v; mpv.set('vid', 'no'); }); return; }
+    const was = vidBefore; vidBefore = null; if (was) mpv.set('vid', was);
+  }
 
   // (The place kept the moment the page is hidden or going away — the app killed, the tab shut — not only every few seconds.)
   function placeAt(pos: number, duration: number): PlaceNow { return { pos, duration, speed, sub: S.current?.id, subDelay: S.subDelay }; }
@@ -831,6 +879,16 @@ export function openPlayer(src: PlayerSource): void {
   });
   function levelsBegin(g: 'volume' | 'bright'): void { if (!dev) return; if (g === 'volume' && devVol) volDrag = GM.volumeDrag(devVol, start.y, boostCap()); if (g === 'bright' && devBright !== null) brStart = devBright; }
   function devMove(y: number): void { if (!dev || !volDrag || !devVol) return; const r = volDrag.move(y); if (r.step !== devVol.step) dev.setVolume(r.step); if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; }
+  // (C31, REX Player's: the phone's volume keys, while the player shows, move this card — the device's steps, then the
+  // boost — and Android's own panel stays away: MainActivity takes them when told the player is up.)
+  const keysPlug = ktPlugin() as unknown as { playerKeys?(o: { on: boolean }): Promise<void> } | null;
+  function playerKeys(on: boolean): void { if (nativePlatformIs('android')) void keysPlug?.playerKeys?.({ on }).catch(() => undefined); }
+  listen(window, 'ktvolkey', (e: CustomEvent<number>) => {
+    if (mini || playerGone) return; const dir = Math.sign(Number(e.detail)) || 0; if (!dir) return;
+    if (dev && devVol) { const r = AP.volumeKey(devVol, dir, boostCap()); if (r.step !== devVol.step) dev.setVolume(r.step); if (r.boost !== devVol.boost) setVolume(r.boost / 100); devVol = r; showDevVol(!!getPrefs().swapSides); }
+    else { setVolume(Math.max(0, Math.min(volMax(), video.volume * boost + dir * 0.05))); showLevel('vol', video.volume * boost, !!getPrefs().swapSides); }
+  });
+  queueMicrotask(() => { if (!playerGone && !mini) playerKeys(true); });
   function showDevVol(right = true): void { if (!devVol) return; const L = GM.volumeLabel(devVol); showLevel('vol', devVol.step / Math.max(1, devVol.max) + L.boost / 100, right, 1 + boostCap() / 100, L.boost ? `${t('volBoost')} +${localDigits(L.boost)}%` : `${localDigits(L.pct)}%\n${localDigits(L.steps)}`); }
   // (0.26.7) A sideways swipe seeks live as the finger moves — the picture paused meanwhile, a few coarse (keyframe)
   // seeks at most, exact ones for a short video —, lands exactly where it is let go and plays on; a second finger or a
@@ -992,7 +1050,7 @@ export function openPlayer(src: PlayerSource): void {
   const releaseHold = (): 'tap' | 'held' => { hold.code = ''; if (hold.timer) { window.clearTimeout(hold.timer); hold.timer = 0; return 'tap'; } if (hold.on) { hold.on = false; video.playbackRate = speed; hud?.hold(null); } return 'held'; };
   listen(window, 'blur', () => { if (hold.code) releaseHold(); });
   const onKey = (e: KeyboardEvent) => {
-    if (!root.isConnected) return;
+    if (!root.isConnected || mini) return;
     if (e.type === 'keyup' && hold.code && e.code === hold.code) { e.preventDefault(); if (releaseHold() === 'tap' && !locked) toggle(); return; }
     if ((e.target as HTMLElement).closest('.sheet, .pcx-pop, .pcx-epd, .pcx-sw, input, textarea, [contenteditable="true"]')) return;
     const k = e.key;
@@ -1004,6 +1062,9 @@ export function openPlayer(src: PlayerSource): void {
     const combo = KT.comboOf(e); if (!combo) return;
     if (/PrintScreen$/.test(combo)) { if (e.type === 'keyup' && Date.now() - printDown < 600) return; if (e.type === 'keydown') printDown = Date.now(); }
     else if (e.type === 'keyup') { if (/^Digit\d$/.test(combo)) jumpMarks(false); return; }
+    // (keys-android, REX Player's: a TV remote's or a controller's Up, Down and centre move between the on-screen controls
+    // — the first press shows them — unless given a job in Shortcuts; Left and Right seek by the double tap's amount.)
+    if (e.type === 'keydown' && AP.dpadPasses(combo, KT.loadKeys(), !pcUi && nativePlatformIs('android'))) { if (!controlsOn || root.classList.contains('hide-ui')) { e.preventDefault(); showControls(); } return; }
     const act = KT.actionFor(combo, KT.loadKeys()); if (!act) return;
     if (hud && act === 'playPause') { e.preventDefault(); if (e.repeat || hold.code) return; hold.code = e.code; hold.timer = window.setTimeout(() => { hold.timer = 0; hold.on = true; video.playbackRate = Math.max(2, speed); hud.hold(video.playbackRate); }, 350); return; }
     // (A computer: a key shows no bars — a play or pause by key does, as set: chromeVis.ts.)
@@ -1314,12 +1375,20 @@ export function openPlayer(src: PlayerSource): void {
   }
   // (The floating window: on a phone the whole app shrinks around the player — the web view has none of its own —;
   // elsewhere the browser's own. Left playing, the app goes into it by itself when the setting says.)
-  type PipPlug = { pip?(o: { w: number; h: number; actions: boolean; playing: boolean }): Promise<{ ok: boolean }>; pipAuto?(o: { on: boolean; w: number; h: number; actions: boolean; playing: boolean }): Promise<void> };
+  type PipRect = { w: number; h: number; rx: number; ry: number; rw: number; rh: number };
+  type PipPlug = { pip?(o: PipRect & { actions: boolean; playing: boolean }): Promise<{ ok: boolean }>; pipAuto?(o: PipRect & { on: boolean; actions: boolean; playing: boolean }): Promise<void> };
   const pipPlug = (): PipPlug | null => (ktPlugin() as unknown as PipPlug | null);
   const nativePip = (): boolean => !!pipPlug()?.pip;
-  const dims = () => ({ w: video.videoWidth || 16, h: video.videoHeight || 9 });
+  // (C22, REX Player's: the window's shape from mpv's display size — an anamorphic video's real width —, and where the
+  // picture is on screen, so the system shrinks it from there.)
+  let dispW = 0, dispH = 0;
+  if (mpv) { const disp = () => void Promise.all([mpv.get('video-out-params/dw'), mpv.get('video-out-params/dh')]).then(([w, hh]) => { dispW = Number(w) || 0; dispH = Number(hh) || 0; if (!video.paused) pipArm(true); }).catch(() => undefined); listen(video, 'loadedmetadata', disp); listen(video, 'resize', disp); }
+  const dims = () => { const sh = AP.pipShape(dispW, dispH, video.videoWidth, video.videoHeight); const r = stage.getBoundingClientRect(); return { ...sh, ...AP.fittedRect(r, sh.w / sh.h, window.devicePixelRatio || 1) }; };
   async function pip() {
-    if (nativePip()) { try { const r = await pipPlug()!.pip!({ ...dims(), actions: true, playing: !video.paused }); if (!r?.ok) toast(t('pipFailed'), 'error'); } catch { toast(t('pipFailed'), 'error'); } return; }
+    if (nativePip()) {
+      // (The controls gone before the window shrinks — not caught in its first frames —, REX's.)
+      controlsOn = false; root.classList.add('hide-ui'); await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      try { const r = await pipPlug()!.pip!({ ...dims(), actions: true, playing: !video.paused }); if (!r?.ok) toast(t('pipFailed'), 'error'); } catch { toast(t('pipFailed'), 'error'); } return; }
     // (Windows: mpv's own window moved into the shell's floating one — the same mpv, nothing reopened.)
     if (mpv?.canPip()) { try { await mpv.pip(!mpv.inPip()); } catch { toast(t('pipFailed'), 'error'); } return; }
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); } catch { toast(t('pipFailed'), 'error'); }
@@ -1329,7 +1398,7 @@ export function openPlayer(src: PlayerSource): void {
     const pipText = (): string => { const page = [subTop, subBox].map((b) => (b.innerText || '').trim()).filter(Boolean).join('\n'); if (page || !S.current?.ass) return page; return cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()).map((c) => S.plain(c.text)).join('\n'); };
     listen(video, 'enterpictureinpicture', () => { if (getPrefs().subShowInPip !== false) void import('./pipSubs').then((m) => { stopPip?.(); stopPip = m.startPipSubs(video, pipText); }); });
     listen(video, 'leavepictureinpicture', () => { stopPip?.(); stopPip = null; }); }
-  const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims(), actions: true, playing: !video.paused }).catch(() => undefined); };
+  const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && !mini && getPrefs().pipOnLeave !== false, ...dims(), actions: true, playing: !video.paused }).catch(() => undefined); };
   // (A11) The floating window's buttons (KtPlugin pipParams): back 10 s, play or pause, on 10 s.
   listen(window, 'ktpipaction', (e: CustomEvent<string>) => { if (!root.classList.contains('kt-pip')) return; if (e.detail === 'toggle') toggle(); else if (e.detail === 'back') seekBy(-10, true); else if (e.detail === 'fwd') seekBy(10, true); });
   // (Windows, mpv in the floating window: where the picture was, a card that says so and brings it back.)
@@ -1346,9 +1415,15 @@ export function openPlayer(src: PlayerSource): void {
     root.append(h('div', { class: 'kt-pipnote kt-sepnote', role: 'status', onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => ev.stopPropagation(), ondblclick: (ev: Event) => ev.stopPropagation() }, h('p', {}, t('mpvSepHere')), front));
     listen(window, 'kt-mpv-window-closed', () => { if (!playerGone) close(); });
   }
-  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); notePip(on); if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); } else showControls(); };
+  // (C22: floating, the window's brightness given back to the system — a dim window after a swipe otherwise —, set again
+  // on return; back, the controls only when it is paused.)
+  const onPipChange = (e: Event) => { const on = !!(e as CustomEvent<boolean>).detail; root.classList.toggle('kt-pip', on); notePip(on);
+    if (on) { controlsOn = false; root.classList.add('hide-ui'); hidePreview(); closeSheets(); if (dev && devBright !== null) dev.restore(); }
+    else { if (dev && devBright !== null) dev.setBrightness(devBright); if (AP.controlsAfterPip(video.paused)) showControls(); } };
   window.addEventListener('ktpip', onPipChange);
   video.addEventListener('play', () => pipArm(true)); video.addEventListener('pause', () => pipArm(false));
+  // (C26: a file opened from the mini bar goes on there.)
+  if (startMini) queueMicrotask(() => void miniOn());
   async function fullscreen() {
     if (isFull()) { await exitFull(); return; }
     if (rotateOn()) { const tall = video.videoHeight > video.videoWidth * 1.05; turnedByButton = true; autoFull = false; void turnScreen(tall ? 'portrait' : 'landscape').catch(() => undefined); }
@@ -1824,7 +1899,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   /** The screen's turn: as the phone is held, landscape, portrait — kept locked so. */
   function cycleOrientation() {
-    const next = orientLock === 'any' ? 'landscape' : orientLock === 'landscape' ? 'portrait' : 'any'; orientLock = next;
+    const next = orientLock === 'any' ? 'landscape' : orientLock === 'landscape' ? 'portrait' : 'any'; orientLock = next; turnedByHand(next === 'any' ? null : next);
     void turnScreen(next === 'any' ? 'device' : next).catch(() => toast(t('rotationUnavailable'), 'error'));
     flashText(next === 'any' ? t('orientationAuto') : next === 'landscape' ? t('orientationLandscape') : t('orientationPortrait'));
   }
@@ -1832,7 +1907,7 @@ export function openPlayer(src: PlayerSource): void {
   let orientLock: 'any' | 'landscape' | 'portrait' = 'any';
   /** The phone's rotate button: upright ↔ sideways, locked so (sideways, «Rotate for full screen» takes the full screen as a turn of the phone would). */
   function rotateTurn() {
-    const next = landscape.matches ? 'portrait' : 'landscape'; orientLock = next;
+    const next = landscape.matches ? 'portrait' : 'landscape'; orientLock = next; turnedByHand(next);
     // (Following the device: the lock lets go once the phone is held this way, and the sensor turns the player again.)
     void turnScreen(next, getPrefs().orientation === 'auto').catch(() => toast(t('rotationUnavailable'), 'error'));
     flashText(next === 'landscape' ? t('orientationLandscape') : t('orientationPortrait'));
@@ -2066,6 +2141,33 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- closing
   /** The player left by the reader (Back, Escape, the back button): asked first when «Ask before leaving» is on (leaveConfirm.ts). */
+  /** Back while the player shows (C21, C26 — REX Player's): into the floating window, or on in the mini bar, as set; else closed. */
+  function backPress() {
+    const d = AP.backDoes(getPrefs(), { playing: !video.paused, canPip: nativePip(), phone: phoneUi() });
+    if (d === 'pip') void pip(); else if (d === 'mini') void miniOn(); else leaveAsk();
+  }
+  /** The player hidden, the video going on under the mini bar (miniBar.ts): its picture decoding off, the screen and the
+   *  app's turn and bars given back while the app is browsed. */
+  async function miniOn() {
+    if (mini || playerGone || !phoneUi()) return; mini = true; closeSheets(); closePop();
+    if (isFull()) await exitFull().catch(() => undefined);
+    // (mpv draws under a see-through page with the app hidden — anime.css html.kt-mpv-on —: the app shown again, opaque.)
+    mpvUnder = document.documentElement.classList.contains('kt-mpv-on'); document.documentElement.classList.remove('kt-mpv-on');
+    root.classList.add('kt-mini'); if (video.readyState >= 1) pictureAway(true); else video.addEventListener('playing', () => { if (mini) pictureAway(true); }, { once: true }); keepAwake(false); pipArm(false); playerKeys(false);
+    void turnScreen('auto').catch(() => undefined); void barsPlug?.systemBars?.({ mode: 'show' }).catch(() => undefined);
+    const M = await import('./miniBar'); if (!mini || playerGone) return;
+    const meta = (await import('./mediaSession')).sessionMeta(src); const list = src.playlist ?? []; const at = list.findIndex((x) => x.url === src.url);
+    const go = (d: number) => neighbour(d);
+    miniUi = M.miniBar({ title: meta.title, sub: meta.album || meta.artist, art: meta.artwork[0]?.src ?? '', video, toggle, open: () => miniOff(), close: () => close(), frame: () => frameArt(),
+      prev: list.length > 1 && (at > 0 || repeat === 'all') ? () => go(-1) : undefined, next: list.length > 1 ? () => go(1) : undefined });
+  }
+  /** Back from the mini bar: the player as it was. */
+  function miniOff() {
+    if (!mini) return; mini = false; miniUi?.remove(); miniUi = null; root.classList.remove('kt-mini'); pictureAway(false); if (mpvUnder) document.documentElement.classList.add('kt-mpv-on');
+    keepAwake(!video.paused); pipArm(!video.paused); playerKeys(true); void turnScreen(prefTurn()).catch(() => undefined);
+    if (P.immersive !== 'none') void barsPlug?.systemBars?.({ mode: P.immersive === 'status' ? 'status' : 'both' }).catch(() => undefined);
+    showControls();
+  }
   function leaveAsk() {
     if (!getPrefs().confirmLeave || playerGone) { close(); return; }
     void import('./leaveConfirm').then((L) => { if (!playerGone) L.askLeave(root, () => close(), (on) => vis.hold('panel', on)); });
@@ -2091,7 +2193,7 @@ export function openPlayer(src: PlayerSource): void {
     void url.then((u) => (u ? keepCwFrame(key, u) : undefined)).catch(() => undefined);
   }
   function close() {
-    closeSheets(); closePop(); keepFrame();
+    closeSheets(); closePop(); keepFrame(); miniUi?.remove(); miniUi = null; mini = false; playerKeys(false);
     if (goingOn) handedOverAt = Date.now();
     if (goingOn && (sleepAt || sleepEnds)) sleepCarry = { at: sleepAt, mins: sleepMins, ends: sleepEnds, made: Date.now() };   // (UIHUNT2: the player's sheets go with it — none left standing over the page it goes back to)
     rec.stop(!goingOn);

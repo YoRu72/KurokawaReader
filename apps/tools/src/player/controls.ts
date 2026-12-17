@@ -78,7 +78,11 @@ export function toolControls(api: PlayerApi): Control[] {
     // (Windows, a computer's mpv: HDR to SDR, RTX Video HDR, RTX Super Resolution.)
     { id: 'rtx', icon: 'brightness', label: t('toolRtx'), run: () => void import('./quick').then((q) => q.rtxMenu(api, anchor('rtx'), () => api.reload())), show: () => { const os = (window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? ''; return !!api.mpv && nativePlatformIs('desktop') && (os === 'windows' || os === 'win32'); } },
     { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), barHold: () => api.sheet('skipLen'), hold: () => api.sheet('skipLen'), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },
-    { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay, hold: () => api.backgroundNow() },
+    { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay, hold: () => api.backgroundNow(),
+      // (C26, REX Player's: held, on in the mini bar.)
+      barHold: () => api.mini() },
+    // (C26) The video on in a mini bar while the app is browsed (a phone).
+    { id: 'mini', icon: 'mini', label: t('mpMini'), run: () => api.mini(), show: () => !document.documentElement.classList.contains('pc') },
     { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { pref('ambient'); api.ambientTick(); api.redraw(); }, on: () => getPrefs().ambient },
     { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => api.sheet('sleep'), on: () => api.sleepOn() },
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => api.sheet('quality') },
@@ -100,7 +104,7 @@ export function toolControls(api: PlayerApi): Control[] {
     // (The episodes and the stream switcher, on a phone too: a computer's drawer and card, a phone's sheets.)
     { id: 'episodes', icon: 'list', label: t('episodes'), run: () => api.sheet('episodes'), show: () => { const m = api.src.task?.meta ?? api.src.meta; return (api.src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)); } },
     { id: 'streams', icon: 'swap', label: t('scStreams'), run: () => api.sheet('streams'), show: () => { const m = api.src.task?.meta ?? api.src.meta; return !!(m?.anilistId || m?.imdbId) || !!api.src.another; } },
-    { id: 'keys', icon: 'keyboard', label: t('shortcutsTitle'), run: () => api.sheet('shortcuts'), show: () => nativePlatformIs('desktop') || nativePlatformIs('web') },
+    { id: 'keys', icon: 'keyboard', label: t('shortcutsTitle'), run: () => api.sheet('shortcuts'), show: () => nativePlatformIs('desktop') || nativePlatformIs('web') || nativePlatformIs('android') },
   ];
 }
 

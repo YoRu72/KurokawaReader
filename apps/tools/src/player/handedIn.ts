@@ -6,14 +6,15 @@ import { openStart, type Start } from './starting';
 import { forgetPlayerOpen } from './returnTo';
 import { ktPlugin } from '../native';
 
-export type Handed = { url: string; name?: string; path?: string; position?: number; headers?: Record<string, string>; subs?: string[]; meta?: { title?: string; anilistId?: number; imdbId?: string; season?: number; episode?: number } };
+export type Handed = { url: string; name?: string; path?: string; position?: number; /** (LIB-12) Another app's list (MX Player's «video_list»), this one among them. */ playlist?: { url: string; name: string; path?: string }[]; headers?: Record<string, string>; subs?: string[]; meta?: { title?: string; anilistId?: number; imdbId?: string; season?: number; episode?: number } };
 export type Taken = { play?: Handed; waiting?: boolean; name?: string; id?: number } | null;
 type Plugin = { takePlay?(): Promise<Taken>; playerDone?(o: { position: number; duration: number; endBy: string }): Promise<void> };
 
 /** The player for a handed-in video (also the «kt:play» event's detail: the tests' and the shells' way in). */
 export function play(d: Handed, start?: Start): Promise<void> {
   if (!d?.url) { start?.close(); return Promise.resolve(); }
-  return import('../views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, ...(d.meta ? { meta: d.meta } : {}), ...(start ? { start } : {}), subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) }));
+  const playlist = Array.isArray(d.playlist) && d.playlist.length > 1 ? d.playlist.filter((x) => x && typeof x.url === 'string' && x.url).map((x) => ({ url: x.url, name: x.name || x.url.split('/').pop() || 'video', ...(x.path ? { localPath: x.path } : {}), ...(d.headers && /^https?:/i.test(x.url) ? { headers: d.headers } : {}) })) : undefined;
+  return import('../views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, ...(playlist && playlist.length > 1 ? { playlist } : {}), ...(d.meta ? { meta: d.meta } : {}), ...(start ? { start } : {}), subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) }));
 }
 
 let start: Start | null = null;

@@ -7,7 +7,7 @@
 export interface BoxRect { left: number; top: number; width: number; height: number; clipLeft: number; clipTop: number; clipWidth: number; clipHeight: number; dpr: number; radius: number; show: boolean }
 
 /** Something over the page that the picture would cover. */
-const covered = (): boolean => !!document.querySelector('body > .scrim, body > dialog[open], .kt-player, .cap-viewer:not([hidden])');
+const covered = (): boolean => !!document.querySelector('body > .scrim, body > dialog[open], .kt-player:not(.kt-mini), .cap-viewer:not([hidden])');
 
 /** The box's place and its visible part now. */
 export function boxRect(el: HTMLElement): BoxRect {

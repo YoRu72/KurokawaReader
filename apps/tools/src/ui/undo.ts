@@ -24,7 +24,7 @@ const entries: Entry[] = []; let seq = 0;
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 /** The page in front: the player when it is open, else the route (its query aside). */
 export function scopeNow(): string {
-  if (document.querySelector('.kt-player')) return 'player';
+  if (document.querySelector('.kt-player:not(.kt-mini)')) return 'player';
   return location.hash.replace(/^#/, '').split('?')[0] || '/';
 }
 const fail = (e: unknown) => toast(String((e as Error)?.message ?? e), 'error', 5000);

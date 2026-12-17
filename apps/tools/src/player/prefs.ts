@@ -5,6 +5,8 @@ import { foldLegacy } from './subPrefs';
 /** What a tap does in a zone: also the subtitle line before/after (a plain seek when there are none), the playlist's
  *  previous/next video, and mpv's MBTN_LEFT_DBL / MBTN_MID_DBL / MBTN_RIGHT_DBL key — bound in mpv.conf's input lines. */
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter' | 'subseek' | 'next' | 'prev' | 'custom';
+/** What a media button's previous or next does: the file before or after, a seek by the double tap's amount, a chapter, play or pause, nothing. */
+export type MediaKeyAct = 'track' | 'seek' | 'chapter' | 'playpause' | 'none';
 /** The seek steps a computer's seek buttons offer (s). */
 export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
 /** (C34) A button of the reader's own: what a tap does (a seek, a speed, an mpv command…), its value or command, its
@@ -19,7 +21,7 @@ export interface PlayerPrefs {
   /** A computer's speed menu: the speeds and sleep minutes added to its lists; the wheel over its button changes the speed. */
   pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
   subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subDelay: number;
-  resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor' | 'video'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
+  resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; /** (C20, REX Player's choices) as the phone is held (auto), one landscape way (landscape), sideways either way (sensor), by the video's shape, the shape or the way it was last turned for that video (smart), the other landscape way, upright (one way, the other, either). */ orientation: 'auto' | 'landscape' | 'sensor' | 'video' | 'smart' | 'reverseLandscape' | 'portrait' | 'reversePortrait' | 'sensorPortrait'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
   /** Fit, crop to fill, stretch, or a ratio forced on the picture («W:H», mpv's aspect override; the reader's own ratios in `customAspects`). */
   aspect: 'fit' | 'fill' | 'stretch' | `${number}:${number}`; customAspects: string[];
   sleepTimer: number;
@@ -75,9 +77,15 @@ export interface PlayerPrefs {
   /** (PL1) The camera button opens the «Save frame» sheet (default) or the floating frame strip. */ shotOpens?: 'sheet' | 'strip';
   /** Playback: repeat (off, all, one), closing at the end, the brightness kept between videos, playing on in the
    *  background, chapter skip by double tap. */
-  repeat: 'off' | 'all' | 'one'; closeAtEnd: boolean; rememberBrightness: boolean; brightness: number; backgroundPlay: boolean;
+  repeat: 'off' | 'all' | 'one'; closeAtEnd: boolean; rememberBrightness: boolean; brightness: number; backgroundPlay: boolean; /** (C24, REX Player's) what plays on in the background when it is on: everything, sound files only, videos only. */ backgroundKind: 'all' | 'audio' | 'video';
   /** Leaving the app while a video plays puts it in the floating window (Android). */
   pipOnLeave: boolean;
+  /** (C21, C26 — REX Player's) Back while a video plays: into the floating window (Android); else, kept playing in a mini
+   *  bar over the app (a phone). */
+  pipOnBack: boolean; backMini: boolean;
+  /** (C29, C30, G24) The headset's and Bluetooth buttons taken (off: ignored); what their previous, play and next do (and
+   *  the lock screen's and the notification's previous and next). */
+  mediaButtons: boolean; mediaPrev: MediaKeyAct; mediaPlay: 'playpause' | 'none'; mediaNext: MediaKeyAct;
   /** The tools an update put on the bar once (each only once, so a tool taken off stays off). */
   barAdded?: string[];
   /** (A5) The phone's button row made the other player's: the aspect, the camera and the floating window left it for the tools grid, once. */
@@ -173,7 +181,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   tapLeft: 'seek', tapCentre: 'playpause', tapRight: 'seek', reverseDoubleTap: false, swapSides: false, swipeSensitivity: 100, holdSwipeSpeed: true, rememberHoldSpeed: false, speedLockHints: 0, fourFingerMore: true,
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
-  repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, pipOnLeave: true,
+  repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, backgroundKind: 'all', pipOnLeave: true, pipOnBack: false, backMini: false, mediaButtons: true, mediaPrev: 'track', mediaPlay: 'playpause', mediaNext: 'track',
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', singleTapSides: false, instantControls: true, holdSpeedOn: true, holdSpeedMemory: 'reset', holdPill: true, dtapLook: 'capsule', dtapTime: true, subDrag: true, subPinch: true, subPosHints: 0, subDragged: false, gesturesInPanels: false, levelBounce: false, startBrightness: -1, pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, stallWait: 0, streamCheck: false, stubCheck: true, confirmLeave: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subOpacity: 100, subBoxColor: '#000000', subIndicator: true, trackBlockWords: ['commentary'], subShowInPip: true, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
@@ -219,6 +227,7 @@ export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: 
 export interface Bookmark { t: number; label: string }
 export interface VideoMemory { pos: number; duration: number; sub?: string; /** (PLY2b) The subtitles last on for this video (the first, the second) and whether they are off now — T brings them back. */ subsOn?: { k: 'mpv' | 'page'; id: number | string }[]; subsHidden?: boolean; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string; /** (REX) the pan kept with the zoom (mpv's unit), each axis' stretch. */ panX?: number; panY?: number; scaleX?: number; scaleY?: number;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
+  /** (C20) The way the reader turned this video last (Orientation «Smart»). */ turn?: 'landscape' | 'portrait';
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string;
   /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number }
 type Memory = Record<string, VideoMemory>;

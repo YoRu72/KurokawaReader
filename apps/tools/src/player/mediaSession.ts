@@ -10,6 +10,8 @@ export interface SessionControls {
   seekBy(dt: number): void; seekTo(s: number): void; stop(): void; step: number;
   /** The next / previous item: given only when one exists. */
   next?: () => void; previous?: () => void;
+  /** The phone's own media controls' extras (nativeSession.ts). */
+  extras?: import('./nativeSession').NativeExtras;
 }
 const ACTIONS: MediaSessionAction[] = ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack'];
 
@@ -32,7 +34,7 @@ export function mediaSessionOn(src: PlayerSource, video: HTMLVideoElement, c: Se
   // (Android: the web view's own media session reaches nothing — mpv plays outside it —, so the phone's is told too:
   // nativeSession.ts, loaded only there.)
   let nativeOff: (() => void) | null = null; let closed = false;
-  if (nativePlatform() === 'android') void import('./nativeSession').then((m) => { if (!closed) nativeOff = m.nativeSessionOn(meta, video, handlers); }).catch(() => undefined);
+  if (nativePlatform() === 'android') void import('./nativeSession').then((m) => { if (!closed) nativeOff = m.nativeSessionOn(meta, video, handlers, c.extras); }).catch(() => undefined);
   const offNative = () => { closed = true; nativeOff?.(); nativeOff = null; };
   if (!('mediaSession' in navigator)) return offNative;
   const ms = navigator.mediaSession;

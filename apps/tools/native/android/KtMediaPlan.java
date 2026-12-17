@@ -29,22 +29,47 @@ final class KtMediaPlan {
     }
 
     /** The notification's channel and buttons in the app's five languages (en, ar, ja, ko, zh): channel, play, pause,
-     *  next, previous. */
+     *  next, previous, repeat, shuffle. */
     static String[] words(String lang) {
         switch (lang == null ? "" : lang) {
-            case "ar": return new String[] { "تشغيل الفيديو", "تشغيل", "إيقاف مؤقت", "التالي", "السابق" };
-            case "ja": return new String[] { "動画の再生", "再生", "一時停止", "次へ", "前へ" };
-            case "ko": return new String[] { "동영상 재생", "재생", "일시정지", "다음", "이전" };
-            case "zh": return new String[] { "视频播放", "播放", "暂停", "下一个", "上一个" };
-            default: return new String[] { "Video playback", "Play", "Pause", "Next", "Previous" };
+            case "ar": return new String[] { "تشغيل الفيديو", "تشغيل", "إيقاف مؤقت", "التالي", "السابق", "تكرار", "ترتيب عشوائي" };
+            case "ja": return new String[] { "動画の再生", "再生", "一時停止", "次へ", "前へ", "リピート", "シャッフル" };
+            case "ko": return new String[] { "동영상 재생", "재생", "일시정지", "다음", "이전", "반복", "셔플" };
+            case "zh": return new String[] { "视频播放", "播放", "暂停", "下一个", "上一个", "重复", "随机播放" };
+            default: return new String[] { "Video playback", "Play", "Pause", "Next", "Previous", "Repeat", "Shuffle" };
         }
+    }
+
+    /** The repeat button's look for the page's mode (off, all, one): the drawable's name. Shuffle's: on or off. */
+    static String repeatIcon(String mode) { return "one".equals(mode) ? "kt_repeat_one" : "all".equals(mode) ? "kt_repeat" : "kt_repeat_off"; }
+    static String shuffleIcon(boolean on) { return on ? "kt_shuffle" : "kt_shuffle_off"; }
+
+    /** Where the artwork the page names comes from: none, a data: picture, a web address, a file on the phone. */
+    static final int ART_NONE = 0, ART_DATA = 1, ART_WEB = 2, ART_FILE = 3;
+    static int artKind(String art) {
+        if (art == null || art.isEmpty()) return ART_NONE;
+        if (art.startsWith("data:image/") && art.contains(";base64,")) return ART_DATA;
+        if (art.startsWith("https://") || art.startsWith("http://")) return ART_WEB;
+        if (art.startsWith("/") && !art.contains("..")) return ART_FILE;
+        return ART_NONE;
+    }
+    /** The decoder's sample size (a power of two) that brings a w×h picture to at most `max` on its longer side or just
+     *  above — the lock screen's and the notification's picture need no more. */
+    static int artSample(int w, int h, int max) { int s = 1; int big = Math.max(w, h); while (max > 0 && big / (s * 2) >= max) s *= 2; return s; }
+
+    /** (C29, G24) Whether a headset's or Bluetooth key (android.view.KeyEvent's code) is dropped: every one when the reader
+     *  turned the buttons off; play, pause and play/pause when their «Play» was set to do nothing (the headset's own
+     *  hook button still plays and pauses: its double and triple presses are next and previous). */
+    static boolean dropKey(int keyCode, boolean buttons, boolean playKey) {
+        if (!buttons) return true;
+        return !playKey && (keyCode == 85 /* PLAY_PAUSE */ || keyCode == 126 /* PLAY */ || keyCode == 127 /* PAUSE */);
     }
 
     /** A button's action (the session's callback or the notification's) as the page's media session names it. */
     static String action(String button) {
         if (button == null) return null;
         switch (button) {
-            case "play": case "pause": case "stop": case "nexttrack": case "previoustrack": case "seekforward": case "seekbackward": case "seekto": return button;
+            case "play": case "pause": case "stop": case "nexttrack": case "previoustrack": case "seekforward": case "seekbackward": case "seekto": case "repeat": case "shuffle": return button;
             default: return null;
         }
     }

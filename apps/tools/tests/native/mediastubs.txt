@@ -2,13 +2,23 @@
 // tests/native/mediaplan.sh splits this file at the «//// path» lines and compiles KtMediaSession against it — a check
 // of the Java itself (syntax, types, the names it calls), not of Android: GitHub's Android build is the real one.
 //// android/R.java
-package android; public final class R { public static final class drawable { public static final int ic_media_play = 1, ic_media_pause = 2, ic_media_next = 3, ic_media_previous = 4; } }
+package android; public final class R { public static final class drawable { public static final int ic_media_play = 1, ic_media_pause = 2, ic_media_next = 3, ic_media_previous = 4, ic_menu_rotate = 5, ic_menu_sort_by_size = 6; } }
 //// android/os/Build.java
 package android.os; public class Build { public static class VERSION { public static int SDK_INT = 34; } }
 //// android/os/Looper.java
 package android.os; public final class Looper { public static Looper getMainLooper() { return null; } }
 //// android/os/Handler.java
 package android.os; public class Handler { public Handler(Looper l) {} public final boolean post(Runnable r) { return true; } public final boolean postDelayed(Runnable r, long ms) { return true; } public final void removeCallbacks(Runnable r) {} }
+//// android/os/Bundle.java
+package android.os; public final class Bundle {}
+//// android/util/Base64.java
+package android.util; public class Base64 { public static final int DEFAULT = 0; public static byte[] decode(String s, int f) { return null; } }
+//// android/graphics/Bitmap.java
+package android.graphics; public final class Bitmap {}
+//// android/graphics/BitmapFactory.java
+package android.graphics; public class BitmapFactory { public static class Options { public boolean inJustDecodeBounds; public int inSampleSize, outWidth, outHeight; } public static Bitmap decodeByteArray(byte[] b, int o, int n, Options op) { return null; } }
+//// android/view/KeyEvent.java
+package android.view; public class KeyEvent { public final int getKeyCode() { return 0; } }
 //// android/os/IBinder.java
 package android.os; public interface IBinder {}
 //// android/os/SystemClock.java
@@ -18,12 +28,12 @@ package android.util; public final class Log { public static int w(String t, Str
 //// android/content/res/Configuration.java
 package android.content.res; public class Configuration { public java.util.Locale locale; }
 //// android/content/res/Resources.java
-package android.content.res; public class Resources { public Configuration getConfiguration() { return null; } }
+package android.content.res; public class Resources { public Configuration getConfiguration() { return null; } public int getIdentifier(String n, String t, String p) { return 0; } }
 //// android/content/pm/ServiceInfo.java
 package android.content.pm; public class ServiceInfo { public static final int FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK = 2; }
 //// android/content/Context.java
 package android.content; public abstract class Context { public static final String NOTIFICATION_SERVICE = "notification"; public static final int RECEIVER_NOT_EXPORTED = 4;
-  public Object getSystemService(String n) { return null; } public Context getApplicationContext() { return this; } public android.content.res.Resources getResources() { return null; }
+  public Object getSystemService(String n) { return null; } public Context getApplicationContext() { return this; } public android.content.res.Resources getResources() { return null; } public String getPackageName() { return ""; }
   public Intent registerReceiver(BroadcastReceiver r, IntentFilter f) { return null; } public Intent registerReceiver(BroadcastReceiver r, IntentFilter f, int flags) { return null; } public void unregisterReceiver(BroadcastReceiver r) {}
   public android.content.ComponentName startService(Intent i) { return null; } public android.content.ComponentName startForegroundService(Intent i) { return null; } }
 //// android/content/ComponentName.java
@@ -33,7 +43,7 @@ package android.content; public abstract class BroadcastReceiver { public abstra
 //// android/content/IntentFilter.java
 package android.content; public class IntentFilter { public IntentFilter(String a) {} }
 //// android/content/Intent.java
-package android.content; public class Intent { public Intent(Context c, Class<?> k) {} public Intent setAction(String a) { return this; } public String getAction() { return null; } }
+package android.content; public class Intent { public static final String EXTRA_KEY_EVENT = "android.intent.extra.KEY_EVENT"; public <T> T getParcelableExtra(String k) { return null; } public Intent(Context c, Class<?> k) {} public Intent setAction(String a) { return this; } public String getAction() { return null; } }
 //// android/app/PendingIntent.java
 package android.app; public final class PendingIntent { public static final int FLAG_IMMUTABLE = 1 << 26, FLAG_UPDATE_CURRENT = 1 << 27; public static PendingIntent getBroadcast(android.content.Context c, int r, android.content.Intent i, int f) { return null; } }
 //// android/app/Service.java
@@ -49,23 +59,25 @@ package android.app; public class NotificationManager { public static final int 
 package android.app; public class Notification { public static final int VISIBILITY_PUBLIC = 1;
   public static class Builder { public Builder(android.content.Context c, String ch) {} @Deprecated public Builder(android.content.Context c) {}
     public Builder setSmallIcon(int i) { return this; } public Builder setContentTitle(CharSequence s) { return this; } public Builder setContentText(CharSequence s) { return this; } public Builder setContentIntent(PendingIntent p) { return this; }
-    public Builder setDeleteIntent(PendingIntent p) { return this; } public Builder setVisibility(int v) { return this; } public Builder setShowWhen(boolean b) { return this; } public Builder setOngoing(boolean b) { return this; } public Builder setOnlyAlertOnce(boolean b) { return this; }
+    public Builder setDeleteIntent(PendingIntent p) { return this; } public Builder setVisibility(int v) { return this; } public Builder setShowWhen(boolean b) { return this; } public Builder setOngoing(boolean b) { return this; } public Builder setOnlyAlertOnce(boolean b) { return this; } public Builder setLargeIcon(android.graphics.Bitmap b) { return this; }
     @Deprecated public Builder addAction(int icon, CharSequence title, PendingIntent p) { return this; } public Builder setStyle(Style s) { return this; } public Notification build() { return null; } }
   public abstract static class Style {}
   public static class MediaStyle extends Style { public MediaStyle setMediaSession(android.media.session.MediaSession.Token t) { return this; } public MediaStyle setShowActionsInCompactView(int... a) { return this; } } }
 //// android/media/AudioManager.java
 package android.media; public class AudioManager { public static final String ACTION_AUDIO_BECOMING_NOISY = "android.media.AUDIO_BECOMING_NOISY"; }
 //// android/media/MediaMetadata.java
-package android.media; public final class MediaMetadata { public static final String METADATA_KEY_TITLE = "t", METADATA_KEY_DISPLAY_TITLE = "dt", METADATA_KEY_ARTIST = "a", METADATA_KEY_DISPLAY_SUBTITLE = "ds", METADATA_KEY_DURATION = "d";
-  public static final class Builder { public Builder putString(String k, String v) { return this; } public Builder putLong(String k, long v) { return this; } public MediaMetadata build() { return null; } } }
+package android.media; public final class MediaMetadata { public static final String METADATA_KEY_TITLE = "t", METADATA_KEY_DISPLAY_TITLE = "dt", METADATA_KEY_ARTIST = "a", METADATA_KEY_DISPLAY_SUBTITLE = "ds", METADATA_KEY_DURATION = "d", METADATA_KEY_ALBUM_ART = "aa", METADATA_KEY_DISPLAY_ICON = "di";
+  public static final class Builder { public Builder putString(String k, String v) { return this; } public Builder putLong(String k, long v) { return this; } public Builder putBitmap(String k, android.graphics.Bitmap v) { return this; } public MediaMetadata build() { return null; } } }
 //// android/media/session/PlaybackState.java
-package android.media.session; public final class PlaybackState { public static final class Builder { public Builder setActions(long a) { return this; } public Builder setState(int s, long pos, float speed, long at) { return this; } public PlaybackState build() { return null; } } }
+package android.media.session; public final class PlaybackState {
+  public static final class CustomAction { public static final class Builder { public Builder(String a, CharSequence n, int icon) {} public CustomAction build() { return null; } } }
+  public static final class Builder { public Builder addCustomAction(CustomAction c) { return this; } public Builder setActions(long a) { return this; } public Builder setState(int s, long pos, float speed, long at) { return this; } public PlaybackState build() { return null; } } }
 //// android/media/session/MediaSession.java
 package android.media.session; public final class MediaSession { public MediaSession(android.content.Context c, String tag) {}
   public void setCallback(Callback cb, android.os.Handler h) {} public void setSessionActivity(android.app.PendingIntent p) {} public void setMetadata(android.media.MediaMetadata m) {} public void setPlaybackState(PlaybackState s) {}
   public void setActive(boolean a) {} public void release() {} public Token getSessionToken() { return null; }
   public static final class Token {}
-  public abstract static class Callback { public void onPlay() {} public void onPause() {} public void onStop() {} public void onSkipToNext() {} public void onSkipToPrevious() {} public void onFastForward() {} public void onRewind() {} public void onSeekTo(long p) {} } }
+  public abstract static class Callback { public void onPlay() {} public void onPause() {} public void onStop() {} public void onSkipToNext() {} public void onSkipToPrevious() {} public void onFastForward() {} public void onRewind() {} public void onSeekTo(long p) {} public void onCustomAction(String a, android.os.Bundle b) {} public boolean onMediaButtonEvent(android.content.Intent i) { return false; } } }
 //// org/json/JSONObject.java
 package org.json; public class JSONObject { public boolean optBoolean(String k) { return false; } public boolean optBoolean(String k, boolean d) { return d; } public String optString(String k, String d) { return d; } public double optDouble(String k, double d) { return d; } }
 //// KtService.java

@@ -65,7 +65,7 @@ async function phone(br, port, lang) {
       ok(`«As the video» ${w}×${hh}: nothing while the size is 0×0, then «${want}» once`, early.length === 0 && turns.length === 1 && turns[0] === want, { early, turns });
       await closeP();
     }
-    for (const o of ['landscape', 'sensor']) { await setTurn(o); await open(1920, 1080); const turns = await p.evaluate(() => window.__turns.slice()); ok(`«${o}»: opening turns the screen sideways`, turns[0] === 'landscape', turns); await closeP(); }
+    for (const o of ['landscape', 'sensor']) { await setTurn(o); await open(1920, 1080); const turns = await p.evaluate(() => window.__turns.slice()); ok(`«${o}»: opening turns the screen sideways${o === 'landscape' ? ' (one way only, REX Player\'s «Landscape»)' : ' (either way)'}`, turns[0] === (o === 'landscape' ? 'landscape-lock' : 'landscape'), turns); await closeP(); }
     await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('kt.player') || '{}'); delete k.orientation; delete k.autoRotateFull; localStorage.setItem('kt.player', JSON.stringify(k)); });
     await p.reload(); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(300);
     // The setting off.

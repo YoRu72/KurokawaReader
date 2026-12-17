@@ -41,6 +41,10 @@ final class KtMediaSession {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Context ctx; private MediaSession ms; private Sink sink; private KtMediaPlan plan;
     private String title = "", text = ""; private long durationMs = -1; private boolean hasNext, hasPrevious, playing, shown, noisyOn;
+    /** The page's repeat mode (off, all, one) and shuffle, shown as buttons (shuffle only with a queue); the headset's
+     *  and Bluetooth buttons taken (false: ignored — the notification's and the lock screen's still work); the artwork
+     *  the page named and its picture once loaded. */
+    private String repeat = "off", art = ""; private boolean shuffle, queue, buttons = true, playKey = true; private android.graphics.Bitmap artBmp;
     private Notification last;
     /** (The next episode opening: the player closes and opens again. The session, the notification and the service are
      *  let go of only a moment later, and the service held a while after a pause — else the next file, starting with the
@@ -74,22 +78,63 @@ final class KtMediaSession {
                 @Override public void onFastForward() { fire("seekforward", -1); }
                 @Override public void onRewind() { fire("seekbackward", -1); }
                 @Override public void onSeekTo(long pos) { fire("seekto", pos / 1000.0); }
+                @Override public void onCustomAction(String action, android.os.Bundle extras) { if ("repeat".equals(action) || "shuffle".equals(action)) fire(action, -1); }
+                // (Player › «Headset and Bluetooth buttons» off: their presses taken and dropped — a car or a faulty earbud
+                // no longer pauses or skips; the lock screen's and the notification's buttons do not come this way.)
+                @Override public boolean onMediaButtonEvent(Intent i) {
+                    android.view.KeyEvent k = null; try { k = i.getParcelableExtra(Intent.EXTRA_KEY_EVENT); } catch (Throwable ignored) {}
+                    return KtMediaPlan.dropKey(k == null ? -1 : k.getKeyCode(), buttons, playKey) || super.onMediaButtonEvent(i); }
             }, ui);
             try { ms.setSessionActivity(KtService.openApp(ctx)); } catch (Throwable ignored) {}
         }
+        repeat = o.optString("repeat", "off"); shuffle = o.optBoolean("shuffle"); queue = o.optBoolean("queue"); buttons = o.optBoolean("buttons", true); playKey = o.optBoolean("playKey", true);
+        String newArt = o.optString("art", ""); if (!newArt.equals(art)) { art = newArt; artBmp = null; loadArt(newArt); durationMs = -2; /* (the metadata made again, without the old picture) */ }
         String t = o.optString("title", ""), x = o.optString("text", ""); double d = o.optDouble("duration", -1); long dm = d > 0 && !Double.isInfinite(d) ? Math.round(d * 1000) : -1;
-        if (!t.equals(title) || !x.equals(text) || dm != durationMs) {
-            title = t; text = x; durationMs = dm;
-            MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, t).putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, t).putString(MediaMetadata.METADATA_KEY_ARTIST, x).putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, x);
-            if (dm > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, dm);
-            ms.setMetadata(m.build());
-        }
+        if (!t.equals(title) || !x.equals(text) || dm != durationMs) { title = t; text = x; durationMs = dm; meta(); }
         double pos = Math.max(0, o.optDouble("position", 0)); float speed = (float) o.optDouble("speed", 1);
-        ms.setPlaybackState(new PlaybackState.Builder().setActions(plan.actions).setState(plan.state, Math.round(pos * 1000), plan.state == KtMediaPlan.S_PLAYING ? speed : 0f, SystemClock.elapsedRealtime()).build());
+        PlaybackState.Builder st = new PlaybackState.Builder().setActions(plan.actions).setState(plan.state, Math.round(pos * 1000), plan.state == KtMediaPlan.S_PLAYING ? speed : 0f, SystemClock.elapsedRealtime());
+        // (Repeat and shuffle as the session's own buttons — the lock screen, a watch, a car show them —; the page cycles them.)
+        if (plan.active) { String[] w = KtMediaPlan.words(lang(ctx));
+            st.addCustomAction(new PlaybackState.CustomAction.Builder("repeat", w[5], icon(KtMediaPlan.repeatIcon(repeat), android.R.drawable.ic_menu_rotate)).build());
+            if (queue) st.addCustomAction(new PlaybackState.CustomAction.Builder("shuffle", w[6], icon(KtMediaPlan.shuffleIcon(shuffle), android.R.drawable.ic_menu_sort_by_size)).build()); }
+        ms.setPlaybackState(st.build());
         ms.setActive(plan.active);
         noisy(plan.active && playing);
         note();
     }
+
+    /** The title, the text, the length and the artwork (the lock screen's and the system's media panel's picture). */
+    private void meta() {
+        if (ms == null) return;
+        MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, text).putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, text);
+        if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
+        if (artBmp != null) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artBmp).putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, artBmp);
+        try { ms.setMetadata(m.build()); } catch (Throwable e) { Log.w(TAG, "metadata: " + e); }
+    }
+    /** The app's own drawable by name (res/drawable, copied by overlay.mjs), the system's `fallback` when missing. */
+    private int icon(String name, int fallback) { try { int id = ctx.getResources().getIdentifier(name, "drawable", ctx.getPackageName()); return id != 0 ? id : fallback; } catch (Throwable e) { return fallback; } }
+    /** The artwork read off the main thread — a cover's address, a frame the page drew (data:), a file — at about 512 px;
+     *  shown once it comes, if the page still names it. */
+    private void loadArt(final String a) {
+        final int kind = KtMediaPlan.artKind(a); if (kind == KtMediaPlan.ART_NONE) return;
+        new Thread(() -> {
+            byte[] b = null;
+            try {
+                if (kind == KtMediaPlan.ART_DATA) b = android.util.Base64.decode(a.substring(a.indexOf(";base64,") + 8), android.util.Base64.DEFAULT);
+                else if (kind == KtMediaPlan.ART_FILE) { try (java.io.InputStream in = new java.io.FileInputStream(a)) { b = readAll(in); } }
+                else { java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(a).openConnection(); c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                    try (java.io.InputStream in = c.getInputStream()) { b = readAll(in); } finally { c.disconnect(); } }
+            } catch (Throwable e) { Log.w(TAG, "art: " + e); }
+            if (b == null || b.length == 0) return; final byte[] bytes = b;
+            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options(); op.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, op);
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options(); o2.inSampleSize = KtMediaPlan.artSample(op.outWidth, op.outHeight, 512);
+            final android.graphics.Bitmap bmp; try { bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o2); } catch (Throwable e) { return; }
+            if (bmp != null) ui.post(() -> { if (!a.equals(art) || ms == null) return; artBmp = bmp; meta(); note(); });
+        }, "kt-media-art").start();
+    }
+
+    /** At most 8 MB read (a picture, not whatever an address sends). */
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException { java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[16384]; int r, all = 0; while ((r = in.read(buf)) > 0 && (all += r) < 8 << 20) out.write(buf, 0, r); return out.toByteArray(); }
 
     /** The headphones out (or a Bluetooth headset gone): paused, as the page's own pause. */
     private void noisy(boolean on) {
@@ -116,12 +161,16 @@ final class KtMediaSession {
         String[] w = KtMediaPlan.words(lang(ctx));
         channel(ctx, w[0]);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, CH) : new Notification.Builder(ctx);
+        if (artBmp != null) b.setLargeIcon(artBmp);
         b.setSmallIcon(playing ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause).setContentTitle(title).setContentText(text).setContentIntent(KtService.openApp(ctx))
             .setDeleteIntent(button("dismiss")).setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).setOngoing(plan.foreground).setOnlyAlertOnce(true);
         int n = 0; int[] compact = new int[3];
         if (hasPrevious) { b.addAction(android.R.drawable.ic_media_previous, w[4], button("previoustrack")); compact[n] = n; n++; }
         b.addAction(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, playing ? w[2] : w[1], button(playing ? "pause" : "play")); compact[n] = n; n++;
         if (hasNext) { b.addAction(android.R.drawable.ic_media_next, w[3], button("nexttrack")); compact[n] = n; n++; }
+        // (Repeat, and shuffle with a queue, after them: shown when the notification is opened, not in its short form.)
+        b.addAction(icon(KtMediaPlan.repeatIcon(repeat), android.R.drawable.ic_menu_rotate), w[5], button("repeat"));
+        if (queue) b.addAction(icon(KtMediaPlan.shuffleIcon(shuffle), android.R.drawable.ic_menu_sort_by_size), w[6], button("shuffle"));
         b.setStyle(new Notification.MediaStyle().setMediaSession(ms.getSessionToken()).setShowActionsInCompactView(java.util.Arrays.copyOf(compact, n)));
         last = b.build(); shown = true;
         if (plan.foreground) { if (!Svc.foreground(last)) { try { Intent i = new Intent(ctx, Svc.class); if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i); else ctx.startService(i); } catch (Throwable e) { Log.w(TAG, "service: " + e); } } }
@@ -132,12 +181,12 @@ final class KtMediaSession {
     /** The player closed (or the app gone): the session, the notification, the service and the receiver taken back. */
     void release() {
         if (pendingRelease != null) { ui.removeCallbacks(pendingRelease); pendingRelease = null; } if (pendingStop != null) { ui.removeCallbacks(pendingStop); pendingStop = null; }
-        noisy(false); sink = null; plan = null; title = ""; text = ""; durationMs = -1; playing = false;
+        noisy(false); sink = null; plan = null; title = ""; text = ""; durationMs = -1; playing = false; art = ""; artBmp = null; repeat = "off"; shuffle = false; queue = false; buttons = true; playKey = true;
         if (ms != null) { try { ms.setActive(false); ms.release(); } catch (Throwable ignored) {} ms = null; }
         if (shown || last != null) { shown = false; last = null; Svc.stop(true); try { NotificationManager nm = ctx == null ? null : (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancel(NOTE); } catch (Throwable ignored) {} }
     }
 
-    /** The notification's buttons (play, pause, next, previous) and its swipe away. */
+    /** The notification's buttons (play, pause, next, previous, repeat, shuffle) and its swipe away. */
     public static class Buttons extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction(); if (a == null || !a.startsWith(ACT)) return; final String b = a.substring(ACT.length());
