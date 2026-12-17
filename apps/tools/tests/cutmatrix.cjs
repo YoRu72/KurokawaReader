@@ -22,7 +22,7 @@ const has = (bin) => spawnSync(bin, ['-version'], { encoding: 'utf8' }).status =
 const SRC = path.join(__dirname, '..', 'src');
 async function load() {
   // (fonts.ts's name-table reader only: its storage imports stubbed.)
-  const stub = { name: 'stub', setup(b) { b.onResolve({ filter: /^(\.\.\/db|\.\.\/settings|\.\/files)$/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const db = {}, uid = () => "x", getSettings = () => ({}), readLocal = async () => null;', loader: 'js' })); } };
+  const stub = { name: 'stub', setup(b) { /* (what the code loads only when asked is left out: the name-table reader and the clip rules need none of it) */ b.onResolve({ filter: /.*/ }, (a) => (a.kind === 'dynamic-import' ? { path: a.path, external: true } : undefined)); b.onResolve({ filter: /^(\.\.\/db|\.\.\/settings|\.\/files)$/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const db = {}, uid = () => "x", getSettings = () => ({}), readLocal = async () => null;', loader: 'js' })); } };
   const out = await esbuild.build({ stdin: { contents: "export * from './player/clipArgs'; export { familyNames } from './player/fonts'; export { parseCues } from './player/subs';", resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', plugins: [stub], loader: { '.woff2': 'empty', '.woff': 'empty', '.ttf': 'empty', '.otf': 'empty' } });
   const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); return m.exports;
 }
