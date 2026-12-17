@@ -136,9 +136,15 @@ const MODS = { A: mod('A'), B: mod('B') };
       const tr0 = await p.evaluate(() => ({ est: [...document.querySelectorAll('.sheet .kt-subrow')].map((r) => [r.querySelector('.name').textContent, r.querySelector('.kt-subsrc, .kt-submeta')?.textContent ?? '', r.querySelector('.kt-subest')?.textContent ?? null]), tabs: [...document.querySelectorAll('.sheet .kt-subfilt')].map((b) => [b.dataset.f, b.getBoundingClientRect().height, b.disabled]) }));
       ok(`${T} Tracks: each added subtitle with its match in percent`, tr0.est.length === 3 && tr0.est.every((r) => r[2] !== null), tr0.est);
       ok(`${T} Tracks: All / Embedded / External and HI / Forced, ≥ 48 px, Embedded off (none)`, tr0.tabs.map((x) => x[0]).join() === 'all,embedded,external,hideHI,forcedOnly' && tr0.tabs.every((x) => x[1] >= 48) && tr0.tabs[1][2] === true, tr0.tabs);
-      // (the deaf one picked by hand: then the FLUX one is offered as the better match)
-      await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((r) => /sdh/i.test(r.textContent))?.querySelector('input').click()); await sleep(700);
+      // (the deaf one picked by hand as the main subtitle: then the FLUX one is offered as the better match. A switch
+      // turned on beside a main one stacks it as the second — subTap.ts —, so the main one is turned off first.)
+      const sdhRow = () => p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((r) => /sdh/i.test(r.textContent))?.classList.contains('on'));
+      if (!(await sdhRow())) {
+        await p.evaluate(() => document.querySelector('.sheet .kt-subrow.on input.kt-subsw')?.click()); await sleep(700);
+        await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].find((r) => /sdh/i.test(r.textContent))?.querySelector('input.kt-subsw').click()); await sleep(700);
+      }
       await closeMenu(); await openMenu();
+      ok(`${T} the deaf subtitle on as the main one, by hand`, await sdhRow(), await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-subrow')].map((r) => r.className + ' ' + r.textContent)));
       const bt = await p.evaluate(() => ({ text: document.querySelector('.sheet .kt-subbetter')?.textContent ?? '', h: document.querySelector('.sheet .kt-subbetter-use')?.getBoundingClientRect().height ?? 0 }));
       ok(`${T} «Better match · Use it» offered for the FLUX subtitle`, /FLUX/.test(bt.text) && bt.h >= 48, bt);
       await shot('tracks');
