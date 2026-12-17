@@ -53,6 +53,14 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       const miss = [];
       for (const [w, want] of words) { await p.fill('.settings-search', w); await p.waitForTimeout(200); const got = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim())); if (!want.every((n) => got.includes(n))) miss.push({ w, got }); }
       check(`${lang}: Harbor's font search words find the font rows`, miss.length === 0, miss); }
+    // (A band's summary line counts as its name: «licences» lists the Help band's page; a setting met twice listed once.)
+    { await p.fill('.settings-search', lang === 'ar' ? 'التراخيص' : 'licences'); await p.waitForTimeout(200);
+      const pgs = await p.evaluate(() => { const r = document.querySelector('.kset-rail-results'); const h2 = r.querySelector('.kset-rail-band-title'); const out = []; for (let e = h2?.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) out.push(e.querySelector('.kset-rail-where')?.textContent.trim()); return { first: h2?.textContent, out }; });
+      check(`${lang}: a band's summary is searched (the Help band's page found)`, pgs.out.some((w) => w === (lang === 'ar' ? 'المساعدة وعن التطبيق' : 'Help & about')), pgs);
+      await p.fill('.settings-search', lang === 'ar' ? 'خطوط النظام' : 'system fonts'); await p.waitForTimeout(200);
+      const labels = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim()));
+      const ns = lang === 'ar' ? 'عدم استعمال خطوط النظام في الترجمة أبدًا' : 'Never use system fonts for subtitles';
+      check(`${lang}: «${ns}» listed once`, labels.filter((x) => x === ns).length === 1 && new Set(labels).size === labels.length, labels); }
     await p.fill('.settings-search', 'zzqxv'); await p.waitForTimeout(200);
     check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();

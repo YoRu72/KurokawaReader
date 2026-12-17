@@ -117,12 +117,15 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     if (!q) { results.replaceChildren(); return; }
     const band = (id: string) => CATEGORIES.find((c) => c.id === bandOf(id));
     // (Ranked as the settings are — util/fuzzy.ts —: a page named so first, one found by its band's name after.)
-    const pg = pages.map((p) => ({ p, s: Math.max(fold(p.label).includes(q) ? Math.max(1, fuzzyScore(q, fold(p.label))) : -1, fold(t(band(p.id)?.label ?? 'settings')).includes(q) ? 0 : -1) }))
+    // (A band's summary line — «Player, streaming, …» under its name — counts as the band's name.)
+    const bandWords = (id: string) => { const b = band(id); return fold(`${t(b?.label ?? 'settings')} ${b && SUMMARY[b.id] ? t(SUMMARY[b.id]) : ''}`); };
+    const pg = pages.map((p) => ({ p, s: Math.max(fold(p.label).includes(q) ? Math.max(1, fuzzyScore(q, fold(p.label))) : -1, bandWords(p.id).includes(q) ? 0 : -1) }))
       .filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.p);
     const kid = (label: string, where: string, sec: string, go: () => void) => h('button', { type: 'button', role: 'listitem', class: 'kset-rail-kid' + (sec === cur ? ' is-on' : ''), onclick: go },
       h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(band(sec)?.glyph ?? 'sliders')),
       h('span', { class: 'kset-rail-stack' }, h('span', { class: 'kset-rail-label', dir: 'auto' }, label), h('span', { class: 'kset-rail-where', dir: 'auto' }, where)));
-    const shown = hits.slice(0, MAX_HITS);
+    // (One row shown once: the same setting met twice — the subtitle font's switch in two of the page's groups — listed at its first place.)
+    const seen = new Set<string>(); const shown = hits.filter((x) => { const k = fold(x.label); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_HITS);
     firstHit = pg.length ? () => pick(pg[0].id) : shown[0]?.go ?? null;
     results.replaceChildren(
       ...(pg.length || shown.length ? [] : [h('p', { class: 'kset-rail-empty' }, t('setSearchEmpty'))]),
