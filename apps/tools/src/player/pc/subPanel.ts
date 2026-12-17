@@ -37,6 +37,8 @@ export interface SubPanelHost {
   /** This video's release tags (its name, season and episode), for the match estimate. */ stream(): ReleaseTags | null;
   sync(): SyncView; runSync(): void; applyOffer(): void; undoSync(): void; thumb(up: boolean): void; canSync(): Promise<boolean>;
   liveSync(): void; openStyleBar(): void; restyle(): void;
+  /** (S19) The offset bar over the picture; (S12) the subtitles the one on can be lined up with, and lining it up. */
+  manualOffset(): void; matchCandidates(): { id: string; name: string; lang?: string }[]; matchTrack(id: string): void;
   addFile(): void; voice(): void; addPack(kind: 'folder' | 'archive'): void; hasShow(): Promise<boolean>;
   packRows(close: () => void): Promise<HTMLElement | null>; foundRows(close: () => void): HTMLElement | null; auto(): { state: 'none' | 'looking' | 'done' | 'failed'; n: number }; autoAgain(): void;
   canTranslate(): boolean; translate(target: string, keep: boolean, status: HTMLElement): void; exportSrt(): void;
@@ -94,13 +96,18 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     const syncBtn = h('button', { type: 'button', class: 'pcx-sp-syncbtn', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }) as HTMLButtonElement;
     const syncMenu = h('div', { class: 'pcx-sp-menu', role: 'menu', hidden: true });
     const paintSyncBtn = () => { const s = host.sync(); const on = s.phase === 'working'; syncBtn.replaceChildren(...(on ? [h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 13, 2.4))] : []), h('span', null, s.phase === 'synced' ? t('psSyncedOn') : t('psAutoSync')), pcIcon('chevronDown', 13, 2.4), ...(host.delay() && !on ? [h('i', { class: 'pcx-sp-dot' })] : [])); syncBtn.setAttribute('aria-label', t('psSyncOptions')); };
-    const menuItem = (ic: 'audioLines' | 'wand' | 'timer', label: string, fn: () => void, end?: string, disabled = false) => h('button', { type: 'button', role: 'menuitem', class: 'pcx-sp-mi', disabled, onclick: () => { syncMenu.hidden = true; syncBtn.setAttribute('aria-expanded', 'false'); fn(); } }, pcIcon(ic, 14, 2.2), h('span', { class: 'grow', dir: 'auto' }, label), end ? h('small', { dir: 'auto' }, end) : null);
+    const menuItem = (ic: 'audioLines' | 'wand' | 'timer' | 'layers' | 'captions', label: string, fn: () => void, end?: string, disabled = false) => h('button', { type: 'button', role: 'menuitem', class: 'pcx-sp-mi', disabled, onclick: () => { syncMenu.hidden = true; syncBtn.setAttribute('aria-expanded', 'false'); fn(); } }, pcIcon(ic, 14, 2.2), h('span', { class: 'grow', dir: 'auto' }, label), end ? h('small', { dir: 'auto' }, end) : null);
     syncBtn.onclick = () => {
       const open = syncMenu.hidden; syncMenu.hidden = !open; syncBtn.setAttribute('aria-expanded', String(open)); if (!open) return;
       const on = host.rows().some((r) => r.on);
       syncMenu.replaceChildren(menuItem('audioLines', t('psLiveSync'), () => { pop.close(); host.liveSync(); }, t('psGuided'), !on),
         menuItem('wand', t('psAutoSync'), () => { host.runSync(); }, undefined, !on),
-        menuItem('timer', t('psManualOffset'), () => { delayBox.querySelector<HTMLButtonElement>('.pcx-sp-step')?.focus(); }, host.delay() ? fmtDelay(host.delay()) : undefined));
+        menuItem('timer', t('psManualOffset'), () => { pop.close(); host.manualOffset(); }, host.delay() ? fmtDelay(host.delay()) : undefined),
+        // (S12: one subtitle to line up with — done at once; several — chosen from the menu, the video's own first.)
+        menuItem('layers', t('psMatchTrack'), () => { const c = host.matchCandidates(); if (c.length === 1) { host.matchTrack(c[0].id); return; }
+          syncMenu.hidden = false; syncBtn.setAttribute('aria-expanded', 'true');
+          syncMenu.replaceChildren(...c.map((x) => menuItem('captions', x.name, () => host.matchTrack(x.id), host.langName(x.lang) || undefined))); syncMenu.querySelector<HTMLButtonElement>('button')?.focus(); },
+          host.matchCandidates().length ? undefined : t('psMatchNone'), !on || !host.matchCandidates().length));
       syncMenu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
     };
     syncMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); syncMenu.hidden = true; syncBtn.focus(); } }, true);

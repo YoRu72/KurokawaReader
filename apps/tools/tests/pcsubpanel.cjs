@@ -115,15 +115,65 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     // ---- the sync menu → live sync
     await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(200);
     const menu = await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-mi')].map((b) => ({ t: b.textContent, d: b.disabled })));
-    ok(`${T} the sync menu: Live sync (guided), Auto sync, Manual offset`, menu.length === 3 && !menu[0].d, menu);
+    ok(`${T} the sync menu: Live sync (guided), Auto sync, Manual offset, Line up with another subtitle`, menu.length === 4 && !menu[0].d && !menu[3].d, menu);
     await shot(p, 'syncmenu');
+    // ---- (S19) Manual offset: the bar over the picture; +0.5 +0.5 → +1.00 s, Done keeps it; −0.1 then Discard → back to +1.00
+    const kd = () => p.evaluate(() => document.querySelector('.kt-player')._kt?.subDelay ?? null);
+    await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[2].click()); await p.waitForSelector('.kt-player .kt-syncbar', { timeout: 3000 }).catch(() => undefined); await sleep(200);
+    const bar0 = await p.evaluate(() => { const b = document.querySelector('.kt-syncbar'); if (!b) return null; const r = b.getBoundingClientRect(); return { dir: b.getAttribute('dir'), top: Math.round(r.top), mid: Math.round(r.left + r.width / 2), panel: !!document.querySelector('.pcx-subpanel'), steps: b.querySelectorAll('.kt-sb-step').length, live: !!b.querySelector('.kt-sb-live') }; });
+    ok(`${T} Manual offset: the bar at the top middle, left to right even in Arabic, four steps and Live sync, the panel closed`, !!bar0 && bar0.dir === 'ltr' && bar0.top >= 60 && bar0.top <= 80 && Math.abs(bar0.mid - W / 2) < 4 && bar0.steps === 4 && bar0.live && !bar0.panel, bar0);
+    const d0 = await kd(); await p.click('.kt-syncbar .kt-sb-step:nth-of-type(4)'); await p.click('.kt-syncbar .kt-sb-step:nth-of-type(4)'); await sleep(350);
+    const bar1 = await p.evaluate(() => ({ v: document.querySelector('.kt-sb-v').textContent, discard: !document.querySelector('.kt-sb-discard').hidden }));
+    ok(`${T} +0.5 twice: one second later, said on the bar, Discard offered`, Math.abs((await kd()) - d0 - 1) < 1e-9 && /1[.,٫]00|١[.,٫]٠٠/.test(bar1.v) && bar1.discard, { d0, bar1 });
+    await shot(p, 'syncbar');
+    await p.click('.kt-syncbar .kt-sb-done'); await sleep(150); const d1 = await kd();
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[2].click()); await sleep(250);
+    await p.click('.kt-syncbar .kt-sb-step:nth-of-type(2)'); await sleep(100); await p.click('.kt-syncbar .kt-sb-discard'); await sleep(200);
+    ok(`${T} Done keeps it; Discard puts back where the bar opened (the bar gone)`, Math.abs(d1 - d0 - 1) < 1e-9 && Math.abs((await kd()) - d1) < 1e-9 && !(await p.$('.kt-syncbar')), { d0, d1 });
+    // ---- (S12) Line up with another subtitle: several → chosen from the menu; lined up by structure (no sound), the verdict over the player (S23)
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150);
+    await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[3].click()); await sleep(200);
+    const cands = await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-menu .pcx-sp-mi')].map((b) => b.textContent));
+    ok(`${T} several subtitles to line up with: listed in the menu`, cands.length >= 2, cands);
+    await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-menu .pcx-sp-mi')].find((b) => /\.srt/.test(b.textContent))?.click());
+    await p.waitForSelector('.kt-player .kt-sv[data-phase="synced"]', { timeout: 4000 }).catch(() => undefined); await sleep(300);
+    const sv = await p.evaluate(() => { const e = document.querySelector('.kt-sv'); return e ? { phase: e.dataset.phase, chip: e.querySelector('.kt-sv-chip').textContent, card: !e.querySelector('.kt-sv-card').hidden, thumbs: e.querySelectorAll('.kt-sv-thumb').length, dir: e.querySelector('.kt-sv-card').getAttribute('dir') } : null; });
+    ok(`${T} lined up: the verdict over the player — «Lined up with …», the move, Looks right / Still off; the delay back to the file's own (0)`, !!sv && sv.phase === 'synced' && sv.card && sv.thumbs === 2 && Math.abs(await kd()) < 0.06 && sv.dir === (lang === 'ar' ? 'rtl' : 'ltr'), { sv, d: await kd() });
+    await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-tools .pcx-pop-close')].pop()?.click()); await sleep(200); await shot(p, 'verdict');
+    await p.evaluate(() => document.querySelector('.kt-sv-thumb.bad').click()); await sleep(150);
+    const acts = await p.evaluate(() => [...document.querySelectorAll('.kt-sv-btn')].map((b) => b.textContent));
+    await p.evaluate(() => [...document.querySelectorAll('.kt-sv-btn')].pop().click()); await sleep(200);
+    ok(`${T} «Still off»: Try again, Sync manually, Undo — Undo puts the delay back`, acts.length === 3 && Math.abs((await kd()) - d1) < 1e-9 && !(await p.$('.kt-sv')), { acts, d: await kd() });
+
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150);
     await p.evaluate(() => document.querySelector('.pcx-sp-mi').click()); await p.waitForSelector('.pcx-ls', { timeout: 3000 }).catch(() => undefined); await sleep(400);
     const ls = await p.evaluate(() => ({ rows: document.querySelectorAll('.pcx-ls-row').length, now: !!document.querySelector('.pcx-ls-row.now') }));
     await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-ls-row')].pop(); r?.querySelector('.pcx-sp-use').click(); }); await sleep(300);
     const lsv = await p.evaluate(() => document.querySelector('.pcx-ls-head .pcx-delay-v')?.textContent ?? '');
     ok(`${T} live sync: the lines around now listed, one marked; «Heard now» moves the delay`, ls.rows >= 3 && ls.now && /[1-9]/.test(nd(lsv)), { ls, lsv });
     await shot(p, 'livesync');
-    await p.keyboard.press('Escape'); await sleep(250);
+    // ---- (S6b) a line found by its words, «Jump to now», «Jump here», «Fix one section», «Save as a new subtitle»
+    if (!MEDIA) {
+      await p.fill('.pcx-ls-q', '12'); await sleep(350);
+      const q = await p.evaluate(() => ({ rows: [...document.querySelectorAll('.pcx-ls-row')].map((r) => r.querySelector('.pcx-ls-text').textContent), marks: document.querySelectorAll('.pcx-ls-text mark').length, now: !document.querySelector('.pcx-ls-now').hidden }));
+      ok(`${T} live sync search: only the lines with those words, marked, «Jump to now» offered`, q.rows.length >= 1 && q.rows.every((x) => /12/.test(x)) && q.marks >= 1 && q.now, q);
+      await shot(p, 'livesync-search');
+      const dl = await p.evaluate(() => document.querySelector('.kt-player')._kt.subDelay);
+      await p.evaluate(() => document.querySelector('.pcx-ls-row .pcx-ls-jump').click()); await sleep(300);
+      const jt = await p.evaluate(() => document.querySelector('.kt-player video').currentTime);
+      ok(`${T} «Jump here»: the video where that line shows (line 12 at 22.1 s with the delay), the lines around now again`, Math.abs(jt - (22.1 + dl - 0.2)) < 0.3 && !(await p.$eval('.pcx-ls-q', (i) => i.value)), { jt, dl });
+      await p.evaluate(() => document.querySelector('.pcx-ls-sec').click()); await sleep(100);
+      const rowsIdx = await p.evaluate(() => [...document.querySelectorAll('.pcx-ls-row')].map((r) => Number(r.dataset.i)));
+      const st0 = await p.evaluate(() => document.querySelector('.pcx-ls-state').textContent);
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-ls-text`).click(), rowsIdx[0]); await sleep(80);
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-ls-text`).click(), rowsIdx[2]); await sleep(300);
+      const rng = await p.evaluate(() => document.querySelectorAll('.pcx-ls-row.range').length);
+      await shot(p, 'livesync-section');
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-sp-use`).click(), rowsIdx[1]); await sleep(350);
+      const sec = await p.evaluate(() => ({ reset: document.querySelector('.pcx-ls-reset').textContent, fixed: document.querySelectorAll('.pcx-ls-row.fixed').length, delay: document.querySelector('.kt-player')._kt?.subDelay }));
+      ok(`${T} «Fix one section»: first and last line tapped (three lines marked), «Heard now» inside it fixes only those (the count said), previewed with no delay`, /[a-z\u0600-\u06ff]/i.test(st0) && rng === 3 && sec.fixed === 3 && /[1١]/.test(sec.reset) && sec.delay === 0, { rng, sec, st0 });
+    }
+    if (await p.$('.pcx-ls')) { await p.keyboard.press('Escape'); await sleep(250); }
     const lsGone = await p.evaluate(() => !document.querySelector('.pcx-ls'));
     ok(`${T} live sync: Escape cancels (the card gone)`, lsGone);
     // ---- the pill
@@ -185,6 +235,15 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
       const ov = await p.evaluate(() => { const m = document.querySelectorAll('.pcx-jump-m')[9]?.getBoundingClientRect(); const s = document.querySelector('.kt-abpill')?.getBoundingClientRect(); if (!m || !s || !m.width || !s.width) return { m: !!m, s: !!s }; const hit = m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top; return { hit, m: [m.left, m.top, m.right, m.bottom].map(Math.round), s: [s.left, s.top, s.right, s.bottom].map(Math.round) }; });
       await shot(p, 'jump-ab'); await p.keyboard.up('Digit9');
       ok(`${T} the 0–9 marks and the A/B strip both seen (the 9 not under the strip)`, ov.hit === false, ov);
+    }
+    // ---- (S6b) «Save as a new subtitle» (last: the new track changes which one is on): «Synced (…) · name», chosen, no delay
+    if (full && !MEDIA) {
+      await wake(); await p.keyboard.press('Shift+KeyJ'); await p.waitForSelector('.pcx-ls', { timeout: 3000 }).catch(() => undefined); await sleep(300);
+      await p.evaluate(() => document.querySelector('.pcx-ls-save').click()); await sleep(1500);
+      const saved = await p.evaluate(() => ({ card: !!document.querySelector('.pcx-ls'), toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '), delay: document.querySelector('.kt-player')._kt?.subDelay }));
+      await openPanel(); const row = await p.evaluate(() => document.querySelector('.pcx-sp-row.sel .pcx-track-title')?.textContent ?? '');
+      ok(`${T} «Save as a new subtitle»: «Synced (…) · …» made, chosen, no delay; the card closed`, !saved.card && /\((SRT|ASS)\) · /.test(saved.toast) && /\((SRT|ASS)\) · .*\.(srt|ass)$/.test(row) && saved.delay === 0, { saved, row });
+      await shot(p, 'synced-track'); await p.keyboard.press('Escape'); await sleep(200);
     }
     ok(`${T} no page errors`, !errs.length, errs);
     await ctx.close();

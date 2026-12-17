@@ -54,7 +54,7 @@ type SubTab = 'tracks' | 'type' | 'colours' | 'misc' | 'delay' | 'looks';
 let lastTab: SubTab = 'tracks';
 export function subtitlesPart(c: SubsCtx) {
   const { P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, flashText, seekTo, drawCustom } = c;
-  let tracks: SubTrack[] = []; let current: SubTrack | null = null; let secondary: SubTrack | null = null; let subDelay = P.subDelay; let ass: AssRenderer | null = null;
+  let tracks: SubTrack[] = []; let previewCues: Cue[] | null = null; let current: SubTrack | null = null; let secondary: SubTrack | null = null; let subDelay = P.subDelay; let ass: AssRenderer | null = null;
   /** The scale «Sync to speech» set for this video (1: none — the Subtitle speed setting then). */
   let subScale = 1;
   let translating: string | null = null;
@@ -104,7 +104,8 @@ export function subtitlesPart(c: SubsCtx) {
       if (!tr || (tr.ass && tr === current && (ass || mpv))) return [];
       // (S3: the sound descriptions taken out when asked — never on signs or a non-Latin language.)
       const sdh = subPrefs().hideSdh && sdhFilterAllowed({ forced: tr.forced, lang: langOfTrack(tr) });
-      return cuesAt(tr.cues, tm).filter((x) => topOnly === null || !!x.top === topOnly).map((x) => (sdh ? stripSdhCue(x.text) : x.text)).filter(Boolean);
+      // (S6b: live sync's preview of a section fixed — its lines in shown time, the player's timing then none.)
+      return cuesAt(tr === current && previewCues ? previewCues : tr.cues, tr === current && previewCues ? c : tm).filter((x) => topOnly === null || !!x.top === topOnly).map((x) => (sdh ? stripSdhCue(x.text) : x.text)).filter(Boolean);
     };
     // (Each script run in its own font: a Latin run — its digits and punctuation too — in the Latin font, never the Arabic one.)
     const runs = (l: string): (Node | string)[] => scriptRuns(l).map(([sc, x]) => (sc === 'lat' ? h('span', { class: 'kt-lat' }, x) : x));
@@ -260,7 +261,7 @@ export function subtitlesPart(c: SubsCtx) {
   function paintOn(): void { root.classList.toggle('kt-sub-on', slotsNow().length > 0); }
   mpv?.onTracks(paintOn);
   async function useTrack(tr: SubTrack | null) {
-    current = tr; paintOn(); timingFor(tr); ass?.free(); ass = null; assBase = null; assSent.clear(); delete root.dataset.assClear; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
+    current = tr; previewCues = null; paintOn(); timingFor(tr); ass?.free(); ass = null; assBase = null; assSent.clear(); delete root.dataset.assClear; dropFontUrls(); subBox.replaceChildren(); subTop.replaceChildren(); delete subBox.dataset.last; delete subTop.dataset.last;
     const SF = await import('./subFont'); const styled0 = tr?.ass ? SF.styledText(tr.ass) : '';
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
@@ -452,6 +453,8 @@ export function subtitlesPart(c: SubsCtx) {
     if (current?.raw) void useTrack(current); else { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }
   }
   async function loadSubtitleUrl(url: string, name: string, lang?: string) { try { const r = await request(url, { binary: true }); if (r.status >= 400) throw new Error(`HTTP ${r.status}`); const bytes = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (bytes.length > SUB_LIMITS.networkBytes) throw new Error(t('subTooLarge', { name })); const tr = await addTrackFromBytes(name, bytes, lang); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }
+  // (S6b) Subtitles live sync saved for this video before (syncedKeep.ts): tracks again, there to be chosen.
+  void import('./syncedKeep').then(async (K) => { for (const k of await K.keptFor(key)) { if (c.gone()) return; const kt = await addTrackFromBytes(k.name, new TextEncoder().encode(k.text), k.lang); if (kt) autoSynced.add(kt.id); } }).catch(() => undefined);
   // Subtitles that came with an online source: the default one (or the only one) turned on.
   void (async () => { const subs = src.subtitles ?? []; for (const sb of subs.slice(0, 12)) { try { const r = await request(sb.url, { binary: true }); if (r.status >= 400) continue; const b = Uint8Array.from(atob(r.body), (c) => c.charCodeAt(0)); if (b.length > SUB_LIMITS.networkBytes) continue; const tr = await addTrackFromBytes(sb.name, b, sb.lang); if (tr) { ownTracks.add(tr.id); tr.default = !!sb.isDefault; tr.lastResort = subs.length === 1; offer(tr); } } catch { /* one missing */ } } })();
   // The subtitles inside the file itself (a Matroska's SRT/ASS tracks), read out by ffmpeg for the page's player.
@@ -604,19 +607,22 @@ export function subtitlesPart(c: SubsCtx) {
    *  timing is kept) synced once when it comes on, the safety gate deciding (syncGate.ts). */
   const autoSynced = new Set<string>();
   function maybeAutoSync(tr: SubTrack): void {
-    if (!subPrefs().autoSync || tr.embedded || ownTracks.has(tr.id) || tr.id.includes('→') || autoSynced.has(tr.id) || !src.localPath) return; autoSynced.add(tr.id);
+    if (!subPrefs().autoSync || tr.embedded || ownTracks.has(tr.id) || tr.id.includes('→') || autoSynced.has(tr.id)) return; autoSynced.add(tr.id);
     void (async () => {
       await firstFrame;
       // (Another subtitle's run still going — its result then dropped, being for another track —: this one's after it.)
       while (syncState.kind === 'working' && !c.gone() && current === tr) await new Promise((ok) => window.setTimeout(ok, 500));
-      if (c.gone() || current !== tr || !(await canSync())) return; await syncToSpeech(true);
+      if (c.gone() || current !== tr) return;
+      if (src.localPath && (await canSync())) { await syncToSpeech(true); return; }
+      // (S12: a stream, or no sound to read — lined up by structure with the subtitle the video came with, when it has one.)
+      const pv = matchCandidates().find((x) => ownTracks.has(x.id) || x.embedded); if (pv) await syncToTrack(pv, true);
     })();
   }
   /** The offer taken (the panel's «Sync», the phone's «Apply», the toast's). */
   function applyOffer(): void {
     const st = syncState; if (st.kind !== 'offer') return;
     if (st.slot !== undefined && st.slot !== timingKey()) { syncState = { kind: 'idle' }; syncPaint?.(); return; }   // (worked out for a subtitle no longer on)
-    setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); sayDelay();
+    setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); sayDelay(); verdict(null);
     offerUndo(t('subSyncMoved', { s: (subsyncSigned ?? String)(st.by) }), () => { setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; syncPaint?.(); }, () => { setTiming(st.now[0], st.now[1]); syncState = { ...st, kind: 'moved' }; syncPaint?.(); }, { scope: 'player' });
   }
   async function syncToSpeech(auto = false): Promise<void> {
@@ -627,8 +633,8 @@ export function subtitlesPart(c: SubsCtx) {
     if (auto) { const st = await (await import('../packs')).status().catch(() => null) as { ffmpeg?: { version: string | null } } | null; if (st && !st.ffmpeg?.version) return; }
     if (!(await R.readyToSync(t('subSyncPackWhy')))) return;
     // (An automatic run says nothing when it changes nothing — no failure shown for a sync nobody asked for.)
-    const paint = (x: SyncState) => { syncState = auto && (x.kind === 'fail' || x.kind === 'error' || x.kind === 'wrong' || x.kind === 'picture') ? { kind: 'idle' } : x; syncPaint?.(); };
-    paint({ kind: 'working', done: 0, of: 3 });
+    const paint = (x: SyncState) => { syncState = auto && (x.kind === 'fail' || x.kind === 'error' || x.kind === 'wrong' || x.kind === 'picture') ? { kind: 'idle' } : x; syncPaint?.(); if (auto && x.kind !== 'working' && x.kind !== 'moved' && x.kind !== 'offer') verdict(null); };
+    paint({ kind: 'working', done: 0, of: 3 }); if (auto) verdict('analyzing');
     try {
       let lines: { start: number; end: number; text: string }[]; let assText: string | undefined;
       if (current) { lines = current.cues; assText = current.ass; syncFor = current.id; }
@@ -645,7 +651,9 @@ export function subtitlesPart(c: SubsCtx) {
       const ws = await R.readSpeech(src.localPath, video.duration, sp, Math.max(0, at), (done, of) => paint({ kind: 'working', done, of }), c.gone);
       if (c.gone()) return; if (moved()) { paint({ kind: 'idle' }); return; }
       await new Promise((ok) => window.setTimeout(ok, 30));
-      const r = ws.length ? S.alignSpeech(ws, sp) : ({ ok: false, why: 'no-speech' } as const);
+      // (S22: the episode's runtime against the video's length — a PAL speed-up favours its rate.)
+      const prior = await (await import('./runtimePrior')).priorFor(video.duration, (src.task?.meta ?? src.meta)?.anilistId).catch(() => null);
+      const r = ws.length ? S.alignSpeech(ws, sp, prior?.ratio ?? null, prior?.cap ?? null) : ({ ok: false, why: 'no-speech' } as const);
       const now = { delay: subDelay, scale: speedNow() }; const fitNow = ws.length && r.ok ? S.fitOf(ws, sp, now.scale, now.delay) : 0; const v = S.verdictOf(r, now, fitNow);
       // (Nothing sure on a subtitle of another release: «Different subtitle version».)
       if (v.kind === 'fail') { paint({ kind: (await mismatchNow()) && r.ok === false && r.why === 'unsure' ? 'wrong' : 'fail' }); return; }
@@ -660,10 +668,50 @@ export function subtitlesPart(c: SubsCtx) {
       const scaled = Math.abs(v.scale - 1) > 1e-4; const was: [number, number] = [subDelay, subScale]; const to: [number, number] = [v.delay, v.scale];
       if (moved()) { paint({ kind: 'idle' }); return; }
       if (gate.decision === 'refuse') { paint({ kind: gate.rule === 'already-good' || gate.rule === 'never-worse' ? 'insync' : (await mismatchNow()) ? 'wrong' : 'fail' }); return; }
-      if (gate.decision === 'offer') { paint({ kind: 'offer', by: v.by, scaled, was, now: to, slot }); if (auto) toast(`${t('psMaybeOff')} · ${t('psBestGuess')} ${S.signed(v.by)} s`, 'info', 12000, { label: t('psSync'), run: applyOffer }); return; }
-      setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled, was, now: to }); if (auto) sayDelay();
+      if (gate.decision === 'offer') { paint({ kind: 'offer', by: v.by, scaled, was, now: to, slot }); if (auto) verdict('offer', v.by); return; }
+      setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled, was, now: to }); if (auto) { sayDelay(); verdict('synced', v.by); return; }
       offerUndo(t('subSyncMoved', { s: S.signed(v.by) }), () => { setTiming(was[0], was[1]); paint({ kind: 'idle' }); }, () => { setTiming(to[0], to[1]); paint({ kind: 'moved', by: v.by, scaled, was, now: to }); }, { scope: 'player' });
     } catch { paint({ kind: pc() ? 'error' : 'fail' }); }
+  }
+  /** (S23) The verdict over the player (syncPop.ts) after a sync nobody asked for in the panel; null takes it away. */
+  function verdict(phase: import('./syncBarMath').VerdictPhase | null, by?: number, matched?: string, retry: () => void = () => void syncToSpeech()): void {
+    void import('./syncPop').then((V) => {
+      if (!phase || c.gone()) { V.hideVerdict(); return; }
+      const st = syncState;
+      V.showVerdict(root, phase, { by, matched, applyOffer, retry, manual: () => void manualBar(),
+        undo: () => { const s0 = syncState; if (s0.kind === 'moved') setTiming(s0.was[0], s0.was[1]); else if (st.kind === 'moved') setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; syncPaint?.(); sayDelay(); },
+        feedback: (up) => { if (up && (syncState.kind === 'wrong' || syncState.kind === 'insync')) syncState = { kind: 'idle' }; },
+        findMore: pc() ? () => void pcPanel() : () => void subsSheet() });
+    }).catch(() => undefined);
+  }
+  /** (S19) The manual offset bar over the picture (syncBar.ts). */
+  async function manualBar(): Promise<void> {
+    const B = await import('./syncBar'); if (c.gone()) return;
+    B.openSyncBar(root, { delay: () => subDelay, setDelay: (v) => setSubDelay(v), liveSync: current?.cues.length && c.api ? () => void liveKey('open') : undefined, hold: c.api ? (on) => c.api!.holdChrome(on, 'panel') : undefined });
+  }
+  /** (S12) The subtitles this one can be lined up with: the others with lines enough (no translation of it), the
+   *  video's own first, then those inside the file, the same language, the longest. */
+  function matchCandidates(): SubTrack[] {
+    if (!current?.cues.length) return [];
+    const lang = normLang(langOfTrack(current)); const score = (x: SubTrack) => (ownTracks.has(x.id) ? 4 : 0) + (x.embedded ? 2 : 0) + (normLang(langOfTrack(x)) === lang ? 1 : 0);
+    return tracks.filter((x) => x !== current && x.cues.length >= 12 && !x.id.includes('→') && !current!.id.startsWith(x.id + '→') && !x.id.startsWith(current!.id + '→')).sort((a, b) => score(b) - score(a) || b.cues.length - a.cues.length);
+  }
+  /** (S12) The subtitle on lined up with `pivot` by structure (structSync.ts): applied, offered or refused by its gate —
+   *  an automatic one only offered (no sound checked it). */
+  async function syncToTrack(pivot: SubTrack, auto = false): Promise<void> {
+    const tr = current; if (!tr?.cues.length || syncState.kind === 'working') return;
+    const M = await import('./structSync'); if (c.gone() || current !== tr) return;
+    syncFor = tr.id; const slot = timingKey(); verdict('analyzing');
+    await new Promise((ok) => window.setTimeout(ok, 30));
+    const r = M.structuralSync(tr.cues, pivot.cues, { offsetOnly: !!tr.ass });
+    if (c.gone() || current !== tr) { verdict(null); return; }
+    const was: [number, number] = [subDelay, subScale]; const to: [number, number] = [clampDelay(r.delay), r.rate]; const by = to[0] - subDelay; const scaled = Math.abs(r.rate - 1) > 1e-4;
+    const again = () => void syncToTrack(pivot);
+    if (r.decision === 'refuse') { syncState = auto ? { kind: 'idle' } : { kind: 'fail' }; syncPaint?.(); verdict(auto ? null : 'declined', undefined, undefined, again); return; }
+    if (Math.abs(by) < 0.05 && Math.abs(r.rate - speedNow()) < 1e-4) { syncState = { kind: 'insync' }; syncPaint?.(); verdict(auto ? null : 'synced', 0, pivot.name, again); return; }
+    // (Harbor applies a line-up only once the sound has backed it; with no sound read here, an automatic one is offered.)
+    if (r.decision === 'offer' || auto) { syncState = { kind: 'offer', by, scaled, was, now: to, slot }; syncPaint?.(); verdict('offer', by, undefined, again); return; }
+    setTiming(to[0], to[1]); syncState = { kind: 'moved', by, scaled, was, now: to }; syncPaint?.(); sayDelay(); verdict('synced', by, pivot.name, again);
   }
   /** The subtitle on is of another release than the video (S4: its name judged incompatible). */
   async function mismatchNow(): Promise<boolean> {
@@ -681,7 +729,7 @@ export function subtitlesPart(c: SubsCtx) {
     const offerBtn = h('button', { type: 'button', class: 'btn tonal small kt-sync-apply', hidden: true, onclick: () => applyOffer() }, icon('check'), t('psSync'));
     const row = h('div', { class: 'kt-sync', hidden: true }, h('div', { class: 'row' }, h('span', null, t('subSyncSpeech'), h('small', { class: 'src' }, t('subSyncSpeechHint'))), btn), bar, h('div', { class: 'kt-sync-result' }, line, offerBtn, undoBtn));
     const paint = () => {
-      if (!row.isConnected && syncPaint === paint && row.dataset.drawn) { syncPaint = null; return; } row.dataset.drawn = '1';
+      if (!row.isConnected && syncPaint === paint && row.dataset.drawn) { syncPaint = null; return; } if (row.isConnected) row.dataset.drawn = '1';   // (drawn: seen in the sheet once — a paint while the tab is still being built does not count)
       const st = syncState; const ms = mpvSub(); const pic = st.kind === 'picture' || (!!ms && isPicture(ms.codec));
       row.dataset.state = pic ? 'picture' : st.kind;
       btn.replaceChildren(icon('speak'), h('span', null, st.kind === 'working' ? t('subSyncWorking') : t('subSyncSpeech'))); btn.disabled = st.kind === 'working' || pic;
@@ -836,7 +884,21 @@ export function subtitlesPart(c: SubsCtx) {
     }
   };
   const restyle = () => { if ((getPrefs().subCodepage || '') !== readWith) redecode(); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); };
-  const liveHost = (): import('./pc/liveSync').LiveSyncHost => ({ cues: () => (current?.cues.length ? current.cues : null), timing: () => ({ delay: subDelay, rate: speedNow() }), setTiming: (d, k, keep) => { setTiming(d, k, keep); sayDelay(); } });
+  const liveHost = (): import('./pc/liveSync').LiveSyncHost => ({ cues: () => (current?.cues.length ? current.cues : null), timing: () => ({ delay: subDelay, rate: speedNow() }), setTiming: (d, k, keep) => { setTiming(d, k, keep); sayDelay(); },
+    preview: (cues) => { previewCues = cues as Cue[] | null; delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); },
+    styled: () => !!current?.ass, save: (map, shown) => saveSynced(map, shown as Cue[]), toast: (m) => toast(m) });
+  /** (S6b) Live sync's result kept as a track of its own — «Synced (SRT) · name» (a styled one stays styled, re-timed) —,
+   *  chosen with no delay, and kept on the device for this video (syncedKeep.ts). */
+  async function saveSynced(map: (t: number) => number, shown: Cue[]): Promise<string | null> {
+    const tr = current; if (!tr?.cues.length) return null;
+    const styled = !!tr.ass; const base = tr.name.replace(/\.(srt|ass|ssa|vtt|sub|txt)$/i, '');
+    const name = `${t('lsSyncedName', { fmt: styled ? 'ASS' : 'SRT', name: base })}.${styled ? 'ass' : 'srt'}`;
+    const text = styled ? (await import('./textSync')).retimeAss(tr.ass!, map) : cuesToSrt(shown);
+    previewCues = null; const nt = await addTrackFromBytes(name, new TextEncoder().encode(text), tr.lang); if (!nt || c.gone()) return null;
+    autoSynced.add(nt.id); byHand(); await useTrack(nt); setTiming(0, 1, true, nt.id); sayDelay();
+    void import('./syncedKeep').then((K) => K.keepSynced(key, { name, text, lang: tr.lang })).catch(() => undefined);
+    return name;
+  }
   /** Shift+H (a line heard now) and Shift+J (the guided card) on a computer. */
   async function liveKey(which: 'heard' | 'open'): Promise<void> { if (!c.api || c.gone()) return; const L = await import('./pc/liveSync'); if (which === 'heard') L.heardNow(c.api, liveHost()); else L.openLiveSync(c.api, liveHost()); }
   const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
@@ -860,7 +922,8 @@ export function subtitlesPart(c: SubsCtx) {
       applyOffer,
       undoSync: () => { const st = syncState; if (st.kind === 'moved') setTiming(st.was[0], st.was[1]); syncState = { kind: 'idle' }; sayDelay(); },
       thumb: (up) => { if (up && (syncState.kind === 'wrong' || syncState.kind === 'insync')) syncState = { kind: 'idle' }; },
-      liveSync: () => void liveKey('open'),
+      liveSync: () => void liveKey('open'), manualOffset: () => void manualBar(),
+      matchCandidates: () => matchCandidates().map((x) => ({ id: x.id, name: x.name, lang: x.lang ?? langOfTrack(x) })), matchTrack: (id) => { const pv = tracks.find((x) => x.id === id); if (pv) void syncToTrack(pv); },
       openStyleBar: () => SB.openStyleBar(api, { restyle, fontChanged, fontsList: () => void fontDetailsSheet(fontReport!) }), restyle,
       addFile: () => { if (!fileIn.isConnected) api.root.append(fileIn); fileIn.click(); }, voice: () => void voiceSheet(),
       addPack: (kind) => void (async () => { const s0 = await showMeta(); const SM = await import('../views/subPackSheet'); if (s0.key && (await SM.addSource(s0.key, s0.title ?? '', kind))) { packInfo = null; chosenByHand = false; await packSubs(); } })(),
@@ -1057,6 +1120,10 @@ export function subtitlesPart(c: SubsCtx) {
         h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
       // (S6: guided live sync — the lines around now, «Heard now» on the one just heard; two far apart fix a drift.)
       h('div', { class: 'row kt-livesync-row' }, h('span', null, t('psLiveSync'), h('small', { class: 'src' }, t('liveSyncHint'))), h('button', { type: 'button', class: 'btn tonal small kt-livesync', onclick: () => { sh.close(); void liveKey('open'); } }, icon('speak'), t('psGuided'))),
+      // (S19: the offset bar over the picture while it plays; S12: lined up with another subtitle by structure.)
+      h('div', { class: 'row kt-syncbar-row' }, h('span', null, t('sbOpen'), h('small', { class: 'src' }, t('sbOpenHint'))), h('button', { type: 'button', class: 'btn tonal small kt-syncbar-open', onclick: () => { sh.close(); void manualBar(); } }, icon('timer'), t('psManualOffset'))),
+      ...(() => { const cands = matchCandidates(); if (!cands.length) return []; const pb = pickButton(t('subMatchRow'), [['', t('psMatchTrack')], ...cands.map((x): [string, string] => [x.id, x.name])], '', (v) => { pb.setValue(''); const pv = tracks.find((x) => x.id === v); if (!pv) return; sh.close(); void syncToTrack(pv); }, t('close'));
+        return [h('div', { class: 'row kt-match-row' }, h('span', null, t('subMatchRow'), h('small', { class: 'src' }, t('subMatchHint'))), pb)]; })(),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
       h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))),
         ...speechRow(delay), (await import('./autoSyncRows')).autoSyncRows(), ...(mpv ? [subFpsRow()] : [])];

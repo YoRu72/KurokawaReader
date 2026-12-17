@@ -195,16 +195,23 @@ export function coverageOf(ws: SpeechWindow[], sp: Span[], scale: number, shift:
   return n ? on / n : 0;
 }
 /** The subtitle's shift and scale against the speech, or why it cannot be told (then nothing is to change). */
-export function alignSpeech(ws: SpeechWindow[], sp: Span[]): SyncResult {
+/** (S22) Whether a scale other than 1 wins over 1: by more than 0.01 as a rule; with a prior from the episode's runtime
+ *  (runtimePrior.ts), by anything at all for the scale it points to, and by more than 0.03 for the others. */
+export function ratioWins(score: number, one: number, r: number, prior: number | null | undefined): boolean {
+  const margin = prior == null ? 0.01 : Math.abs(prior - r) < 0.002 ? 0 : 0.03;
+  return score > one + margin;
+}
+/** `cap`: the widest offset searched (s; the runtime's bound — runtimePrior.ts offsetCap), 60 without one. */
+export function alignSpeech(ws: SpeechWindow[], sp: Span[], prior: number | null = null, cap: number | null = null): SyncResult {
   const frames = ws.reduce((n, w) => n + w.on.length, 0); const speech = ws.reduce((n, w) => n + w.on.reduce((a, b) => a + b, 0), 0);
   if (!frames || speech < 300 || speech > frames * 0.97) return { ok: false, why: 'no-speech' };
   const t0 = Math.min(...ws.map((w) => w.start)) - 60; const t1 = Math.max(...ws.map((w) => w.start + w.on.length * FRAME)) + 60;
   const near = sp.filter((x) => RATIOS.some((r) => x.end * r > t0 && x.start * r < t1));
   if (near.length < MIN_LINES) return { ok: false, why: 'few-lines' };
   let best: { p: Peak; scale: number } | null = null; let wide = false;
-  for (const range of [4, 60]) {
+  for (const range of [4, Math.max(4, Math.min(60, cap ?? 60))]) {
     let one: Peak | null = null; best = null;
-    for (const r of RATIOS) { const p = searchAt(ws, near, r, range); if (r === 1) one = p; if (!best || (p.score > best.p.score && (r === 1 || p.score > (one?.score ?? 0) + 0.01))) best = { p, scale: r }; }
+    for (const r of RATIOS) { const p = searchAt(ws, near, r, range); if (r === 1) one = p; if (!best || (p.score > best.p.score && (r === 1 || ratioWins(p.score, one?.score ?? 0, r, prior)))) best = { p, scale: r }; }
     if (best && sure(best.p)) { wide = range > 4; break; }
   }
   if (!best || !sure(best.p)) return { ok: false, why: 'unsure', score: best?.p.score, second: best?.p.second };
