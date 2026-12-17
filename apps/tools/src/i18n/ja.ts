@@ -6289,7 +6289,7 @@ export const ja: Partial<Strings> = {
   iconSeekFwd: "進む",
   iconTooBig: "画像が大きすぎます（最大 2 MB）",
   iconBad: "画像を読み込めませんでした",
-  subOpacity: "文字の不透明度",
+  subOpacity: "行全体の不透明度",
   subBoxColor: "ボックスの色",
   subIndicator: "字幕オンの表示ドット",
   subIndicatorHint: "字幕がオンの間、プレーヤーの字幕ボタンに小さな緑のドットを表示します。",
@@ -6945,7 +6945,7 @@ export const ja: Partial<Strings> = {
   subClearDlNone: "ダウンロードした字幕はありません。",
   subClearDlAsk: "ダウンロードした字幕ファイル {n} 件をこの端末から削除しますか？",
   subClearDlDone: "字幕ファイルを {n} 件削除しました",
-  subTextOpacity: "文字の不透明度",
+  subTextOpacity: "文字色の不透明度",
   subOutlineOpacity: "縁取りの不透明度",
   // (Audio menu and mpv engine options: channels, an audio file, the sync assistant, debanding, Anime4K, hdr-toys, profile, Vulkan, input.conf, Lua, codecs.)
   audioChannelsAuto: "自動（安全）",

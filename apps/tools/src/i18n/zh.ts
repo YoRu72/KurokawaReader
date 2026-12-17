@@ -6289,7 +6289,7 @@ export const zh: Partial<Strings> = {
   iconSeekFwd: "前进",
   iconTooBig: "图片太大（最多 2 MB）",
   iconBad: "无法读取该图片",
-  subOpacity: "文字不透明度",
+  subOpacity: "整行不透明度",
   subBoxColor: "背景框颜色",
   subIndicator: "字幕开启指示点",
   subIndicatorHint: "字幕开启时，在播放器的字幕按钮上显示一个绿色小点。",
@@ -6945,7 +6945,7 @@ export const zh: Partial<Strings> = {
   subClearDlNone: "没有已下载的字幕。",
   subClearDlAsk: "要从此设备删除 {n} 个已下载的字幕文件吗？",
   subClearDlDone: "已删除 {n} 个字幕文件",
-  subTextOpacity: "文字不透明度",
+  subTextOpacity: "文字颜色不透明度",
   subOutlineOpacity: "描边不透明度",
   // (Audio menu and mpv engine options: channels, an audio file, the sync assistant, debanding, Anime4K, hdr-toys, profile, Vulkan, input.conf, Lua, codecs.)
   audioChannelsAuto: "自动（安全）",

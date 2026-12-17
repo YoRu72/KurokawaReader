@@ -7343,7 +7343,7 @@ export const ar: Partial<Strings> = {
   iconSeekFwd: "تقدّم",
   iconTooBig: "الصورة كبيرة جدًّا (2 ميغابايت على الأكثر)",
   iconBad: "تعذّرت قراءة الصورة",
-  subOpacity: "عتمة النص",
+  subOpacity: "عتامة السطر كله",
   subBoxColor: "لون الصندوق",
   subIndicator: "نقطة تشغيل الترجمة",
   subIndicatorHint: "نقطة خضراء صغيرة على زر الترجمة في المشغّل ما دامت ترجمة مشغّلة.",
@@ -7998,7 +7998,7 @@ export const ar: Partial<Strings> = {
   subClearDlNone: "لا ترجمات منزّلة.",
   subClearDlAsk: "حذف {n} من ملفات الترجمة المنزّلة من هذا الجهاز؟",
   subClearDlDone: "حُذف {n} من ملفات الترجمة",
-  subTextOpacity: "عتامة النص",
+  subTextOpacity: "عتامة لون النص",
   subOutlineOpacity: "عتامة الحدّ",
   // (Audio menu and mpv engine options: channels, an audio file, the sync assistant, debanding, Anime4K, hdr-toys, profile, Vulkan, input.conf, Lua, codecs.)
   audioChannelsAll: "كل القنوات (5.1، 7.1)",

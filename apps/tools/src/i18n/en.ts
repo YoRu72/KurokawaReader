@@ -7348,7 +7348,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   iconSeekFwd: "Seek forward",
   iconTooBig: "That picture is too large (2 MB at most)",
   iconBad: "That picture could not be read",
-  subOpacity: "Text opacity",
+  subOpacity: "Whole line opacity",
   subBoxColor: "Box colour",
   subIndicator: "Subtitle indicator dot",
   subIndicatorHint: "A small green dot on the player's subtitles button while a subtitle is on.",
@@ -8004,7 +8004,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   subClearDlNone: "No downloaded subtitles.",
   subClearDlAsk: "Delete {n} downloaded subtitle files from this device?",
   subClearDlDone: "{n} subtitle files deleted",
-  subTextOpacity: "Text opacity",
+  subTextOpacity: "Text colour opacity",
   subOutlineOpacity: "Outline opacity",
   // (Audio menu and mpv engine options: channels, an audio file, the sync assistant, debanding, Anime4K, hdr-toys, profile, Vulkan, input.conf, Lua, codecs.)
   audioChannelsAll: "All channels (5.1, 7.1)",

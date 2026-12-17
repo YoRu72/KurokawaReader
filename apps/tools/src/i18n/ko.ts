@@ -6289,7 +6289,7 @@ export const ko: Partial<Strings> = {
   iconSeekFwd: "앞으로 이동",
   iconTooBig: "그림이 너무 큽니다(최대 2MB)",
   iconBad: "그림을 읽을 수 없습니다",
-  subOpacity: "글자 불투명도",
+  subOpacity: "줄 전체 불투명도",
   subBoxColor: "상자 색",
   subIndicator: "자막 켜짐 표시 점",
   subIndicatorHint: "자막이 켜져 있는 동안 플레이어의 자막 버튼에 작은 초록 점을 표시합니다.",
@@ -6945,7 +6945,7 @@ export const ko: Partial<Strings> = {
   subClearDlNone: "다운로드한 자막이 없습니다.",
   subClearDlAsk: "다운로드한 자막 파일 {n}개를 이 기기에서 삭제할까요?",
   subClearDlDone: "자막 파일 {n}개를 삭제했습니다",
-  subTextOpacity: "글자 불투명도",
+  subTextOpacity: "글자 색 불투명도",
   subOutlineOpacity: "윤곽선 불투명도",
   // (Audio menu and mpv engine options: channels, an audio file, the sync assistant, debanding, Anime4K, hdr-toys, profile, Vulkan, input.conf, Lua, codecs.)
   audioChannelsAuto: "자동(안전)",
