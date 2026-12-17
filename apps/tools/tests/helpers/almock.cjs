@@ -11,6 +11,8 @@ const TITLES = ['Harbor of Small Lights', 'Paper Lantern Express', 'The Ninth Pl
 const COLORS = ['#2e6b62', '#6b3a6e', '#2d4a74', '#4a3a78', '#356b4a', '#6b3a55', '#2f5e70', '#4d4a7a'];
 const FORMATS = ['TV', 'TV', 'TV', 'MOVIE', 'OVA', 'ONA', 'TV', 'SPECIAL'];
 const media = (i) => ({ id: 5000 + i, idMal: 8000 + i, type: 'ANIME', title: { userPreferred: TITLES[i % TITLES.length], romaji: TITLES[i % TITLES.length], english: TITLES[i % TITLES.length], native: null }, synonyms: [], coverImage: { large: null, medium: null, extraLarge: null, color: COLORS[i % COLORS.length] }, bannerImage: null, format: FORMATS[i % FORMATS.length], status: 'FINISHED', episodes: [12, 13, 24, 1, 2, 11, 26, 1][i % 8], duration: 24, season: 'FALL', seasonYear: 2015 + (i % 11), startDate: { year: 2026, month: 1, day: 1 }, endDate: null, genres: ['Drama'], averageScore: 70 + (i % 20), popularity: 1000 - i, isAdult: false, siteUrl: `https://anilist.co/anime/${5000 + i}`, nextAiringEpisode: null, mediaListEntry: null, description: 'A made-up show.', studios: { nodes: [] }, trailer: null, airingSchedule: { nodes: [] }, streamingEpisodes: [], externalLinks: [], relations: { edges: [] }, isFavourite: false });
+// (A made-up picture, inline: a two-colour SVG — no address to fetch. The second studio's is light, to check the shade.)
+const pic = (a, b) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><circle cx="470" cy="120" r="70" fill="#fff" opacity=".7"/></svg>`);
 const STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'PAUSED', 'DROPPED', 'REPEATING'];
 const USERS = {
   9001: { id: 9001, name: 'kiriko_ame', about: 'Slow watcher. Quiet science fiction, small towns and anything with trains.\nScores are strict — a 7 is a good show.\n\nThird line of the bio so that it has to fold behind Show more on a phone.', donatorTier: 1, donatorBadge: 'Donator', isFollowing: false, isFollower: false, scoreFormat: 'POINT_10_DECIMAL', count: 214, seed: 0 },
@@ -64,7 +66,8 @@ function userObj(S, u, viewer) {
       anime: { nodes: [0, 5, 2, 9, 4, 11, 13].map((i) => ({ ...media(i), isFavourite: true })).filter((m) => S.favs[`anime${m.id}`] !== false) },
       characters: { nodes: ['Mio Arakawa', 'Ren Tsukishiro', 'Captain Oda', 'Yuzu', 'Haru Minase', 'Tsubame'].map((n, i) => ({ id: 300 + i, name: { userPreferred: n }, image: { large: null } })).filter((c) => S.favs[`character${c.id}`] !== false) },
       staff: { nodes: [['Aki Nomura', 'Director'], ['Sae Kirishima', 'Composer'], ['Jun Hayashi', 'Character Designer'], ['Mei Onodera', 'Script']].map(([n, r], i) => ({ id: 400 + i, name: { userPreferred: n }, image: { large: null }, primaryOccupations: [r] })) },
-      studios: { nodes: [{ id: 500, name: 'Studio Kawase' }, { id: 501, name: 'Blue Heron Works' }, { id: 502, name: 'Atelier Nine' }] },
+      // (A studio's picture is its best known show's banner or cover, asked in the same query; the third has none — its name on a plain surface.)
+      studios: { nodes: [{ id: 500, name: 'Studio Kawase', media: { nodes: [{ bannerImage: pic('#2d4a74', '#6b3a6e'), coverImage: { large: null, color: '#2d4a74' } }] } }, { id: 501, name: 'Blue Heron Works Animation Company of the Northern Coast', media: { nodes: [{ bannerImage: null, coverImage: { large: pic('#e8eef4', '#9fb8cc'), color: '#9fb8cc' } }] } }, { id: 502, name: 'Atelier Nine', media: { nodes: [] } }] },
     },
   };
 }

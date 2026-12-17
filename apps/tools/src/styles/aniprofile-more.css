@@ -11,8 +11,16 @@
 .apf-round { width: 72px; height: 72px; font-size: 28px; }
 .apf-name { font-size: 12.5px; font-weight: 550; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .apf-tile small { color: var(--md-on-surface-dim); font-size: 11.5px; margin-top: -4px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.apf-studio .apf-tile { width: 140px; }
-.apf-stile { display: grid; place-items: center; width: 100%; height: 52px; border-radius: var(--sh-md); background: var(--md-surface-container-high); font-weight: 700; letter-spacing: .04em; }
+/* (a studio: its best known show's picture, a shade, its name at the foot toward the end — as the studio's own page) */
+.apf-studio .apf-tile { width: 176px; }
+.apf.pc .apf-studio .apf-tile { width: 224px; }
+.apf-stile { position: relative; display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; aspect-ratio: 16 / 9; min-height: 64px; overflow: hidden; border-radius: var(--sh-md); background: color-mix(in srgb, var(--cover-color, var(--md-surface-container-high)) 35%, var(--md-surface-container-high)); color: var(--md-on-surface); }
+.apf-stile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.apf-stile.has-pic::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .82), rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .1)); }
+.apf-stile.has-pic { color: #fff; }
+.apf-sname { position: relative; z-index: 1; max-width: calc(100% - 20px); margin: 8px 10px; padding: 0; font-size: 14px; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+html[dir='ltr'] .apf-sname { text-align: right; } html[dir='rtl'] .apf-sname { text-align: left; } /* (the page's end, whatever the name's own direction) */
+.apf-stile.has-pic .apf-sname { text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
 .apf-tile.dragging { position: relative; z-index: 5; opacity: .85; box-shadow: var(--el-3); transition: none; }
 .apf-item.drop-before::before, .apf-item.drop-after::after { content: ''; position: absolute; top: 0; bottom: 18px; width: 3px; border-radius: 2px; background: var(--ap-teal); }
 .apf-item.drop-before::before { inset-inline-start: -8px; } .apf-item.drop-after::after { inset-inline-end: -8px; }
