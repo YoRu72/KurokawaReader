@@ -59,12 +59,20 @@ export interface PlayerPrefs {
   /** (A computer's mpv) Anime4K (its mode, its tier, anime only) and the catalogue's shaders (shaderCatalog.ts), on or off with their variant. */
   /** (A computer's mpv) SVP motion smoothing (svp.ts): on, the VapourSynth script the shell wrote, where it applies, the rate. */
   svp: boolean; svpVpy: string; svpScope: 'all' | 'anime' | 'non-anime'; svpTarget: 'double' | '48' | '60' | 'display';
-  anime4k: boolean; anime4kMode: 'A' | 'B' | 'C' | 'AA' | 'BB' | 'CA'; anime4kTier: 'hq' | 'fast'; anime4kAnimeOnly: boolean; shaders: Record<string, { on?: boolean; variant?: string }>;
+  anime4k: boolean; anime4kMode: 'A' | 'B' | 'C' | 'AA' | 'BB' | 'CA'; /** light (S), fast (M, «balanced»), high (L), hq (VL). */ anime4kTier: 'hq' | 'fast' | 'light' | 'high'; anime4kAnimeOnly: boolean; shaders: Record<string, { on?: boolean; variant?: string }>;
   /** (A computer's mpv) the renderer (the newer one, or the compatible one for a card that has trouble with it); frames made between frames. */
   pcRenderer: 'gpu-next' | 'gpu'; motionInterp: boolean;
+  /** Debanding (engineLive.ts): none, the CPU filter (gradfun) or the GPU's, with the GPU's iterations, threshold, range and grain. */
+  debanding?: 'none' | 'cpu' | 'gpu'; debandIterations?: number; debandThreshold?: number; debandRange?: number; debandGrain?: number;
+  /** (The phone's mpv) its profile and Vulkan rendering, both taken when mpv starts (KtMpv.ensure); hdr-toys' tone and gamut mapping. */
+  mpvProfile?: 'fast' | 'default' | 'high-quality' | 'gpu-hq' | 'low-latency' | 'sw-fast'; vulkan?: boolean; hdrTone?: 'astra' | 'bt2390' | 'reinhard' | 'linear'; hdrGamut?: 'bottosson' | 'clip' | 'jedypod';
+  /** Key bindings as mpv's input.conf (mpvInput.ts); Lua scripts the reader wrote, loaded into the phone's mpv when on (luaScripts.ts). */
+  inputConf?: string; luaOn?: boolean; luaScripts?: { name: string; code: string; on: boolean }[];
   mpvQuality: 'performance' | 'balanced' | 'quality'; toneMapping: '' | 'bt.2390' | 'hable' | 'mobius' | 'reinhard' | 'spline'; sdrBoost: boolean;
-  /** Audio: the preferred languages (two-letter codes, in order), the channels (as the file has them, or down to stereo). */
-  audioLangs: string[]; /** The title's original language before the list (originalAudio.ts; off unless turned on). */ audioOriginal: boolean; audioChannels: 'auto' | 'stereo';
+  /** Audio: the preferred languages (two-letter codes, in order), the channels — every channel the file has (to a
+   *  receiver or a USB DAC), as many as the output safely takes (the default), mono, stereo, stereo with left and
+   *  right swapped (audioChannels.ts). */
+  audioLangs: string[]; /** The title's original language before the list (originalAudio.ts; off unless turned on). */ audioOriginal: boolean; audioChannels: import('./audioChannels').AudioChannels;
   /** Subtitles fetched by themselves when the video has none in the preferred languages (the Subtitles add-on). */
   autoSubs: boolean;
   /** Saved frames carry the subtitle on screen (drawn in the player's style). */
@@ -225,7 +233,7 @@ export function updatePrefs(p: Partial<PlayerPrefs>): PlayerPrefs { prefs = { ..
 export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: Partial<PlayerPrefs> = {}; for (const k of keys) (o as Record<string, unknown>)[k] = DEFAULT_PREFS[k]; return updatePrefs(o); }
 
 export interface Bookmark { t: number; label: string }
-export interface VideoMemory { pos: number; duration: number; sub?: string; /** (PLY2b) The subtitles last on for this video (the first, the second) and whether they are off now — T brings them back. */ subsOn?: { k: 'mpv' | 'page'; id: number | string }[]; subsHidden?: boolean; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string; /** (REX) the pan kept with the zoom (mpv's unit), each axis' stretch. */ panX?: number; panY?: number; scaleX?: number; scaleY?: number;
+export interface VideoMemory { pos: number; duration: number; sub?: string; /** (PLY2b) The subtitles last on for this video (the first, the second) and whether they are off now — T brings them back. */ subsOn?: { k: 'mpv' | 'page'; id: number | string }[]; subsHidden?: boolean; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; /** Subtitle and audio files the reader added by their place (a path or content:// address), put back when the video opens again (extTracks.ts). */ extSubs?: string[]; extAudio?: string[]; /** The added audio file that was playing. */ extAudioOn?: string; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string; /** (REX) the pan kept with the zoom (mpv's unit), each axis' stretch. */ panX?: number; panY?: number; scaleX?: number; scaleY?: number;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
   /** (C20) The way the reader turned this video last (Orientation «Smart»). */ turn?: 'landscape' | 'portrait';
   anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string;

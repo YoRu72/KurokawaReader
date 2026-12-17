@@ -1784,6 +1784,27 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void mpvCommand(PluginCall call) { try { KtMpv.get().command(new org.json.JSONArray(call.getArray("args", new com.getcapacitor.JSArray()).toString())); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); } }
     @PluginMethod public void mpvSet(PluginCall call) { try { KtMpv.get().set(call.getString("name", ""), call.getString("value", "")); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
     @PluginMethod public void mpvGet(PluginCall call) { try { JSObject r = new JSObject(); r.put("value", KtMpv.get().getString(call.getString("name", ""))); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
+    /** The device's decoders (Settings → Player → Decoding → «Codecs on this device»): each type a decoder takes, its
+     *  name, hardware or software (KtMpvPure sorts them), and the largest picture a video decoder takes. */
+    @PluginMethod public void mpvCodecs(PluginCall call) {
+        bg.execute(() -> {
+            try {
+                JSArray out = new JSArray();
+                for (android.media.MediaCodecInfo ci : new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).getCodecInfos()) {
+                    if (ci.isEncoder()) continue;
+                    Boolean hw = null; boolean alias = false;
+                    if (Build.VERSION.SDK_INT >= 29) { hw = ci.isHardwareAccelerated(); alias = ci.isAlias(); }
+                    if (alias) continue;
+                    for (String type : ci.getSupportedTypes()) {
+                        JSObject o = new JSObject(); o.put("name", ci.getName()); o.put("mime", type); o.put("kind", KtMpvPure.kind(type)); o.put("label", KtMpvPure.label(type)); o.put("hw", KtMpvPure.hardware(ci.getName(), hw));
+                        try { android.media.MediaCodecInfo.VideoCapabilities v = ci.getCapabilitiesForType(type).getVideoCapabilities(); if (v != null) { o.put("w", v.getSupportedWidths().getUpper()); o.put("h", v.getSupportedHeights().getUpper()); } } catch (Throwable ignored) {}
+                        out.put(o);
+                    }
+                }
+                JSObject r = new JSObject(); r.put("codecs", out); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r);
+            } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
     /** A frame saved for real (KtMpv.shot), in Pictures/Kurokawa/<dir>: its name and where it went, or the reason it could not be saved. */
     @PluginMethod public void mpvShot(PluginCall call) {
         final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false)); final String dir = call.getString("dir", "");
@@ -1932,7 +1953,7 @@ public class KtPlugin extends Plugin {
     /* ---------- packs: the heavy native parts, downloaded when an add-on needs them ---------- */
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> packJobs = new java.util.concurrent.ConcurrentHashMap<>();
     @PluginMethod public void packStatus(PluginCall call) {
-        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
+        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
     }
     @PluginMethod public void packInstall(PluginCall call) {
         final String name = call.getString("name", ""); final String url = call.getString("url", ""); final String sha = call.getString("sha256", ""); final String ver = call.getString("version", "1");

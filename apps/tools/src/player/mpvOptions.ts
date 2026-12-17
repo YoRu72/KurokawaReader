@@ -20,7 +20,7 @@ export const DECODING_DEFAULTS: Decoding = { hwdec: 'hw', decodeRetrySw: true, m
 export const DECODING_KEYS = Object.keys(DECODING_DEFAULTS) as DecodingKey[];
 /** The rows each platform shows (the phone's retry in software is its in-app mpv's recovery; a computer's mpv runs on its own). */
 export const DECODING_ROWS: Record<MpvPlatform, DecodingKey[]> = {
-  android: ['hwdec', 'decodeRetrySw', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband'],
+  android: ['hwdec', 'decodeRetrySw', 'mpvAssRes', 'mpvAssScale', 'gpuNext', 'yuv420p', 'matchRefresh', 'deband', 'toneMapping'],
   pc: ['hwdec', 'mpvAssRes', 'mpvAssScale', 'pcRenderer', 'yuv420p', 'matchRefresh', 'motionInterp', 'deband', 'mpvQuality', 'hdrToSdr', 'toneMapping', 'displayPanel', 'sdrBoost', 'hdrDisplay', 'rtxHdr', 'rtxVsr', 'd3d11Flip', 'mpvSeparate', 'mpvMonitor'],
 };
 /** (A computer) the rows Windows alone shows: RTX Video needs NVIDIA's D3D11 video processor; the flip mode is D3D11's;
@@ -30,7 +30,7 @@ export const PC_WINDOWS_ROWS: DecodingKey[] = ['hdrDisplay', 'rtxHdr', 'rtxVsr',
 /** Every option and value this mapping may give, per platform: anything else is dropped. */
 export const MPV_ALLOWED: Record<MpvPlatform, Record<string, string[]>> = {
   android: {
-    hwdec: ['mediacodec-copy', 'mediacodec', 'no'], vo: ['gpu', 'gpu-next,gpu', 'mediacodec_embed'], deband: ['no', 'yes'],
+    hwdec: ['mediacodec-copy', 'mediacodec', 'no'], vo: ['gpu', 'gpu-next,gpu', 'gpu-next', 'mediacodec_embed'], deband: ['no', 'yes'],
     'sub-ass-override': ['force'], 'blend-subtitles': ['video'], 'sub-ass-scale-with-window': ['yes'], vf: ['format=yuv420p'],
   },
   pc: {
@@ -129,7 +129,10 @@ export function mpvDecoding(plat: MpvPlatform, p: Partial<Record<DecodingKey, un
     out.hwdec = hw === 'sw' ? 'no' : direct ? 'mediacodec' : 'mediacodec-copy';
     out.deband = d.deband ? 'yes' : 'no';
     // (The newer renderer, falling back to the usual one by itself when it cannot start: mpv takes the first that does.)
-    out.vo = direct ? 'mediacodec_embed' : d.gpuNext ? 'gpu-next,gpu' : 'gpu';
+    // (Vulkan — mpv started on it, KtMpv.ensure — draws with the newer renderer only; Anime4K's shaders need the usual
+    // one on OpenGL (they fail on the newer one there); hdr-toys needs the newer one.)
+    const x = p as { vulkan?: unknown; anime4k?: unknown; shaders?: Record<string, { on?: boolean } | undefined> } | undefined;
+    out.vo = direct ? 'mediacodec_embed' : x?.vulkan === true ? 'gpu-next' : x?.anime4k === true ? 'gpu' : x?.shaders?.['hdr-toys']?.on || d.gpuNext ? 'gpu-next,gpu' : 'gpu';
     if (!direct && d.yuv420p) out.vf = 'format=yuv420p';
   } else {
     if (hw === 'hwfirst') out.hwdec = 'auto'; else if (hw === 'hwcopy') out.hwdec = 'auto-copy'; else if (hw === 'sw') out.hwdec = 'no';
@@ -159,8 +162,11 @@ export function pcFontArgs(family: string): string[] { const a = `--sub-font=${f
 
 /** The phone's picture filter with the 10-bit to 8-bit conversion kept first (the mirroring filters after it). */
 export function mpvVf(p: Partial<Record<DecodingKey, unknown>> | undefined, others: string[]): string {
-  const d = mpvDecoding('android', p); return [d.vf ?? '', ...others].filter(Boolean).join(',');
+  const d = mpvDecoding('android', p); return [d.vf ?? '', ...others, (p as { debanding?: unknown } | undefined)?.debanding === 'cpu' ? DEBAND_CPU_VF : ''].filter(Boolean).join(',');
 }
+
+/** The CPU debanding filter (another player's), labelled so it can be taken out again on its own. */
+export const DEBAND_CPU_VF = '@deband:gradfun=radius=12';
 
 /** A display mode, as the phone lists them. */
 export interface DisplayMode { id: number; w: number; h: number; hz: number }

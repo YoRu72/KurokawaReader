@@ -51,7 +51,7 @@ import { pushLayer } from '../ui/backstack';
 import { siblingFiles, readLocal } from './files';
 import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, type Segment } from '../capture/segments';
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
-import { AUDIO_PRESETS, BOOST_MAX, BOOST_MAX_PC_MPV, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
+import { AUDIO_PRESETS, BOOST_MAX, BOOST_MAX_PC_MPV, BOOST_MAX_PHONE_MPV, phoneVolumeMax, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import * as PM from './picMath';
 import { zoomBody, aspectBlock, allAspects, type PictureHost } from './menu/picture';
@@ -77,6 +77,7 @@ import { nextPrefs } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
 import { makeVideo, nativePlatformIs, mpvExtra, ISO3 } from './engine';
 import { grabVideo, shrink as shrinkFrame, saveFrame as keepCwFrame, frameDays } from '../library/cwFrames';
+import { channelsOf, mpvChannels } from './audioChannels';
 import { busyGate } from './busy';
 import * as GM from './gestureMath';
 import { TapEngine } from './tapEngine';
@@ -148,8 +149,9 @@ export function openPlayer(src: PlayerSource): void {
   /** (C26) The player hidden behind the mini bar, the video going on. */
   let mini = false; let mpvUnder = false; let miniUi: { remove(): void } | null = null; const startMini = miniCarry; miniCarry = false;
   let graphFailed = false;
-  // (A computer's mpv goes to 600 %, as its volume-max; the web view's graph and the phone's mpv to 200 %.)
-  const volCeil = mpv && nativePlatformIs('desktop') ? BOOST_MAX_PC_MPV : BOOST_MAX;
+  // (A computer's mpv goes to 600 %, as its volume-max; the phone's mpv to 300 % — its volume-max follows the boost
+  // setting, applySound —; the web view's graph to 200 %.)
+  const volCeil = mpv && nativePlatformIs('desktop') ? BOOST_MAX_PC_MPV : mpv ? BOOST_MAX_PHONE_MPV : BOOST_MAX;
   const volMax = () => (graphFailed ? 1 : Math.min(volCeil, 1 + Math.max(0, getPrefs().volumeBoost) / 100));
   // ---- chrome: the bars around the picture (a phone's chrome/phone.ts, a computer's pc/chrome.ts) made once the API is
   // there; the big play/pause, the flash, the gesture indicators (phone/hud.ts) and the unlock button are the player's own.
@@ -362,6 +364,10 @@ export function openPlayer(src: PlayerSource): void {
   if (src.headers && Object.keys(src.headers).length) toast(t('playerHeadersNote'));
   // (mpv that cannot start here — the file refused —: recovery's chain; never the web view.)
   if (!mpv) video.src = src.url; video.preservesPitch = P.pitchCorrection; video.playbackRate = speed;
+  // (mpv: what is set once a file is in — debanding, the phone's shaders, curve, mpv.conf lines and scripts,
+  // engineLive.ts — and the audio files added to this video before, extTracks.ts.)
+  const isAnime = !!(src.meta ?? src.task?.meta)?.anilistId;
+  if (mpv) video.addEventListener('loadedmetadata', () => { void import('./engineLive').then((E) => E.afterLoad(mpv, { anime: isAnime, w: video.videoWidth, h: video.videoHeight })); if (mem?.extAudio?.length) void import('./extTracks').then((X) => X.reattachAudio(mpv, key)); }, { once: true });
   video.addEventListener('loadedmetadata', () => {
     timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(false); drawMarks();  /* (not kept: the video's own picture is read back below, not written over) */
     { const sc = startChoice({ startAt: src.startAt, mem, duration: video.duration, resume: P.resume, autoResumeAsk: P.autoResumeAsk, mpv: !!mpv }); if (sc.seek !== undefined) video.currentTime = sc.seek;
@@ -1014,12 +1020,16 @@ export function openPlayer(src: PlayerSource): void {
   // (Normal at ≤ 100 % with nothing else: no graph made — or, made already, the sound straight through it. Android's
   // mpv: the preset as its audio filter, the volume up to 200 %, the delay its own. No audio graph here at all: the
   // element's own volume, never past 100 %, and playback goes on.)
-  const titleKey = titleKeyOf(src); const tAudio = titleAudio(titleKey); let delayNow = tAudio?.delay ?? P.audioDelay; let mpvAf = '';
+  const titleKey = titleKeyOf(src); const tAudio = titleAudio(titleKey); let delayNow = tAudio?.delay ?? P.audioDelay; let mpvAf = ''; let mpvChan = mpvChannels(P.audioChannels); let mpvVolMax = phoneVolumeMax(P.volumeBoost);
   const others = () => { const p = getPrefs(); return p.eqOn || p.normalize || p.mono || p.balance !== 0 || delayNow > 0; };
   const soundNeeded = () => graphNeeded({ preset: getPrefs().audioPreset ?? 'normal', gain: boost, others: others() });
   function applySound() {
     const p = getPrefs();
-    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow); return; }
+    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance, swap: channelsOf(p.audioChannels) === 'swap' }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow);
+      // (The channels and — the phone — the boost's ceiling, live: set only when they change, mpv opens its output again for the first.)
+      const ch = mpvChannels(p.audioChannels); if (ch !== mpvChan) { mpvChan = ch; mpv.set('audio-channels', ch); }
+      if (!nativePlatformIs('desktop')) { const vm = phoneVolumeMax(p.volumeBoost); if (vm !== mpvVolMax) { mpvVolMax = vm; mpv.set('volume-max', vm); if (video.volume * 100 > vm) setVolume(vm / 100); } }
+      return; }
     if (!sound && (!soundNeeded() || graphFailed)) return;
     try { sound ??= new SoundGraph(video); sound.apply({ eqOn: p.eqOn, eq: p.eq, eqPreamp: p.eqPreamp, normalize: p.normalize, mono: p.mono, balance: p.balance, audioDelay: delayNow, gain: boost, preset: p.audioPreset ?? 'normal' }); } catch { sound = null; graphFailed = true; if (boost > 1) { boost = 1; video.volume = 1; } }
   }
@@ -1037,13 +1047,17 @@ export function openPlayer(src: PlayerSource): void {
   const avoidBlocked = (a: ATL) => { trackRestored = true; const words = getPrefs().trackBlockWords; if (!words?.length) return;
     let cur = -1; for (let k = 0; k < a.length; k++) if (a[k].enabled) cur = k; const i = avoidBlockedAudio(trackList(a), cur, blockWords(words), getPrefs().audioLangs ?? []); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
   const restoreTrack = () => { if (trackRestored) return; const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || a.length < 2) return; if (!tAudio?.track) { avoidBlocked(a); return; } trackRestored = true; const i = matchTrack(tAudio.track, trackList(a)); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
-  const keepTrack = (i: number) => { const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || i < 0 || i >= a.length) return; trackRestored = true; rememberTitleAudio(titleKey, { track: { lang: a[i].language || '', label: a[i].label || '', i } }); };
+  const keepTrack = (i: number) => { const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || i < 0 || i >= a.length) return; trackRestored = true; rememberTitleAudio(titleKey, { track: { lang: a[i].language || '', label: a[i].label || '', i } });
+    // (An added audio file — extTracks.ts — comes back chosen next time only while it is the one picked: another track picked, it comes back unchosen.)
+    const extOn = mpv ? memoryOf(key)?.extAudioOn : undefined; if (extOn && (a[i].label || '') !== (extOn.split(/[\\/]/).pop() ?? '')) remember(key, { extAudioOn: '' }); };
   if (mpv) mpv.onTracks(restoreTrack); else video.addEventListener('loadedmetadata', restoreTrack);
 
   // ---- keyboard (desktop): a video site's and another player's keys
   // (PL1: one key table — keyTable.ts — for every player key: the reader may change any of them in Settings → Player →
   // Shortcuts; the physical key is matched, so any keyboard layout works.)
   let printDown = 0;
+  let userKeys: ((e: KeyboardEvent) => boolean) | null = null;
+  if (mpv && (P.inputConf ?? '').trim()) void import('./mpvInput').then((M) => { userKeys = M.bindKeys(P.inputConf ?? '', mpv); });
   // (A computer: the play key — Space — held 350 ms plays at 2× (the speed set, when faster) until it is let go; let go
   // sooner, it plays or pauses then — another player's hold. The window losing focus lets go.)
   const hold = { code: '', timer: 0, on: false };
@@ -1057,6 +1071,8 @@ export function openPlayer(src: PlayerSource): void {
     // (Locked: no key does anything, as no touch does; Escape only shows the unlock button, like Back.)
     if (locked) { if (k === 'Escape') { e.preventDefault(); unlocker.show(); (unlocker.el.querySelector('button') as HTMLElement | null)?.focus(); } return; }
     if (skipH?.key(e)) return;
+    // (The reader's input.conf — mpvInput.ts —: a key it binds runs mpv's command instead of the player's own.)
+    if (userKeys && e.type === 'keydown' && userKeys(e)) { e.preventDefault(); return; }
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(k)) return;   // (undo-redo) Ctrl+Z / Ctrl+Y: Undo and Redo (ui/undo.ts); z alone stays the subtitle delay
     // (PrintScreen: often kept by the system on its way down — then only its key-up comes; one run either way.)
     const combo = KT.comboOf(e); if (!combo) return;
@@ -1548,12 +1564,15 @@ export function openPlayer(src: PlayerSource): void {
     tracks: audioRows,
     select: (id) => { const n = Number(id.slice(1)); if (id[0] === 'p') { const x = tracksFound?.audio.find((y) => y.index === n); if (x) pickProbed(x); } else pickTrack(n); },
     delay: () => delayNow, setDelay: (v) => setDelay(v), setPreset: (v) => setPreset(v), applySound: () => applySound(), resetSound: () => resetSound(),
+    // (mpv: the channels live, an audio file added and remembered, the delay made the default — audioExtras.ts.)
+    extras: mpv ? { delay: () => delayNow, setDelay: (v) => setDelay(v), channels: () => channelsOf(getPrefs().audioChannels), setChannels: (c) => { updatePrefs({ audioChannels: c }); applySound(); },
+      addAudio: async () => (await import('./extTracks')).addAudioFile(mpv, key), setDefaultDelay: () => updatePrefs({ audioDelay: delayNow }) } : undefined,
   };
   const pcAudio = () => openAudioMenu(api, audioHost, anchorOf('audio-menu') ?? anchorOf('audio'));
 
   // ---- picture sheet: rotation, mirroring, crop, zoom, filters and their presets
   function videoSheet(toFilters = false) {
-    const sh = openMenu(t('videoSection'));
+    const sh = openMenu(t('videoSection')); const engineAt = h('div', { class: 'kt-engine-video' });
     const chips = <T extends string | number>(items: [T, string][], cur: () => T, set: (v: T) => void) => { const box = h('div', { class: 'chips' }); const draw = () => box.replaceChildren(...items.map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur() === v ? ' on' : ''), onclick: () => { set(v); draw(); } }, l))); draw(); return box; };
     const zoomS = valueSlider({ label: t('zoomLevel'), min: PM.ZOOM_MIN * 100, max: PM.ZOOM_MAX * 100, step: 5, value: Math.round(zoom * 100), def: 100, format: sliderFmt.pct, typed: true, onInput: (v) => { zoom = v / 100; applyTransform(); } });
     const sliders = h('div', { class: 'kt-filters' });
@@ -1571,7 +1590,9 @@ export function openPlayer(src: PlayerSource): void {
       h('h4', null, t('cropTo')), chips<string>(CROPS.map((c) => [c, c ? localDigits(c) : t('cropOff')]), () => crop, (v) => { crop = v; applyTransform(); }),
       zoomS.el,
       h('h4', null, t('filterPresets')), chips<string>(presetItems, () => getPrefs().filterPreset, (v) => { updatePrefs({ filterPreset: v }); applyFilters(); lookHint.textContent = lookText(); }), lookHint,
-      h('h4', null, t('videoFilters')), sliders);
+      h('h4', null, t('videoFilters')), sliders, engineAt);
+    // (mpv: debanding and Anime4K live — menu/engineVideo.ts, loaded apart.)
+    if (mpv) void import('./menu/engineVideo').then((M) => { if (engineAt.isConnected) engineAt.replaceChildren(...M.engineVideoRows(mpv, { anime: isAnime, w: () => video.videoWidth, h: () => video.videoHeight })); });
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { filters: { ...p0.filters }, filterPreset: p0.filterPreset, brightness, rotate, flipH, flipV, crop, zoom, panX, panY, scaleX, scaleY }; const plain = () => { updatePrefs({ filters: { ...DEFAULT_FILTERS }, filterPreset: '' }); brightness = 1; rotate = 0; flipH = flipV = false; crop = ''; zoom = 1; panX = panY = 0; scaleX = scaleY = 1; applyFilters(); applyTransform(); }; plain(); sh.close();
       offerUndo(t('pictureReset'), () => { updatePrefs({ filters: { ...was.filters }, filterPreset: was.filterPreset }); ({ brightness, rotate, flipH, flipV, crop, zoom, panX, panY, scaleX, scaleY } = was); applyFilters(); applyTransform(); }, plain, { scope: 'player' }); } }, t('reset')));
   }
@@ -1896,6 +1917,8 @@ export function openPlayer(src: PlayerSource): void {
     const now = h('small', { class: 'src' }); void mpv.get('hwdec-current').then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
     const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); pic.recheck(); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); window.setTimeout(paintDecoder, 800); };
     sh.body.append(now, h('div', { class: 'dest-list' }, ...([['hw', t('decoderHw'), t('decoderHwHint')], ['direct', t('decoderDirect'), t('decoderDirectHint')], ['sw', t('decoderSoftware'), t('decoderSoftwareHint')]] as [PlayerPrefs['hwdec'], string, string][]).map(([v, l, d]) => h('button', { type: 'button', class: 'dest-row' + (getPrefs().hwdec === v ? ' on' : ''), onclick: () => choose(v) }, icon('chip'), h('span', { class: 'grow' }, h('span', null, l), h('small', { class: 'src', style: { display: 'block' } }, d))))));
+    // (The phone's mpv: the reader's Lua scripts — on, a binding run, a message sent — menu/engineVideo.ts.)
+    if (!nativePlatformIs('desktop')) sh.body.append(h('button', { type: 'button', class: 'dest-row kt-lua-open', onclick: () => { sh.close(); void import('./menu/engineVideo').then((M) => M.luaPanel(mpv)); } }, icon('note'), h('span', { class: 'grow' }, h('span', null, t('luaTitle')), h('small', { class: 'src' }, getPrefs().luaOn ? t('luaPanelHint') : t('luaOffHint')))));
   }
   /** The screen's turn: as the phone is held, landscape, portrait — kept locked so. */
   function cycleOrientation() {
@@ -2030,7 +2053,7 @@ export function openPlayer(src: PlayerSource): void {
     const sh = openMenu(t('playerSettings'));
     void import('./panel').then((m) => sh.body.append(m.playerPrefsPanel((keys) => {
       if (keys.some((k) => /^sub/.test(k))) { S.applySubStyle(); delete subBox.dataset.last; S.drawSubs(video.currentTime); }
-      if (keys.some((k) => ['normalize', 'mono', 'balance', 'audioDelay', 'volumeBoost'].includes(k))) applySound();
+      if (keys.some((k) => ['normalize', 'mono', 'balance', 'audioDelay', 'volumeBoost', 'audioChannels'].includes(k))) applySound();
       if (keys.includes('aspect')) { aspect = getPrefs().aspect; applyAspect(); }
       if (keys.includes('showClock')) clock.hidden = !getPrefs().showClock;
       if (keys.includes('gesturesInPanels')) syncGp();

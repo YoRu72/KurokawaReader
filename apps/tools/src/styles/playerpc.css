@@ -843,3 +843,26 @@ html.pc .kt-player.pcx .pcx-sp-row:is(:hover, :focus-within) .pcx-sp-rm { opacit
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-rm:hover { background: rgb(255 255 255 / .1); color: #fff; }
 html.pc .kt-player.pcx .pcx-pop .pcx-delay-default { display: grid; place-items: center; width: 24px; height: 24px; margin-inline-start: 4px; border-radius: 6px; background: rgb(255 255 255 / .08); color: rgb(255 255 255 / .6); }
 html.pc .kt-player.pcx .pcx-pop .pcx-delay-default[hidden] { display: none; }
+/* (The audio menu's mpv tools on a computer — audioExtras.ts: «Set as default», the sync assistant, the channels, an audio file.) */
+html.pc .kt-player.pcx .pcx-am-more { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 10px; background: rgb(0 0 0 / .15); }
+html.pc .kt-player.pcx .pcx-am-more:empty { display: none; }
+html.pc .kt-player.pcx .pcx-delay-more { display: flex; justify-content: flex-end; }
+html.pc .kt-player.pcx .pcx-pop .pcx-delay-def { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; font: 500 12px var(--font-ui); color: rgb(255 255 255 / .6); }
+html.pc .kt-player.pcx .pcx-pop .pcx-delay-def svg { width: 14px; height: 14px; }
+html.pc .kt-player.pcx .pcx-pop .pcx-delay-def:hover { background: rgb(255 255 255 / .08); color: #fff; }
+html.pc .kt-player.pcx .pcx-sync { display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; }
+html.pc .kt-player.pcx .pcx-sync .kt-sync-head { display: flex; align-items: center; justify-content: space-between; font: 600 12px var(--font-ui); }
+html.pc .kt-player.pcx .pcx-sync .kt-sync-val { font: 700 13px ui-monospace, monospace; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .6); }
+html.pc .kt-player.pcx .pcx-sync[data-running='true'] .kt-sync-val { color: var(--kt-accent, var(--md-primary)); }
+html.pc .kt-player.pcx .pcx-sync .kt-sync-hint { font: 400 11px/1.35 var(--font-ui); color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-sync .kt-sync-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sync-btn { min-height: 32px; padding: 6px 8px; border-radius: 8px; background: rgb(255 255 255 / .08); font: 600 12px var(--font-ui); color: rgb(255 255 255 / .8); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sync-btn:hover:not(:disabled) { background: rgb(255 255 255 / .14); color: #fff; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sync-btn:disabled { opacity: .4; }
+html.pc .kt-player.pcx .pcx-chan { display: flex; flex-wrap: wrap; gap: 6px; }
+html.pc .kt-player.pcx .pcx-pop .pcx-chip { padding: 5px 10px; border-radius: 999px; background: rgb(255 255 255 / .08); font: 500 12px var(--font-ui); color: rgb(255 255 255 / .7); }
+html.pc .kt-player.pcx .pcx-pop .pcx-chip.on { background: rgb(255 255 255 / .2); color: #fff; }
+html.pc .kt-player.pcx .pcx-am-more .kt-audio-add { align-self: flex-start; }
+html.pc .kt-player.pcx .pcx-pop .pcx-am-more .kt-audio-add { padding: 6px 10px; background: rgb(255 255 255 / .08); color: rgb(255 255 255 / .8); }
+html.pc .kt-player.pcx .pcx-pop .pcx-am-more .kt-audio-add svg { width: 14px; height: 14px; flex: none; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sync-btn { text-align: center; }

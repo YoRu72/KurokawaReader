@@ -28,6 +28,13 @@ export function phoneAudioMenu(host: AudioHost, o: { mpv: boolean; extras: () =>
   const delay = valueSlider({ label: t('audioDelay'), hint: t('audioDelayTitleHint'), min: lo, max: hi, step: 0.05, value: host.delay(), def: 0, format: fmt.secs, typed: true, cls: 'kt-vs-audiodelay', onInput: (v) => host.setDelay(v) });
   const chips = h('div', { class: 'chips kt-delay-chips', dir: 'ltr' }, ...[-0.5, -0.1, 0, 0.1, 0.5].filter((d) => lo < 0 || d >= 0).map((d) => h('button', { type: 'button', class: 'chip', onclick: () => { const v = d === 0 ? 0 : Math.max(lo, Math.min(hi, Math.round((host.delay() + d) * 100) / 100)); host.setDelay(v); delay.set(host.delay()); } }, d === 0 ? localDigits(0) : `${d > 0 ? '+' : '−'}${localDigits(Math.abs(d))} s`)));
   draw();
-  m.body.append(h('h4', null, t('audioTracks')), ...(search ? [search] : []), list, delay.el, chips, ...o.extras());
+  // (mpv: an audio file of one's own under the tracks; «Set as default» and the sync assistant under the delay; the
+  // channels — audioExtras.ts, loaded apart.)
+  const addAt = h('div', { class: 'kt-audio-add-at' }); const delayMore = h('div', { class: 'kt-delay-more' }); const chanAt = h('div', { class: 'kt-chan-at' });
+  const ex = o.mpv ? host.extras : undefined;
+  if (ex) void import('../audioExtras').then((X) => { if (!m.el.isConnected) return; addAt.append(X.addAudioButton(ex, false, () => { draw(); window.setTimeout(draw, 600); }));
+    delayMore.append(X.defaultDelayButton(ex), X.syncAssistant(ex, () => delay.set(host.delay())));
+    chanAt.append(h('h4', null, t('audioChannels')), X.channelRow(ex)); });
+  m.body.append(h('h4', null, t('audioTracks')), ...(search ? [search] : []), list, addAt, delay.el, chips, delayMore, chanAt, ...o.extras());
   m.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { host.resetSound(); m.close(); } }, t('reset')));
 }

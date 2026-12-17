@@ -2353,3 +2353,36 @@ html.pc[dir="rtl"] .kt-minibar { inset-inline-start: auto; inset-inline-end: cal
 .sheet.kt-subpicker .dest-row.kt-subpick-row > .name { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
 .sheet.kt-subpicker .dest-row.kt-subpick-row > .kt-subpick-chip { flex: none; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-primary-container); color: var(--md-on-primary-container); }
 .kt-subpicker .kt-subpick-pin[aria-pressed='true'] { color: var(--md-primary); }
+/* (The audio menu's mpv tools — audioExtras.ts — and the picture menu's engine rows — menu/engineVideo.ts.) */
+.kt-audio-add-at:empty, .kt-delay-more:empty, .kt-chan-at:empty { display: none; }
+.kt-audio-add { width: 100%; min-height: 48px; justify-content: center; margin: 4px 0 12px; }
+.kt-delay-more { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 12px; }
+.kt-delay-default { align-self: flex-end; min-height: 48px; }
+.kt-sync { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 16px; background: var(--md-surface-container-high, rgb(255 255 255 / .06)); }
+.kt-sync-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.kt-sync-title { font-weight: 600; }
+.kt-sync-val { font-variant-numeric: tabular-nums; }
+.kt-sync[data-running='true'] .kt-sync-val { color: var(--kt-accent, var(--md-primary)); }
+.kt-sync-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.kt-sync-btn { min-height: 48px; justify-content: center; white-space: normal; text-align: center; }
+.kt-sync-btn:disabled { opacity: .45; }
+.kt-chan-chips .chip, .kt-engine-chips .chip, .kt-codec-filter .chip { min-height: 48px; }
+html.pc .kt-chan-chips .chip, html.pc .kt-engine-chips .chip { min-height: 36px; }
+.kt-engine-video:empty { display: none; }
+.kt-engine-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kt-engine-head h4 { margin: 0; }
+.kt-deband-reset { min-height: 48px; }
+.kt-deband-sliders[hidden] { display: none; }
+.kt-a4k-big { margin: 0 0 6px; }
+.kt-codec-kind { flex: none; padding: 2px 10px; border-radius: 999px; font-size: 12px; background: rgb(127 127 127 / .18); }
+.kt-codec-kind.hw { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.kt-lua-run { gap: 8px; } .kt-lua-run .input { flex: 1; min-width: 0; } .kt-lua-run .btn { min-height: 48px; }
+.kt-lua-code { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
+.kt-lua-add { min-height: 48px; margin-top: 8px; }
+.kt-codecs-open { width: 100%; text-align: start; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.kt-codec .grow { display: flex; flex-direction: column; min-width: 0; } .kt-codec .grow .src { overflow-wrap: anywhere; }
+/* (Decoding's mpv rows: the first row sits under its heading as the decoding rows' first does, not a section's 20 px below.) */
+:is(html.pc .settings-view, .kset-view) .kt-engine-rows.kt-set-rows > h4 + :is(.row, .switch-row) { margin-block-start: 0; }
+.kt-lua-row .row-btns { display: flex; align-items: center; gap: 12px; flex: none; }
+.kt-lua-row .row-btns .btn { min-height: 48px; }
+.kt-engine-rows > .field > span > small { display: block; margin-top: 2px; }

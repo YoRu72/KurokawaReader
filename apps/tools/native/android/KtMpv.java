@@ -80,14 +80,16 @@ final class KtMpv {
     }
 
     /** mpv made once for the app's life (its native side allows one), with phone-minded options. */
-    private void ensure(Activity a) {
+    /** `opt`: the first open's options — the reader's profile («kt-profile») and Vulkan («kt-vulkan») are taken here, once
+     *  (mpv is made once for the app's life: a change applies from the app's next start; KtMpvPure checks both). */
+    private void ensure(Activity a, JSONObject opt) {
         if (created) return;
         String no = why(a); if (no != null) throw new IllegalStateException("mpv: " + no);
         MPVLib.create(a.getApplicationContext());
         MPVLib.setOptionString("config", "no");
-        MPVLib.setOptionString("profile", "fast");
+        MPVLib.setOptionString("profile", KtMpvPure.profile(opt.optString("kt-profile", "fast")));
         MPVLib.setOptionString("vo", voInUse);
-        MPVLib.setOptionString("gpu-context", "android");
+        MPVLib.setOptionString("gpu-context", KtMpvPure.gpuContext(opt.optBoolean("kt-vulkan", false), Build.VERSION.SDK_INT, Build.VERSION.SDK_INT >= 24 && a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x403000)));
         MPVLib.setOptionString("opengl-es", "yes");
         // (Direct MediaCodec output needs the «mediacodec_embed» vo; with the GPU vo it leaves the picture black on many phones while the sound plays. The copying path draws through the GPU — subtitles, filters and all.)
         MPVLib.setOptionString("hwdec", "mediacodec-copy");
@@ -192,7 +194,7 @@ final class KtMpv {
             // clearing it, and would clear the new file's on the UI thread: no «loaded», no length, no pause, no end.)
             events = ev;
             try {
-                ensure(a);
+                ensure(a, opt);
                 app = a.getApplicationContext();
                 // (Per file: where it starts, the tracks and languages wanted, the decoding — each set before it loads.)
                 MPVLib.setOptionString("start", opt.has("start") ? opt.optString("start") : "none");

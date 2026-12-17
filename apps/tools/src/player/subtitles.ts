@@ -972,6 +972,17 @@ export function subtitlesPart(c: SubsCtx) {
   }
   /** Shift+H (a line heard now) and Shift+J (the guided card) on a computer. */
   async function liveKey(which: 'heard' | 'open'): Promise<void> { if (!c.api || c.gone()) return; const L = await import('./pc/liveSync'); if (which === 'heard') L.heardNow(c.api, liveHost()); else L.openLiveSync(c.api, liveHost()); }
+  /** «A file»: picked by its place where the build can (the phone's picker, a computer's), loaded, and remembered for
+   *  this video so it comes back by itself next time (extTracks.ts); else the page's own file box. */
+  const pickSubFile = async (fallback: () => void, done?: () => void): Promise<void> => {
+    const ET = await import('./extTracks'); const got = await ET.pickAndRead();
+    if (got === undefined) { fallback(); return; } if (!got) return;
+    if (await loadPicked([{ name: got.name, bytes: got.bytes }])) { ET.rememberExt(key, 'sub', got.place); done?.(); }
+  };
+  // (Files added by hand before, by their place: read and loaded again; the one that was chosen chosen again.)
+  if (mem?.extSubs?.length) void import('./extTracks').then(async (ET) => {
+    for (const place of mem.extSubs ?? []) { if (c.gone()) return; const b = await ET.readPlace(place); if (!b) continue; const tr = await addTrackFromBytes(ET.placeName(place), b); if (tr) { offer(tr, true); if (mem.sub === tr.id && !chosenByHand) { chosenByHand = true; await useTrack(tr); } } }
+  });
   const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
   /** (REX) A file chosen in the phone's own picker: a text one read and turned on; any other (a .sup, an .idx…) handed to
    *  mpv by its path. Kept for this video either way. */
@@ -1007,7 +1018,7 @@ export function subtitlesPart(c: SubsCtx) {
       liveSync: () => void liveKey('open'), manualOffset: () => void manualBar(),
       matchCandidates: () => matchCandidates().map((x) => ({ id: x.id, name: x.name, lang: x.lang ?? langOfTrack(x) })), matchTrack: (id) => { const pv = tracks.find((x) => x.id === id); if (pv) void syncToTrack(pv); },
       openStyleBar: () => SB.openStyleBar(api, { restyle, fontChanged, fontsList: () => void fontDetailsSheet(fontReport!) }), restyle,
-      addFile: () => { if (!fileIn.isConnected) api.root.append(fileIn); fileIn.click(); }, voice: () => void voiceSheet(),
+      addFile: () => void pickSubFile(() => { if (!fileIn.isConnected) api.root.append(fileIn); fileIn.click(); }), voice: () => void voiceSheet(),
       addPack: (kind) => void (async () => { const s0 = await showMeta(); const SM = await import('../views/subPackSheet'); if (s0.key && (await SM.addSource(s0.key, s0.title ?? '', kind))) { packInfo = null; chosenByHand = false; await packSubs(); } })(),
       hasShow: async () => !!(await showMeta()).key,
       packRows: (close) => packRows(close), foundRows: (close) => autoRows(close),
@@ -1105,7 +1116,7 @@ export function subtitlesPart(c: SubsCtx) {
     const packAdd = async (kind: 'folder' | 'archive') => { const s0 = await showMeta(); const SM = await import('../views/subPackSheet'); if (s0.key && (await SM.addSource(s0.key, s0.title ?? '', kind))) { sh.close(); packInfo = null; chosenByHand = false; await packSubs(); } };
     const adds = h('div', { class: 'kt-sub-adds' },
       // (REX: on a phone, the app's own picker — at the video's folder, its matching names first —; the system's as its fallback.)
-      addBtn('upload', t('subsAddFile'), 'file', () => { if (!(ktPlugin() as unknown as { filesList?: unknown } | null)?.filesList) { fileIn.click(); return; } void import('./subPicker').then((SP) => SP.openSubPicker({ videoPath: src.localPath, pick: (path, name) => pickPath(path, name, sh), system: () => fileIn.click() })); }),
+      addBtn('upload', t('subsAddFile'), 'file', () => { if (!(ktPlugin() as unknown as { filesList?: unknown } | null)?.filesList) { void pickSubFile(() => fileIn.click(), () => sh.close()); return; } void import('./subPicker').then((SP) => SP.openSubPicker({ videoPath: src.localPath, pick: (path, name) => pickPath(path, name, sh), system: () => void pickSubFile(() => fileIn.click(), () => sh.close()) })); }),
       addBtn('search', t('subsAddFind'), 'find', () => void findInMenu(sh)),
       ...(ktPlugin() ? [addBtn('folder', t('subsAddPhone'), 'phone', () => { sh.close(); void localSubs(); })] : []),
       addBtn('mic', t('subsAddVoice'), 'voice', () => { sh.close(); void voiceSheet(); }),

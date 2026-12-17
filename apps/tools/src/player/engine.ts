@@ -2,6 +2,8 @@
 // and mpv's options from the player's settings (the decoder, buffering — buffer.ts —, the reader's own mpv.conf last).
 // Which engine a source gets is views/player.ts's: mpv where the shell has it, else (dev shells, tests) the web view.
 import { mpvLangList } from './langPrefs';
+import { mpvChannels } from './audioChannels';
+import { phoneVolumeMax } from './audioPreset';
 import { getSettings } from '../settings';
 import { h } from '../ui/dom';
 import type { PlayerPrefs, VideoMemory } from './prefs';
@@ -27,7 +29,7 @@ export const mpvLangs = (ls: string[]): string => mpvLangList(ls).join(',');
 export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): Record<string, string> => {
   // (A computer's mpv — the shell's, mpvwin.rs — takes the computer's decoding choices.)
   const desk = typeof window !== 'undefined' && !!(window as unknown as { kurokawaTools?: unknown }).kurokawaTools;
-  const o: Record<string, string> = { ...mpvDecoding(desk ? 'pc' : 'android', P, opt), 'audio-channels': P.audioChannels === 'stereo' ? 'stereo' : 'auto-safe', 'volume-max': desk ? '600' : '200',
+  const o: Record<string, string> = { ...mpvDecoding(desk ? 'pc' : 'android', P, opt), 'audio-channels': mpvChannels(P.audioChannels), 'volume-max': desk ? '600' : String(phoneVolumeMax(P.volumeBoost)),
     // (PLY2) Plain subtitles belong to the picture: mpv's default (sub-use-margins=yes) puts them in the black bars —
     // on an upright phone the bottom of the screen, under the controls. The user's Position as sub-pos (100 = bottom).
     'sub-use-margins': 'no', 'sub-ass-force-margins': 'no',
@@ -43,6 +45,12 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
   // and the reader's subtitle encoding, of the phone's style rows the only one a computer's page does not draw itself.)
   return desk ? { ...openOptionsOnly(o, false), ...(o['video-sync'] ? { 'video-sync': o['video-sync'] } : {}), 'sub-codepage': o['sub-codepage'] } : openOptionsOnly(o, true);
 };
+/** (The phone's mpv) what it is made with — its profile and Vulkan —, read once when mpv starts (KtMpv.ensure; not
+ *  mpv options of a file); only what differs from the start of before. */
+export function phoneStart(P: Pick<PlayerPrefs, 'mpvProfile' | 'vulkan'>): Record<string, string> {
+  if (typeof window !== 'undefined' && (window as unknown as { kurokawaTools?: unknown }).kurokawaTools) return {};
+  return { ...(P.mpvProfile && P.mpvProfile !== 'fast' ? { 'kt-profile': P.mpvProfile } : {}), ...(P.vulkan ? { 'kt-vulkan': 'true' } : {}) };
+}
 /** (A1) The phone's subtitle style as mpv's rows: the shared look (assStyle.ts) and the phone's own (subStyle.ts). */
 export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean; assScale?: number | null } = {}): [string, string | number | boolean][] {
   const sp = subPrefs();
@@ -62,7 +70,7 @@ export function pcOpen(P: PlayerPrefs, anime = false): PcOpen | undefined {
   const line = dev && !/[\r\n]/.test(dev) ? `audio-device=${dev}` : null;
   const sh = P.shaders ?? {}; const anyShader = !!P.anime4k || Object.values(sh).some((x) => x?.on);
   const shaderPlan = anyShader ? async () => { const st = (await (await import('../packs')).status().catch(() => null)) as { shaders?: { version: string | null; dir?: string } } | null; const dir = st?.shaders?.version ? st.shaders.dir : null; if (!dir) return null;
-    return (await import('./shaderCatalog')).shaderPlan(dir, { anime4k: !!P.anime4k, anime4kMode: P.anime4kMode ?? 'A', anime4kTier: P.anime4kTier ?? 'hq', anime4kAnimeOnly: P.anime4kAnimeOnly !== false, shaders: sh, hdrToSdr: v.hdrToSdr, rtxHdr: v.rtxHdr }, !!anime); } : undefined;
+    return (await import('./shaderCatalog')).shaderPlan(dir, { anime4k: !!P.anime4k, anime4kMode: P.anime4kMode ?? 'A', anime4kTier: P.anime4kTier ?? 'hq', hdrTone: P.hdrTone, hdrGamut: P.hdrGamut, anime4kAnimeOnly: P.anime4kAnimeOnly !== false, shaders: sh, hdrToSdr: v.hdrToSdr, rtxHdr: v.rtxHdr }, !!anime); } : undefined;
   // (SVP — svp.ts —: its filter and the decoder it needs as this file's options, which win over the decoding ones.)
   const svp = svpFor(P, anime);
   return { ...v, lines: [...v.lines, ...(line ? [line] : []), ...(svp?.lines ?? [])], audioDevice: dev, windows, shaderPlan, cacheDir: (P.mpvCacheDir ?? '').trim(), ...(svp ? { svpOptions: svp.options, svp: true } : {}) };
@@ -83,6 +91,6 @@ export function makeVideo(src: PlayerSource, P: PlayerPrefs, mem: VideoMemory | 
     return lang ? { alang: mpvLangs(O.audioLanguageOrder(P.audioLangs, null, lang)) } : {};
   } : undefined;
   const opening = original ? async () => { const [a, b] = await Promise.all([before ? before().catch(() => ({})) : {}, original().catch(() => ({}))]); return { ...a, ...b }; } : before;
-  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { paused, start: mpvStart({ startAt: src.startAt, mem, resume: P.resume, autoResumeAsk: P.autoResumeAsk }), slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(mem?.subsHidden ? { sid: 'no' } : {}), ...bufferOpen(), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before: opening, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P, !!(src.meta ?? src.task?.meta)?.anilistId) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
+  const video = (src.engine === 'mpv' ? mpvVideo(src.localPath ?? src.url, { paused, start: mpvStart({ startAt: src.startAt, mem, resume: P.resume, autoResumeAsk: P.autoResumeAsk }), slang, alang: mpvLangs(P.audioLangs), speed: P.defaultSpeed, headers: src.headers, extra: { ...(mem?.subsHidden ? { sid: 'no' } : {}), ...bufferOpen(), ...mpvExtra(P, { softwareOnce: !!src.softwareDecode }), ...phoneStart(P) }, matchRefresh: !!P.matchRefresh, conf: P.mpvConf, before: opening, highBitrate: highBitrate({ size: src.task?.files.find((f) => f.index === (src.fileIndex ?? 0))?.size, title: src.name }), pc: pcOpen(P, !!(src.meta ?? src.task?.meta)?.anilistId) }) : h('video', { playsinline: true, preload: 'auto', class: 'kt-video', crossorigin: 'anonymous' })) as HTMLVideoElement;
   return { video, mpv: (video as HTMLVideoElement & { _mpv?: MpvControl })._mpv ?? null };
 }
