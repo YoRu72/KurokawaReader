@@ -193,6 +193,8 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const isBd = (s: StreamItem) => isBluRay(streamText(s));
     const fits = (s: StreamItem) => fitsBut(s) && (!bd || isBd(s));
     fellNote.textContent = ufFell ? t('streamFilterNone', { name: uf!.name }) : '';
+    // (What hangs on the services' cache answers besides the badges: a «cached only» filter, the Recommended row.)
+    cacheView = !!uf?.cachedOnly;
     const bdFirst = bluRayFirstSetting();
     const order = (items: StreamItem[]) => { const x = sort === 'default' ? items : [...items].sort((a, b) => (sort === 'quality' ? (b.resolution ?? 0) - (a.resolution ?? 0) || (b.size ?? 0) - (a.size ?? 0) : (b.size ?? 0) - (a.size ?? 0))); return bdFirst ? bluRayFirst(x, streamText) : x; };
     const shown = groups.filter((g) => !only || g.id === only);
@@ -203,6 +205,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // tiers, each with its tier; a film's row says what kind of copy it is.)
     const pool = shown.flatMap((g) => g.items.filter(fits));
     if (o.target.kind === 'title' && pool.length > 1) {
+      cacheView = true;
       const tg = o.target; const r = rankBest(pool, { kind: tg.type, released: tg.released, runtime: runtimeMinutes(tg.runtime), langs: recLangs, byOrder: pickPrefs().streamFollowOrder, bandwidth: pickPrefs().streamBandwidthMbps });
       const tierOf = new Map(r.all.map((x) => [x.s, x] as const));
       const pick = bdFirst ? bluRayPick(r) : r.primary;
@@ -227,19 +230,24 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     }
     list.replaceChildren(...els); drawn = session?.version ?? -1;
   };
-  let drawn = -1;
+  let drawn = -1; let cacheView = false; let redraw: ReturnType<typeof setTimeout> | undefined; let closed = false;
   /** A change: the groups' (drawn again) or only cache answers (the badges put on the rows there); the first two
    *  cached streams' links prepared (src/streams/resolve.ts). */
   const update = () => {
-    if (session && session.version === drawn) { for (const [el, s] of leads) if (el.isConnected) setCached(el, s); else leads.delete(el); } else draw();
+    if (session && session.version === drawn) {
+      for (const [el, s] of leads) if (el.isConnected) setCached(el, s); else leads.delete(el);
+      // (Answers that change what is shown, not only its badges: drawn again, at most every 400 ms.)
+      if (cacheView && !redraw) redraw = setTimeout(() => { redraw = undefined; if (!closed) draw(); }, 400);
+    } else draw();
     const items = session?.items() ?? []; if (items.some((s) => cachedOn(s).length)) void import('../streams/resolve').then((R) => R.prepareTop(items, R.hintOf(o.target))).catch(() => undefined);
   };
   async function load(fresh: boolean) {
     off?.(); off = null; drawn = -1; list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
-    try { session = await gather(o.target, { fresh }); off = session.subscribe(() => update()); }
+    // (Closed while the search was being found: nothing listens to it.)
+    try { session = await gather(o.target, { fresh }); if (closed) return; off = session.subscribe(() => update()); }
     catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   }
   void load(false);
-  const obs = new MutationObserver(() => { if (!sh.el.isConnected) { off?.(); offEng(); obs.disconnect(); } }); obs.observe(document.body, { childList: true });
+  const obs = new MutationObserver(() => { if (!sh.el.isConnected) { closed = true; clearTimeout(redraw); off?.(); off = null; offEng(); obs.disconnect(); } }); obs.observe(document.body, { childList: true });
   return { el: sh.el, close: sh.close, addGroup: (g) => { const i = extra.findIndex((x) => x.id === g.id); if (i >= 0) extra[i] = g; else extra.push(g); draw(); }, setNote: (text) => { note.textContent = text; }, session: () => session };
 }
