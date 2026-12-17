@@ -24,7 +24,9 @@ const DAY = 864e5;
       localStorage.setItem('kt.settings', JSON.stringify(s)); }, [now, DAY]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`${BASE}/#/settings/tv`); await p.waitForSelector('.auto-mgr-link', { timeout: 15000 });
-    ok(`${lang}: Settings → TV & Movies: one link, no follow list`, (await p.$$('.auto-mgr-link')).length === 1 && !(await p.$('#tv h4')), await p.$$eval('#tv h4', (es) => es.map((e) => e.textContent)));
+    // (The keys block — «Title data and scores», views/tvKeys.ts — has its own heading; any other one would be the old follow list.)
+    const tvCard = await p.$eval('#tv', (c) => ({ h4: [...c.querySelectorAll('h4')].filter((e) => !e.closest('.tm-keys')).map((e) => e.textContent), names: ['Lantern Grove', 'Quiet Harbour'].filter((n) => c.textContent.includes(n)) }));
+    ok(`${lang}: Settings → TV & Movies: one link, no follow list`, (await p.$$('.auto-mgr-link')).length === 1 && !tvCard.h4.length && !tvCard.names.length, tvCard);
     await p.click('.auto-mgr-link'); await p.waitForSelector('.auto-mgr .auto-row', { timeout: 10000 });
     const rows = await p.$$eval('.auto-row', (es) => es.map((e) => ({ title: e.querySelector('.auto-title b').textContent, status: e.querySelector('.auto-status').textContent, picks: e.querySelectorAll('.auto-picks > button').length })));
     console.log(JSON.stringify(rows));
