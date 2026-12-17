@@ -14,7 +14,8 @@ html.tv-mode .kc:focus-visible .anime-title, html.tv-mode.pad-nav .kc:focus .ani
 html.tv-mode :focus-visible { outline: 3px solid var(--md-primary); outline-offset: 3px; }
 html.tv-mode .rail-item { min-height: 52px; }
 html.tv-mode .rail-item:focus-visible, html.tv-mode.pad-nav .rail-item:focus { outline-offset: -3px; }
-html.tv-mode .player-view button { min-width: 52px; min-height: 52px; }
+/* (The bars' buttons only: the panels, menus, style bar and layout editor keep their own sizes — a 52 px switch or swatch broke them.) */
+html.tv-mode .player-view :is(.kt-top, .kt-bottom, .kt-ctr) button:not(:is(.pcx-menu, .pcx-pop, .pcx-sb-wrap, .pcx-epd, .pcx-sw, .kt-lyed) *) { min-width: 52px; min-height: 52px; }
 html.tv-mode .player-view .kt-skipseg { font-size: 1.15em; padding: 14px 24px; }
 html.tv-mode .card .row, html.tv-mode .card .switch-row { min-height: 56px; }
 @media (prefers-reduced-motion: reduce) { .kc .kc-pic { transition: none; } html.pad-nav .kc:focus .kc-pic, html.tv-mode .kc:focus-visible .kc-pic { transform: none; } }
