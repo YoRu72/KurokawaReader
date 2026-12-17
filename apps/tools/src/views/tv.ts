@@ -104,8 +104,11 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       };
       // (In the catalogue's order, the first result is the «Top match»: large, over its own picture; the grid holds the rest.)
       const drawGrid = () => { const r = shown(); const top = ST && sf.sort === 'match' && r.length ? r[0] : null; const rest = top ? r.slice(1) : r; gridBox.replaceChildren(...(top ? [ST!.tvTopMatch(top)] : []), ...(rest.length ? [grid(rest)] : top ? [] : [h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))])); };
+      // («Ask AI»: what was typed described in words, answered by the reader's own AI key — views/tvAi.ts, loaded with the tab.)
+      const aiBox = h('div', { class: 'tv-ai-box' }); let aiReset: (() => void) | null = null;
+      void import('./tvAi').then((m) => { if (my !== token) return; const p = m.aiSearchPanel(() => input.value); aiReset = p.reset; aiBox.replaceChildren(p.el); }).catch(() => undefined);
       const run = async () => {
-        const s = input.value.trim(); const mine = ++runs; if (!s) { found = []; note = ''; peopleBox.replaceChildren(); drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
+        const s = input.value.trim(); const mine = ++runs; aiReset?.(); if (!s) { found = []; note = ''; peopleBox.replaceChildren(); drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
         gridBox.replaceChildren(spinner()); fbar.replaceChildren(); peopleBox.replaceChildren();
         // (People by that name — the reader's own database key: views/tvTmdb.ts —, a row of their photos above the titles.)
         if (getSettings().pluginTmdbKey) void Promise.all([import('../tv/tmdb'), import('./tvTmdb')]).then(([T, V]) => T.searchPeople(s).then((ps) => { if (mine !== runs || my !== token) return; const row = V.peopleRow(t('tmPeople'), ps.map((p) => ({ id: p.id, name: p.name, photo: p.photo, role: p.knownFor.join(' · ') })), 'tm-people-search'); peopleBox.replaceChildren(...(row ? [row] : [])); })).catch(() => undefined);
@@ -120,7 +123,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
         } catch (e) { if (mine === runs) gridBox.replaceChildren(fail(e)); }
       };
-      results.append(fbar, peopleBox, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); emptyExtras(); }
+      results.append(aiBox, fbar, peopleBox, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); emptyExtras(); }
       const submit = () => { if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); };
       const typed = debounce(() => void run(), 400);
       // (Kept once it is meant — Enter, or the box left —, not each word as it is typed.)

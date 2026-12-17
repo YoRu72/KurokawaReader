@@ -40,6 +40,8 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
     // (Anime kept out of the rows here — it has its own tab: tv/animeHide.ts.)
     h('label', { class: 'row switch-row tv-hide-anime' }, h('span', null, t('hlHideAnime'), h('small', { class: 'src' }, t('hlHideAnimeHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!layout().hideAnime, onchange: (e: Event) => setLayout({ hideAnime: (e.target as HTMLInputElement).checked }) })),
     row(t('tvCustom'), h('input', { type: 'text', dir: 'ltr', value: p.custom, placeholder: 'https://…/manifest.json', autocomplete: 'off', onchange: (e: Event) => { set({ custom: (e.target as HTMLInputElement).value.trim() }); toast(t('save')); } }), t('tvCustomHint')),
+    // (AI search with the reader's own Groq or OpenRouter key — off without one: views/tvAi.ts.)
+    h('button', { type: 'button', class: 'dest-row tv-ai-set', onclick: () => void import('./tvAi').then((m) => m.aiSettingsSheet()) }, icon('flash'), h('span', { class: 'grow' }, t('aiSettings'), h('small', { class: 'src' }, t('aiSettingsRow')))),
     // (The series followed live in one list with the anime rules: «New episodes», src/views/autoManager.ts.)
     h('button', { type: 'button', class: 'dest-row auto-mgr-link', onclick: () => void import('./autoManager').then((m) => m.openAutoManager()) }, icon('bell'), h('span', { class: 'grow' }, t('autoMgrLink')), fl.length ? h('small', { class: 'src' }, localDigits(fl.length)) : null),
     // (The reader's own keys for title data and scores: views/tvKeys.ts.)
