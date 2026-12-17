@@ -31,6 +31,25 @@ const L1 = C.pcLayout(SAVED[0]), L2 = C.pcLayout(SAVED[1]);
 ok('PC: a tool in the top tools and the bar stays at the top; a fixed part keeps its own slot', L1.find((c) => c.id === 'pip').slot === 'top-right' && L2.find((c) => c.id === 'lock').slot === 'bottom-left' && L2.find((c) => c.id === 'volume').slot === 'bottom-left' && C.controlsInSlot(L2, 'bottom-right').map((c) => c.id).join() === 'custom,speed,tools-grid,fullscreen', C.controlsInSlot(L2, 'bottom-right'));
 ok('PC: the bar\'s prefs move the right group', C.controlsInSlot(C.pcLayout({ ...D, bar: ['pip', 'speed'] }), 'bottom-right').map((c) => c.id).join() === 'custom,pip,speed,tools-grid,fullscreen');
 ok('controlsInSlot: hidden left out, by order', C.controlsInSlot([{ id: 'a', slot: 'top-left', order: 5 }, { id: 'b', slot: 'top-left', order: 1 }, { id: 'c', slot: 'top-left', order: 0, hidden: true }], 'top-left').map((c) => c.id).join() === 'b,a');
+// ---- a computer's layout saved per slot (src/player/pcSlots.ts) and the shells
+const S = load('src/player/pcSlots.ts');
+const Lc = C.classicLayout(D); const idsOf = (L, s) => C.controlsInSlot(L, s).map((c) => c.id).join();
+ok('slots: no saved layout — the classic one from the bar', S.layoutKey(C.pcLayout({ ...D, pcSlots: undefined })) === S.layoutKey(Lc));
+let Lm = S.placeControl(Lc, 'volume', 'top-left', 'title'); Lm = S.placeControl(Lm, 'pip', 'bottom-center', null); Lm = S.placeControl(Lm, 'zoom', 'seek-leading', 'time-start');
+ok('slots: any part or tool to any slot, before another or at the end', idsOf(Lm, 'top-left') === 'back,volume,title' && idsOf(Lm, 'bottom-center') === 'pip' && idsOf(Lm, 'seek-leading') === 'zoom,time-start' && !idsOf(Lm, 'bottom-left').includes('volume') && !idsOf(Lm, 'bottom-right').includes('pip'), [idsOf(Lm, 'top-left'), idsOf(Lm, 'seek-leading')]);
+const Ls = C.pcLayout({ ...D, pcSlots: Lm }); ok('slots: a saved layout is what the bars draw', idsOf(Ls, 'top-left') === 'back,volume,title' && idsOf(Ls, 'seek-leading') === 'zoom,time-start');
+let Lh = S.placeControl(Lm, 'lock', 'hidden', null); Lh = S.placeControl(Lh, 'back', 'hidden', null); Lh = S.placeControl(Lh, 'tools-grid', 'hidden', null);
+ok('slots: hidden is left out; back and the tools grid never hidden', !C.controlsInSlot(Lh, 'bottom-left').some((c) => c.id === 'lock') && idsOf(Lh, 'top-left').startsWith('back') && idsOf(Lh, 'bottom-right').includes('tools-grid'));
+ok('slots: a hidden part shown again joins where it is dropped', idsOf(S.placeControl(Lh, 'lock', 'top-right', 'more'), 'top-right').endsWith('lock,more'));
+ok('slots: moved one step either way within its slot', idsOf(S.moveInSlot(Lm, 'volume', -1), 'top-left') === 'volume,back,title' && idsOf(S.moveInSlot(Lm, 'volume', 1), 'top-left') === 'back,title,volume' && idsOf(S.moveInSlot(Lm, 'back', -1), 'top-left') === 'back,volume,title');
+const bad = [{ id: 'volume', slot: 'nowhere', order: 1 }, { id: 'pip', slot: 'top-left', order: 5 }, { id: 'pip', slot: 'bottom-left', order: 1 }, null, { id: 'back', slot: 'bottom-center', order: 0, hidden: true }];
+const Lb = S.sanitizeSlots(bad, Lc);
+ok('slots: a damaged saved layout made whole (bad slot, a repeat, a lost part put back, back shown)', once(Lb).length === 0 && Lb.find((c) => c.id === 'pip').slot === 'top-left' && Lb.find((c) => c.id === 'volume').slot === 'bottom-left' && idsOf(Lb, 'bottom-center') === 'back' && S.FIXED_IDS.every((id) => Lb.some((c) => c.id === id)), Lb.length);
+const shells = S.PRESET_IDS.map((id) => S.presetPlaces(id, Lc));
+ok('shells: classic, centred, compact left and minimal — each id once, back and the tools grid shown in each', shells.every((L) => !once(L).length && C.controlsInSlot(L, 'top-left')[0].id === 'back' && L.some((c) => c.id === 'tools-grid' && !c.hidden)));
+ok('shells: centred puts the transport in the middle; compact left starts with play; minimal hides the volume', idsOf(shells[1], 'bottom-center') === 'prev,seek-back,play-pause,seek-forward,next' && idsOf(shells[2], 'bottom-left').startsWith('play-pause,volume') && shells[3].find((c) => c.id === 'volume').hidden === true);
+ok('profiles: read back with names, no repeats, layouts made whole', S.sanitizeProfiles([{ id: 'a', name: ' Mine ', places: Lm }, { id: 'a', name: 'twice', places: [] }, { id: 'b', name: '' }, { id: 'c', name: 'Bare', places: [] }], Lc).map((p) => `${p.name}:${p.places.length >= S.FIXED_IDS.length}`).join() === 'Mine:true,Bare:true');
+ok('layoutKey: the same layout whatever the numbering', S.layoutKey(Lc.map((c) => ({ ...c, order: c.order * 3 })).reverse()) === S.layoutKey(Lc));
 // ---- the registry over a PlayerApi
 const calls = []; const st = { repeat: 'off', flipH: false, a: null, b: null, strip: false, pad: null };
 const api = new Proxy({ src: { name: 'Show' }, video: { currentTime: 12 }, mpv: null, root: null,

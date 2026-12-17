@@ -53,8 +53,8 @@ import { AUDIO_PRESETS, BOOST_MAX, BOOST_MAX_PC_MPV, clampBoost, graphNeeded, mp
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
 import { SeekPreview } from './thumbs';
 import { drawSegMarks, drawChapterTicks, chapterAt } from './seekMarks';
-import { labelKey } from './segments';
-import { SpriteSheets, canMakePreviews, mayMakeNow } from './seekSprite';
+import { labelKey, skipKindOf } from './segments';
+import { SpriteSheets, SPRITE, canMakePreviews, mayMakeNow } from './seekSprite';
 import { Track } from '../ui/drag';
 import { mpvDone, mpvChapters, type MpvControl } from './mpv';
 import { fmtTime, keysOf, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
@@ -1717,7 +1717,7 @@ export function openPlayer(src: PlayerSource): void {
     // (The trimmer works on this file's segments: the one given, else the A/B loop, else the newest segment.)
     const last = auto ? undefined : seg ?? (abA === null && from === undefined ? segList[segList.length - 1] : undefined);
     const D0 = video.duration || 0; const a0 = auto ? auto.a : last ? last.a : from !== undefined ? from : abA ?? Math.max(0, video.currentTime - 30); const b0 = auto ? auto.b : last ? last.b : from !== undefined ? (D0 ? Math.min(D0, from + 10) : from + 10) : abB ?? video.currentTime;
-    await cutClipSheet({ src, a: a0, b: b0, kind, ...(auto ? { auto: { burn: auto.burn } } : {}), audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, ...(await subLookNow()) } : undefined, ownStyle: embeddedSub ? (await subLookNow('mpv')).style : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
+    await cutClipSheet({ src, a: a0, b: b0, kind, ...(auto ? { auto: { burn: auto.burn } } : {}), audioIndex: (() => { const at = audioTracks(); if (!at) return undefined; for (let k = 0; k < at.length; k++) if (at[k].enabled) return k; return undefined; })(), segments: segList, segId: last?.id, saveSeg: (id, x, y) => { segList = segList.map((q) => (q.id === id ? { ...q, a: x, b: y } : q)); setFileSegs(segSrc, segList); drawSegBar(); }, duration: video.duration, embeddedSub, subtitle: S.current ? { name: S.current.name, lang: S.current.lang, ass: S.current.ass ? (await import('./subFont')).styledText(S.current.ass) : undefined, cues: S.current.cues, delay: S.subDelay, ...(await subLookNow()) } : undefined, ownStyle: embeddedSub ? (await subLookNow('mpv')).style : undefined, skips: (skipH?.segments() ?? []).flatMap((sg) => { const k = skipKindOf(sg); return k === 'intro' || k === 'outro' ? [{ kind: k, a: sg.start, b: sg.end }] : []; }), thumbAt: sheets ? (tm: number) => { const s0 = sheets?.at(tm); return s0 ? { ...s0, tileW: SPRITE.width, tileH: 0, cols: SPRITE.cols, rows: SPRITE.rows } : null; } : undefined, video, fps: fps || undefined, setRange: (x, y) => { abA = x; abB = y; ctl.paint('ab'); drawMarks(); }, abTrim: () => { if (!abStrip) toggleAbStrip(true); } }); }
 
   /** Capture: the episode's main scenes taken as stills, a grid, GIFs (src/capture). A stream is captured once whole. */
   async function captureSheet() {

@@ -145,6 +145,32 @@ const serve = () => http.createServer((req, res) => {
     if (kf < 6.95) check('…and says where it starts', /starts at 0:0\d/.test(card));
     await p.evaluate(() => { window.__ffOn = false; document.querySelectorAll('.clip-tray').forEach((e) => e.remove()); });
   }
+  // CHAP1 — the clipper: the timeline zoomed around A and B with the video's pictures along it, Opening / Ending (none
+  // found in this file: offered, not pressable), «Remove this part» — the whole video saved without 2–4 s, really cut.
+  {
+    await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()); window.__ffOn = true; });
+    await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Cut a clip' }).click(); await p.waitForSelector('.sheet .cut-track');
+    for (const [i, v] of [[0, '00:00:02.000'], [1, '00:00:04.000']]) { const inp = p.locator(`.sheet .cut-end >> nth=${i} >> input`); await inp.fill(v); await inp.dispatchEvent('change'); }
+    await p.waitForTimeout(1500);
+    const tl = await p.evaluate(() => { const w = [...document.querySelectorAll('.sheet .cut-win-t')].map((e) => e.textContent); const a = document.querySelector('.sheet .cut-h.a').style.left; return { w, a, cells: document.querySelectorAll('.sheet .cut-thumb').length, pics: document.querySelectorAll('.sheet .cut-thumb canvas').length, op: document.querySelector('.sheet [data-act="op"]')?.disabled, ed: document.querySelector('.sheet [data-act="ed"]')?.disabled }; });
+    console.log('timeline:', JSON.stringify(tl));
+    check('clipper: the timeline zoomed around A and B (not the whole 12 s), A inside it, the video\'s pictures along it', tl.w[0] === '00:00.000' && tl.w[1] === '00:10.000' && parseFloat(tl.a) > 10 && tl.cells >= 4 && tl.pics >= 2);
+    check('clipper: Opening and Ending offered, not pressable with none found', tl.op === true && tl.ed === true);
+    await p.click('.sheet [data-act="whole"]'); check('clipper: the whole video at a tap', /^00:00\.000,00:12\.\d+$/.test(await p.$$eval('.sheet .cut-win-t', (e) => e.map((x) => x.textContent).join())));
+    if (process.env.CUT_SHOTS) await p.screenshot({ path: process.env.CUT_SHOTS });
+    await p.locator('.sheet .cut-outcome .pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: 'Remove this part' }).last().click(); await p.waitForTimeout(100);
+    check('clipper: removing — said it re-encodes', /re-encoded/.test(await p.$eval('.sheet .cut-outcome', (e) => e.textContent)));
+    if (process.env.CUT_SHOTS) await p.screenshot({ path: process.env.CUT_SHOTS.replace(/\.png$/, '-remove.png') });
+    await p.click('.sheet .btn.primary:has-text("Export")');
+    await p.waitForSelector('.clip-card.done', { timeout: 60000 }).catch(() => {});
+    const out = fs.readdirSync(MEDIA).find((f) => /^clip cut 000002000-000004000\.(mp4|mkv)$/.test(f));
+    const dur = out ? Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(MEDIA, out)]).toString()) : 0;
+    console.log('removed:', out, dur); check('clipper: «Remove this part» — the video saved without 2–4 s (12 s → 10 s)', !!out && Math.abs(dur - 10) < 0.5);
+    await p.evaluate(() => { window.__ffOn = false; document.querySelectorAll('.clip-tray').forEach((e) => e.remove()); });
+    // (The sheet's range is the player's A/B loop: put back as the fast clip left it, 7–11 s, for the walks after.)
+    await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+    await p.keyboard.press('a'); await seek(7); await p.waitForTimeout(80); await p.keyboard.press('a'); await seek(11); await p.waitForTimeout(80); await p.keyboard.press('a');
+  }
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   // The preferences panel.
   await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Player settings' }).click(); await p.waitForSelector('.sheet .pp-group');

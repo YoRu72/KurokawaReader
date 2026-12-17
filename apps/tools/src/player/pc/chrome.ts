@@ -9,7 +9,8 @@
 import { h, icon, iconButton } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs } from '../prefs';
-import { pcLayout, controlsInSlot, barIds, type Control, type Controls, type PlayerSlot } from '../controls';
+import { pcLayout, controlsInSlot, type Control, type Controls, type PlayerSlot } from '../controls';
+import { layoutKey } from '../pcSlots';
 import { seekBar, timeLabels, drawCustomIn } from '../chrome/phone';
 import { pcIcon } from './icons';
 import { titleOrder, hdrLabel } from '../look';
@@ -24,8 +25,6 @@ import css from '../../styles/playerpc.css' with { type: 'text' };
 
 /** The transport's ids: one group, left to right in every language. */
 const TRANSPORT = new Set(['prev', 'seek-back', 'play-pause', 'seek-forward', 'next']);
-/** Where a slot's tools box sits among its fixed parts: where its tools start (pcLayout's order 10). */
-const TOOLS_AT = 10;
 /** The bar's tools left to the tools grid first when the row has no room, in this order (the rest from the end). */
 export const FIT_ORDER = ['rotation', 'zoom', 'decoder', 'flipH', 'flipV', 'repeat', 'shuffle', 'aspect', 'cut', 'capture', 'frames', 'ab', 'speed', 'skip', 'shot', 'pip'];
 /** The keys a bar tool's tooltip names, where the registry has none of its own. */
@@ -99,27 +98,43 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
     custom: customBox, 'tools-grid': gridBtn, fullscreen: fsBtn,
   };
   // (The menus' buttons: found by the menu they open — pc/popover.ts places it beside them.)
+  // (Each part named by its layout id: the editor's and the tests' hook.)
+  for (const [id, el] of Object.entries(parts)) if (el) el.dataset.part = id;
   parts.back!.dataset.icon = 'back';   // (as every other back button: the same hook for the player's way out)
   Object.assign(parts['audio-menu']!.dataset, { ctl: 'audio-menu' }); parts['audio-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['audio-menu']!.setAttribute('aria-expanded', 'false');
   Object.assign(parts['subs-menu']!.dataset, { ctl: 'subs-menu' }); parts['subs-menu']!.setAttribute('aria-haspopup', 'dialog'); parts['subs-menu']!.setAttribute('aria-expanded', 'false');
   const speedBtn = speedButton(api, tips);
-  const boxes: Partial<Record<PlayerSlot, HTMLElement>> = { 'top-right': h('span', { class: 'kt-tools kt-top-tools' }), 'bottom-right': h('span', { class: 'kt-tools' }) };
-  /** A slot's parts in order: the fixed ones by id, its tools box where its tools start, the transport in one group. */
-  const slot = (s: PlayerSlot): HTMLElement[] => {
-    const out: HTMLElement[] = []; let tr: HTMLElement | null = null; const box = boxes[s]; let boxed = !box;
-    for (const c of controlsInSlot(pcLayout(getPrefs()), s)) {
-      if (!boxed && c.order >= TOOLS_AT) { out.push(box!); boxed = true; }
-      if (!(c.id in parts)) continue;   // (a registry tool: drawn in the tools box)
-      const el = parts[c.id]; if (TRANSPORT.has(c.id)) { if (!tr) { tr = h('span', { class: 'kt-transport pcx-transport', dir: 'ltr' }); out.push(tr); } if (el) tr.append(el); continue; }
+  /** A run of the registry's tools in a slot: drawn in one box (another player's tools group). */
+  type ToolRun = { box: HTMLElement; ids: string[]; slot: PlayerSlot };
+  let runs: ToolRun[] = [];
+  /** A slot's parts in order: the fixed ones by id, each run of tools in its box, the transport in one group. */
+  const slot = (s: PlayerSlot, places: ReturnType<typeof pcLayout>): HTMLElement[] => {
+    const out: HTMLElement[] = []; let tr: HTMLElement | null = null; let run: ToolRun | null = null;
+    for (const c of controlsInSlot(places, s)) {
+      if (!(c.id in parts)) {   // (a registry tool: drawn in its run's box)
+        tr = null; if (!run) { run = { box: h('span', { class: 'kt-tools' + (s.startsWith('top') ? ' kt-top-tools' : '') }), ids: [], slot: s }; runs.push(run); out.push(run.box); }
+        run.ids.push(c.id); continue;
+      }
+      run = null; const el = parts[c.id];
+      if (TRANSPORT.has(c.id)) { if (!tr) { tr = h('span', { class: 'kt-transport pcx-transport', dir: 'ltr' }); out.push(tr); } if (el) tr.append(el); continue; }
       tr = null; if (el) out.push(el);
     }
-    if (!boxed) out.push(box!);
     return out;
   };
-  const top = h('div', { class: 'kt-top', dir: 'ltr' }, h('div', { class: 'pcx-top-l' }, ...slot('top-left')), h('div', { class: 'pcx-top-r' }, ...slot('top-right')));
-  const groups = [h('div', { class: 'pcx-g pcx-g-l' }, ...slot('bottom-left')), h('div', { class: 'pcx-g pcx-g-c' }, ...slot('bottom-center')), h('div', { class: 'pcx-g pcx-g-r' }, ...slot('bottom-right'))];
+  const topL = h('div', { class: 'pcx-top-l' }), topR = h('div', { class: 'pcx-top-r' });
+  const top = h('div', { class: 'kt-top', dir: 'ltr' }, topL, topR);
+  const groups = [h('div', { class: 'pcx-g pcx-g-l' }), h('div', { class: 'pcx-g pcx-g-c' }), h('div', { class: 'pcx-g pcx-g-r' })];
+  const seekRow = h('div', { class: 'kt-row pcx-seekrow', dir: 'ltr' });
+  // (Laid out again only when the layout itself changed — the editor, the bar's prefs —, not on every redraw.)
+  let layKey = '';
+  const relayout = () => {
+    const places = pcLayout(getPrefs()); const key = layoutKey(places); if (key === layKey) return; layKey = key; runs = [];
+    topL.replaceChildren(...slot('top-left', places)); topR.replaceChildren(...slot('top-right', places));
+    seekRow.replaceChildren(...slot('seek-leading', places), bar, ...slot('seek-trailing', places));
+    groups[0].replaceChildren(...slot('bottom-left', places)); groups[1].replaceChildren(...slot('bottom-center', places)); groups[2].replaceChildren(...slot('bottom-right', places));
+  };
   const row = h('div', { class: 'kt-row pcx-row' }, ...groups);
-  const bottom = h('div', { class: 'kt-bottom', dir: 'ltr' }, h('div', { class: 'kt-row pcx-seekrow', dir: 'ltr' }, ...slot('seek-leading'), bar, ...slot('seek-trailing')), row);
+  const bottom = h('div', { class: 'kt-bottom', dir: 'ltr' }, seekRow, row); relayout();
 
   // ---- the tools placed, and left to the tools grid where the row has no room
   const tipTool = (b: HTMLElement, x: Control) => tips.tip(b, { label: () => x.label, keys: () => x.keyId ?? TOOL_KEYS[x.id] ?? null });
@@ -127,16 +142,15 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const overflows = () => { const rr = row.getBoundingClientRect(); const [l, c, r] = groups.map((g) => g.getBoundingClientRect()); const mid = c.width > 0;
     return l.left < rr.left - 0.5 || r.right > rr.right + 0.5 || (mid ? l.right + 8 > c.left || c.right + 8 > r.left : l.right + 8 > r.left); };
   const fit = () => {
-    const tools = [...boxes['bottom-right']!.children] as HTMLElement[]; tools.forEach((b) => b.classList.remove('pcx-out'));
+    const tools = runs.filter((r) => r.slot.startsWith('bottom')).flatMap((r) => [...r.box.children] as HTMLElement[]); tools.forEach((b) => b.classList.remove('pcx-out'));
     if (!root.isConnected || !row.clientWidth) return;
     const idOf = (b: HTMLElement) => b.dataset.tool ?? b.dataset.ctl ?? '';
     const order = [...FIT_ORDER.flatMap((id) => tools.filter((b) => idOf(b) === id)), ...tools.filter((b) => !FIT_ORDER.includes(idOf(b))).reverse()];
     for (const b of order) { if (!overflows()) break; b.classList.add('pcx-out'); }
   };
   const drawTools = () => {
-    const P2 = getPrefs(); const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => { if (x.id === 'speed') return speedBtn; const b = ctl.button(x); b.dataset.ctl = x.id; tipTool(b, x); return b; });
-    boxes['bottom-right']!.replaceChildren(...placed(barIds(P2, false)));
-    boxes['top-right']!.replaceChildren(...placed(P2.topTools ?? []));
+    const placed = (ids: string[]) => ids.map((id) => ctl.byId(id)).filter((x): x is Control => !!x).map((x) => { if (x.id === 'speed') return speedBtn; const b = ctl.button(x); b.dataset.ctl = x.id; tipTool(b, x); return b; });
+    relayout(); for (const r of runs) r.box.replaceChildren(...placed(r.ids));
     fit();
   };
   // (The breakpoints, by the control bar's own width.)

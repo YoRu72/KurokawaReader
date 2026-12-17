@@ -103,12 +103,17 @@ export function barIds(p: BarPrefs, portrait: boolean): string[] {
 }
 
 // ---- a computer's slots (another player's player-chrome.ts: slots, placements, controlsInSlot)
-export type PlayerSlot = 'top-left' | 'top-right' | 'seek-leading' | 'seek-trailing' | 'bottom-left' | 'bottom-center' | 'bottom-right';
-export interface PcPlace { id: string; slot: PlayerSlot; order: number; hidden?: boolean }
+import { sanitizeSlots, type PlayerSlot, type PcPlace } from './pcSlots';
+export type { PlayerSlot, PcPlace } from './pcSlots';
 /** The fixed parts around the tools: back and title; the top tools, the menus, the clock, More; the times; lock, the
  *  transport (the episodes either side, the seek steps around play) and the volume; your own buttons, the tools grid
  *  and full screen. The tools between them come from the bar's prefs; the centre group is free for the layout's own. */
-export function pcLayout(p: BarPrefs & Pick<PlayerPrefs, 'topTools'>): PcPlace[] {
+export function pcLayout(p: BarPrefs & Pick<PlayerPrefs, 'topTools'> & Partial<Pick<PlayerPrefs, 'pcSlots'>>): PcPlace[] {
+  // (Laid out in the over-video editor: that layout, made whole.)
+  return p.pcSlots?.length ? sanitizeSlots(p.pcSlots, classicLayout(p)) : classicLayout(p);
+}
+/** The app's own layout, from the bar's prefs (the «Classic» shell). */
+export function classicLayout(p: BarPrefs & Pick<PlayerPrefs, 'topTools'>): PcPlace[] {
   const at = (slot: PlayerSlot, ids: string[], from = 0, step = 10) => ids.map((id, i) => ({ id, slot, order: from + i * step }));
   const fixed = [
     ...at('top-left', ['back', 'title']), ...at('top-right', ['subs-menu', 'audio-menu', 'batch', 'clock', 'more'], 50),
@@ -173,6 +178,8 @@ export function makeControls(api: PlayerApi): Controls {
   /** The player's buttons where the reader wants them: each tool on the bottom bar, the top bar or neither, in the
    *  order chosen (the grid of every tool stays a tap away). */
   function layoutSheet() {
+    // (A computer: the bars themselves, laid out over the video — pc/layoutEditor.ts.)
+    if (api.root?.classList.contains('pcx')) { void import('./pc/layoutEditor').then((m) => m.openLayoutEditor(api, self)); return; }
     const sh = openMenu(t('playerLayout')); const list = h('div', { class: 'dest-list kt-layout' });
     type Place = 'bar' | 'topTools';
     const lists = () => ({ bar: [...getPrefs().bar], topTools: [...(getPrefs().topTools ?? [])] });
@@ -191,5 +198,6 @@ export function makeControls(api: PlayerApi): Controls {
     draw(); sh.body.prepend(h('p', { class: 'hint' }, t('playerLayoutHint2'))); sh.body.append(list);
     sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { const p0 = getPrefs(); const was = { bar: [...p0.bar], topTools: [...(p0.topTools ?? [])] }; const dflt = () => { updatePrefs({ bar: [...DEFAULT_PREFS.bar], topTools: [...(DEFAULT_PREFS.topTools ?? [])] }); draw(); api.redraw(); }; dflt(); offerUndo(t('layoutReset'), () => { updatePrefs({ bar: [...was.bar], topTools: [...was.topTools] }); draw(); api.redraw(); }, dflt, { scope: 'player' }); } }, t('reset')));
   }
-  return { all, here, byId, button, paint, toolsSheet, layoutSheet };
+  const self: Controls = { all, here, byId, button, paint, toolsSheet, layoutSheet };
+  return self;
 }

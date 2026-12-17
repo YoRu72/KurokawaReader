@@ -43,6 +43,20 @@ export interface ClipPlan {
   /** Original format: every sound track instead of the one listened to. */ keepAll?: boolean;
   /** soft, MKV: the video's own fonts to carry (their stream indexes: only those the clip's lines use) and font files of the app's. */
   keepFonts?: number[]; attach?: { path: string; mime: string }[];
+  /** «Remove this part» / «Remove both»: the whole video (a = 0, b = its end, re-encoded) without these stretches. */
+  remove?: [number, number][];
+}
+/** The stretches to leave out, as a `select` expression: sorted, merged where they touch, none empty. */
+export function removeExpr(ranges: [number, number][]): string {
+  const rs = ranges.filter(([x, y]) => y > x).map(([x, y]) => [Math.max(0, x), y] as [number, number]).sort((p, q) => p[0] - q[0]);
+  const m: [number, number][] = []; for (const r of rs) { const l = m[m.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else m.push([...r]); }
+  return m.map(([x, y]) => `between(t,${x.toFixed(3)},${y.toFixed(3)})`).join('+');
+}
+/** How long the video is once those stretches are left out. */
+export function keptLength(duration: number, ranges: [number, number][]): number {
+  const e = removeExpr(ranges); if (!e) return duration;
+  const cut = [...e.matchAll(/between\(t,([\d.]+),([\d.]+)\)/g)].reduce((s0, m) => s0 + Math.max(0, Math.min(duration, Number(m[2])) - Math.min(duration, Number(m[1]))), 0);
+  return Math.max(0, duration - cut);
 }
 /** The file's extension: a sound clip M4A, a GIF, else the container. */
 export function clipOutExt(kind: ClipPlan['kind'], box: ClipBox = 'mp4'): string { return kind === 'audio' ? 'm4a' : kind === 'gif' ? 'gif' : box; }
@@ -246,6 +260,7 @@ export function clipArgs(o: ClipPlan): string[][] {
   const burn = o.subs === 'burn' && !!o.burnFilter && o.mode === 'exact';
   const len = (o.b - o.from).toFixed(3); const vcodec = mainVideo(o.streams)?.codec;
   const build = (box: ClipBox, enc: string[]): string[] => {
+    const aCut = o.remove?.length && o.kind === 'video' && o.mode === 'exact' && !o.mute ? ['-af', `aselect='not(${removeExpr(o.remove)})',asetpts=N/SR/TB`] : [];
     const mp4 = box === 'mp4'; const out = o.out.replace(/\.[^./\\]+$/, '') + '.' + box; const args = [...pre];
     // (The clip's own subtitle file begins at the clip's 0 and is copied, so a fast cut reads it as late as the
     // output-side start moves the picture.)
@@ -257,6 +272,7 @@ export function clipArgs(o: ClipPlan): string[][] {
     if (o.mode === 'fast') args.push('-c:v', 'copy'); else args.push(...enc);
     // (Sound is copied only with a copied picture — a re-encode is cut exactly, a copied sound would begin at the
     // keyframe before A —; to share only AAC-LC/MP3 stereo is copied, any other made AAC stereo.)
+    args.push(...aCut);
     if (!o.mute) { const a = audioOf(o.streams, aN); args.push(...(o.mode === 'fast' && (share ? shareAudioOk(a) : !mp4 || !a || MP4_AUDIO.includes(a.codec)) ? ['-c:a', 'copy'] : share ? aac : ['-c:a', 'aac', '-b:a', '192k'])); }
     if (fonts) args.push('-c:t', 'copy');
     if (soft) args.push('-c:s', 'copy'); else args.push('-sn');
@@ -279,7 +295,11 @@ export function clipArgs(o: ClipPlan): string[][] {
   if (o.mode === 'fast') return box === 'mp4' && !share && !soft && mp4Holds(o.streams, 'fast', o.mute, false, o.keepAll ? undefined : aN) === undefined ? [build('mp4', []), build('mkv', [])] : [build(box, [])];
   // (Never made larger than the source; at most 1080 lines and square pixels to share.)
   const vf: string[] = []; const cap = share ? Math.min(1080, Number(o.res || 1080)) : o.res ? Number(o.res) : 0;
-  if (cap) vf.push(`scale=-2:'min(${cap},ih)'`); if (share) vf.push('setsar=1'); if (burn) vf.push(o.burnFilter!);
+  // (Stretches left out: the words burnt in first, on the video's own clock; then the frames and sound of those
+  // stretches dropped and the rest closed up.)
+  const cutOut = o.kind === 'video' && o.remove?.length ? removeExpr(o.remove) : '';
+  if (cutOut) { if (burn) vf.push(o.burnFilter!); vf.push(`select='not(${cutOut})'`, 'setpts=N/FRAME_RATE/TB'); }
+  if (cap) vf.push(`scale=-2:'min(${cap},ih)'`); if (share) vf.push('setsar=1'); if (burn && !cutOut) vf.push(o.burnFilter!);
   const encCodec = share ? 'h264' : o.codec;
   const mbps = Math.round(Math.max(1.5, 14 - o.quality * 0.4) * (o.res === '480' ? 0.35 : o.res === '720' ? 0.6 : 1));
   const x264 = share ? ['-profile:v', 'high', '-level:v', '4.1'] : [];

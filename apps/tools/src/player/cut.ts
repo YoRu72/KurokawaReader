@@ -12,8 +12,10 @@ import { cuesToSrt, parseCues, type Cue } from './subs';
 import type { PlayerSource } from './player';
 import { clipArgs, clipOutExt, pictureSub, cuesToStyledAss, clipStreams, decideClip, keyframeArgs, keyframeAt as keyframeAtCrc, keyframeFromCrc, subTrackArgs, subMovArgs, escFilterPath, probeFromFfmpegLog, clipAss, clipCues, clipSubText, assFontsUsed, pickFonts, assInStyle, type ClipPlan, type ClipBox, type ClipTarget, type SubStyle, type SecondLook } from './clipArgs';
 import { openMenu } from './menu/host';
+import { zoomWindow, fracOf, timeAt, thumbTimes, openingEnding, fillThumbs, type ThumbAt, type Win } from './cutTimeline';
+import { keptLength } from './clipArgs';
 
-export interface CutJob { src: PlayerSource; a: number; b: number; /** «Clip the last seconds»: made at once with these choices (the sheet shows its progress). */ auto?: { burn: boolean }; /** Opened for a GIF (Ctrl+Shift+G, another player's GIF key). */ kind?: 'gif'; /** This file's segments (the A|B marker's): picked here, and the one being trimmed kept up to date. */ segments?: { id: string; a: number; b: number; name?: string }[]; segId?: string; saveSeg?(id: string, a: number, b: number): void; duration: number; /** The sound track being listened to (its number among the file's sound tracks). */ audioIndex?: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (player.ts subLookNow): the viewer's whole subtitle style; and the page's second line shown with it. */ style?: SubStyle; second?: SecondLook }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** «A/B trimming»: the sheet closed, the player's floating A/B shown (its A and B kept). */ abTrim?(): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string }; /** The style mpv draws that track in (burnt in as seen). */ ownStyle?: SubStyle }
+export interface CutJob { src: PlayerSource; a: number; b: number; /** «Clip the last seconds»: made at once with these choices (the sheet shows its progress). */ auto?: { burn: boolean }; /** Opened for a GIF (Ctrl+Shift+G, another player's GIF key). */ kind?: 'gif'; /** This file's segments (the A|B marker's): picked here, and the one being trimmed kept up to date. */ segments?: { id: string; a: number; b: number; name?: string }[]; segId?: string; saveSeg?(id: string, a: number, b: number): void; duration: number; /** The sound track being listened to (its number among the file's sound tracks). */ audioIndex?: number; subtitle?: { name: string; lang?: string; ass?: string; cues: Cue[]; delay: number; /** How the player draws it (player.ts subLookNow): the viewer's whole subtitle style; and the page's second line shown with it. */ style?: SubStyle; second?: SecondLook }; video: HTMLVideoElement; fps?: number; setRange?(a: number, b: number): void; /** «A/B trimming»: the sheet closed, the player's floating A/B shown (its A and B kept). */ abTrim?(): void; /** The file's own subtitle track shown by mpv (its number among the file's subtitle streams), kept as a track when asked. */ embeddedSub?: { index: number; name: string; codec?: string }; /** The style mpv draws that track in (burnt in as seen). */ ownStyle?: SubStyle; /** This file's skip parts (the Opening and Ending buttons). */ skips?: { kind: string; a: number; b: number }[]; /** The seek bar's preview pictures, when made. */ thumbAt?: ThumbAt }
 type FfProgress = { id: string; time: number; size?: number; speed?: number; done?: boolean; error?: string };
 type Bridge = { ffmpeg(o: { id: string; args: string[]; cwd?: string }): Promise<{ code: number; log: string }>; ffmpegCancel(id: string): Promise<void>; ffprobe(path: string): Promise<unknown>; writeTemp(name: string, text: string): Promise<string>; writeTempBytes?(o: { name: string; b64: string; sub?: string }): Promise<string>; onFfmpegProgress(cb: (p: FfProgress) => void): () => void; ffmpegAvailable(): Promise<{ ok: boolean; path?: string; why?: string }> };
 type Plugin = { ffmpeg(o: { id: string; args: string[] }): Promise<{ code: number; log: string }>; ffmpegCancel(o: { id: string }): Promise<void>; ffprobe(o: { path: string }): Promise<{ json: string }>; writeTemp(o: { name: string; text: string }): Promise<{ path: string }>; writeTempBytes?(o: { name: string; b64: string; sub?: string }): Promise<{ path: string }>; clipsDir(): Promise<{ dir: string }>; addListener(ev: 'ffmpegProgress', fn: (p: FfProgress) => void): Promise<{ remove(): void }> };
@@ -29,24 +31,35 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   if (!isLocal) sh.body.append(h('p', { class: 'hint' }, t('cutRemoteNote')));
   let a = job.a, b = job.b; let mode: 'fast' | 'exact' = 'fast'; /* (CUT1: burnt — the A/B strip's «Clips: with subtitles» and this sheet's own switch, remembered — whenever a subtitle can be burnt: a loaded one, or the file's own text track shown by mpv.) */ const canBurn = !!job.subtitle || (!!job.embeddedSub && !pictureSub(job.embeddedSub.codec)); let burn = (job.auto ? job.auto.burn : !!getPrefs().clipSubs) && canBurn; let keepTrack = false; if (burn) mode = 'exact'; const hasSubs = !!job.subtitle || !!job.embeddedSub; let res: '' | '1080' | '720' | '480' = ''; let codec: 'h264' | 'hevc' = 'h264'; let quality = 23;
   // another player's clip sheet: what comes out (a video, its sound, a GIF), the sound kept or not.
-  let kind: 'video' | 'audio' | 'gif' = job.kind ?? 'video'; let mute = false; let gifWidth = 480; let gifFps = 12;
+  let kind: 'video' | 'audio' | 'gif' = job.kind ?? 'video'; /* (CHAP1: the part kept, or the video kept without it — or without both its Opening and Ending.) */ let outcome: 'keep' | 'remove' | 'both' = 'keep'; let mute = false; let gifWidth = 480; let gifFps = 12;
   const D = job.duration || job.video.duration || Math.max(b, 1); const frame = 1 / (job.fps || 30);
   let segId = job.segId;
   const clamp = () => { a = Math.max(0, Math.min(a, D)); b = Math.max(0, Math.min(b, D)); if (b - a < 0.1) b = Math.min(D, a + 0.1); job.setRange?.(a, b); if (segId) job.saveSeg?.(segId, a, b); };
   const parse = (v: string) => { const s2 = v.trim().split(':').map(Number); return s2.length === 3 ? s2[0] * 3600 + s2[1] * 60 + s2[2] : s2.length === 2 ? s2[0] * 60 + s2[1] : Number(s2[0]) || 0; };
   // The range on a strip of its own: A and B dragged, the stretch between them coloured, its length in a badge.
-  const track = h('div', { class: 'cut-track', dir: 'ltr' }, h('i', { class: 'cut-range' }), h('b', { class: 'cut-h a', tabindex: '0', 'aria-label': 'A' }, 'A'), h('b', { class: 'cut-h b', tabindex: '0', 'aria-label': 'B' }, 'B'));
+  const thumbs = h('div', { class: 'cut-thumbs', 'aria-hidden': 'true' });
+  const track = h('div', { class: 'cut-track cut-tl', dir: 'ltr' }, thumbs, h('i', { class: 'cut-range' }), h('b', { class: 'cut-h a', tabindex: '0', 'aria-label': 'A' }, 'A'), h('b', { class: 'cut-h b', tabindex: '0', 'aria-label': 'B' }, 'B'));
   const badge = h('span', { class: 'cut-badge', dir: 'ltr' });
-  const aIn = h('input', { type: 'text', dir: 'ltr', class: 'cut-time', onchange: () => { a = parse(aIn.value); clamp(); paint(); show(a); } }) as HTMLInputElement;
-  const bIn = h('input', { type: 'text', dir: 'ltr', class: 'cut-time', onchange: () => { b = parse(bIn.value); clamp(); paint(); show(b); } }) as HTMLInputElement;
-  const paint = () => { const pa = (a / D) * 100, pb = (b / D) * 100; (track.querySelector('.cut-range') as HTMLElement).style.cssText = `left:${pa}%;width:${Math.max(0, pb - pa)}%`; (track.querySelector('.cut-h.a') as HTMLElement).style.left = `${pa}%`; (track.querySelector('.cut-h.b') as HTMLElement).style.left = `${pb}%`; aIn.value = fmt(a); bIn.value = fmt(b); badge.textContent = `${fmt(b - a).replace(/^00:/, '')}`; };
+  const aIn = h('input', { type: 'text', dir: 'ltr', class: 'cut-time', onchange: () => { a = parse(aIn.value); clamp(); rezoom(); paint(); show(a); } }) as HTMLInputElement;
+  const bIn = h('input', { type: 'text', dir: 'ltr', class: 'cut-time', onchange: () => { b = parse(bIn.value); clamp(); rezoom(); paint(); show(b); } }) as HTMLInputElement;
+  // (CHAP1: the timeline zoomed around A and B — or the whole video —, the video's pictures along it; the window
+  // follows A and B when they leave it, never while a handle is held.)
+  let whole = false; let win: Win = zoomWindow(a, b, D); let stopThumbs = () => {}; let holding = false;
+  const winL = h('span', { class: 'cut-win-t', dir: 'ltr' }); const winR = h('span', { class: 'cut-win-t', dir: 'ltr' });
+  const rezoom = () => {
+    win = zoomWindow(a, b, D, whole); stopThumbs(); const n = Math.max(4, Math.min(12, Math.round((track.clientWidth || 360) / 64)));
+    const cells = Array.from({ length: n }, () => h('i', { class: 'cut-thumb' })); thumbs.replaceChildren(...cells);
+    stopThumbs = fillThumbs(cells, thumbTimes(win, n), { at: job.thumbAt, src: job.video.currentSrc || undefined });
+    winL.textContent = fmt(win.w0).replace(/^00:/, ''); winR.textContent = fmt(win.w1).replace(/^00:/, '');
+  };
+  const paint = () => { if (!holding && (a < win.w0 || b > win.w1)) rezoom(); const pa = fracOf(a, win) * 100, pb = fracOf(b, win) * 100; (track.querySelector('.cut-range') as HTMLElement).style.cssText = `left:${pa}%;width:${Math.max(0, pb - pa)}%`; (track.querySelector('.cut-h.a') as HTMLElement).style.left = `${pa}%`; (track.querySelector('.cut-h.b') as HTMLElement).style.left = `${pb}%`; aIn.value = fmt(a); bIn.value = fmt(b); badge.textContent = `${fmt(b - a).replace(/^00:/, '')}`; };
   /** The player behind the sheet shows the frame at a time (paused there). */
   const show = (tm: number) => { try { job.video.pause(); job.video.currentTime = tm; } catch { /* not seekable */ } };
   for (const which of ['a', 'b'] as const) {
     const el = track.querySelector(`.cut-h.${which}`) as HTMLElement;
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); const r = track.getBoundingClientRect();
-      const mv = (ev: PointerEvent) => { const v = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * D; if (which === 'a') a = Math.min(v, b - 0.1); else b = Math.max(v, a + 0.1); clamp(); paint(); show(which === 'a' ? a : b); };
-      const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+      const mv = (ev: PointerEvent) => { const v = timeAt((ev.clientX - r.left) / r.width, win); holding = true; if (which === 'a') a = Math.min(v, b - 0.1); else b = Math.max(v, a + 0.1); clamp(); paint(); show(which === 'a' ? a : b); };
+      const up = () => { holding = false; rezoom(); paint(); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
       el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); });
     el.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); nudge(which, d * (e.shiftKey ? 1 : frame)); });
   }
@@ -58,8 +71,13 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   const preview = h('button', { type: 'button', class: 'btn tonal small', onclick: () => { job.setRange?.(a, b); show(a); void job.video.play().catch(() => undefined); sh.close(); toast(t('cutPreviewing')); } }, icon('play'), t('cutPreview'));
   // (The file's segments as chips: one tapped is the range trimmed — and kept trimmed in the list.)
   const segRow = job.segments?.length ? h('div', { class: 'chips cut-segs', role: 'group', 'aria-label': t('abSegments') }, ...job.segments.map((sg, i) => h('button', { type: 'button', class: 'chip' + (sg.id === segId ? ' on' : ''), 'aria-pressed': String(sg.id === segId), 'data-seg': sg.id, onclick: (e: Event) => { segId = sg.id; a = sg.a; b = sg.b; job.setRange?.(a, b); paint(); show(a); (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('.chip').forEach((c) => { c.classList.toggle('on', c === e.currentTarget); c.setAttribute('aria-pressed', String(c === e.currentTarget)); }); } }, sg.name || t('abSegN', { n: localDigits(i + 1) })))) : null;
+  const oe = openingEnding(job.skips);
+  const setRange = (r: [number, number]) => { a = r[0]; b = r[1]; clamp(); rezoom(); paint(); show(a); };
+  const oeBtn = (r: [number, number] | undefined, label: string, none: string, act: string) => h('button', { type: 'button', class: 'chip', 'data-act': act, disabled: !r, title: r ? `${fmt(r[0])} – ${fmt(r[1])}` : none, onclick: () => r && setRange(r) }, icon(act === 'op' ? 'skipFwd' : 'chapters'), label);
+  const zoomChip = h('button', { type: 'button', class: 'chip small', 'data-act': 'whole', 'aria-pressed': 'false', onclick: () => { whole = !whole; zoomChip.setAttribute('aria-pressed', String(whole)); zoomChip.classList.toggle('on', whole); rezoom(); paint(); } }, t('cutWhole'));
+  const oeRow = h('div', { class: 'chips cut-oe', role: 'group' }, oeBtn(oe.op, t('cutOpening'), t('cutNoOpening'), 'op'), oeBtn(oe.ed, t('cutEnding'), t('cutNoEnding'), 'ed'), h('span', { class: 'grow' }), zoomChip);
   if (segRow) sh.body.append(segRow);
-  sh.body.append(h('div', { class: 'cut-head' }, track, h('div', { class: 'row' }, h('span', null, t('cutLength')), badge)), endRow('a', aIn), endRow('b', bIn), h('div', { class: 'row-actions' }, preview),
+  sh.body.append(oeRow, h('div', { class: 'cut-head' }, track, h('div', { class: 'cut-win', dir: 'ltr' }, winL, winR), h('div', { class: 'row' }, h('span', null, t('cutLength')), badge)), endRow('a', aIn), endRow('b', bIn), h('div', { class: 'row-actions' }, preview),
     ...(job.abTrim ? [h('button', { type: 'button', class: 'btn tonal cut-abtrim', 'data-act': 'ab-trim', onclick: () => { sh.close(); job.abTrim!(); } }, icon('frameAb'), t('cutAbTrim'))] : []));
   const modePick = pickButton(t('cutMode'), [['fast', t('cutFast')], ['exact', t('cutExact')]], mode, (v) => { mode = v; if (v === 'fast' && burn) setBurn(false); draw(); }, t('close'));
   // What the clip is for: to share — an MP4 that plays in any app (H.264 and AAC; another format converted, said so) —,
@@ -83,18 +101,19 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       h('div', { class: 'row' }, h('span', null, t('cutKind')), pickButton(t('cutKind'), [['video', t('cutKindVideo')], ['audio', t('cutKindAudio')], ['gif', 'GIF']], kind, (v) => { kind = v; draw(); }, t('close'))),
       ...(kind === 'video' ? [
         h('div', { class: 'row' }, h('span', null, t('cutTarget'), h('small', { class: 'src' }, target === 'share' ? t('cutTargetShareHint') : t('cutTargetOriginalHint'))), targetPick),
-        h('div', { class: 'row' }, h('span', null, t('cutMode'), h('small', { class: 'src' }, burn ? t('cutBurnExact') : mode === 'fast' ? t('cutFastHint') : t('cutExactHint'))), modePick),
+        h('div', { class: 'row cut-outcome' }, h('span', null, t('cutOutcome'), h('small', { class: 'src' }, outcome === 'keep' ? '' : t('cutOutHint'))), pickButton(t('cutOutcome'), [['keep', t('cutOutKeep')], ['remove', t('cutOutRemove')], ...(oe.op && oe.ed ? [['both', t('cutOutBoth')] as ['both', string]] : [])] as ['keep' | 'remove' | 'both', string][], outcome, (v) => { outcome = v; draw(); }, t('close'))),
+        ...(outcome === 'keep' ? [h('div', { class: 'row' }, h('span', null, t('cutMode'), h('small', { class: 'src' }, burn ? t('cutBurnExact') : mode === 'fast' ? t('cutFastHint') : t('cutExactHint'))), modePick)] : []),
         ...(target === 'original' ? [
           h('div', { class: 'row' }, h('span', null, t('cutSubsBox')), boxPick),
           h('label', { class: 'row switch-row' }, h('span', null, t('cutKeepAll')), h('input', { type: 'checkbox', checked: keepAll, onchange: (e: Event) => { keepAll = (e.target as HTMLInputElement).checked; } })),
-          ...(hasSubs && !burn ? [h('label', { class: 'row switch-row' }, h('span', null, t('cutSubsSoft'), h('small', { class: 'src', dir: 'auto' }, picOnly ? t('cutSubsPictureMkv') : box === 'mp4' ? t('cutSubsSoftMp4Hint') : t('cutSubsSoftHint'))), h('input', { type: 'checkbox', checked: keepTrack, onchange: (e: Event) => { keepTrack = (e.target as HTMLInputElement).checked; } }))] : [])] : []),
+          ...(hasSubs && !burn && outcome === 'keep' ? [h('label', { class: 'row switch-row' }, h('span', null, t('cutSubsSoft'), h('small', { class: 'src', dir: 'auto' }, picOnly ? t('cutSubsPictureMkv') : box === 'mp4' ? t('cutSubsSoftMp4Hint') : t('cutSubsSoftHint'))), h('input', { type: 'checkbox', checked: keepTrack, onchange: (e: Event) => { keepTrack = (e.target as HTMLInputElement).checked; } }))] : [])] : []),
         ...(burn && job.subtitle && !job.subtitle.ass ? [h('label', { class: 'row switch-row' }, h('span', null, t('cutBurnStyled'), h('small', { class: 'src' }, t('cutBurnStyledHint'))), styledBox)] : []),
         h('label', { class: 'row switch-row' }, h('span', null, t('cutMute')), h('input', { type: 'checkbox', checked: mute, onchange: (e: Event) => { mute = (e.target as HTMLInputElement).checked; } })),
-        ...(mode === 'exact' ? [h('div', { class: 'row' }, h('span', null, t('resolution')), pickButton(t('resolution'), [['', t('cutSourceRes')], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], res, (v) => { res = v; }, t('close'))), ...(target === 'original' ? [h('div', { class: 'row' }, h('span', null, t('codec')), pickButton(t('codec'), [['h264', 'H.264'], ['hevc', 'HEVC']], codec, (v) => { codec = v; }, t('close')))] : []), h('div', { class: 'row' }, h('span', null, t('quality'), h('small', { class: 'src' }, t('qualityHint'))), h('input', { type: 'range', min: '16', max: '32', step: '1', value: String(quality), oninput: (e: Event) => { quality = Number((e.target as HTMLInputElement).value); } }))] : [])] : []),
+        ...(mode === 'exact' || outcome !== 'keep' ? [h('div', { class: 'row' }, h('span', null, t('resolution')), pickButton(t('resolution'), [['', t('cutSourceRes')], ['1080', '1080p'], ['720', '720p'], ['480', '480p']], res, (v) => { res = v; }, t('close'))), ...(target === 'original' ? [h('div', { class: 'row' }, h('span', null, t('codec')), pickButton(t('codec'), [['h264', 'H.264'], ['hevc', 'HEVC']], codec, (v) => { codec = v; }, t('close')))] : []), h('div', { class: 'row' }, h('span', null, t('quality'), h('small', { class: 'src' }, t('qualityHint'))), h('input', { type: 'range', min: '16', max: '32', step: '1', value: String(quality), oninput: (e: Event) => { quality = Number((e.target as HTMLInputElement).value); } }))] : [])] : []),
       ...(kind === 'audio' ? [h('p', { class: 'hint' }, t('cutAudioHint'))] : []),
       ...(kind === 'gif' ? [h('div', { class: 'row' }, h('span', null, t('cutGifWidth')), pickButton(t('cutGifWidth'), [['320', '320'], ['480', '480'], ['640', '640'], ['800', '800']], String(gifWidth), (v) => { gifWidth = Number(v); }, t('close'))), h('div', { class: 'row' }, h('span', null, t('cutGifFps')), pickButton(t('cutGifFps'), [['8', '8'], ['12', '12'], ['15', '15'], ['24', '24']], String(gifFps), (v) => { gifFps = Number(v); }, t('close'))), h('p', { class: 'hint' }, t('cutGifHint'))] : []));
   };
-  paint();
+  rezoom(); paint(); requestAnimationFrame(() => { if (track.isConnected) { rezoom(); paint(); } });
   draw(); sh.body.append(opts);
   const go = h('button', { type: 'button', class: 'btn primary', onclick: () => void run() }, icon('scroll'), t('cutExport')); sh.actions.append(burnRow, go); // (Burn subtitles: first-level, right above the cut button.)
   // (A computer's keys: Enter cuts — unless typing a time or on a button —; Escape closes, as every sheet.)
@@ -102,6 +121,10 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   if (job.auto) queueMicrotask(() => void run());
   async function run() {
     if (!(b > a)) { toast(t('cutBadRange'), 'error'); return; }
+    // (Removing: the whole video, re-encoded, with those stretches left out — clipArgs `remove`.)
+    const cutOut: [number, number][] = kind === 'video' && outcome !== 'keep' ? (outcome === 'both' && oe.op && oe.ed ? [oe.op, oe.ed] : [[a, b]]) : [];
+    const outName = cutOut.length ? ` cut ${cutOut.map(([x, y]) => `${fmt(x)}-${fmt(y)}`.replace(/[:.]/g, '')).join(' ')}` : '';
+    if (cutOut.length) { a = 0; b = D; }
     if (!(await (await import('../packs')).ensurePacks(['ffmpeg'], t('packWhyClip')))) return;
     go.disabled = true; const bar = h('div', { class: 'task-bar big' }, h('i', { style: { width: '0%' } })); const line = h('p', { class: 'src', dir: 'ltr' }, t('cutPreparing'));
     sh.body.replaceChildren(h('div', { class: 'extract-progress' }, h('span', null, t('cutExporting')), bar, line));
@@ -119,17 +142,17 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       const streams = probe ? clipStreams(probe) : undefined; const start0 = Number((probe as { format?: { start_time?: string } } | null)?.format?.start_time) || 0;
       if (kind === 'audio' && streams && !streams.some((s) => s.type === 'audio')) throw new Error(t('cutNoAudio'));
       const sub0 = burn ? (job.subtitle ? null : job.embeddedSub ?? null) : null;
-      const soft = kind === 'video' && !burn && target === 'original' && keepTrack && hasSubs;
+      const soft = kind === 'video' && !burn && target === 'original' && keepTrack && hasSubs && !cutOut.length;
       // (A fast cut begins on the keyframe at or before A; the planner decides the rest — exact when that keyframe is
       // unknown or far, or the picture does not play everywhere; MKV when MP4 cannot hold the original streams.)
       let kf: { pts: number; dts: number } | null = null;
-      if (kind === 'video' && mode === 'fast' && !burn) kf = await keyframeAt(input, a, job.src.headers, start0).catch(() => null);
+      if (kind === 'video' && mode === 'fast' && !burn && !cutOut.length) kf = await keyframeAt(input, a, job.src.headers, start0).catch(() => null);
       const audioTrack = job.audioIndex ?? 0;
-      const dd = decideClip({ kind, mode: burn && kind === 'video' ? 'exact' : mode, box, a, b, keyframe: kf?.pts ?? null, streams, mute, picSub: soft && picOnly, target, audioTrack, keepAll, res });
+      const dd = decideClip({ kind, mode: (burn && kind === 'video') || cutOut.length ? 'exact' : mode, box, a, b, keyframe: kf?.pts ?? null, streams, mute, picSub: soft && picOnly, target, audioTrack, keepAll, res });
       const from = dd.from; const len = b - from;
       const outExt = clipOutExt(kind, dd.box);
-      const out = `${outDir}/${base} ${fmt(a).replace(/[:.]/g, '')}-${fmt(b).replace(/[:.]/g, '')}${burn && kind === 'video' ? ' sub' : soft ? ' subs' : ''}.${outExt}`;
-      const plan: ClipPlan = { input, a, b, from, fromDts: dd.mode === 'fast' ? kf?.dts : undefined, out, kind, mode: dd.mode, subs: kind !== 'video' ? 'none' : burn ? 'burn' : soft ? 'soft' : 'none', mute, res, codec, quality, gifWidth, gifFps, android, headers: job.src.headers, box: dd.box, streams, target, audioTrack, keepAll };
+      const out = `${outDir}/${base}${outName || ` ${fmt(a).replace(/[:.]/g, '')}-${fmt(b).replace(/[:.]/g, '')}`}${burn && kind === 'video' ? ' sub' : soft ? ' subs' : ''}.${outExt}`;
+      const plan: ClipPlan = { input, a, b, from, fromDts: dd.mode === 'fast' ? kf?.dts : undefined, out, kind, mode: dd.mode, subs: kind !== 'video' ? 'none' : burn ? 'burn' : soft ? 'soft' : 'none', mute, res, codec, quality, gifWidth, gifFps, android, headers: job.src.headers, box: dd.box, streams, target, audioTrack, keepAll, ...(cutOut.length ? { remove: cutOut } : {}) };
       /** Font files written beside the subtitle (in «fonts»), each with its path and type, for libass or to attach. */
       const writeFonts = async (fams: string[]): Promise<{ path: string; mime: string }[]> => {
         const outF: { path: string; mime: string }[] = []; if (!fams.length) return outF;
@@ -216,7 +239,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       const why = dd.why.includes('shareConvert') ? t('clipWhyShare') : dd.why.some((x) => x === 'keyUnknown' || x === 'keyFar') ? t('clipWhyKey') : dd.why.includes('mkvStreams') ? t('clipWhyMkv') : undefined;
       const { runClip } = await import('./clipJob');
       sh.close();
-      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: len, attempts, from: dd.mode === 'fast' && from < a - 0.05 ? from : undefined, srcName: job.src.name, gif: ownGif, why, verify: { kind, len: kind === 'video' ? len : b - a }, stream: !isLocal || /^https?:/i.test(input) });
+      void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: cutOut.length ? keptLength(b, cutOut) : len, attempts, from: dd.mode === 'fast' && from < a - 0.05 ? from : undefined, srcName: job.src.name, gif: ownGif, why, verify: { kind, len: cutOut.length ? keptLength(b, cutOut) : kind === 'video' ? len : b - a }, stream: !isLocal || /^https?:/i.test(input) });
       return;
     } catch (e) { const m = String((e as Error).message ?? e); sh.body.replaceChildren(h('p', { class: 'empty small' }, /cancel|stopped|255/i.test(m) ? t('cancelled') : m)); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); void cutClipSheet(job); } }, t('back'))); }
   }

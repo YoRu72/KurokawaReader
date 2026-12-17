@@ -89,6 +89,9 @@ export interface PlayerPrefs {
   customButtons: { act: 'seek' | 'speed' | 'jump' | 'ab' | 'shot' | 'sub' | 'audio' | 'subline'; v?: number }[];
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
+  /** A computer's bars laid out per slot in the over-video editor (pcSlots.ts; none: from `bar` and `topTools`), the
+   *  reader's own saved layouts, and the one in use (a shell's id or a saved one's). */
+  pcSlots?: import('./pcSlots').PcPlace[]; pcProfiles?: import('./pcSlots').PcProfile[]; pcProfile?: string;
   /** Gestures: what one tap does; panning the picture when zoomed; a swipe up or down on the subtitle for the next or previous line. */
   singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean; reverseDoubleTap: boolean;
   /** A computer: what a click on the picture does (a double click is full screen either way). */

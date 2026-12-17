@@ -63,4 +63,23 @@ ok('keyframe: 6.0 s (decoded at 5.9) before 7.3; with a 1.4 s start, 4.6', JSON.
 const ass = C.cuesToStyledAss([{ start: 1, end: 2.5, text: 'Hello <i>there</i>\nfriend' }, { start: 3, end: 4, text: 'Top', top: true }], { font: 'Inter', size: 100, color: '#ffffff', outline: '#000000', outlineWidth: 2, bold: true, italic: false, pos: 100, background: 'none' }, 720);
 ok('styled ASS: the font and size (the page\'s em in Inter\'s ASS units), bold, the lines with their breaks and italics', /Style: Default,Inter,59.7,&H00FFFFFF&,/.test(ass) && /,-1,0,0,0,100,100/.test(ass) && ass.includes('Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,Hello {\\i1}there{\\i0}\\Nfriend') && ass.includes(',Top,,0,0,0,,Top'), ass);
 ok('shifted cues: those before the clip left out', C.shiftCues([{ start: 1, end: 2, text: 'a' }, { start: 12, end: 14, text: 'b' }], -10).length === 1);
+// ---- CHAP1: «Remove this part» / «Remove both» — the whole video re-encoded with the stretches left out
+ok('remove: stretches sorted and merged into one select expression', C.removeExpr([[90, 180], [10, 20], [15, 30], [5, 5]]) === 'between(t,10.000,30.000)+between(t,90.000,180.000)');
+ok('remove: the length kept', Math.abs(C.keptLength(1440, [[60, 150], [1300, 1390]]) - 1260) < 0.01 && C.keptLength(100, []) === 100 && Math.abs(C.keptLength(100, [[90, 200]]) - 90) < 0.01);
+{ const rm = run({ a: 0, b: 1440, from: 0, mode: 'exact', android: false, remove: [[60, 150], [1300, 1390]] })[0]; const vf = rm[rm.indexOf('-vf') + 1]; const af = rm[rm.indexOf('-af') + 1];
+  ok('remove: the picture\'s frames of those stretches dropped and the rest closed up, before scaling', vf.startsWith("select='not(between(t,60.000,150.000)+between(t,1300.000,1390.000))',setpts=N/FRAME_RATE/TB,scale="), vf);
+  ok('remove: the sound the same, re-encoded (never copied)', af === "aselect='not(between(t,60.000,150.000)+between(t,1300.000,1390.000))',asetpts=N/SR/TB" && rm[rm.indexOf('-c:a') + 1] === 'aac', af);
+  const rb = run({ a: 0, b: 1440, from: 0, mode: 'exact', android: false, subs: 'burn', burnFilter: "ass='/t/c.ass'", remove: [[60, 150]] })[0]; const vb = rb[rb.indexOf('-vf') + 1];
+  ok('remove: subtitles burnt in on the video\'s own clock, before the stretches are dropped', vb.startsWith("ass='/t/c.ass',select="), vb);
+  const mu = run({ a: 0, b: 100, from: 0, mode: 'exact', mute: true, remove: [[1, 2]] }); ok('remove: muted — no sound filter', mu.every((x) => !x.includes('-af')));
+  ok('remove: phone encoders all carry it', run({ a: 0, b: 100, from: 0, mode: 'exact', remove: [[1, 2]] }).every((x) => x[x.indexOf('-vf') + 1].startsWith("select='not(")));
+  ok('keep (no remove): no select', run({ mode: 'exact' }).every((x) => !x.join(' ').includes('select='))); }
+// ---- the timeline (src/player/cutTimeline.ts)
+const TL = (() => { const o = esbuild.buildSync({ entryPoints: [path.join(__dirname, '..', 'src/player/cutTimeline.ts')], bundle: true, write: false, format: 'cjs', platform: 'node' }); const mm = {}; new Function('module', 'exports', o.outputFiles[0].text)(mm, mm.exports = {}); return mm.exports; })();
+const w = TL.zoomWindow(100, 130, 1440); ok('timeline: zoomed around A and B with a margin', w.w0 === 90 && w.w1 === 140, w);
+ok('timeline: a short range still at least 10 s wide; inside the video at its ends', (() => { const a = TL.zoomWindow(50, 51, 1440), b = TL.zoomWindow(0, 1, 1440), c = TL.zoomWindow(1438, 1440, 1440); return Math.abs(a.w1 - a.w0 - 10) < 1e-6 && b.w0 === 0 && b.w1 === 10 && c.w1 === 1440 && Math.abs(c.w0 - 1430) < 1e-6; })());
+ok('timeline: the whole video when asked', JSON.stringify(TL.zoomWindow(100, 130, 1440, true)) === '{"w0":0,"w1":1440}');
+ok('timeline: place ↔ time, clamped', TL.fracOf(115, w) === 0.5 && TL.timeAt(0.5, w) === 115 && TL.fracOf(10, w) === 0 && TL.timeAt(2, w) === 140);
+ok('timeline: pictures at each cell\'s middle', TL.thumbTimes({ w0: 0, w1: 40 }, 4).join() === '5,15,25,35');
+ok('Opening and Ending from the skip parts (the first of each)', JSON.stringify(TL.openingEnding([{ kind: 'recap', a: 0, b: 30 }, { kind: 'intro', a: 60, b: 150 }, { kind: 'outro', a: 1300, b: 1390 }, { kind: 'intro', a: 200, b: 210 }])) === '{"op":[60,150],"ed":[1300,1390]}' && JSON.stringify(TL.openingEnding(undefined)) === '{}');
 if (fails) { console.log(`${fails} failed`); process.exit(1); } console.log('all passed');
