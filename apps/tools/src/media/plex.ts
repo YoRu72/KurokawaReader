@@ -27,7 +27,7 @@ async function getJson(url: string, init: { method?: string; headers?: Record<st
   if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
   try { return JSON.parse(r.body || '{}') as Node; } catch { return {}; }
 }
-const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => { const tm = setTimeout(res, ms); signal?.addEventListener('abort', () => { clearTimeout(tm); rej(new DOMException('cancelled', 'AbortError')); }, { once: true }); });
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => { if (signal?.aborted) { rej(new DOMException('cancelled', 'AbortError')); return; } const tm = setTimeout(res, ms); signal?.addEventListener('abort', () => { clearTimeout(tm); rej(new DOMException('cancelled', 'AbortError')); }, { once: true }); });
 
 /** The PIN made and its page to open (the user links it there, signed in to Plex). */
 export async function plexPin(): Promise<{ id: number; code: string; authUrl: string; expires: number }> {
@@ -40,6 +40,8 @@ export async function plexWaitToken(pin: { id: number; expires: number }, signal
   while (Date.now() < pin.expires) {
     await sleep(every, signal);
     const r = await getJson(`${PLEX_TV}/api/v2/pins/${pin.id}`, { headers: plexHeaders() });
+    // (Cancelled while that request was out: stop here, its token unused.)
+    signal?.throwIfAborted();
     if (r.authToken) return String(r.authToken);
   }
   throw new Error('expired');

@@ -64,6 +64,7 @@ async function offPage() {
     calls.push([i.method || 'GET', u, i.headers || {}, i.body]);
     const J = (o, status = 200) => ({ status, headers: {}, body: JSON.stringify(o) });
     if (u.startsWith('https://plex.tv/api/v2/pins?')) return J(PLEX_TV.pin, 201);
+    if (u === 'https://plex.tv/api/v2/pins/4343') { globalThis.__abortMid?.abort(); return J({ id: 4343, authToken: 'LATE' }); }
     if (u === 'https://plex.tv/api/v2/pins/4242') return J(++pinAsks < 3 ? { id: 4242 } : { id: 4242, authToken: 'USERTOK' });
     if (u.startsWith('https://plex.tv/api/v2/resources')) return J(i.headers['X-Plex-Token'] === 'USERTOK' ? PLEX_TV.resources : []);
     if (u.startsWith('http://plex.test:32400')) {
@@ -89,6 +90,9 @@ async function offPage() {
   const tok = await P.plexWaitToken(pin, undefined, 1); ok('asked again until linked', tok === 'USERTOK' && pinAsks === 3);
   let expired = ''; await P.plexWaitToken({ id: 1, expires: Date.now() - 1 }).catch((e) => { expired = e.message; }); ok('an expired PIN says so', expired === 'expired');
   const ab = new AbortController(); setTimeout(() => ab.abort(), 5); let aborted = ''; await P.plexWaitToken({ id: 4242, expires: Date.now() + 60000 }, ab.signal, 50).catch((e) => { aborted = e.name; }); ok('cancelled when the sheet closes', aborted === 'AbortError');
+  // (Cancelled while a poll is out: its token is not used, and no later wait hangs on the spent signal.)
+  globalThis.__abortMid = new AbortController(); let mid = ''; await P.plexWaitToken({ id: 4343, expires: Date.now() + 60000 }, globalThis.__abortMid.signal, 1).then((tk) => { mid = `token ${tk}`; }, (e) => { mid = e.name; }); ok('cancelled during a poll: no token', mid === 'AbortError', mid);
+  let pre = ''; await P.plexWaitToken({ id: 4242, expires: Date.now() + 60000 }, globalThis.__abortMid.signal, 1).catch((e) => { pre = e.name; }); ok('an already cancelled wait stops at once', pre === 'AbortError', pre);
   const found = await P.plexServers(tok);
   ok('only servers, each with its address: a local direct one before a relay; host:port built when no uri', found.length === 2 && found[0].url === 'http://plex.test:32400' && found[0].token === 'SRVTOK' && found[0].owned && found[1].url === 'http://friend.plex.test:32400' && !found[1].owned && !found[1].available, found);
   // Ids, items.
