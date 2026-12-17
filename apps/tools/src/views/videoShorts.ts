@@ -12,6 +12,24 @@ const state = (): State => { try { return { loved: [], blocked: [], seed: 1, ...
 const save = (s: State) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* full */ } };
 const dur = (ms: number) => { const s = Math.round(ms / 1000); return localDigits(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); };
 
+const SHAPE = 'kt.videos.shape'; type Shape = { w: number; h: number; d: number };
+const shapes = (): Record<string, Shape> => { try { return JSON.parse(localStorage.getItem(SHAPE) ?? '{}') as Record<string, Shape>; } catch { return {}; } };
+/** Each walked video's width, height and length (ms) filled in, from what was read before or from the file itself;
+ *  `redraw` once some were found. At most 400 read a visit, the chosen Shorts folders' first. */
+async function shapeWalked(lib: Vid[], folders: () => string[], probe: (p: string) => Promise<L.Probe | null>, redraw: () => void): Promise<void> {
+  const kept = shapes(); const key = (v: Vid) => `${v.path}|${v.mtime}|${v.size}`;
+  const put = (v: Vid, s: Shape) => { v.width = s.w; v.height = s.h; if (!v.duration) v.duration = s.d; };
+  const todo: Vid[] = [];
+  for (const v of lib) { if (!v.walked || v.width || v.height) continue; const s = kept[key(v)]; if (s) put(v, s); else todo.push(v); }
+  const fs = folders(); const inF = (v: Vid) => fs.some((f) => L.under(L.dirKey(v), f));
+  const q = [...todo.filter(inF), ...todo.filter((v) => !inF(v))].slice(0, 400); let found = 0;
+  for (let i = 0; i < q.length; i += 2) {
+    await Promise.all(q.slice(i, i + 2).map(async (v) => { const r = await probe(v.path).catch(() => null); const vs = r?.streams.find((x) => x.type === 'video'); const s = { w: vs?.width ?? 0, h: vs?.height ?? 0, d: Math.round((r?.duration ?? 0) * 1000) }; kept[key(v)] = s; if (s.w || s.h) { put(v, s); found++; } }));
+    if (found && (i % 40 === 38 || i + 2 >= q.length)) { found = 0; try { const ks = Object.keys(kept); for (const k of ks.slice(0, Math.max(0, ks.length - 5000))) delete kept[k]; localStorage.setItem(SHAPE, JSON.stringify(kept)); } catch { /* full */ } redraw(); }
+  }
+  if (q.length) try { localStorage.setItem(SHAPE, JSON.stringify(kept)); } catch { /* full */ }
+}
+
 export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promise<void> {
   const V = await import('./videosLocal');
   if (!V.hasLibrary()) { out.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('film')), h('p', null, t('vlShortsNoLibrary')))); return; }
@@ -41,10 +59,11 @@ export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promis
     const love = iconButton('heart', loved ? t('vlShortsUnlove') : t('vlShortsLove'), () => { const s = state(); const on = !s.loved.includes(v.path); s.loved = on ? [v.path, ...s.loved] : s.loved.filter((x) => x !== v.path); save(s); st = s; love.classList.toggle('on', on); love.setAttribute('aria-pressed', String(on)); toast(on ? t('vlShortsLovedToast') : t('vlShortsUnlovedToast')); });
     love.classList.toggle('on', loved); love.setAttribute('aria-pressed', String(loved));
     const el = h('article', { class: 'vl-short', 'data-path': v.path, 'aria-posinset': String(i + 1), 'aria-setsize': String(items.length) },
-      h('button', { type: 'button', class: 'vl-short-play', 'aria-label': `${t('play')} ${v.name}`, onclick: () => { const q = pr.shortsAuto ? items.slice(i) : [v]; void V.playList(q, 0); } }, pic, h('span', { class: 'vl-short-icon' }, icon('play'))),
+      h('button', { type: 'button', class: 'vl-short-play', 'aria-label': `${t('play')} ${v.name}`, onclick: () => { const at = items.findIndex((x) => x.path === v.path); const q = pr.shortsAuto && at >= 0 ? items.slice(at) : [v]; void V.playList(q, 0); } }, pic, h('span', { class: 'vl-short-icon' }, icon('play'))),
       h('div', { class: 'vl-short-side' }, love,
-        iconButton('eyeOff', t('vlShortsBlock'), () => { const s = state(); s.blocked = [...new Set([v.path, ...s.blocked])]; save(s); el.remove(); toast(t('vlShortsBlockedToast')); }),
-        ...(V.canJobs() ? [iconButton('trash', t('delete'), () => V.deleteSheet([v], () => { el.remove(); }))] : []),
+        // (Out of the feed's queue too, and a deleted one out of the library read here: it does not come back on a redraw.)
+        iconButton('eyeOff', t('vlShortsBlock'), () => { const s = state(); s.blocked = [...new Set([v.path, ...s.blocked])]; save(s); items = items.filter((x) => x.path !== v.path); el.remove(); toast(t('vlShortsBlockedToast')); }),
+        ...(V.canJobs() ? [iconButton('trash', t('delete'), () => V.deleteSheet([v], () => { items = items.filter((x) => x.path !== v.path); lib = lib.filter((x) => x.path !== v.path); el.remove(); }))] : []),
         iconButton('info', t('details'), () => void V.mediaInfoSheet(v.path, v.name, v.size))),
       h('div', { class: 'vl-short-text' }, h('b', { dir: 'auto' }, v.name), h('small', { class: 'src' }, [v.duration ? dur(v.duration) : '', L.baseOf(L.dirKey(v))].filter(Boolean).join(' · '))));
     return el;
@@ -68,5 +87,8 @@ export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promis
       sw(t('vlShortsAuto'), pr.shortsAuto, (v) => set({ shortsAuto: v }), t('vlShortsAutoHint')),
       h('h4', null, t('vlShortsFolders')), folders, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: pickFolder }, icon('folderPlus'), t('vlShortsAddFolder'))));
   };
+  // (A file found by the app's own walk — every one on a computer — has no picture size or length from a media index:
+  // read from the file (kept by path, time and size), else no Shorts could ever be found among them.)
+  void shapeWalked(lib, () => pr.shortsFolders, V.probe, () => { if (feed.isConnected) draw(); });
   draw(); void offs;
 }

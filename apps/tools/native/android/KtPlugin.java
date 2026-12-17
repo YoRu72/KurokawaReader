@@ -1706,12 +1706,17 @@ public class KtPlugin extends Plugin {
     /** A video's small picture as a data: URL: kept on disk (by its id, path, time and size); else Android's own
      *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
-        final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
+        final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime0 = longArg(call, "mtime", 0L); final long size0 = longArg(call, "size", 0L);
         // (LIB-31) A cover beside the video first when asked; the frame at the share of its length chosen (-1: as before).
         final int pos = (int) longArg(call, "pos", -1L); final boolean covers = Boolean.TRUE.equals(call.getBoolean("covers", false));
         bg.execute(() -> {
             try {
-                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size + (pos >= 0 ? "|p" + pos : "") + (covers ? "|c" : "");
+                // (Asked without a time and size — a row of Recent —: the file's own, so another file later saved under the
+                // same path is not given this one's picture. With covers, the folder's time too: a poster added later shows.)
+                File vf = path == null || path.isEmpty() ? null : new File(path);
+                long mtime = mtime0, size = size0; if (vf != null && mtime == 0 && size == 0) { mtime = vf.lastModified(); size = vf.length(); }
+                File vdir = vf == null ? null : vf.getParentFile();
+                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size + (pos >= 0 ? "|p" + pos : "") + (covers ? "|c" + (vdir == null ? "" : vdir.lastModified()) : "");
                 String kept = KtFiles.diskThumb(getContext(), key);
                 if (kept != null) { JSObject r = new JSObject(); r.put("url", kept); call.resolve(r); return; }
                 android.graphics.Bitmap b = null;

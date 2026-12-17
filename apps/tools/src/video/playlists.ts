@@ -50,6 +50,16 @@ export function moveItem(id: string, from: number, to: number): void {
 export const setCover = (id: string, cover: string | undefined): void => { edit(id, (p) => { if (cover) p.cover = cover; else delete p.cover; }); };
 /** The item that began to play (from the list): «Resume» starts from it next time. */
 export function markPlayed(id: string, key: string): void { const all = playlists(); const p = all.find((x) => x.id === id); if (!p) return; p.last = key; p.lastAt = Date.now(); put(all); }
+/** A file renamed or moved (a folder: everything in it): its items and the item last played follow it. `re` maps a
+ *  path to its new one (the same path when it did not move). */
+export function pathMoved(re: (p: string) => string): void {
+  const all = playlists(); let changed = false;
+  for (const p of all) {
+    for (const x of p.items) if (x.path) { const to = re(x.path); if (to !== x.path) { x.path = to; changed = true; } }
+    if (p.last && !/^[a-z][a-z0-9+.-]*:\/\//i.test(p.last)) { const to = re(p.last); if (to !== p.last) { p.last = to; changed = true; } }
+  }
+  if (changed) put(all);
+}
 /** Where «Resume» starts: the list's item the player remembers playing last (`mem`: the player's memory, keyed by a
  *  file's path or an address — the player went on through the list by itself too), else the one last started from
  *  the list, else the first; -1 when none of it was played. */

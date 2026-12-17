@@ -48,8 +48,13 @@ export const stemOf = (n: string): string => { const i = n.lastIndexOf('.'); ret
 export const extOf = (n: string): string => { const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1).toLowerCase() : ''; };
 /** (LIB-01) The folder a video is in, by its full path — two «Movies» folders stay two. */
 export const dirKey = (v: Vid): string => v.dir || dirOf(v.path) || v.folder || '—';
-/** `p` is `root` or inside it. */
-export const under = (p: string, root: string): boolean => p === root || p.startsWith(root.endsWith('/') ? root : root + '/');
+/** A computer's path (C:\\…, \\\\server\\…) read with «/» for comparing; a phone's left as it is (a «\\» is a name's there). */
+const isWin = (p: string): boolean => /^[A-Za-z]:|^\\\\/.test(p);
+export const slashed = (p: string): string => (isWin(p) ? p.replace(/\\/g, '/') : p);
+/** Back to the separator `like` uses. */
+const sepLike = (p: string, like: string): string => (isWin(like) && like.includes('\\') ? p.replace(/\//g, '\\') : p);
+/** `p` is `root` or inside it (either separator on a computer). */
+export const under = (p: string, root: string): boolean => { const a = slashed(p), r = slashed(root); return a === r || a.startsWith(r.endsWith('/') ? r : r + '/'); };
 
 /* ---------- folders and sorting ---------- */
 export type Folder = { key: string; name: string; vids: Vid[]; count: number; size: number; length: number; newest: number };
@@ -116,6 +121,14 @@ export function markAs(mem: Record<string, Mem>, v: { path: string; duration: nu
 export function memMoved(mem: Record<string, Mem>, from: string, to: string): Record<string, Mem> {
   const out: Record<string, Mem> = {}; for (const [k, m] of Object.entries(mem)) { if (k === from) out[to] = m; else if (under(k, from)) out[to + k.slice(from.length)] = m; else out[k] = m; } return out;
 }
+/** (LIB-19) The files a move carried, each with the path it arrived as: those the job says it placed; an engine that
+ *  does not say, those it did not leave behind (`remaining`), under their plain names. A skipped, failed or cancelled
+ *  file is in neither. */
+export function jobMoved(paths: string[], e: { placed?: Record<string, string>; remaining?: string[] }, dest: string): [string, string][] {
+  if (e.placed) return paths.filter((p) => e.placed![p]).map((p) => [p, e.placed![p]]);
+  const left = new Set(e.remaining ?? []); const sep = dest.includes('\\') && !dest.includes('/') ? '\\' : '/';
+  return paths.filter((p) => !left.has(p)).map((p) => [p, `${dest.replace(/[\\/]+$/, '')}${sep}${baseOf(p)}`]);
+}
 export function memDropped(mem: Record<string, Mem>, gone: string[]): Record<string, Mem> { const out = { ...mem }; for (const k of Object.keys(out)) if (gone.some((g) => under(k, g))) delete out[k]; return out; }
 
 /* ---------- the tree (LIB-30) ---------- */
@@ -123,18 +136,21 @@ export type Node = { path: string; name: string; count: number; size: number; le
 /** Where the tree starts: the deepest folder every video is under. */
 export function treeRoot(all: Vid[]): string {
   const ds = [...new Set(all.map(dirKey))]; if (!ds.length) return '/';
-  let pre = ds[0].split('/'); for (const d of ds) { const p = d.split('/'); let i = 0; while (i < pre.length && i < p.length && pre[i] === p[i]) i++; pre = pre.slice(0, i); }
-  return pre.join('/') || '/';
+  let pre = slashed(ds[0]).split('/'); for (const d of ds) { const p = slashed(d).split('/'); let i = 0; while (i < pre.length && i < p.length && pre[i] === p[i]) i++; pre = pre.slice(0, i); }
+  return sepLike(pre.join('/'), ds[0]) || '/';
 }
 /** A folder of the tree: its subfolders that hold videos (somewhere under them) and its own videos. `flatten`: a
  *  folder with no videos of its own and one subfolder is passed through to it («Show/Season 1» as one step). */
 export function treeAt(all: Vid[], at: string, flatten: boolean): { dirs: Node[]; vids: Vid[] } {
-  const base = at === '/' ? '' : at; const vids: Vid[] = []; const kids = new Map<string, Vid[]>();
-  for (const v of all) { const d = dirKey(v); if (d === at) { vids.push(v); continue; } if (!d.startsWith(base + '/')) continue; const c = base + '/' + d.slice(base.length + 1).split('/')[0]; (kids.get(c) ?? kids.set(c, []).get(c)!).push(v); }
+  const base = at === '/' ? '' : at; const nb = slashed(base); const vids: Vid[] = []; const kids = new Map<string, Vid[]>();
+  // (A computer's back-slashed paths compared with «/»; above two of its drives the top is '/', «C:» and «D:» its folders.)
+  for (const v of all) {
+    const d = slashed(dirKey(v)); if (d === slashed(at)) { vids.push(v); continue; }
+    const drive = nb === '' && !d.startsWith('/'); if (!drive && !d.startsWith(nb + '/')) continue; const c = sepLike((drive ? '' : nb + '/') + (drive ? d : d.slice(nb.length + 1)).split('/')[0], dirKey(v)); (kids.get(c) ?? kids.set(c, []).get(c)!).push(v); }
   const dirs: Node[] = [...kids.entries()].map(([p, vs]) => {
     let path = p;
     if (flatten) for (;;) { const sub = treeAt(vs, path, false); if (sub.vids.length || sub.dirs.length !== 1) break; path = sub.dirs[0].path; }
-    return { path, name: path.slice(base.length + 1), count: vs.length, size: vs.reduce((s, v) => s + v.size, 0), length: vs.reduce((s, v) => s + (v.duration || 0), 0), newest: Math.max(...vs.map((v) => v.mtime)), sample: vs.reduce((a, b) => (b.mtime > a.mtime ? b : a)) };
+    return { path, name: base === '' && !path.startsWith('/') ? path : path.slice(base.length + 1), count: vs.length, size: vs.reduce((s, v) => s + v.size, 0), length: vs.reduce((s, v) => s + (v.duration || 0), 0), newest: Math.max(...vs.map((v) => v.mtime)), sample: vs.reduce((a, b) => (b.mtime > a.mtime ? b : a)) };
   });
   return { dirs, vids };
 }

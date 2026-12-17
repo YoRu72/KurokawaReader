@@ -71,6 +71,19 @@ const V = (id, p, o = {}) => ({ id, path: p, name: p.split('/').pop(), folder: p
   M.memoryMoved('/sdcard/Movies/Old.mkv', '/sdcard/Movies/New.mkv'); ok('LIB-20: a rename keeps where it was left', M.readMem()['/sdcard/Movies/New.mkv']?.pos === 42 && !M.readMem()['/sdcard/Movies/Old.mkv']);
   ok('LIB-20: its mark and pin follow the rename', JSON.parse(localStorage.getItem('kt.videos.marks'))['/sdcard/Movies/New.mkv'] === 'new' && JSON.parse(localStorage.getItem('kt.videos.pins'))['*'].join() === '/sdcard/Movies/New.mkv,/sdcard/Other.mkv');
   M.memoryGone(['/sdcard/Movies/New.mkv']); ok('LIB-20: a deleted file forgotten', !Object.keys(M.readMem()).length);
+  // (LIB-N6) a rename followed by the playlists that hold the file and by Shorts' loved and blocked lists
+  localStorage.setItem('kt.playlists', JSON.stringify([{ id: 'a', name: 'L', kind: 'user', items: [{ path: '/sdcard/Movies/ep01.mkv', name: 'ep01.mkv', added: 1 }, { url: 'https://x/ep01.mkv', name: 'u', added: 1 }], created: 1, updated: 1, last: '/sdcard/Movies/ep01.mkv' }]));
+  localStorage.setItem('kt.videos.shorts', JSON.stringify({ loved: ['/sdcard/Movies/ep01.mkv'], blocked: ['/sdcard/Movies/ep01.mkv', '/x.mp4'], seed: 3 }));
+  M.memoryMoved('/sdcard/Movies/ep01.mkv', '/sdcard/Movies/Episode 01.mkv');
+  const pl1 = JSON.parse(localStorage.getItem('kt.playlists'))[0]; const st1 = JSON.parse(localStorage.getItem('kt.videos.shorts'));
+  ok('LIB-N6: a playlist\'s item and its «last» follow a rename, an address untouched', pl1.items[0].path === '/sdcard/Movies/Episode 01.mkv' && pl1.items[1].url === 'https://x/ep01.mkv' && pl1.last === '/sdcard/Movies/Episode 01.mkv', pl1);
+  ok('LIB-N6: Shorts\' loved and blocked follow it', st1.loved[0] === '/sdcard/Movies/Episode 01.mkv' && st1.blocked.join() === '/sdcard/Movies/Episode 01.mkv,/x.mp4' && st1.seed === 3, st1);
+
+  // ---- LIB-N1: a move's files, from what the job tells (never from «name: why» lines)
+  const mvp = ['/s/a.mkv', '/s/b.mkv', '/s/c.mkv'];
+  ok('LIB-N1: only the files the job placed, where it placed them', JSON.stringify(L.jobMoved(mvp, { placed: { '/s/a.mkv': '/d/a (1).mkv' }, remaining: ['/s/b.mkv', '/s/c.mkv'] }, '/d')) === JSON.stringify([['/s/a.mkv', '/d/a (1).mkv']]));
+  ok('LIB-N1: nothing placed (all skipped or cancelled): nothing moved', L.jobMoved(mvp, { placed: {}, remaining: mvp }, '/d').length === 0);
+  ok('LIB-N1: an engine without «placed»: what it did not leave behind, by its plain name', JSON.stringify(L.jobMoved(mvp, { remaining: ['/s/b.mkv'] }, 'D:\\Clips')) === JSON.stringify([['/s/a.mkv', 'D:\\Clips\\a.mkv'], ['/s/c.mkv', 'D:\\Clips\\c.mkv']]));
 
   // ---- LIB-30
   ok('LIB-30: the tree starts at the deepest common folder', L.treeRoot(lib) === '/sdcard' && L.treeRoot([V(1, '/a/b/c.mkv')]) === '/a/b');
@@ -79,6 +92,15 @@ const V = (id, p, o = {}) => ({ id, path: p, name: p.split('/').pop(), folder: p
   const flat = L.treeAt(lib, '/sdcard', true);
   ok('LIB-30: flattened, a chain of single folders is one step', flat.dirs.find((d) => d.path === '/sdcard/Anime/Show')?.name === 'Anime/Show' && flat.dirs.find((d) => d.path === '/sdcard/DCIM/Camera')?.name === 'DCIM/Camera');
   ok('LIB-30: a season\'s videos', L.treeAt(lib, '/sdcard/Anime/Show/S01', true).vids.length === 2);
+  // (LIB-N3) a computer's back-slashed paths
+  const W = (id, p) => ({ ...V(id, p), name: p.split('\\').pop(), folder: p.split('\\').slice(-2)[0], dir: p.slice(0, p.lastIndexOf('\\')) });
+  const wl = [W(1, 'C:\\Videos\\Show\\S1\\e1.mkv'), W(2, 'C:\\Videos\\Show\\S2\\e1.mkv'), W(3, 'C:\\Videos\\Film\\f.mkv')];
+  const wr = L.treeRoot(wl); const wt = L.treeAt(wl, wr, false);
+  ok('LIB-N3: Windows: the tree\'s root and its folders', wr === 'C:\\Videos' && wt.dirs.map((d) => d.path).sort().join() === 'C:\\Videos\\Film,C:\\Videos\\Show' && wt.dirs.find((d) => d.name === 'Show').count === 2, { wr, d: wt.dirs.map((d) => [d.path, d.name]) });
+  ok('LIB-N3: Windows: a hidden folder takes its subfolders, not a neighbour', L.visible(wl, ['C:\\Videos\\Show']).length === 1 && L.visible(wl, ['C:\\Videos\\Sho']).length === 3 && L.under('C:\\Videos\\Show\\S1', 'C:\\Videos'));
+  const two = L.treeAt([W(1, 'C:\\A\\x.mkv'), W(2, 'D:\\B\\y.mkv')], L.treeRoot([W(1, 'C:\\A\\x.mkv'), W(2, 'D:\\B\\y.mkv')]), false);
+  ok('LIB-N3: two drives: each a folder at the top', two.dirs.map((d) => d.path).sort().join() === 'C:,D:', two.dirs);
+  ok('LIB-N3: a phone\'s paths as before (a «\\» in a name is a name\'s)', L.under('/a\\b', '/a') === false && L.treeRoot(lib) === '/sdcard');
 
   // ---- LIB-17
   const fold = (s) => s.toLowerCase();

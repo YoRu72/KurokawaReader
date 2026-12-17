@@ -17,7 +17,7 @@ import { readMem, writeMem, memoryMoved, memoryGone } from './vlibMem';
 import type { Vid, Mem, LibPrefs } from './vlib';
 
 type Entry = L.WalkEntry;
-type JobEv = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; failed?: string[]; message?: string; /** (The end) each file that arrived: where it was → the path it was written as («keep both» names it anew). */ placed?: Record<string, string> };
+type JobEv = { id: string; status: 'progress' | 'conflict' | 'done' | 'cancelled' | 'failed'; done?: number; total?: number; files?: number; ofFiles?: number; name?: string; from?: string; to?: string; /** «name: why» lines, not paths. */ failed?: string[]; message?: string; /** (The end) each file that arrived: where it was → the path it was written as («keep both» names it anew). */ placed?: Record<string, string>; /** (A move's end) what is still where it was. */ remaining?: string[] };
 type Plug = {
   mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }>; mediaVideos?(): Promise<{ videos: Vid[] }>;
   videoThumb?(o: { id: number; path?: string; mtime?: number; size?: number; pos?: number; covers?: boolean }): Promise<{ url: string }>; videoThumbsClear?(): Promise<unknown>;
@@ -135,7 +135,8 @@ function noIndex(out: HTMLElement, route: { folder?: string }, offs: (() => void
       ...(can ? [h('button', { type: 'button', class: 'btn primary', onclick: async () => { const d = await pickDir(); if (!d) return; L.setLibPrefs({ roots: [...L.libPrefs().roots, d] }); forgetLibrary(); out.replaceChildren(); void localView(out, route, offs); } }, icon('folderPlus'), t('vlAddRoot'))] : [])));
 }
 export async function pickDir(): Promise<string | null> {
-  const p = plug(); if (p?.pickDir) { try { const r = await p.pickDir(); return r.dir && !r.dir.startsWith('content:') ? r.dir : null; } catch { return null; } }
+  // (A memory card's or a USB drive's folder comes back as a content: address, which no path reaches: said, not silent.)
+  const p = plug(); if (p?.pickDir) { try { const r = await p.pickDir(); if (r.dir?.startsWith('content:')) { toast(t('vlPickNotPath'), 'error'); return null; } return r.dir || null; } catch { return null; } }
   const d = desk(); if (d?.pickDir) { const r = await d.pickDir().catch(() => null) as string | { dir?: string; path?: string } | null; return typeof r === 'string' ? r : r?.dir ?? r?.path ?? null; }
   return null;
 }
@@ -279,7 +280,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
       row('play', t('vlPlayFolder'), () => void playList(vs, Math.max(0, L.playTarget(vs, readMem())))),
       row('pin', pinOn ? t('vlUnpin') : t('vlPin'), () => { L.togglePin(n.path, viewKey, pr.pinsIsolate); draw(); }),
       row('eyeOff', t('vlHideFolder'), () => { const was = L.libPrefs().excluded; pr = L.setLibPrefs({ excluded: [...was, n.path] }); draw(); offerUndo(t('vlHidden', { name: n.name }), () => { pr = L.setLibPrefs({ excluded: was }); draw(); }, () => { pr = L.setLibPrefs({ excluded: [...was, n.path] }); draw(); }); }),
-      ...(plug() ? [row('lock', t('vaultLock'), () => void toVault(vs.map((v) => v.path), () => undefined))] : []),
+      ...(plug() ? [row('lock', t('vaultLock'), () => void toVault(vs.map((v) => v.path), forgetLibraryIfChanged))] : []),
       row('info', t('details'), () => summarySheet(vs, n.path))));
   };
   // ---- one video's menu (also on a computer's right click)
@@ -294,11 +295,12 @@ function drawLib(body: HTMLElement, c: Ctx): void {
       row('check', t('vlMarkAs'), () => markSheet([v], draw)),
       row('pin', pinOn ? t('vlUnpin') : t('vlPin'), () => { L.togglePin(v.path, viewKey, pr.pinsIsolate); draw(); }),
       row('grid', t('vlSelect'), () => { selOn = true; sel.clear(); toggleSel(v.path); }),
-      ...(canRename() ? [row('pen', t('rename'), () => renameSheet(v, draw))] : []),
-      ...(canJobs() ? [row('copy', t('filesCopy'), () => void fileJob('copy', [v], draw)), row('scissors', t('filesMove'), () => void fileJob('move', [v], draw)), row('trash', t('delete'), () => deleteSheet([v], draw))] : []),
+      // (A rename, a copy, a move, a deletion or the vault let the library go: read again, not drawn from nothing.)
+      ...(canRename() ? [row('pen', t('rename'), () => renameSheet(v, forgetLibraryIfChanged))] : []),
+      ...(canJobs() ? [row('copy', t('filesCopy'), () => void fileJob('copy', [v], forgetLibraryIfChanged)), row('scissors', t('filesMove'), () => void fileJob('move', [v], forgetLibraryIfChanged)), row('trash', t('delete'), () => deleteSheet([v], forgetLibraryIfChanged))] : []),
       ...(plug()?.shareFile ? [row('share', t('share'), () => void share([v]))] : []),
       ...(ktPlugin() ? [row('external', t('openWithPlayer'), () => void plug()?.openWith?.({ path: v.path, mime: 'video/*', title: v.name }))] : []),
-      ...(plug() ? [row('lock', t('vaultLock'), () => void toVault([v.path], draw))] : []),
+      ...(plug() ? [row('lock', t('vaultLock'), () => void toVault([v.path], forgetLibraryIfChanged))] : []),
       row('copy', t('filesCopyPath'), () => { void navigator.clipboard?.writeText(v.path); toast(t('copied')); }),
       row('info', t('details'), () => void mediaInfoSheet(v.path, v.name, v.size))));
   };
@@ -322,8 +324,9 @@ export function parentRoute(folder: string): string {
 function crumbs(folder: string, tree: boolean): HTMLElement {
   const pr = L.libPrefs(); const name = L.baseOf(folder) || folder;
   if (!tree) return h('div', { class: 'row videos-crumb' }, iconButton('back', t('back'), () => up('/videos?tab=phone')), h('span', { class: 'grow vl-crumb-name' }, h('b', { dir: 'auto' }, name), pr.fieldsF.path ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null));
-  const root = L.treeRoot(L.visible(cache ?? [], pr.excluded)); const rel = L.under(folder, root) ? folder.slice(root.length).replace(/^\//, '') : folder; const parts = rel ? rel.split('/') : [];
-  const steps = [h('button', { type: 'button', class: 'chip', onclick: () => navigate('/videos?tab=phone') }, icon('storage'), L.baseOf(root) || '/'), ...parts.map((p, i) => { const to = `${root === '/' ? '' : root}/${parts.slice(0, i + 1).join('/')}`; return h('button', { type: 'button', class: 'chip' + (i === parts.length - 1 ? ' on' : ''), dir: 'auto', onclick: () => navigate(`/videos?tab=phone&folder=${encodeURIComponent(to)}`) }, p); })];
+  const root = L.treeRoot(L.visible(cache ?? [], pr.excluded)); const rel = L.under(folder, root) ? folder.slice(root === '/' ? 0 : root.length).replace(/^[\\/]/, '') : folder; const parts = rel ? rel.split(/[\\/]/) : [];
+  const sep = folder.includes('\\') ? '\\' : '/'; // (a computer's own separator kept in the steps' paths)
+  const steps = [h('button', { type: 'button', class: 'chip', onclick: () => navigate('/videos?tab=phone') }, icon('storage'), L.baseOf(root) || '/'), ...parts.map((p, i) => { const to = root === '/' ? (/^[A-Za-z]:$/.test(parts[0] ?? '') ? '' : '/') + parts.slice(0, i + 1).join(sep) : `${root}${sep}${parts.slice(0, i + 1).join(sep)}`; return h('button', { type: 'button', class: 'chip' + (i === parts.length - 1 ? ' on' : ''), dir: 'auto', onclick: () => navigate(`/videos?tab=phone&folder=${encodeURIComponent(to)}`) }, p); })];
   return h('div', { class: 'row videos-crumb vl-tree-crumb' }, iconButton('back', t('back'), () => up(parentRoute(folder))), h('nav', { class: 'vl-steps', 'aria-label': t('vlPathSteps') }, ...steps), pr.treePath ? h('small', { class: 'src vl-path', dir: 'ltr' }, folder) : null);
 }
 
@@ -363,6 +366,13 @@ const jobsApi = (): { job: NonNullable<Plug['filesJob']>; cancel: NonNullable<Pl
 };
 export const canJobs = (): boolean => !!jobsApi();
 export const canRename = (): boolean => !!(plug()?.filesRename || desk()?.filesRename);
+/** Whether each file is still there (false: gone; missing: could not be told). */
+async function stillThere(paths: string[]): Promise<Record<string, boolean>> {
+  const fx = (plug() ?? desk()) as unknown as { filesStat?(o: { path: string; shallow?: boolean }): Promise<{ exists?: boolean }> } | null; const out: Record<string, boolean> = {};
+  if (!fx?.filesStat) return out;
+  for (let i = 0; i < paths.length; i += 8) await Promise.all(paths.slice(i, i + 8).map(async (p) => { try { const r = await fx.filesStat!({ path: p, shallow: true }); if (typeof r?.exists === 'boolean') out[p] = r.exists; } catch { /* unknown */ } }));
+  return out;
+}
 /** A copy, a move or a delete with its progress (each file, all of them, cancel) and the name-taken question. */
 export async function fileJob(op: 'copy' | 'move' | 'delete', vs: { path: string; name: string }[], done: () => void): Promise<void> {
   const api = jobsApi(); if (!api) return;
@@ -372,7 +382,7 @@ export async function fileJob(op: 'copy' | 'move' | 'delete', vs: { path: string
   const name = h('p', { class: 'src', dir: 'auto' }, '…'); const bar = h('progress', { class: 'vl-progress', max: 1, value: 0 }) as HTMLProgressElement; const files = h('small', { class: 'src' });
   const ask = h('div', { class: 'vl-ask' });
   sh.body.append(name, bar, files, ask); sh.actions.append(h('button', { type: 'button', class: 'btn tonal danger', onclick: () => void api.cancel({ id }) }, icon('close'), t('cancel')));
-  const sub = await api.listen((e) => {
+  const sub = await api.listen(async (e) => {
     if (e.id !== id) return;
     if (e.status === 'progress') { name.textContent = e.name ?? ''; bar.value = e.total ? (e.done ?? 0) / e.total : 0; files.textContent = e.ofFiles ? `${localDigits(e.files ?? 0)} / ${localDigits(e.ofFiles)}` : ''; return; }
     if (e.status === 'conflict') {
@@ -384,11 +394,18 @@ export async function fileJob(op: 'copy' | 'move' | 'delete', vs: { path: string
     sub.remove(); sh.close();
     const failed = e.failed ?? [];
     if (e.status === 'done' || e.status === 'cancelled') {
-      const ok = vs.map((v) => v.path).filter((p) => !failed.includes(p));
-      // (Its resume point goes where the job wrote it — «keep both» gives it another name —; a shell that does not say: the plain name.)
-      if (op === 'move' && dest) for (const p of ok) memoryMoved(p, e.placed?.[p] ?? `${dest}/${L.baseOf(p)}`);
-      if (op === 'delete') memoryGone(ok);
-      toast(failed.length ? t('filesSomeFailed', { n: localDigits(failed.length), why: '' }) : op === 'delete' ? t('filesDeleted', { n }) : t('vlJobDone'), failed.length ? 'error' : 'info');
+      // (Which files the job did is read from what it tells — where each arrived, what a move left behind —: `failed`
+      // holds «name: why» lines, and a skipped or cancelled file is in neither.)
+      const paths = vs.map((v) => v.path);
+      if (op === 'move' && dest) for (const [p, to] of L.jobMoved(paths, e, dest)) memoryMoved(p, to);
+      let gone = 0;
+      if (op === 'delete') {
+        // (Each file looked at before its memory goes, unless the job ended whole and clean.)
+        const sure = e.status === 'done' && !failed.length ? paths : await stillThere(paths).then((there) => paths.filter((p) => there[p] === false));
+        memoryGone(sure); gone = sure.length;
+      }
+      const msg = failed.length ? t('filesSomeFailed', { n: localDigits(failed.length), why: '' }) : op === 'delete' ? (e.status === 'cancelled' ? t('vlJobCancelled', { n: localDigits(gone) }) : t('filesDeleted', { n: localDigits(gone) })) : e.status === 'cancelled' ? t('vlJobStopped') : t('vlJobDone');
+      toast(msg, failed.length ? 'error' : 'info');
     } else toast(e.message || t('filesFailed'), 'error');
     changedNow(); done();
   });
@@ -489,11 +506,14 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
     if (isLocal(k)) { const q = await queueFor(k); await playList(q, Math.max(0, q.findIndex((x) => x.path === k))); return; }
     if (/^https?:/.test(k)) { const { openPlayer } = await import('./player'); await openPlayer(k, nameOf(k)); }
   };
+  // (A row's picture asked for by the file's real time and size — the library's, then what the look below found —, so
+  // another file saved later under the same path is not shown the first one's picture.)
+  const known = new Map<string, { mtime: number; size: number }>((cache ?? []).map((v) => [v.path, { mtime: v.mtime, size: v.size }]));
   const forget = (keys: string[]) => { const m = readMem(); for (const k of keys) delete m[k]; writeMem(m); all = all.filter(([k]) => !keys.includes(k)); };
   const draw = () => {
     list.replaceChildren(...(all.length ? all.map(([k, m]) => {
       const f = m.watched ? 1 : m.duration ? Math.min(1, m.pos / m.duration) : 0; const local = isLocal(k); const playable = local || /^https?:/.test(k);
-      const tb = local ? thumb({ id: 0, path: k, mtime: 0, size: 0, name: nameOf(k) }) : h('span', { class: 'video-thumb' }, icon('cloud'));
+      const tb = local ? thumb({ id: 0, path: k, mtime: known.get(k)?.mtime ?? 0, size: known.get(k)?.size ?? 0, name: nameOf(k) }) : h('span', { class: 'video-thumb' }, icon('cloud'));
       if (f > 0) tb.append(h('i', { class: 'video-prog', style: { width: `${f * 100}%` } }));
       const row = h('div', { class: 'video-row' + (m.watched ? ' seen' : '') + (sel.has(k) ? ' sel' : ''), 'data-path': k }, tb,
         h('button', { type: 'button', class: 'grow plain', disabled: !playable, onclick: () => { if (selOn) { toggle(k); return; } void play(k); } }, h('b', { dir: 'auto' }, nameOf(k)), h('small', { class: 'src' }, [m.watched ? t('videosWatched') : m.pos ? t('videosLeftAt', { t: dur(m.pos * 1000) }) : '', local ? L.baseOf(L.dirOf(k)) : '', new Date(m.at).toLocaleDateString()].filter(Boolean).join(' · '))),
@@ -527,11 +547,22 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
   out.append(...(shelf ? [h('h4', { class: 'vl-h' }, t('vlRecentFolders')), shelf] : []), list, bar, ...(all.length ? [h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small danger', onclick: () => { if (!confirm(t('videosClearAsk'))) return; const was = readMem(); writeMem({}); all = []; draw(); offerUndo(t('vlCleared'), () => { writeMem(was); all = Object.entries(was).sort((a, b) => b[1].at - a[1].at); draw(); }, () => { writeMem({}); all = []; draw(); }); } }, icon('trash'), t('videosClear')))] : []));
   offs.push(onBack(() => { if (!out.isConnected || !selOn) return false; sel.clear(); selOn = false; paint(); return true; }, 'selection', 'recent selection'));
   // (LIB-20) Files deleted since: hidden from Recent — let go of when «Remove deleted files» is on.
-  const stat = (plug() as unknown as { filesStat?(o: { path: string }): Promise<{ exists: boolean }> } | null)?.filesStat;
-  if (stat) {
-    const gone: string[] = []; const locals = all.filter(([k]) => isLocal(k)).map(([k]) => k);
-    for (let i = 0; i < locals.length; i += 8) { const part = await Promise.all(locals.slice(i, i + 8).map(async (k) => ({ k, e: await stat.call(plug(), { path: k }).then((r) => r.exists !== false, () => true) }))); for (const x of part) if (!x.e) gone.push(x.k); if (!out.isConnected) return; }
-    if (gone.length) { if (pr.dropDeleted) memoryGone(gone); all = all.filter(([k]) => !gone.includes(k)); draw(); }
+  // A file is only let go of when its storage is there and readable and the app may see videos: an ejected memory
+  // card, a USB drive out or access taken away make files look gone too — those rows are hidden for this visit only.
+  const p = plug(); const stat = (p as unknown as { filesStat?(o: { path: string; shallow?: boolean }): Promise<{ exists: boolean; mtime?: number; size?: number }> } | null)?.filesStat;
+  if (stat && p) {
+    const gone: string[] = []; const locals = all.filter(([k]) => isLocal(k)).map(([k]) => k); let fresh = false;
+    for (let i = 0; i < locals.length; i += 8) {
+      const part = await Promise.all(locals.slice(i, i + 8).map(async (k) => ({ k, r: await stat.call(p, { path: k, shallow: true }).catch(() => null) })));
+      for (const x of part) { if (x.r && x.r.exists === false) gone.push(x.k); else if (x.r?.exists && !known.has(x.k) && (x.r.mtime || x.r.size)) { known.set(x.k, { mtime: x.r.mtime ?? 0, size: x.r.size ?? 0 }); fresh = true; } }
+      if (!out.isConnected) return;
+    }
+    if (gone.length && pr.dropDeleted) {
+      const acc = p.mediaAccess ? await p.mediaAccess({}).catch(() => null) : { granted: true };
+      const roots = acc?.granted && !acc.partial ? ((await p.filesRoots?.().catch(() => null))?.roots ?? []) as { path: string; readable?: boolean }[] : [];
+      memoryGone(gone.filter((k) => roots.some((r) => r.readable !== false && L.under(k, r.path))));
+    }
+    if (gone.length || fresh) { all = all.filter(([k]) => !gone.includes(k)); draw(); }
   }
 }
 

@@ -130,6 +130,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   const scansBefore = (await calls()).filter((c) => c === 'scan').length;
   await p.click('.vl-selbtn[aria-label="Delete"]'); await p.locator(`${sheet} .btn.primary.danger`).click(); await p.waitForTimeout(900);
   check('LIB-19: deleted after asking; the library read again', (await calls()).some((c) => c[0] === 'job' && c[1] === 'delete') && (await calls()).filter((c) => c === 'scan').length > scansBefore);
+  // (LIB-N2) A rename from one video's own ⋮ menu: the folder read again, not drawn from an emptied library.
+  await p.waitForSelector('.video-row'); const rowsBefore = (await p.$$('.video-row')).length;
+  await p.click('.video-row[data-path$="Beta.mkv"] [aria-label="More"]'); await p.locator(`${sheet} .dest-row`, { hasText: 'Rename' }).click();
+  await p.fill(`${sheet} input[type=text]`, 'Beta again'); await p.locator(`${sheet} .btn.primary`, { hasText: 'Rename' }).click(); await p.waitForTimeout(900);
+  check('LIB-N2: renamed from its menu, the folder still shows its videos', rowsBefore > 0 && (await p.$$('.video-row')).length === rowsBefore && !(await p.$('.vlib .empty.small')), rowsBefore);
 
   // LIB-02: rescan finds a new video
   await p.click('.vl-tools-row [aria-label="Rescan the library"]'); await p.waitForTimeout(700);
