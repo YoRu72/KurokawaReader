@@ -12,6 +12,7 @@ import type { MpvControl } from './mpv';
 import { getPrefs } from './prefs';
 import { hwdecFor } from './mpvOptions';
 import { clearDecodingChanged, decodingSuspect, resetDecoding } from './decodingState';
+import { onStreamStarted, takeStreamStarted } from '../streams/hooks';
 
 export interface RecoverHost {
   src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; key: string;
@@ -45,12 +46,14 @@ export function attachRecovery(o: RecoverHost): Recover {
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
   const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck, stallMs: stallWaitMs(getPrefs().stallWait), openedPaused: o.openedPaused });
   let stopped = false; let screen: { close(): void } | null = null;
+  // (A stream chosen to play: kept as the last link once its picture shows — streams/autoplay.ts.)
+  let started = takeStreamStarted();
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
   // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the failure screen.)
   const deskMpv = plat === 'desktop' && !!mpv;
   const pictured = () => !deskMpv || video.videoWidth > 0 || SOUND_EXT.test(src.localPath ?? src.name ?? '') || (mpv!.tracksKnown() && !mpv!.tracks().some((x) => x.type === 'video'));
-  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); stubCheck(); } };
+  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); stubCheck(); if (!R.done) started?.(); started = null; } };
   // (A stream picked by itself that turns out only a few minutes long — an add-on's «not available» clip — gives way
   // to the next, as a start that failed does.)
   let stubChecked = false;
@@ -129,6 +132,9 @@ export function attachRecovery(o: RecoverHost): Recover {
       video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay); video.removeEventListener('durationchange', stubCheck);
       video.removeEventListener('resize', onPicture); video.removeEventListener('tracks', onPicture);
       if (leaving) forgetTried(key);
+      // (Reopened — another engine, a retry — before its picture: the next player keeps it if that one starts.)
+      else if (started) onStreamStarted(started);
+      started = null;
     },
   };
 }

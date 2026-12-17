@@ -17,6 +17,7 @@ import type { StreamItem } from './parse';
 import { canPlayExternally } from '../views/player';
 import { markDead, shortIsStub, STUB_TTL_MS, PREFLIGHT_STUB_TTL_MS } from './dead';
 import { runtimeMinutes } from './score';
+import { onStreamStarted } from './hooks';
 import { lastLinkKey, pickPrefs, isEffectivelyEnabled, effectivePrefs, pickStream, lastLink, saveLastLink, dropLastLink, saveBinge, bingeOf, fallbackActive, FallbackRun, nextCandidate, UNLIMITED, HARD_TIMEOUT_MS, type PickCtx, type PickPrefs } from './pick';
 
 /** What a failing start is told: the reason; true when the next stream is taken (the failing start then ends quietly). */
@@ -106,8 +107,11 @@ const ctxOf = (w: WatchTarget, prefs: PickPrefs, langs: string[] = []): PickCtx 
 
 /** One stream started: kept as the last link and the release group; a picked one with failover when that is on. */
 export async function play(w: WatchTarget, s: StreamItem, prefs: PickPrefs = pickPrefs(), o: { auto: boolean; session: Session | null; run?: FallbackRun }): Promise<void> {
-  // (Kept without the services' cache answers: by the time it is played again they are asked afresh.)
-  const key = lastKeyFor(w); saveLastLink(key, { ...s, cached: {} }); if (s.bingeGroup) saveBinge(w.parentId, s);
+  // (Kept without the services' cache answers: by the time it is played again they are asked afresh. Kept once the
+  // player shows its picture — a stream that never starts is not reused —; at once for the outside player, which
+  // says nothing back.)
+  const key = lastKeyFor(w); const keep = () => { saveLastLink(key, { ...s, cached: {} }); if (s.bingeGroup) saveBinge(w.parentId, s); };
+  if (external()) { onStreamStarted(null); keep(); } else onStreamStarted(keep);
   let run = o.run; const active = o.auto && fallbackActive(prefs, external());
   if (active && !run) { run = new FallbackRun(prefs.streamAutoPlayFallbackMaxSources); run.mark(s, false); }
   // (Short enough to be an add-on's «not available» clip: remembered and passed over — ./dead.ts.)

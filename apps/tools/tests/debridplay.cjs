@@ -18,7 +18,7 @@ const STUBS = {
   'streams/gather': `export const gather = async () => { throw new Error('no gather here'); };`,
   'views/player': `export const canPlayExternally = () => false; export const openPlayer = async (...a) => { globalThis.__players.push(a); }; export const playTaskFile = async (...a) => { globalThis.__local.push(a); };`,
   'player/starting': `export const openStart = (o) => { const s = { lines: [], closed: false, cancelled: false, status(x) { s.lines.push(x); }, close() { s.closed = true; }, fail() {}, handover() {} }; globalThis.__starts.push(s); return s; };`,
-  'streams/pick': `export const pickPrefs = () => globalThis.__prefs; export const lastLinkKey = () => 'k'; export const saveLastLink = () => {}; export const saveBinge = () => {}; export const fallbackActive = () => false;
+  'streams/pick': `export const pickPrefs = () => globalThis.__prefs; export const lastLinkKey = () => 'k'; export const saveLastLink = (k, s) => { (globalThis.__saved ??= []).push(s.infoHash); }; export const saveBinge = () => {}; export const fallbackActive = () => false;
     export const isEffectivelyEnabled = () => false; export const effectivePrefs = (p) => p; export const pickStream = async () => ({}); export const lastLink = () => null; export const dropLastLink = () => {}; export const bingeOf = () => null; export class FallbackRun {} export const nextCandidate = async () => null; export const UNLIMITED = 999; export const HARD_TIMEOUT_MS = 1;`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {
@@ -41,7 +41,7 @@ const svc = (id, o = {}) => {
 };
 
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './streams/autoplay'; export * as R from './streams/resolve'; export * as P from './debrid/prepare'; export * as C from './streams/cacheLater';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './streams/autoplay'; export * as HK from './streams/hooks'; export * as R from './streams/resolve'; export * as P from './debrid/prepare'; export * as C from './streams/cacheLater';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const { R, P, C } = M;
   globalThis.__prefs = { streamDebridCached: true }; globalThis.__toasts = []; globalThis.__players = []; globalThis.__starts = [];
@@ -113,6 +113,9 @@ const svc = (id, o = {}) => {
   let wt = w(); await M.play(wt, item(H(20)), globalThis.__prefs, { auto: false, session: null });
   let pl = globalThis.__players.pop();
   ok('Watch now: a cached hash (checked at once) goes to the HTTP player with the service\'s link, not peer to peer', pl && pl[2].origin.url === `https://torbox.example/${H(20)}.mkv` && !Object.keys(pl[2].origin.headers).length && pl[1] === `${H(20)}.mkv` && wt.torrents.length === 0 && a.plays[0].hint.episode === 2, pl && pl[2].origin);
+  // (Kept as the last link only once the player shows its picture: a stream that never starts is not reused.)
+  const keep = M.HK.takeStreamStarted(); const before = (globalThis.__saved ?? []).length; keep?.();
+  ok('the last link is kept when the player starts, not when the stream is chosen', before === 0 && typeof keep === 'function' && globalThis.__saved?.[0] === H(20) && M.HK.takeStreamStarted() === null, [before, globalThis.__saved]);
   const st = globalThis.__starts.at(-1);
   ok('the start screen says where the link comes from, and the player takes it over', st.lines.some((l) => l.startsWith('streamDebridLink') && l.includes('TORBOX')) && pl[2].start === st && !st.closed, st.lines);
   a = svc('torbox', { holds: [H(21)], links: { [H(21)]: { code: 'unauthorized' } } }); globalThis.__services = [a]; globalThis.__toasts = [];
