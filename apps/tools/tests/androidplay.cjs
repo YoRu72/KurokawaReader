@@ -202,6 +202,13 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 420000).un
         await p.evaluate((w) => { const r = [...document.querySelectorAll('.pp-group .row')].find((x) => x.textContent.includes(w)); r?.querySelector('button')?.click(); }, lang === 'ar' ? 'الاتجاه' : 'Orientation'); await p.waitForTimeout(500); await shot(p, `${lang}-${tag}-settings-orientation.png`); }
       await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForTimeout(1200);
       ok(`${lang} ${tag} keys-android: Settings shows Shortcuts on Android`, await p.evaluate(() => !!document.querySelector('[data-card="shortcuts"], #shortcuts, .card-shortcuts') || [...document.querySelectorAll('h2, h3, summary, .card-title, button')].some((x) => /Shortcuts|اختصارات/.test(x.textContent))));
+      // (Only the player's keys a Bluetooth or USB keyboard, a TV box's remote or a controller press there, under a heading
+      // that says so: not the app's computer keys, not the Windows-only ones.)
+      await p.evaluate(() => { location.hash = '#/settings/shortcuts'; }); await p.waitForSelector('#shortcuts .kt-key-row', { state: 'attached', timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+      const sc = await p.evaluate(() => ({ tables: [...new Set([...document.querySelectorAll('#shortcuts .kt-key-row')].map((r) => r.dataset.table))], acts: [...document.querySelectorAll('#shortcuts .kt-key-row')].map((r) => r.dataset.action), title: document.querySelector('#shortcuts .kt-keys-title')?.textContent ?? '', hint: document.querySelector('#shortcuts .kt-keys-box > .hint')?.textContent ?? '' }));
+      ok(`${lang} ${tag} keys-android: Shortcuts lists the player's keys only (none of the app's computer keys, none of Windows' RTX/HDR)`, sc.tables.join() === 'player' && sc.acts.includes('playPause') && sc.acts.includes('seekFwd') && !sc.acts.some((x) => /^(rtxHdr|rtxVsr|hdrToSdr)$/.test(x)), sc);
+      ok(`${lang} ${tag} keys-android: … under a heading that says they are for a keyboard or remote`, (lang === 'ar' ? /لوحة مفاتيح/ : /keyboard or remote/).test(sc.title) && !/Ctrl|drag|اسحب/.test(sc.hint), sc);
+      if (SHOTS) { await p.evaluate(() => document.querySelector('#shortcuts')?.scrollIntoView({ block: 'start' })); await p.waitForTimeout(300); await shot(p, `${lang}-${tag}-settings-shortcuts.png`); }
       ok(`${lang} ${tag} no page errors (settings)`, !errs.length, errs); await ctx.close();
     }
   }

@@ -526,7 +526,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
     // (keys-android: a keyboard, a TV box's remote or a controller drives the phone's player too — its keys changed here.)
-    const shortcuts = nativePlatform() === 'desktop' || nativePlatform() === 'android' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
+    const shortcuts = nativePlatform() === 'desktop' || nativePlatform() === 'android' ? card('shortcuts', t('scSettings'), shortcutRows({ phone: nativePlatform() === 'android' })) : null;
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
     // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)

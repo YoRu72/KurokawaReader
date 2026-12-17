@@ -22,11 +22,16 @@ const PLAYER: Table = { rows: KT.KEY_ACTIONS, groups: KT.KEY_GROUPS, keysOf: KT.
 const APP: Table = { rows: AK.APP_ACTIONS.map((a) => ({ ...a, group: 'app' })), groups: ['app'], keysOf: AK.appKeysOf, collisions: AK.appCollisions, rebind: AK.appRebind, swap: AK.appSwap, clearKey: AK.appClearKey, resetKey: AK.appResetKey, load: AK.loadAppKeys, save: AK.saveAppKeys, comboLabel: AK.appComboLabel };
 
 const label = (id: string, tb: Table = PLAYER) => { const a = tb.rows.find((x) => x.id === id); return a ? t(a.label as 'scPlayPause') : id; };
+/** The player's actions a phone has no use for: a Windows computer's mpv (RTX Video HDR, Super Resolution, HDR to SDR). */
+const PC_ONLY = new Set(['rtxHdr', 'rtxVsr', 'hdrToSdr']);
 /** Whether this computer is Windows (its PrintScreen may be kept by the system's own screenshot). */
 const windows = () => /Win/i.test(navigator.platform || navigator.userAgent);
 
-export function shortcutRows(): HTMLElement {
-  const customs = new Map<Table, KT.Custom>([[APP, APP.load()], [PLAYER, PLAYER.load()]]); KT.setKeyWords({ Space: t('kbSpace') });
+/** `phone` (Android): only the player's keys that a Bluetooth or USB keyboard, a TV box's remote or a controller can
+ *  press there — not the app's own computer keys, not the Windows-only ones —, under a heading that says so. */
+export function shortcutRows(o: { phone?: boolean } = {}): HTMLElement {
+  const tables: Table[] = o.phone ? [{ ...PLAYER, rows: PLAYER.rows.filter((a) => !PC_ONLY.has(a.id)) }] : [APP, PLAYER];
+  const customs = new Map<Table, KT.Custom>(tables.map((tb) => [tb, tb.load()])); KT.setKeyWords({ Space: t('kbSpace') });
   const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('scSearch'), 'aria-label': t('scSearch') }) as HTMLInputElement;
   const list = h('div', { class: 'kt-keys' });
   const box = h('div', { class: 'kt-keys-box', 'data-row': 'shortcuts' });
@@ -62,7 +67,7 @@ export function shortcutRows(): HTMLElement {
   };
   const draw = () => {
     const k = q.value.trim().toLowerCase(); list.replaceChildren();
-    for (const tb of [APP, PLAYER]) {
+    for (const tb of tables) {
       const custom = customs.get(tb)!; const tbl = tb.keysOf(custom); const lostAll = tb.collisions(custom); const tname = tb === APP ? 'app' : 'player';
       for (const g of tb.groups) {
         const rows = tb.rows.filter((a) => a.group === g).filter((a) => !k || label(a.id, tb).toLowerCase().includes(k) || tbl[a.id].some((c) => tb.comboLabel(c).toLowerCase().includes(k)));
@@ -92,10 +97,10 @@ export function shortcutRows(): HTMLElement {
   };
   const resetAll = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'reset-all', onclick: () => {
     const was = new Map(customs); if (![...was.values()].some((c) => Object.keys(c).length)) return;
-    const clear = () => { for (const tb of [APP, PLAYER]) save(tb, {}); };
+    const clear = () => { for (const tb of tables) save(tb, {}); };
     clear(); offerUndo(t('scResetAllDone'), () => { for (const [tb, c] of was) save(tb, c); }, clear);
   } }, icon('undo'), t('scResetAll'));
   q.addEventListener('input', draw); draw();
-  box.append(h('p', { class: 'hint' }, t('scSettingsHint'), ' ', t('scCtrlDragHint')), h('div', { class: 'row-actions' }, q, resetAll), list);
+  box.append(...(o.phone ? [h('h4', { class: 'kt-keys-title' }, t('scPhoneKeysTitle')), h('p', { class: 'hint' }, t('scPhoneKeysHint'))] : [h('p', { class: 'hint' }, t('scSettingsHint'), ' ', t('scCtrlDragHint'))]), h('div', { class: 'row-actions' }, q, resetAll), list);
   return box;
 }
