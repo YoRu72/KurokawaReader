@@ -28,7 +28,7 @@ const serve = () => http.createServer((q, r) => {
 });
 
 // The made-up phone: three finished downloads (a normal clip, one with a 90 character name, one whose file is gone).
-const FIXTURE = (lang, port, pc) => {
+const FIXTURE = (lang, port, pc, oval) => {
   const now = Date.now(); const long = 'A very long episode title that goes on and on and on, season two part nine, directors cut - '.slice(0, 86) + 'clip.webm';
   const mk = (id, name, p) => ({ id, kind: 'http', name, source: { url: `https://x/${id}` }, dir: '/sdcard/Download', state: 'done', done: 1, total: 1, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: p, size: 1, done: 1, priority: 1 }], addedAt: now - 60e3, doneAt: now, engine: 'native' });
   const tasks = [mk('v', 'clip.webm', 'clip.webm'), mk('w', long, long), mk('x', 'gone.webm', 'gone.webm')];
@@ -40,7 +40,7 @@ const FIXTURE = (lang, port, pc) => {
   };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */, ...(lang === 'ar' ? { dtapLook: 'oval' } /* (the oval walked in Arabic, the default capsule in English) */ : {}) })); } } catch { /* blank */ }
+  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */, ...(oval ? { dtapLook: 'oval' } /* (the oval walked on the smallest Arabic phone, the default capsule everywhere else — Arabic's other widths included) */ : {}) })); } } catch { /* blank */ }
   if (pc) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc'));
 };
 
@@ -100,7 +100,11 @@ const bottomOrder = new Map();
     const ctx = await b.newContext(pc ? { viewport: { width: W, height: H }, deviceScaleFactor: 1 } : { ...devices['Pixel 7'], viewport: { width: W, height: H }, screen: { width: W, height: H }, deviceScaleFactor: 1 });
     const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p);
     const pageErrors = []; p.on('pageerror', (e) => pageErrors.push(e.message));
-    await p.addInitScript(`(${FIXTURE.toString()})(${JSON.stringify(lang)}, ${port}, ${pc})`);
+    // (The double tap's look: the oval on the smallest Arabic phone walked, the default capsule on every other — so Arabic
+    // walks both when two phone widths run, the default.)
+    const oval = rtl && !pc && W === Math.min(...WIDTHS.filter((w) => w < 1000));
+    const ovalLook = oval; // (the name `oval` is the drawn shape's further down)
+    await p.addInitScript(`(${FIXTURE.toString()})(${JSON.stringify(lang)}, ${port}, ${pc}, ${oval})`);
     const ok = (name, c, x) => { if (c) passes++; else { fails++; faultLog.push(`${tag} ${name} ${x === undefined ? '' : JSON.stringify(x).slice(0, 300)}`); } console.log((c ? 'ok   ' : 'FAIL ') + `[${tag}] ` + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 300))); };
     const shot = async (name) => { try { await p.screenshot({ path: path.join(SHOTS, `D2-${tag}-${name.replace(/[^\w-]+/g, '_')}.png`) }); } catch { /* gone */ } };
     const st = () => p.evaluate(STATE);
@@ -269,10 +273,12 @@ const bottomOrder = new Map();
         await tapBtn(fb); await sleep(600); s = await st(); const mid = await p.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerHTML + e.getAttribute('aria-label') : null; }, fb);
         ok('full screen: the player is marked full and the button now shows the way out (icon or label changed)', s.full ? mid !== before : true, [s.full]);
         if (s.full) { await showControls(); await tapBtn(fb); await sleep(500); ok('full screen: pressed again, back to normal', !(await st()).full); } }
+      // (The device drive, tests/drive/mpvandroid.mjs, opens the subtitles sheet by the layout capsules' button.)
+      if (!pc) { await showControls(); const sb = await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top [data-lbtn="subs"]'); const r = b?.getBoundingClientRect(); return b ? { w: r.width, h: r.height, old: !!document.querySelector('.kt-ph-tools') } : null; }); ok('phone: the subtitles button is a top capsule\'s [data-lbtn="subs"] (no old .kt-ph-tools box)', !!sb && sb.w > 0 && !sb.old, sb); }
       { await showControls(); const sgd = await rectOf('.kt-stage'); const hb = (await st()).hidden; const tb = (await st()).t; const dx = sgd.x + sgd.w * 0.9, dy = sgd.cy - 120; let oval = null; if (pc) await p.mouse.dblclick(dx, dy); else { await tap(dx, dy); await sleep(60); await tap(dx, dy); await sleep(150); oval = await p.evaluate(() => { const e = document.querySelector('.kt-dtap'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { right: e.classList.contains('right'), capsule: e.classList.contains('capsule'), chev: e.querySelectorAll('.kt-dtap-cap svg').length, tri: e.querySelectorAll('.kt-dtap-tri svg').length, text: e.textContent, x: r.x, w: r.width }; }); await shot('dtap'); } await sleep(600); s = await st();
         // (A computer's mouse — another player's stage —: a double click is full screen, not a seek.)
         if (pc) { ok('a double click on the picture goes full screen (no seek)', s.full && Math.abs(s.t - tb) < 2, [tb, s.t, s.full]); await p.mouse.dblclick(dx, dy); await sleep(600); ok('… and back', !(await st()).full); }
-        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok(lang === 'ar' ? 'phone: the double tap (oval look) shows an oval on the right side, three triangles and +10s' : 'phone: the double tap (default capsule look) shows a capsule on the right side, a chevron and +10s', !!oval && oval.right && (lang === 'ar' ? !oval.capsule && oval.tri === 3 : oval.capsule && oval.chev >= 1 && oval.tri === 0) && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
+        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok(ovalLook ? 'phone: the double tap (oval look) shows an oval on the right side, three triangles and +10s' : 'phone: the double tap (default capsule look) shows a capsule on the right side, a chevron and +10s', !!oval && oval.right && (ovalLook ? !oval.capsule && oval.tri === 3 : oval.capsule && oval.chev >= 1 && oval.tri === 0) && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
       // ----- the level at the side while volume or brightness changes
       // (A computer: the volume card at the top — pc/hud.ts.)
       if (pc) { await p.keyboard.press('ArrowUp'); await sleep(150); const lv = await p.evaluate(() => { const l = document.querySelector('.pcx-hud-vol.on'); return l ? { txt: l.textContent, fill: l.querySelector('.pcx-hud-fill').style.width } : null; }); ok('PC: the volume keys show the volume card at the top', !!lv && /\d/.test(lv.txt), lv); await shot('level'); await sleep(1300); ok('PC: the card goes away by itself', await p.evaluate(() => !document.querySelector('.pcx-hud-vol.on'))); }
