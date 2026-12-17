@@ -331,12 +331,11 @@ html.pc .tf-cat > summary { min-height: 40px; }
 /* (Harbor's edges: a soft three-layer shadow; an outline as a ring of hard shadows round the letters — subLook.ts
    outlineRing —, a stroke only past 6 px; a box in its colour at its opacity, padded in ems, rounded, the picture
    blurred a little behind it.) */
-.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 1px 2px rgb(0 0 0 / .95), 0 2px 6px rgb(0 0 0 / .85), 0 0 18px rgb(0 0 0 / .55); }
+/* (REX's «Shadow offset», --sub-shadow — 2 px at the default 1.4 —, moves Harbor's two drop layers down; the glow stays.) */
+.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 calc(var(--sub-shadow, 2px) / 2) 2px rgb(0 0 0 / .95), 0 var(--sub-shadow, 2px) 6px rgb(0 0 0 / .85), 0 0 18px rgb(0 0 0 / .55); }
 .kt-player[data-sub-bg='none'] .kt-cue { text-shadow: var(--sub-ring, none); }
 .kt-player[data-sub-bg='none'][data-sub-ring='wide'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
 .kt-player[data-sub-bg='box'] .kt-cue { background: var(--sub-box-bg, rgb(0 0 0 / var(--sub-bg-a))); padding: .18em .5em; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
-.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 var(--sub-shadow, 2px) 3px rgb(0 0 0 / .8); }
-.kt-player[data-sub-bg='none'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
 /* (REX) the lines of a cue justified; the second line at a place of its own */
 .kt-player[data-sub-justify='left'] .kt-cue { text-align: left; } .kt-player[data-sub-justify='right'] .kt-cue { text-align: right; } .kt-player[data-sub-justify='center'] .kt-cue { text-align: center; }
 .kt-player[data-sub2='pos'] .kt-subs.top { top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * var(--sub2-pos, .1)); }
