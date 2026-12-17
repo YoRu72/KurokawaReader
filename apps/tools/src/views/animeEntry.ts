@@ -394,7 +394,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const secs: [string, HTMLElement | null][] = [['track', track], ['trk', trk ?? null], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []), ['eps', epsSec], ['notes', notesSec], ...(MORE?.ready ? [] : [['rel', relSec] as [string, HTMLElement | null]]), ...(MORE?.bottom ?? []), ['links', linkSec]];
     const named: Record<string, string> = { track: t('tracking'), trk: t('trkTitle'), syn: t('animeSynopsis'), awards: t('awardsTitle'), eps: t('episodes'), notes: t('notesTitle'), rel: t('animeRelations'), links: t('animeLinks') };
     const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? MORE?.name(k as import('./animeMore').MoreKey) ?? k]);
-    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', listed, draw)) }, icon('layout'), t('dlayOpen'));
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', listed, draw, secs.map(([k]) => k))) }, icon('layout'), t('dlayOpen'));
     body.replaceChildren(head, ...arrangeSections('anime', secs), arrangeBtn);
     paintSel();
     // (Opened at the next episode — once; never over a row the player asked to show, or while searching.)

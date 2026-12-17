@@ -148,6 +148,10 @@ module.exports.more = async ({ ok, load, fresh }) => {
   const el2 = (k) => ({ k }); const pg = D.arrangeSections('tv', TV.map((k) => [k, el2(k)])).map((x) => x.k);
   ok('tv: the named extras kept, hidden and moved like any section', !pg.includes('gallery') && !pg.includes('trk') && pg.includes('cast') && pg.indexOf('like') > pg.indexOf('coll'), pg);
   D.setDetailLayout('tv', null);
+  // (A title that lacks a section the profile placed: the sheet's rows stand as the page does, and a move there keeps that section's place.)
+  const lack = { order: ['awards', 'track', 'syn', 'eps'], hidden: [] }; const PAGE = ['track', 'syn', 'awards', 'about', 'eps']; const HAS = ['track', 'syn', 'about', 'eps'];
+  ok('the page\'s order among the sections a title has', JSON.stringify(D.orderedKeys(PAGE, lack).filter((k) => HAS.includes(k))) === '["about","track","syn","eps"]');
+  ok('a move among those shown, on the whole order', JSON.stringify(D.moveKey(lack, PAGE, 'about', 1, HAS).order) === '["awards","track","about","syn","eps"]', D.moveKey(lack, PAGE, 'about', 1, HAS).order);
   // (Saved layouts from before still read; keys by index from no build were ever kept — digits never pass.)
   localStorage.setItem('kt.detail.layout', JSON.stringify({ anime: { order: ['eps', 'syn', 'mt0', 'x1'], hidden: ['links'] } }));
   ok('an old saved layout still read, nothing but section names kept', JSON.stringify(D.detailLayout('anime')) === '{"order":["eps","syn"],"hidden":["links"]}', D.detailLayout('anime'));

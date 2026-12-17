@@ -26,10 +26,11 @@ export function orderedKeys(available: string[], l: DetailLayout): string[] {
   });
   return out;
 }
-/** One section moved up (-1) or down (+1) among those available. */
-export function moveKey(l: DetailLayout, available: string[], key: string, delta: -1 | 1): DetailLayout {
-  const o = orderedKeys(available, l); const i = o.indexOf(key); const j = i + delta; if (i < 0 || j < 0 || j >= o.length) return l;
-  [o[i], o[j]] = [o[j], o[i]]; return { ...l, order: o };
+/** One section moved up (-1) or down (+1) among those shown (those this title has), on the page's whole order — so the
+ *  sheet and the page agree, and a section this title lacks keeps the place the profile gave it. */
+export function moveKey(l: DetailLayout, available: string[], key: string, delta: -1 | 1, shown: string[] = available): DetailLayout {
+  const o = orderedKeys(available, l); const v = o.filter((k) => shown.includes(k)); const i = v.indexOf(key); const j = i + delta; if (i < 0 || j < 0 || j >= v.length) return l;
+  const a = o.indexOf(v[i]); const b = o.indexOf(v[j]); [o[a], o[b]] = [o[b], o[a]]; return { ...l, order: o };
 }
 /** The page's sections as the profile wants them: ordered, the hidden left out, the absent (null) skipped. */
 export function arrangeSections(page: DetailPage, sections: [string, HTMLElement | null][]): HTMLElement[] {

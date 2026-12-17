@@ -141,7 +141,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const secs: [string, HTMLElement | null][] = [['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
     const named: Record<string, string> = { srv: t('srvOnMine'), main: mm.type === 'movie' ? t('tvWatch') : t('episodes'), syn: t('animeSynopsis'), trk: t('trkTitle'), cast: t('tvCast'), gallery: t('tmGallery'), offers: t('dlayOffers'), coll: t('dlayCollection'), where: t('dlayWhere'), like: t('tvMoreLikeThis') };
     const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? k]);
-    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', listed, draw)) }, icon('layout'), t('dlayOpen'));
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', listed, draw, secs.map(([k]) => k))) }, icon('layout'), t('dlayOpen'));
     body.replaceChildren(head, ...arrangeSections('tv', secs), arrangeBtn);
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && !arc && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
