@@ -48,7 +48,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   let query = ''; let showHidden = false; let prog = new Map<string, EpProgress>(); let trk: HTMLElement | null | undefined;
   // (With the reader's own keys — views/tvTmdb.ts —: the text in the app's language, the cast's photos, pictures, where
   // it streams, the collection, the critics' scores; an episode group (arcs) shown in place of the seasons.)
-  let X: typeof import('./tvTmdb') | null = null; let ex: import('./tvTmdb').Extras | null = null; let exEls: HTMLElement[] = [];
+  let X: typeof import('./tvTmdb') | null = null; let ex: import('./tvTmdb').Extras | null = null; let exEls: [string, HTMLElement | null][] = [];
   let arc: import('./tvTmdb').Arc | null = null; let arcAt = 0;
   const epName = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.name ?? v.name; const epText = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.overview ?? v.overview;
   // («On my server»: the copies on the user's own Plex or media server — src/media/titleCard.ts; only with one added.)
@@ -134,10 +134,15 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const more = mm.similar?.length ? mm.similar : similar;
     if (more.length) { const r = rail(t('tvMoreLikeThis'), 'grid'); r.fill(more.map((x) => poster({ image: x.poster, title: x.name, sub: x.releaseInfo, onClick: () => navigate(cm.titleHref(x)) }))); like = r.el; like.classList.add('tv-like'); }
     // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
-    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', [['main', mm.type === 'movie' ? t('tvWatch') : t('episodes')], ['syn', t('animeSynopsis')], ['where', t('dlayWhere')], ['like', t('tvMoreLikeThis')]], draw)) }, icon('layout'), t('dlayOpen'));
     // (Trakt's and Simkl's card — views/trackTitle.ts —, fetched only when a service's application values are here.)
     if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) draw(); }); }
-    body.replaceChildren(head, ...arrangeSections('tv', [['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls.map((el, i): [string, HTMLElement | null] => [`x${i}`, el]), ['where', whereEl], ['like', like]]), arrangeBtn);
+    // (Every section by a name of what it is, the late ones too — the server's card, the services' card, the extra
+    // details —; the sheet lists those this title has.)
+    const secs: [string, HTMLElement | null][] = [['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls, ['where', whereEl], ['like', like]];
+    const named: Record<string, string> = { srv: t('srvOnMine'), main: mm.type === 'movie' ? t('tvWatch') : t('episodes'), syn: t('animeSynopsis'), trk: t('trkTitle'), cast: t('tvCast'), gallery: t('tmGallery'), offers: t('dlayOffers'), coll: t('dlayCollection'), where: t('dlayWhere'), like: t('tvMoreLikeThis') };
+    const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? k]);
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', listed, draw)) }, icon('layout'), t('dlayOpen'));
+    body.replaceChildren(head, ...arrangeSections('tv', secs), arrangeBtn);
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && !arc && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
     auto.again();
@@ -259,7 +264,8 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const [s, e] = want.slice(mm.id.length + 1).split(':').map(Number); const v = (mm.videos ?? []).find((x) => x.season === s && x.episode === e); if (v) reveal(mm, v); };
   const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); loadSrv(); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); });
     void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || m !== mm || gone) return; X = M; ex = e; const tm = e.tm;
-      exEls = tm ? [M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast'), M.gallery(tm.backdrops), M.whereToWatch(tm), M.collectionRow(tm)].filter((x): x is HTMLElement => !!x) : []; draw(); }).catch(() => undefined); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
+      // (Each by a name of what it is, for «Arrange this page».)
+      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', M.gallery(tm.backdrops)], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)]] : []; draw(); }).catch(() => undefined); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
   const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }
     // (Only the numbers moved: each episode's bar, badge and ring set in place.)
     for (const x of mine) { const row = x.meta?.season !== undefined ? body.querySelector<HTMLElement>(`.ep-row[data-se="${x.meta.season}:${x.meta.episode}"]`) : null; const bar = row?.querySelector<HTMLElement>('.ep-prog i'); if (bar) bar.style.width = `${x.total ? Math.round((x.done / x.total) * 100) : 2}%`; }

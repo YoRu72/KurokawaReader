@@ -13,7 +13,12 @@ import { fmtFormat, statusName, titleOf } from './anime';
 import type { Anime, AlStatus } from '../anilist';
 import { detailOf, donutArcs, threadsOf, commentsOf, postPieces, type Detail, type Related, type Character, type Thread } from '../anime/alDetail';
 
-export interface MoreParts { /** under the synopsis */ top: HTMLElement[]; /** under the episodes and notes */ bottom: HTMLElement[]; /** the details came (the old related chips can go) */ ready: boolean }
+/** A part and its key on «Arrange this page» (library/detailLayout.ts): named by what it is, so a saved layout keeps
+ *  finding it whichever of the others a show has. («rel» is the relations' own key: the rail takes the chips' place.) */
+export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'stats' | 'recs' | 'threads';
+export type MorePart = [key: MoreKey, el: HTMLElement | null];
+export interface MoreParts { /** under the synopsis */ top: MorePart[]; /** under the episodes and notes */ bottom: MorePart[]; /** the details came (the old related chips can go) */ ready: boolean; /** a part's name on «Arrange this page» */ name: (k: MoreKey) => string }
+const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
 
 const REL: Record<string, Parameters<typeof t>[0]> = { PREQUEL: 'relPrequel', SEQUEL: 'relSequel', SIDE_STORY: 'relSide', PARENT: 'relParent', ALTERNATIVE: 'relAlternative', SPIN_OFF: 'relSpinoff', SOURCE: 'relSource', ADAPTATION: 'relAdaptation', SUMMARY: 'relSummary', COMPILATION: 'relCompilation', CONTAINS: 'relContains', CHARACTER: 'relCharacter', OTHER: 'relOther' };
 const relName = (r: string) => (REL[r] ? t(REL[r]) : r);
@@ -26,13 +31,13 @@ const compact = (n: number) => { try { return new Intl.NumberFormat(dateLocale('
 const STATUS_COLOR: Record<string, string> = { CURRENT: 'hsl(210 70% 60%)', COMPLETED: 'hsl(155 50% 50%)', PLANNING: 'hsl(265 55% 66%)', PAUSED: 'hsl(190 45% 55%)', DROPPED: 'hsl(350 65% 60%)', REPEATING: 'hsl(300 40% 62%)' };
 
 export function animeMore(a: Anime, signal: AbortSignal, redraw: () => void): MoreParts {
-  const parts: MoreParts = { top: [], bottom: [], ready: false };
-  const threads = threadsCard(a, signal); parts.bottom = [threads];
+  const parts: MoreParts = { top: [], bottom: [], ready: false, name: (k) => t(MORE_LABEL[k]) };
+  const threads = threadsCard(a, signal); parts.bottom = [['threads', threads]];
   const adult = !!getSettings().animeAdult;
   void detailOf(a.id, titleOf(a), adult).then((d) => {
     if (signal.aborted) return;
-    parts.top = [aboutCard(d)].filter((x): x is HTMLElement => !!x);
-    parts.bottom = [relatedRail(d.related, 'animeRelations', false), relatedRail(d.adaptations, 'alAdaptations', true), charactersRail(d.characters), statsCard(d), recsRail(d), threads].filter((x): x is HTMLElement => !!x);
+    parts.top = [['about', aboutCard(d)]];
+    parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', charactersRail(d.characters)], ['stats', statsCard(d)], ['recs', recsRail(d)], ['threads', threads]];
     parts.ready = true; redraw();
   }).catch(() => undefined);
   return parts;

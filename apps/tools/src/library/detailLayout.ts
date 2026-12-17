@@ -14,9 +14,17 @@ export function setDetailLayout(page: DetailPage, l: DetailLayout | null): void 
   const a = all(); if (l && (l.order.length || l.hidden.length)) a[page] = { order: strs(l.order), hidden: strs(l.hidden) }; else delete a[page];
   try { if (Object.keys(a).length) localStorage.setItem(KEY(), JSON.stringify(a)); else localStorage.removeItem(KEY()); } catch { /* full */ }
 }
-/** The keys in the profile's order: those it placed first (still on the page), then the rest in the page's own order. */
+/** The keys in the profile's order. A section the layout does not know (new in the app, or one that came late — a
+ *  service's card, the extra details) keeps its default place beside its neighbours: right after the section above it
+ *  on the page's own order; those with no known section below them (the page's own last ones) at the end. */
 export function orderedKeys(available: string[], l: DetailLayout): string[] {
-  const out = l.order.filter((k) => available.includes(k)); for (const k of available) if (!out.includes(k)) out.push(k); return out;
+  const out = l.order.filter((k) => available.includes(k)); const known = new Set(out);
+  available.forEach((k, i) => {
+    if (known.has(k)) return;
+    if (i === 0 || !available.slice(i + 1).some((x) => known.has(x))) { if (i === 0) out.unshift(k); else out.push(k); return; }
+    out.splice(out.indexOf(available[i - 1]) + 1, 0, k);
+  });
+  return out;
 }
 /** One section moved up (-1) or down (+1) among those available. */
 export function moveKey(l: DetailLayout, available: string[], key: string, delta: -1 | 1): DetailLayout {

@@ -109,6 +109,22 @@ const MEDIA = { id: 4242, idMal: 4242, title: { romaji: WIN[1], english: WIN[1],
     check(`${tag}: the award's winners that year, the show among them`, (await p.textContent('.award-sheet .award-list')).includes(WIN[1]));
     await shotSheet(p, `award-sheet-${tag}`);
     await closeAll(p);
+    // ---------- the show's page arranged by a layout saved before its further parts were named: those parts (the
+    // discussions, …) keep their place before the links instead of going last, and the sheet lists them by name.
+    await p.evaluate(() => localStorage.setItem('kt.detail.layout', JSON.stringify({ anime: { order: ['eps', 'track', 'syn', 'awards', 'notes', 'rel', 'links'], hidden: [] } })));
+    await p.reload(); await p.waitForSelector('.anime-threads', { timeout: 8000 });
+    const order = await p.evaluate(() => { const secs = [...document.querySelector('.anime-threads').parentElement.children]; const links = secs.findIndex((e) => e.querySelector('a.chip[href*="anilist.co/anime"]')); return { threads: secs.indexOf(document.querySelector('.anime-threads')), links, eps: secs.indexOf(document.querySelector('.anime-episodes')), n: secs.length }; });
+    check(`${tag}: a late section keeps its place before the links after a reorder (not last)`, order.links > order.threads && order.eps === 1, order);
+    await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
+    const rows = await p.$$eval('.detail-layout-sheet .dl-row', (e) => e.map((x) => [x.dataset.key, x.querySelector('.grow').textContent]));
+    check(`${tag}: the sheet lists the further parts by name, no section by its index`, rows.some(([k, l]) => k === 'threads' && l && l !== k) && rows.every(([k]) => /^[a-z]{2,16}$/.test(k)) && rows[0][0] === 'eps', rows);
+    const tap = await p.$eval('.detail-layout-sheet .dl-row[data-key="threads"]', (row) => { const sw = row.querySelector('.switch'); const r = sw.getBoundingClientRect(); const at = (y) => sw.contains(document.elementFromPoint(r.left + r.width / 2, y)); const btn = row.querySelector('.icon-btn').getBoundingClientRect(); return { top: at(r.top + r.height / 2 - 23.5), bottom: at(r.top + r.height / 2 + 23.5), btn: [btn.width, btn.height] }; });
+    check(`${tag}: every row of the sheet one line of controls (the switch beside its name)`, await p.$$eval('.detail-layout-sheet .dl-row', (e) => e.every((r) => { const a = r.querySelector('.grow').getBoundingClientRect(); const b = r.querySelector('.switch').getBoundingClientRect(); return b.top < a.bottom && a.top < b.bottom; })));
+    if (tag === 'phone') check(`${tag}: the sheet's switches and move buttons are 48 px targets`, tap.top && tap.bottom && tap.btn[0] >= 47.5 && tap.btn[1] >= 47.5, tap);
+    await p.click('.dl-row[data-key="threads"] .switch'); await shotSheet(p, `layout-sheet-anime-${tag}`);
+    await p.click('.detail-layout-sheet .btn.primary'); await p.waitForTimeout(200);
+    check(`${tag}: the discussions hidden through the sheet`, !(await p.$('.anime-threads')));
+    await p.evaluate(() => localStorage.removeItem('kt.detail.layout'));
     // ---------- the screensaver's preview
     await p.goto(`http://127.0.0.1:${port}/#/settings/appearance`); await p.waitForSelector('.ss-set');
     await p.click('.ss-set .switch-row'); await p.waitForSelector('.ss-preview');

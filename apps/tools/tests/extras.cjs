@@ -128,6 +128,30 @@ module.exports.more = async ({ ok, load, fresh }) => {
   ok('a section the layout does not know yet takes its default place', JSON.stringify(D.orderedKeys(['track', 'syn', 'eps', 'links'], D.detailLayout('anime'))) === '["track","eps","syn","links"]');
   ok('the other page is untouched', JSON.stringify(D.arrangeSections('tv', [['main', el('main')], ['like', el('like')]]).map((x) => x.k)) === '["main","like"]');
   D.setDetailLayout('anime', null); ok('reset', D.detailLayout('anime').order.length === 0 && localStorage.getItem('kt.detail.layout') === null);
+  // (A section the layout never placed — a service's card, the extra details, one new in the app — stays beside its
+  // neighbours after the user reordered the page; it no longer jumps to the end.)
+  const ANIME = ['track', 'trk', 'syn', 'awards', 'about', 'eps', 'notes', 'rel', 'adapt', 'chars', 'stats', 'recs', 'threads', 'links'];
+  const saved = { order: ['eps', 'track', 'syn', 'awards', 'notes', 'rel', 'links'], hidden: [] }; // (a layout saved before: only the fixed sections)
+  const got = D.orderedKeys(ANIME, saved);
+  ok('the services\' card stays under the tracking card it follows', got.indexOf('trk') === got.indexOf('track') + 1, got);
+  ok('«Other titles and tags» stays after the awards', got.indexOf('about') === got.indexOf('awards') + 1, got);
+  ok('the further parts stay between the relations and the links, in their own order', JSON.stringify(got.slice(got.indexOf('rel'))) === '["rel","adapt","chars","stats","recs","threads","links"]', got);
+  ok('the saved order itself kept', JSON.stringify(got.filter((k) => saved.order.includes(k))) === JSON.stringify(saved.order), got);
+  ok('a new first section stays first; new last ones stay last', JSON.stringify(D.orderedKeys(['srv', 'main', 'syn', 'like', 'zz'], { order: ['syn', 'main', 'like'], hidden: [] })) === '["srv","syn","main","like","zz"]');
+  const TV = ['srv', 'main', 'syn', 'trk', 'cast', 'gallery', 'offers', 'coll', 'where', 'like'];
+  const tv = D.orderedKeys(TV, { order: ['like', 'main', 'syn', 'where'], hidden: [] });
+  ok('tv: the late sections stay after the synopsis, not at the end', JSON.stringify(tv) === '["srv","like","main","syn","trk","cast","gallery","offers","coll","where"]', tv);
+  // (Moved through the sheet while a late section had not come yet: it still finds its place when it comes.)
+  D.setDetailLayout('tv', D.moveKey(D.detailLayout('tv'), ['main', 'syn', 'where', 'like'], 'like', -1));
+  ok('tv: moved before the extras came, they then sit by their neighbours', JSON.stringify(D.orderedKeys(TV, D.detailLayout('tv'))) === '["srv","main","syn","trk","cast","gallery","offers","coll","like","where"]', D.orderedKeys(TV, D.detailLayout('tv')));
+  D.setDetailLayout('tv', { order: D.orderedKeys(TV, D.detailLayout('tv')), hidden: ['gallery', 'trk'] });
+  const el2 = (k) => ({ k }); const pg = D.arrangeSections('tv', TV.map((k) => [k, el2(k)])).map((x) => x.k);
+  ok('tv: the named extras kept, hidden and moved like any section', !pg.includes('gallery') && !pg.includes('trk') && pg.includes('cast') && pg.indexOf('like') > pg.indexOf('coll'), pg);
+  D.setDetailLayout('tv', null);
+  // (Saved layouts from before still read; keys by index from no build were ever kept — digits never pass.)
+  localStorage.setItem('kt.detail.layout', JSON.stringify({ anime: { order: ['eps', 'syn', 'mt0', 'x1'], hidden: ['links'] } }));
+  ok('an old saved layout still read, nothing but section names kept', JSON.stringify(D.detailLayout('anime')) === '{"order":["eps","syn"],"hidden":["links"]}', D.detailLayout('anime'));
+  D.setDetailLayout('anime', null);
   // ---------- film lists (data shipped with the app)
   const FL = await load('tv/lists.ts');
   ok('sixteen lists, each with a name', FL.LISTS.length === 16 && FL.LISTS.every((l) => /^fl[A-Z]/.test(l.name)));

@@ -386,11 +386,16 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const notesSec = NV ? NV.notesCard(a, notes, notesChanged) : null;
     const awardsSec = AWU ? AWU.awardsCard(a) : null;
     // (The sections in the profile's order, those it hid left out — library/detailLayout.ts; the head always first.)
-    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', [['track', t('tracking')], ['syn', t('animeSynopsis')], ['awards', t('awardsTitle')], ['eps', t('episodes')], ['notes', t('notesTitle')], ['rel', t('animeRelations')], ['links', t('animeLinks')]], draw)) }, icon('layout'), t('dlayOpen'));
     // (Simkl's score, rating and list for this anime by its MAL and AniList ids — views/trackTitle.ts —, when Simkl's application values are here.)
     if (trk === undefined) { trk = null; const aa = a; if (hasTrackers()) void import('./trackTitle').then((x) => { if (a !== aa) return; const by = { anilist: aa.id, ...(aa.idMal ? { mal: aa.idMal } : {}) }; trk = x.trackCard({ type: aa.format === 'MOVIE' ? 'movie' : 'series', name: titleOf(aa), anime: true, ...by }); if (trk) draw();
       void x.simklWatchedCount(by).then((n) => { if (a === aa && !gone && n !== skProg) { skProg = n; draw(); } }); }); }
-    body.replaceChildren(head, ...arrangeSections('anime', [['track', track], ['trk', trk ?? null], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []).map((el, i): [string, HTMLElement | null] => [`mt${i}`, el]), ['eps', epsSec], ['notes', notesSec], ['rel', MORE?.ready ? null : relSec], ...(MORE?.bottom ?? []).map((el, i): [string, HTMLElement | null] => [`mb${i}`, el]), ['links', linkSec]]), arrangeBtn);
+    // (Every section by a name of what it is — the further parts' too (views/animeMore.ts) — so a reordered page keeps
+    // each where the profile put it, and one it never placed beside its neighbours. The sheet lists those this show has.)
+    const secs: [string, HTMLElement | null][] = [['track', track], ['trk', trk ?? null], ['syn', syn], ['awards', awardsSec], ...(MORE?.top ?? []), ['eps', epsSec], ['notes', notesSec], ...(MORE?.ready ? [] : [['rel', relSec] as [string, HTMLElement | null]]), ...(MORE?.bottom ?? []), ['links', linkSec]];
+    const named: Record<string, string> = { track: t('tracking'), trk: t('trkTitle'), syn: t('animeSynopsis'), awards: t('awardsTitle'), eps: t('episodes'), notes: t('notesTitle'), rel: t('animeRelations'), links: t('animeLinks') };
+    const listed = secs.filter(([, el]) => !!el).map(([k]): [string, string] => [k, named[k] ?? MORE?.name(k as import('./animeMore').MoreKey) ?? k]);
+    const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((m) => m.detailLayoutSheet('anime', listed, draw)) }, icon('layout'), t('dlayOpen'));
+    body.replaceChildren(head, ...arrangeSections('anime', secs), arrangeBtn);
     paintSel();
     // (Opened at the next episode — once; never over a row the player asked to show, or while searching.)
     if (!query && !pending('kt.anime.focusEp') && !a.mirror) auto.go(((n) => (n ? `.ep-row[data-ep="${n}"]` : null))(scrollTarget(e?.progress ? nextUp : null, 1)));

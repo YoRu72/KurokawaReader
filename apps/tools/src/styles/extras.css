@@ -102,7 +102,13 @@
 .dl-list { display: flex; flex-direction: column; gap: 4px; }
 .dl-row { min-block-size: 52px; align-items: center; gap: 6px; padding-inline: 8px; border-radius: 14px; background: var(--md-surface-container-low); }
 .dl-row.off .grow { opacity: .55; }
+/* (One line of controls whatever the name's length: a long name wraps within its own place, the switch never drops below.) */
+.sheet-body .row.dl-row { flex-wrap: nowrap; }
+.dl-row .grow { min-inline-size: 0; overflow-wrap: anywhere; }
 .dl-row .icon-btn { min-inline-size: 44px; min-block-size: 44px; }
+/* (The switch's own tap area 48 px tall — the drawn track stays 32 —, and the move buttons 48 px on a phone.) */
+.dl-row .switch::before { content: ''; position: absolute; inset: -8px -2px; }
+@media (max-width: 600px) { .dl-row .icon-btn { min-inline-size: 48px; min-block-size: 48px; } }
 
 /* ---------- the screensaver ---------- */
 .screensaver { position: fixed; inset: 0; z-index: 1000; background: #000; opacity: 0; transition: opacity .42s ease-out; cursor: none; user-select: none; }
