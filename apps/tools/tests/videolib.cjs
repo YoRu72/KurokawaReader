@@ -153,8 +153,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('LIB-33: a fast scroller on a long list', !(await p.$eval('.vl-fast', (e) => e.hidden)));
   await p.click('.video-row[data-path*="E010"]'); await p.waitForSelector('.kt-player', { timeout: 8000 }); await p.waitForTimeout(800);
   const q = await p.evaluate(() => document.querySelector('.kt-player') && 1);
-  // (The phone player's ⋯ menu → Playlist.)
-  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-ph-tools .icon-btn:last-child'); b?.click(); }); await p.waitForTimeout(500);
+  // (The phone player's ⋯ menu → Playlist. The top tools are capsules of the phone layout now; ⋯ is found by its icon.)
+  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top button[data-icon="more"]'); b?.click(); }); await p.waitForTimeout(500);
   await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .dest-row, .sheet button')].find((x) => /^Playlist/.test(x.textContent.trim())); r?.click(); });
   await p.waitForTimeout(800);
   let plOpen = !!(await p.$('[data-menu="playlist"]'));
