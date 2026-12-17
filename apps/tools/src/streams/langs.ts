@@ -30,7 +30,9 @@ const PAIR_RX = /(?:^|[.\-_\s[(])(EN|FR|ES|IT|DE|PT|RU|JA|JP|KO|KR|ZH|CN|HI|AR|T
 /** The audio languages a text names, two-letter codes; «multi» first when there are several (or MULTI/DUAL). */
 export function audioLangsOf(text: string): string[] {
   const out = new Set<string>(); let multi = false;
-  for (const raw of text.match(WORD_RX) ?? []) { const u = raw.toUpperCase(); if (u === 'MULTI' || u === 'DUAL') multi = true; else if (W[u]) out.add(W[u]); }
+  // (A short tag only as release names write it, upper case: «Man», «Dan», «Fin», «Dual» in a title are words of it, not
+  // Mandarin, Danish, Finnish; the whole words — English, Italian — in any case.)
+  for (const raw of text.match(WORD_RX) ?? []) { if (raw.length < 5 && raw !== raw.toUpperCase()) continue; const u = raw.toUpperCase(); if (u === 'MULTI' || u === 'DUAL') multi = true; else if (W[u]) out.add(W[u]); }
   for (const f of text.match(FLAG_RX) ?? []) { const a = f.codePointAt(0)!; const b = f.codePointAt(2)!; const l = C[String.fromCharCode(a - 0x1f1e6 + 65, b - 0x1f1e6 + 65)]; if (l) out.add(l); }
   PAIR_RX.lastIndex = 0; let m: RegExpExecArray | null;
   while ((m = PAIR_RX.exec(text))) { const k = m[1].toUpperCase(); const l = k === 'AR' ? PAIR_AR : C[k]; if (l) out.add(l); }
