@@ -7,6 +7,11 @@ import { foldLegacy } from './subPrefs';
 export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter' | 'subseek' | 'next' | 'prev' | 'custom';
 /** The seek steps a computer's seek buttons offer (s). */
 export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
+/** (C34) A button of the reader's own: what a tap does (a seek, a speed, an mpv command…), its value or command, its
+ *  word on the bar, what a hold does, and whether it is shown. */
+export type CustomAct = 'seek' | 'speed' | 'jump' | 'ab' | 'shot' | 'sub' | 'audio' | 'subline' | 'mpv';
+export interface CustomDo { act: CustomAct; v?: number; cmd?: string }
+export interface CustomBtn extends CustomDo { title?: string; hold?: CustomDo; off?: boolean }
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
 export interface PlayerPrefs {
   doubleTapSeek: number; swipeSeek: boolean; swipeVolume: boolean; swipeBrightness: boolean; longPressSpeed: number; pinchZoom: boolean;
@@ -92,7 +97,15 @@ export interface PlayerPrefs {
    *  axis stretched alone («Advanced zoom»: on, and its default scales). */
   defaultZoom: number; defaultPanX: number; defaultPanY: number; advancedZoom: boolean; defaultScaleX: number; defaultScaleY: number;
   /** another player's custom buttons: your own on the bar — seek by, a speed, a time to jump to, A/B, a screenshot, the next subtitle or audio track. */
-  customButtons: { act: 'seek' | 'speed' | 'jump' | 'ab' | 'shot' | 'sub' | 'audio' | 'subline'; v?: number }[];
+  customButtons: CustomBtn[];
+  /** (C1) The phone's own layout (layout.ts: regions of capsules and lone buttons, sideways and upright apart); none —
+   *  the one made from `bar`, `topTools` and `portraitTools`. (C3) The capsules' look: corners, background, border. */
+  phoneLayout?: import('./layout').PhoneLayout; ctlStyle?: import('./layout').CtlStyle;
+  /** (C6) The speeds a tap on the speed button steps through. (C16) Where play, previous and next sit (the centre, the
+   *  bottom row, hidden), previous and next shown. (G16) A double tap on the chapter pill goes to the next chapter. */
+  speedCycle: number[]; playControls: 'center' | 'bottom' | 'hidden'; showPrevNext: boolean; chapterDoubleTap: boolean;
+  /** (C5) The tools in the More sheet's Controls tab, in order; the tab last open. */
+  moreTools: string[]; moreTab?: 'controls' | 'list';
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
   /** A computer's bars laid out per slot in the over-video editor (pcSlots.ts; none: from `bar` and `topTools`), the
@@ -154,7 +167,8 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customAspects: [], defaultZoom: 1, defaultPanX: 0, defaultPanY: 0, advancedZoom: false, defaultScaleX: 1, defaultScaleY: 1,
-  customButtons: [],
+  customButtons: [], speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
+  moreTools: ['quality', 'rotation', 'decoder', 'audio', 'subs', 'speed', 'repeat', 'shuffle', 'zoom', 'frames', 'aspect', 'pip', 'lock', 'sleep'],
   fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
   seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
   titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,

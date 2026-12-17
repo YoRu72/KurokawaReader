@@ -1113,7 +1113,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
    top (two lines upright), the centre cluster, the chapter pill and the skip chip, the button row, the seek row. */
 .kt-centre { z-index: 1; }
 .kt-top.kt-phc { flex-wrap: wrap; align-items: center; gap: 8px; padding: calc(8px + var(--safe-top, 0px)) 10px 8px; }
-.kt-cap { display: inline-flex; align-items: center; height: 48px; min-width: 0; padding: 0 2px; box-sizing: border-box; border-radius: 24px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-cap { display: inline-flex; align-items: center; height: 48px; min-width: 0; padding: 0 2px; box-sizing: border-box; border-radius: var(--kt-cap-r, 24px); background: var(--kt-cap-bg, rgb(24 26 31 / .55)); box-shadow: inset 0 0 0 1px var(--kt-cap-bd, rgb(255 255 255 / .09)); -webkit-backdrop-filter: var(--kt-cap-blur, blur(12px)); backdrop-filter: var(--kt-cap-blur, blur(12px)); }
 .kt-cap .icon-btn, .kt-top .kt-cap .kt-top-tools .icon-btn { width: 44px; height: 44px; }
 .kt-cap-div { flex: none; width: 1px; height: 16px; background: rgb(255 255 255 / .18); }
 .kt-ph-head { flex: 0 1 auto; }
@@ -1122,12 +1122,12 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-ph-tools { flex: none; margin-inline-start: auto; }
 .kt-ph-tools .kt-top-tools { gap: 0; }
 .kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
-@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools { order: 3; } }
+@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools, .kt-top.kt-phc .kt-rg.tr { order: 3; } }
 /* (Sideways the name and the tools share one line: a long name is cut short, it never pushes the tools under it.) */
 @media (orientation: landscape) { .kt-top.kt-phc { flex-wrap: nowrap; } }
 .kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
 .kt-ctr > * { pointer-events: auto; }
-.kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: rgb(24 26 31 / .5); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.kt-ctr .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: var(--kt-cap-bg, rgb(24 26 31 / .55)); box-shadow: inset 0 0 0 1px var(--kt-cap-bd, rgb(255 255 255 / .09)); -webkit-backdrop-filter: var(--kt-cap-blur, blur(12px)); backdrop-filter: var(--kt-cap-blur, blur(12px)); }
 .kt-ctr .icon-btn svg { width: 26px; height: 26px; }
 .kt-ctr .kt-play { width: 68px; height: 68px; }
 .kt-ctr .kt-play svg { width: 36px; height: 36px; fill: currentColor; }
@@ -1137,7 +1137,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-player.locked .kt-ctr, .kt-player.kt-pip .kt-ctr, .kt-player.holding .kt-ctr { display: none; }
 .kt-ph-chips { display: flex; align-items: center; gap: 8px; }
 .kt-ph-chips:not(:has(.kt-chap:not([hidden]), .kt-ph-skip > *)) { display: none; }
-.kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: 20px; background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
+.kt-chap { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 72%; height: 40px; padding: 0 16px 0 12px; border-radius: min(20px, var(--kt-cap-r, 24px)); background: var(--kt-cap-bg, rgb(24 26 31 / .55)); box-shadow: inset 0 0 0 1px var(--kt-cap-bd, rgb(255 255 255 / .09)); color: #fff; font: 500 13px var(--font-ui); cursor: pointer; }
 .kt-chap[hidden] { display: none; }
 .kt-bottom.kt-phc { padding-inline: 10px; } .kt-bottom.kt-phc .kt-custom:empty { display: none; }
 /* (The bottom row as REX Player's, PlayerControls.kt / RegionRenderer.kt: capsules of buttons above the seek row — the
@@ -1154,15 +1154,63 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 48px; height: 48px; } .kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap .icon-btn { width: 52px; height: 52px; }
 .kt-player[data-size='large'] .kt-bottom.kt-phc .kt-ph-cap { height: 52px; }
 .kt-bottom.kt-phc .kt-row.buttons .kt-chip { min-width: 56px; padding: 0 8px; }
-.kt-bottom.kt-phc .kt-ph-cap .kt-chip { height: 48px; border-radius: 24px; }
+.kt-bottom.kt-phc .kt-ph-cap .kt-chip { height: 48px; border-radius: var(--kt-cap-r, 24px); }
 .kt-bottom.kt-phc .kt-ph-cap .kt-chip:not(.on) { background: transparent; box-shadow: none; }
-.kt-bottom.kt-phc .kt-chip:not(.on) { background: rgb(24 26 31 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09); }
+.kt-bottom.kt-phc .kt-chip:not(.on) { background: var(--kt-cap-bg, rgb(24 26 31 / .55)); box-shadow: inset 0 0 0 1px var(--kt-cap-bd, rgb(255 255 255 / .09)); }
 .kt-chap svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
 .kt-chap-n { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
 .kt-chap-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kt-chap:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 @media (max-height: 420px) { .kt-bottom.kt-phc .kt-ph-chips { position: absolute; inset-inline: 10px; bottom: calc(100% - 2px); } .kt-ctr { gap: 14px; } .kt-ctr .icon-btn { width: 48px; height: 48px; } .kt-ctr .kt-play { width: 60px; height: 60px; } .kt-top.kt-phc { padding-bottom: 0; } }
 @media (max-width: 340px) { .kt-top { gap: 2px; padding-inline: 6px; } .kt-top .kt-title { min-width: 48px; } }
+/* (C1) The layout's regions (chrome/phone.ts, layout.ts): each a row of nodes — a capsule, or a button alone on a surface
+   of its own (the capsules' look: corners, background, border, C3, as CSS variables on the player). The top right region
+   at the end of the top line (upright: a line of its own); the bottom right at the end of the button row; upright the one
+   bottom row puts its last node at the end. */
+.kt-rg { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; } .kt-rg:empty { display: none; }
+.kt-top.kt-phc .kt-rg.tr { margin-inline-start: auto; }
+.kt-bottom.kt-phc .kt-rg.bl { flex: 1 0 auto; } .kt-bottom.kt-phc .kt-rg.bl.pb > .kt-lnode:last-child:not(:first-child) { margin-inline-start: auto; }
+.kt-solo { display: inline-flex; flex: none; border-radius: var(--kt-cap-r, 24px); background: var(--kt-cap-bg, rgb(24 26 31 / .55)); box-shadow: inset 0 0 0 1px var(--kt-cap-bd, rgb(255 255 255 / .09)); -webkit-backdrop-filter: var(--kt-cap-blur, blur(12px)); backdrop-filter: var(--kt-cap-blur, blur(12px)); }
+.kt-bottom .kt-solo > .icon-btn { width: 48px; height: 48px; border-radius: inherit; } .kt-top .kt-solo > .icon-btn { width: 44px; height: 44px; }
+.kt-solo > .kt-chip:not(.on) { background: transparent; box-shadow: none; }
+.kt-bottom.kt-phc .kt-chip, .kt-top.kt-phc .kt-chip { border-radius: min(var(--kt-cap-r, 24px), 50%); }
+.kt-ctr .kt-solo { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 50%; }
+.kt-ctr .kt-cap .icon-btn { width: 52px; height: 52px; border-radius: var(--kt-cap-r, 24px); background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; } .kt-ctr .kt-cap { height: auto; }
+.kt-ctr[hidden] { display: none; } .kt-solo:has(> [hidden]) { display: none; }
+.kt-bottom .kt-play svg { fill: currentColor; }
+/* (C6/C19) A chip with nothing to say shows its tool's icon, the size of the bar's buttons. */
+.kt-chip.kt-chip-icon { display: inline-grid; place-items: center; min-width: 48px; padding: 0; }
+.kt-chip.kt-chip-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+/* (Speed presets in the speed button's cycle: a dot after the number.) */
+.kt-speed-chips .chip.kt-cyc::after { content: ''; width: 6px; height: 6px; margin-inline-start: 6px; border-radius: 50%; background: currentColor; }
+/* (C34/C5) The buttons' lists: one line each — the word, what it does, the switch, the actions. */
+.kt-cb-list .dest-row, .sheet[data-menu='cbimport'] .dest-row, .kt-moretools .dest-row { display: flex; align-items: center; gap: 8px; } .kt-cb-list .grow, .sheet[data-menu='cbimport'] .grow { flex: 1 1 auto; min-width: 0; }
+.kt-cb-chip { flex: none; max-width: 8em; overflow: hidden; text-overflow: ellipsis; } .kt-cb-off .kt-cb-chip { opacity: .5; }
+/* (C2) The live layout editor: a panel docked at the bottom, the bars lifted above it (moved, not resized: the subtitles
+   keep their place), the selection outlined; buttons with nothing to show now drawn faded, an empty capsule dashed. */
+.kt-led { position: absolute; inset-inline: 0; bottom: 0; z-index: 30; max-height: min(46vh, 380px); display: flex; flex-direction: column; padding: 6px 10px calc(8px + var(--safe-bottom, 0px)); box-sizing: border-box; color: var(--md-on-surface, #fff); border-radius: 16px 16px 0 0; font-family: var(--font-ui); }
+/* (The panel is always dark, as the player: its own tokens whatever the app's theme.) */
+.kt-led { color-scheme: dark; --md-surface-container-high: #2b2e35; --md-on-surface: #e8eaed; --md-on-surface-variant: #c4c7cf; --md-secondary-container: #3b4a63; --md-on-secondary-container: #dbe5fb; --md-tertiary-container: #333944; --md-on-tertiary-container: #e3e7ef; --md-primary: #a8c7fa; --md-on-primary: #0b1d39; --md-outline-variant: #44464f; background: #1d2026; }
+.kt-led-acts .btn, .kt-led-share .btn { flex: 0 0 auto; } .kt-led-lr { display: inline-flex; gap: 6px; flex: none; }
+.kt-led-head { display: flex; align-items: center; gap: 6px; flex: none; } .kt-led-head .kt-subtabs { border: 0; padding: 0; flex: none; } .kt-led-head .kt-subtab { flex: none; padding: 0 14px; min-height: 48px; }
+.kt-led-which { opacity: .7; font-size: 12px; }
+.kt-led-head .btn { min-height: 48px; }
+.kt-led-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding-bottom: 4px; }
+.kt-led-body .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .kt-led-body .chip { min-height: 48px; display: inline-flex; align-items: center; gap: 6px; }
+.kt-led-body .chip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.kt-led-body .kt-led-nodes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.kt-led-body .row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .kt-led-body .row-actions .btn { min-height: 48px; }
+.kt-led-said { margin: 4px 0 0; font-size: 13px; opacity: .85; } .kt-led-body h5 { margin: 8px 0 0; font-size: 13px; }
+.kt-led-inc { flex: 1 1 auto; margin: 0; min-height: 48px; }
+.kt-player.kt-editing .kt-bottom { transform: translateY(calc(-1 * var(--kt-led-h, 0px))); }
+.kt-player.kt-editing .kt-centre { bottom: calc(var(--kt-led-h, 0px) + var(--kt-bottom-h, 0px)); top: 56px; }
+.kt-player.kt-editing.hide-ui .kt-top, .kt-player.kt-editing.hide-ui .kt-bottom, .kt-player.kt-editing.hide-ui .kt-ctr { opacity: 1; }
+.kt-player.kt-editing .kt-ph-chips { display: none; }
+.kt-player.kt-editing .kt-sel { outline: 3px solid var(--md-primary, #8ab4f8); outline-offset: 2px; border-radius: var(--kt-cap-r, 24px); }
+.kt-player.kt-editing .kt-ghost { opacity: .45; }
+.kt-player.kt-editing .kt-cap.kt-empty { min-width: 48px; justify-content: center; background: transparent; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .45); outline-offset: 2px; }
+.kt-player.kt-editing .kt-cap.kt-empty svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; opacity: .7; }
+@media (orientation: landscape) and (max-height: 500px) { .kt-led { max-height: 44vh; } .kt-player.kt-editing .kt-centre { top: 40px; } .kt-player.kt-editing .kt-ctr { transform: scale(.8); } }
 /* A short screen (a phone turned sideways): the bars lean closer so the picture keeps its room */
 @media (max-height: 420px) { .kt-top { padding-top: calc(4px + var(--safe-top, 0px)); padding-bottom: 0; } .kt-bottom { gap: 0; padding-bottom: calc(6px + var(--safe-bottom, 0px)); } }
 

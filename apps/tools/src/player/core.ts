@@ -8,7 +8,9 @@ import type { PcSeek } from './pc/seekBar';
 
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
-export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more' | 'episodes' | 'streams' | 'queue';
+export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more' | 'episodes' | 'streams' | 'queue'
+  /** (C7) The holds' shortcuts: the aspect's choices, the sound's and the subtitles' delay, the picture's filters, the skip button's length. */
+  | 'aspect' | 'audioDelay' | 'subDelay' | 'filters' | 'skipLen' | 'playlist';
 /** Off, a number of minutes, the end of this episode (`ep`) or of the next one (`ep2`). */
 export type SleepMode = 'off' | 'ep' | 'ep2' | number;
 export interface SleepState { mode: SleepMode; remainingMs: number | null }
@@ -48,7 +50,10 @@ export interface PlayerApi {
   /** The volume as heard (past 1 with the boost). */ level(): number; /** The loudest the volume goes (past 1 with the boost). */ volMax(): number;
   /** The bars held shown while a popover of theirs is open (a computer); a panel (the episodes, the streams) or the
    *  0–9 marks hold them too. */ holdChrome(on: boolean, by?: 'popover' | 'panel' | 'jump'): void;
-  batchCount(): number; runCustom(b: CustomButton): void;
+  batchCount(): number; /** A button of the reader's own pressed (held: its hold's action). */ runCustom(b: CustomButton, held?: boolean): void;
+  /** (C19) The decoder in use as the bar says it ('' not known). (C7) The zoom put back; the app sent to the background
+   *  playing on. (C9) The next chapter (else bookmark). (C2) The live layout editor (a phone). */
+  decoder(): string; resetZoom(): void; backgroundNow(): void; nextChapter(): void; editLayout(): void;
 }
 export type CustomButton = PlayerPrefs['customButtons'][number];
 

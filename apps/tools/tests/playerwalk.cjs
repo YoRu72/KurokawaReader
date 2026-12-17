@@ -66,7 +66,7 @@ const STATE = () => {
   const sl = root.querySelector('.kt-vol-slider'); const pv = root.querySelector('.pcx-vol-track');
   return { t: v.currentTime, d: v.duration, paused: v.paused, rate: v.playbackRate, vol: v.volume, muted: v.muted, hidden: root.classList.contains('hide-ui'), locked: root.classList.contains('locked'), full: root.classList.contains('kt-full'), pip: root.classList.contains('kt-pip'), busy: !!root.querySelector('.kt-centre.busy'), holding: root.classList.contains('holding'),
     playLabel: play && play.getAttribute('aria-label'), bigLabel: big && big.getAttribute('aria-label'), playIcon: svg(play), bigIcon: svg(big), volIcon: svg(vol), chips,
-    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-slideunlock').hidden };
+    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on:not([data-tool="speed"])') ? root.querySelector('.kt-chip.on:not([data-tool="speed"])').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-slideunlock').hidden };
 };
 // Every button, chip and handle that is on screen, with its box.
 const BOXES = () => {
@@ -222,9 +222,10 @@ const bottomOrder = new Map();
         await p.evaluate(() => [...document.querySelectorAll('.pcx-pop-row')].find((x) => /^1[.,٫]5×$/.test(x.textContent.trim()))?.click()); await sleep(300); s = await st();
         ok('a speed in the menu sets the rate and the button shows it', s.rate === 1.5 && /1[.,٫]5/.test(await p.evaluate(() => document.querySelector('[data-ctl="speed"]').textContent)), s.rate);
       } else {
-      await showControls(); const speedChip = await p.evaluate(() => [...document.querySelectorAll('.kt-chip')].findIndex((c) => /×/.test(c.textContent)));
-      ok('a speed chip is on the bar', speedChip >= 0);
-      await p.evaluate((i) => document.querySelectorAll('.kt-chip')[i].click(), speedChip); await until(() => document.querySelector('.sheet')); await shot('speed-sheet'); await gaps('speed sheet');
+      // (REX Player's speed button: its icon at 1×, a tap steps through the cycle, a hold opens the sheet.)
+      await showControls(); const speedChip = await p.evaluate(() => !!document.querySelector('.kt-bottom .kt-chip[data-tool="speed"]'));
+      ok('a speed chip is on the bar', speedChip);
+      await p.evaluate(() => document.querySelector('.kt-bottom .kt-chip[data-tool="speed"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))); await until(() => document.querySelector('.sheet')); await shot('speed-sheet'); await gaps('speed sheet');
       ok('no yellow in the speed sheet', !(await p.evaluate(YELLOW)).length, await p.evaluate(YELLOW));
       const pick = await p.evaluate((dg) => { const c = [...document.querySelectorAll('.sheet .chip, .sheet button')].find((x) => /^1[.,٫]5/.test(x.textContent.trim().replace(/[٠-٩]/g, (q) => dg.indexOf(q)))); if (c) { c.click(); return c.textContent.trim(); } return null; }, '٠١٢٣٤٥٦٧٨٩');
       await sleep(300); s = await st(); ok('a speed preset sets the rate and the chip shows it', !!pick && s.rate === 1.5 && s.chips.some((c) => /1[.,٫]5/.test(DIGITS(c))), [pick, s.rate, s.chips]);
@@ -293,7 +294,7 @@ const bottomOrder = new Map();
       const bx = await p.evaluate(BOXES); ok('after turning: every control inside the screen', bx.every((x) => x.x >= -0.5 && x.x + x.w <= lw + 0.5 && x.y >= -0.5 && x.y + x.h <= lh + 0.5), bx.filter((x) => x.x + x.w > lw || x.y + x.h > lh).slice(0, 4));
       const bh = await p.evaluate(() => document.querySelector('.kt-bottom').getBoundingClientRect().height + document.querySelector('.kt-top').getBoundingClientRect().height); ok('after turning: the top and bottom bars leave at least 45% of the height for the picture', bh <= lh * 0.55, [Math.round(bh), lh]);
       const fitL = await p.evaluate(() => { const row = document.querySelector('.kt-row.buttons, .kt-row.pcx-row'); const rr = row.getBoundingClientRect(); return [...row.querySelectorAll(':scope > *, .kt-tools > *, .kt-transport > *, .kt-ph-cap > *')].filter((c) => { const r = c.getBoundingClientRect(); return r.width && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); }).map((c) => c.getAttribute('aria-label') || c.className); }); ok('after turning: the bottom row has nothing partly outside it', !fitL.length, fitL);
-      if (!pc) { const one = await p.evaluate(() => { const ti = document.querySelector('.kt-ph-head .kt-title'); if (!ti) return null; const was = ti.textContent; ti.textContent = 'A.Very.Long.Show.S01E10.Some.Episode.Name.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264.MSubs-Group.Another.Tag.mkv'; const h = document.querySelector('.kt-ph-head').getBoundingClientRect(), t = document.querySelector('.kt-ph-tools').getBoundingClientRect(); const r = { sameLine: Math.abs(h.top - t.top) <= 1, apart: h.right <= t.left + 0.5 || t.right <= h.left + 0.5, tools: Math.round(t.width) }; ti.textContent = was; return r; }); ok('after turning: a long name is cut short on the tools\' line, never pushing them under it', !one || (one.sameLine && one.apart), one); }
+      if (!pc) { const one = await p.evaluate(() => { const ti = document.querySelector('.kt-ph-head .kt-title'); if (!ti) return null; const was = ti.textContent; ti.textContent = 'A.Very.Long.Show.S01E10.Some.Episode.Name.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264.MSubs-Group.Another.Tag.mkv'; const h = document.querySelector('.kt-ph-head').getBoundingClientRect(), t = document.querySelector('.kt-top .kt-rg.tr').getBoundingClientRect(); const r = { sameLine: Math.abs(h.top - t.top) <= 1, apart: h.right <= t.left + 0.5 || t.right <= h.left + 0.5, tools: Math.round(t.width) }; ti.textContent = was; return r; }); ok('after turning: a long name is cut short on the tools\' line, never pushing them under it', !one || (one.sameLine && one.apart), one); }
       await shot('landscape'); await p.setViewportSize({ width: W, height: H }); await sleep(500);
 
       // ===== 8. title of 90 characters

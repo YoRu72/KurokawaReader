@@ -14,6 +14,8 @@ import { nextRepeat, repeatKey, type PlayerApi } from './core';
 import { openMenu } from './menu/host';
 import { skipPrefs } from './skipPrefs';
 import { customIcon, iconImg } from './iconStore';
+import { barIds, nextCycleSpeed } from './layout';
+export { barIds } from './layout';
 
 /** A bar's chip (a word, not an icon): its text follows what it sets. */
 export interface Chip { text(): string; title?: string; aria?: boolean; run?(): void; pressed?(): boolean }
@@ -25,6 +27,13 @@ export interface Control {
   hold?(): void; barHold?(): void;
   /** Drawn on a bar as a chip. */
   chip?: Chip;
+  /** (C9) A double tap (when `doubleOn` says so): the tap then waits a moment to tell the two apart. */
+  double?(): void; doubleOn?(): boolean;
+}
+/** A click handler that tells a tap from a double tap (REX Player's combinedClickable), only while `on()` holds. */
+export function tapOrDouble(tap: () => void, dbl: () => void, on: () => boolean = () => true): () => void {
+  let tm = 0;
+  return () => { if (!on()) { tap(); return; } if (tm) { window.clearTimeout(tm); tm = 0; dbl(); return; } tm = window.setTimeout(() => { tm = 0; tap(); }, 280); };
 }
 
 /** Every tool, in the grid's order (another player's legend). */
@@ -37,20 +46,25 @@ export function toolControls(api: PlayerApi): Control[] {
   const flipOne = (axis: 'h' | 'v') => { api.flip(axis); api.redraw(); };
   const pref = (k: 'shuffle' | 'backgroundPlay' | 'ambient') => { updatePrefs({ [k]: !getPrefs()[k] }); };
   return [
-    { id: 'chapters', icon: 'chapters', label: t('toolChaptersBookmarks'), run: () => api.sheet(api.chapters().length ? 'chapters' : 'bookmarks') },
-    { id: 'speed', icon: 'gauge', label: t('playbackSpeed'), run: () => api.sheet('speed'), chip: { text: () => `${localDigits(api.speed())}×` } },
-    { id: 'decoder', icon: 'chip', label: t('toolDecoder'), run: () => api.sheet('decoder') },
+    // (C7/C9, REX's BOOKMARKS_CHAPTERS: a double tap the next chapter, a hold a bookmark here.)
+    { id: 'chapters', icon: 'chapters', label: t('toolChaptersBookmarks'), run: () => api.sheet(api.chapters().length ? 'chapters' : 'bookmarks'), double: () => api.nextChapter(), hold: () => api.addBookmark() },
+    // (C6: on a phone's bar a tap steps through the chosen speeds, a hold opens the sheet; the number shown, lit, only
+    // when it is not 1×. A computer's bar keeps its own speed button, pc/chrome.ts.)
+    { id: 'speed', icon: 'gauge', label: t('playbackSpeed'), run: () => api.sheet('speed'), on: () => Math.abs(api.speed() - 1) > 0.001, barHold: () => api.sheet('speed'),
+      chip: { text: () => (Math.abs(api.speed() - 1) > 0.001 ? `${localDigits(api.speed())}×` : ''), run: () => { if (document.documentElement.classList.contains('pc')) { api.sheet('speed'); return; } api.setSpeed(nextCycleSpeed(getPrefs().speedCycle ?? [1], api.speed())); api.flash(`${localDigits(api.speed())}×`); api.redraw(); } } },
+    // (C19: the decoder in use on the chip — HW, HW+, SW — from mpv's hwdec-current; the icon until it is known.)
+    { id: 'decoder', icon: 'chip', label: t('toolDecoder'), run: () => api.sheet('decoder'), chip: { text: () => api.decoder() } },
     { id: 'rotation', icon: 'screenRotate', label: t('toolScreenRotation'), run: () => api.cycleOrientation() },
     // (Frame navigation and A/B held, or right-clicked: the chooser of what a tap opens.)
     { id: 'frames', icon: 'frameAb', label: t('toolFramesAb'), run: () => api.fabTap(), on: () => api.framePad() === 'frames' || api.abStripOn(), hold: () => api.sheet('fab') },
-    { id: 'zoom', icon: 'zoomIn', label: t('toolZoom'), run: () => api.sheet('zoom') },
+    { id: 'zoom', icon: 'zoomIn', label: t('toolZoom'), run: () => api.sheet('zoom'), hold: () => api.resetZoom() },
     { id: 'pip', icon: 'mini', label: t('pip'), run: () => void api.pip(), show: () => api.canPip() },
     // (A computer: the shapes in a panel by the button — every one, the fine zoom —; a phone: the next one.)
-    { id: 'aspect', icon: 'aspect', label: t('toolAspect'), run: () => { if (isPc()) void import('./quick').then((q) => q.aspectMenu(api, anchor('aspect'))); else api.cycleAspect(); }, chip: { text: () => api.aspectName() } },
+    { id: 'aspect', icon: 'aspect', label: t('toolAspect'), run: () => { if (isPc()) void import('./quick').then((q) => q.aspectMenu(api, anchor('aspect'))); else api.cycleAspect(); }, hold: () => api.sheet('aspect'), chip: { text: () => api.aspectName() } },
     { id: 'lock', icon: 'lock', label: t('lockScreen'), run: () => api.lock(true) },
-    { id: 'audio', icon: 'music', label: t('audioTracks'), run: () => api.sheet('audio') },
-    { id: 'subs', icon: 'subtitles', label: t('navSubs'), run: () => api.sheet('subs') },
-    { id: 'chapter', icon: 'bookmark', label: t('toolCurrentChapter'), run: () => { const ch = api.chapters(); const c = ch.find((x) => video.currentTime >= x.start && video.currentTime < x.end); if (c) api.flash(c.title || fmtTime(c.start), true); if (ch.length) api.sheet('chapters'); else api.flash(t('noChapters')); } },
+    { id: 'audio', icon: 'music', label: t('audioTracks'), run: () => api.sheet('audio'), hold: () => api.sheet('audioDelay') },
+    { id: 'subs', icon: 'subtitles', label: t('navSubs'), run: () => api.sheet('subs'), hold: () => api.sheet('subDelay') },
+    { id: 'chapter', icon: 'bookmark', label: t('toolCurrentChapter'), run: () => { const ch = api.chapters(); const c = ch.find((x) => video.currentTime >= x.start && video.currentTime < x.end); if (c) api.flash(c.title || fmtTime(c.start), true); if (ch.length) api.sheet('chapters'); else api.flash(t('noChapters')); }, double: () => api.nextChapter(), doubleOn: () => !!getPrefs().chapterDoubleTap },
     { id: 'repeat', icon: 'repeat', label: t('repeatMode'), run: () => { const m = nextRepeat(api.repeat()); api.setRepeat(m); api.flash(t(repeatKey(m))); api.redraw(); }, on: () => api.repeat() !== 'off' },
     { id: 'shuffle', icon: 'shuffle', label: t('toolShuffle'), run: () => { pref('shuffle'); api.flash(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); api.redraw(); }, on: () => getPrefs().shuffle },
     { id: 'flipH', icon: 'flipH', label: t('toolFlipH'), run: () => flipOne('h'), on: () => api.flipped('h') },
@@ -63,8 +77,8 @@ export function toolControls(api: PlayerApi): Control[] {
     { id: 'autoskip', icon: 'fastForward', label: t('toolAutoSkip'), run: () => void import('./quick').then((q) => q.autoSkipMenu(api, anchor('autoskip'), () => api.redraw())), on: () => SKIP_KINDS.some((k) => skipPrefs().mode[k] === 'auto') },
     // (Windows, a computer's mpv: HDR to SDR, RTX Video HDR, RTX Super Resolution.)
     { id: 'rtx', icon: 'brightness', label: t('toolRtx'), run: () => void import('./quick').then((q) => q.rtxMenu(api, anchor('rtx'), () => api.reload())), show: () => { const os = (window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? ''; return !!api.mpv && nativePlatformIs('desktop') && (os === 'windows' || os === 'win32'); } },
-    { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },
-    { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay },
+    { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), barHold: () => api.sheet('skipLen'), hold: () => api.sheet('skipLen'), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },
+    { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay, hold: () => api.backgroundNow() },
     { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { pref('ambient'); api.ambientTick(); api.redraw(); }, on: () => getPrefs().ambient },
     { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => api.sheet('sleep'), on: () => api.sleepOn() },
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => api.sheet('quality') },
@@ -90,17 +104,10 @@ export function toolControls(api: PlayerApi): Control[] {
   ];
 }
 
-/** Your own button's word (another player's custom buttons). */
-export const customLabel = (b: PlayerPrefs['customButtons'][number]): string => (b.act === 'seek' ? `${(b.v ?? 0) > 0 ? '+' : '−'}${localDigits(Math.abs(b.v ?? 0))}s` : b.act === 'speed' ? `${localDigits(b.v ?? 1)}×` : b.act === 'jump' ? `→${fmtTime(b.v ?? 0)}` : b.act === 'ab' ? 'A/B' : b.act === 'shot' ? '📷' : b.act === 'sub' ? 'CC' : b.act === 'audio' ? '♪' : '⇥CC');
+/** Your own button's word (another player's custom buttons): its title, else what it does. */
+export const customLabel = (b: PlayerPrefs['customButtons'][number]): string => (b.title?.trim() ? b.title.trim() : b.act === 'seek' ? `${(b.v ?? 0) > 0 ? '+' : '−'}${localDigits(Math.abs(b.v ?? 0))}s` : b.act === 'speed' ? `${localDigits(b.v ?? 1)}×` : b.act === 'jump' ? `→${fmtTime(b.v ?? 0)}` : b.act === 'ab' ? 'A/B' : b.act === 'shot' ? '📷' : b.act === 'sub' ? 'CC' : b.act === 'audio' ? '♪' : b.act === 'mpv' ? 'mpv' : '⇥CC');
 
 type BarPrefs = Pick<PlayerPrefs, 'bar' | 'portraitTools' | 'abSeparate'>;
-/** The bottom bar's tools, in order: the bar's, a portrait screen's own after them, the separate A/B beside Frames/A-B. */
-export function barIds(p: BarPrefs, portrait: boolean): string[] {
-  const ids = [...p.bar, ...(portrait ? (p.portraitTools ?? []) : [])];
-  // («Separate A/B button»: the old A/B button beside Frame navigation and A/B.)
-  if (p.abSeparate && !ids.includes('ab')) { const at = ids.indexOf('frames'); ids.splice(at < 0 ? ids.length : at + 1, 0, 'ab'); }
-  return ids;
-}
 
 // ---- a computer's slots (another player's player-chrome.ts: slots, placements, controlsInSlot)
 import { sanitizeSlots, type PlayerSlot, type PcPlace } from './pcSlots';
@@ -149,13 +156,16 @@ export function makeControls(api: PlayerApi): Controls {
     const x = all.find((c) => c.id === id); const ib = iconChips.get(id);
     if (x?.chip && ib) { const v = `${x.label}: ${x.chip.text()}`; ib.title = v; ib.setAttribute('aria-label', v); }
     const b = chips.get(id); if (!x?.chip || !b) return;
-    b.textContent = x.chip.text(); if (x.on) b.classList.toggle('on', x.on()); if (x.chip.pressed) b.setAttribute('aria-pressed', String(x.chip.pressed()));
+    // (A chip with nothing to say — the speed at 1×, the decoder not known yet — shows its tool's icon.)
+    const txt = x.chip.text(); if (txt) b.textContent = txt; else b.replaceChildren(icon(x.icon)); b.classList.toggle('kt-chip-icon', !txt);
+    if (!txt) b.setAttribute('aria-label', x.label); else if (!x.chip.aria) b.removeAttribute('aria-label');
+    if (x.on) b.classList.toggle('on', x.on()); if (x.chip.pressed) b.setAttribute('aria-pressed', String(x.chip.pressed()));
   };
   const chipOf = (x: Control, c: Chip): HTMLElement => {
     let b = chips.get(x.id);
     if (!b) {
       b = h('button', { type: 'button', class: 'kt-chip', 'data-tool': x.id, title: c.title ?? null, 'aria-label': c.aria ? c.title ?? null : null, onclick: () => (c.run ?? x.run)() });
-      if (x.barHold) onLongPress(b, () => x.barHold!()); chips.set(x.id, b);
+      const hold = x.barHold ?? x.hold; if (hold) onLongPress(b, () => hold()); chips.set(x.id, b);
     }
     paint(x.id); return b;
   };
@@ -163,7 +173,7 @@ export function makeControls(api: PlayerApi): Controls {
     if (!withLabel && x.chip && !iconOnly) return chipOf(x, x.chip);
     // (PL1: a computer's tooltip names the key in force — the camera's and the scissors'.)
     const kh = x.keyId && nativePlatformIs('desktop') ? KT.keyHint(x.keyId) : '';
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, customIcon(x.id) ? iconImg(customIcon(x.id)!) : x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
+    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: x.double ? tapOrDouble(() => x.run(), () => x.double!(), x.doubleOn) : () => x.run() }, customIcon(x.id) ? iconImg(customIcon(x.id)!) : x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     if (x.hold) onLongPress(b, () => x.hold!()); else if (x.barHold && !withLabel) onLongPress(b, () => x.barHold!());
     // (A chip drawn as its icon — the phone's aspect — names what it is set to in its label; one per player, as a chip.)
     if (iconOnly && x.chip && !withLabel) { iconChips.set(x.id, b); paint(x.id); }
@@ -173,7 +183,7 @@ export function makeControls(api: PlayerApi): Controls {
   function toolsSheet() {
     const sh = openMenu(t('playerTools'));
     sh.body.append(h('div', { class: 'kt-tool-grid' }, ...here().map((x) => { const b = button(x, true); b.addEventListener('click', () => sh.close()); return b; })),
-      h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); layoutSheet(); } }, icon('layout'), t('playerLayout'))));
+      h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal small', onclick: () => { sh.close(); if (document.documentElement.classList.contains('pc')) layoutSheet(); else api.editLayout(); } }, icon('layout'), t('playerLayout'))));
   }
   /** The player's buttons where the reader wants them: each tool on the bottom bar, the top bar or neither, in the
    *  order chosen (the grid of every tool stays a tap away). */

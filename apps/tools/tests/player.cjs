@@ -215,14 +215,17 @@ const serve = () => http.createServer((req, res) => {
     check('the plain lines drawn in it', /Caladea/.test(ff), ff);
   }
   {
-    // The buttons where the reader wants them: the screenshot put on the top bar from Tools → Layout.
+    // The buttons where the reader wants them: Tools → Layout opens the live editor (a phone); the screenshot put in
+    // the top right region, then Cancel puts it back.
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.evaluate(() => document.querySelector('.kt-bottom button[aria-label="Tools"]').click()); await p.waitForSelector('.kt-tool-grid');
-    await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /Layout|layout/.test(b.textContent))?.click()); await p.waitForSelector('.kt-layout .dest-row');
-    await p.locator('.kt-layout .dest-row', { hasText: 'Screenshot' }).locator('.kt-place .chip >> nth=1').click(); await p.waitForTimeout(300);
-    check('a tool put on the top bar from the layout', await p.$eval('.kt-top-tools', (e) => !!e.querySelector('[aria-label="Screenshot"]')));
-    await p.locator('.kt-layout .dest-row', { hasText: 'Screenshot' }).locator('.kt-place .chip >> nth=1').click(); await p.waitForTimeout(200);
-    check('…and taken off again', await p.$eval('.kt-top-tools', (e) => !e.querySelector('[aria-label="Screenshot"]')));
+    await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /Layout|layout/.test(b.textContent))?.click()); await p.waitForSelector('.kt-led');
+    await p.click('.kt-bottom [data-lbtn="shot"]'); await p.evaluate(() => [...document.querySelectorAll('.kt-led-acts .btn')].find((b) => /Move to region/.test(b.textContent)).click()); await p.waitForSelector('.sheet .dest-row');
+    await p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].find((r) => /Top right/.test(r.textContent)).querySelector('input').click());
+    await p.waitForTimeout(300);
+    check('a tool put on the top bar from the layout', await p.$eval('.kt-top', (e) => !!e.querySelector('[aria-label="Screenshot"]')));
+    await p.click('.kt-led-cancel'); await p.waitForTimeout(200);
+    check('…and back where it was after Cancel', await p.$eval('.kt-top', (e) => !e.querySelector('[aria-label="Screenshot"]')) && !(await p.$('.kt-led')));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   }
   {
