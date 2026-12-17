@@ -39,21 +39,24 @@ async function run(br, port, lang, W, H) {
   await p.evaluate(() => { const v = document.querySelector('.kt-player video'); Object.defineProperty(v, 'videoWidth', { configurable: true, get: () => 1920 }); Object.defineProperty(v, 'videoHeight', { configurable: true, get: () => 1080 }); v.dispatchEvent(new Event('loadedmetadata')); });
   await p.evaluate(() => document.querySelector('.kt-player').classList.remove('hide-ui')); await p.waitForTimeout(200);
   // (The worst case for the card's room: previous · play · next all there — a file with neighbours.)
-  await p.evaluate(() => { const c = document.querySelector('.kt-ctr'); const nx = [...c.children].pop(); nx.hidden = false; if (c.children.length < 3) c.prepend(nx.cloneNode(true)); });
+  // (The layout lane draws the centre as its own nodes, each button in a .kt-solo span: the hidden previous and next — no
+  // neighbours in the made-up file — shown.)
+  await p.evaluate(() => document.querySelectorAll('.kt-ctr button[hidden]').forEach((b) => { b.hidden = false; }));
   const tag = `${lang} ${W}×${H}`; const cdp = await ctx.newCDPSession(p);
   const st = await p.evaluate(() => { const r = document.querySelector('.kt-stage').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
   // (A swipe up on the right half: the volume, its card at the LEFT edge; on the left half: the brightness, its card at
   // the RIGHT edge — opposite the finger, never under it, the same in Arabic.)
   for (const [kind, fx] of [['volume', 0.8], ['brightness', 0.2]]) {
-    // (A start and an end on the picture itself, not on a control: the first such height nearest the middle.)
-    const x = st.x + st.w * fx; const y0 = await p.evaluate(([x, top, hh]) => { for (let d = 0; d < hh / 2; d += 4) for (const y of [top + hh / 2 + d, top + hh / 2 - d]) { const ok = (yy) => !!document.elementFromPoint(x, yy)?.closest('.kt-stage, video'); if (ok(y) && ok(y - 70)) return y; } return top + hh / 2 + 40; }, [x, st.y, st.h]); const y1 = y0 - 70; let clock = Date.now() / 1000; const tp = (yy) => [{ x, y: yy, id: 0, radiusX: 4, radiusY: 4, force: 0.5 }];
+    // (A start and an end on the picture itself, not on a control nor within 16 px of one — a touch that close is the
+    // button's: the first such height nearest the middle.)
+    const x = st.x + st.w * fx; const y0 = await p.evaluate(([x, top, hh]) => { for (let d = 0; d < hh / 2; d += 4) for (const y of [top + hh / 2 + d, top + hh / 2 - d]) { const btns = [...document.querySelectorAll('.kt-player button')].filter((b) => b.offsetWidth).map((b) => b.getBoundingClientRect()); const ok = (yy) => !!document.elementFromPoint(x, yy)?.closest('.kt-stage, video') && !btns.some((q) => x > q.left - 16 && x < q.right + 16 && yy > q.top - 16 && yy < q.bottom + 16); if (ok(y) && ok(y - 70)) return y; } return top + hh / 2 + 40; }, [x, st.y, st.h]); const y1 = y0 - 70; let clock = Date.now() / 1000; const tp = (yy) => [{ x, y: yy, id: 0, radiusX: 4, radiusY: 4, force: 0.5 }];
     await p.evaluate(() => { window.__vol.length = 0; document.querySelector('.kt-player').classList.remove('hide-ui'); });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: tp(y0), timestamp: clock });
     for (let i = 1; i <= 10; i++) { clock += 0.016; await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: tp(y0 + ((y1 - y0) * i) / 10), timestamp: clock }); await sleep(16); }
     const card = await p.evaluate(() => {
       const l = document.querySelector('.kt-level'); if (!l || l.hidden) return null; const r = l.getBoundingClientRect(); const root = document.querySelector('.kt-player').getBoundingClientRect();
       const others = [...document.querySelectorAll('.kt-player button')].filter((b) => b.offsetWidth && !b.closest('.kt-ctr') && getComputedStyle(b).visibility !== 'hidden').map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className || b.getAttribute('aria-label') }; });
-      const btns = [...document.querySelectorAll('.kt-ctr > *')].filter((b) => b.offsetWidth).map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className }; });
+      const btns = [...document.querySelectorAll('.kt-ctr button')].filter((b) => b.offsetWidth).map((b) => { const q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom, c: b.className }; });
       return { l: r.left, r: r.right, t: r.top, b: r.bottom, cy: (r.top + r.bottom) / 2, rootCy: (root.top + root.bottom) / 2, W: root.width, txt: l.textContent, pe: getComputedStyle(l).pointerEvents, others, bright: !!l.querySelector('.kt-level-icon circle'), btns, vol: window.__vol.slice() };
     });
     if (SHOTS) await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));   // (the made-up file's «could not read» note, out of the picture)
