@@ -124,7 +124,9 @@ async function settingsWalk(br, base, lang) {
     const here = await p.$$eval('.kset-rail [data-sec^="player/"]', (es) => es.map((e) => ({ id: e.dataset.sec.slice(7), h: Math.round(e.getBoundingClientRect().height) || 99 })));
     ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), { here, subs });
     const scSec = await p.evaluate(() => ({ section: !!document.querySelector('section.card#shortcuts'), afterGeneral: document.querySelector('section.card#general')?.nextElementSibling?.id === 'shortcuts' }));
-    ok(`${tag}: ${vp.pc ? 'the Shortcuts section right after General' : 'no Shortcuts section on a phone'}`, vp.pc ? scSec.section && scSec.afterGeneral : !scSec.section, scSec);
+    // (keys-android: on an Android phone a keyboard, a TV box's remote or a controller drives the player too, so its keys
+    // have a Shortcuts section there as well — right after General, never under Player. A phone without the app has none.)
+    ok(`${tag}: the Shortcuts section right after General${vp.pc ? '' : ' (the Android phone\'s keys)'}`, scSec.section && scSec.afterGeneral, scSec);
     if (!vp.pc) ok(`${tag}: Shortcuts is not shown on the phone`, !here.some((x) => x.id === 'shortcuts'), subs);
     ok(`${tag}: their heads ${min}px tall at least`, here.every((x) => x.h >= min), here.map((x) => x.h));
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
@@ -156,6 +158,11 @@ async function settingsWalk(br, base, lang) {
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
+  // (A phone in the browser, not the app: no keys to set, so no Shortcuts section.)
+  { const { ctx, p } = await openPage(br, { ...VPS[1], lang, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } });
+    await p.goto(`${base}#/settings`); await p.waitForSelector('section.card#general', { state: 'attached' }); await p.waitForTimeout(300);
+    ok(`${lang} phone412 web settings: no Shortcuts section on a phone without the app`, !(await p.$('section.card#shortcuts')));
+    await ctx.close(); }
 }
 
 async function themeWalk(br, base, lang) {
