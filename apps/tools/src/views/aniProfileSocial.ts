@@ -99,7 +99,7 @@ export function followBtnFor(x: P.PSocialUser, changed?: (x: P.PSocialUser) => v
   return b;
 }
 export function userRow(x: P.PSocialUser, end: HTMLElement | null = null, go?: () => void): HTMLElement {
-  return h('div', { class: 'ap-user-row' }, h('button', { type: 'button', class: 'ap-user-open', style: { display: 'flex', alignItems: 'center', gap: '12px', flex: '1', minWidth: '0', textAlign: 'start' }, onclick: () => { go?.(); toUser(x.name); } }, ava(x), h('span', { class: 'who' }, h('b', null, bidi(x.name)), x.isFollower && x.id !== al.user()?.id ? h('span', { class: 'ap-badge follows' }, t('apFollowsYou')) : null, h('small', null, t('apNTitles', { n: num(x.count) })))), end ?? icon('chevronRight'));
+  return h('div', { class: 'ap-user-row' }, h('button', { type: 'button', class: 'ap-user-open', style: { display: 'flex', alignItems: 'center', gap: '12px', flex: '1', minWidth: '0', textAlign: 'start' }, onclick: () => { go?.(); toUser(x.name); } }, ava(x), h('span', { class: 'who' }, h('b', { dir: 'auto' }, bidi(x.name)), x.isFollower && x.id !== al.user()?.id ? h('span', { class: 'ap-badge follows' }, t('apFollowsYou')) : null, h('small', null, t('apNTitles', { n: num(x.count) })))), end ?? icon('chevronRight'));
 }
 export function socialSection(c: Ctx, host: HTMLElement): void {
   const u = c.user; let tab: 'following' | 'followers' = c.sub === 'followers' ? 'followers' : 'following';
@@ -110,10 +110,11 @@ export function socialSection(c: Ctx, host: HTMLElement): void {
     const byId = new Map(s.following.map((x) => [x.id, x] as const));
     s.followers = s.followers.map((x) => { const f = byId.get(x.id); if (!f) return x; f.isFollower = f.isFollower || x.isFollower; return f; });
     // (One's own page: whom one follows is this very list — someone followed is added to it, the count follows.)
+    let folCol: HTMLElement | null = null; // (a computer: the Following column, drawn again when someone joins it)
     const changed = (x: P.PSocialUser) => {
       if (c.me) {
         const had = s.following.includes(x);
-        if (x.isFollowing && !had) { const i = s.following.findIndex((y) => y.name.localeCompare(x.name, undefined, { sensitivity: 'base' }) > 0); s.following.splice(i < 0 ? s.following.length : i, 0, x); }
+        if (x.isFollowing && !had) { const i = s.following.findIndex((y) => y.name.localeCompare(x.name, undefined, { sensitivity: 'base' }) > 0); s.following.splice(i < 0 ? s.following.length : i, 0, x); folCol?.replaceChildren(h('h2', null, t('apFollowing')), list(s.following)); }
         s.nFollowing = Math.max(0, s.nFollowing + (x.isFollowing ? 1 : -1));
       }
       for (const o of b.querySelectorAll<HTMLElement & { sync?: () => void }>(`.ap-follow[data-uid="${x.id}"]`)) o.sync?.();
@@ -122,7 +123,7 @@ export function socialSection(c: Ctx, host: HTMLElement): void {
     };
     const list = (xs: P.PSocialUser[]) => (xs.length ? h('div', { role: 'list' }, ...xs.map((x) => { const r = userRow(x, followBtnFor(x, changed)); r.setAttribute('role', 'listitem'); return r; })) : h('p', { class: 'ap-empty' }, t('apNoUsers')));
     const n = (k: string, v: number) => h('span', { class: 'apl-n', 'data-n': k }, num(v));
-    if (c.pc) { b.replaceChildren(h('div', { class: 'aps-tabs', 'aria-hidden': 'true' }, h('span', { class: 'chip on' }, t('apFollowing'), n('following', s.nFollowing)), h('span', { class: 'chip' }, t('apFollowers'), n('followers', s.nFollowers))), h('div', { class: 'ap-soc-cols' }, h('section', null, h('h2', null, t('apFollowing')), list(s.following)), h('section', null, h('h2', null, t('apFollowers')), list(s.followers)))); return; }
+    if (c.pc) { b.replaceChildren(h('div', { class: 'aps-tabs', 'aria-hidden': 'true' }, h('span', { class: 'chip on' }, t('apFollowing'), n('following', s.nFollowing)), h('span', { class: 'chip' }, t('apFollowers'), n('followers', s.nFollowers))), h('div', { class: 'ap-soc-cols' }, (folCol = h('section', null, h('h2', null, t('apFollowing')), list(s.following))), h('section', null, h('h2', null, t('apFollowers')), list(s.followers)))); return; }
     const draw = () => b.replaceChildren(h('div', { class: 'aps-tabs', role: 'tablist' }, ...([['following', t('apFollowing'), s.nFollowing], ['followers', t('apFollowers'), s.nFollowers]] as const).map(([k, l, v]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === k ? ' on' : ''), 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } }, l, n(k, v)))), list(tab === 'following' ? s.following : s.followers));
     draw();
   } });

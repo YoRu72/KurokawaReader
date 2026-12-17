@@ -70,6 +70,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok('phone: no page errors', !p.errors.length, p.errors); await ctx.close(); }
     { const { ctx, p } = await M.page(br, mock, web.base, { lang, pc: true });
       await p.goto(web.base + '#/anime?tab=user&q=~social'); await p.waitForSelector('.ap-soc-cols'); ok('computer: two columns', (await p.$$('.ap-soc-cols > section')).length === 2);
+      // (followed from the Followers column: the same person joins the Following column beside it, the count and the rows in step)
+      const col = (i) => p.$$eval(`.ap-soc-cols > section:nth-child(${i}) .ap-user-row .who b`, (x) => x.map((n) => n.innerText));
+      const f0 = await col(1); const fb2 = await p.$('.ap-soc-cols > section:nth-child(2) .ap-follow[aria-pressed=false]'); const who2 = await fb2.evaluate((b) => b.closest('.ap-user-row').querySelector('.who b').innerText); await fb2.click(); await sleep(900);
+      const f1 = await col(1); ok('computer: followed from Followers joins the Following column', !f0.includes(who2) && f1.includes(who2) && f1.length === f0.length + 1 && Number((await p.$eval('.aps-tabs [data-n=following]', (n) => n.innerText)).replace(/\D/g, '')) === f1.length, [who2, f0, f1]);
       await p.click('.ap-side-item[data-sec=activity]'); await p.waitForSelector('.apa-card'); ok('computer: the favourites side card', !!(await p.$('.apa-side')));
       await p.click('.ap-pcacts .ap-round.flat >> nth=0'); await p.waitForSelector('.sheet.ap-find .apu-search'); ok('computer: Find a user is a dialog', true);
       ok('computer: no page errors', !p.errors.length, p.errors); await ctx.close(); }
