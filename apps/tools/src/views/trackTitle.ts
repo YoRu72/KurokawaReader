@@ -72,7 +72,7 @@ function statusSheet(cur: X.SimklStatus | null, at: Event, save: (s: X.SimklStat
 function commentsBox(o: TrackTarget): HTMLElement {
   let sort: 'likes' | 'newest' | 'oldest' = 'likes'; let page = 1; const liked = new Set<number>();
   const list = h('div', { class: 'trk-list' }); const more = h('button', { type: 'button', class: 'btn text small trk-more', onclick: () => { page++; void load(); } }, icon('chevronDown'), t('trkMore')) as HTMLButtonElement; more.hidden = true;
-  const chip = (k: typeof sort, label: string) => h('button', { type: 'button', class: 'chip small' + (sort === k ? ' on' : ''), 'aria-pressed': String(sort === k), 'data-sort': k, onclick: () => { if (sort === k) return; sort = k; page = 1; drawHead(); list.replaceChildren(); void load(); } }, label);
+  const chip = (k: typeof sort, label: string) => h('button', { type: 'button', class: 'chip small' + (sort === k ? ' on' : ''), 'aria-pressed': String(sort === k), 'data-sort': k, onclick: () => { if (sort === k) return; sort = k; page = 1; drawHead(); list.replaceChildren(); void load(true); } }, label);
   const head = h('div', { class: 'chip-row trk-sort' });
   const drawHead = () => head.replaceChildren(chip('likes', t('trkTop')), chip('newest', t('trkNewest')), chip('oldest', t('trkOldest')));
   const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' });
@@ -99,18 +99,20 @@ function commentsBox(o: TrackTarget): HTMLElement {
       text, reveal, h('div', { class: 'trk-foot' }, likeBtn, repBtn, answer, del), kids);
     return el;
   };
-  let busy = false;
-  const load = async () => {
-    if (busy) return; busy = true; more.disabled = true;
+  // (A sort chosen starts its own request even while one is out; an answer to an older one is dropped.)
+  let busy = false; let seq = 0;
+  const load = async (fresh = false) => {
+    if (busy && !fresh) return; busy = true; more.disabled = true; const mine = ++seq;
     if (page === 1) list.replaceChildren(h('div', { class: 'spinner small' }));
     try {
       const r = await X.comments(o.type, o.imdb!, sort, page);
+      if (mine !== seq) return;
       if (page === 1) list.replaceChildren();
       list.append(...r.list.map((c) => one(c)));
       if (!list.childElementCount) list.append(h('p', { class: 'hint trk-none' }, t('trkNone')));
       more.hidden = !r.more;
-    } catch (e) { if (page === 1) list.replaceChildren(h('p', { class: 'hint' }, netReason(e))); else page--; }
-    finally { busy = false; more.disabled = false; }
+    } catch (e) { if (mine !== seq) return; if (page === 1) list.replaceChildren(h('p', { class: 'hint' }, netReason(e))); else page--; }
+    finally { if (mine === seq) { busy = false; more.disabled = false; } }
   };
   const writeSheet = (parent: number | null, done: (c: X.Comment) => void) => {
     const sh = openSheet(parent ? t('trkReply') : t('trkWrite'), t('close')); sh.el.classList.add('trk-write');
