@@ -9,7 +9,7 @@ import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, up, back } from '../router';
 import { onBack } from '../ui/backstack';
-import { ktPlugin, nativePlatform } from '../native';
+import { ktPlugin, nativePlatform, openExternal } from '../native';
 import { getSettings, updateSettings } from '../settings';
 import { request } from '../http';
 import { fold } from '../util/arNorm';
@@ -177,25 +177,58 @@ const ms = () => import('../video/mediaServer').then((m) => (MS = m));
 function servers(out: HTMLElement): void {
   const list = servers_();
   out.append(h('p', { class: 'hint' }, t('serversHint')),
-    h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => { const badge = h('span', { class: 'srv-state' }); const addr = h('small', { class: 'src', dir: 'ltr' }, `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`);
+    h('div', { class: 'videos-list' }, ...(list.length ? list.map((s) => { const badge = h('span', { class: 'srv-state' }); const addr = h('small', { class: 'src', dir: 'ltr' }, `${kindName(s)} · ${s.type === 'plex' ? s.url.replace(/^https?:\/\//, '') : s.url}`);
       // (Whether it answers now — and, a media server not at its saved address, the same host's other addresses tried.)
-      const show = (st: string) => { badge.className = `srv-state ${st}`; badge.textContent = st === 'online' ? t('serversOnline') : st === 'offline' ? t('serversOffline') : t('checking'); addr.textContent = `${s.type === 'jellyfin' ? t('serverMedia') : 'WebDAV'} · ${s.url}`; };
+      const show = (st: string) => { badge.className = `srv-state ${st}`; badge.textContent = st === 'online' ? t('serversOnline') : st === 'offline' ? t('serversOffline') : t('checking'); addr.textContent = `${kindName(s)} · ${s.type === 'plex' ? s.url.replace(/^https?:\/\//, '') : s.url}`; };
       show(MS?.healthOf(s.id) ?? 'checking'); void ms().then((m) => m.probe(s, show));
-      return h('div', { class: 'video-folder' }, h('span', { class: 'video-thumb' }, icon(s.type === 'jellyfin' ? 'tv' : 'cloud')),
+      return h('div', { class: 'video-folder', dataset: { srv: s.id } }, h('span', { class: 'video-thumb' }, icon(s.type === 'webdav' ? 'cloud' : 'tv')),
       h('button', { type: 'button', class: 'grow plain', onclick: () => navigate(`/videos?tab=servers&srv=${s.id}`) }, h('b', { dir: 'auto' }, s.name), h('span', { class: 'srv-line' }, badge, addr)),
-      iconButton('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); navigate('/videos?tab=servers', true); })); }) : [h('p', { class: 'empty small' }, t('serversNone'))])),
+      // (Its library read whole, for the titles' pages: src/media/index.ts. WebDAV has no ids to match.)
+      s.type === 'webdav' ? null : iconButton('refresh', t('serversSync'), (ev) => void syncNow(s, ev.currentTarget as HTMLButtonElement)),
+      iconButton('trash', t('delete'), () => { if (!confirm(t('serversRemoveAsk', { name: s.name }))) return; saveServers(servers_().filter((x) => x.id !== s.id)); void import('../media/index').then((I) => I.forgetIndex(s.id)); navigate('/videos?tab=servers', true); })); }) : [h('p', { class: 'empty small' }, t('serversNone'))])),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => addServer() }, icon('plus'), t('serversAdd'))));
 }
+const kindName = (s: Server) => (s.type === 'jellyfin' ? t('serverMedia') : s.type === 'plex' ? 'Plex' : 'WebDAV');
+/** The server's library read again (its films, shows and episodes matched to the catalogue's titles), said in a toast. */
+async function syncNow(s: Server, btn?: HTMLButtonElement): Promise<void> {
+  if (btn) { btn.disabled = true; btn.classList.add('spin'); }
+  try { const I = await import('../media/index'); const n = await I.syncServer(s); toast(t('serversSynced', { name: s.name, movies: localDigits(n.movies), shows: localDigits(n.shows), episodes: localDigits(n.episodes) })); }
+  catch (e) { toast(`${s.name}: ${(e as { status?: number }).status === 401 ? t('serversSignInAgain') : String((e as Error).message ?? e)}`, 'error'); }
+  finally { if (btn) { btn.disabled = false; btn.classList.remove('spin'); } }
+}
 function addServer(): void {
-  const sh = openSheet(t('serversAdd'), t('close')); let type: Server['type'] = 'jellyfin';
+  const sh = openSheet(t('serversAdd'), t('close'), { onClose: () => plexAbort?.abort() }); let type: Server['type'] = 'jellyfin'; let plexAbort: AbortController | null = null;
   const url = h('input', { type: 'url', dir: 'ltr', placeholder: 'http://192.168.1.10:8096' }) as HTMLInputElement;
   const user = h('input', { type: 'text', dir: 'ltr', autocomplete: 'username', placeholder: t('serversUser') }) as HTMLInputElement;
   const pass = h('input', { type: 'password', dir: 'ltr', autocomplete: 'current-password', placeholder: t('password') }) as HTMLInputElement;
   const name = h('input', { type: 'text', dir: 'auto', placeholder: t('serversName') }) as HTMLInputElement;
   const note = h('p', { class: 'hint' });
-  const kind = pickButton(t('serversType'), [['jellyfin', t('serverMedia')], ['webdav', 'WebDAV']], type, (v) => { type = v; url.placeholder = v === 'jellyfin' ? 'http://192.168.1.10:8096' : 'https://nas.local/dav/Videos'; note.textContent = v === 'webdav' ? t('serversWebdavNote') : ''; }, t('close'));
-  const status = h('p', { class: 'src' });
-  sh.body.append(h('div', { class: 'row' }, h('span', null, t('serversType')), kind), url, user, pass, name, note, status);
+  // (Plex: no address nor password here — the account's own sign-in page, then its servers: src/media/plex.ts.)
+  const kind = pickButton(t('serversType'), [['jellyfin', t('serverMedia')], ['plex', 'Plex'], ['webdav', 'WebDAV']], type, (v) => { type = v; url.placeholder = v === 'jellyfin' ? 'http://192.168.1.10:8096' : 'https://nas.local/dav/Videos'; note.textContent = v === 'webdav' ? t('serversWebdavNote') : v === 'plex' ? t('plexHint') : '';
+    for (const el of [url, user, pass, name]) el.hidden = v === 'plex'; go.hidden = v === 'plex'; plexGo.hidden = v !== 'plex'; picks.replaceChildren(); status.textContent = ''; }, t('close'));
+  const status = h('p', { class: 'src', dir: 'auto' }); const picks = h('div', { class: 'videos-list plex-picks' });
+  sh.body.append(h('div', { class: 'row' }, h('span', null, t('serversType')), kind), url, user, pass, name, note, status, picks);
+  const addPlex = (c: import('../media/plex').PlexCandidate) => {
+    const s: Server = { id: Date.now().toString(36), type: 'plex', name: c.name, url: c.url, user: '', token: c.token };
+    saveServers([...servers_(), s]); sh.close(); toast(t('serversAdded', { name: s.name })); navigate(`/videos?tab=servers&srv=${s.id}`, true);
+    void import('../media/index').then((I) => I.syncServer(s)).catch(() => undefined);
+  };
+  const plexGo = h('button', { type: 'button', class: 'btn primary', hidden: true, onclick: async () => {
+    plexGo.disabled = true; picks.replaceChildren(); plexAbort?.abort(); const ab = new AbortController(); plexAbort = ab;
+    try {
+      const P = await import('../media/plex'); status.textContent = t('checking');
+      const pin = await P.plexPin(); status.textContent = t('plexWaiting', { code: pin.code });
+      void openExternal(pin.authUrl);
+      const token = await P.plexWaitToken(pin, ab.signal); status.textContent = t('checking');
+      const found = await P.plexServers(token);
+      if (!found.length) { status.textContent = t('plexNoServers'); return; }
+      if (found.length === 1) { addPlex(found[0]); return; }
+      status.textContent = t('plexPick');
+      picks.replaceChildren(...found.map((c) => h('button', { type: 'button', class: 'video-folder', onclick: () => addPlex(c) }, h('span', { class: 'video-thumb' }, icon('tv')),
+        h('span', { class: 'grow' }, h('b', { dir: 'auto' }, c.name), h('small', { class: 'src' }, [c.owned ? t('plexOwned') : t('plexShared'), c.available ? '' : t('plexOffline')].filter(Boolean).join(' · '))), icon('chevronRight'))));
+    } catch (e) { if ((e as Error).name !== 'AbortError') status.textContent = (e as Error).message === 'expired' ? t('plexExpired') : String((e as Error).message ?? e); }
+    finally { plexGo.disabled = false; }
+  } }, icon('user'), t('plexSignIn')) as HTMLButtonElement;
   const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
     // (A media server's address may be typed bare — «nas.local» —: http and https, with and without its usual port, are tried.)
     const u = base(url.value); if (type === 'jellyfin' ? !u : !/^https?:\/\//.test(u)) { status.textContent = t('serversBadUrl'); return; }
@@ -211,11 +244,12 @@ function addServer(): void {
         if (r.status !== 207 && r.status !== 200) throw new Error(r.status === 401 ? t('serversWrongLogin') : `HTTP ${r.status}`);
       }
       saveServers([...servers_(), s]); sh.close(); toast(t('serversAdded', { name: s.name })); navigate(`/videos?tab=servers&srv=${s.id}`, true);
+      if (s.type === 'jellyfin') void import('../media/index').then((I) => I.syncServer(s)).catch(() => undefined);
     } catch (e) { status.textContent = String((e as Error).message ?? e); go.disabled = false; }
   } }, icon('check'), t('serversConnect')) as HTMLButtonElement;
-  sh.actions.append(go);
+  sh.actions.append(go, plexGo);
 }
-type Entry = { id: string; name: string; folder: boolean; video: boolean; size?: number; image?: string; url?: string; headers?: Record<string, string>; sub?: string; seen?: boolean; progress?: number; jf?: import('../video/mediaServer').JfItem };
+type Entry = { id: string; name: string; folder: boolean; video: boolean; size?: number; image?: string; url?: string; headers?: Record<string, string>; sub?: string; seen?: boolean; progress?: number; startAt?: number; meta?: { title: string; season?: number; episode?: number }; jf?: import('../video/mediaServer').JfItem };
 async function browse(out: HTMLElement, srvId: string, at?: string): Promise<void> {
   const s = servers_().find((x) => x.id === srvId); if (!s) { navigate('/videos?tab=servers', true); return; }
   // (A media server: the quality it is asked to send — the file as it is, or its own transcode capped for a slow link.)
@@ -225,7 +259,7 @@ async function browse(out: HTMLElement, srvId: string, at?: string): Promise<voi
   const list = h('div', { class: 'videos-list' }, skeletonRows(6));
   out.append(crumb, list);
   try {
-    const items = s.type === 'jellyfin' ? await jellyfin(s, at) : await webdav(s, at);
+    const items: Entry[] = s.type === 'jellyfin' ? await jellyfin(s, at) : s.type === 'plex' ? await import('../media/plex').then((P) => P.plexBrowse(s, at)).catch((e: { status?: number }) => { throw e.status === 401 ? new Error(t('serversSignInAgain')) : e; }) : await webdav(s, at);
     const vids = items.filter((x) => x.video);
     const open = (x: Entry) => { if (x.folder) navigate(`/videos?tab=servers&srv=${s.id}&p=${encodeURIComponent(x.id)}`); else if (x.video) void playRemote(s, vids, vids.indexOf(x)); };
     const thumb = (x: Entry) => h('span', { class: 'video-thumb' }, x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : icon(x.folder ? 'folder' : x.video ? 'film' : 'file'), x.progress && !x.seen ? h('i', { class: 'video-prog', style: { width: `${x.progress * 100}%` } }) : null);
@@ -252,11 +286,15 @@ async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   if (s.type === 'jellyfin') { await playServer(s, vids, i); return; }
   const resolve = async (x: Entry) => { if (!x.url) return ''; if (x.headers && plug()?.proxyUrl) return (await plug()!.proxyUrl!({ url: x.url, headers: x.headers })).url; return x.url; };
   const near = vids.slice(Math.max(0, i - 30), i + 30);
-  const playlist = (await Promise.all(near.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name })))).filter((x) => x.url);
+  // (A media server's video carries its id there: the server told how far it got and when watched — src/media/report.ts.)
+  const metaOf = (x: Entry) => (s.type === 'webdav' ? undefined : { title: x.meta?.title ?? x.name, season: x.meta?.season, episode: x.meta?.episode, srv: s.id, srvItem: x.id });
+  const playlist = (await Promise.all(near.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name, meta: metaOf(x) })))).filter((x) => x.url);
   const url = await resolve(vids[i]); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
   if (s.type === 'webdav' && !plug()?.proxyUrl && vids[i].headers) toast(t('serversNoRelay'));
   // (Its headers kept with it: another app reads it through the relay — on a computer too, where the page has none.)
-  await play(url, vids[i].name, { playlist, origin: vids[i].headers && vids[i].url ? { url: vids[i].url!, headers: vids[i].headers! } : undefined });
+  // (Plex: the subtitle files the server keeps beside it, loaded too.)
+  const subtitles = s.type === 'plex' ? await import('../media/plex').then((P) => P.plexSubtitles(s, vids[i].id)) : [];
+  await play(url, vids[i].name, { playlist, meta: metaOf(vids[i]), startAt: vids[i].startAt, ...(subtitles.length ? { subtitles } : {}), origin: vids[i].headers && vids[i].url ? { url: vids[i].url!, headers: vids[i].headers! } : undefined });
 }
 /** A media server's video: as the chosen quality allows (the file itself, or the server's transcode), from where it was
  *  left on the server, with its subtitles, its IMDb identity (tracking, Continue watching) and the server told what

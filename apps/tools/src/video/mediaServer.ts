@@ -66,6 +66,8 @@ const health = new Map<string, Health>(); const pending = new Map<string, Promis
 export const healthOf = (id: string): Health | undefined => health.get(id);
 async function answers(s: Server, url: string): Promise<boolean> {
   try {
+    // (Plex: its /identity answers without a token.)
+    if (s.type === 'plex') return (await request(`${url}/identity`, { headers: { accept: 'application/json' }, timeoutMs: 6000 })).status === 200;
     const r = s.type === 'jellyfin'
       ? await request(`${url}/System/Info/Public`, { headers: { accept: 'application/json' }, timeoutMs: 6000 })
       : await request(`${url}/`, { method: 'PROPFIND', headers: { depth: '0', authorization: basic(s) }, timeoutMs: 6000 });

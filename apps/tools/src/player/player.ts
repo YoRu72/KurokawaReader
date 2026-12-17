@@ -92,8 +92,13 @@ export function openPlayer(src: PlayerSource): void {
   let curf: { close(): void } | null = null;
   if (localStorage.getItem('kt.parental')) void import('../views/parental').then((m) => { if (!playerGone) curf = m.attachCurfew(video, () => close()); }).catch(() => undefined);
   { const sm = src.task?.meta ?? src.meta; if (sm?.imdbId) void import('../sync/playerHook').then((m) => { if (!playerGone) scr = m.attachScrobble(video, sm); }).catch(() => undefined); }
-  let srvRep: { close(): void } | null = null;
-  if (src.server) { const sp = src.server; void import('../video/mediaServer').then((m) => { if (!playerGone) srvRep = m.attachServerReport(video, sp); }).catch(() => undefined); }
+  // (A media server's video: the server told how far it got and when it is watched. Jellyfin/Emby from the Videos page
+  // carry src.server (src/video/mediaServer.ts); the rest — Plex, and a server copy played from a title's page — only
+  // the task meta's srv (src/media/report.ts). One or the other, never both: no video reported twice.)
+  let srvRep: { watched?(): void; close(): void } | null = null;
+  { const sm = src.task?.meta ?? src.meta;
+    if (src.server) { const sp = src.server; void import('../video/mediaServer').then((m) => { if (!playerGone) srvRep = m.attachServerReport(video, sp); }).catch(() => undefined); }
+    else if (sm?.srv) void import('../media/report').then((m) => { if (!playerGone) srvRep = m.attachServerReport(video, sm); }).catch(() => undefined); }
   // (Recovery — recoverHost.ts, the rules in recovery.ts —: the start watched, errors and stalls retried at the last
   // good place, then the next source, the outside mpv, or the failure screen. Its error listener
   // is the first one: what it takes, the stream guard and the file's own handling do not see.)
@@ -471,7 +476,7 @@ export function openPlayer(src: PlayerSource): void {
   /** A word said for a moment at the top of the picture (the gestures' pill, phone/hud.ts). */
   function flashText(s: string, long = false) { phHud.say(s, long ? 1400 : 700); }
   let preloadSent = false;
-  function markWatched(end: boolean) { if (watchedSent) return; watchedSent = true; scr?.watched(); remember(key, { watched: true }); void import('../downloads/episodeCache').then((c) => c.noteWatched(src.task)); const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode) void import('../anime/progress').then((p) => p.markWatched(m.anilistId!, m.episode!, m.title)); if (m?.imdbId) void import('../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode)); void end; }
+  function markWatched(end: boolean) { if (watchedSent) return; watchedSent = true; scr?.watched(); srvRep?.watched?.(); remember(key, { watched: true }); void import('../downloads/episodeCache').then((c) => c.noteWatched(src.task)); const m = src.task?.meta ?? src.meta; if (m?.anilistId && m.episode) void import('../anime/progress').then((p) => p.markWatched(m.anilistId!, m.episode!, m.title)); if (m?.imdbId) void import('../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode)); void end; }
   function neighbour(dir: number, auto = false) {
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     let nx = getPrefs().shuffle && dir > 0 && list.length > 1 ? list.filter((x) => x.url !== src.url)[Math.floor(Math.random() * (list.length - 1))] : list[i + dir];

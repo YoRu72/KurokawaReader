@@ -1991,6 +1991,18 @@ html:not(.pc) .chip.small.bd-chip, html:not(.pc) .stream-filters .chip.small.bd-
 .bd-box { display: contents; }
 .bd-empty .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 html:not(.pc) .bd-empty .btn { min-height: 48px; }
+/* «On my server» (src/media/titleCard.ts): a title's copies on the user's own Plex or media server. */
+.srv-card .card-head h3 { display: flex; align-items: center; gap: 8px; }
+.srv-card .card-head h3 svg { width: 20px; height: 20px; color: var(--md-primary); }
+.srv-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.srv-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srv-card .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+html:not(.pc) .srv-card .btn, html:not(.pc) .srv-ep { min-height: 48px; }
+.srv-ep { margin-block: 4px; }
+.video-folder .icon-btn.spin svg { animation: spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .video-folder .icon-btn.spin svg { animation: none; } }
+.plex-picks { display: flex; flex-direction: column; gap: 8px; }
+html:not(.pc) .plex-picks .video-folder { min-height: 56px; }
 /* The show's further parts (views/animeMore.ts): other titles, tags, cover rows, characters, statistics, discussions. */
 .anime-about h3 + .al-titles, .anime-about h3 + .al-tags { margin-top: 4px; }
 .anime-about .al-titles + h3 { margin-top: 14px; }

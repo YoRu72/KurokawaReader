@@ -51,6 +51,9 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   let X: typeof import('./tvTmdb') | null = null; let ex: import('./tvTmdb').Extras | null = null; let exEls: HTMLElement[] = [];
   let arc: import('./tvTmdb').Arc | null = null; let arcAt = 0;
   const epName = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.name ?? v.name; const epText = (v: TvEpisode) => ex?.ep.get(`${v.season}:${v.episode}`)?.overview ?? v.overview;
+  // («On my server»: the copies on the user's own Plex or media server — src/media/titleCard.ts; only with one added.)
+  let srvEl: HTMLElement | null = null;
+  const loadSrv = (fresh = false) => { const mm = m; if (!mm || !(getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav')) return; void import('../media/titleCard').then((C) => C.serverCard(mm, () => loadSrv(true), fresh)).then((el) => { if (gone || m !== mm) return; srvEl = el; draw(); }).catch(() => undefined); };
   const search = EL.searchBox((q) => { query = q.trim(); draw(); }); const auto = EL.autoScroller(root);
   const draw = () => {
     if (!m || gone) return; const mm = m;
@@ -134,7 +137,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
     const arrangeBtn = h('button', { type: 'button', class: 'btn text small dl-open', onclick: () => void import('./detailLayoutSheet').then((x) => x.detailLayoutSheet('tv', [['main', mm.type === 'movie' ? t('tvWatch') : t('episodes')], ['syn', t('animeSynopsis')], ['where', t('dlayWhere')], ['like', t('tvMoreLikeThis')]], draw)) }, icon('layout'), t('dlayOpen'));
     // (Trakt's and Simkl's card — views/trackTitle.ts —, fetched only when a service's application values are here.)
     if (trk === undefined) { trk = null; if (hasTrackers()) void import('./trackTitle').then((x) => { if (gone || m !== mm) return; trk = x.trackCard({ type: mm.type, name: mm.name, ...(imdb ? { imdb: mm.id } : {}) }); if (trk) draw(); }); }
-    body.replaceChildren(head, ...arrangeSections('tv', [['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls.map((el, i): [string, HTMLElement | null] => [`x${i}`, el]), ['where', whereEl], ['like', like]]), arrangeBtn);
+    body.replaceChildren(head, ...arrangeSections('tv', [['srv', srvEl], ['main', main], ['syn', syn], ['trk', trk ?? null], ...exEls.map((el, i): [string, HTMLElement | null] => [`x${i}`, el]), ['where', whereEl], ['like', like]]), arrangeBtn);
     // (Opened at the next episode — once, and only when it is not the first of the season shown.)
     if (!query && !arc && next && next.season === sel) { const first = (mm.videos ?? []).find((v) => v.season === sel)?.episode ?? 1; const n = scrollTarget(next.episode, first); auto.go(n ? `.ep-row[data-se="${sel}:${n}"]` : null); }
     auto.again();
@@ -251,7 +254,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   // (An episode the AI search found, opened once its series' page has its episodes: views/tvAi.ts OPEN_EP.)
   const openAsked = (mm: TvMeta) => { let want = ''; try { want = sessionStorage.getItem('kt.tv.openEp') ?? ''; } catch { return; } if (!want.startsWith(`${mm.id}:`)) return; try { sessionStorage.removeItem('kt.tv.openEp'); } catch { /* none */ }
     const [s, e] = want.slice(mm.id.length + 1).split(':').map(Number); const v = (mm.videos ?? []).find((x) => x.season === s && x.episode === e); if (v) reveal(mm, v); };
-  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); });
+  const load = async () => { try { m = await lookup(); tasks = await tasksOf(id); prog = await EL.progressOf({ imdbId: id }).catch(() => prog); draw(); loadSrv(); const mm = m; openAsked(mm); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) draw(); });
     void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || m !== mm || gone) return; X = M; ex = e; const tm = e.tm;
       exEls = tm ? [M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast'), M.gallery(tm.backdrops), M.whereToWatch(tm), M.collectionRow(tm)].filter((x): x is HTMLElement => !!x) : []; draw(); }).catch(() => undefined); } catch (e) { body.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); } };
   const off = getEngine().onChange((ts) => { if (!m || gone) return; const mine = ts.filter((x) => (x.meta as { imdbId?: string } | undefined)?.imdbId === id); const changed = mine.length !== tasks.length || mine.some((x, i) => x.state !== tasks[i]?.state); tasks = mine; if (changed) { draw(); return; }

@@ -130,6 +130,8 @@ export async function applyResult(req: ExtRequest, r: { pos?: number; dur?: numb
     if (m?.anilistId && m.episode) void import('../../anime/progress').then((pr) => pr.markWatched(m.anilistId!, m.episode!, m.title));
     if (m?.imdbId) void import('../../tv/library').then((l) => l.markWatched(m.imdbId!, m.season, m.episode));
   } else if (!watched && r.pos && r.dur) toast(t('extStoppedAt', { time: fmtTime(r.pos) }));
+  // (A media server's video: the server told where it stopped and whether it was watched — src/media/report.ts.)
+  if (m?.srv && !req.alreadyWatched) void import('../../media/report').then((R) => R.reportExternal(m, { pos: r.ended ? undefined : r.pos, dur: r.dur, watched })).catch(() => undefined);
   const at = location.hash; await import('../returnTo').then((rt) => rt.playerClosed({ watched: watched && !req.alreadyWatched, meta: m, at }));
   return watched;
 }

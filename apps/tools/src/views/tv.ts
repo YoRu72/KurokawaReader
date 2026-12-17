@@ -3,6 +3,7 @@
 // card leads to the title's page, where episodes and films are watched now or downloaded from the stream service.
 import { myRateMark } from '../ratings/peek';
 import { h, icon, iconButton, debounce } from '../ui/dom';
+import { getSettings } from '../settings';
 import { t, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import * as cm from '../tv/cinemeta';
@@ -13,7 +14,6 @@ import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { withMenu } from './libraryUi';
 import { netReason } from '../ui/netReason';
-import { getSettings } from '../settings';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
@@ -55,8 +55,9 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
   /** «Continue watching»: the series you are in whose next episode is out. */
   const continueRow = async (out: HTMLElement, my: number) => {
-    const ids = watchingIds().slice(0, 12); if (!ids.length) return;
-    const items: HTMLElement[] = [];
+    const ids = watchingIds().slice(0, 12);
+    // (What was left half-way on the user's own Plex or media server, first — src/media/titleCard.ts.)
+    const items: HTMLElement[] = (getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav') ? await import('../media/titleCard').then((C) => C.continueCards()).catch(() => []) : [];
     for (const id of ids) { try { const m = await cm.meta('series', id); const v = nextUp(m); if (v) items.push(h('button', { type: 'button', class: 'cont-card', onclick: () => navigate(`/tv/series/${id}?s=${v.season}`) }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }), h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('small', { class: 'src' }, `S${localDigits(v.season)} · E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`)), icon('play'))); } catch { /* skip */ } }
     if (my !== token || !items.length) return;
     out.prepend(h('h3', { class: 'lib-h' }, t('continueWatching')), h('div', { class: 'cont-row' }, ...items));
