@@ -11,6 +11,7 @@ import { padNames, padPrefsChanged, startGamepad } from '../ui/gamepad';
 import { KEY_ACTIONS } from '../player/keyTable';
 import { valueSlider } from '../ui/valueSlider';
 import { cursorMarkup } from '../ui/padCursor';
+import { whileAlive } from '../ui/liveEvents';
 
 /** A picture of one's own for the pointer: shrunk to 128 px, as WEBP, or null when it cannot be used. */
 async function cursorImageFrom(file: File): Promise<string | null> {
@@ -57,8 +58,7 @@ export function controllerRows(rerender: () => void): HTMLElement[] {
     list.replaceChildren(...(names.length ? names.map((n) => h('div', { class: 'pad-item', role: 'listitem' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'grow', dir: 'ltr' }, n), h('small', { class: 'src' }, t('padIsConnected'))))
       : [h('div', { class: 'pad-item none', role: 'listitem' }, icon('info'), h('span', { class: 'grow' }, t('padNone')))]));
   };
-  draw(); const redraw = () => { if (!list.isConnected) { off(); return; } draw(); };
-  const evs = ['kt:pads', 'gamepadconnected', 'gamepaddisconnected']; const off = () => evs.forEach((e) => window.removeEventListener(e, redraw)); evs.forEach((e) => window.addEventListener(e, redraw));
+  draw(); whileAlive(list, ['kt:pads', 'gamepadconnected', 'gamepaddisconnected'], draw);
   const browse: [string, string][] = [[`${t('padDpad')} · ${t('padStick')}`, t('padMove')], ['A · ✕', t('padSelect')], ['B · ○', t('padBack')], ['X · □', t('padSearch')], ['Y · △', t('padMenu')], ['LB · RB', t('padTabs')], ['Menu · Options', t('padHome')], [t('padRightStick'), t('padPointerMove')]];
   const choices: [string, string][] = ['', ...M.PLAYER_CHOICES].map((id) => [id, actionName(id)]);
   const mapRows = M.PLAYER_BUTTONS.map((b) => row('', pickButton(padGlyph(b), choices, M.playerActionOf(b, p), (v) => set({ map: { ...M.loadPad().map, [b]: v } }), t('close'))));
