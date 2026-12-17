@@ -11,7 +11,7 @@ const SORTS: [DlSort, string, string][] = [['queue', 'sortQueue', 'list'], ['add
 
 /** The sheet: Filter · Sort · Display. `changed` redraws the list behind it as each option is touched. */
 export function downloadsOptionsSheet(tasks: Task[], changed: () => void, tab: 'filter' | 'sort' | 'display' = 'filter'): void {
-  if (!document.documentElement.classList.contains('pc')) { phoneSheet(tasks, changed); return; }
+  if (!document.documentElement.classList.contains('pc')) { phoneSheet(tasks, changed, tab); return; }
   const sh = openSheet(t('dlOptions'), t('close'));
   const tabs = h('div', { class: 'segmented lib-sheet-tabs' }); const panel = h('div', { class: 'lib-sheet-panel' });
   const draw = (which: typeof tab) => {
@@ -53,7 +53,7 @@ export function downloadsOptionsSheet(tasks: Task[], changed: () => void, tab: '
 
 /** A phone: one sheet of cards — Sort by (icon tiles, the direction's chip at its corner), Display (the look and the
  *  grouping as tiles), Filters (a switch, then chips with their counts), and Fields, folded (what a card shows). */
-function phoneSheet(tasks: Task[], changed: () => void): void {
+function phoneSheet(tasks: Task[], changed: () => void, tab: 'filter' | 'sort' | 'display'): void {
   const sh = openSheet(t('dlOptions'), t('close')); sh.el.classList.add('opt-sheet', 'dl-opt-sheet');
   const draw = () => {
     const top = sh.body.scrollTop; const p = dlPrefs(); const cur = getSettings().sort as DlSort;
@@ -61,8 +61,7 @@ function phoneSheet(tasks: Task[], changed: () => void): void {
     const sortTiles = optTiles(SORTS.map(([id, label, ic]) => [id, t(label as 'sort_added'), ic] as Tile<DlSort>), () => cur, (id) => {
       if (cur === id) setDl({ desc: !p.desc }); else { updateSettings({ sort: id as 'added' }); setDl({ desc: id !== 'name' && id !== 'eta' && id !== 'queue' }); } again();
     }, 'sort', t('sortBy'));
-    // (The strings' sortAscending reads «descending»: the pair is named the other way round — the old sheet's usage.)
-    const dir = optDir(p.desc ? t('sortAscending') : t('sortDescending'), p.desc, () => { setDl({ desc: !p.desc }); again(); });
+    const dir = optDir(p.desc ? t('sortDescending') : t('sortAscending'), p.desc, () => { setDl({ desc: !p.desc }); again(); });
     const look = optTiles<DlLook>([['comfortable', t('lookComfortable'), 'layout'], ['compact', t('lookCompact'), 'list'], ['minimal', t('dlLookMinimal'), 'menu']], () => p.look, (v) => { setDl({ look: v }); again(); }, 'look');
     const group = optTiles<DlGroup>([['none', t('dlGroupNone'), 'minus'], ['state', t('dlState'), 'filter'], ['category', t('dlCategory'), 'folder'], ['day', t('dlGroupDay'), 'calendar'], ['show', t('dlGroupShow'), 'tv']], () => p.group, (v) => { setDl({ group: v }); again(); }, 'group');
     const toggleIn = (key: 'states' | 'kinds' | 'cats' | 'sizes', id: string) => { const q = dlPrefs(); const s = new Set(q[key]); if (s.has(id)) s.delete(id); else s.add(id); setDl({ [key]: [...s] }); again(); };
@@ -85,6 +84,8 @@ function phoneSheet(tasks: Task[], changed: () => void): void {
       optFold(t('optFields'), 'kt.dl.fieldsOpen', optChips(fields.map(([k, label]) => [k, label, () => dlPrefs().show[k], (v: boolean) => { setDl({ show: { ...dlPrefs().show, [k]: v } }); changed(); }]))));
     sh.body.scrollTop = top;
   };
-  // (The sheet opens at its top, the sort first, whichever button opened it.)
   draw();
+  // (Opened at the card its button names: the Filter button at Filter, not at the sort above it.)
+  const card = sh.body.querySelector<HTMLElement>(tab === 'filter' ? '[data-card="filter"]' : tab === 'display' ? '.opt-card:nth-child(2)' : '.opt-card');
+  if (card && tab !== 'sort') sh.body.scrollTop = Math.max(0, card.getBoundingClientRect().top - sh.body.getBoundingClientRect().top - 8);
 }

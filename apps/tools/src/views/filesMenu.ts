@@ -34,7 +34,7 @@ export function moreMenu(c: MenuCtx): void {
   const cur = (): SortSet => (per ? readSorts()[c.at] ?? { sort: prefs.sort, desc: prefs.desc, ff: prefs.foldersFirst !== false } : { sort: prefs.sort, desc: prefs.desc, ff: prefs.foldersFirst !== false });
   const put = (o: SortSet) => { if (per) { saveFolderSort(c.at, o); c.setOver(o); } else { prefs.sort = o.sort; prefs.desc = o.desc; prefs.foldersFirst = o.ff; c.savePrefs(); } c.redraw('sort'); };
   const dirBox = h('span', { class: 'opt-dir-box' });
-  const paintDir = () => dirBox.replaceChildren(optDir(cur().desc ? t('sortAscending') : t('sortDescending'), cur().desc, () => { put({ ...cur(), desc: !cur().desc }); paintDir(); sortTiles.replaceWith(sortTiles = makeSort()); }));
+  const paintDir = () => dirBox.replaceChildren(optDir(cur().desc ? t('sortDescending') : t('sortAscending'), cur().desc, () => { put({ ...cur(), desc: !cur().desc }); paintDir(); sortTiles.replaceWith(sortTiles = makeSort()); }));
   const makeSort = () => optTiles<Prefs['sort']>([['name', t('fmName'), 'type'], ['date', t('fmDate'), 'calendar'], ['size', t('fmSize'), 'chart'], ['type', t('fmType'), 'file']], () => cur().sort, (k) => {
     const x = cur(); put(x.sort === k ? { ...x, desc: !x.desc } : { ...x, sort: k, desc: false }); paintDir();
   }, 'sort', t('fmSort'));
