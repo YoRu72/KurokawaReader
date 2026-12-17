@@ -9,7 +9,7 @@
 //   · the search inside it: the show's words and episode filled in, the «no sources» state said;
 //   · the sync menu: Live sync opens the card, «Heard now» moves the delay, Cancel puts it back; Z: the sync pill;
 //   · the appearance bar: dropped at the top, a swatch (no yellow) recolours the lines, a look applied resizes them,
-//     the advanced menu's alignment moves them left, its switches are role="switch", Escape closes the menu then the bar;
+//     the advanced menu (with text opacity and box colour) aligns them left, its switches are role="switch", Escape closes the menu then the bar;
 //   · Arabic: the panel's words right to left, its columns mirrored (the languages on the right), the seek bar left to right;
 //   · the 0–9 marks while 9 is held do not sit under the A/B strip.
 // KT_MEDIA=<dir> serves placeholder.webm and the Sintel subtitles from there instead (screenshots).
@@ -201,10 +201,10 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     ok(`${T} a look applied: its size, and it shows as the one in use`, lk.size === '125' && lk.pressed.length === 1, lk);
     await shot(p, 'looks');
     await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(250);
-    const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length }));
+    const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length, opacity: !!document.querySelector('.pcx-sb-advmenu .pcx-sb-opacity'), boxColor: !!document.querySelector('.pcx-sb-advmenu input[type=color].pcx-sb-boxcol') }));
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[0].click()); await sleep(250);
     const al = await p.evaluate(() => ({ a: document.querySelector('.kt-player').dataset.subAlign, ai: getComputedStyle(document.querySelector('.kt-subs')).alignItems }));
-    ok(`${T} the advanced menu: edge, thickness, position, align, spacing, justification, text and outline opacity, shadow offset; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows >= 8 && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
+    ok(`${T} the advanced menu: edge, thickness, position, align, spacing, justification, text and outline opacity, shadow offset; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows >= 8 && adv.opacity && adv.boxColor && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
     await shot(p, 'advanced');
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[1].click()); await sleep(150);
     await p.keyboard.press('Escape'); await sleep(150); const menuGone = await p.evaluate(() => !document.querySelector('.pcx-sb-menu') && !!document.querySelector('.pcx-sb'));
@@ -241,8 +241,8 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
       await wake(); await p.keyboard.press('Shift+KeyJ'); await p.waitForSelector('.pcx-ls', { timeout: 3000 }).catch(() => undefined); await sleep(300);
       await p.evaluate(() => document.querySelector('.pcx-ls-save').click()); await sleep(1500);
       const saved = await p.evaluate(() => ({ card: !!document.querySelector('.pcx-ls'), toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '), delay: document.querySelector('.kt-player')._kt?.subDelay }));
-      await openPanel(); const row = await p.evaluate(() => document.querySelector('.pcx-sp-row.sel .pcx-track-title')?.textContent ?? '');
-      ok(`${T} «Save as a new subtitle»: «Synced (…) · …» made, chosen, no delay; the card closed`, !saved.card && /\((SRT|ASS)\) · /.test(saved.toast) && /\((SRT|ASS)\) · .*\.(srt|ass)$/.test(row) && saved.delay === 0, { saved, row });
+      await openPanel(); const row = await p.evaluate(() => { const x = document.querySelector('.pcx-sp-row.sel .pcx-track-title'); return { raw: x?.dataset.raw ?? '', shown: x?.textContent ?? '' }; });
+      ok(`${T} «Save as a new subtitle»: «Synced (…) · …» made, chosen (its row still says «Synced»), no delay; the card closed`, !saved.card && /\((SRT|ASS)\) · /.test(saved.toast) && /\((SRT|ASS)\) · .*\.(srt|ass)$/.test(row.raw) && /\((SRT|ASS)\) · /.test(row.shown) && saved.delay === 0, { saved, row });
       await shot(p, 'synced-track'); await p.keyboard.press('Escape'); await sleep(200);
     }
     ok(`${T} no page errors`, !errs.length, errs);

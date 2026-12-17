@@ -146,13 +146,20 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     const tab = (id: typeof source, label: string, n: number) => h('button', { type: 'button', class: 'pcx-sp-tab' + (source === id ? ' on' : ''), 'aria-pressed': String(source === id), disabled: !n && id !== 'all', onclick: () => { source = id; drawMid(); } }, label, h('small', { dir: 'ltr' }, localDigits(n)));
     const chip = (label: string, on: boolean, fn: () => void, hint?: string) => h('button', { type: 'button', class: 'pcx-sp-chip' + (on ? ' on' : ''), 'aria-pressed': String(on), title: hint, onclick: fn }, label);
     const tags = (r: PanelRow): [string, 'warn' | 'info' | 'plain'][] => [...classLabels({ hearingImpaired: r.sdh, forced: r.forced, machineTranslated: r.machine }, t, 'compact').map((x): [string, 'warn' | 'info'] => [x.label, x.kind === 'forced' ? 'info' : 'warn']), ...(r.synced ? [[t('psAudioVerified'), 'info']] : []), ...(r.isDefault ? [[t('subMarkDefault'), 'plain']] : [])] as [string, 'warn' | 'info' | 'plain'][];
+    // (A track live sync saved, «Synced (SRT) · name» in every language, keeps its «Synced (…) · » before the short
+    //  release label — else it reads the same as the subtitle it was made from.)
+    const shownName = (r: PanelRow): string => {
+      if (!r.external) return r.name;
+      const m = /^(.{1,24}? \((?:SRT|ASS)\) · )(.+)$/.exec(r.name); const lab = releaseLabel(m ? m[2] : r.name);
+      return lab ? (m ? m[1] + lab : lab) : r.name;
+    };
     const variant = (r: PanelRow, rank: number, pct: number | undefined, why: MatchReason[]) => {
       const src = r.imported ? t('psImported') : r.external ? t('psExternal') : t('psEmbedded');
       const est = pct === undefined ? `${t('psMatch')}: ${t('psUnknown')}` : `${t('psMatch')}: ${localDigits(pct)}%`;
       return h('div', { class: 'pcx-sp-row' + (r.on ? ' sel' : '') + (r.second ? ' sec' : ''), dataset: { slot: `${r.slot.k}:${r.slot.id}` } },
         h('button', { type: 'button', class: 'pcx-sp-pick', 'aria-pressed': String(r.on), onclick: () => { void host.pick(r.on ? null : r.slot).then(redraw); } },
           h('span', { class: 'pcx-track-dot', 'aria-hidden': 'true' }, r.on ? pcIcon('check', 9, 3) : null),
-          h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.name, dataset: { raw: r.name } }, (r.external && releaseLabel(r.name)) || r.name),
+          h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.name, dataset: { raw: r.name } }, shownName(r)),
             h('span', { class: 'pcx-sp-meta' }, h('b', { dir: 'auto' }, host.langName(r.lang) || (r.lang ?? '').toUpperCase() || t('psUnknownLang')), h('span', { 'aria-hidden': 'true' }, '·'), h('span', { class: r.imported ? 'acc' : '' }, src), r.fmt ? h('span', { 'aria-hidden': 'true' }, '·') : null, r.fmt ? h('span', { dir: 'ltr' }, r.fmt.toUpperCase()) : null,
               ...tags(r).map(([l, tone]) => h('span', { class: `pcx-sp-tag ${tone}` }, l))))),
         r.removable && host.remove ? h('button', { type: 'button', class: 'pcx-sp-rm', title: t('subRemove'), 'aria-label': `${t('subRemove')}: ${r.name}`, onclick: () => { host.remove!(r.slot); window.setTimeout(redraw, 60); } }, pcIcon('x', 12, 2.4)) : null,
