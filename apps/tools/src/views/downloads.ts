@@ -168,7 +168,17 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     chips.replaceChildren(...FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current).map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
       ...(cats.length > 1 ? [h('span', { class: 'chip-sep' }), ...cats.map((c) => h('button', { type: 'button', class: 'chip' + (cat === c.id ? ' on' : ''), onclick: () => { cat = cat === c.id ? '' : c.id; draw(); } }, icon(c.icon), categoryName(c)))] : []),
       h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added')));
+    fitChips();
   };
+  // (A computer: when the kinds do not all fit beside the states, they start a line of their own, all together with the
+  // order at its end — not one kind left alone under the rest.)
+  let chipsW = -1;
+  const fitChips = () => {
+    if (phone || !chips.isConnected) return;
+    chips.classList.remove('kinds-own-line'); const kids = Array.from(chips.children) as HTMLElement[]; if (!kids.length) return;
+    const top = kids[0].offsetTop; if (kids.some((k) => k.offsetTop > top + 4)) chips.classList.add('kinds-own-line');
+  };
+  if (!phone && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (chips.clientWidth !== chipsW) { chipsW = chips.clientWidth; fitChips(); } }).observe(chips);
   const shown = () => {
     const list = tasks.filter((x) => inFilter(x, current) && (!cat || catOf(x).id === cat));
     return sortTasks(applyFilters(list, query));

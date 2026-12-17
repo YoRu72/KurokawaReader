@@ -134,6 +134,9 @@ html.pc .downloads-view .body > .chips :is(.chip-sep ~ .chip, .sort-chip):hover 
 html.pc .downloads-view .body > .chips .chip-sep ~ .chip.on { background: var(--desk-sel); color: var(--md-on-surface); }
 html.pc .downloads-view .body > .chips :is(.chip-sep ~ .chip, .sort-chip) svg { width: 16px; height: 16px; }
 html.pc .downloads-view .body > .chips .sort-chip { margin-inline-start: auto; }
+/* (The kinds too many to sit beside the states: their own line, whole, the order at its end — views/downloads.ts fitChips.) */
+html.pc .downloads-view .body > .chips.kinds-own-line { row-gap: var(--tap-gap, 8px); }
+html.pc .downloads-view .body > .chips.kinds-own-line > .chip-sep { flex-basis: 100%; height: 0; margin: 0; }
 html.pc .downloads-view .body > .chips .chip-sep ~ .chip + .chip:not(.sort-chip) { margin-inline-start: var(--tap-gap, 8px); }
 
 /* The rows: one line each, in columns under a header — name and state | progress and time left | speed | size | tools. */
