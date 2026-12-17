@@ -7,5 +7,8 @@ export const streamHooks: { recordWhere?: (metaId: string, names: string[]) => v
  *  that opens next shows its picture, so a stream that never starts is not reused. */
 let pending: { at: number; commit: () => void } | null = null;
 export function onStreamStarted(commit: (() => void) | null): void { pending = commit ? { at: Date.now(), commit } : null; }
+/** Given back by a player closed before its picture (a retry, another engine): for the next one, unless another
+ *  stream was chosen meanwhile. */
+export function returnStreamStarted(commit: () => void): void { if (!pending) pending = { at: Date.now(), commit }; }
 /** Taken by the player opening (player/recoverHost.ts): the stream's, when chosen in the last two minutes. */
 export function takeStreamStarted(): (() => void) | null { const p = pending; pending = null; return p && Date.now() - p.at < 120_000 ? p.commit : null; }

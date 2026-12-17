@@ -12,7 +12,7 @@ import type { MpvControl } from './mpv';
 import { getPrefs } from './prefs';
 import { hwdecFor } from './mpvOptions';
 import { clearDecodingChanged, decodingSuspect, resetDecoding } from './decodingState';
-import { onStreamStarted, takeStreamStarted } from '../streams/hooks';
+import { returnStreamStarted, takeStreamStarted } from '../streams/hooks';
 
 export interface RecoverHost {
   src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; key: string;
@@ -133,7 +133,7 @@ export function attachRecovery(o: RecoverHost): Recover {
       video.removeEventListener('resize', onPicture); video.removeEventListener('tracks', onPicture);
       if (leaving) forgetTried(key);
       // (Reopened — another engine, a retry — before its picture: the next player keeps it if that one starts.)
-      else if (started) onStreamStarted(started);
+      else if (started && !R.done) returnStreamStarted(started);
       started = null;
     },
   };
