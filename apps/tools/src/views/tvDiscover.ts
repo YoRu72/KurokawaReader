@@ -116,6 +116,22 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     heroBox.replaceChildren(el); if (!items.length) heroBox.replaceChildren();
     const api = heroApi(el); if (api && layout().spotlight) for (const k of heroKeys) { const x = titleRows.find((y) => y.key === k); if (x) api.follow(x.r.row); }
   };
+  // ---- the rows without repeats (ui/rowDedupe.ts): in the page's order each row claims its titles, the hero's stay out
+  // of the rows below it; a ranked row keeps its whole list. Drawn again as each catalogue comes.
+  const known = new Map<string, TvMeta>(); const got = new Map<string, TvMeta[]>();
+  const drawRows = () => {
+    if (!o.live()) return;
+    const order = arrange('tv', homeRows.map((r) => r.key), 'cont');
+    const list = titleRows.filter((x) => got.has(x.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    const ded = dedupeRows(list.filter((x) => !(isPc() && isHidden('tv', x.key))).map((x) => ({ key: x.key, items: visible(got.get(x.key)!), keep: rankedOf(x) })), (m) => m.id, heroIds);
+    let face = false;
+    for (const x of list) {
+      const ms = (ded.get(x.key) ?? visible(got.get(x.key)!)).slice(0, 24); const rk = rankedOf(x); x.r.el.classList.toggle('dc-ranked', rk); face ||= rk;
+      x.r.fill(ms.map((m, i) => card(m, rk ? `#${localDigits(i + 1)}` : undefined, rk && i < 3)));
+    }
+    // (Harbor's movie and series Top 10: the rank numbers in its rank face, --font-rank — fetched once, the app's font meanwhile.)
+    if (face) void import('../theme/displayFaces').then((m) => m.ensureFace('rank'));
+  };
   // (Rows moved, hidden or shown: the rows claim their titles again in the new order — a hidden row claims none.)
   let rowsSig = '';
   const layoutNow = () => {
@@ -133,22 +149,6 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     const taste = Object.entries(log).filter(([id]) => watchedIds.has(id)).map(([, genres]) => ({ genres }));
     const list = pickedForYou(taste, visible([...known.values()]), watchedIds, 20, tastePicks());
     if (list.length) { picked.row.classList.add('dc-k-land'); picked.fill(list.map((m) => card(m))); } else { picked.row.classList.remove('dc-k-land'); picked.el.hidden = true; }
-  };
-  // ---- the rows without repeats (ui/rowDedupe.ts): in the page's order each row claims its titles, the hero's stay out
-  // of the rows below it; a ranked row keeps its whole list. Drawn again as each catalogue comes.
-  const known = new Map<string, TvMeta>(); const got = new Map<string, TvMeta[]>();
-  const drawRows = () => {
-    if (!o.live()) return;
-    const order = arrange('tv', homeRows.map((r) => r.key), 'cont');
-    const list = titleRows.filter((x) => got.has(x.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-    const ded = dedupeRows(list.filter((x) => !(isPc() && isHidden('tv', x.key))).map((x) => ({ key: x.key, items: visible(got.get(x.key)!), keep: rankedOf(x) })), (m) => m.id, heroIds);
-    let face = false;
-    for (const x of list) {
-      const ms = (ded.get(x.key) ?? visible(got.get(x.key)!)).slice(0, 24); const rk = rankedOf(x); x.r.el.classList.toggle('dc-ranked', rk); face ||= rk;
-      x.r.fill(ms.map((m, i) => card(m, rk ? `#${localDigits(i + 1)}` : undefined, rk && i < 3)));
-    }
-    // (Harbor's movie and series Top 10: the rank numbers in its rank face, --font-rank — fetched once, the app's font meanwhile.)
-    if (face) void import('../theme/displayFaces').then((m) => m.ensureFace('rank'));
   };
   // (Keeping anime out: an animated title that does not say where it is from has its page asked; the rows drawn again
   // when one turns out to be anime — tv/animeHide.ts.)

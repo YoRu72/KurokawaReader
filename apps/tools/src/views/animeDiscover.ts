@@ -128,13 +128,6 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     applyHomeLayout(body, 'anime', heroBox, homeRows, 'cont'); const rs = JSON.stringify([arrange('anime', homeRows.map((r) => r.key), 'cont'), layout().hidden.anime ?? []]); const had = rowsSig; rowsSig = rs;
     if (had && had !== rs && lastData) try { fillFrom(lastData); } catch { /* drawn as it was */ }
   };
-  layoutNow();
-  // (H18d) The MyAnimeList list's rows, under Continue watching, when signed in there (views/animeMal.ts).
-  if (malOn()) void import('./animeMal').then((m) => { if (o.signal.aborted) return; const mr = m.malRails({ live: o.live, signal: o.signal, goTab: o.goTab }); if (!mr.length) return; homeRows.splice(1, 0, ...mr); let at: HTMLElement = cont.el; for (const r of mr) { at.after(r.el); at = r.el; } layoutNow(); });
-  void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
-  // (Signed in: «Recommended for you», from the list's shows — a module of its own, after the page.)
-  if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(o.signal)).then((r) => { if (!r || o.signal.aborted) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined);
-  if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
 
   // ---- the rows from AniList, in one request
   const heroOf = (a: Anime): HeroItem => ({
@@ -184,6 +177,14 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     pagePool = [...d.trending, ...d.season, ...d.top, ...d.movies, ...d.airing]; surpriseEl?.refresh();
     movies.fill(each(rowOf('movies'), (a, i) => land(a, { ...seenOf(a), sub: yearsOf(a), color: a.color, ...badgeOf('movies', i, a), overlay: score10(a) })));
   };
+  // (The rows placed once the page's rows and fillFrom exist: a layout change can draw them again at once.)
+  layoutNow();
+  // (H18d) The MyAnimeList list's rows, under Continue watching, when signed in there (views/animeMal.ts).
+  if (malOn()) void import('./animeMal').then((m) => { if (o.signal.aborted) return; const mr = m.malRails({ live: o.live, signal: o.signal, goTab: o.goTab }); if (!mr.length) return; homeRows.splice(1, 0, ...mr); let at: HTMLElement = cont.el; for (const r of mr) { at.after(r.el); at = r.el; } layoutNow(); });
+  void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
+  // (Signed in: «Recommended for you», from the list's shows — a module of its own, after the page.)
+  if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(o.signal)).then((r) => { if (!r || o.signal.aborted) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined);
+  if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate
   // limit says nothing while the page shows something: it is asked again by itself once the pause is over. With nothing

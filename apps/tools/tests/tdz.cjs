@@ -21,7 +21,8 @@ for (const file of files) {
       if (ts.isFunctionDeclaration(s) && s.name && !(s.modifiers || []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) fns.set(s.name.text, s);
     }
     // what each function reads (names only, from its whole body)
-    const reads = new Map(); for (const [n, f] of fns) { const set = new Set(); const body = f.body; const v = (x) => { if (ts.isFunctionLike(x)) return; if (ts.isIdentifier(x) && !(x.parent && ts.isPropertyAccessExpression(x.parent) && x.parent.name === x)) set.add(x.text); ts.forEachChild(x, v); }; if (body) ts.forEachChild(body, v), ts.isExpression(body) && v(body); for (const p of f.parameters || []) if (ts.isIdentifier(p.name)) set.delete(p.name.text); reads.set(n, set); }
+    // (Not reads: a property's name — `o.art`, `{ art: … }` — nor a name the function declares itself, its own `const had`.)
+    const reads = new Map(); for (const [n, f] of fns) { const set = new Set(); const own = new Set(); const body = f.body; const v = (x) => { if (ts.isFunctionLike(x)) return; if (ts.isVariableDeclaration(x) && ts.isIdentifier(x.name)) own.add(x.name.text); if (ts.isIdentifier(x) && !(x.parent && (ts.isPropertyAccessExpression(x.parent) || ts.isPropertyAssignment(x.parent)) && x.parent.name === x)) set.add(x.text); ts.forEachChild(x, v); }; if (body) ts.forEachChild(body, v), ts.isExpression(body) && v(body); for (const p of f.parameters || []) if (ts.isIdentifier(p.name)) set.delete(p.name.text); for (const x of own) set.delete(x); reads.set(n, set); }
     // closure: f reads g (a function) → reads what g reads
     for (let i = 0; i < 4; i++) for (const [n, set] of reads) for (const g of [...set]) if (reads.has(g) && g !== n) for (const x of reads.get(g)) set.add(x);
     // direct calls at this block's level (not inside nested functions)
