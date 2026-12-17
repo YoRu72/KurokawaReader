@@ -163,7 +163,8 @@ function stub() {
       ok(`${tag}: the «yours» mark is a small icon`, await p.$$eval('.tv-sched-mine svg', (ss) => ss.every((x) => x.getBoundingClientRect().height <= 20)));
       ok(`${tag}: Schedule «Yours»: the Trakt and Simkl episodes added`, mine.some((x) => x.includes(NAMES[1]) && /S03E04/.test(x)) && mine.some((x) => x.includes(NAMES[2])) && mine.some((x) => /S03E05/.test(x)), mine);
       await shot(p, `schedule-${sfx}`);
-      const premChip = (await p.$$('.tv-sched-head .chip')).at(-1); await premChip.click(); await p.waitForSelector('.prem-row');
+      // (The release-alerts bell is a chip too and sits last; the Premieres chip is the last of the others.)
+      const premChip = (await p.$$('.tv-sched-head .chip:not(.alerts-bell)')).at(-1); await premChip.click(); await p.waitForSelector('.prem-row');
       const prem = await p.$$eval('.prem-row', (rs) => rs.map((r) => r.textContent));
       ok(`${tag}: Premieres: Trakt's anticipated series and film and Simkl's film release, by date`, prem.length === 4 && prem[0].includes(NAMES[0]) && prem[1].includes('(Film)') && prem[3].includes('Lantern Street'), prem);
       await shot(p, `premieres-${sfx}`);
