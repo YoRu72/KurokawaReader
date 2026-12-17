@@ -58,7 +58,7 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
       : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3, streamDebridCached: true });'
       : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
-      : 'exports.meta = async () => ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); exports.aired = () => true;' })); } };
+      : 'exports.meta = async () => { if (globalThis.__metaFail) { globalThis.__metaFail = false; throw new Error("blip"); } return ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); }; exports.aired = () => true;' })); } };
   globalThis.__gathered = gathered;
   const PL = await load('streams/preload.ts', [stub]);
   ok('preload lead: the wait × 1000, at least 10 s, at most 30 s', PL.leadMs(3) === 10000 && PL.leadMs(20) === 20000 && PL.leadMs(60) === 30000);
@@ -66,6 +66,9 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   await Promise.all([PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 }), PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 })]); await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 });
   ok('preload: called three times for one episode → the next one\'s streams asked once (S01E02)', gathered.length === 1 && gathered[0].episode === 2 && gathered[0].season === 1, gathered);
   await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 3 }); ok('…the last episode: nothing to preload', gathered.length === 1);
+  globalThis.__metaFail = true; await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 }).catch(() => undefined); const nFail = gathered.length;
+  await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 });
+  ok('…the title\'s request failing once: tried again the next time (S01E03 asked then)', nFail === 1 && gathered.length === 2 && gathered[1].episode === 3, gathered);
 
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }
