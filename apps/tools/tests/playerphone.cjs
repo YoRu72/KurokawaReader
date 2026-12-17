@@ -8,6 +8,8 @@
 //   the others stand as «stream:/<task>/<file>», each item's task carrying its own episode.
 const path = require('node:path'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
+// (Modules the player pulls in read saved settings as they load: node has no localStorage, so an empty one in memory.)
+if (!globalThis.localStorage) { const m = new Map(); globalThis.localStorage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; }
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const run = (text) => { const mod = { exports: {} }; new Function('module', 'exports', 'require', text)(mod, mod.exports, require); return mod.exports; };
 /** Modules replaced by the test's own (by the import's path as written). */

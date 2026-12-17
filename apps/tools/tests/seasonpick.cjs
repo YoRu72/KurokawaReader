@@ -87,6 +87,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // ---------- episode by episode ----------
     let r = await ticks();
     ok(`${tag}: six episode rows, each with a tick, all on`, r.length === 6 && r.every((x) => x.on && !x.off), r);
+    // (Measured once the sheet has finished opening: mid-way its scale makes every size a little small.)
+    await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const tk = await p.$eval('.sp-sheet .sp-ep .sp-tick', (b) => { const q = b.getBoundingClientRect(); return { role: b.getAttribute('role'), w: q.width, h: q.height, native: !!document.querySelector('.sp-sheet .sp-ep input[type=checkbox]') }; });
     ok(`${tag}: the tick is the app's own (role=checkbox, no native box), ${pc ? '≥ 40' : '≥ 48'} px`, tk.role === 'checkbox' && !tk.native && tk.w >= (pc ? 39.5 : 47.5) && tk.h >= (pc ? 39.5 : 47.5), tk);
     const before = await total();
