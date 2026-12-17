@@ -2,7 +2,9 @@ import { pk } from '../library/profiles';
 import { foldLegacy } from './subPrefs';
 // The player's own preferences and per-video memory (position, chosen subtitle, speed, zoom, bookmarks), kept
 // apart from the app's settings; the keys are other players' ideas in the app's words.
-export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter';
+/** What a tap does in a zone: also the subtitle line before/after (a plain seek when there are none), the playlist's
+ *  previous/next video, and mpv's MBTN_LEFT_DBL / MBTN_MID_DBL / MBTN_RIGHT_DBL key — bound in mpv.conf's input lines. */
+export type TapAction = 'seek' | 'playpause' | 'none' | 'chapter' | 'subseek' | 'next' | 'prev' | 'custom';
 /** The seek steps a computer's seek buttons offer (s). */
 export const SEEK_STEP_OPTIONS = [1, 3, 5, 10, 15, 30, 60, 90] as const;
 export type EqBands = [number, number, number, number, number, number, number, number, number, number];
@@ -94,6 +96,15 @@ export interface PlayerPrefs {
   pcSlots?: import('./pcSlots').PcPlace[]; pcProfiles?: import('./pcSlots').PcProfile[]; pcProfile?: string;
   /** Gestures: what one tap does; panning the picture when zoomed; a swipe up or down on the subtitle for the next or previous line. */
   singleTap: 'controls' | 'playpause'; panZoomed: boolean; subtitleSwipe: boolean; reverseDoubleTap: boolean;
+  /** (REX port) One tap on a side runs its action (not in the top or bottom quarter); a tap shows or hides the controls
+   *  as the finger lifts (off: after the double-tap window); the hold for speed on at all; how the speed a swipe chose
+   *  while held is kept (reset, for every video, per video); the speed pill while held; the double-tap look (a capsule,
+   *  the half ovals, or only the target time at the top) and its seconds; the subtitle dragged and pinched by touch;
+   *  «you can move the subtitle» shown so far and whether it has been moved once; gestures over an open menu; the level
+   *  card widening under the finger; the brightness a phone player opens with (−1: the system's / the remembered one). */
+  singleTapSides: boolean; instantControls: boolean; holdSpeedOn: boolean; holdSpeedMemory: 'reset' | 'global' | 'video'; holdPill: boolean;
+  dtapLook: 'capsule' | 'oval' | 'top'; dtapTime: boolean; subDrag: boolean; subPinch: boolean; subPosHints: number; subDragged: boolean;
+  gesturesInPanels: boolean; levelBounce: boolean; startBrightness: number;
   /** A computer: what a click on the picture does (a double click is full screen either way). */
   pcClick: 'playpause' | 'controls';
   /** Recovery & stats: a picture that stays black (sound, no size) and a load that never starts asked again
@@ -134,7 +145,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   controlsTimeout: 3.5, keyboardPauseShowsControls: true, seekStepBack: 10, seekStepFwd: 10, seekStepShort: 3, seekStepLong: 60, seekPreview: true, seekPreviewBattery: false, showClock: false,
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, pipOnLeave: true,
-  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, stallWait: 0, streamCheck: false, stubCheck: true, confirmLeave: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
+  topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', singleTapSides: false, instantControls: true, holdSpeedOn: true, holdSpeedMemory: 'reset', holdPill: true, dtapLook: 'capsule', dtapTime: true, subDrag: true, subPinch: true, subPosHints: 0, subDragged: false, gesturesInPanels: false, levelBounce: false, startBrightness: -1, pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, stallWait: 0, streamCheck: false, stubCheck: true, confirmLeave: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
   subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subOpacity: 100, subBoxColor: '#000000', subIndicator: true, trackBlockWords: ['commentary'], subShowInPip: true, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
@@ -159,6 +170,8 @@ function load(): PlayerPrefs {
     // (0.27.3: leaving the app pauses the video — playing on in the background was the default and is now a choice;
     // turned off once, the reader may turn it back on.)
     if (!p.bgOnce) { p.backgroundPlay = false; p.bgOnce = true; }
+    // (The old «Remember the held speed» switch: on, the speed kept for every video.)
+    if (p.holdSpeedMemory === undefined && p.rememberHoldSpeed) p.holdSpeedMemory = 'global';
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
     for (const [k, hi] of [['subPos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number)); if (typeof p.subOpacity === 'number') p.subOpacity = Math.max(20, Math.min(100, p.subOpacity));
     // (S9: the second track's place and size folded into the dual subtitles' prefs, subPrefs.ts; written back at once.)
@@ -173,7 +186,8 @@ export function resetPrefs(keys: (keyof PlayerPrefs)[]): PlayerPrefs { const o: 
 export interface Bookmark { t: number; label: string }
 export interface VideoMemory { pos: number; duration: number; sub?: string; /** (PLY2b) The subtitles last on for this video (the first, the second) and whether they are off now — T brings them back. */ subsOn?: { k: 'mpv' | 'page'; id: number | string }[]; subsHidden?: boolean; subDelay?: number; /** The subtitle's scale set by «Sync to speech» (a frame-rate ratio; 1 none), and the track it was found for. */ subScale?: number; subSyncTrack?: string; /** The track the remembered delay and scale were set on (its id; '' none). */ subTimingTrack?: string; speed?: number; zoom?: number; watched?: boolean; at: number; marks?: Bookmark[]; aspect?: PlayerPrefs['aspect']; audioDelay?: number; rotate?: number; flipH?: boolean; flipV?: boolean; crop?: string;
   /** What the video is an episode of (Continue watching on the Anime and TV pages: how much of it is left). */
-  anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string }
+  anilistId?: number; imdbId?: string; season?: number; episode?: number; show?: string; cover?: string;
+  /** (REX port) The held speed kept for this video («Per video»). */ holdSpeed?: number }
 type Memory = Record<string, VideoMemory>;
 const memory = (): Memory => { try { return JSON.parse(localStorage.getItem(MEM()) ?? '{}') as Memory; } catch { return {}; } };
 export const memoryOf = (key: string): VideoMemory | undefined => memory()[key];

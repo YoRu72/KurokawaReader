@@ -1079,6 +1079,9 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-level-icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .kt-level-track { position: relative; width: 32px; height: 120px; border-radius: 16px; background: rgb(255 255 255 / .25); overflow: hidden; animation: kt-level-grow .15s ease-out; }
 @keyframes kt-level-grow { from { width: 22px; } }
+/* (REX port) «Level bar grows under the finger»: 22 px at rest, 32 px while the swipe goes on, springing back as it ends. */
+.kt-level.bounce .kt-level-track { width: 22px; animation: none; transition: width .45s cubic-bezier(.34, 1.9, .64, 1); }
+.kt-level.bounce.active .kt-level-track { width: 32px; transition: width .2s ease-out; }
 .kt-level-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--kt-accent, var(--md-primary)); border-radius: 0; transition: height .06s linear; }
 .kt-level.over .kt-level-fill { background: var(--md-tertiary, #fff); }
 .kt-level b { font: 700 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; overflow-wrap: anywhere; white-space: pre-line; }
@@ -1724,6 +1727,8 @@ html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
 .kt-sub-adds > .kt-subadd svg { width: 20px; height: 20px; }
 /* (PLY2b) The subtitle settings leave the picture visible — the change is seen live on the playing video. */
 body:has(> .kt-player) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* (REX port) «Gestures over menus»: the shade lets touches through to the picture (player.ts syncGp). */
+body:has(> .kt-player.kt-gp) > .sheet-scrim { pointer-events: none; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
 body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }

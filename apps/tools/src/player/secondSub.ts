@@ -30,6 +30,6 @@ export function wantedSecond<T extends SecondCand>(cands: T[], choice: SecondCho
  *  main size times the second's scale) and whether it shows. `subPos`: the main line's place (100 = the bottom). */
 export function secondRows(s: SecondPrefs, subPos: number, subSize: number, visible = true): [string, string][] {
   const r2 = (v: number) => String(Math.round(v * 100) / 100);
-  const pos = s.place === 'top' ? 0 : Math.max(0, Math.min(100, Math.round(subPos) - 8));
+  const pos = typeof s.pos === 'number' ? Math.max(0, Math.min(150, Math.round(s.pos))) : s.place === 'top' ? 0 : Math.max(0, Math.min(100, Math.round(subPos) - 8));
   return [['secondary-sub-pos', String(pos)], ['secondary-sub-scale', r2(Math.max(0.1, Math.min(5, (subSize / 100) * s.scale)))], ['secondary-sub-visibility', visible ? 'yes' : 'no']];
 }

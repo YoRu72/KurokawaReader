@@ -23,7 +23,7 @@ export function dualRows(): HTMLElement {
       s.place === 'top' ? h('span', { class: 'kt-dual-top' }, second) : null,
       h('span', { class: 'kt-dual-bottom' }, s.place === 'above' ? second : null, h('span', { class: 'kt-dual-main' }, t('dualPreviewMain'))));
     const place = h('div', { class: 'chips kt-dual-place', role: 'group', 'aria-label': t('dualWhere') }, ...([['top', t('dualTop')], ['above', t('dualAbove')]] as const).map(([v, label]) =>
-      h('button', { type: 'button', class: 'chip' + (s.place === v ? ' on' : ''), 'aria-pressed': String(s.place === v), 'data-place': v, onclick: () => { setSecond({ place: v }); draw(); } }, label)));
+      h('button', { type: 'button', class: 'chip' + (s.place === v ? ' on' : ''), 'aria-pressed': String(s.place === v), 'data-place': v, onclick: () => { setSecond({ place: v, pos: null }); draw(); } }, label)));
     const size = valueSlider({ label: t('dualSize'), min: 40, max: 140, step: 5, value: Math.round(s.scale * 100), def: 85, format: fmt.pct, cls: 'kt-vs-dualsize', onInput: (v) => { setSecond({ scale: clampSecondScale(v / 100) }); second.style.fontSize = `${Math.max(11, Math.round(16.5 * clampSecondScale(v / 100)))}px`; } });
     box.replaceChildren(
       h('h4', { class: 'kt-dual-head' }, t('dualTitle')), h('p', { class: 'hint' }, t('dualHint')),
