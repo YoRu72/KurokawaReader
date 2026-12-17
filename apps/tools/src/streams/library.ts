@@ -14,7 +14,18 @@ const NON_EPISODE = /(?:^|[^a-z0-9])(?:ncop|nced|creditless|opening|ending|previ
 /** A title as compared: lower case, accents and punctuation and spaces gone. */
 export const normalize = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[\s.\-_()[\]:;,!?'"‘’“”–—&]+/g, '');
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p;
-const sameTitle = (a: string, b: string): boolean => { const x = normalize(a); const y = normalize(b); return x.length >= 2 && y.length >= 2 && (x.includes(y) || y.includes(x)); };
+/** What may follow the title's own name in a file's (as streams/sites.ts fits() reads it): a country, a year, a season word. */
+const TAIL = /^(?:us|uk|gb|au|nz|ca|ie|(?:19|20)\d{2}|s\d{1,2}|seasons?\d{0,2}|saison|temporada|staffel|complete)*$/;
+/** The title asked (`a`) and a name's (`b`) the same work: equal, or the name's the title's with only a country, a year
+ *  or a season word after it (or more of it in another script), or a nearly whole cut of it. «Supernatural» is not «Up»,
+ *  «Lost in Space» not «Lost». */
+const sameTitle = (a: string, b: string): boolean => {
+  const x = normalize(a); const y = normalize(b);
+  if (x.length < 2 || y.length < 2) return false;
+  if (x === y) return true;
+  if (y.startsWith(x)) { const rest = y.slice(x.length); return TAIL.test(rest) || /^[^\x00-\x7f]+$/.test(rest); }
+  return y.length >= 4 && x.startsWith(y) && y.length >= x.length * 0.8;
+};
 
 /** One name read against the title asked (Harbor's checkText): a film a year off by more than one, another season or
  *  another episode, or a series' name naming neither season nor episode, is not it. */
