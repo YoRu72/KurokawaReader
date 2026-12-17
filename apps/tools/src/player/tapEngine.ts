@@ -31,7 +31,7 @@ export class TapEngine {
   nextDeadline(): number | null { return this.pending ? this.pendingAt : null; }
   /** The double-tap window closed by `now`: a waiting toggle made, the sequence forgotten. */
   tick(now: number, env?: TapEnv): void {
-    if (env) this.flush(now, env, false);
+    if (env && !(this.live && this.kind === 'second')) this.flush(now, env, false);
     if (this.count === 1 && now - this.lastUp >= DOUBLE_TAP_MS) { this.count = 0; this.lastRegion = null; this.committed = false; }
   }
   /** The zone of a point (sides as seen, then swapped when asked). */
@@ -49,19 +49,20 @@ export class TapEngine {
     const closes = this.count === 1 && near && time - this.lastTime < DOUBLE_TAP_MS;
     this.kind = closes ? 'second' : this.count >= 2 && this.chainSeeking && near && time - this.lastTime < CHAIN_MS ? 'more' : this.count >= 2 && time - this.lastTime < DOUBLE_TAP_MS ? 'swallowed' : 'first';
     // (A waiting toggle is dropped only by the touch that can still make its tap a double; any other proves it single.)
-    if (this.pending) { if (closes) this.pending = false; else this.flush(time, env, true); }
-    if (this.kind === 'second') this.restore();
-    else if (this.kind === 'first') { this.committed = false; this.chainSeeking = false; }
+    // (A touch that may make it a double keeps it waiting: dropped if it lifts as a tap, made if it drags or holds.)
+    if (this.pending && !closes) this.flush(time, env, true);
+    if (this.kind === 'first') { this.committed = false; this.chainSeeking = false; }
   }
   /** The finger lifted; `clean`: one finger, never a drag, a pinch or a hold. */
   up(time: number, env: TapEnv, clean: boolean): void {
     if (!this.live) return; this.live = false;
-    if (!clean) { if (this.kind === 'first') { this.restore(); this.pending = false; } return; }
+    // (A second touch that became a drag or a hold leaves the first tap's toggle as it was made — or makes it, if it waited.)
+    if (!clean) { if (this.kind === 'first') { this.restore(); this.pending = false; } else if (this.kind === 'second') this.flush(time, env, true); return; }
     const c = this.config();
     if (this.kind === 'second' || this.kind === 'swallowed') this.pending = false;
     if (this.kind === 'swallowed') return;
     if (this.kind === 'second' || this.kind === 'more') {
-      if (this.kind === 'second') { this.count = 2; this.chainSeeking = this.region < 0 ? c.seekLeft : this.region > 0 ? c.seekRight : false; } else this.count++;
+      if (this.kind === 'second') { this.restore(); this.count = 2; this.chainSeeking = this.region < 0 ? c.seekLeft : this.region > 0 ? c.seekRight : false; } else this.count++;
       this.lastTime = this.downTime; this.lastX = this.downX; this.lastY = this.downY; this.on.action(this.region, false); return;
     }
     this.count = 1; this.lastTime = this.downTime; this.lastUp = time; this.lastX = this.downX; this.lastY = this.downY; this.lastRegion = this.region;

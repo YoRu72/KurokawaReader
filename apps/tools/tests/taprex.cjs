@@ -27,6 +27,10 @@ function rig(cfg = {}) {
   r.tap(right, 2000); ok('G1: a tap long after is a fresh first tap again', r.log[r.log.length - 1] === 'show', r.log); }
 { const r = rig(); r.tap(mid, 0); r.tap(mid, 200); r.tap(mid, 350); ok('G1: a third quick tap in the centre (play/pause, no chain) is ignored', r.log.join() === 'show,hide,act02', r.log); }
 { const r = rig(); r.tap(mid, 0, false); r.tap(mid, 100); ok('G1: a drag is not a tap and opens no double-tap window', r.log.join() === 'show', r.log); }
+{ const r = rig(); r.tap(mid, 0); r.e.down(150, mid.x, mid.y, r.env()); ok('G1: a second touch changes nothing as it lands', r.log.join() === 'show', r.log);
+  r.e.up(600, r.env(), false); ok('G1: a tap, then a drag from the same spot: the controls stay shown', r.log.join() === 'show' && r.shown(), r.log); }
+{ const r = rig({ instantControls: false }); r.tap(mid, 0); r.e.down(150, mid.x, mid.y, r.env()); r.e.tick(400, r.env()); ok('G1 off: nothing shown while the second touch is down', r.log.length === 0, r.log);
+  r.e.up(600, r.env(), false); ok('G1 off: a tap, then a drag: the waiting toggle is made', r.log.join() === 'show' && r.shown(), r.log); }
 { const r = rig({ instantControls: false }); r.tap(mid, 0); ok('G1 off: nothing at lift', r.log.length === 0 && r.e.nextDeadline() === 300); r.e.tick(299, r.env()); ok('G1 off: not before the window closes', r.log.length === 0); r.e.tick(300, r.env()); ok('G1 off: the controls show once it has closed', r.log.join() === 'show');
   r.tap(left, 1000); r.tap(left, 1200); ok('G1 off: a double tap never shows them at all', r.log.join() === 'show,act-12' && r.e.nextDeadline() === null, r.log); }
 { const r = rig({ instantSides: true }); r.tap(right, 0); ok('G2: one tap on the right runs its action at once', r.log.join() === 'act11', r.log);
