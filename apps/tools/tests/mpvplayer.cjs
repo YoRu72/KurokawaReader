@@ -77,11 +77,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.click('.kt-bottom button[aria-label="Tools"]'); await p.waitForSelector('.kt-tool-grid');
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
   check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frames and A/B', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
-  await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-layout .dest-row');
-  // (The bar holds only what fits with the 8 px gaps: one tool is taken off first so that the Decoder has room.)
-  await p.locator('.kt-layout .dest-row', { hasText: 'Picture in picture' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
-  await p.locator('.kt-layout .dest-row', { hasText: 'Decoder' }).locator('.kt-place .chip >> nth=0').click(); await p.waitForTimeout(100);
-  check('a tool put on the bar from the layout', !!(await p.$('.kt-bottom :is(.kt-tools, .kt-ph-cap) button[aria-label="Decoder"]')));
+  // (A phone's «Player layout» is the live editor over the player — layoutEditor.ts —: the Decoder added from the
+  // buttons not placed, then saved.)
+  await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-led .kt-led-free');
+  await p.click('.kt-led-free .chip[data-id="decoder"]'); await p.waitForTimeout(150); await p.click('.kt-led-save'); await p.waitForTimeout(300);
+  check('a tool put on the bar from the layout (kept once saved)', !!(await p.$('.kt-bottom [data-lbtn="decoder"][aria-label="Decoder"]')) && !(await p.$('.kt-led')) && !!(await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('kt.player') || '{}').phoneLayout ?? '').includes('decoder'))));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()));
   await p.evaluate(() => document.querySelector('.kt-bottom button[aria-label="Tools"]').click()); await p.waitForSelector('.kt-tool-grid'); await p.locator('.kt-tool', { hasText: 'Frames and A/B' }).click(); await p.waitForSelector('.sheet .kt-fab-modes [data-mode="frames"]'); await p.click('.sheet .kt-fab-modes [data-mode="frames"]'); await p.waitForSelector('.kt-framepad'); await p.click('.kt-framepad .kt-fp-info'); await p.waitForSelector('.kt-frame-row');
   await p.locator('.kt-frame-row .chip', { hasText: '+1' }).first().click(); await p.waitForTimeout(100); c = await calls();
