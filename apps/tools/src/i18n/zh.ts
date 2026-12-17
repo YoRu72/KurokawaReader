@@ -6436,6 +6436,7 @@ export const zh: Partial<Strings> = {
   lyImport: "从文件导入",
   lyExported: "已将“{name}”保存为文件",
   lyImportBad: "此文件不是播放器布局",
+  lyTooMany: "已保存 {n} 个布局。请先删除一个再保存新的",
   lyReset: "重置",
   lyCancel: "取消",
   lyDone: "完成",

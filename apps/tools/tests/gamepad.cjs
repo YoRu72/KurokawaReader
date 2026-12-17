@@ -128,6 +128,13 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     await p.evaluate(() => { window.__keys = []; window.__pad.buttons[15] = { pressed: true, touched: true, value: 1 }; }); await p.waitForTimeout(900); await p.evaluate(() => { window.__pad.buttons[15] = { pressed: false, touched: false, value: 0 }; }); await p.waitForTimeout(100);
     const held = await p.evaluate(() => window.__keys.length);
     ok('a held D-pad → seeks again and again', held >= 3, held);
+    // (Two pads: the second gone — its battery out — while its D-pad → is held: the seeking stops with it.)
+    await p.evaluate(() => { window.__keys = []; window.__pad2 = { ...window.__pad, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b12)', index: 1, buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), axes: [0, 0, 0, 0] };
+      Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: () => [window.__pad, window.__pad2].filter(Boolean) }); window.__pad2.buttons[15] = { pressed: true, touched: true, value: 1 }; });
+    await p.waitForTimeout(700); await p.evaluate(() => { window.__pad2 = null; }); await p.waitForTimeout(150);
+    const gone0 = await p.evaluate(() => window.__keys.length); await p.waitForTimeout(700); const gone1 = await p.evaluate(() => window.__keys.length);
+    await p.evaluate(() => Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, value: () => [window.__pad] }));
+    ok('a second pad gone while its D-pad was held: the repeat stops', gone0 >= 2 && gone1 === gone0, { gone0, gone1 });
     // (The bars showing: the D-pad moves over the player's controls, A presses the focused one; the bars asked up.)
     await p.evaluate(() => { const v = document.querySelector('.player-view'); v.classList.remove('hide-ui'); window.__keys = []; window.__clicked = ''; window.__woke = 0; window.addEventListener('kt:padactivity', () => window.__woke++);
       for (const [n, l] of [['pp', 40], ['sub', 140]]) { const b = document.createElement('button'); b.className = n; b.textContent = n; b.style.cssText = `position:absolute;bottom:30px;left:${l}px;width:80px;height:50px`; b.onclick = () => { window.__clicked = n; }; v.append(b); } document.activeElement?.blur?.(); });

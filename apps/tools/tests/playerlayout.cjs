@@ -2,7 +2,8 @@
 // from the tools grid's «Player layout»; the bars drawn as seven slots and Hidden, left to right in Arabic too; a
 // button dragged from one slot to another (the volume to the top left, before the title) and kept by Done — the real
 // bars follow; a shell (Centred) puts the transport in the middle; a layout saved by name, chosen again later; a
-// button hidden from the selection's actions leaves the bars; Cancel and Escape change nothing; every button of the
+// button hidden from the selection's actions leaves the bars; Cancel, Escape and Back change nothing (saved layouts too); a
+// 31st saved layout refused; every button of the
 // editor at least 44 px. Made-up video (ffmpeg testsrc), no other site. Shots only with --shots <dir>.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -94,7 +95,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const hid = (await slotIds(p, '[data-drop-slot="hidden"]')).split(',').filter(Boolean); const shown = await slotIds(p, '.kt-lyed-stage');
     ok(`${lang}: Hidden — nothing twice, no tool doing a bar part's job (lock, sound, subtitles, episodes)`, new Set(hid).size === hid.length && !hid.some((id) => ['audio', 'subs', 'episodes'].includes(id)) && !hid.some((id) => shown.split(',').includes(id)), hid);
     await p.fill('.kt-lyed-name-in', 'Film nights'); await p.click('.kt-lyed [data-act="rename"]'); await sleep(150);
-    ok(`${lang}: Rename — the layout in use renamed, kept`, (await p.$$eval('.kt-lyed [data-profile]', (bs) => bs.map((b) => b.textContent).join())) === 'Film nights' && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).pcProfiles.map((x) => x.name).join())) === 'Film nights');
+    ok(`${lang}: Rename — the layout in use renamed in the editor, written only by Done`, (await p.$$eval('.kt-lyed [data-profile]', (bs) => bs.map((b) => b.textContent).join())) === 'Film nights' && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).pcProfiles.map((x) => x.name).join())) === 'Film night');
     await p.click('.kt-lyed [data-act="export"]'); await sleep(200);
     const saved = await p.evaluate(() => window.__saved);
     ok(`${lang}: Export — a file named after it, holding its places`, saved?.name === 'Film nights.json' && JSON.parse(saved.text).places.some((x) => x.id === 'play-pause' && x.slot === 'bottom-center'), saved?.name);
@@ -104,6 +105,17 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     ok(`${lang}: Import of another file — refused, nothing added`, (await p.$$eval('.kt-lyed [data-profile]', (bs) => bs.length)) === 2);
     if (SHOTS && lang === 'en') await p.screenshot({ path: path.join(SHOTS, 'pc1258-en-6-imported.png') });
     if (SHOTS && lang === 'ar') await p.screenshot({ path: path.join(SHOTS, 'pc1258-ar-6-imported.png') });
+    await p.keyboard.press('Escape'); await sleep(150);
+    ok(`${lang}: Escape — the rename and the import left unsaved, as Cancel promises`, (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).pcProfiles.map((x) => x.name).join())) === 'Film night');
+    // ---- Back (a mouse's back button) cancels the editor, not the player under it
+    await editor(p); await p.click('.kt-lyed [data-shell="minimal"]'); await p.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup', { button: 3, bubbles: true, cancelable: true }))); await sleep(250);
+    ok(`${lang}: Back — the editor shut, the player still open, nothing changed`, await p.evaluate(() => !document.querySelector('.kt-lyed') && !!document.querySelector('.kt-player .pcx-g-c .pcx-play')));
+    // ---- thirty saved layouts: a 31st refused with a word, none of the others dropped
+    await editor(p);
+    for (let i = 2; i <= 30; i++) { await p.fill('.kt-lyed-name-in', `L${i}`); await p.press('.kt-lyed-name-in', 'Enter'); }
+    await p.fill('.kt-lyed-name-in', 'L31'); await p.press('.kt-lyed-name-in', 'Enter'); await sleep(150);
+    const full = await p.$$eval('.kt-lyed [data-profile]', (bs) => bs.map((b) => b.textContent)); const said = await p.evaluate(() => [...document.querySelectorAll('.toast')].map((x) => x.textContent).join());
+    ok(`${lang}: a 31st layout refused — the first still there, a toast says why`, full.length === 30 && full[0] === 'Film night' && !full.includes('L31') && /30|٣٠/.test(said), { n: full.length, said });
     await p.keyboard.press('Escape'); await sleep(150);
     if (SHOTS && lang === 'en') { await editor(p); await p.click('.kt-lyed [data-drag-id="speed"]'); await p.screenshot({ path: path.join(SHOTS, 'pc1258-en-4-centred-selected.png') }); await p.keyboard.press('Escape'); }
     // ---- Reset: the classic layout again, no saved slots

@@ -6436,6 +6436,7 @@ export const ko: Partial<Strings> = {
   lyImport: "파일에서 가져오기",
   lyExported: "'{name}'을(를) 파일로 저장했습니다",
   lyImportBad: "이 파일은 플레이어 배치가 아닙니다",
+  lyTooMany: "배치가 이미 {n}개 저장되어 있습니다. 다른 배치를 저장하려면 하나를 삭제하세요",
   lyReset: "초기화",
   lyCancel: "취소",
   lyDone: "완료",

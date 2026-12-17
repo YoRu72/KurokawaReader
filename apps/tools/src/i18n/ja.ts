@@ -6436,6 +6436,7 @@ export const ja: Partial<Strings> = {
   lyImport: "ファイルから読み込む",
   lyExported: "「{name}」をファイルに保存しました",
   lyImportBad: "このファイルはプレーヤーの配置ではありません",
+  lyTooMany: "配置はすでに{n}個保存されています。別の配置を保存するには1つ削除してください",
   lyReset: "リセット",
   lyCancel: "キャンセル",
   lyDone: "完了",

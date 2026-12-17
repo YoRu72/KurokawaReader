@@ -17,7 +17,7 @@ const root = document.documentElement;
 const shown = (e: Element): boolean => { if (!e.getClientRects().length) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none'; };
 const last = <T>(xs: T[]): T | undefined => xs[xs.length - 1];
 const FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role=button], [role=option], [role=menuitem], [role=tab]';
-const POPS = '.sheet, .pcx-pop, .pcx-epd, .pcx-sw, [role=menu], .pad-kbd';
+const POPS = '.sheet, .pcx-pop, .pcx-epd, .pcx-sw, .kt-lyed, .pcx-ls, .pcx-sb-wrap, [role=menu], .pad-kbd';
 
 /** The player when it is in front with nothing open over it (its buttons then run its actions). */
 function playerInFront(): HTMLElement | null {
@@ -117,8 +117,9 @@ function startRepeat(id: string, fire: (repeat: boolean) => void): void {
   stopRepeat(id); fire(false);
   const r = { delay: 0, every: 0 }; r.delay = window.setTimeout(() => { r.every = window.setInterval(() => fire(true), Math.max(40, prefs.repeatMs)); }, prefs.delayMs); repeats.set(id, r);
 }
-function onButton(b: M.PadButton, down: boolean): void {
-  const id = `b:${b}`; if (!down) { stopRepeat(id); return; }
+/** (`pad`: which controller — a repeat is that pad's, so another pad's release never stops it, nor leaves it running.) */
+function onButton(b: M.PadButton, down: boolean, pad = 0): void {
+  const id = `b:${pad}:${b}`; if (!down) { stopRepeat(id); return; }
   // (The on-screen keyboard open: X erases, Y a space, B closes it; the D-pad and A move over it and type.)
   if (keyboardEl() && (b === 'west' ? keyboardButton('erase') : b === 'north' ? keyboardButton('space') : false)) return;
   const pl = playerInFront();
@@ -134,8 +135,8 @@ function onButton(b: M.PadButton, down: boolean): void {
   const nav = M.NAV_BUTTON[b]; if (!nav) return;
   if (M.NAV_REPEATABLE.has(b)) startRepeat(id, () => navAction(nav)); else navAction(nav);
 }
-function onAxis(ax: M.PadAxis, dir: 'neg' | 'pos' | null): void {
-  const id = `a:${ax}`; stopRepeat(id); if (!dir) return;
+function onAxis(ax: M.PadAxis, dir: 'neg' | 'pos' | null, pad = 0): void {
+  const id = `a:${pad}:${ax}`; stopRepeat(id); if (!dir) return;
   // (The pointer showing: the left stick's up and down scroll under it — padCursor.ts —, not the focus.)
   if (ax === 'ly' && !playerInFront() && cursorShown(prefs)) return;
   const pl = playerInFront(); if (pl) window.dispatchEvent(new Event('kt:padactivity'));
@@ -151,14 +152,18 @@ function poll(): void {
   for (const pad of pads) {
     pad.buttons.forEach((btn, i) => {
       const b = M.STANDARD_BUTTONS[i]; if (!b) return; const key = `${pad.index}:${b}`; const down = btn.pressed || btn.value >= M.PRESS_THRESHOLD;
-      if ((pressed.get(key) ?? false) === down) return; pressed.set(key, down); if (allowed || !down) onButton(b, down);
+      if ((pressed.get(key) ?? false) === down) return; pressed.set(key, down); if (allowed || !down) onButton(b, down, pad.index);
     });
     if (allowed) cursorFrame(pad.axes[2] ?? 0, pad.axes[3] ?? 0, pad.axes[1] ?? 0, prefs, !!document.querySelector('.player-view') && !!playerInFront());
     pad.axes.forEach((v, i) => {
       const ax = M.STANDARD_AXES[i]; if (!ax) return; const key = `${pad.index}:${ax}`; const dir = M.axisDir(v, prefs.deadzone);
-      if ((axisWas.get(key) ?? null) === dir) return; axisWas.set(key, dir); if (allowed || !dir) onAxis(ax, dir);
+      if ((axisWas.get(key) ?? null) === dir) return; axisWas.set(key, dir); if (allowed || !dir) onAxis(ax, dir, pad.index);
     });
   }
+  // (A pad gone — unplugged, its battery out — while a button or stick was held: its release, and its state dropped.)
+  const here = new Set(pads.map((p) => String(p.index)));
+  for (const m of [pressed, axisWas] as Map<string, unknown>[]) for (const key of [...m.keys()]) { const [ix] = key.split(':'); if (!here.has(ix)) m.delete(key); }
+  for (const id of [...repeats.keys()]) if (!here.has(id.split(':')[1])) stopRepeat(id);
   const now = pads.map((p) => p.id).join('\n'); if (now !== names) { names = now; window.dispatchEvent(new Event('kt:pads')); }
   if (pads.length) raf = requestAnimationFrame(poll);
   else { for (const id of [...repeats.keys()]) stopRepeat(id); pressed.clear(); axisWas.clear(); }
@@ -182,7 +187,7 @@ export function startGamepad(e?: GamepadEvent): void {
   prefs = M.loadPad(); startTvKeys();
   if (!wired) {
     wired = true;
-    window.addEventListener('gamepadconnected', (ev) => { if (!prefs.on) return; toastPad((ev as GamepadEvent).gamepad.id); kick(); window.dispatchEvent(new Event('kt:pads')); });
+    window.addEventListener('gamepadconnected', (ev) => { if (!prefs.on || !M.isLikelyGamepad((ev as GamepadEvent).gamepad)) return; toastPad((ev as GamepadEvent).gamepad.id); kick(); window.dispatchEvent(new Event('kt:pads')); });
     window.addEventListener('gamepaddisconnected', () => window.dispatchEvent(new Event('kt:pads')));
     window.addEventListener('focus', kick);
     // (The mouse or a finger again: the controller's focus ring goes.)

@@ -7490,6 +7490,7 @@ export const ar: Partial<Strings> = {
   lyImport: "استورد من ملف",
   lyExported: "حُفظ «{name}» في ملف",
   lyImportBad: "هذا الملف ليس ترتيبًا للمشغّل",
+  lyTooMany: "حُفظ {n} ترتيبًا بالفعل. احذف واحدًا لتحفظ غيره",
   lyReset: "إعادة الضبط",
   lyCancel: "إلغاء",
   lyDone: "تم",

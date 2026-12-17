@@ -4,8 +4,9 @@
 // Minimal) and the reader's own saved layouts. Done keeps it (prefs.pcSlots), Cancel or Escape leaves it as it was.
 // The mock runs left to right in every language, like the bars it stands for. Styles: styles/layoutEditor.css.
 import { h, icon, iconButton, toast } from '../../ui/dom';
-import { t } from '../../i18n';
+import { t, localDigits } from '../../i18n';
 import { getPrefs, updatePrefs } from '../prefs';
+import { pushLayer } from '../../ui/backstack';
 import { classicLayout, pcLayout, type Controls } from '../controls';
 import { FIXED_IDS, KEEP, PRESET_IDS, SLOTS, layoutKey, moveInSlot, placeControl, presetPlaces, sanitizeProfiles, sanitizeSlots, type PcPlace, type PlayerSlot, type PresetId } from '../pcSlots';
 import type { PlayerApi } from '../core';
@@ -13,6 +14,8 @@ import css from '../../styles/layoutEditor.css' with { type: 'text' };
 
 type Drop = PlayerSlot | 'hidden';
 const DRAG_PX = 6;
+/** Saved layouts kept at most: one past it is refused, never the oldest dropped. */
+export const MAX_PROFILES = 30;
 const PRESET_KEY: Record<PresetId, string> = { classic: 'lyClassic', centred: 'lyCentred', left: 'lyLeft', minimal: 'lyMinimal' };
 const SLOT_KEY: Record<PlayerSlot, string> = { 'top-left': 'lySlotTopLeft', 'top-right': 'lySlotTopRight', 'seek-leading': 'lySlotSeekLead', 'seek-trailing': 'lySlotSeekTrail', 'bottom-left': 'lySlotBottomLeft', 'bottom-center': 'lySlotBottomCenter', 'bottom-right': 'lySlotBottomRight' };
 /** The bars' own parts: an icon (or a word) and a label. */
@@ -99,7 +102,7 @@ export function openLayoutEditor(api: PlayerApi, ctl: Controls): void {
     mine.replaceChildren(...(profiles.length ? profiles.map((p) => h('span', { class: 'kt-lyed-mine' + (active === p.id ? ' on' : '') },
       h('button', { type: 'button', class: 'chip small' + (active === p.id ? ' on' : ''), 'aria-pressed': String(active === p.id), 'data-profile': p.id, dir: 'auto',
         onclick: () => { draft = sanitizeSlots(p.places, classic()); active = p.id; selected = null; draw(); } }, p.name),
-      iconButton('close', t('lyDeleteLayout', { name: p.name }), () => { profiles = profiles.filter((q) => q.id !== p.id); if (active === p.id) active = ''; updatePrefs({ pcProfiles: profiles, ...(getPrefs().pcProfile === p.id ? { pcProfile: '' } : {}) }); draw(); })))
+      iconButton('close', t('lyDeleteLayout', { name: p.name }), () => { profiles = profiles.filter((q) => q.id !== p.id); if (active === p.id) active = ''; draw(); })))
       : [h('span', { class: 'kt-lyed-empty' }, t('lyNoLayouts'))]));
     renameBtn.hidden = !profiles.some((p) => p.id === active);
     // (The mock: the top bar's two ends, the seek row around a bar, the control row's three groups — over a dimmed frame.)
@@ -125,14 +128,16 @@ export function openLayoutEditor(api: PlayerApi, ctl: Controls): void {
   }
   /** A change by hand: the layout is the reader's own now (a saved one of theirs keeps its name — Done updates it). */
   const markEdited = () => { if (!profiles.some((p) => p.id === active)) active = ''; };
+  // (Saving, importing, renaming and deleting stay in the draft: Done writes them with the layout, Cancel drops them.)
+  const full = () => { if (profiles.length < MAX_PROFILES) return false; toast(t('lyTooMany', { n: localDigits(MAX_PROFILES) }), 'error'); return true; };
   function saveNew() {
-    const name = nameIn.value.trim(); if (!name) { nameIn.focus(); return; }
+    const name = nameIn.value.trim(); if (!name) { nameIn.focus(); return; } if (full()) return;
     const p = { id: `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: name.slice(0, 40), places: draft.map((c) => ({ ...c })) };
-    profiles = [...profiles, p].slice(-30); active = p.id; nameIn.value = ''; updatePrefs({ pcProfiles: profiles }); toast(t('lySaved', { name: p.name })); draw();
+    profiles = [...profiles, p]; active = p.id; nameIn.value = ''; toast(t('lySaved', { name: p.name })); draw();
   }
   function rename() {
     const name = nameIn.value.trim().slice(0, 40); const p = profiles.find((q) => q.id === active); if (!p) return; if (!name) { nameIn.focus(); return; }
-    profiles = profiles.map((q) => (q.id === p.id ? { ...q, name } : q)); nameIn.value = ''; updatePrefs({ pcProfiles: profiles }); toast(t('lySaved', { name })); draw();
+    profiles = profiles.map((q) => (q.id === p.id ? { ...q, name } : q)); nameIn.value = ''; toast(t('lySaved', { name })); draw();
   }
   /** The layout on screen as a file: its name (the saved one's, else the shell's) and its places. */
   async function exportFile() {
@@ -146,12 +151,14 @@ export function openLayoutEditor(api: PlayerApi, ctl: Controls): void {
     const f = fileIn.files?.[0]; fileIn.value = ''; if (!f) return;
     let x: { kind?: string; name?: unknown; places?: unknown } | null = null; try { x = JSON.parse(await f.text()); } catch { x = null; }
     if (!x || x.kind !== 'kurokawa-player-layout' || !Array.isArray(x.places) || !x.places.length) { toast(t('lyImportBad'), 'error'); return; }
+    if (full()) return;
     const base = (typeof x.name === 'string' && x.name.trim() ? x.name.trim() : f.name.replace(/\.json$/i, '')).slice(0, 36);
     let name = base; for (let n = 2; profiles.some((q) => q.name === name); n++) name = `${base} ${n}`;
     const p = { id: `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name, places: sanitizeSlots(x.places, classic()) };
-    profiles = [...profiles, p].slice(-30); active = p.id; draft = p.places.map((c) => ({ ...c })); selected = null; updatePrefs({ pcProfiles: profiles }); toast(t('lySaved', { name })); draw();
+    profiles = [...profiles, p]; active = p.id; draft = p.places.map((c) => ({ ...c })); selected = null; toast(t('lySaved', { name })); draw();
   }
   function finish(keep: boolean) {
+    popBack();
     if (keep) {
       const P = getPrefs(); const same = layoutKey(draft) === layoutKey(classicLayout(P));
       profiles = profiles.map((p) => (p.id === active ? { ...p, places: draft.map((c) => ({ ...c })) } : p));
@@ -198,5 +205,7 @@ export function openLayoutEditor(api: PlayerApi, ctl: Controls): void {
     e.stopImmediatePropagation();
   }
   window.addEventListener('keydown', onKey, true); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancelDrag);
+  // (Back — a mouse's, a remote's, a controller's B — cancels the editor, not the player under it.)
+  const popBack = pushLayer({ kind: 'editor', name: 'pc-layout-editor', on: () => ov.isConnected, back: () => { finish(false); return true; } });
   draw(); root.append(ov); done.focus();
 }

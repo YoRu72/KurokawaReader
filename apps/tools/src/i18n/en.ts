@@ -7495,6 +7495,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   lyImport: "Import from a file",
   lyExported: "«{name}» saved to a file",
   lyImportBad: "This file is not a player layout",
+  lyTooMany: "{n} layouts are saved already. Delete one to save another",
   lyReset: "Reset",
   lyCancel: "Cancel",
   lyDone: "Done",
