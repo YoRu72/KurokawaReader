@@ -180,6 +180,10 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   await V.saveProviders(entries);
   const e1 = await G.gather(film); await e1.done; const e2 = await G.gather(film);
   ok('a search that found nothing is not kept', e1 !== e2 && !e1.items().length);
+  // (Refreshed while the old search found nothing yet: the old one, ending later, does not drop the new one.)
+  delay.builtin = 150; const o1 = await G.gather({ ...film, metaId: 'tt250' });
+  delay.builtin = 1; answers.builtin = answers.builtinSave; const o2 = await G.gather({ ...film, metaId: 'tt250' }, { fresh: true }); await o2.done; await o1.done;
+  ok('a cancelled search ending after its refresh leaves the refresh kept', o1.cancelled && o2.items().length > 0 && (await G.gather({ ...film, metaId: 'tt250' })) === o2);
   fail.alpha = false; fail.beta = false; answers.builtin = answers.builtinSave;
   G.clearSessions(); const many = []; for (let i = 0; i < 14; i++) { const x = await G.gather({ ...film, metaId: `tt3${String(i).padStart(2, '0')}` }); await x.done; many.push(x); }
   const again = await G.gather({ ...film, metaId: 'tt300' }); const kept = await G.gather({ ...film, metaId: 'tt313' });

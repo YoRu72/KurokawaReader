@@ -153,7 +153,8 @@ export async function gather(t: Target, opt: { fresh?: boolean; builtin?: boolea
   for (const [k, s] of sessions) if (s.episode === episode) { s.cancel(); sessions.delete(k); }
   const s = start(t, key, sources, empty, prefs) as Session & { at: number; finished: number; episode: string };
   s.episode = episode; s.at = Date.now(); s.finished = Infinity; sessions.set(key, s); trim();
-  void s.done.then(() => { s.finished = Date.now(); if (!s.items().length) sessions.delete(key);
+  // (A search cancelled since — refreshed, asked again — leaves the map and «Where to watch» to the one after it.)
+  void s.done.then(() => { if (s.cancelled) return; s.finished = Date.now(); if (!s.items().length && sessions.get(key) === s) sessions.delete(key);
     // (The user's own add-ons that gave streams for this title, kept for its page's «Where to watch».)
     if (t.kind === 'title') streamHooks.recordWhere?.(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name)); });
   return s;
