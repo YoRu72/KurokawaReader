@@ -5390,6 +5390,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   scGroup_window: "Window",
   scSettings: "Shortcuts",
   scSettingsHint: "Every key of the app and the player; select one and press a new key. Esc cancels, Backspace clears.",
+  scPhoneKeysTitle: "Player keys for a keyboard or remote",
+  scPhoneKeysHint: "With a Bluetooth or USB keyboard, a TV box's remote or a controller, these keys work in the player. Select one and press a new key. Esc cancels, Backspace clears.",
   scSearch: "Search shortcuts",
   scPress: "Press a key…",
   scAddKey: "Add a key",
@@ -8191,6 +8193,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   welcomeAccessGranted: "Allowed: your videos are in the Videos tab.",
   welcomeAccessPartial: "Some videos allowed: more can be added from the Videos tab.",
   welcomeAccessDenied: "Not allowed. The Videos tab asks again when you open it.",
+  obAccessWhat: "Reading the phone's videos",
+  obAccessWhy: "Only to list them and how far each was watched; nothing is uploaded or changed.",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

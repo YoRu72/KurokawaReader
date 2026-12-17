@@ -4316,6 +4316,8 @@ export const ko: Partial<Strings> = {
   scGroup_window: "창",
   scSettings: "단축키",
   scSettingsHint: "앱과 플레이어의 모든 키. 하나를 골라 새 키를 누르세요. Esc 취소, Backspace 지우기.",
+  scPhoneKeysTitle: "키보드·리모컨용 플레이어 키",
+  scPhoneKeysHint: "블루투스·USB 키보드, TV 박스 리모컨, 컨트롤러로 이 키들을 플레이어에서 쓸 수 있습니다. 하나를 고르고 새 키를 누르세요. Esc는 취소, Backspace는 지우기.",
   scSearch: "단축키 검색",
   scPress: "키를 누르세요…",
   scAddKey: "키 추가",
@@ -7134,4 +7136,6 @@ export const ko: Partial<Strings> = {
   welcomeAccessGranted: "허용됨: 동영상 탭에서 볼 수 있습니다.",
   welcomeAccessPartial: "일부 동영상 허용됨: 동영상 탭에서 더 추가할 수 있습니다.",
   welcomeAccessDenied: "허용되지 않았습니다. 동영상 탭을 열 때 다시 묻습니다.",
+  obAccessWhat: "휴대폰 동영상 읽기",
+  obAccessWhy: "목록을 만들고 어디까지 봤는지 표시하는 데만 쓰입니다. 업로드하거나 바꾸는 것은 없습니다.",
 };

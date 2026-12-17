@@ -4316,6 +4316,8 @@ export const ja: Partial<Strings> = {
   scGroup_window: "ウィンドウ",
   scSettings: "ショートカット",
   scSettingsHint: "アプリとプレーヤーのすべてのキー。選んで新しいキーを押します。Esc で取り消し、Backspace で消去。",
+  scPhoneKeysTitle: "キーボード・リモコン用のプレーヤーキー",
+  scPhoneKeysHint: "Bluetooth・USBキーボード、TVボックスのリモコン、コントローラーで、これらのキーがプレーヤーで使えます。選んで新しいキーを押してください。Escで取り消し、Backspaceで削除。",
   scSearch: "ショートカットを検索",
   scPress: "キーを押してください…",
   scAddKey: "キーを追加",
@@ -7134,4 +7136,6 @@ export const ja: Partial<Strings> = {
   welcomeAccessGranted: "許可しました。動画は「動画」タブにあります。",
   welcomeAccessPartial: "一部の動画を許可しました。「動画」タブから追加できます。",
   welcomeAccessDenied: "許可されませんでした。「動画」タブを開いたときにもう一度確認します。",
+  obAccessWhat: "スマートフォンの動画の読み取り",
+  obAccessWhy: "一覧にして、どこまで見たかを表示するためだけに使います。アップロードや変更はしません。",
 };

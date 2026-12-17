@@ -2364,12 +2364,18 @@ html[dir='rtl'] .ob-label, html[lang='ja'] .ob-label, html[lang='zh'] .ob-label,
 .ob-access-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .ob-access-badge.ok { background: var(--md-primary); color: var(--md-on-primary); }
 .ob-access-badge svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ob-access-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); }
-.ob-access-state { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.45; }
-.ob-access-box .ob-grant { min-height: 48px; }
+.ob-access-box { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 14px; padding: 16px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); }
+/* (A card: what is asked and why beside its icon, the state under it, the button across the bottom.) */
+.ob-access-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-primary); }
+.ob-access-ic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-access-what { margin: 0; font-size: 14px; line-height: 1.45; }
+.ob-access-what b { display: block; font-size: 15px; font-weight: 600; }
+.ob-access-what small { display: block; color: var(--md-on-surface-variant); font-size: 13px; }
+.ob-access-state { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.45; }
+.ob-access-box .ob-grant { grid-column: 1 / -1; justify-self: start; min-height: 48px; }
 /* (The foot: where you are, and the buttons.) */
-.ob-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 16px 28px; border-top: 1px solid var(--md-outline-variant); background: color-mix(in srgb, var(--md-surface-container) 60%, transparent); }
-html[dir='rtl'] .ob-foot { padding: 14px 28px 16px 20px; }
+/* (Logical sides, so Arabic needs no rule of its own — one with a higher weight kept the short screen's 8 px from it.) */
+.ob-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 14px 16px; padding-inline: 28px 20px; border-top: 1px solid var(--md-outline-variant); background: color-mix(in srgb, var(--md-surface-container) 60%, transparent); }
 .ob-dots { display: flex; gap: 0; align-items: center; }
 .ob-pipb { display: grid; place-items: center; min-width: 20px; height: 32px; padding: 0 3px; border: 0; background: none; cursor: pointer; border-radius: 8px; }
 .ob-pipb:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 0; }
@@ -2404,7 +2410,7 @@ html[dir='rtl'] .ob-next svg { transform: scaleX(-1); }
   .ob-body h1 { font-size: 24px; }
   .ob-chips .ob-radio, .ob-chip, .ob-btns .btn, .onboard .kt-sublang-add { min-height: 48px; }
   /* (The foot: where you are above, the buttons on one row under it, «Continue» taking the room left.) */
-  .ob-foot, html[dir='rtl'] .ob-foot { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ob-foot { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
   .ob-dots { justify-content: center; margin-block: -8px; }
   .ob-pipb { min-width: 48px; height: 48px; }
   .ob-btns { flex-wrap: nowrap; gap: 4px; }

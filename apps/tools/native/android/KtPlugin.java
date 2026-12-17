@@ -16,6 +16,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,7 +36,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * JSON the page knows; `tasksChanged` events carry the whole list as it moves. Also: a plain file download with
  * progress (`downloadFile`, for an app's APK), the installer, the device's ABIs, another app's presence.
  */
-@CapacitorPlugin(name = "KurokawaTools")
+// (The phone's videos asked through Capacitor's own permission request, so mediaAccess({ask}) answers after the
+// system's dialog. One alias per permission: only those the Android version has are asked, and all are in the manifest.)
+@CapacitorPlugin(name = "KurokawaTools", permissions = {
+    @Permission(alias = "mediaVideo", strings = { "android.permission.READ_MEDIA_VIDEO" }),
+    @Permission(alias = "mediaPicked", strings = { "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" }),
+    @Permission(alias = "mediaStorage", strings = { "android.permission.READ_EXTERNAL_STORAGE" })
+})
 public class KtPlugin extends Plugin {
     private KtEngine engine;
     private final ExecutorService bg = Executors.newCachedThreadPool();
@@ -1653,14 +1661,20 @@ public class KtPlugin extends Plugin {
     /* ---------- the video library: the phone's videos, from Android's media index ---------- */
     private static String mediaPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_EXTERNAL_STORAGE"; }
     /** Whether the app may read the phone's videos (all of them, or only those picked — Android 14's choice); asked
-     *  when `ask` is set (the system's own dialog; its answer read again by the page). */
+     *  when `ask` is set: the system's own dialog, and the call answered with its outcome once it is closed. */
     @PluginMethod public void mediaAccess(PluginCall call) {
+        boolean all = getContext().checkSelfPermission(mediaPerm()) == PackageManager.PERMISSION_GRANTED;
+        if (!all && Boolean.TRUE.equals(call.getBoolean("ask", false)) && getActivity() != null) {
+            String[] aliases = Build.VERSION.SDK_INT >= 34 ? new String[] { "mediaVideo", "mediaPicked" } : Build.VERSION.SDK_INT >= 33 ? new String[] { "mediaVideo" } : new String[] { "mediaStorage" };
+            requestPermissionForAliases(aliases, call, "mediaPermResult");
+            return;
+        }
+        mediaAccessAnswer(call);
+    }
+    @PermissionCallback private void mediaPermResult(PluginCall call) { if (call != null) mediaAccessAnswer(call); }
+    private void mediaAccessAnswer(PluginCall call) {
         android.content.Context c = getContext(); boolean all = c.checkSelfPermission(mediaPerm()) == PackageManager.PERMISSION_GRANTED;
         boolean some = Build.VERSION.SDK_INT >= 34 && c.checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED;
-        if (!all && Boolean.TRUE.equals(call.getBoolean("ask", false)) && getActivity() != null) {
-            String[] want = Build.VERSION.SDK_INT >= 34 ? new String[] { mediaPerm(), "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" } : new String[] { mediaPerm() };
-            getActivity().requestPermissions(want, 4711);
-        }
         JSObject r = new JSObject(); r.put("granted", all); r.put("partial", !all && some); call.resolve(r);
     }
     /** The phone's videos (newest first): path, name, folder, length, size, picture size, when changed. */

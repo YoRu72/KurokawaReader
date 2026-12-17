@@ -27,9 +27,11 @@ export const ONBOARD = 'kt.onboard';
 type Step = 'welcome' | 'access' | 'layout' | 'subs' | 'taste' | 'done';
 type Access = 'idle' | 'busy' | 'granted' | 'partial' | 'denied';
 type MediaPlug = { mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }> };
-/** Marks of a phone in use before this setup (a language chosen, a Videos tab opened, a player's memory, the earlier
- *  phone welcome seen): such an install is never shown the setup, even with no settings stored yet. */
-const USED = ['kt.welcome.done', 'kt.videos.tab', 'kt.player.memory', 'kt.firstrun.done'];
+/** Marks of an install in use before this setup (a language chosen, an update check made, a Videos tab opened, a
+ *  player's memory, the earlier phone welcome seen): such an install is never shown the setup, even with no settings
+ *  stored yet. (Read when this module has loaded, a moment after the start: the first update check writes its mark
+ *  seconds later, after the network — never before.) */
+export const USED = ['kr.lang', 'kt.update.lastCheck', 'kt.welcome.done', 'kt.videos.tab', 'kt.player.memory', 'kt.firstrun.done'];
 /** The audio languages offered as chips (the common ones the subtitle list also puts first). */
 const AUDIO_LANGS = LANG_ORDER.slice(0, 12);
 
@@ -59,7 +61,7 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
   const el = h('div', { class: 'onboard', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ob-title' });
   const finish = () => {
     try { localStorage.setItem(ONBOARD, 'done'); } catch { /* private mode */ }
-    off(); window.removeEventListener('keydown', onKey, true);
+    off(); listen(false); window.removeEventListener('keydown', onKey, true);
     el.classList.add('leaving'); setTimeout(() => el.remove(), 220);
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && el.isConnected && !document.querySelector('.sheet')) { e.preventDefault(); e.stopPropagation(); finish(); } };
@@ -81,23 +83,37 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
     field(t('language'), radios<Lang>(t('language'), LANGS.map(([c, n]) => [c, n]), getLang(), (v) => setLangPref(v), 'ob-chips ob-langs', true)),
     field(t('appearance'), radios<'system' | 'light' | 'dark'>(t('appearance'), [['system', t('uiSystem')], ['light', t('uiLight')], ['dark', t('uiDark')]], s.uiMode === 'light' || s.uiMode === 'dark' ? s.uiMode : 'system', (v) => { updateSettings({ uiMode: v }); render(); }, 'ob-chips'))];
   };
-  /** The system's question, answered in its own window: looked at again until it says, a minute at most. */
+  const stateOf = (a: { granted?: boolean; partial?: boolean } | null | undefined): Access => a?.granted ? 'granted' : a?.partial ? 'partial' : 'denied';
+  /** The system's question, answered in its own window: the plugin answers once that window is closed (a refusal
+   *  included), so the step says so at once — «Allow access» again and «Continue without». */
   const ask = async () => {
     if (!plug?.mediaAccess) return;
     access = 'busy'; render();
-    try {
-      await plug.mediaAccess({ ask: true });
-      for (let k = 0; k < 60 && el.isConnected; k++) { const a = await plug.mediaAccess({}).catch(() => null); if (a?.granted || a?.partial) { access = a.granted ? 'granted' : 'partial'; render(); return; } await new Promise((r) => setTimeout(r, 1000)); }
-      access = 'denied';
-    } catch { access = 'denied'; }
+    const a = await plug.mediaAccess({ ask: true }).catch(() => null);
+    access = stateOf(a);
     if (el.isConnected) render();
+  };
+  /** Looked at again when the app is back in front (the system's window closed, or access changed in the phone's
+   *  settings): a fallback for a plugin that answered before the window closed, or never. Never while that window
+   *  is up (the page has no focus then). */
+  const recheck = () => {
+    if (!plug?.mediaAccess || !el.isConnected || document.visibilityState === 'hidden' || !document.hasFocus()) return;
+    void plug.mediaAccess({}).then((a) => { const n = stateOf(a); if (n !== access && (access === 'busy' || n !== 'denied')) { access = n; if (el.isConnected) render(); } }).catch(() => undefined);
+  };
+  const seenAgain = () => setTimeout(recheck, 250);
+  const listen = (on: boolean) => {
+    const d = on ? document.addEventListener.bind(document) : document.removeEventListener.bind(document);
+    const w = on ? window.addEventListener.bind(window) : window.removeEventListener.bind(window);
+    d('visibilitychange', seenAgain); d('resume', seenAgain); w('focus', seenAgain); w('pageshow', seenAgain);
   };
   const accessStep = (): Node[] => {
     const ok = access === 'granted' || access === 'partial';
     const text = access === 'granted' ? t('welcomeAccessGranted') : access === 'partial' ? t('welcomeAccessPartial') : access === 'denied' ? t('welcomeAccessDenied') : access === 'busy' ? t('checking') : null;
     return [h('div', { class: 'ob-access-badge' + (ok ? ' ok' : ''), 'aria-hidden': 'true' }, icon(ok ? 'check' : 'film')),
       h('h1', { id: 'ob-title' }, t('welcomeAccessTitle')), h('p', { class: 'ob-lead' }, t('welcomeAccessBody')),
-      h('div', { class: 'ob-access-box' + (ok ? ' ok' : ''), 'aria-live': 'polite' },
+      h('div', { class: 'ob-access-box' + (ok ? ' ok' : ''), 'data-access': access, 'aria-live': 'polite' },
+        h('span', { class: 'ob-access-ic', 'aria-hidden': 'true' }, icon(ok ? 'check' : 'folder')),
+        h('p', { class: 'ob-access-what' }, h('b', null, t('obAccessWhat')), h('small', null, t('obAccessWhy'))),
         text ? h('p', { class: 'ob-access-state' }, text) : null,
         access === 'idle' || access === 'denied' ? h('button', { type: 'button', class: 'btn primary ob-grant', onclick: () => void ask() }, icon('check'), t('welcomeGrant')) : null)];
   };
@@ -168,6 +184,7 @@ export function showOnboarding(o: { afterFirstRun?: boolean } = {}): HTMLElement
   render();
   document.body.append(el);
   // (Access given before — a replay from Settings, a start half-way —: said so at once on its step.)
+  if (plug?.mediaAccess) listen(true);
   void plug?.mediaAccess?.({}).then((a) => { if (access === 'idle' && (a?.granted || a?.partial)) { access = a.granted ? 'granted' : 'partial'; if (el.isConnected) render(); } }).catch(() => undefined);
   requestAnimationFrame(() => (el.querySelector('.ob-next') as HTMLElement | null)?.focus({ preventScroll: true }));
   return el;

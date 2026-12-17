@@ -4316,6 +4316,8 @@ export const zh: Partial<Strings> = {
   scGroup_window: "窗口",
   scSettings: "快捷键",
   scSettingsHint: "应用和播放器的所有按键。选中后按新键。Esc 取消，Backspace 清除。",
+  scPhoneKeysTitle: "键盘或遥控器的播放器按键",
+  scPhoneKeysHint: "使用蓝牙或 USB 键盘、电视盒遥控器或手柄时，这些按键可在播放器中使用。选择一项并按下新按键。Esc 取消，Backspace 清除。",
   scSearch: "搜索快捷键",
   scPress: "请按键…",
   scAddKey: "添加按键",
@@ -7134,4 +7136,6 @@ export const zh: Partial<Strings> = {
   welcomeAccessGranted: "已允许：你的视频在「视频」标签中。",
   welcomeAccessPartial: "已允许部分视频：可在「视频」标签中添加更多。",
   welcomeAccessDenied: "未允许。打开「视频」标签时会再次询问。",
+  obAccessWhat: "读取手机中的视频",
+  obAccessWhy: "仅用于列出视频和每个视频的观看进度；不会上传或更改任何内容。",
 };

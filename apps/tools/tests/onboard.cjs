@@ -15,17 +15,27 @@ let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fa
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 300000).unref();
 
 async function page(br, base, o) {
-  const ctx = await br.newContext(o.pc ? { viewport: { width: 1258, height: 820 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' } : { viewport: o.vp || { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark' });
+  // (The language from the device's own — a fresh install has no «kr.lang»: one stored is a mark of an install in use.)
+  const locale = o.lang === 'ar' ? 'ar' : 'en-US';
+  const ctx = await br.newContext(o.pc ? { viewport: { width: 1258, height: 820 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', locale } : { viewport: o.vp || { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: 'dark', locale });
   await F.routes(ctx, {});
   await ctx.addInitScript((o) => {
     if (!o.driver) Object.defineProperty(navigator, 'webdriver', { get: () => false });
     if (o.android) {
-      // (The phone's plugin: video access granted a moment after it is asked, or refused outright with o.deny.)
-      window.__calls = []; let granted = false;
-      const api = { addListener: () => ({ remove() {} }), mediaAccess: async (a) => { if (a.ask) { window.__calls.push('ask'); if (o.deny) throw new Error('denied'); setTimeout(() => { granted = true; }, 300); } return { granted }; } };
+      // (The phone's plugin: the system's window answered 300 ms after it is asked — granted, or refused with o.deny —,
+      // the call answered then, as KtPlugin's permission callback does. o.early: an older plugin that answered at once,
+      // before the window closed; o.hang: one that never answers. window.__grant(): access given outside the setup.)
+      window.__calls = []; let granted = false; window.__grant = () => { granted = true; };
+      const api = { addListener: () => ({ remove() {} }), mediaAccess: async (a) => {
+        if (!a.ask) return { granted };
+        window.__calls.push('ask');
+        if (o.hang) return new Promise(() => undefined);
+        if (o.early) { setTimeout(() => { if (!o.deny) granted = true; }, 300); return { granted }; }
+        await new Promise((r) => setTimeout(r, 300)); if (!o.deny) granted = true; return { granted };
+      } };
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }), App: { addListener: () => ({ remove() {} }), minimizeApp: () => {}, exitApp: () => {} } } };
     }
-    if (!sessionStorage.getItem('primed')) { sessionStorage.setItem('primed', '1'); localStorage.setItem('kr.lang', o.lang || 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); if (o.used) localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark' })); if (o.state) localStorage.setItem('kt.onboard', o.state); if (o.memory) localStorage.setItem('kt.player.memory', '{}'); }
+    if (!sessionStorage.getItem('primed')) { sessionStorage.setItem('primed', '1'); if (o.langSaved) localStorage.setItem('kr.lang', o.langSaved); if (o.checked) localStorage.setItem('kt.update.lastCheck', String(Date.now())); if (o.used) localStorage.setItem('kt.settings', JSON.stringify({ uiMode: 'dark' })); if (o.state) localStorage.setItem('kt.onboard', o.state); if (o.memory) localStorage.setItem('kt.player.memory', '{}'); }
   }, o);
   const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
   await p.goto(base); return { ctx, p };
@@ -126,6 +136,8 @@ const small = (p) => p.evaluate(() => [...document.querySelectorAll('.onboard bu
     ok(`${tag}: its kicker says step 2 of 5`, /[2٢]/.test(await p.textContent('.ob-kicker')) && /[5٥]/.test(await p.textContent('.ob-kicker')));
     ok(`${tag}: in the language chosen, the page's direction its own`, (await p.evaluate(() => document.documentElement.dir)) === (lang === 'ar' ? 'rtl' : 'ltr') && (lang === 'ar' ? /فيديوهاتك/ : /Your videos/).test(await p.textContent('.ob-card')));
     ok(`${tag}: every button 48 px tall at least`, (await small(p)).length === 0, await small(p));
+    const card = await p.evaluate(() => { const b = document.querySelector('.ob-access-box'); const ic = b.querySelector('.ob-access-ic svg'); const w = b.querySelector('.ob-access-what'); return { ic: !!ic, what: w?.querySelector('b')?.textContent, why: w?.querySelector('small')?.textContent, side: ic && w ? Math.abs(ic.getBoundingClientRect().top - w.getBoundingClientRect().top) < 40 : false }; });
+    ok(`${tag}: the access box reads as a card: an icon beside what is asked and why, the button under them`, card.ic && card.side && (lang === 'ar' ? /فيديوهات الهاتف/ : /phone's videos/).test(card.what || '') && (card.why || '').length > 20, card);
     await shot(p, `onboard-access-phone-${lang}`);
     await p.click('.ob-grant'); await p.waitForSelector('.ob-access-badge.ok', { timeout: 8000 });
     ok(`${tag}: «Allow access» asks the system; granted → said in place, the button gone, «Continue without» too`, await p.evaluate(() => window.__calls.includes('ask')) && !(await p.$('.ob-grant')) && !(await p.$('.ob-skip')) && (lang === 'ar' ? /تم السماح/ : /Allowed/).test(await p.textContent('.ob-access-state')));
@@ -140,13 +152,47 @@ const small = (p) => p.evaluate(() => [...document.querySelectorAll('.onboard bu
   }
   {
     const { ctx, p } = await page(br, base, { android: true, deny: true, lang: 'ar', vp: { width: 844, height: 390 } }); await p.waitForSelector('.onboard .ob-card'); await next(p);
-    await p.click('.ob-grant'); await p.waitForTimeout(400);
+    await p.click('.ob-grant'); const t0 = Date.now(); await p.waitForSelector('.ob-access-box[data-access="denied"]', { timeout: 3000 }).catch(() => undefined);
+    ok('android, refused: said as soon as the system\'s window answers (not «Checking…» for a minute)', await p.$('.ob-access-box[data-access="denied"]') !== null && Date.now() - t0 < 2500, await p.textContent('.ob-access-box'));
     ok('android, refused: said in place, «Allow access» offered again, «Continue without» kept', /لم يُسمح/.test(await p.textContent('.ob-access-state')) && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
+    ok('android, refused: asked once only (no asking again by itself)', (await p.evaluate(() => window.__calls.length)) === 1);
+    const pad = await p.$eval('.ob-foot', (f) => getComputedStyle(f).paddingTop);
+    ok('android, a short screen in Arabic: the foot\'s short padding (8 px) is not lost to a right-to-left rule', pad === '8px', pad);
     const over = await p.evaluate(() => [...document.querySelectorAll('.ob-access-box button, .ob-foot button')].filter((b) => { const r = b.getBoundingClientRect(); return r.height < 48 || r.left < -1 || r.right > innerWidth + 1; }).map((b) => b.className));
     ok('android, phone turned, Arabic: the step\'s buttons fit, 48 px tall', over.length === 0, over);
     await shot(p, 'onboard-access-denied-phone-turned-ar');
     await p.click('.ob-skip'); await p.waitForTimeout(320); ok('android: «Continue without» → the home layout', (await step(p)) === 'layout');
     ok('android, refused: no page errors', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  // Android: an older plugin that answered before the system's window closed, and one that never answers — the step
+  // looks again when the app is in front again (focus, visibility, resume), and is never left on «Checking…».
+  {
+    const { ctx, p } = await page(br, base, { android: true, early: true }); await p.waitForSelector('.onboard .ob-card'); await next(p);
+    await p.click('.ob-grant'); await p.waitForSelector('.ob-access-box[data-access="denied"]', { timeout: 3000 });
+    ok('android, an early answer: refused for now, «Allow access» and «Continue without» there', await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
+    await p.waitForTimeout(400); await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await p.waitForSelector('.ob-access-box[data-access="granted"]', { timeout: 3000 }).catch(() => undefined);
+    ok('android, an early answer: the app in front again → looked at again, granted said in place', !!(await p.$('.ob-access-box[data-access="granted"]')) && !(await p.$('.ob-grant')));
+    ok('android, an early answer: no page errors', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  {
+    const { ctx, p } = await page(br, base, { android: true, hang: true }); await p.waitForSelector('.onboard .ob-card'); await next(p);
+    await p.click('.ob-grant'); await p.waitForTimeout(300);
+    ok('android, no answer: «Checking…» while the system\'s window is up', (await p.getAttribute('.ob-access-box', 'data-access')) === 'busy');
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForSelector('.ob-access-box[data-access="denied"]', { timeout: 3000 }).catch(() => undefined);
+    ok('android, no answer: back in front → looked at again: not allowed, «Allow access» and «Continue without» again', (await p.getAttribute('.ob-access-box', 'data-access')) === 'denied' && await p.isVisible('.ob-grant') && await p.isVisible('.ob-skip'));
+    await p.evaluate(() => window.__grant()); await p.evaluate(() => document.dispatchEvent(new Event('resume'))); await p.waitForSelector('.ob-access-box[data-access="granted"]', { timeout: 3000 }).catch(() => undefined);
+    ok('android: access given in the phone\'s settings meanwhile → said when the app resumes', (await p.getAttribute('.ob-access-box', 'data-access')) === 'granted');
+    ok('android, no answer: no page errors', p.errs.length === 0, p.errs); await ctx.close();
+  }
+  // installs in use before the setup existed, with no settings stored: a language chosen, an update check made
+  // (Android and the web alike), a player's memory (the web too)
+  for (const [what, o] of [['a language chosen', { langSaved: 'en' }], ['an update check made', { checked: true }], ['a player\'s memory', { memory: true }]]) {
+    for (const android of [false, true]) {
+      if (android && o.memory) continue; // (the Android case below)
+      const { ctx, p } = await page(br, base, { ...o, android }); await p.waitForTimeout(2000);
+      ok(`${android ? 'android' : 'web'}: an install in use before (${what}, no settings stored) never sees it, marked done`, !(await p.$('.onboard')) && (await p.evaluate(() => localStorage.getItem('kt.onboard'))) === 'done'); await ctx.close();
+    }
   }
   {
     const { ctx, p } = await page(br, base, { android: true, memory: true }); await p.waitForTimeout(2000);
