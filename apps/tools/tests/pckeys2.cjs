@@ -70,7 +70,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     // (Ctrl + drag up: faster, with an indicator; down past the middle snaps to 1×; down: slower.)
     await p.keyboard.down('Control'); await p.mouse.move(box.x, box.y); await p.mouse.down(); await p.mouse.move(box.x, box.y - 60, { steps: 6 }); await p.mouse.move(box.x, box.y - 150, { steps: 6 });
     // (A computer shows the speed on its card at the top: pc/hud.ts.)
-    const ind = await p.evaluate(() => { const c = document.querySelector('.pcx-hud-speed.on .pcx-hud-val'); if (c) return c.textContent; const f = document.querySelector('.kt-flash'); return f?.classList.contains('on') ? f.textContent : ''; }); const r1 = await rate();
+    const ind = await p.evaluate(() => { const c = document.querySelector('.pcx-hud-speed.on .pcx-hud-val'); if (c) return c.textContent; const f = document.querySelector('.kt-hpill.kt-say'); return f && !f.hidden ? f.textContent : ''; }); const r1 = await rate();
     await shot(p, 'ctrl-drag-speed');
     await p.mouse.move(box.x, box.y + 4, { steps: 8 }); const r2 = await rate();
     await p.mouse.move(box.x, box.y + 150, { steps: 8 }); const r3 = await rate(); await p.mouse.up(); await p.keyboard.up('Control'); await p.waitForTimeout(300); const r4 = await rate();

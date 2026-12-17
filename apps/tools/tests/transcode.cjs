@@ -93,7 +93,7 @@ const DIST = path.join(__dirname, '..', 'dist'); const MIME = { '.html': 'text/h
     await q.goto(`${base}/#/downloads`); await q.waitForSelector('.task-card');
     await q.click('.task-card button[aria-label="Play"]'); await q.waitForSelector('.kt-player video.kt-video');
     await q.waitForFunction(() => { const v = document.querySelector('.kt-player video'); return v && v.getVideoPlaybackQuality().totalVideoFrames > 5 && v.currentTime > 1; }, null, { timeout: 25000 }).catch(() => {});
-    const r = await q.evaluate(() => { const v = document.querySelector('.kt-player video'); return { frames: v.getVideoPlaybackQuality().totalVideoFrames, w: v.videoWidth, t: v.currentTime, d: v.duration, end: document.querySelector('.kt-time-end, .kt-dur')?.textContent ?? '', flash: document.querySelector('.kt-flash')?.textContent ?? '' }; });
+    const r = await q.evaluate(() => { const v = document.querySelector('.kt-player video'); return { frames: v.getVideoPlaybackQuality().totalVideoFrames, w: v.videoWidth, t: v.currentTime, d: v.duration, end: document.querySelector('.kt-time-end, .kt-dur')?.textContent ?? '', flash: document.querySelector('.kt-hpill.kt-say')?.textContent ?? '' }; });
     console.log('in the player:', JSON.stringify(r), 'asked', asked.join(','));
     check('the player converts the 10-bit MKV by itself, and it shows', asked.length >= 1 && r.frames > 5 && r.w === 320);
     check('the file\'s length on the bar', Math.round(r.d) === 40);

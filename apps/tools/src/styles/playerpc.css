@@ -755,3 +755,33 @@ html.pc[dir='rtl'] .kt-player[data-sub-align='left'] .kt-subs { align-items: fle
 html.pc[dir='rtl'] .kt-player[data-sub-align='right'] .kt-subs { align-items: flex-start; }
 /* (each column fades at its foot while more is below) */
 html.pc .kt-player.pcx :is(.pcx-sp-side, .pcx-sp-rail, .pcx-sp-scroll) { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
+
+/* ---- (look.ts) the seek bar's own measures over its style; the dot always shown; the title's size; the HDR chip */
+html.pc .kt-player.pcx[data-seekh] { --sb-h: var(--kt-seek-h); }
+html.pc .kt-player.pcx[data-seekd] { --sb-d: var(--kt-seek-d); }
+html.pc .kt-player.pcx[data-seekh] .kt-seek::before, html.pc .kt-player.pcx[data-seekh] .kt-buf, html.pc .kt-player.pcx[data-seekh] .kt-played { top: 50%; height: var(--h); border-radius: 999px; }
+html.pc .kt-player.pcx[data-seekd] .kt-knob { top: 50%; width: var(--d); height: var(--d); margin: 0; }
+html.pc .kt-player.pcx .kt-buf { background: rgb(255 255 255 / var(--kt-buf-a, .35)); }
+html.pc .kt-player.pcx[data-dotalways] .kt-knob { opacity: 1; }
+html.pc .kt-player.pcx[data-dot='square'] .kt-knob { border-radius: 3px; }
+html.pc .kt-player.pcx[data-dot='hidden'] .kt-knob { display: none; }
+html.pc .kt-player.pcx .pcx-title { font-size: calc(19px * var(--kt-title-scale, 1)); }
+html.pc .kt-player.pcx .pcx-title2 { font-size: calc(13px * var(--kt-title-scale, 1)); }
+html.pc .kt-player.pcx .pcx-chip-hdr { border-color: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 55%, transparent); background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 16%, transparent); color: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 35%, #fff); }
+/* ---- (quick.ts) a panel of switches (Auto-skip, RTX and HDR), the shapes' panel with the fine zoom */
+/* (A row straight in the list — not in a row box —: its own 40 px, not shrunk to its text; the chosen one marked.) */
+html.pc .kt-player.pcx .pcx-pop-list > .pcx-pop-row { flex: none; }
+html.pc .kt-player.pcx .pcx-pop-list > .pcx-pop-row.sel { background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
+html.pc .kt-player.pcx .pcx-pop .pcx-sw-row { height: auto; min-height: 40px; gap: 12px; text-align: start; }
+html.pc .kt-player.pcx .pcx-sw-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-block: 6px; }
+html.pc .kt-player.pcx .pcx-sw-l small { font-size: 11.5px; color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-sw-row[aria-checked='true'] { color: #fff; }
+html.pc .kt-player.pcx .pcx-sw-row[aria-checked='true'] .pcx-switch { background: var(--kt-accent, var(--md-primary)); }
+html.pc .kt-player.pcx .pcx-sw-row[aria-checked='true'] .pcx-switch i { transform: translateX(14px); }
+html.pc .kt-player.pcx .pcx-pop[dir='rtl'] .pcx-sw-row[aria-checked='true'] .pcx-switch i { transform: translateX(-14px); }
+html.pc .kt-player.pcx .pcx-sw-row:disabled { opacity: .45; cursor: default; }
+html.pc .kt-player.pcx .pcx-pop-note { margin: 8px 12px 4px; font-size: 11.5px; line-height: 1.4; color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-zoom-row { display: flex; align-items: center; gap: 6px; padding: 4px 12px; }
+html.pc .kt-player.pcx .pcx-zoom-l { flex: 1; font-size: 13.5px; color: rgb(255 255 255 / .8); }
+html.pc .kt-player.pcx .pcx-zoom-v { min-width: 4.5em; text-align: center; font: 600 13px var(--font-ui); font-variant-numeric: tabular-nums; }
+html.pc .kt-player.pcx .pcx-pop .pcx-zoom-b { width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }

@@ -12,6 +12,8 @@ import { getPrefs } from '../prefs';
 import { pcLayout, controlsInSlot, barIds, type Control, type Controls, type PlayerSlot } from '../controls';
 import { seekBar, timeLabels, drawCustomIn } from '../chrome/phone';
 import { pcIcon } from './icons';
+import { titleOrder, hdrLabel } from '../look';
+import { customIcon, iconImg } from '../iconStore';
 import { pcTips } from './tooltip';
 import { pcSeek } from './seekBar';
 import { pcVolume } from './volume';
@@ -46,22 +48,35 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
 
   // ---- the top bar: back; the title in two lines and the quality; the clock, the menus, More
   const m = src.task?.meta ?? src.meta;
-  const primary = h('span', { class: 'kt-title pcx-title', dir: 'auto' }, m?.title && m.episode ? m.title : src.name);
+  const showName = m?.title && m.episode ? m.title : src.name;
   const secondaryText = m?.episode ? (m.season ? t('pcxSeasonEp', { s: localDigits(m.season), e: localDigits(m.episode) }) : t('episodeN', { n: localDigits(m.episode) })) : '';
+  const primary = h('span', { class: 'kt-title pcx-title', dir: 'auto' }); const secondary = h('span', { class: 'pcx-title2', dir: 'auto' });
+  // (The show first — the default —, or the episode first: «Show series name first».)
+  const paintTitle = () => { const [a, b] = titleOrder(showName, secondaryText, getPrefs().titleSeriesFirst !== false); primary.textContent = a; secondary.textContent = b; secondary.hidden = !b; };
+  paintTitle();
   const chips = h('span', { class: 'pcx-quality' });
-  const title = h('div', { class: 'pcx-titlebox' }, h('div', { class: 'pcx-title-row' }, primary, chips), secondaryText ? h('span', { class: 'pcx-title2', dir: 'auto' }, secondaryText) : null);
-  // (The quality named once the picture's size has held 1.5 s.)
-  let qTimer = 0; const paintQuality = () => { window.clearTimeout(qTimer); qTimer = window.setTimeout(() => { const q = qualityLabel(video.videoWidth, video.videoHeight); if ((chips.textContent ?? '') === (q ?? '')) return; chips.replaceChildren(...(q ? [h('span', { class: 'pcx-chip-q' }, q)] : [])); }, 1500); };
+  const title = h('div', { class: 'pcx-titlebox' }, h('div', { class: 'pcx-title-row' }, primary, chips), secondary);
+  // (The quality named once the picture's size has held 1.5 s; HDR, HDR10+ or Dolby Vision beside it — mpv's transfer,
+  // else the stream's or the file's name.)
+  const names = [src.name, m?.quality, m?.filename, src.localPath];
+  let qTimer = 0; const paintQuality = () => { window.clearTimeout(qTimer); qTimer = window.setTimeout(async () => {
+    const q = qualityLabel(video.videoWidth, video.videoHeight);
+    const gamma = getPrefs().hdrBadge !== false && api.mpv ? await api.mpv.get('video-params/gamma').catch(() => null) : null;
+    const hdr = getPrefs().hdrBadge !== false && q ? hdrLabel(gamma, ...names) : null;
+    const want = [q, hdr].filter(Boolean).join('|'); if (chips.dataset.k === want) return; chips.dataset.k = want;
+    chips.replaceChildren(...(q ? [h('span', { class: 'pcx-chip-q' }, q)] : []), ...(hdr ? [h('span', { class: 'pcx-chip-q pcx-chip-hdr' }, hdr)] : [])); }, 1500); };
   video.addEventListener('loadedmetadata', paintQuality); video.addEventListener('resize', paintQuality);
   const clock = h('span', { class: 'kt-clock', hidden: !P.showClock });
   const [timeNow, timeEnd] = timeLabels(api); tipIcon(timeEnd, t('showRemaining'));
   const bar = seekBar(); const seek = pcSeek(api, bar);
 
   // ---- the control row's fixed parts
-  const playIc = h('span', { class: 'pcx-play-ic' }, pcIcon('playCircle', 36, 1.5));
+  // (Your own pictures — iconStore.ts —: the play and pause, the episodes, back and full screen.)
+  const own = (id: string, size: number, fallback: () => Node): Node => { const u = customIcon(id); return u ? iconImg(u, size) : fallback(); };
+  const playIc = h('span', { class: 'pcx-play-ic' }, own('play-pause:paused', 36, () => pcIcon('playCircle', 36, 1.5)));
   const playBtn = btn('pcx-play kt-play', () => t(video.paused ? 'play' : 'pause'), () => api.toggle(), 'playPause', playIc);
-  const paintPlay = (on: boolean) => { const ic = h('span', { class: 'pcx-play-ic' }, pcIcon(on ? 'pauseCircle' : 'playCircle', 36, 1.5)); playBtn.replaceChildren(ic); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); };
-  const epBtn = (dir: 'prev' | 'next', label: string, run: () => void) => btn(`pcx-ep ${dir}`, () => label, run, dir === 'prev' ? 'prev' : 'next', ...(dir === 'prev' ? [pcIcon('chevronsLeft', 20, 2.2), h('span', { class: 'pcx-ep-label' }, label)] : [h('span', { class: 'pcx-ep-label' }, label), pcIcon('chevronsRight', 20, 2.2)]));
+  const paintPlay = (on: boolean) => { const ic = h('span', { class: 'pcx-play-ic' }, own(on ? 'play-pause:playing' : 'play-pause:paused', 36, () => pcIcon(on ? 'pauseCircle' : 'playCircle', 36, 1.5))); playBtn.replaceChildren(ic); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); };
+  const epBtn = (dir: 'prev' | 'next', label: string, run: () => void) => btn(`pcx-ep ${dir}`, () => label, run, dir === 'prev' ? 'prev' : 'next', ...(dir === 'prev' ? [own('prev', 20, () => pcIcon('chevronsLeft', 20, 2.2)), h('span', { class: 'pcx-ep-label' }, label)] : [h('span', { class: 'pcx-ep-label' }, label), own('next', 20, () => pcIcon('chevronsRight', 20, 2.2))]));
   // (An episode with no list: the next one, from the card's rules — there even after its card was put away.)
   const nextEpBtn = epBtn('next', t('nextGroup'), () => api.nextEpisode()); nextEpBtn.hidden = true;
   // (No list: the play queue's item before the one playing — library/queue.ts —, shown when there is one.)
@@ -73,7 +88,7 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const gridBtn = tipIcon(iconButton('grid', t('playerTools'), () => ctl.toolsSheet()), t('playerTools'));
   const sheetBtn = (ic: string, label: string, run: (e: MouseEvent) => void) => tipIcon(iconButton(ic, label, run), label);
   const parts: Record<string, HTMLElement | null> = {
-    back: btn('pcx-back', () => t('back'), () => api.close(), 'close', pcIcon('chevronLeft', 26, 2.2)), title, clock,
+    back: btn('pcx-back', () => t('back'), () => api.close(), 'close', own('back', 26, () => pcIcon('chevronLeft', 26, 2.2))), title, clock,
     'subs-menu': sheetBtn('subtitles', t('navSubs'), (e) => api.sheet('subs', e)), 'audio-menu': sheetBtn('music', t('audioTracks'), () => api.sheet('audio')),
     // (The episodes drawer — pc/episodes.ts —: a playlist, a torrent's other videos, or a known show's episodes.)
     batch: (src.playlist?.length ?? 0) > 1 || api.batchCount() > 1 || !!(m?.episode && (m.anilistId || m.imdbId)) || api.queued() ? tipIcon(iconButton('list', t('episodes'), () => api.sheet('episodes')), t('episodes'), 'episodes') : null, more: sheetBtn('more', t('more'), () => api.sheet('more')),
@@ -129,8 +144,8 @@ export function pcChrome(api: PlayerApi, ctl: Controls): Chrome {
   const measure = () => { const w = bottom.clientWidth; if (!w || w === lastW) return; lastW = w; root.classList.toggle('pcx-mid', w < BREAK.mid); root.classList.toggle('pcx-compact', w < BREAK.compact); root.classList.toggle('pcx-tight', w < BREAK.tight); fit(); };
   // (Measured a frame later: what it changes is not the observer's own loop.)
   let raf = 0; if (typeof ResizeObserver === 'function') new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); }).observe(bottom);
-  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, prevQBtn, paintPlay, pcSeek: seek,
+  return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, prevQBtn, paintPlay, pcSeek: seek, paintTitle, paintQuality,
     drawTools, drawCustom: () => drawCustomIn(customBox, api),
     // (The button draws what it will do: the corners out to enter, in to leave.)
-    paintFull: (on) => { fsBtn.replaceChildren(icon(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.setAttribute('aria-label', t(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.setAttribute('aria-pressed', String(on)); tipIcon(fsBtn, t(on ? 'fullscreenExit' : 'fullscreen'), 'fullscreen'); } };
+    paintFull: (on) => { fsBtn.replaceChildren(on ? icon('fullscreenExit') : own('fullscreen', 24, () => icon('fullscreen'))); fsBtn.setAttribute('aria-label', t(on ? 'fullscreenExit' : 'fullscreen')); fsBtn.setAttribute('aria-pressed', String(on)); tipIcon(fsBtn, t(on ? 'fullscreenExit' : 'fullscreen'), 'fullscreen'); } };
 }

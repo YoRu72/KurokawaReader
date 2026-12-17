@@ -6,6 +6,7 @@
 //   turn, the speed; then Frames/A-B, the clip and the bar's other tools; at the right: the floating window, the
 //   aspect, the camera, the tools grid; scrolled sideways where the phone is narrower), the seek row the lowest.
 // Mirrored in Arabic but for the seek row and the centre cluster (playback runs left to right).
+import { customIcon, iconImg } from '../iconStore';
 import { h, icon, iconButton } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs } from '../prefs';
@@ -19,7 +20,7 @@ export const timeLabels = (api: PlayerApi): [HTMLElement, HTMLElement] => [h('sp
 export const drawCustomIn = (box: HTMLElement, api: PlayerApi): void => { box.replaceChildren(...getPrefs().customButtons.map((b) => h('button', { type: 'button', class: 'kt-chip', onclick: () => api.runCustom(b) }, customLabel(b)))); };
 /** The centre's own pictures (another player's skip previous / next), not in the app's icon set. */
 const OWN: Record<string, string> = { skipPrev: '<path d="M6 5v14"/><path d="M19 5 9 12l10 7z"/>', skipNext: '<path d="M18 5v14"/><path d="M5 5l10 7-10 7z"/>' };
-const ownButton = (name: string, label: string, run: () => void): HTMLButtonElement => { const b = iconButton(name, label, run); b.querySelector('svg')!.innerHTML = OWN[name]; return b; };
+const ownButton = (name: string, label: string, run: () => void): HTMLButtonElement => { const b = iconButton(name, label, run); b.querySelector('svg')!.innerHTML = OWN[name]; const u = customIcon(name === 'skipPrev' ? 'prev' : 'next'); if (u) b.replaceChildren(iconImg(u)); return b; };
 const upright = (): boolean => window.innerHeight > window.innerWidth;
 
 /** Which of REX Player's bottom capsules a bar tool sits in (REX's defaults, app/…/preferences/AppearancePreferences.kt:
@@ -107,5 +108,5 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): Chrome {
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd));
   return { top, bottom, title, clock, seek: bar, timeNow, timeEnd, playBtn, nextEpBtn, prevQBtn, centre,
     drawTools: () => { placeTools(ctl, api.root, caps, topToolBox, skipBox); chapShown = -3; queueMicrotask(paintChapter); },
-    paintPlay: (on: boolean) => { playBtn.replaceChildren(icon(on ? 'pause' : 'play')); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); }, drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
+    paintPlay: (on: boolean) => { const u = customIcon(on ? 'play-pause:playing' : 'play-pause:paused'); playBtn.replaceChildren(u ? iconImg(u) : icon(on ? 'pause' : 'play')); playBtn.setAttribute('aria-label', t(on ? 'pause' : 'play')); }, drawCustom: () => drawCustomIn(customBox, api), paintFull: () => undefined };
 }

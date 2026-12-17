@@ -47,7 +47,7 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const both = (await onNow()).on; ok('two ticked', both.length === 2, both);
   await pressT(); r = await onNow();
   ok('T: every subtitle off, nothing drawn', r.on.length === 0 && !r.text, r);
-  ok('T: a brief «Subtitles off» said (the flash, nothing in the menu)', /Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? '')) && !/Subtitles off/.test(await p.evaluate(() => document.querySelector('.pcx-subpanel')?.textContent ?? '')));
+  ok('T: a brief «Subtitles off» said (the flash, nothing in the menu)', /Subtitles off/.test(await p.evaluate(() => document.querySelector('.kt-hpill.kt-say')?.textContent ?? '')) && !/Subtitles off/.test(await p.evaluate(() => document.querySelector('.pcx-subpanel')?.textContent ?? '')));
   await pressT(); r = await onNow();
   ok('T again: exactly those two back (first and second)', JSON.stringify(r.on) === JSON.stringify(both), { now: r.on, was: both });
   await pressT(); r = await onNow(); ok('T: off again', r.on.length === 0, r);

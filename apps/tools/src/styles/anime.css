@@ -144,8 +144,6 @@
 .kt-chip.on { background: var(--md-primary); color: var(--md-on-primary); }
 .kt-centre { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .kt-centre.busy::after { content: ''; width: 48px; height: 48px; border-radius: 50%; border: 4px solid rgb(255 255 255 / .3); border-top-color: #fff; animation: spin .8s linear infinite; }
-.kt-flash { position: absolute; top: 18%; padding: 8px 16px; border-radius: 12px; background: rgb(0 0 0 / .6); font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .15s; direction: ltr; }
-.kt-flash.on { opacity: 1; }
 /* (A10) Slide to unlock (phone/unlock.ts): a 200 × 64 track at the bottom, a 56 px knob, the words fading as it moves. */
 .kt-slideunlock { position: absolute; left: 50%; bottom: calc(28px + var(--safe-bottom, 0px)); transform: translateX(-50%); z-index: 4; width: 200px; height: 64px; padding: 4px; box-sizing: border-box; border-radius: 20px; background: rgb(24 26 31 / .65); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); display: flex; align-items: center; }
 .kt-slideunlock[hidden] { display: none; }
@@ -2072,3 +2070,52 @@ html[dir='rtl'] .kt-subbetter { padding: 6px 14px 6px 6px; }
 .kt-sublist .kt-subest { flex: none; min-width: 40px; text-align: end; font: 600 13px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
 .kt-sublist .kt-subest.acc { color: var(--md-primary); } .kt-sublist .kt-subest.mute { color: var(--md-on-surface-variant); }
 .kt-sublist .kt-subhead[hidden], .kt-sublist .kt-subrow[hidden] { display: none; }
+
+/* ---- (look.ts) the seek bar's own measures over its style; a phone's bar is 40 px with the track at its middle */
+.kt-buf { background: rgb(255 255 255 / var(--kt-buf-a, .35)); }
+.kt-player[data-nobuf] .kt-buf { display: none; }
+.kt-player[data-seekc] .kt-played, .kt-player[data-seekc] .kt-knob { background: var(--kt-seek-c); }
+.kt-player[data-seekh] .kt-seek::before, .kt-player[data-seekh] .kt-buf, .kt-player[data-seekh] .kt-played { height: var(--kt-seek-h); top: calc(20px - var(--kt-seek-h) / 2); border-radius: calc(var(--kt-seek-h) / 2); }
+.kt-player[data-seekd] .kt-knob { width: var(--kt-seek-d); height: var(--kt-seek-d); top: calc(20px - var(--kt-seek-d) / 2); margin-inline-start: calc(var(--kt-seek-d) / -2); }
+.kt-player[data-dot='square'] .kt-knob { border-radius: 3px; }
+.kt-player[data-dot='hidden'] .kt-knob { display: none; }
+.kt-ph-head .kt-title, .kt-top .kt-title { font-size: calc(15px * var(--kt-title-scale, 1)); }
+/* ---- (look.ts) the full-screen clock: on the right under the top bar while it shows, in the corner while it hides */
+.kt-fsclock { position: absolute; right: max(20px, var(--safe-right, 0px)); top: var(--fsc-top, 72px); z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; transition: top .3s ease; font-family: var(--font-ui); }
+.kt-player.hide-ui .kt-fsclock { top: max(18px, calc(var(--safe-top, 0px) + 12px)); }
+.kt-fsclock[hidden] { display: none; }
+.kt-fsclock-t { display: inline-flex; align-items: center; justify-content: center; min-width: 5.25em; min-height: calc(var(--fsc-size, 13px) + 23px); padding: 0 14px; box-sizing: border-box; font-size: var(--fsc-size, 13px); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .92); }
+.kt-fsclock-e { font-size: max(10px, calc(var(--fsc-size, 13px) * .8)); font-weight: 500; color: rgb(255 255 255 / .72); white-space: nowrap; text-shadow: 0 2px 8px rgb(0 0 0 / .9); }
+.kt-fsclock-e[hidden] { display: none; }
+.kt-fsclock-et { color: rgb(255 255 255 / .92); font-variant-numeric: tabular-nums; }
+.kt-fsclock[data-style='glass'] .kt-fsclock-t { border-radius: 999px; background: rgb(0 0 0 / .4); box-shadow: 0 8px 28px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .06); outline: 1px solid rgb(255 255 255 / .1); backdrop-filter: blur(24px); }
+.kt-fsclock[data-style='minimal'] .kt-fsclock-t { color: #fff; text-shadow: 0 2px 8px rgb(0 0 0 / .9); }
+.kt-fsclock[data-style='solid'] .kt-fsclock-t { border-radius: 10px; background: rgb(0 0 0 / .85); box-shadow: 0 8px 24px rgb(0 0 0 / .32); outline: 1px solid rgb(255 255 255 / .1); }
+.kt-fsclock[data-style='accent'] .kt-fsclock-t { border-radius: 999px; background: var(--kt-accent, var(--md-primary)); color: var(--md-on-primary, #10131a); outline: 1px solid rgb(255 255 255 / .1); }
+.kt-player.locked .kt-fsclock { display: none; }
+/* ---- (advisory.ts) the content advisory at the start: a glass card at the top start of the picture */
+.kt-advisory { position: absolute; top: 76px; left: max(20px, var(--safe-left, 0px)); z-index: 8; width: min(320px, calc(100% - 40px)); box-sizing: border-box; padding: 12px 14px 8px; border-radius: 16px; background: rgb(18 20 24 / .82); color: #fff; box-shadow: 0 10px 30px rgb(0 0 0 / .45); outline: 1px solid rgb(255 255 255 / .08); backdrop-filter: blur(18px); font-family: var(--font-ui); animation: kt-adv-in .28s ease-out; transition: opacity .25s, transform .25s; }
+.kt-advisory.out { opacity: 0; transform: translateY(-8px); }
+@keyframes kt-adv-in { from { opacity: 0; transform: translateY(-8px); } }
+.kt-adv-head { display: flex; align-items: center; gap: 8px; }
+.kt-adv-title { flex: 1; font: 600 14px/1.3 var(--font-ui); }
+.kt-adv-rating { flex: none; padding: 3px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .3); font: 700 11.5px/1 var(--font-ui); letter-spacing: .04em; }
+.kt-advisory .kt-adv-x { flex: none; width: 48px; height: 48px; margin: -12px -12px -12px 0; color: rgb(255 255 255 / .75); }
+.kt-adv-list { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.kt-adv-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: rgb(255 255 255 / .85); }
+.kt-adv-sev { font-style: normal; font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgb(255 255 255 / .1); }
+.kt-adv-list li[data-sev='severe'] .kt-adv-sev { background: color-mix(in srgb, #e57373 30%, transparent); color: #ffcdd2; }
+.kt-adv-list li[data-sev='moderate'] .kt-adv-sev { background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 28%, transparent); }
+.kt-advisory .kt-adv-ignore { margin-top: 4px; min-height: 40px; color: rgb(255 255 255 / .75); }
+html:not(.pc) .kt-advisory .kt-adv-ignore { min-height: 48px; }
+.kt-player.hide-ui .kt-advisory { top: max(18px, calc(var(--safe-top, 0px) + 12px)); }
+/* ---- (iconStore.ts) your own pictures on the player's buttons; Settings' «Button pictures» */
+.kt-cicon { display: block; width: 24px; height: 24px; object-fit: contain; pointer-events: none; }
+.pcx-play-ic .kt-cicon { width: 36px; height: 36px; }
+.kt-icon-box { margin-top: 8px; } .kt-icon-box > summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+.kt-icon-row { gap: 10px; min-height: 56px; }
+.kt-icon-prev { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: rgb(0 0 0 / .55); color: #fff; }
+.kt-icon-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-end; }
+html:not(.pc) .kt-icon-acts > :is(.btn, .chip) { min-height: 48px; }
+/* (A phone: the advisory above the bottom bar, the width of the screen, clear of the clock and the top tools.) */
+html:not(.pc) .kt-advisory, html:not(.pc) .kt-player.hide-ui .kt-advisory { top: auto; bottom: calc(var(--kt-bottom-h, 140px) + 12px); left: 12px; right: 12px; width: auto; }

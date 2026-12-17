@@ -5,6 +5,7 @@ import { h } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs, updatePrefs, SEEK_STEP_OPTIONS, type PlayerPrefs } from '../prefs';
 import { pcIcon } from './icons';
+import { customIcon } from '../iconStore';
 import { keyCaps, type Tips } from './tooltip';
 import type { PlayerApi } from '../core';
 import { zoomOf } from '../../ui/zoomOf';
@@ -31,7 +32,7 @@ export function seekStepButton(api: PlayerApi, dir: 'back' | 'forward', tips: Ti
   const wrap = h('div', { class: 'pcx-step-wrap' }, btn);
   // (A step with no numbered picture: the plain arrow and the number over it.)
   img.addEventListener('error', () => { if (img.dataset.plain) return; img.dataset.plain = '1'; img.width = img.height = 34; img.src = `player-icons/seek-${dir}.svg`; btn.append(h('span', { class: 'pcx-step-n' }, String(step(mine)))); });
-  const paint = () => { const n = step(mine); delete img.dataset.plain; btn.querySelector('.pcx-step-n')?.remove(); img.width = img.height = 30; img.src = `player-icons/seek-${dir}-${n}.png`;
+  const paint = () => { const n = step(mine); delete img.dataset.plain; btn.querySelector('.pcx-step-n')?.remove(); img.width = img.height = 30; img.src = customIcon(`seek-${dir === 'back' ? 'back' : 'forward'}`) ?? `player-icons/seek-${dir}-${n}.png`;
     btn.setAttribute('aria-label', `${t(back ? 'pcxBackN' : 'pcxFwdN', { n: localDigits(n) })}. ${t('pcxMoreOptions')}`); };
   paint();
   tips.tip(btn, { label: () => t(back ? 'pcxBackN' : 'pcxFwdN', { n: localDigits(step(mine)) }), keys: () => (back ? 'seekBack' : 'seekFwd'), sub: () => t('pcxMoreOptions') });

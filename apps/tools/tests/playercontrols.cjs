@@ -39,7 +39,7 @@ const api = new Proxy({ src: { name: 'Show' }, video: { currentTime: 12 }, mpv: 
   framePad: () => st.pad, frameStripOn: () => false, chapters: () => [], canPip: () => false, statsOn: () => false, sleepOn: () => false,
 }, { get: (o, k) => (k in o ? o[k] : (...a) => { calls.push(`${String(k)}${a.length ? ':' + a.filter((x) => x !== undefined).join(',') : ''}`); }) });
 const T = C.toolControls(api); const by = (id) => T.find((x) => x.id === id);
-ok('every tool once', new Set(T.map((x) => x.id)).size === T.length && T.length === 32, T.length);
+ok('every tool once', new Set(T.map((x) => x.id)).size === T.length && T.length === 37, T.length);
 ok('every bar default is a tool', D.bar.every((id) => by(id)) && (D.topTools ?? []).every((id) => by(id)));
 ok('chips: speed, Fit, +85, A/B read what they set', by('speed').chip.text() === '1.5×' && by('aspect').chip.text() === 'Fit' && by('skip').chip.text() === `+${D.skipAmount}` && by('ab').chip.text() === 'A/B');
 calls.length = 0; by('repeat').run(); ok('repeat: off → one, said, redrawn', st.repeat === 'one' && /^flash:./.test(calls[0]) && calls[1] === 'redraw' && calls.length === 2, calls);

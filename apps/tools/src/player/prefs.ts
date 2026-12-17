@@ -13,7 +13,7 @@ export interface PlayerPrefs {
   pcSpeeds: number[]; pcSleepMins: number[]; pcSpeedWheel: boolean; pitchCorrection: boolean; volumeBoost: number;
   subSize: number; subColor: string; subBackground: 'none' | 'shadow' | 'box'; subPos: number; subFont: string; /** (0.26.7) The Arabic placeholder font fetched by the app when missing (placeholderFont.ts). */ subFontAutoGet: boolean; /** Subtitles never drawn in a font installed on the device (any script): a missing or system-only font goes to the chosen font, the placeholder, then the app's own (off unless turned on). */ subNoSystemFonts: boolean; /** Subtitles from the voice: the speech-to-text service, its key, the spoken language; and the language to translate them into ('' none). */ voice: import('./voiceSubs').VoiceConfig; voiceTo: string; subBold: boolean; subCodepage: string; subDelay: number;
   resume: 'always' | 'ask' | 'never'; watchedAt: number; markWatched: boolean; autoplayNext: boolean; keepScreenOn: boolean; orientation: 'auto' | 'landscape' | 'sensor' | 'video'; /** (Phones) the player's full screen follows the phone's turn; the button's picks the video's shape. */ autoRotateFull: boolean;
-  aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9';
+  aspect: 'fit' | 'fill' | 'stretch' | '16:9' | '4:3' | '21:9' | '1.85:1' | '2.39:1';
   sleepTimer: number;
   /** another player's extras: a skip button's amount, skipping openings/endings (the skip-times service, chapters), the picture's filters, the ambient glow, the remaining time, the double-tap zones' width (%), shuffle. */
   skipAmount: number; autoSkip: 'off' | 'button' | 'auto';
@@ -102,6 +102,20 @@ export interface PlayerPrefs {
   rememberAspect: boolean; autoQueueFolder: boolean; immersive: 'both' | 'status' | 'none'; reduceMotion: boolean; glassControls: boolean; alwaysDark: boolean;
   /** Decoder: extra mpv options, one «key=value» a line (an mpv.conf of the reader's own), applied when a video opens. */
   mpvConf: string;
+  /** (Look) the full-screen clock: on, its style, its size (px), 12/24-hour, seconds, «Ends at», in a window too. */
+  fsClock: boolean; fsClockStyle: 'glass' | 'minimal' | 'solid' | 'accent'; fsClockSize: number; fsClockFormat: 'system' | '12h' | '24h'; fsClockSeconds: boolean; fsClockEnds: boolean; fsClockWindowed: boolean;
+  /** (Look) the seek bar's measures over its style (0: the style's own): the track's height, the dot's size and shape,
+   *  the dot only under the pointer (a computer), its colour ('' the accent), the buffered part shown and its strength (%). */
+  seekHeight: number; seekDot: number; seekDotShape: 'circle' | 'square' | 'hidden'; seekDotHover: boolean; seekColor: string; seekBuffered: boolean; seekBufOpacity: number;
+  /** (Look) the title's size (×) and the show's name first (else the episode first). */
+  titleScale: number; titleSeriesFirst: boolean;
+  /** (Look) the HDR / HDR10+ / Dolby Vision chip beside the quality (a computer). */
+  hdrBadge: boolean;
+  /** «Clip the last seconds»: how many seconds (one press, with or without the subtitles). */
+  clipLastSecs: number;
+  /** The content advisory at the start of a title (its age rating and what it holds), asked of the public title
+   *  database: off unless turned on. */
+  advisoryToast: boolean;
 }
 export const DEFAULT_FILTERS: PlayerPrefs['filters'] = { brightness: 100, contrast: 100, saturation: 100, hue: 0, gamma: 100, sharpness: 0, temperature: 0 };
 export const DEFAULT_PREFS: PlayerPrefs = {
@@ -120,6 +134,9 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customButtons: [],
+  fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
+  seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
+  titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,
 };
 const KEY = 'kt.player'; const MEM = (): string => pk('kt.player.memory');
 // (Tools an update puts on the bar, once each.)

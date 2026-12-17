@@ -12,6 +12,8 @@ import { fmtTime } from './source';
 import * as KT from './keyTable';
 import { nextRepeat, repeatKey, type PlayerApi } from './core';
 import { openMenu } from './menu/host';
+import { skipPrefs } from './skipPrefs';
+import { customIcon, iconImg } from './iconStore';
 
 /** A bar's chip (a word, not an icon): its text follows what it sets. */
 export interface Chip { text(): string; title?: string; aria?: boolean; run?(): void; pressed?(): boolean }
@@ -26,8 +28,12 @@ export interface Control {
 }
 
 /** Every tool, in the grid's order (another player's legend). */
+const SKIP_KINDS = ['intro', 'recap', 'outro', 'preview'] as const;
+const isPc = (): boolean => document.documentElement.classList.contains('pc');
 export function toolControls(api: PlayerApi): Control[] {
   const { video } = api;
+  /** A tool's button on the bars (not left to the tools grid), for its panel to sit by. */
+  const anchor = (id: string): HTMLElement | null => [...api.root.querySelectorAll<HTMLElement>(`.kt-top [data-ctl="${id}"], .kt-bottom [data-ctl="${id}"], .kt-top [data-tool="${id}"], .kt-bottom [data-tool="${id}"]`)].find((b) => !b.classList.contains('pcx-out')) ?? null;
   const flipOne = (axis: 'h' | 'v') => { api.flip(axis); api.redraw(); };
   const pref = (k: 'shuffle' | 'backgroundPlay' | 'ambient') => { updatePrefs({ [k]: !getPrefs()[k] }); };
   return [
@@ -39,7 +45,8 @@ export function toolControls(api: PlayerApi): Control[] {
     { id: 'frames', icon: 'frameAb', label: t('toolFramesAb'), run: () => api.fabTap(), on: () => api.framePad() === 'frames' || api.abStripOn(), hold: () => api.sheet('fab') },
     { id: 'zoom', icon: 'zoomIn', label: t('toolZoom'), run: () => api.sheet('zoom') },
     { id: 'pip', icon: 'mini', label: t('pip'), run: () => void api.pip(), show: () => api.canPip() },
-    { id: 'aspect', icon: 'aspect', label: t('toolAspect'), run: () => api.cycleAspect(), chip: { text: () => api.aspectName() } },
+    // (A computer: the shapes in a panel by the button — every one, the fine zoom —; a phone: the next one.)
+    { id: 'aspect', icon: 'aspect', label: t('toolAspect'), run: () => { if (isPc()) void import('./quick').then((q) => q.aspectMenu(api, anchor('aspect'))); else api.cycleAspect(); }, chip: { text: () => api.aspectName() } },
     { id: 'lock', icon: 'lock', label: t('lockScreen'), run: () => api.lock(true) },
     { id: 'audio', icon: 'music', label: t('audioTracks'), run: () => api.sheet('audio') },
     { id: 'subs', icon: 'subtitles', label: t('navSubs'), run: () => api.sheet('subs') },
@@ -52,12 +59,18 @@ export function toolControls(api: PlayerApi): Control[] {
     { id: 'ab', icon: '', text: 'AB', label: t('toolAbLoop'), run: () => api.abPress(), on: () => { const m = api.abMarks(); return m.a !== null && m.b !== null; }, barHold: () => api.sheet('cut'),
       chip: { text: () => 'A/B', title: t('abStrip'), aria: true, pressed: () => api.abStripOn(),
         run: () => { api.abPress(); const m = api.abMarks(); if (m.a === null && m.b === null) { if (!api.markerOn()) api.toggleAbStrip(false); } else if (!api.abStripOn()) api.toggleAbStrip(true); } } },
+    // (Intros, recaps, credits, previews skipped by themselves — a switch each —; lit while any is.)
+    { id: 'autoskip', icon: 'fastForward', label: t('toolAutoSkip'), run: () => void import('./quick').then((q) => q.autoSkipMenu(api, anchor('autoskip'), () => api.redraw())), on: () => SKIP_KINDS.some((k) => skipPrefs().mode[k] === 'auto') },
+    // (Windows, a computer's mpv: HDR to SDR, RTX Video HDR, RTX Super Resolution.)
+    { id: 'rtx', icon: 'brightness', label: t('toolRtx'), run: () => void import('./quick').then((q) => q.rtxMenu(api, anchor('rtx'), () => api.reload())), show: () => { const os = (window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? ''; return !!api.mpv && nativePlatformIs('desktop') && (os === 'windows' || os === 'win32'); } },
     { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },
     { id: 'background', icon: 'headphones', label: t('backgroundPlay'), run: () => { pref('backgroundPlay'); api.flash(getPrefs().backgroundPlay ? t('backgroundOn') : t('backgroundOff')); api.redraw(); }, on: () => getPrefs().backgroundPlay },
     { id: 'ambient', icon: 'ambience', label: t('ambientMode'), run: () => { pref('ambient'); api.ambientTick(); api.redraw(); }, on: () => getPrefs().ambient },
     { id: 'sleep', icon: 'timer', label: t('sleepTimer'), run: () => api.sheet('sleep'), on: () => api.sleepOn() },
     { id: 'quality', icon: 'hq', label: t('toolQuality'), run: () => api.sheet('quality') },
     { id: 'cut', icon: 'scissors', label: t('toolCut'), run: () => api.sheet('cut'), keyId: 'clipMark' },
+    // (One press: the last seconds made into a clip — with or without the subtitle on, asked.)
+    { id: 'cliplast', icon: 'history', label: t('scClipLast'), run: () => api.clipLast(), keyId: 'clipLast' },
     // (The camera held: the frame saved at once, with the pad's remembered choices.)
     { id: 'shot', icon: 'camera', label: t('screenshot'), keyId: 'savePicture', barHold: () => void api.saveFrame(),
       run: () => { if (getPrefs().shotOpens === 'strip') { api.toggleFramePad(false); api.toggleFrameStrip(); } else api.toggleFramePad(api.framePad() !== 'shot', 'shot'); },
@@ -145,7 +158,7 @@ export function makeControls(api: PlayerApi): Controls {
     if (!withLabel && x.chip && !iconOnly) return chipOf(x, x.chip);
     // (PL1: a computer's tooltip names the key in force — the camera's and the scissors'.)
     const kh = x.keyId && nativePlatformIs('desktop') ? KT.keyHint(x.keyId) : '';
-    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
+    const b = h('button', { type: 'button', class: (withLabel ? 'kt-tool' : 'icon-btn') + (x.on?.() ? ' on' : ''), 'data-tool': x.id, title: kh ? `${x.label} (${kh})` : x.label, 'aria-label': x.label, 'aria-pressed': x.on ? String(!!x.on()) : null, onclick: () => x.run() }, customIcon(x.id) ? iconImg(customIcon(x.id)!) : x.text ? h('b', { class: 'kt-tool-text' }, x.text) : icon(x.icon), withLabel ? h('span', null, x.label) : null);
     if (x.hold) onLongPress(b, () => x.hold!()); else if (x.barHold && !withLabel) onLongPress(b, () => x.barHold!());
     // (A chip drawn as its icon — the phone's aspect — names what it is set to in its label; one per player, as a chip.)
     if (iconOnly && x.chip && !withLabel) { iconChips.set(x.id, b); paint(x.id); }

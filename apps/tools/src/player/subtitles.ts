@@ -1,5 +1,6 @@
 // The player's subtitles: the tracks (the file's own, beside it, the add-on's search, a show's pack, those found by
 // themselves, those translated), how they are drawn and styled, their delay and sync, and the subtitles sheet.
+import { applyLook } from './look';
 import { DEFAULT_SUB_FONT, UTHMAN_SUB_FONT, PLACEHOLDER_AR } from './fontResolve';
 import { scriptRuns } from './scriptRuns';
 import { cssFamily, cueFamily, faceStack, isPreset, presetFaces } from './subFace';
@@ -126,7 +127,7 @@ export function subtitlesPart(c: SubsCtx) {
     root.dataset.subAlign = subPrefs().align; st.setProperty('--sub-spacing', `${subPrefs().spacing}px`);
     // (Appearance: the accent, the seek bar, the shade, the title, the marks, the size — another player's page.)
     if (p.accent) st.setProperty('--kt-accent', p.accent); else st.removeProperty('--kt-accent');
-    st.setProperty('--kt-dim', String(p.controlsDim / 100)); root.dataset.seek = p.seekStyle; root.dataset.size = p.controlSize;
+    st.setProperty('--kt-dim', String(p.controlsDim / 100)); root.dataset.seek = p.seekStyle; root.dataset.size = p.controlSize; applyLook(root, p);
     title.hidden = !p.showTitle; root.classList.toggle('no-chapter-marks', !p.chapterMarks);
     // (A: the same style reaches what is not drawn by the page's CSS — mpv's own options, the styled renderer's
     // dialogue styles — at once, nothing reopened.)

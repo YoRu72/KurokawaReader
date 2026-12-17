@@ -25,7 +25,11 @@ export interface PlayerApi {
   // window
   lock(on: boolean): void; fullscreen(): Promise<void>; pip(): Promise<void>; canPip(): boolean; cycleOrientation(): void;
   // picture
-  cycleAspect(): void; aspectName(): string; flip(axis: 'h' | 'v'): void; flipped(axis: 'h' | 'v'): boolean; ambientTick(): void;
+  cycleAspect(): void; aspectName(): string;
+  /** The shapes offered, the one now, one chosen (said and kept for the video), a shape's name; the fine zoom by stops and its level. */
+  aspects(): string[]; aspect(): string; setAspect(a: string): void; aspectLabel(a: string): string; zoomStep(dir: number): Promise<void> | void; zoomLevel(): number;
+  /** «Clip the last seconds». */ clipLast(): void; /** The video opened again where it is (a setting mpv takes as it starts). */ reload(): void;
+  flip(axis: 'h' | 'v'): void; flipped(axis: 'h' | 'v'): boolean; ambientTick(): void;
   // marks
   chapters(): PlayerChapter[]; addBookmark(): void;
   abMarks(): AbMarks; abPress(): void; markerOn(): boolean; abStripOn(): boolean; toggleAbStrip(on?: boolean): void;
@@ -57,6 +61,7 @@ export interface Chrome {
   /** A phone's centre cluster (previous, the steps, play, next), put in the middle of the picture. */ centre?: HTMLElement;
   /** A computer's: the play button drawn for the state (playing or not); the seek bar's pill, held place and dot. */
   paintPlay?(playing: boolean): void; pcSeek?: PcSeek;
+  /** A computer's title drawn again (its order); the quality chips named again. */ paintTitle?(): void; paintQuality?(): void;
 }
 
 export const nextRepeat = (m: RepeatMode): RepeatMode => (m === 'off' ? 'one' : m === 'one' ? 'all' : 'off');

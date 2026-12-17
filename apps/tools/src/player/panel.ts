@@ -15,6 +15,7 @@ import { valueSlider, fmt as sliderFmt } from '../ui/valueSlider';
 import { nativePlatform } from '../native';
 import { subPrefs, setSubPrefs, type SubPrefs, type OffsetPos } from './subPrefs';
 import { addableSpeed, CURATED_SLEEP } from './pc/speedMenu';
+import { iconRows } from './iconRows';
 
 type K = keyof PlayerPrefs;
 export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined): HTMLElement {
@@ -55,7 +56,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       reset(); offerUndo(t('groupReset', { name: title }), () => { updatePrefs(JSON.parse(JSON.stringify(was)) as Partial<PlayerPrefs>); onChange(keys); redraw(); }, reset);
     } }, t('reset'))));
   // (The bar's tools — the Layout page —: ticked on or off, moved up or down, as in the player's own sheet.)
-  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFramesAb')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')], ['episodes', t('episodes')], ['streams', t('scStreams')]];
+  const TOOL_NAMES: [string, string][] = [['chapters', t('toolChaptersBookmarks')], ['speed', t('playbackSpeed')], ['decoder', t('toolDecoder')], ['rotation', t('toolScreenRotation')], ['frames', t('toolFramesAb')], ['zoom', t('toolZoom')], ['pip', t('pip')], ['aspect', t('toolAspect')], ['lock', t('lockScreen')], ['audio', t('audioTracks')], ['subs', t('navSubs')], ['chapter', t('toolCurrentChapter')], ['repeat', t('repeatMode')], ['shuffle', t('toolShuffle')], ['flipH', t('toolFlipH')], ['flipV', t('toolFlipV')], ['ab', t('toolAbLoop')], ['skip', t('toolCustomSkip')], ['background', t('backgroundPlay')], ['ambient', t('ambientMode')], ['sleep', t('sleepTimer')], ['quality', t('toolQuality')], ['cut', t('toolCut')], ['shot', t('screenshot')], ['capture', t('capTool')], ['bookmark', t('addBookmark')], ['jump', t('jumpToTime')], ['info', t('mediaInfo')], ['stats', t('statsOverlay')], ['keys', t('shortcutsTitle')], ['copyTime', t('copyTime')], ['episodes', t('episodes')], ['streams', t('scStreams')], ['autoskip', t('toolAutoSkip')], ['cliplast', t('scClipLast')], ...(document.documentElement.classList.contains('pc') ? [['rtx', t('toolRtx')] as [string, string]] : [])];
   const layoutList = h('div', { class: 'dest-list pp-layout' });
   const drawLayout = () => { const bar = getPrefs().bar; const all = [...bar.map((id) => TOOL_NAMES.find((x) => x[0] === id)).filter((x): x is [string, string] => !!x), ...TOOL_NAMES.filter((x) => !bar.includes(x[0]))];
     layoutList.replaceChildren(...all.map(([id, label]) => { const on = bar.includes(id); const i = bar.indexOf(id);
@@ -76,25 +77,42 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
     groupsList.replaceChildren(...groups.map(([label, where, list]) => section(label, where, list)), section(t('ppGroupSheet'), null, rest.map((x) => x[0])));
   };
   drawGroups();
+  const advisoryForget = (): HTMLElement => { const n = (() => { try { return (JSON.parse(localStorage.getItem('kt.advisory.ignored') ?? '[]') as unknown[]).length; } catch { return 0; } })();
+    const b = h('button', { type: 'button', class: 'btn tonal small', disabled: !n, onclick: () => { void import('./advisory').then((a) => { a.clearIgnored(); b.disabled = true; note.textContent = t('ppAdvisoryForgetHint', { n: localDigits(0) }); }); } }, t('ppAdvisoryForget'));
+    const note = h('small', { class: 'src' }, t('ppAdvisoryForgetHint', { n: localDigits(n) }));
+    return h('div', { class: 'row', 'data-pref': 'advisoryForget' }, h('span', null, t('ppAdvisoryForget'), note), b); };
   const accentRow = h('div', { class: 'row' }, h('span', null, t('ppAccent'), h('small', { class: 'src' }, t('ppAccentHint'))), h('div', { class: 'row-actions pp-accent-acts' }, h('input', { type: 'color', value: p.accent || '#6750a4', oninput: (e: Event) => set({ accent: (e.target as HTMLInputElement).value }) }), h('button', { type: 'button', class: 'btn text small', onclick: () => { set({ accent: '' }); } }, t('ppAccentApp'))));
   // (The settings search: the rows whose words match are shown, their groups opened; the rest hidden.)
   const search = h('input', { type: 'search', class: 'pp-search', placeholder: t('settingsSearch'), oninput: () => { const q = search.value.trim().toLowerCase(); const panel = search.closest('.pp-panel'); if (!panel) return; for (const g of panel.querySelectorAll<HTMLDetailsElement>('.pp-group')) { let any = false; for (const row of g.querySelectorAll<HTMLElement>(':scope > .row, :scope > .switch-row, :scope > .dest-list > .dest-row, :scope > .hint')) { const hit = !q || (row.textContent ?? '').toLowerCase().includes(q); row.classList.toggle('pp-hidden', !hit); any ||= hit; } g.classList.toggle('pp-hidden', !!q && !any); if (q && any) g.open = true; } } }) as HTMLInputElement;
   return h('div', { class: 'pp-panel' }, search,
-    group(t('ppAppearance'), ['accent', 'glassControls', 'reduceMotion', 'alwaysDark', 'controlsDim', 'showTitle', 'controlSize', 'showClock', 'showRemaining'],
+    group(t('ppAppearance'), ['accent', 'glassControls', 'reduceMotion', 'alwaysDark', 'controlsDim', 'showTitle', 'controlSize', 'showClock', 'showRemaining', 'titleScale', 'titleSeriesFirst', 'hdrBadge', 'advisoryToast'],
       accentRow, sw(t('ppGlass'), 'glassControls'), sw(t('ppReduceMotion'), 'reduceMotion'), sw(t('ppAlwaysDark'), 'alwaysDark'), num(t('ppControlsDim'), 'controlsDim', 0, 100, 5, t('ppControlsDimHint')),
-      pick(t('ppControlSize'), 'controlSize', [['small', t('ppSizeSmall')], ['normal', t('ppSizeNormal')], ['large', t('ppSizeLarge')]]), sw(t('ppShowTitle'), 'showTitle'), sw(t('showClock'), 'showClock'), sw(t('showRemaining'), 'showRemaining')),
-    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList,
+      pick(t('ppControlSize'), 'controlSize', [['small', t('ppSizeSmall')], ['normal', t('ppSizeNormal')], ['large', t('ppSizeLarge')]]), sw(t('ppShowTitle'), 'showTitle'), sw(t('showClock'), 'showClock'), sw(t('showRemaining'), 'showRemaining'),
+      // (look.ts: the title's size and order; a computer's HDR chip beside the quality.)
+      vnum(t('ppTitleScale'), 'titleScale', 0.8, 1.6, 0.05, sliderFmt.times), ...pcRows(sw(t('ppTitleSeriesFirst'), 'titleSeriesFirst', t('ppTitleSeriesFirstHint')), sw(t('ppHdrBadge'), 'hdrBadge', t('ppHdrBadgeHint'))),
+      // (advisory.ts: off unless turned on — nothing asked while off —; the titles hidden with «Not for this title» shown again.)
+      sw(t('ppAdvisory'), 'advisoryToast', t('ppAdvisoryHint')), advisoryForget()),
+    group(t('ppFsClock'), ['fsClock', 'fsClockStyle', 'fsClockSize', 'fsClockFormat', 'fsClockSeconds', 'fsClockEnds', 'fsClockWindowed'],
+      sw(t('ppFsClock'), 'fsClock', t('ppFsClockHint')), pick(t('ppFsClockStyle'), 'fsClockStyle', [['glass', t('fscGlass')], ['minimal', t('fscMinimal')], ['solid', t('fscSolid')], ['accent', t('fscAccent')]]),
+      vnum(t('ppFsClockSize'), 'fsClockSize', 11, 24, 1, sliderFmt.px), pick(t('ppFsClockFormat'), 'fsClockFormat', [['system', t('fscSystem')], ['12h', t('fsc12')], ['24h', t('fsc24')]]),
+      sw(t('ppFsClockSeconds'), 'fsClockSeconds'), sw(t('ppFsClockEnds'), 'fsClockEnds', t('ppFsClockEndsHint')), sw(t('ppFsClockWindowed'), 'fsClockWindowed', t('ppFsClockWindowedHint'))),
+    group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons'], h('p', { class: 'hint' }, t('playerLayoutHint')), groupsList, iconRows(),
       // (A computer's choice: a phone's button row is above the seek bar always, as REX Player's.)
       ...pcRows(sw(t('ppSeekBelow'), 'seekBelowButtons'))),
-    group(t('setSeekBar'), ['seekStyle', 'heatmap'],
-      pick(t('setBarStyle'), 'seekStyle', [['thin', t('ppSeekThin')], ['thick', t('ppSeekThick')], ['rounded', t('ppSeekRounded')], ['simple', t('ppSeekSimple')], ['wave', t('ppSeekWave')]]), sw(t('heatmap'), 'heatmap', t('heatmapHint'))),
+    group(t('setSeekBar'), ['seekStyle', 'heatmap', 'seekHeight', 'seekDot', 'seekDotShape', 'seekDotHover', 'seekColor', 'seekBuffered', 'seekBufOpacity'],
+      pick(t('setBarStyle'), 'seekStyle', [['thin', t('ppSeekThin')], ['thick', t('ppSeekThick')], ['rounded', t('ppSeekRounded')], ['simple', t('ppSeekSimple')], ['wave', t('ppSeekWave')]]), sw(t('heatmap'), 'heatmap', t('heatmapHint')),
+      // (look.ts: the track's height and the dot's size over the style — 0 the style's own —, its shape, its colour, the loaded part.)
+      vnum(t('ppSeekHeight'), 'seekHeight', 0, 14, 1, (v) => (v ? sliderFmt.px(Math.max(3, v)) : t('ppSeekAuto'))), vnum(t('ppSeekDot'), 'seekDot', 0, 64, 1, (v) => (v ? sliderFmt.px(Math.max(8, v)) : t('ppSeekAuto'))),
+      pick(t('ppSeekDotShape'), 'seekDotShape', [['circle', t('dotCircle')], ['square', t('dotSquare')], ['hidden', t('dotHidden')]]), ...pcRows(sw(t('ppSeekDotHover'), 'seekDotHover')),
+      h('div', { class: 'row', 'data-pref': 'seekColor' }, h('span', null, t('ppSeekColor'), h('small', { class: 'src' }, t('ppSeekColorHint'))), h('div', { class: 'row-actions pp-accent-acts' }, h('input', { type: 'color', 'aria-label': t('ppSeekColor'), value: p.seekColor || p.accent || '#6750a4', oninput: (e: Event) => set({ seekColor: (e.target as HTMLInputElement).value }) }), h('button', { type: 'button', class: 'btn text small', onclick: () => { set({ seekColor: '' }); } }, t('ppAccentApp')))),
+      sw(t('ppSeekBuffered'), 'seekBuffered'), vnum(t('ppSeekBufOpacity'), 'seekBufOpacity', 5, 100, 5, sliderFmt.pct)),
     group(t('ppGestures'), ['doubleTapSeek', 'singleTap', 'pcClick', 'pcSpeedWheel', 'tapLeft', 'tapCentre', 'tapRight', 'reverseDoubleTap', 'doubleTapArea', 'swipeSeek', 'swipeVolume', 'swipeBrightness', 'swapSides', 'swipeSensitivity', 'pinchZoom', 'longPressSpeed', 'holdSwipeSpeed', 'rememberHoldSpeed', 'fourFingerMore'],
       // (A finger's tap on a phone; a computer's click — play or pause at once by default — and the wheel over the speed button.)
       ...touchRows(pick(t('ppSingleTap'), 'singleTap', [['controls', t('ppSingleTapControls')], ['playpause', t('tapPlayPause')]])),
       ...pcRows(pick(t('pcClickSetting'), 'pcClick', [['playpause', t('tapPlayPause')], ['controls', t('ppSingleTapControls')]]), sw(t('pcSpeedWheelSetting'), 'pcSpeedWheel', t('pcSpeedWheelHint'))), num(t('doubleTapSeek'), 'doubleTapSeek', 3, 120), pick(t('tapLeft'), 'tapLeft', taps), pick(t('tapCentre'), 'tapCentre', taps), pick(t('tapRight'), 'tapRight', taps), ...touchRows(sw(t('reverseDoubleTap'), 'reverseDoubleTap', t('reverseDoubleTapHint'))), num(t('doubleTapArea'), 'doubleTapArea', 15, 45, 5),
       sw(t('swipeSeek'), 'swipeSeek'), num(t('swipeSensitivity'), 'swipeSensitivity', 25, 400, 25, t('swipeSensitivityHint')), ...touchRows(sw(t('swipeVolume'), 'swipeVolume'), sw(t('swipeBrightness'), 'swipeBrightness'), sw(t('swapSides'), 'swapSides', t('swapSidesHint'))), ...phoneRows(sw(t('pinchZoom'), 'pinchZoom'), sw(t('ppPanZoomed'), 'panZoomed')), sw(t('ppSubtitleSwipe'), 'subtitleSwipe', t('ppSubtitleSwipeHint')),
       num(t('longPressSpeed'), 'longPressSpeed', 1.25, 8, 0.25), sw(t('holdSwipeSpeed'), 'holdSwipeSpeed', t('holdSwipeSpeedHint')), sw(t('rememberHoldSpeed'), 'rememberHoldSpeed'), ...touchRows(sw(t('fourFingerMore'), 'fourFingerMore'))),
-    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekStepBack', 'seekStepFwd', 'seekStepShort', 'seekStepLong', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'skipAmount', 'skipSponsor', 'skipSilence'],
+    group(t('ppControls'), ['controlsTimeout', 'keyboardPauseShowsControls', 'seekStepBack', 'seekStepFwd', 'seekStepShort', 'seekStepLong', 'seekPreview', 'abMarker', 'abSeparate', 'shotOpens', 'frameSubs', 'clipSubs', 'clipLastSecs', 'skipAmount', 'skipSponsor', 'skipSilence'],
       // (A phone's wait; a computer's bars keep another player's timings — chromeVis.ts —, a play or pause by key as set.)
       ...phoneRows(num(t('controlsTimeout'), 'controlsTimeout', 1, 30, 0.5, t('secondsUnit'))), ...pcRows(sw(t('keyboardPauseShowsControls'), 'keyboardPauseShowsControls', t('keyboardPauseShowsControlsHint')),
         // (The seek buttons' steps — their menu changes them too —, the short and the long one: the arrows, Ctrl+Shift and Shift with them.)
@@ -106,7 +124,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (PL1: the camera button opens the «Save frame» sheet, or straight the floating frame strip.)
       pick(t('shotOpens'), 'shotOpens', [['sheet', t('shotOpensSheet')], ['strip', t('shotOpensStrip')]]),
       // (PL1: two stored choices — a picture's and a clip's —, the strips' subtitles buttons and the sheets mirror them.)
-      sw(t('picSubsSetting'), 'frameSubs'), sw(t('clipSubsSetting'), 'clipSubs'),
+      sw(t('picSubsSetting'), 'frameSubs'), sw(t('clipSubsSetting'), 'clipSubs'), pick(t('ppClipLast'), 'clipLastSecs', [10, 15, 20, 30, 45, 60, 90, 120].map((n) => [String(n), t('pcxNs', { n: localDigits(n) })] as [string, string])),
       num(t('skipAhead'), 'skipAmount', 5, 300, 5), pick(t('skipSponsor'), 'skipSponsor', [['button', t('autoSkipButton')], ['auto', t('autoSkipAuto')], ['off', t('autoSkipOff')]]), sw(t('skipSilence'), 'skipSilence', t('skipSilenceHint'))),
     group(t('ppPlayback'), ['resume', 'defaultSpeed', 'pcSpeeds', 'pcSleepMins', 'autoplayNext', 'repeat', 'closeAtEnd', 'watchedAt', 'markWatched', 'keepScreenOn', 'backgroundPlay', 'pipOnLeave', 'orientation', 'autoRotateFull', 'rememberBrightness', 'pitchCorrection', 'rememberAspect', 'autoQueueFolder', 'immersive', 'confirmLeave'],
       sw(t('confirmLeaveSetting'), 'confirmLeave', t('confirmLeaveHint')), sw(t('ppRememberAspect'), 'rememberAspect'), sw(t('ppAutoQueue'), 'autoQueueFolder', t('ppAutoQueueHint')), ...phoneRows(pick(t('ppImmersive'), 'immersive', [['both', t('ppImmersiveBoth')], ['status', t('ppImmersiveStatus')], ['none', t('ppImmersiveNone')]])),
@@ -134,7 +152,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
       h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', oninput: (e: Event) => confCheck((e.target as HTMLTextAreaElement).value), onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? ''), confWarn))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],
-      pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', '16:9', '4:3', '21:9'] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
+      pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', '16:9', '4:3', '21:9', '1.85:1', '2.39:1'] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
       sw(t('ambientMode'), 'ambient', t('ambientModeHint'))),
     group(t('setRecoveryStats'), ['recoverBlack', 'recoverStuck', 'statsAtOpen', 'stallWait', 'streamCheck', 'stubCheck'],
       sw(t('recoverBlackSetting'), 'recoverBlack', t('recoverBlackHint')), sw(t('recoverStuckSetting'), 'recoverStuck', t('recoverStuckHint')), sw(t('statsAtOpenSetting'), 'statsAtOpen', t('statsAtOpenHint')),

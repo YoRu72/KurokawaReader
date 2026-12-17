@@ -64,7 +64,7 @@ const SUBS = {
   let shotN = 0; const region = async (y0, y1, w = 1280) => { const b = await p.screenshot({ clip: { x: 0, y: y0, width: w, height: y1 - y0 } }); if (process.env.KT_SHOTS) fs.writeFileSync(path.join(process.env.KT_SHOTS, `subslane-${String(++shotN).padStart(2, '0')}.png`), b); return b; };
   /** Only the track whose slot matches `re` on (the others unticked first). */
   const only = async (re) => { await menu(); await p.evaluate((src) => { const re = new RegExp(src); for (const x of document.querySelectorAll('.pcx-subpanel .pcx-sp-row')) if (re.test(x.dataset.slot) && !x.classList.contains('sel')) { x.querySelector('.pcx-sp-pick').click(); break; } }, re.source); await sleep(700); await closeSheets(); };
-  const pressT = async () => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('KeyT'); await sleep(350); return p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? ''); };
+  const pressT = async () => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('KeyT'); await sleep(350); return p.evaluate(() => document.querySelector('.kt-hpill.kt-say')?.textContent ?? ''); };
 
   // ---- D and the marks
   await open(['Show 04.en.srt', 'Show 04.ar.srt', 'Show 04.ar.ass', 'Show 04.en.sdh.srt']);
