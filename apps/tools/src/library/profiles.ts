@@ -6,7 +6,7 @@
 // back); only then are its stores emptied. Switching reloads the page, so no module keeps the other profile's data.
 
 /** The stores that belong to a profile (each read through `pk`). */
-export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.lib.hist', 'kt.lib.histNames', 'kt.tv.alerts', 'kt.tv.alertsUnseen', 'kt.tv.genres', 'kt.tv.unseen', 'kt.searchHistory.anime', 'kt.searchHistory.tv', 'kt.queue', 'kt.ratings', 'kt.detail.layout', 'kt.taste.genres', 'kt.tv.taste', 'kt.tv.votes', 'kt.tv.taste.done'] as const;
+export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.lib.hist', 'kt.lib.histNames', 'kt.tv.alerts', 'kt.tv.alertsUnseen', 'kt.tv.genres', 'kt.tv.unseen', 'kt.searchHistory.anime', 'kt.searchHistory.tv', 'kt.queue', 'kt.queue.stopAtEnd', 'kt.ratings', 'kt.detail.layout', 'kt.taste.genres', 'kt.tv.taste', 'kt.tv.votes', 'kt.tv.taste.done'] as const;
 export type ProfileKey = typeof PROFILE_KEYS[number];
 export const MAX_PROFILES = 6;
 export const PIN_TRIES = 5; export const PIN_WAIT_MS = 30_000;

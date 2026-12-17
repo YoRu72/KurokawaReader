@@ -50,7 +50,9 @@ const dump = () => Object.fromEntries([...localStorage.m.entries()].filter(([k])
   ok('profile 2 writes its own stores', !!localStorage.getItem(`kt.p.${two.id}.tv.seen`) && !!localStorage.getItem(`kt.p.${two.id}.player.memory`));
   ok('profile 1\'s stores are untouched', localStorage.getItem('kt.tv.seen') === OLD['kt.tv.seen'] && localStorage.getItem('kt.player.memory') === OLD['kt.player.memory']);
   ok('shared: the app\'s settings and the player\'s preferences are one for all', Q.pk === Q.pk && !Q.PROFILE_KEYS.includes('kt.settings') && !Q.PROFILE_KEYS.includes('kt.player'));
+  const qu = await load('library/queue.ts'); qu.setStopAtEnd(true); const armed2 = qu.stopAtEnd();
   Q.setActive('p1');
+  ok('«Stop when the queue ends» is the profile\'s own: armed on profile 2, not on profile 1', armed2 && !qu.stopAtEnd() && localStorage.getItem('kt.queue.stopAtEnd') === null && Q.PROFILE_KEYS.includes('kt.queue.stopAtEnd'));
   ok('back on profile 1: its watchlist, seen marks and memory as they were; none of profile 2\'s', lib.watchlist().length === 1 && lib.isSeen('tt3000001:1:1') && !lib.isSeen('tt3999999') && prefs.history().length === 1 && prefs.history()[0].key === '/v/a.mkv');
 
   // ---------- PIN

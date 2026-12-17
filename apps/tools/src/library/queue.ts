@@ -34,9 +34,9 @@ const rid = (): string => `q${Date.now().toString(36)}${Math.random().toString(3
 
 /** «Stop when the queue ends»: armed, the natural end of what plays with no queue item after it closes the player
  *  (no next episode, no card) and disarms it. Once, so a later video is not stopped by a forgotten switch. */
-const STOP = 'kt.queue.stopAtEnd';
-export const stopAtEnd = (): boolean => { try { return localStorage.getItem(STOP) === '1'; } catch { return false; } };
-export function setStopAtEnd(on: boolean): void { try { if (on) localStorage.setItem(STOP, '1'); else localStorage.removeItem(STOP); } catch { /* full */ } listeners.forEach((f) => f()); }
+const STOP = (): string => pk('kt.queue.stopAtEnd'); // (each profile's own, as the queue is)
+export const stopAtEnd = (): boolean => { try { return localStorage.getItem(STOP()) === '1'; } catch { return false; } };
+export function setStopAtEnd(on: boolean): void { try { if (on) localStorage.setItem(STOP(), '1'); else localStorage.removeItem(STOP()); } catch { /* full */ } listeners.forEach((f) => f()); }
 
 /** One key per title and episode: the same one is never queued twice. */
 export const keyOf = (x: Pick<QueueItem, 'kind' | 'mid' | 'season' | 'episode'>): string => `${x.kind}:${x.mid}${x.episode !== undefined ? `:${x.season ?? 1}:${x.episode}` : ''}`;
