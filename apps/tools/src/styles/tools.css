@@ -884,6 +884,7 @@ html.pc .vl-fast { display: none; }
 .pl-link-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .pl-link-mark.ok { color: var(--md-primary); } .pl-link-mark.bad { color: var(--md-error); }
 .pl-link-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0 8px; }
+.sheet-body > .row.pl-link-tools { margin-block: 8px; } /* (Paste never sits closer than 8 px under the link field: a sheet's own row margins win over the line above) */
 .pl-link-tools .pl-link-note { color: var(--md-error); }
 .pl-link-tools .pl-paste { min-height: 48px; margin-inline-start: auto; }
 .pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
