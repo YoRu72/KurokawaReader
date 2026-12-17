@@ -58,6 +58,8 @@ type Desk = { fileUrl?(p: string): Promise<string>; listDir?(p: string): Promise
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Partial<Plug> | null; return p?.filesList ? (p as Plug) : null; };
 const desk = (): Desk | null => (window.kurokawaTools as unknown as Desk | undefined) ?? null;
 export const canBrowseFiles = (): boolean => !!(plug() || desk()?.listDir);
+/** (REX) How long a network video waits for its subtitle files before it opens without the slow ones (remoteSidecars). */
+export const SIDECAR_WAIT = 2500;
 /** The jobs' side of the phone's plugin — and of a computer's shell where it has them (the Tauri shell's filesJob,
  *  filesCancel, filesAnswer and onFilesJob: the same rules and events as the phone's; Electron's shell has none). */
 type Jobs = Pick<Plug, 'filesJob' | 'filesCancel' | 'filesAnswer'> & { addListener(ev: string, fn: (d: never) => void): unknown };
@@ -840,14 +842,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
 
   // ---- opening
   /** (REX) A video of a network storage: its subtitle files in the same folder there (the same name at the start)
-   *  fetched with it, so the player finds them beside it. */
+   *  fetched with it, at once (not one after another), so the player finds them beside it. The video waits for them
+   *  SIDECAR_WAIT ms at most: one that comes later is taken by the player when it arrives (player/files.ts). */
   const remoteSidecars = async (e: Entry, local: string): Promise<void> => {
-    try {
-      const [SC, F] = await Promise.all([import('../player/sidecarSubs'), import('../player/files')]);
-      const dir = e.path.replace(/\/[^/]*$/, ''); const subs = SC.sidecarsAmong(e.name, (await vfs.list(dir)).entries);
-      const got: string[] = []; for (const [i, x] of subs.entries()) { try { got.push((await vfs.fetch(x.path, `rf-sub-${Date.now()}-${i}`)).path); } catch { /* one missing */ } }
-      F.addFetchedSiblings(local, got);
-    } catch { /* the folder not listed: the video alone */ }
+    const [SC, F] = await Promise.all([import('../player/sidecarSubs'), import('../player/files')]).catch(() => [null, null] as const); if (!SC || !F) return; const dir = e.path.replace(/\/[^/]*$/, ''); const at = Date.now();
+    await SC.fetchSidecars(async () => SC.sidecarsAmong(e.name, (await vfs.list(dir)).entries), async (x, i) => (await vfs.fetch(x.path, `rf-sub-${at}-${i}`)).path, (got) => F.addFetchedSiblings(local, got), SIDECAR_WAIT);
   };
   const open = async (e: Entry) => {
     const ae = e as AppEntry;

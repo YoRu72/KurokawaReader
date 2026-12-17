@@ -66,6 +66,16 @@ async function alone() {
   ok('network: skipped for YouTube, a playlist, a page address, a nameless stream, a non-web address', SC.skipNetworkSidecars('https://www.youtube.com/watch?v=x', 'x') && SC.skipNetworkSidecars('https://cdn.example.test/v/index.m3u8', 'index.m3u8') && SC.skipNetworkSidecars('https://site.example.test/watch/12', 'Episode 12') && SC.skipNetworkSidecars('https://cdn.example.test/v.mkv', 'Network stream') && SC.skipNetworkSidecars('file:///x/v.mkv', 'v.mkv') && !SC.skipNetworkSidecars('https://cdn.example.test/v.mkv', 'v.mkv'));
   const among = SC.sidecarsAmong('Show 02.mkv', [{ name: 'Show 02.mkv', dir: false }, { name: 'Show 02.en.srt', dir: false }, { name: 'Show 02.sup', dir: false }, { name: 'Show 03.srt', dir: false }, { name: 'Show 02.srt', dir: true }, { name: 'notes.txt', dir: false }]).map((x) => x.name);
   ok('network storage: of the folder\'s listing, only this video\'s subtitle files', JSON.stringify(among) === JSON.stringify(['Show 02.en.srt', 'Show 02.sup']), among);
+  { // (Fetched at once with a short wait: eight files of 400 ms each in about 400 ms, not 3.2 s; a slow one (3 s) left to
+    // arrive after the wait (300 ms here), the video not held for it; a failing one left out.)
+    const sl = (ms) => new Promise((r) => setTimeout(r, ms)); const files = Array.from({ length: 8 }, (_, i) => `f${i}.srt`);
+    let got = []; let t0 = Date.now(); await SC.fetchSidecars(async () => files, async (x) => { await sl(400); return `/l/${x}`; }, (p) => { got.push(...p); }, 5000); const took = Date.now() - t0;
+    ok('network storage: its subtitle files fetched at once (8 × 400 ms in under 1 s), each handed on', took < 1000 && got.length === 8, { took, got });
+    got = []; t0 = Date.now(); await SC.fetchSidecars(async () => ['quick.srt', 'slow.srt', 'bad.srt'], async (x) => { if (x === 'bad.srt') throw new Error('gone'); await sl(x === 'slow.srt' ? 3000 : 50); return `/l/${x}`; }, (p) => { got.push(...p); }, 300); const waited = Date.now() - t0; const atOpen = [...got];
+    await sl(3000);
+    ok('network storage: a slow file does not hold the video (opens after the 300 ms wait with the quick one), and is handed on when it arrives; a missing one left out', waited < 600 && JSON.stringify(atOpen) === '["/l/quick.srt"]' && JSON.stringify(got) === '["/l/quick.srt","/l/slow.srt"]', { waited, atOpen, got });
+    t0 = Date.now(); await SC.fetchSidecars(async () => { await sl(5000); return []; }, async () => '', () => undefined, 200);
+    ok('network storage: a folder slow to list does not hold the video either', Date.now() - t0 < 500); }
   ok('picker opens at the video\'s folder; else the pinned folder; else the last; else the first storage', SC.pickerStart({ atVideo: true, folder: '/p', last: '/l' }, v, '/r') === '/sdcard/Movies' && SC.pickerStart({ atVideo: false, folder: '/p', last: '/l' }, v, '/r') === '/p' && SC.pickerStart({ atVideo: false, folder: '', last: '/l' }, v, '/r') === '/l' && SC.pickerStart({ atVideo: true, folder: '', last: '' }, undefined, '/r') === '/r');
   const rows = SC.pickerRows([{ name: 'b.srt', path: '/x/b.srt', dir: false }, { name: 'Film.en.srt', path: '/x/Film.en.srt', dir: false }, { name: 'Subs', path: '/x/Subs', dir: true }, { name: '.hidden', path: '/x/.hidden', dir: true }, { name: 'Film.mkv', path: '/x/Film.mkv', dir: false }, { name: 'Film.sup', path: '/x/Film.sup', dir: false }], v);
   ok('picker rows: folders first (no hidden ones), then the video\'s matching files marked, then the rest; no videos', JSON.stringify(rows.map((x) => [x.name, x.match])) === JSON.stringify([['Subs', false], ['Film.en.srt', true], ['Film.sup', true], ['b.srt', false]]), rows.map((x) => [x.name, x.match]));
@@ -194,7 +204,7 @@ async function onPhone() {
     ok(`${LANG}: Set as default keeps +0.5 s as every video's starting delay`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subDelay === 0.5));
     await p.evaluate(() => [...document.querySelectorAll('.sheet .kt-delay-chips .chip')][2].click()); await p.waitForTimeout(80);
     n = await mark(); await p.evaluate(() => document.querySelector('.sheet .kt-delay-zero').click()); await p.waitForTimeout(80);
-    ok(`${LANG}: Reset goes back to the default (+0.5 s), not to 0`, has(await since(n), 'sub-delay', (v) => Math.abs(Number(v) - 0.5) < 1e-6), await since(n));
+    ok(`${LANG}: Reset goes back to the default (+0.5 s), not to 0 — the second subtitle's delay with it`, has(await since(n), 'sub-delay', (v) => Math.abs(Number(v) - 0.5) < 1e-6) && has(await since(n), 'secondary-sub-delay', (v) => Math.abs(Number(v) - 0.5) < 1e-6), await since(n));
     n = await mark(); await slide('.kt-vs-subspeed', 2.5); await p.waitForTimeout(80);
     ok(`${LANG}: the free speed (2.5×) → sub-speed 2.5`, has(await since(n), 'sub-speed', '2.5'), await since(n));
     await shot('delay', '.kt-delay-default');
@@ -237,6 +247,19 @@ async function onPhone() {
     ok(`${LANG}: opened again — the .sup picked before added again, quietly («auto»)`, again.some((x) => x[3] === 'auto'), again);
     await p.waitForFunction(() => /A made-up line/.test(document.querySelector('.kt-subs')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => undefined);
     ok(`${LANG}: opened again — the file picked by hand back on, its line shown`, await p.evaluate(() => /A made-up line/.test(document.querySelector('.kt-subs')?.textContent ?? '')));
+    // (A .sup picked as the one on: at the next open added and turned on again — «select», not «auto»; a default delay
+    // of +0.5 s set on both the main and the second subtitle at the start.)
+    await sheet(); await tab('tracks'); await p.evaluate(() => document.querySelector('.sheet .kt-subadd[data-act="file"]').click()); await p.waitForSelector('.kt-subpicker .kt-subpick-row', { timeout: 5000 });
+    await p.evaluate(() => document.querySelector('.kt-subpicker .kt-subpick-row[data-path="/sdcard/Download/Film.sup"]').click()); await p.waitForTimeout(300);
+    await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player')); P.subDelay = 0.5; localStorage.setItem('kt.player', JSON.stringify(P)); });
+    await p.waitForTimeout(400); await open();
+    { const all = await calls(); const sup = all.filter((x) => x[0] === 'cmd' && x[1] === 'sub-add' && x[2] === '/sdcard/Download/Film.sup'); const last = (nm) => all.filter((x) => x[0] === 'set' && x[1] === nm).map((x) => Number(x[2])).pop();
+      ok(`${LANG}: opened again with the .sup the one on — added again and turned on («select»)`, sup.some((x) => x[3] === 'select'), sup);
+      ok(`${LANG}: the default delay (+0.5 s) set at the start on the main and the second subtitle`, Math.abs(last('sub-delay') - 0.5) < 1e-6 && Math.abs(last('secondary-sub-delay') - 0.5) < 1e-6, { main: last('sub-delay'), second: last('secondary-sub-delay') }); }
+    // (A network video's subtitle file that arrives after it opened — views/files.ts remoteSidecars —: handed to mpv then, once.)
+    n = await mark(); await p.evaluate(() => { for (let i = 0; i < 2; i++) window.dispatchEvent(new CustomEvent('kt-fetched-subs', { detail: { video: '/sdcard/Download/Film.mkv', subs: ['/sdcard/Download/Film.late.sup'] } })); window.dispatchEvent(new CustomEvent('kt-fetched-subs', { detail: { video: '/sdcard/Download/Other.mkv', subs: ['/sdcard/Download/Other.sup'] } })); }); await p.waitForTimeout(400);
+    { const late = (await since(n, 'cmd')).filter((x) => x[1] === 'sub-add'); ok(`${LANG}: a subtitle file arriving after the video opened is added then (once; another video's not)`, late.length === 1 && late[0][2] === '/sdcard/Download/Film.late.sup', late); }
+    await p.evaluate(() => { const P = JSON.parse(localStorage.getItem('kt.player')); P.subDelay = 0; localStorage.setItem('kt.player', JSON.stringify(P)); });
     // (sub-search-hi-pref, sub-picker-folder prefs, sub-clear-downloads) Settings → Subtitles
     await p.goto('about:blank'); await p.goto(`http://127.0.0.1:${port}/#/settings/sublangs`); await p.waitForSelector('.sub-settings .sub-search-hi', { timeout: 15000 });
     await p.click('.sub-settings .sub-search-hi'); await p.waitForTimeout(100);
@@ -304,6 +327,8 @@ async function onComputer() {
     if (bar) {
       await p.click('.pcx-sb .pcx-sb-adv'); await p.waitForSelector('.pcx-sb-advmenu', { timeout: 3000 }).catch(() => undefined);
       ok(`${LANG} pc: the advanced menu has the justification, the opacities, the shadow's offset and «Scale by window» (a switch)`, await p.evaluate(() => !!document.querySelector('.pcx-sb-advmenu .pcx-sb-justify') && !!document.querySelector('.pcx-sb-advmenu .pcx-sb-texta') && !!document.querySelector('.pcx-sb-advmenu .pcx-sb-outa') && !!document.querySelector('.pcx-sb-advmenu .pcx-sb-shadow') && document.querySelector('.pcx-sb-advmenu .pcx-sb-scalewin')?.getAttribute('role') === 'switch'));
+      { const lb = await p.evaluate(() => { const lab = (sel) => document.querySelector(sel)?.closest('.pcx-sb-row')?.querySelector(':scope > span')?.textContent ?? ''; const all = [...document.querySelectorAll('.pcx-sb .pcx-sb-row > span:first-child, .pcx-sb-advmenu .pcx-sb-row > span:first-child')].map((x) => x.textContent.trim()).filter(Boolean); return { line: lab('.pcx-sb-opacity'), text: lab('.pcx-sb-texta'), dup: all.filter((x, i) => all.indexOf(x) !== i) }; });
+        ok(`${LANG} pc: the two opacities say what each does («Whole line opacity» / «Text colour opacity»), no two rows with one name`, !!lb.line && !!lb.text && lb.line !== lb.text && (LANG !== 'en' || (lb.line === 'Whole line opacity' && lb.text === 'Text colour opacity')) && (LANG !== 'ar' || (lb.line === 'عتامة السطر كله' && lb.text === 'عتامة لون النص')) && !lb.dup.length, lb); }
       await p.evaluate(() => [...document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-justify button')][1].click()); await sleep(150);
       ok(`${LANG} pc: justify left kept and drawn (the lines start at the left)`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player.subs.v1')).justify === 'left' && document.querySelector('.kt-player').dataset.subJustify === 'left'));
       await p.evaluate(() => [...document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-texta button')][0].click()); await sleep(150);

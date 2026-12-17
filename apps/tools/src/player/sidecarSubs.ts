@@ -60,6 +60,15 @@ export function sidecarsAmong<T extends { name: string; dir: boolean }>(videoNam
   return entries.filter((e) => !e.dir && e.name !== videoName && isSidecarSub(e.name) && e.name.toLowerCase().startsWith(stem)).slice(0, max);
 }
 
+/** (REX) A network video's subtitle files fetched at once, each handed to `add` as it arrives; resolves when all are in
+ *  or after `waitMs` (the listing counted too), whichever is first — the video opens then, the slower ones still
+ *  arriving (views/files.ts remoteSidecars). Never rejects: a file that fails is left out. */
+export async function fetchSidecars<T>(list: () => Promise<T[]>, fetchOne: (x: T, i: number) => Promise<string>, add: (paths: string[]) => void, waitMs: number): Promise<void> {
+  const all = (async () => { try { const subs = await list(); await Promise.all(subs.map(async (x, i) => { try { add([await fetchOne(x, i)]); } catch { /* one missing */ } })); } catch { /* not listed */ } })();
+  let tm: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([all, new Promise<void>((ok) => { tm = setTimeout(ok, waitMs); })]); clearTimeout(tm);
+}
+
 /* ---------- the phone's own file picker (subPicker.ts) ---------- */
 export type PickEntry = { name: string; path: string; dir: boolean; size: number; mtime: number };
 export const dirOf = (p: string): string => p.replace(/\/[^/]*$/, '') || '/';

@@ -84,7 +84,9 @@ export function subtitlesPart(c: SubsCtx) {
     else return;
     const box = document.querySelector<HTMLInputElement>('.kt-delay-box'); if (box) box.value = subDelay.toFixed(2);
   }
-  function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); document.querySelectorAll('.kt-delay-val').forEach((e) => { e.textContent = fmtDelay(subDelay); }); }
+  // (The second subtitle moves with the main one — mpv 0.38+ has a delay of its own for it, at 0 unless set; the page's
+  // second line already takes subDelay.)
+  function applyTiming() { ass?.setOffset(-subDelay); if (mpv) { mpv.set('sub-delay', subDelay); mpv.set('secondary-sub-delay', subDelay); mpv.set('sub-speed', speedNow()); } delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); document.querySelectorAll('.kt-delay-val').forEach((e) => { e.textContent = fmtDelay(subDelay); }); }
   /** (subFps.ts) The subtitle file's frame rate for this play — the setting is where it starts —, mpv only; «auto» set
    *  to the video's rate once mpv knows it. */
   let subFps: SubFpsChoice = cleanSubFps(P.subFps); let videoFps: number | null = null;
@@ -274,7 +276,7 @@ export function subtitlesPart(c: SubsCtx) {
     // (A scale from «Sync to speech»: mpv takes it as sub-speed; the page's styled renderer has none, so its times are scaled.)
     const styled = styled0 && !mpv && speedNow() !== 1 ? (await import('./subsync')).scaleAssTimes(styled0, speedNow()) : styled0;
     // (PLY2: mpv has its fonts folder and family from the open — subFont.ts mpvOpenFonts —; nothing font-related here.)
-    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass) { mpv.addSub(styled, tr.name, true, tr.lang); assCanvas.hidden = true; remember(key, { sub: tr.id }); void reportFonts(tr, styled); wantPlaceholder(); queueSecond(); return; } }
+    if (mpv) { mpv.setTrack('sub', 'no'); applyTiming(); if (tr?.ass) { mpv.addSub(styled, tr.name, true, tr.lang); assCanvas.hidden = true; remember(key, { sub: tr.id, extSubOn: undefined }); void reportFonts(tr, styled); wantPlaceholder(); queueSecond(); return; } }
     // (Start first: the styled-subtitle renderer, its fonts and the fonts in the video wait for the first frame.)
     if (tr?.ass && !mpv) { await firstFrame; if (current !== tr || c.gone()) return; }
     if (tr?.ass) {
@@ -288,7 +290,7 @@ export function subtitlesPart(c: SubsCtx) {
       const fallback = rf?.fallback ?? { name: 'kt uthman', url: new URL((await import('../assets/fonts/UthmanTN1.woff2')).default, new URL('assets/', document.baseURI)).href };
       const r = await createAssRenderer(video, assCanvas, styled, rf?.urls ?? [], {}, fallback); if (current !== tr || c.gone()) { r?.free(); return; }
       ass = r; if (ass) { ass.setOffset(-subDelay); assCanvas.hidden = false; void applyAssStyle(); } else { assCanvas.hidden = true; noteAssPlain(); } } else { assCanvas.hidden = true; fontReport = null; }
-    remember(key, { sub: tr?.id }); if (tr) wantPlaceholder();
+    remember(key, { sub: tr?.id, ...(tr ? { extSubOn: undefined } : {}) }); if (tr) wantPlaceholder(); // (a page track on: an added mpv-only file no longer the one on)
     // (Chosen while paused: the line of this moment shown now, not at the next play or seek.)
     drawSubs(video.currentTime); queueSecond(); if (tr) maybeAutoSync(tr);
   }
@@ -495,14 +497,22 @@ export function subtitlesPart(c: SubsCtx) {
   })();
   // Subtitles beside a local file (same base name) are offered first: the text ones read here; with mpv, every other
   // subtitle file REX loads (Blu-ray .sup, DVD .idx/.sub, TTML, SAMI, LRC… — sidecarSubs.ts) handed to it by its path.
-  void (async () => {
-    if (!src.localPath) return; const SC = await import('./sidecarSubs'); const plan = SC.sidecarPlan(src.localPath, await siblingFiles(src.localPath), !!mpv);
+  // (Each file once: one fetched from a network storage may be both found at the start and told of as it arrives.)
+  const sideSeen = new Set<string>();
+  async function sideLoad(paths: string[], late = false): Promise<void> {
+    if (!src.localPath || c.gone()) return; const fresh = paths.filter((x) => !sideSeen.has(x)); fresh.forEach((x) => sideSeen.add(x)); if (!fresh.length) return;
+    const SC = await import('./sidecarSubs'); const plan = SC.sidecarPlan(src.localPath, fresh, !!mpv);
     // (A computer's mpv finds the files in the video's own folder itself — sub-auto «all», mpvwin/imp.rs —: only those
-    // elsewhere, the show's Subtitles folder, handed to it there; a phone's finds none, sub-auto «no».)
+    // elsewhere, the show's Subtitles folder, handed to it there; a phone's finds none, sub-auto «no». One arriving
+    // after the start is handed to it either way: mpv looked before it was there.)
     const vdir = src.localPath.replace(/[\\/][^\\/]*$/, '');
-    for (const f of plan.mpv.filter((x) => phoneMpv || x.replace(/[\\/][^\\/]*$/, '') !== vdir)) { if (c.gone()) return; const nm = f.split(/[\\/]/).pop()!; const lg = langOfTrack({ name: nm }); mpv!.command('sub-add', f, 'auto', nm, ...(lg ? [lg] : [])); }
-    const list = plan.page; for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; tr.lastResort = list.length === 1; offer(tr); } } }
-  })();
+    for (const f of plan.mpv.filter((x) => late || phoneMpv || x.replace(/[\\/][^\\/]*$/, '') !== vdir)) { if (c.gone()) return; const nm = f.split(/[\\/]/).pop()!; const lg = langOfTrack({ name: nm }); mpv!.command('sub-add', f, 'auto', nm, ...(lg ? [lg] : [])); }
+    const list = plan.page; for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; tr.lastResort = !late && list.length === 1; offer(tr); } } }
+  }
+  // (A network video's subtitle file that came after it opened — views/files.ts remoteSidecars —: taken now.)
+  const onFetchedSubs = (e: Event) => { const d = (e as CustomEvent<{ video: string; subs: string[] }>).detail; if (d && d.video === src.localPath) void sideLoad(d.subs, true); };
+  window.addEventListener('kt-fetched-subs', onFetchedSubs);
+  void (async () => { if (src.localPath) await sideLoad(await siblingFiles(src.localPath)); })();
   // (REX) A video played from a direct web address (not a site's page, a playlist or a nameless stream): the usual
   // subtitle names tried at the same address — sidecarSubs.ts networkSidecars —, each loaded when it is there.
   void (async () => {
@@ -520,7 +530,8 @@ export function subtitlesPart(c: SubsCtx) {
   void (async () => {
     const A = await import('./addedSubs'); const kept = await A.addedFor(key); if (!kept.length || c.gone()) return;
     for (const f of kept) {
-      if (f.path && !/\.(srt|ass|ssa|vtt|zip|gz)$/i.test(f.name)) { if (mpv) mpv.command('sub-add', f.path, 'auto', f.name); continue; }
+      // (A file only mpv reads — a .sup, an .idx —: turned on again when it was the one on, else added quietly.)
+      if (f.path && !/\.(srt|ass|ssa|vtt|zip|gz)$/i.test(f.name)) { if (mpv) { const on = mem?.extSubOn === f.path && !chosenByHand && !offAtOpen(); if (on) { chosenByHand = true; if (current) await useTrack(null); } mpv.command('sub-add', f.path, on ? 'select' : 'auto', f.name); } continue; }
       const tr = await addTrackFromBytes(f.name, f.bytes, f.lang); if (!tr || c.gone()) continue; if (f.path) tr.path = f.path;
       if (mem?.sub === tr.id && !chosenByHand && !offAtOpen()) { chosenByHand = true; await useTrack(tr); }
     }
@@ -927,7 +938,7 @@ export function subtitlesPart(c: SubsCtx) {
     // (The second let go first: mpv will not show one track in both slots.)
     if (!sameSlot(was[1], next[1]) && was[1]) { if (was[1].k === 'mpv') mpv?.set('secondary-sid', 'no'); else secondary = null; }
     if (!sameSlot(was[0], next[0])) {
-      const n0 = next[0];
+      const n0 = next[0]; if (memoryOf(key)?.extSubOn) remember(key, { extSubOn: undefined }); // (another main one: the added mpv file no longer the one on)
       if (!n0) { if (current) await useTrack(null); else mpv?.setTrack('sub', 'no'); }
       else if (n0.k === 'page') { const tr = pageOf(n0); await useTrack(tr); const pf = tr ? packTracks.get(tr.id) : undefined; if (pf && packInfo && pf !== packInfo.file) void packChose(pf); }
       else { if (current) await useTrack(null); mpv?.setTrack('sub', n0.id as number); }
@@ -1001,7 +1012,7 @@ export function subtitlesPart(c: SubsCtx) {
   async function pickPath(path: string, name: string, sh: { close(): void }): Promise<boolean> {
     if (/\.(srt|ass|ssa|vtt|zip|gz)$/i.test(name)) { const b = await readLocal(path); if (!b) { toast(t('subsCantRead'), 'error'); return false; } const ok = await loadPicked([{ name, bytes: b }]); if (ok) { keepPicked(name, b, path); sh.close(); } return ok; }
     if (!mpv) { toast(t('subPickNeedsMpv'), 'error'); return false; }
-    if (current) await useTrack(null); byHand(); mpv.command('sub-add', path, 'select', name); keepPicked(name, new Uint8Array(0), path); toast(t('subsLoaded', { name })); sh.close(); return true;
+    if (current) await useTrack(null); byHand(); mpv.command('sub-add', path, 'select', name); remember(key, { extSubOn: path }); keepPicked(name, new Uint8Array(0), path); toast(t('subsLoaded', { name })); sh.close(); return true;
   }
   /** (REX) A file picked by hand kept for this video (addedSubs.ts): added again the next time it opens. */
   const keepPicked = (name: string, bytes: Uint8Array, path?: string): void => { void import('./addedSubs').then((A) => A.keepAdded(key, { name, bytes, path })); };
@@ -1541,11 +1552,11 @@ export function subtitlesPart(c: SubsCtx) {
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-subsprefs', onSubsPrefs); window.removeEventListener('kt-subauto', onAutoOn); window.clearTimeout(secondTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
+    dispose(): void { window.removeEventListener('kt-fetched-subs', onFetchedSubs); window.removeEventListener('kt-subsprefs', onSubsPrefs); window.removeEventListener('kt-subauto', onAutoOn); window.clearTimeout(secondTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */
-    restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
+    restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } else if (mpv && subDelay) applyTiming(); },
     /** A subtitle is on (the page's lines, or mpv's own track). */
     subOn: (): boolean => !!(current ?? secondary)?.cues.length || (mpv?.sid() ?? 0) > 0,
     drawSubs, applySubStyle, nudgeSub, subLine, plain, cycleSub, prevSub, liveKey, toggleSubs, subsSheet, autoSubs, dropFontUrls, pickLike,
