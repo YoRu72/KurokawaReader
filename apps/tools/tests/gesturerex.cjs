@@ -62,7 +62,7 @@ async function open(br, port, lang, prefs) {
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
   // ---- the defaults (English)
   {
-    const T = await open(br, port, 'en', {}); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
+    const T = await open(br, port, 'en', { subDragOn: true }); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
     // G1: one tap, the controls at once.
     const h0 = await T.hidden(); await T.tap(cx, cy); await p.waitForTimeout(60); const h1 = await T.hidden();
     ok('G1: a tap shows/hides the controls as the finger lifts (no 0.3 s wait)', h1 !== h0, [h0, h1]);
@@ -145,7 +145,7 @@ async function open(br, port, lang, prefs) {
     ok('G9: no speed pill while held (switched off)', pillNow === '' && (await T.rate()) === 2, pillNow);
     for (let i = 1; i <= 6; i++) { await T.move(cx + i * 12, cy); await p.waitForTimeout(25); } const swiped = await T.rate(); await T.up(); await p.waitForTimeout(250);
     const mem = await p.evaluate(() => { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/kt\.player\.memory/.test(k)) { const m = JSON.parse(localStorage.getItem(k)); for (const v of Object.values(m)) if (v.holdSpeed) return v.holdSpeed; } } return null; });
-    ok('G7: «Per video»: a swiped speed kept for this video only', swiped > 2 && mem === swiped / 1 && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).longPressSpeed)) === 2, [swiped, mem]);
+    ok('G7: «Per video»: a swiped speed kept for this video only', swiped > 2 && mem === swiped / 1 && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).longPressSpeed ?? 2)) === 2, [swiped, mem]);
     // G25: the level bar wide while the finger swipes, narrow again after.
     await T.drag(s.l + s.w * 0.8, cy + 60, s.l + s.w * 0.8, cy - 80); await p.waitForTimeout(60);
     const during = await p.evaluate(() => { const l = document.querySelector('.kt-level'); return { cls: l.className, w: l.querySelector('.kt-level-track').getBoundingClientRect().width }; });
@@ -163,7 +163,7 @@ async function open(br, port, lang, prefs) {
   }
   // ---- Arabic; the hold and the subtitle drag off
   {
-    const T = await open(br, port, 'ar', { holdSpeedOn: false, subDrag: false, reverseDoubleTap: true, pinchZoom: false }); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
+    const T = await open(br, port, 'ar', { holdSpeedOn: false, reverseDoubleTap: true, pinchZoom: false }); const { p } = T; const s = await T.stage(); const cx = s.l + s.w / 2, cy = s.t + s.h * 0.38;
     await T.down(cx, cy); await p.waitForTimeout(800); const r = await T.rate(); await T.up(); await p.waitForTimeout(300);
     ok('G6: «Hold for speed» off: a held finger changes nothing', r === 1, r);
     await p.waitForTimeout(500);
@@ -174,7 +174,8 @@ async function open(br, port, lang, prefs) {
     const vr = await p.evaluate(() => { const cs = getComputedStyle(document.querySelector('.kt-player')); return { t: parseFloat(cs.getPropertyValue('--vr-t')) || 0, h: parseFloat(cs.getPropertyValue('--vr-h')) || 0 }; });
     if (!(await T.hidden())) { await T.tap(cx, cy); await p.waitForTimeout(500); }
     const sy = s.t + (vr.h ? vr.t + vr.h - 15 : s.h - 40); await T.down(cx, sy); await p.waitForTimeout(200); for (let i = 1; i <= 6; i++) { await T.move(cx, sy - i * 12); await p.waitForTimeout(30); } await T.up(); await p.waitForTimeout(250);
-    ok('G21: the subtitle drag off: its place unchanged', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos ?? 100)) === 100);
+    ok('G21: the subtitle drag off (the default): its place unchanged', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos ?? 100)) === 100);
+    ok('G22 off: no «drag the subtitle» notice was shown or counted while the drag is off', (await p.evaluate(() => (JSON.parse(localStorage.getItem('kt.player')).subPosHints ?? 0))) === 0 && !(await p.evaluate(() => /Drag the subtitle|اسحب/.test(document.querySelector('.kt-hpill')?.textContent ?? ''))));
     // A second finger with «Pinch to zoom» off: the first finger's drag is not measured from it (no seek, no level).
     { await p.waitForTimeout(400); await T.reset(); const A = (dx) => ({ x: s.l + 60 + dx, y: cy, id: 1 }), B = { x: s.l + s.w - 60, y: cy, id: 2 };
       await T.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A(0)] }); await p.waitForTimeout(30);
