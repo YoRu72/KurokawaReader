@@ -96,9 +96,12 @@ if (require.main === module) (async () => {
       await p.keyboard.press('Escape'); await p.waitForTimeout(800); await p.waitForSelector('.dc-rail[data-row="series:top"] .dc-land');
       // card menu: set as background
       await p.click('.dc-rail[data-row="series:top"] .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu');
+      // (The menu's rows come in two steps — the title's own, the watchlist's, after —: «Set as background» stays last.)
+      await p.waitForFunction(() => /background|خلفية/.test(document.querySelector('.lib-menu .dest-row:last-child')?.textContent || ''), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
       const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => b.textContent.trim()));
-      ok(`${tag}: the card's menu offers «Set as background»`, menu.length === 3, menu);
-      await p.click('.lib-menu .dest-row >> nth=2'); await p.waitForFunction(() => /scene:user:/.test(JSON.parse(localStorage.getItem('kt.settings') || '{}').animBg || ''), null, { timeout: 15000 }).catch(() => undefined);
+      const bgAt = menu.findIndex((x) => /background|خلفية/i.test(x));
+      ok(`${tag}: the card's menu offers «Set as background» (its last row)`, bgAt >= 2 && bgAt === menu.length - 1 && menu.filter((x) => /background|خلفية/i.test(x)).length === 1, menu);
+      await p.click(`.lib-menu .dest-row >> nth=${bgAt}`); await p.waitForFunction(() => /scene:user:/.test(JSON.parse(localStorage.getItem('kt.settings') || '{}').animBg || ''), null, { timeout: 15000 }).catch(() => undefined);
       const bg = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); return { bg: s.animBg, lib: (s.animBgLib || []).map((x) => x.name) }; });
       ok(`${tag}: the title's wide picture copied into the background library and chosen`, /^scene:user:/.test(bg.bg || '') && bg.lib.length === 1 && /Glass Harbour 0/.test(bg.lib[0]), bg);
       ok(`${tag}: no page errors`, !p.errs.length, p.errs);
