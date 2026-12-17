@@ -40,7 +40,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
           { Id: 'm1', Name: 'Big Film', Type: 'Movie', IsFolder: false, ProductionYear: 2024, RunTimeTicks: 72000000000, ProviderIds: { Imdb: 'tt0000001' }, UserData: { PlayedPercentage: 40, PlaybackPositionTicks: 600000000 },
             MediaSources: [{ Id: 'src1', Bitrate: 8000000, MediaStreams: [{ Type: 'Video', Index: 0, Height: 1080 }, { Type: 'Subtitle', Index: 2, Codec: 'subrip', Language: 'eng', DisplayTitle: 'English', IsExternal: true }, { Type: 'Subtitle', Index: 3, Codec: 'ass', Language: 'jpn', DisplayTitle: 'Japanese', IsExternal: false, IsTextSubtitleStream: true }] }] },
           { Id: 'e1', Name: 'Pilot', Type: 'Episode', IsFolder: false, SeriesId: 'ser1', SeriesName: 'Paper Lanterns', IndexNumber: 1, ParentIndexNumber: 1, RunTimeTicks: 15000000000, MediaSources: [{ Id: 'src2', MediaStreams: [{ Type: 'Video', Index: 0, Height: 480 }] }] }] }) };
-        if (r.method === 'PROPFIND') return { status: 207, headers: {}, body: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/Shows/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/movie%20one.mkv</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1000000</d:getcontentlength></d:prop></d:propstat></d:response><d:response><d:href>/dav/notes.txt</d:href><d:propstat><d:prop><d:resourcetype/></d:prop></d:propstat></d:response></d:multistatus>' };
+        if (r.method === 'PROPFIND') return { status: 207, headers: {}, body: '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/Shows/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/movie%20one.mkv</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1000000</d:getcontentlength></d:prop></d:propstat></d:response><d:response><d:href>/dav/movie%20two.mkv</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1000000</d:getcontentlength></d:prop></d:propstat></d:response><d:response><d:href>/dav/notes.txt</d:href><d:propstat><d:prop><d:resourcetype/></d:prop></d:propstat></d:response></d:multistatus>' };
         return { status: 404, headers: {}, body: '' };
       },
       proxyUrl: async (o) => { window.__calls.push(['proxy', o.url, o.headers && o.headers.Authorization]); return { url: 'http://127.0.0.1:1/proxied' }; },
@@ -140,10 +140,16 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.fill('.sheet input[type=url]', 'https://nas.local/dav'); await p.fill('.sheet input[autocomplete=username]', 'u'); await p.fill('.sheet input[type=password]', 'p');
   await p.locator('.sheet .btn.primary', { hasText: 'Connect' }).click(); await p.waitForSelector('.video-row:has-text("movie one.mkv")', { timeout: 8000 });
   const dav = await p.$$eval('.videos-list > *', (e) => e.map((x) => x.innerText.replace(/\s+/g, ' '))); console.log('webdav:', dav.join(' | '));
-  check('WebDAV: folders first, videos, nothing else', dav.length === 2 && /Shows/.test(dav[0]) && /movie one/.test(dav[1]));
+  check('WebDAV: folders first, videos, nothing else', dav.length === 3 && /Shows/.test(dav[0]) && /movie one/.test(dav[1]) && /movie two/.test(dav[2]));
   await p.click('.video-row:has-text("movie one.mkv")'); await p.waitForTimeout(800);
   const px = await p.evaluate(() => window.__calls.find((c) => c[0] === 'proxy')); console.log('proxy:', JSON.stringify(px));
   check('a WebDAV video played through the signed relay', !!px && px[1] === 'https://nas.local/dav/movie%20one.mkv' && /^Basic /.test(px[2]));
+  // (The whole folder is the queue, but only the tapped video asks the relay up front; the next asks when it plays.)
+  const proxies = () => p.evaluate(() => window.__calls.filter((c) => c[0] === 'proxy').map((c) => c[1]));
+  check('WebDAV: one relay address asked when the folder opens, not one per video', (await proxies()).length === 1, await proxies());
+  await p.evaluate(() => { document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-player button[aria-label="Next"]')?.click(); }); await p.waitForTimeout(800);
+  check('WebDAV: the folder queued — Next asks the relay for the next video only then', JSON.stringify(await proxies()) === JSON.stringify(['https://nas.local/dav/movie%20one.mkv', 'https://nas.local/dav/movie%20two.mkv']), await proxies());
+  check('WebDAV: the next video playing, its name shown', await p.evaluate(() => /movie two/.test(document.querySelector('.kt-player')?.textContent ?? '')));
   check('no page errors', !errors.length);
   await br.close(); web.close(); try { fs.unlinkSync(CLIP); } catch { /* */ }
   if (errors.length) { console.log('errors', errors.slice(0, 3)); process.exit(1); } console.log('all passed');

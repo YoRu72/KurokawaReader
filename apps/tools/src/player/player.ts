@@ -578,9 +578,11 @@ export function openPlayer(src: PlayerSource): void {
   /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile). */
   function openItem(it: PlayerSource, list: PlayerSource[]) {
     miniCarry = mini; goingOn = true; close();
-    // (A library folder's queue — views/videosLocal.ts —: each file's address asked for only when it plays.)
-    if (it.url.startsWith('kt-local:') && it.localPath) {
-      void import('./files').then((F) => F.localFileUrl(it.localPath!)).catch(() => null).then((u) => {
+    // (A library folder's queue — views/videosLocal.ts —, a server folder's — views/videos.ts —: each file's address
+    // asked for only when it plays.)
+    const lazy = it.url.startsWith('kt-lazy:') && it.resolve ? it.resolve : it.url.startsWith('kt-local:') && it.localPath ? () => import('./files').then((F) => F.localFileUrl(it.localPath!)) : null;
+    if (lazy) {
+      void lazy().catch(() => null).then((u) => {
         if (!u) { toast(t('playerCantPlay'), 'error'); return; }
         const n = { ...it, url: u }; openPlayer({ ...n, playlist: list.map((x) => (x === it ? n : x)), after: src.after, another: src.another });
       }); return;

@@ -214,8 +214,11 @@ async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   // (LIB-03) The whole folder as the queue — a season of 150 episodes plays on to its end.
   // (A media server's video carries its id there: the server told how far it got and when watched — src/media/report.ts.)
   const metaOf = (x: Entry) => (s.type === 'webdav' ? undefined : { title: x.meta?.title ?? x.name, season: x.meta?.season, episode: x.meta?.episode, srv: s.id, srvItem: x.id });
-  const playlist = (await Promise.all(vids.map(async (x) => ({ url: await resolve(x).catch(() => ''), name: x.name, meta: metaOf(x) })))).filter((x) => x.url);
-  const url = await resolve(vids[i]); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
+  const url = await resolve(vids[i]).catch(() => ''); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
+  // (Only the one tapped goes through the relay now; the others are stubs whose relay address is asked when each plays
+  // — player.ts openItem —, so a folder of hundreds opens as fast as one video.)
+  const relayed = (x: Entry) => !!(x.headers && plug()?.proxyUrl);
+  const playlist = vids.map((x, k) => (k === i ? { url, name: x.name, meta: metaOf(x) } : !x.url ? null : relayed(x) ? { url: `kt-lazy:${s.id}:${k}:${x.url}`, name: x.name, meta: metaOf(x), resolve: () => resolve(x) } : { url: x.url, name: x.name, meta: metaOf(x) })).filter((x): x is NonNullable<typeof x> => !!x);
   if (s.type === 'webdav' && !plug()?.proxyUrl && vids[i].headers) toast(t('serversNoRelay'));
   // (Its headers kept with it: another app reads it through the relay — on a computer too, where the page has none.)
   // (Plex: the subtitle files the server keeps beside it, loaded too.)

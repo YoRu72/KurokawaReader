@@ -15,6 +15,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   /** A stream's fresh address when the one it has expired (an online episode's server asked again). A download's
    *  stream asks the engine again by itself. */
   renew?: () => Promise<string>;
+  /** A queue's item whose address is asked for only when it plays (a server folder's video through the relay): its
+   *  `url` a `kt-lazy:` stub until then (player.ts openItem). */
+  resolve?: () => Promise<string>;
   /** Called when the player is left for good (not for the next episode): the chooser the stream was picked in is put back. */
   after?: () => void;
   /** Another stream to choose when this one fails (the chooser again). */
