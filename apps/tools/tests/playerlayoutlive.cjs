@@ -75,7 +75,8 @@ async function phone(br, port, lang) {
   await p.evaluate(() => { const b = document.querySelector('.kt-chap'); b.click(); b.click(); }); await p.waitForTimeout(500);
   const t1 = await p.evaluate(() => document.querySelector('.kt-video').currentTime); check(`${L} G16 a double tap on the pill: the next chapter (4 s)`, Math.abs(t1 - 4) < 0.3 && !(await p.$('.sheet')), t1);
   await wake(p); await hold(p, '.kt-chap'); await p.waitForTimeout(300);
-  check(`${L} C9 the pill held: a bookmark here`, /🔖/.test(await p.evaluate(() => document.querySelector('.kt-flash')?.textContent || '')));
+  // (The player's short notes are said in the pill at the top now — phHud.say —, no longer a .kt-flash.)
+  check(`${L} C9 the pill held: a bookmark here`, /🔖/.test(await p.evaluate(() => { const e = document.querySelector('.kt-hpill.kt-say'); return e && !e.hidden ? e.textContent : ''; })));
   await p.evaluate(() => { document.querySelector('.kt-video').currentTime = 2; }); await p.waitForTimeout(300);
   // ---- C6: the speed button
   await wake(p);
@@ -207,6 +208,20 @@ async function phone(br, port, lang) {
   await wake(s3.p);
   check(`${L} C16 «Play controls: bottom bar»: play at the start of the bottom row, the centre empty`, await s3.p.evaluate(() => !!document.querySelector('.kt-bottom .kt-rg.bl [data-lbtn="play"]') && document.querySelector('.kt-ctr').hidden));
   await snap(s3.p, `phone-portrait-${lang}-play-bottom`); await s3.ctx.close();
+  // ---- a layout saved before the play queue's button (no «knows»): with a queue, the button is put in before More; one
+  // saved knowing it and leaving it out keeps it out
+  const cap = (ids) => [{ id: 'a', g: ids }]; const OLD = { tr: cap(['subs', 'audio', 'batch', 'more']), center: [{ id: 'c', b: 'play' }], bl: cap(['lock', 'turn']), br: cap(['grid']), ptr: cap(['subs', 'audio', 'batch', 'more']), pcenter: [{ id: 'd', b: 'play' }], pb: cap(['lock', 'turn', 'grid']) };
+  const s4 = await open(br, port, lang, { width: 390, height: 844 }, { phoneLayout: OLD });
+  const queued = async (knows) => {
+    await s4.p.evaluate((k) => { localStorage.setItem('kt.queue', JSON.stringify([{ id: 'q1', kind: 'tv', mid: 'tt0000001', type: 'series', name: 'Made-up Show', season: 1, episode: 2, added: Date.now() }])); const P = JSON.parse(localStorage.getItem('kt.player')); if (k) P.phoneLayoutKnows = k; localStorage.setItem('kt.player', JSON.stringify(P)); }, knows);
+    await s4.start(); await wake(s4.p); return s4.p.evaluate(() => [...document.querySelectorAll('.kt-top [data-lbtn]')].map((b) => b.dataset.lbtn));
+  };
+  const q1 = await queued(null);
+  check(`${L} a layout saved before the queue's button: with a queue, the button is there, before More`, q1.join() === 'subs,audio,queue,more', q1);
+  await snap(s4.p, `phone-portrait-${lang}-old-layout-queue`);
+  const q2 = await queued(['queue']);
+  check(`${L} a layout saved knowing the queue's button and leaving it out: still out`, q2.join() === 'subs,audio,more', q2);
+  check(`${L} no page errors (old layout)`, !s4.errors.length, s4.errors); await s4.ctx.close();
 }
 
 async function pc(br, port, lang) {
