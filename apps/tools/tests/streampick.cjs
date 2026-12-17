@@ -139,6 +139,18 @@ globalThis.window = globalThis;
   ok('thirty waits at most', nxt === null && polls === 30, polls);
   run = new K.FallbackRun(3); run.mark(list[0], false); run.cancelled = true;
   ok('cancelled (Back, or another stream chosen): nothing more', (await K.nextCandidate(run, list[0], fctx, () => list, () => false, noWait)) === null);
+  // (A first pick made out of order — «Blu-ray first», the release group's match — does not hide the streams before it.)
+  const bdl = [mk({ name: 'b1', url: 'https://cdn.example.test/b1.mp4' }), mk({ name: 'b2', url: 'https://cdn.example.test/b2.mp4' }), mk({ name: 'b3 BluRay', url: 'https://cdn.example.test/b3.mp4', label: 'Show.1080p.BluRay.x264' }), mk({ name: 'b4', url: 'https://cdn.example.test/b4.mp4' })];
+  const bctxF = { ...fctx, bluRay: true }; const bfirst = (await K.pickStream(bdl, bctxF)).pick;
+  run = new K.FallbackRun(3); run.mark(bfirst, false);
+  nxt = await K.nextCandidate(run, bfirst, bctxF, () => bdl, () => false, noWait);
+  ok('«Blu-ray first»: the Blu-ray one far down failing, the next is the first of the others, not only those after it', bfirst?.name === 'b3 BluRay' && nxt?.name === 'b1', [bfirst?.name, nxt?.name]);
+  const bg = [mk({ name: 'g1', url: 'https://cdn.example.test/g1.mp4' }), mk({ name: 'g2', url: 'https://cdn.example.test/g2.mp4' }), mk({ name: 'g3 group', url: 'https://cdn.example.test/g3.mp4', bingeGroup: 'grp' })];
+  const gp = N({ streamAutoPlayMode: 'FIRST_STREAM', streamAutoPlayPreferBingeGroup: true, streamAutoPlayReuseBingeGroup: true });
+  const gfirst = (await K.pickStream(bg, { prefs: gp, torrents: true, binge: { group: 'grp', at: 0 } })).pick;
+  run = new K.FallbackRun(3); run.mark(gfirst, false);
+  nxt = await K.nextCandidate(run, gfirst, { prefs: gp, torrents: true, binge: { group: 'grp', at: 0 } }, () => bg, () => false, noWait);
+  ok('the release group\'s match failing: the next is the first stream not tried', gfirst?.name === 'g3 group' && nxt?.name === 'g1', [gfirst?.name, nxt?.name]);
   ok('failing over is on only with its setting, a mode other than «I choose», and the app\'s own player', K.fallbackActive(N({ streamAutoPlayFallbackOnFailure: true, streamAutoPlayMode: 'FIRST_STREAM' }), false) && !K.fallbackActive(N({ streamAutoPlayFallbackOnFailure: true }), false) && !K.fallbackActive(N({ streamAutoPlayFallbackOnFailure: true, streamAutoPlayMode: 'FIRST_STREAM' }), true));
 
   // ---------- trust ----------

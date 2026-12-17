@@ -189,12 +189,18 @@ export interface PickCtx {
   bluRay?: boolean;
 }
 export interface PickResult { pick: StreamItem | null; ready: StreamItem[]; why?: 'manual' | 'none' | 'invalid' | 'slow'; binge?: boolean }
+/** Picks made out of the streams' order (the last episode's release group, wherever it is): failing over from one
+ *  looks at every stream not tried, not only those after it. */
+const outOfOrder = new WeakSet<StreamItem>();
 /** The stream to start among those gathered so far, by the settings; `pick` null when none may be (the list then). */
 export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matchTexts): Promise<PickResult> {
   const p = effectivePrefs(ctx.prefs, !!ctx.nextEpisode);
+  // («Blu-ray first»: the Blu-ray streams moved ahead of the others, each side in the order the mode gives.)
+  const bd = ctx.bluRay ?? bluRayFirstSetting(); const disc = <T extends StreamItem>(xs: T[]) => (bd ? bluRayFirst(xs, streamText) : xs);
   let pool = items;
-  // (Best by score: the order is the score's, so only what was tried is left out, not what comes before it.)
-  if (ctx.after && p.streamAutoPlayMode !== 'BEST') { const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
+  // (Best by score: the order is the score's, so only what was tried is left out, not what comes before it. Otherwise
+  // «after» the failed one in the order it was picked in: Blu-ray first, the Blu-ray streams ahead.)
+  if (ctx.after && p.streamAutoPlayMode !== 'BEST') { pool = disc(pool); const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
   if (ctx.tried?.size) pool = pool.filter((s) => !ctx.tried!.has(playbackId(s)));
   // (A banner, a program or archive, a trailer, a fake group or a file under 5 MiB is never picked: ./trust.ts; nor
   // one that lately did not play: ./dead.ts. The kind of stream asked for — ./mode.ts — among what is left.)
@@ -208,11 +214,9 @@ export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matc
     bingeHit = (want ? same.find((s) => s.filename && normName(s.filename) === want) : undefined) ?? (b.infoHash ? same.find((s) => s.infoHash === b.infoHash) : undefined) ?? same[0] ?? null;
   }
   const bingeOnly = (p.streamAutoPlayMode === 'MANUAL' && !!b?.group) || (!!ctx.nextEpisode && p.streamAutoPlayPreferBingeGroup && (!p.streamAutoPlayNextEpisodeEnabled || !p.streamAutoPlayNextEpisodeFallbackEnabled));
-  if (bingeHit) return { pick: bingeHit, ready: [bingeHit], binge: true };
+  if (bingeHit) { outOfOrder.add(bingeHit); return { pick: bingeHit, ready: [bingeHit], binge: true }; }
   if (bingeOnly) return { pick: null, ready: [], why: 'none', binge: true };
   if (p.streamAutoPlayMode === 'MANUAL') return { pick: null, ready: [], why: 'manual' };
-  // («Blu-ray first»: the Blu-ray streams moved ahead of the others, each side in the order the mode gives.)
-  const bd = ctx.bluRay ?? bluRayFirstSetting(); const disc = <T extends StreamItem>(xs: T[]) => (bd ? bluRayFirst(xs, streamText) : xs);
   if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands, { ...ctx.score, bandwidth: p.streamBandwidthMbps, byOrder: p.streamFollowOrder }); const top = bd ? bluRayPick(r) : r.primary; const ready = top ? [top, ...disc(r.all.map((x) => x.s).filter((x) => x !== top))] : []; return { pick: top, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
   if (p.streamAutoPlayMode === 'FIRST_STREAM') { const xs = disc(cands); return { pick: xs[0] ?? null, ready: xs, ...(xs.length ? {} : { why: 'none' as const }) }; }
   if (!regexConfigured(p.streamAutoPlayRegex)) return { pick: null, ready: [], why: 'invalid' };
@@ -269,7 +273,7 @@ export async function nextCandidate(run: FallbackRun, failed: StreamItem, ctx: O
   for (let poll = 0; ; poll++) {
     if (run.cancelled) return null;
     const all = items(); run.excludes(all, failed);
-    const r = await pickStream(all, { ...ctx, nextEpisode: false, binge: undefined, tried: run.tried, after: run.last });
+    const r = await pickStream(all, { ...ctx, nextEpisode: false, binge: undefined, tried: run.tried, after: run.used === 0 && outOfOrder.has(failed) ? undefined : run.last });
     if (r.pick && ctx.stub && (await ctx.stub(r.pick))) { run.tried.add(playbackId(r.pick)); run.last = playbackId(r.pick); continue; }
     if (r.pick && (!failed.url || r.pick.url !== failed.url)) return r.pick;
     if (r.pick) { run.tried.add(playbackId(r.pick)); continue; }
