@@ -117,7 +117,7 @@ export interface PlayerPrefs {
   customButtons: CustomBtn[];
   /** (C1) The phone's own layout (layout.ts: regions of capsules and lone buttons, sideways and upright apart); none —
    *  the one made from `bar`, `topTools` and `portraitTools`. (C3) The capsules' look: corners, background, border. */
-  phoneLayout?: import('./layout').PhoneLayout; ctlStyle?: import('./layout').CtlStyle;
+  phoneLayout?: import('./layout').PhoneLayout; /** The late buttons (layout.ts LATE) the saved layout already knew. */ phoneLayoutKnows?: string[]; ctlStyle?: import('./layout').CtlStyle;
   /** (C6) The speeds a tap on the speed button steps through. (C16) Where play, previous and next sit (the centre, the
    *  bottom row, hidden), previous and next shown. (G16) A double tap on the chapter pill goes to the next chapter. */
   speedCycle: number[]; playControls: 'center' | 'bottom' | 'hidden'; showPrevNext: boolean; chapterDoubleTap: boolean;

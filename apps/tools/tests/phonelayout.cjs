@@ -55,6 +55,16 @@ const shape = (L, rs) => rs.map((r) => (L[r] ?? []).map((x) => (x.g ? `[${x.g.jo
   const odd = JSON.parse(text); odd.layout.tl.push({ id: 'z', b: 'unknownTool' }); const g2 = LY.decodeShare(JSON.stringify(odd), known); ok('an unknown button dropped, the rest kept', g2.ok && !LY.placedIn(g2.layout, false).includes('unknownTool') && LY.placedIn(g2.layout, false).includes('pip'));
   ok('not a layout: refused', LY.decodeShare('{"a":1}', known).why === 'invalid' && LY.decodeShare('hello', known).why === 'invalid' && LY.decodeShare(JSON.stringify({ ...JSON.parse(text), version: 9 }), known).why === 'invalid');
   ok('nothing pasted: «Clipboard is empty»', LY.decodeShare('   ', known).why === 'empty');
+  // ---- a layout saved before the play queue's button: put in after the batch (both orientations); one that knew it and
+  // took it away keeps it away; a text pasted from then gets it too
+  const old = LY.normalize(D); for (const r of ['tr', 'ptr']) old[r][0].g = old[r][0].g.filter((x) => x !== 'queue');
+  const lt = LY.withLate(old, undefined);
+  ok('late: a saved layout of before the queue gets it after the batch, sideways and upright', shape(lt, ['tr']) === '[chapters,subs,audio,batch,queue,more]' && shape(lt, ['ptr']) === '[subs,audio,batch,queue,more]', [shape(lt, ['tr']), shape(lt, ['ptr'])]);
+  ok('late: a layout that knew the queue and has none keeps none', LY.withLate(old, LY.LATE_IDS) === old && !LY.placedIn(LY.withLate(old, ['queue']), false).includes('queue'));
+  const bare = { tr: [{ id: 'a', b: 'more' }], ptr: [], pb: [{ id: 'g', g: ['lock'] }] }; const lb = LY.withLate(bare, []);
+  ok('late: before a lone More; with no neighbour, at the top right', shape(lb, ['tr']) === 'queue more' && shape(lb, ['ptr']) === 'queue', [shape(lb, ['tr']), shape(lb, ['ptr'])]);
+  const oldText = JSON.parse(LY.encodeShare(old)); delete oldText.knows; const po = LY.decodeShare(JSON.stringify(oldText), known);
+  ok('late: a text copied before the queue gets it; one copied now keeps its choice', po.ok && LY.placedIn(po.layout, true).includes('queue') && !LY.placedIn(LY.decodeShare(LY.encodeShare(old), known).layout, true).includes('queue'));
   const base = LY.normalize(D); const onlyLand = LY.applyShare(base, got.layout, 'land');
   ok('applied sideways: upright kept', shape(onlyLand, LAND) === shape(got.layout, LAND) && shape(onlyLand, PORT) === shape(base, PORT));
   const onlyPort = LY.applyShare(base, got.layout, 'port'); ok('applied upright: sideways kept', shape(onlyPort, LAND) === shape(base, LAND) && shape(onlyPort, PORT) === shape(got.layout, PORT));

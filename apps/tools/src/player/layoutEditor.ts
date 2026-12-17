@@ -168,7 +168,8 @@ export function openLayoutEditor(o: { api: PlayerApi; ctl: Controls; chrome: Pho
     if (save && here) {
       const L = LY.normalize(draft, undefined, true);
       // (The default kept as «none of the reader's own», so the bar's prefs still shape it.)
-      updatePrefs({ phoneLayout: shape(L) === shape(LY.normalize(LY.derivedLayout(getPrefs()), undefined, true)) ? undefined : L, ctlStyle: style });
+      const own = shape(L) !== shape(LY.normalize(LY.derivedLayout(getPrefs()), undefined, true));
+      updatePrefs({ phoneLayout: own ? L : undefined, phoneLayoutKnows: own ? LY.LATE_IDS : undefined, ctlStyle: style });
       if (!hasMore(L, true) || !hasMore(L, false)) { updatePrefs({ fourFingerMore: true }); toast(t('ledNoMore'), 'info', 8000); }
     }
     for (const ev of ['pointerdown', 'pointerup', 'contextmenu', 'dblclick'] as const) root.removeEventListener(ev, block, true);

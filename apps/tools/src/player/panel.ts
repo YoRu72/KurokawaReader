@@ -103,7 +103,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       sw(t('ppFsClockSeconds'), 'fsClockSeconds'), sw(t('ppFsClockEnds'), 'fsClockEnds', t('ppFsClockEndsHint')), sw(t('ppFsClockWindowed'), 'fsClockWindowed', t('ppFsClockWindowedHint'))),
     group(t('ppLayout'), ['bar', 'topTools', 'portraitTools', 'seekBelowButtons', 'playControls', 'showPrevNext', 'phoneLayout', 'ctlStyle'], h('p', { class: 'hint' }, t('playerLayoutHint')),
       // (C1: a layout of the reader's own — the player's «Edit layout» — wins over these lists on a phone; said, with the way back.)
-      ...phoneRows(...(p.phoneLayout ? [h('div', { class: 'row pp-ownlayout' }, h('span', null, t('ppOwnLayout')), h('button', { type: 'button', class: 'btn tonal small', onclick: (e: Event) => { set({ phoneLayout: undefined }); (e.currentTarget as HTMLElement).closest('.pp-ownlayout')?.remove(); } }, t('ppOwnLayoutReset')))] : [])),
+      ...phoneRows(...(p.phoneLayout ? [h('div', { class: 'row pp-ownlayout' }, h('span', null, t('ppOwnLayout')), h('button', { type: 'button', class: 'btn tonal small', onclick: (e: Event) => { set({ phoneLayout: undefined, phoneLayoutKnows: undefined }); (e.currentTarget as HTMLElement).closest('.pp-ownlayout')?.remove(); } }, t('ppOwnLayoutReset')))] : [])),
       groupsList, iconRows(),
       // (C16: play, previous and next in the centre, at the start of the bottom row, or hidden; previous and next shown.)
       ...phoneRows(pick(t('ppPlayControls'), 'playControls', [['center', t('ppPlayCenter')], ['bottom', t('ppPlayBottom')], ['hidden', t('ppPlayHidden')]]), sw(t('ppShowPrevNext'), 'showPrevNext')),

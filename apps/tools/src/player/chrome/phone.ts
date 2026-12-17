@@ -12,7 +12,7 @@ import { h, icon, iconButton, onLongPress } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs } from '../prefs';
 import { customLabel, tapOrDouble, type Controls } from '../controls';
-import { derivedLayout, normalize, cleanStyle, styleVars, buttonsOf, type PhoneLayout, type CtlStyle, type Region, type LNode } from '../layout';
+import { derivedLayout, normalize, withLate, cleanStyle, styleVars, buttonsOf, type PhoneLayout, type CtlStyle, type Region, type LNode } from '../layout';
 import { fmtTime } from '../source';
 import type { Chrome, PlayerApi } from '../core';
 
@@ -99,7 +99,8 @@ export function phoneChrome(api: PlayerApi, ctl: Controls): PhoneChrome {
     // (Playback runs left to right in every language, as on every player: elapsed at the left, the thumb moving right.)
     h('div', { class: 'kt-row', dir: 'ltr' }, timeNow, bar, timeEnd));
   const edit: PhoneEdit = { draft: null, style: null }; let ready = false;
-  const layoutNow = (): PhoneLayout => edit.draft ?? (getPrefs().phoneLayout ? normalize(getPrefs().phoneLayout!) : derivedLayout(getPrefs()));
+  // (A layout saved before a late button — the play queue's — gets it, where it would have been.)
+  const layoutNow = (): PhoneLayout => { const P = getPrefs(); return edit.draft ?? (P.phoneLayout ? withLate(normalize(P.phoneLayout), P.phoneLayoutKnows) : derivedLayout(P)); };
 
   /** A button's element, or null where it has nothing to do now (no playlist, one file, a tool not here). */
   const partOf = (id: string): HTMLElement | null => {

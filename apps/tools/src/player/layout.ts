@@ -56,6 +56,29 @@ export function derivedLayout(p: BarLists): PhoneLayout {
   return { tl: [], tr: l.tr, center: l.centre, bl: l.bl, br: l.br, ptl: [], ptr: u.tr, pcenter: u.centre, pb: [...u.bl, ...u.br] };
 }
 
+// ---- buttons that came after a layout could be saved
+/** Buttons added to the phone's set after its first saved layouts (the play queue's), each with the buttons it goes
+ *  after. A saved layout records which of these it already knew (`knows`, written by the editor and the share text):
+ *  one it knew and does not place was taken away on purpose and stays away; one it never knew is put in. */
+export const LATE: Record<string, string[]> = { queue: ['batch', 'audio', 'subs'] };
+export const LATE_IDS = Object.keys(LATE);
+/** A saved layout with the late buttons it never knew put in, each orientation apart: after the first of its
+ *  neighbours placed (in that capsule, or alone after that button), else before More, else at the end of the top
+ *  right's first capsule, else alone there. */
+export function withLate(L0: PhoneLayout, knows: readonly string[] | undefined): PhoneLayout {
+  const add = LATE_IDS.filter((id) => !(knows ?? []).includes(id)); if (!add.length) return L0;
+  let L = L0;
+  for (const portrait of [false, true]) for (const id of add) {
+    if (find(L, portrait, id)) continue;
+    L = clone(L); const near = LATE[id].map((b) => find(L, portrait, b)).find((x) => !!x) ?? find(L, portrait, 'more');
+    const after = !!near && near.node.b !== 'more' && near.node.g?.[near.i] !== 'more';
+    if (near && near.i >= 0) near.node.g!.splice(near.i + (after ? 1 : 0), 0, id);
+    else if (near) nodes(L, near.r).splice(near.at + (after ? 1 : 0), 0, B(id));
+    else { const r: Region = portrait ? 'ptr' : 'tr'; const g = nodes(L, r).find((x) => x.g); if (g) g.g!.push(id); else nodes(L, r).push(B(id)); }
+  }
+  return L;
+}
+
 // ---- edits (REX's PlayerLayoutOps, the editor's set)
 const clone = (L: PhoneLayout): PhoneLayout => Object.fromEntries(Object.entries(L).map(([k, v]) => [k, (v ?? []).map((x) => ({ ...x, g: x.g ? [...x.g] : undefined }))])) as PhoneLayout;
 const nodes = (L: PhoneLayout, r: Region): LNode[] => (L[r] ??= []);
@@ -157,16 +180,18 @@ export const styleVars = (s: CtlStyle): Record<string, string> => ({
 
 // ---- copy and paste as text (REX's PlayerLayoutShare: a share envelope, forgiving when read)
 export const SHARE_TAG = 'kurokawa-layout'; const SHARE_V = 1;
-export function encodeShare(L: PhoneLayout, style?: CtlStyle): string { return JSON.stringify({ format: SHARE_TAG, version: SHARE_V, layout: normalize(L, undefined, true), ...(style ? { style } : {}) }); }
+export function encodeShare(L: PhoneLayout, style?: CtlStyle): string { return JSON.stringify({ format: SHARE_TAG, version: SHARE_V, layout: normalize(L, undefined, true), knows: LATE_IDS, ...(style ? { style } : {}) }); }
 export type ShareResult = { ok: true; layout: PhoneLayout; style?: CtlStyle } | { ok: false; why: 'empty' | 'invalid' };
 export function decodeShare(raw: string, known: (id: string) => boolean): ShareResult {
   const text = raw.trim(); if (!text) return { ok: false, why: 'empty' };
   try {
-    const o = JSON.parse(text) as { format?: unknown; version?: unknown; layout?: unknown; style?: unknown };
+    const o = JSON.parse(text) as { format?: unknown; version?: unknown; layout?: unknown; style?: unknown; knows?: unknown };
     if (!o || o.format !== SHARE_TAG || typeof o.layout !== 'object' || !o.layout || (typeof o.version === 'number' && o.version > SHARE_V)) return { ok: false, why: 'invalid' };
     const raw2 = o.layout as Record<string, unknown>; const L: PhoneLayout = {};
     for (const r of [...LAND, ...PORT]) if (Array.isArray(raw2[r])) L[r] = (raw2[r] as unknown[]).filter((x): x is LNode => !!x && typeof x === 'object') as LNode[];
-    return { ok: true, layout: normalize(L, known, true), ...(o.style && typeof o.style === 'object' ? { style: cleanStyle(o.style as Partial<CtlStyle>) } : {}) };
+    // (A text from before a late button: that button put in, as for a saved layout of then.)
+    const knows = Array.isArray(o.knows) ? o.knows.filter((x): x is string => typeof x === 'string') : [];
+    return { ok: true, layout: withLate(normalize(L, known, true), knows), ...(o.style && typeof o.style === 'object' ? { style: cleanStyle(o.style as Partial<CtlStyle>) } : {}) };
   } catch { return { ok: false, why: 'invalid' }; }
 }
 /** A pasted layout applied sideways, upright or both: the other orientation's tree kept from `cur`. */
