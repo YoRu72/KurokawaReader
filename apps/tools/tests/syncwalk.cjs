@@ -61,7 +61,9 @@ const EN = { need: "Add your own application's client id first", needSecret: "Ad
       // ---- the card
       const ids = await p.$$eval('.settings-view section.card', (c) => c.map((x) => x.id));
       ok(`${tag}: the Sync card right after AniList`, pc ? (await p.$('#sync')) !== null : ids.indexOf('sync') === ids.indexOf('anilist') + 1, ids);
-      ok(`${tag}: both services named, each marked Beta, the per-profile hint`, await p.evaluate(() => [...document.querySelectorAll('#sync .sync-head h4')].map((x) => x.textContent).join() === 'Trakt,Simkl' && document.querySelectorAll('#sync .sync-beta').length === 2 && !!document.querySelector('#sync .sync-hint')?.textContent.trim()));
+      // (The Stremio account lane put its block in this card too, after the two — views/stremioBlock.ts, stremiowalk.cjs.)
+      const heads = await p.evaluate(() => ({ names: [...document.querySelectorAll('#sync .sync-head h4')].map((x) => x.textContent).join(), beta: document.querySelectorAll('#sync .sync-beta').length, hint: !!document.querySelector('#sync .sync-hint')?.textContent.trim() }));
+      ok(`${tag}: both services named (then Stremio's block), each marked Beta, the per-profile hint`, heads.names === 'Trakt,Simkl,Stremio' && heads.beta === 3 && heads.hint, heads);
       ok(`${tag}: signed out: Sign in disabled with the one-line hint`, await p.evaluate(() => [...document.querySelectorAll('#sync .sync-signin')].every((b) => b.disabled)) && (lang !== 'en' || (await p.textContent(`${blk('trakt')} .sync-need`)).trim() === EN.need));
       ok(`${tag}: the fields masked, Simkl asks no secret`, await p.evaluate(() => [...document.querySelectorAll('#sync input.sync-secret')].every((i) => i.type === 'password') && !!document.querySelector('#sync .sync-svc[data-svc=trakt] .sync-sec') && !document.querySelector('#sync .sync-svc[data-svc=simkl] .sync-sec')));
       ok(`${tag}: the switches are switches (not shown before sign-in), the rewatch switch is there`, await p.evaluate(() => !!document.querySelector('#sync .sync-sw-rewatch input[type=checkbox]') && !document.querySelector('#sync .sync-sw-scrobble')));
