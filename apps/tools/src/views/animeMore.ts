@@ -168,9 +168,18 @@ function threadsCard(a: Anime, signal: AbortSignal): HTMLElement {
       list.append(h('p', { class: 'hint al-more' }, String((e as Error).message ?? e), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => { list.querySelector('.al-more')?.remove(); list.append(h('div', { class: 'spinner small' })); void load(); } }, t('retry'))));
     }
   };
-  // (Asked for only when the card comes near the screen: most visits never scroll this far.)
-  const io = new IntersectionObserver((es) => { if (started || !es.some((x) => x.isIntersecting)) return; started = true; io.disconnect(); void load(); }, { rootMargin: '300px' });
-  io.observe(sec); signal.addEventListener('abort', () => io.disconnect());
+  // (Asked for only when the card comes near the screen: most visits never scroll this far. The margin counts against
+  // the box the page scrolls in — found once the card is on the page —: against the window it would be clipped away by
+  // that box, and the card would be asked for only once already on screen, showing its spinner every time.)
+  let io: IntersectionObserver | null = null;
+  const watch = (): void => {
+    if (signal.aborted || started) return;
+    if (!sec.isConnected) { setTimeout(watch, 400); return; } // (not on the page yet, or left off it by «Arrange this page»)
+    let root: HTMLElement | null = sec.parentElement; while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    io = new IntersectionObserver((es) => { if (started || !es.some((x) => x.isIntersecting)) return; started = true; io?.disconnect(); void load(); }, { root, rootMargin: '300px 0px' });
+    io.observe(sec);
+  };
+  requestAnimationFrame(watch); signal.addEventListener('abort', () => io?.disconnect(), { once: true });
   return sec;
 }
 /** A post's words: plain text, spoilers hidden behind a tap, pictures and videos named, never shown. */
