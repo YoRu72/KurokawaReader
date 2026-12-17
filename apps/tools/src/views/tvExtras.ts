@@ -11,7 +11,7 @@ import { aired } from '../tv/cinemeta';
 /** «Rating 7.4»: one neutral chip. */
 export const ratingChip = (value: string): HTMLElement => h('span', { class: 'chip small p14-rating', role: 'img', 'aria-label': t('ratingChip', { n: localDigits(value) }) }, t('ratingChip', { n: localDigits(value) }));
 export const advisoryLine = (text: string): HTMLElement => h('p', { class: 'src p14-advisory', dir: 'auto' }, t('advisoryLine', { text: `⁨${text}⁩` }));
-export const whereLine = (names: string[]): HTMLElement => h('p', { class: 'src p14-where', dir: 'auto' }, icon('apps'), t('whereToWatch', { names: names.map((n) => `⁨${n}⁩`).join('، ') }));
+export const whereLine = (names: string[]): HTMLElement => h('p', { class: 'src p14-where', dir: 'auto' }, icon('apps'), t('whereToWatch', { names: names.map((n) => `⁨${n}⁩`).join(t('listSep')) }));
 
 /** The alert switch of a title: on, it keeps the episodes known now (so only later ones are told) and asks the system
  *  for notifications once, when the first alert is turned on; under it, while on, what it tells (alertsManager.ts). */

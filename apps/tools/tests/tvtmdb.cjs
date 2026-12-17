@@ -155,6 +155,7 @@ async function app() {
   await p.goto(`${base}/tv/series/${SERIES.imdb}`); await p.waitForSelector('.ep-row'); await p.waitForTimeout(600);
   check('no key: nothing asked of the database or the score services', log.tmdb.length === 0 && log.omdb.length === 0 && log.mdb.length === 0, log);
   check('no key: the cast as a line of text', await p.$('.tv-cast') !== null && await p.$('.tm-cast') === null);
+  check('the cast line joined in the language\'s own way', !(await p.textContent('.tv-cast')).includes('،'), await p.textContent('.tv-cast'));
   // ---- the keys, in Settings
   await p.goto(`${base}/settings/tv`); await p.waitForSelector('.tm-key-tmdb input');
   for (const [sel, v] of [['.tm-key-tmdb input', 'made-up-key'], ['.tm-key-omdb input', 'o-key'], ['.tm-key-mdb input', 'm-key']]) { await p.fill(sel, v); await p.dispatchEvent(sel, 'change'); }
@@ -231,6 +232,10 @@ async function app() {
   check('the down arrow votes down', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.tv.votes')))) [second] === 'down');
   const third = await p.getAttribute('.tm-q-card', 'data-key'); await p.click('.tm-q-btn.skip'); await p.waitForFunction((k) => document.querySelector('.tm-q-card')?.dataset.key !== k, third);
   check('skipped: no vote', !(third in (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.tv.votes'))))));
+  // (Another tab in front, the queue kept behind it: the arrows are that page's, no vote cast.)
+  const votesBefore = await p.evaluate(() => localStorage.getItem('kt.tv.votes')); await p.evaluate(() => { location.hash = '#/downloads'; }); await p.waitForTimeout(400);
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200);
+  check('left the queue: the arrows vote no more', (await p.evaluate(() => localStorage.getItem('kt.tv.votes'))) === votesBefore && !(await p.$('.tm-q-card')));
   check('the votes teach the taste', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.tv.taste') || '[]'))).filter((e) => e.kind === 'up' || e.kind === 'down').length === 2);
   await p.goto(`${base}/tv?tab=queue`); await p.waitForSelector('.tm-q-card');
   check('a title voted on never comes back', ![first, second].includes(await p.getAttribute('.tm-q-card', 'data-key')));

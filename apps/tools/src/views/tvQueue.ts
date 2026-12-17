@@ -65,7 +65,7 @@ export async function queuePage(o: PageArgs): Promise<() => void> {
     stage.replaceChildren(card);
   };
   const btn = (cls: string, ic: string, label: string, v: 'up' | 'down' | null) => h('button', { type: 'button', class: `btn tm-q-btn ${cls}`, 'aria-label': label, onclick: () => cast(v) }, icon(ic), h('span', null, label));
-  const keys = (e: KeyboardEvent) => { if ((e.target as Element | null)?.closest?.('input, textarea')) return; if (e.key === 'ArrowUp') { e.preventDefault(); cast('up'); } else if (e.key === 'ArrowDown') { e.preventDefault(); cast('down'); } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') cast(null); };
+  const keys = (e: KeyboardEvent) => { if (!o.body.isConnected || document.querySelector('.sheet')) return; if ((e.target as Element | null)?.closest?.('input, textarea')) return; if (e.key === 'ArrowUp') { e.preventDefault(); cast('up'); } else if (e.key === 'ArrowDown') { e.preventDefault(); cast('down'); } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') cast(null); };
   window.addEventListener('keydown', keys);
   o.body.replaceChildren(h('div', { class: 'tm-queue' }, h('p', { class: 'hint' }, t('tmQueueHint')), left, stage,
     h('div', { class: 'tm-q-actions' }, btn('down', 'thumbDown', t('tmNotForMe'), 'down'), btn('skip', 'skipFwd', t('tmSkip'), null), btn('up', 'thumbUp', t('tmMoreLikeThis'), 'up'))));

@@ -42,7 +42,7 @@ export async function episodePage(o: PageArgs): Promise<void> {
       h('button', { type: 'button', class: 'btn text small tm-ep-prev', disabled: at <= 0, onclick: () => go(list[at - 1]) }, icon('chevronLeft'), t('tmPrevEpisode')),
       h('button', { type: 'button', class: 'btn text small tm-ep-next', disabled: at < 0 || at >= list.length - 1, onclick: () => go(list[at + 1]) }, t('tmNextEpisode'), icon('chevronRight'))));
   const syn = text ? h('section', { class: 'card anime-synopsis' }, h('h3', null, t('animeSynopsis')), h('p', { dir: 'auto' }, text)) : null;
-  const crew = tmEp?.crew.length ? h('section', { class: 'card tm-crew' }, ...[...new Set(tmEp.crew.map((c) => c.job))].map((job) => h('p', { class: 'src' }, h('b', null, `${job === 'Director' ? t('tvDirector') : t('tmWriters')}: `), ...tmEp!.crew.filter((c) => c.job === job).flatMap((c, i) => [i ? '، ' : '', h('button', { type: 'button', class: 'link-btn', onclick: () => navigate(`/tv?tab=person&q=${c.id}`) }, c.name)])))) : null;
+  const crew = tmEp?.crew.length ? h('section', { class: 'card tm-crew' }, ...[...new Set(tmEp.crew.map((c) => c.job))].map((job) => h('p', { class: 'src' }, h('b', null, `${job === 'Director' ? t('tvDirector') : t('tmWriters')}: `), ...tmEp!.crew.filter((c) => c.job === job).flatMap((c, i) => [i ? t('listSep') : '', h('button', { type: 'button', class: 'link-btn', onclick: () => navigate(`/tv?tab=person&q=${c.id}`) }, c.name)])))) : null;
   o.body.replaceChildren(...[hero, head, syn, peopleRow(t('tmGuests'), tmEp?.guests ?? [], 'tm-guests'), crew, stills.length > 1 ? gallery(tmEp!.stills, t('tmStills')) : null].filter((x): x is HTMLElement => !!x));
 }
 async function watch(tt: string, s: number, e: number): Promise<void> {
