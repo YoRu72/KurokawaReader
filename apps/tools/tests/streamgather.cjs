@@ -218,7 +218,8 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   const flat = tb.flatMap((x) => x.hs);
   ok('with a TorBox key: every hash asked, each once', flat.length === all.size && new Set(flat).size === flat.length, [flat.length, all.size]);
   ok('in batches of 25 at most', tb.every((x) => x.hs.length <= 25) && tb.some((x) => x.hs.length === 25), tb.map((x) => x.hs.length));
-  const rounds = [...new Set(tb.map((x) => Math.round(x.at / 50)))].length; const gaps = tb.slice(1).map((x, i) => x.at - tb[i].at).filter((d) => d > 50);
+  // (Rounds are runs of requests less than 50 ms apart: fixed 50 ms buckets split one round when it straddles a bucket edge.)
+  const gaps = tb.slice(1).map((x, i) => x.at - tb[i].at).filter((d) => d > 50); const rounds = tb.length ? gaps.length + 1 : 0;
   ok('at most once per 1.5 s: the first source\'s hashes at once, the rest together after the gap', tb[0].hs.length < 3 && rounds === 2 && gaps.every((d) => d >= 1490), { first: tb[0].hs.length, gaps, rounds });
   ok('Real-Debrid (its door closed) asks no cache check, only its account\'s own list', asked.filter((u) => /real-debrid/.test(u)).every((u) => /\/torrents\?limit=100$/.test(u)), asked.filter((u) => /real-debrid/.test(u)));
   const first = w.seen.find((x) => x.cached > 0);
