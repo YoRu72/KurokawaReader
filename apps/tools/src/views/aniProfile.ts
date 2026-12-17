@@ -142,12 +142,18 @@ function profilePage(q?: string): View {
   const setFont = (f: string | undefined, onFail?: () => void) => { if (!me || (!f && !v.classList.contains('ap-font'))) return; void import('./aniProfileFont').then((m) => { if (shut) return; fontOff(); fontOff = m.applyFont(v, f, onFail); }); };
   setFont(getSettings().profileFont);
   v.dispose = () => { shut = true; fontOff(); sc.stop(); secScope.stop(); io?.disconnect(); };
+  // (The chosen tab brought into the strip's sight — the strip alone scrolled, not the page; again on the next frame, as a
+  // page opened straight on a section is not in the document yet when its tab is chosen.)
+  const showTab = (strip: HTMLElement, b: HTMLElement) => {
+    const run = () => { const r = b.getBoundingClientRect(), sr = strip.getBoundingClientRect(); if (!sr.width) return; if (r.left < sr.left) strip.scrollLeft -= sr.left - r.left + 24; else if (r.right > sr.right) strip.scrollLeft += r.right - sr.right + 24; };
+    run(); requestAnimationFrame(run);
+  };
   const ctx = (): Ctx => ({ me, user: user!, pc, signal: secScope.next(), go: (s, sub) => open(s, sub), refresh: () => load() });
   const open = (s: Section, sub?: string) => {
     section = s; if (!built || !user) return;
     for (const b of [...built.tabs.querySelectorAll<HTMLElement>('[data-sec]'), ...(built.side?.querySelectorAll<HTMLElement>('[data-sec]') ?? [])]) {
       const on = b.dataset.sec === s; if (b.getAttribute('role') === 'tab') { b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; } else if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-      if (on && b.getAttribute('role') === 'tab') b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (on && b.getAttribute('role') === 'tab') showTab(built.tabs, b);
     }
     secScope.stop(); secScope = scope(); const c = { ...ctx(), sub }; const host = built.sec; host.replaceChildren(); host.setAttribute('aria-labelledby', `ap-tab-${s}`);
     const fill = (p: Promise<{ [k: string]: unknown }>, f: (m: never) => void) => void p.then((m) => { if (!c.signal.aborted) f(m as never); });

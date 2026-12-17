@@ -89,11 +89,13 @@ function composer(posted: (text: string) => void): HTMLElement {
 }
 
 /* ---------------------------------------------------------------- following / followers */
-export function followBtnFor(x: P.PSocialUser): HTMLElement | null {
+export function followBtnFor(x: P.PSocialUser, changed?: (x: P.PSocialUser) => void): HTMLElement | null {
   if (!al.linked() || x.id === al.user()?.id) return null;
-  const b = h('button', { type: 'button', class: 'btn ap-follow' }) as HTMLButtonElement;
+  const b = h('button', { type: 'button', class: 'btn ap-follow', 'data-uid': String(x.id) }) as HTMLButtonElement & { sync?: () => void };
   const set = () => { b.classList.toggle('on', x.isFollowing); b.setAttribute('aria-pressed', String(x.isFollowing)); b.textContent = x.isFollowing ? t('apFollowing') : t('apFollow'); b.setAttribute('aria-label', `${x.isFollowing ? t('apFollowing') : t('apFollow')}: ${x.name}`); };
-  set(); b.onclick = () => { x.isFollowing = !x.isFollowing; set(); void P.change({ k: 'follow', userId: x.id, on: x.isFollowing }).then((r) => { if (!r.sent) toast(t('apKeptForLater')); }, (e) => { x.isFollowing = !x.isFollowing; set(); toast(errText(e), 'error'); }); };
+  // (sync: the same person's button in the other list — Following and Followers — set again from the shared record.)
+  b.sync = set;
+  set(); b.onclick = () => { x.isFollowing = !x.isFollowing; set(); changed?.(x); void P.change({ k: 'follow', userId: x.id, on: x.isFollowing }).then((r) => { if (!r.sent) toast(t('apKeptForLater')); }, (e) => { x.isFollowing = !x.isFollowing; set(); changed?.(x); toast(errText(e), 'error'); }); };
   return b;
 }
 export function userRow(x: P.PSocialUser, end: HTMLElement | null = null, go?: () => void): HTMLElement {
@@ -104,9 +106,24 @@ export function socialSection(c: Ctx, host: HTMLElement): void {
   const box = h('div');
   host.replaceChildren(box);
   netLoad<P.PSocial>({ host: box, signal: c.signal, key: P.socKey(u.id), ask: (net) => P.social(u.id, net), show: (s, b) => {
-    const list = (xs: P.PSocialUser[]) => (xs.length ? h('div', { role: 'list' }, ...xs.map((x) => { const r = userRow(x, followBtnFor(x)); r.setAttribute('role', 'listitem'); return r; })) : h('p', { class: 'ap-empty' }, t('apNoUsers')));
-    if (c.pc) { b.replaceChildren(h('div', { class: 'aps-tabs', 'aria-hidden': 'true' }, h('span', { class: 'chip on' }, t('apFollowing'), h('span', { class: 'apl-n' }, num(s.nFollowing))), h('span', { class: 'chip' }, t('apFollowers'), h('span', { class: 'apl-n' }, num(s.nFollowers)))), h('div', { class: 'ap-soc-cols' }, h('section', null, h('h2', null, t('apFollowing')), list(s.following)), h('section', null, h('h2', null, t('apFollowers')), list(s.followers)))); return; }
-    const draw = () => b.replaceChildren(h('div', { class: 'aps-tabs', role: 'tablist' }, ...([['following', t('apFollowing'), s.nFollowing], ['followers', t('apFollowers'), s.nFollowers]] as const).map(([k, l, n]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === k ? ' on' : ''), 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } }, l, h('span', { class: 'apl-n' }, num(n))))), list(tab === 'following' ? s.following : s.followers));
+    // (One record per person: someone in both lists is the same object, so a follow in one list shows in the other.)
+    const byId = new Map(s.following.map((x) => [x.id, x] as const));
+    s.followers = s.followers.map((x) => { const f = byId.get(x.id); if (!f) return x; f.isFollower = f.isFollower || x.isFollower; return f; });
+    // (One's own page: whom one follows is this very list — someone followed is added to it, the count follows.)
+    const changed = (x: P.PSocialUser) => {
+      if (c.me) {
+        const had = s.following.includes(x);
+        if (x.isFollowing && !had) { const i = s.following.findIndex((y) => y.name.localeCompare(x.name, undefined, { sensitivity: 'base' }) > 0); s.following.splice(i < 0 ? s.following.length : i, 0, x); }
+        s.nFollowing = Math.max(0, s.nFollowing + (x.isFollowing ? 1 : -1));
+      }
+      for (const o of b.querySelectorAll<HTMLElement & { sync?: () => void }>(`.ap-follow[data-uid="${x.id}"]`)) o.sync?.();
+      for (const n of b.querySelectorAll<HTMLElement>('[data-n=following]')) n.textContent = num(s.nFollowing);
+      keep(P.socKey(u.id), s);
+    };
+    const list = (xs: P.PSocialUser[]) => (xs.length ? h('div', { role: 'list' }, ...xs.map((x) => { const r = userRow(x, followBtnFor(x, changed)); r.setAttribute('role', 'listitem'); return r; })) : h('p', { class: 'ap-empty' }, t('apNoUsers')));
+    const n = (k: string, v: number) => h('span', { class: 'apl-n', 'data-n': k }, num(v));
+    if (c.pc) { b.replaceChildren(h('div', { class: 'aps-tabs', 'aria-hidden': 'true' }, h('span', { class: 'chip on' }, t('apFollowing'), n('following', s.nFollowing)), h('span', { class: 'chip' }, t('apFollowers'), n('followers', s.nFollowers))), h('div', { class: 'ap-soc-cols' }, h('section', null, h('h2', null, t('apFollowing')), list(s.following)), h('section', null, h('h2', null, t('apFollowers')), list(s.followers)))); return; }
+    const draw = () => b.replaceChildren(h('div', { class: 'aps-tabs', role: 'tablist' }, ...([['following', t('apFollowing'), s.nFollowing], ['followers', t('apFollowers'), s.nFollowers]] as const).map(([k, l, v]) => h('button', { type: 'button', role: 'tab', class: 'chip' + (tab === k ? ' on' : ''), 'aria-selected': String(tab === k), onclick: () => { tab = k; draw(); } }, l, n(k, v)))), list(tab === 'following' ? s.following : s.followers));
     draw();
   } });
 }
