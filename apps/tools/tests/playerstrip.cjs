@@ -64,7 +64,7 @@ async function run(br, port, form, lang, look) {
     return p.evaluate((id) => { const b = document.querySelector(`.kt-tool-grid button[data-tool="${id}"]`); if (b) { b.click(); return true; } return false; }, id); };
   // (GAP: the sizewalk's own touch rule over what is on screen, and every strip button 8 px inside its strip's edge.)
   const gaps = async (name) => { const f = await G.check(p, { pc, rtl: lang === 'ar', scope: '.kt-fstrip, .kt-shotpad' }); const edge = await p.evaluate(() => [...document.querySelectorAll('.kt-fstrip')].flatMap((st) => { const R = st.getBoundingClientRect(); return [...st.querySelectorAll('.kt-fs-btn')].filter((b) => b.getBoundingClientRect().width).map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.left - R.left, R.right - r.right, r.top - R.top, R.bottom - r.bottom); }); })); for (const x of f) console.log(`GAP ${L} ${name} | ${x}`); check(`${L} ${name}: no controls touching, strip buttons 8 px inside their strip`, !f.length && edge.every((e) => e >= 8 - 0.01), { f, edge: edge.filter((e) => e < 8) }); };
-  if (look) { await lookCheck(p, L, wake, tool); check(`${L} no page errors`, !errors.length, errors); await ctx.close(); return; }
+  if (look) { await lookCheck(p, L, wake, tool, look.subBackground === 'shadow'); check(`${L} no page errors`, !errors.length, errors); await ctx.close(); return; }
   // ---- the sheet
   await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad', { timeout: 4000 });
   const sheet = await p.evaluate(() => { const acts = [...document.querySelectorAll('.kt-shotpad .kt-fp-acts .btn')]; const ti = document.querySelector('.kt-shotpad .kt-fp-title'); return { acts: acts.map((b) => [b.textContent.trim(), Math.round(b.getBoundingClientRect().width)]), titleH: ti.getBoundingClientRect().height, touching: acts.some((b) => { const r = b.getBoundingClientRect(); return [...b.children].some((c) => { const q = c.getBoundingClientRect(); return q.right > r.right + 1 || q.left < r.left - 1; }); }) }; });
@@ -236,7 +236,7 @@ async function run(br, port, form, lang, look) {
 }
 /** The saved picture takes the text colour's and the outline colour's own opacity (the style's colour cards): both at 0
  *  — the line invisible on screen — and the saved frame with subtitles ON is the same as OFF (no ink, no stroke). */
-async function lookCheck(p, L, wake, tool) {
+async function lookCheck(p, L, wake, tool, shadow) {
   await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad', { timeout: 4000 });
   await p.click('.kt-shotpad [data-act="float"]'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]');
   const btn = '.kt-fstrip[data-strip="frames"] [data-id="subs"]'; if ((await p.getAttribute(btn, 'aria-pressed')) !== 'true') await p.click(btn);
@@ -246,10 +246,12 @@ async function lookCheck(p, L, wake, tool) {
     const img = async (b64) => { const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()); const c = new OffscreenCanvas(bm.width, bm.height); const g = c.getContext('2d'); g.drawImage(bm, 0, 0); return { w: bm.width, h: bm.height, d: g.getImageData(0, 0, bm.width, bm.height).data }; };
     const A = await img(on), B = await img(off); let n = 0; for (let i = 0; i < A.d.length; i += 4) if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) > 60) n++; return n;
   }, [on, off]);
-  check(`${L} the text and outline colours at 0 % opacity: the saved picture with subtitles is the same as without (as on screen)`, n < 20, n);
+  // (The shadow look: a see-through text colour keeps its drop shadow, as CSS text-shadow does on screen.)
+  if (shadow) check(`${L} the shadow look with the text colour at 0 % opacity: the line's drop shadow still in the saved picture`, n > 20, n);
+  else check(`${L} the text and outline colours at 0 % opacity: the saved picture with subtitles is the same as without (as on screen)`, n < 20, n);
 }
 (async () => {
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  try { for (const f of FORMS) for (const l of LANGS) await run(br, port, f, l); await run(br, port, FORMS[0], LANGS[0], { frameSubs: true, subColorAlpha: 0, subOutlineAlpha: 0, subBackground: 'none' }); } catch (e) { console.log('FAIL', e); fails++; }
+  try { for (const f of FORMS) for (const l of LANGS) await run(br, port, f, l); await run(br, port, FORMS[0], LANGS[0], { frameSubs: true, subColorAlpha: 0, subOutlineAlpha: 0, subBackground: 'none' }); await run(br, port, FORMS[0], LANGS[0], { frameSubs: true, subColorAlpha: 0, subOutlineAlpha: 0, subBackground: 'shadow' }); } catch (e) { console.log('FAIL', e); fails++; }
   await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

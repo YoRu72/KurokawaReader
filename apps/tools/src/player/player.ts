@@ -1407,8 +1407,10 @@ export function openPlayer(src: PlayerSource): void {
       if (P.subBackground === 'box') { const m = g.measureText(ln).width; const l0 = al === 'left' ? x : al === 'right' ? x - m : x - m / 2; const py = size * 0.18, pxx = size * 0.5; g.fillStyle = rgbA(P.subBoxColor, P.subBgOpacity / 100); g.beginPath(); g.roundRect(l0 - pxx, y - size * 1.2 - py, m + 2 * pxx, size * 1.2 + 2 * py, size * 0.25); g.fill(); }
       if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 2; g.strokeStyle = edge; g.strokeText(ln, x, y - size * 0.12); }
       g.fillStyle = fill;
-      if (P.subBackground === 'shadow') { const dy = (P.subShadow ?? 1.4) * 1.43 * px; for (const [c0, b0, oy] of [[edge, ow, 0], [edge, ow * 1.5, 0], ['rgb(0 0 0 / .8)', 3 * px, dy]] as [string, number, number][]) { g.shadowColor = c0; g.shadowBlur = b0; g.shadowOffsetY = oy; g.fillText(ln, x, y - size * 0.12); } g.shadowColor = 'transparent'; g.shadowOffsetY = 0; }
-      else g.fillText(ln, x, y - size * 0.12);
+      // (Each shadow cast by a solid copy of the line drawn off the picture — a shadow's offset is in the picture's own
+      // pixels —, so a see-through text colour neither fades its shadows nor is painted over itself: CSS text-shadow.)
+      if (P.subBackground === 'shadow') { const dy = (P.subShadow ?? 1.4) * 1.43 * px; const far = hh * 4; g.fillStyle = '#000'; for (const [c0, b0, oy] of [[edge, ow, 0], [edge, ow * 1.5, 0], ['rgb(0 0 0 / .8)', 3 * px, dy]] as [string, number, number][]) { g.shadowColor = c0; g.shadowBlur = b0; g.shadowOffsetY = oy + far; g.fillText(ln, x, y - size * 0.12 - far); } g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; g.fillStyle = fill; }
+      g.fillText(ln, x, y - size * 0.12);
     };
     // (Each line 1.2 em tall, its text's foot 0.12 em above the line's; the lines of a cue upward from the foot of the box.)
     const block = (ls: [string, number, boolean][], foot: number) => { let y = foot; for (const [ln, size, two2] of [...ls].reverse()) { line(ln, y, size, two2); y -= size * 1.2 + (pc ? sp.spacing * px : 0) + 2 * px; } };
