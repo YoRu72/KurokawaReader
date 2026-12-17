@@ -40,7 +40,7 @@ const ADV = { data: { title: { certificate: { rating: 'TV-14' }, parentsGuide: {
   ok('title: the show first, or the episode first', L.titleOrder('Show', 'S1 · E2', true).join('|') === 'Show|S1 · E2' && L.titleOrder('Show', 'S1 · E2', false).join('|') === 'S1 · E2|Show' && L.titleOrder('Film', '', false).join('|') === 'Film|');
   ok('HDR: mpv\'s pq → HDR; with DV in the name → DV; HDR10+ → HDR10+', L.hdrLabel('pq') === 'HDR' && L.hdrLabel('pq', 'Show.S01E01.2160p.DV.HEVC') === 'DV' && L.hdrLabel('hlg', 'x HDR10+ y') === 'HDR10+');
   ok('HDR: mpv saying SDR wins over a name; no transfer known → the name', L.hdrLabel('bt.1886', 'Show HDR') === null && L.hdrLabel(null, 'Show.2160p.HDR.mkv') === 'HDR' && L.hdrLabel(null, 'Show.1080p.mkv') === null && L.hdrLabel(null, 'Show.DoVi.mkv') === 'DV');
-  ok('fine zoom: a fortieth of a stop (+1.7 %), never under 100 % or over 600 %', Math.abs(Q.zoomStep(1, 1) - 1.017) < 0.001 && Q.zoomStep(1, -1) === 1 && Q.zoomStep(6, 1) === 6);
+  ok('fine zoom: a fortieth of a stop (±1.7 %), in the pinch\'s range — under 100 % kept (not jumping to 100 %), never under 50 % or over 800 %', Math.abs(Q.zoomStep(1, 1) - 1.017) < 0.001 && Math.abs(Q.zoomStep(1, -1) - 0.983) < 0.001 && Math.abs(Q.zoomStep(0.6, 1) - 0.61) < 0.001 && Q.zoomStep(0.5, -1) === 0.5 && Q.zoomStep(8, 1) === 8 && Q.zoomStep(6, 1) > 6, [Q.zoomStep(1, -1), Q.zoomStep(0.6, 1), Q.zoomStep(6, 1)]);
   ok('last seconds: 30 s before now; from 0 when less has played; nothing under 1 s', JSON.stringify(Q.lastRange(100, 30)) === '{"a":70,"b":100}' && JSON.stringify(Q.lastRange(12, 30)) === '{"a":0,"b":12}' && Q.lastRange(0.5, 30) === null);
   { const a = A.parseAdvisory(ADV);
     ok('advisory: the rating; «none» left out; the strongest first', a.rating === 'TV-14' && a.items.map((x) => `${x.cat}:${x.sev}`).join() === 'fright:severe,violence:moderate,profanity:mild', a);
@@ -131,7 +131,8 @@ const ADV = { data: { title: { certificate: { rating: 'TV-14' }, parentsGuide: {
       // the shapes' panel
       await p.click('.kt-bottom [data-tool="aspect"]'); await sleep(250);
       const shapes = await p.evaluate(() => [...document.querySelectorAll('.pcx-pop[data-pop="aspect"] [data-a]')].map((b) => b.dataset.a));
-      ok(`${tag}: the shapes' panel — Fit … 21:9, 1.85:1, 2.39:1`, shapes.join() === 'fit,fill,stretch,16:9,4:3,21:9,1.85:1,2.39:1', shapes);
+      // (One list for the panel, the phone's sheet, the picture menu and the key's cycle: picture.ts allAspects().)
+      ok(`${tag}: the shapes' panel — Fit, Fill, Stretch, 4:3 … 32:9, 1.85:1, 2.35:1, 2.39:1`, shapes.join() === 'fit,fill,stretch,4:3,16:9,16:10,21:9,32:9,1.85:1,2.35:1,2.39:1', shapes);
       { const hs = await p.evaluate(() => [...document.querySelectorAll('.pcx-pop[data-pop="aspect"] [data-a]')].map((b) => Math.round(b.getBoundingClientRect().height)));
         ok(`${tag}: the shapes' rows their full 40 px (not shrunk to their text)`, hs.every((x) => x >= 40), hs); }
       await p.click('.pcx-pop [data-a="2.39:1"]'); await p.click('.pcx-pop .pcx-zoom-b[aria-label="Zoom in a little (crop the bars)"]'); await sleep(250);

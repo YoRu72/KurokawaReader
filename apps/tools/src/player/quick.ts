@@ -11,6 +11,7 @@ import { skipPrefs } from './skipPrefs';
 import { openPop, popHead } from './pc/popover';
 import { openMenu } from './menu/host';
 import { getPrefs } from './prefs';
+import { clampZoom } from './picMath';
 import { setDecoding } from './decodingState';
 import type { PlayerApi } from './core';
 
@@ -54,9 +55,10 @@ export function autoSkipMenu(api: PlayerApi, anchor: HTMLElement | null, changed
 }
 
 // ---- the picture's shape
-/** The fine zoom's step: another player's panscan stops (mpv's zoom is a power of two; 0.025 of a stop is under 2 %). */
+/** The fine zoom's step: another player's panscan stops (mpv's zoom is a power of two; 0.025 of a stop is under 2 %),
+ *  in the same range as the pinch, the keys and the picture menu (picMath.ts: 50 %–800 %). */
 export const ZOOM_STOP = 0.025;
-export const zoomStep = (zoom: number, dir: number): number => Math.max(1, Math.min(6, Math.round(zoom * 2 ** (dir * ZOOM_STOP) * 1000) / 1000));
+export const zoomStep = (zoom: number, dir: number): number => clampZoom(Math.round(clampZoom(zoom) * 2 ** (dir * ZOOM_STOP) * 1000) / 1000);
 export function aspectMenu(api: PlayerApi, anchor: HTMLElement | null): void {
   openPop(api, { id: 'aspect', label: t('aspectMenuTitle'), width: 260, cls: 'pcx-aspectmenu', anchor, build: (pop) => {
     const list = h('div', { class: 'pcx-pop-list', role: 'radiogroup', 'aria-label': t('aspectMenuTitle') });

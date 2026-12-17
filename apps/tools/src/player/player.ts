@@ -1244,7 +1244,7 @@ export function openPlayer(src: PlayerSource): void {
   /** The fine zoom (another player's panscan steps): a fortieth of a stop at a time, for an ultrawide's black bars. */
   // (quick.ts loaded on the first step — the shapes' panel waits for it —, then used at once.)
   let quickMod: typeof import('./quick') | null = null;
-  function panStep(d: number): Promise<void> | void { if (!quickMod) return import('./quick').then((q) => { quickMod = q; if (!playerGone) panStep(d); }); zoom = quickMod.zoomStep(zoom, d); applyTransform(); flashText(`${localDigits((zoom * 100).toFixed(1))}%`); }
+  function panStep(d: number): Promise<void> | void { if (!quickMod) return import('./quick').then((q) => { quickMod = q; if (!playerGone) panStep(d); }); zoom = quickMod.zoomStep(zoom, d); panX = PM.clampPan(panX, zoom); panY = PM.clampPan(panY, zoom); applyTransform(); flashText(`${localDigits((zoom * 100).toFixed(1))}%`); }
   /** «Clip the last seconds»: the last N seconds made into a clip at once — with or without the subtitle on, asked. */
   function clipLast() {
     const secs = getPrefs().clipLastSecs || 30;
