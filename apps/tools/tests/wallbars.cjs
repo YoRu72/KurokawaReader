@@ -328,7 +328,7 @@ const alphaOf = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s) || /color\(srgb ([
     await waitFor(p, () => document.querySelector('.bg-sheet .wall-wide')?.dataset.engine === 'scene', null, 8000); await p.waitForTimeout(500);
     const form = await p.evaluate(() => {
       const sh = document.querySelector('.bg-sheet'); const small = [];
-      for (const el of sh.querySelectorAll('button, input[type="range"], [role="switch"], .pick-btn, .bgl-sw, .chip')) { const r = el.getBoundingClientRect(); if (!r.width) continue; const target = el.matches('input[type="range"]') ? r.height + 24 : el.matches('[role="switch"]') ? el.closest('label').getBoundingClientRect().height : r.height; if (target < 47.5 && !el.closest('.sheet-head')) small.push([el.className || el.tagName, el.dataset.bg || el.dataset.preset || el.dataset.bgAct || '', Math.round(target)]); }
+      for (const el of sh.querySelectorAll('button, input[type="range"], [role="switch"], .pick-btn, .bgl-sw, .chip')) { const r = el.getBoundingClientRect(); if (!r.width) continue; const target = el.matches('input[type="range"]') ? r.height : el.matches('[role="switch"]') ? el.closest('label').getBoundingClientRect().height : r.height; if (target < 47.5 && !el.closest('.sheet-head')) small.push([el.className || el.tagName, el.dataset.bg || el.dataset.preset || el.dataset.bgAct || '', Math.round(target)]); }
       const sliders = [...sh.querySelectorAll('.wfx-group input[type="range"]')].map((i) => ({ k: i.dataset.bg, said: i.closest('.mix-slider')?.querySelector('output')?.textContent ?? '' }));
       return { small, keys: [...sh.querySelectorAll('[data-bg]')].map((x) => x.dataset.bg), sliders, wide: sh.scrollWidth <= sh.clientWidth + 1 };
     });
@@ -349,6 +349,31 @@ const alphaOf = (s) => { const m = /rgba?\(([^)]+)\)/.exec(s) || /color\(srgb ([
     ok(`text readable on the phone over a bright sky (lowest ${rd.w}:1 over ${rd.n} texts)`, rd.w >= 4.5 && rd.n > 3, rd);
     await shot(p, 'wallbars-phone-downloads');
     ok('no page errors (6)', !errs.length, errs); await ctx.close();
+  }
+
+  /* ---------- 6b. a small phone (360×640): the pinned previews leave the controls room ---------- */
+  {
+    const { p, ctx, errs } = await open({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, deviceScaleFactor: SHOTS ? 2 : 1 }, { phone: true, settings: { uiMode: 'dark' } }, '#/settings/appearance');
+    await p.waitForSelector('#appearance');
+    const row = p.locator('[data-row="wallpaper"] .pick-btn'); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(300);
+    await p.locator(`.sheet >> text=${T.mine}`).last().click(); await p.waitForTimeout(400);
+    const sky = await p.evaluate(async () => { const b = await window.__mk.bright(1200, 800); return Array.from(new Uint8Array(await b.arrayBuffer())); });
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.locator('[data-bg-add]').click()]);
+    await fc.setFiles({ name: 'bright-sky.png', mimeType: 'image/png', buffer: Buffer.from(sky) });
+    await waitFor(p, () => (JSON.parse(localStorage.getItem('kt.settings')).animBg || '').startsWith('scene:user:'), null, 15000);
+    await p.waitForSelector('[data-bg-act="adjust"]'); await p.locator('[data-bg-act="adjust"]').scrollIntoViewIfNeeded(); await p.locator('[data-bg-act="adjust"]').click();
+    await waitFor(p, () => !!document.querySelector('.bg-sheet .wall-previews'), null, 8000); await p.waitForTimeout(600);
+    const m = await p.evaluate(async () => {
+      const sh = document.querySelector('.bg-sheet'); const body = sh.querySelector('.sheet-body') || sh; const pv = sh.querySelector('.wall-previews');
+      body.scrollTop = 400; await new Promise((r) => setTimeout(r, 250));
+      const r = pv.getBoundingClientRect(); const br = body.getBoundingClientRect(); const vis = Math.max(0, Math.min(r.bottom, br.bottom) - Math.max(r.top, br.top));
+      const range = [...sh.querySelectorAll('input[type="range"]')].map((i) => Math.round(i.getBoundingClientRect().height));
+      body.scrollTop = 0; return { h: Math.round(r.height), vis: Math.round(vis), body: Math.round(br.height), vh: innerHeight, range };
+    });
+    ok(`a small phone: the previews ${m.h} px tall, at most a quarter of ${m.vh} px`, m.h > 60 && m.h <= m.vh * 0.25, m);
+    ok('a small phone: every slider 48 px tall', m.range.length > 5 && m.range.every((x) => x >= 48), m.range);
+    await shot(p, 'wallbars-phone360-sheet');
+    ok('no page errors (6b)', !errs.length, errs); await ctx.close();
   }
 
   /* ---------- 7. the start JS ---------- */

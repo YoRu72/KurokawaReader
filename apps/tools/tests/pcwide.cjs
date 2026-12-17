@@ -11,7 +11,8 @@ let fails = 0; const ok = (name, c, x) => { if (!c) fails++; console.log((c ? 'o
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).unref();
 const now = Date.now();
 const mk = (id, name, state, extra = {}) => ({ id, kind: 'http', name, source: { url: `https://files.example/${id}` }, dir: '/downloads', state, done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: now - 3600e3 * id.charCodeAt(0), engine: 'native', ...extra });
-const TASKS = [mk('a', 'glass-harbour-s01e01.mkv', 'downloading', { done: 4e8, total: 1e9, downSpeed: 2.5e6 }), mk('b', 'orbit.mp4', 'paused', { done: 1e8, total: 5e8 }), mk('c', 'paper-comets.zip', 'done', { done: 7e8, total: 7e8 })];
+const TASKS = [mk('a', 'glass-harbour-s01e01.mkv', 'downloading', { done: 4e8, total: 1e9, downSpeed: 2.5e6 }), mk('b', 'orbit.mp4', 'paused', { done: 1e8, total: 5e8 }), mk('c', 'paper-comets.zip', 'done', { done: 7e8, total: 7e8 }),
+  mk('d', 'unknown-size-stream.ts', 'downloading', { done: 3e7, total: 0, downSpeed: 1e6 }), mk('e', 'broken-link.iso', 'failed', { done: 0, total: 2e9, error: 'HTTP 404 — the server no longer has this file' })];
 
 async function open(br, w, h, hash, settings = {}) {
   const ctx = await br.newContext({ viewport: { width: w, height: h } });
@@ -50,6 +51,23 @@ const BOXES = () => ['.nav-rail', '.downloads-view > .topbar', '.downloads-view 
     const fixed = await p2.evaluate(BOXES); await c2.close();
     ok('1258 x 976: no zoom, no extra column', base.z === 1 && !base.eta && !base.added && base.overflow <= 0, base);
     ok('1258 x 976: the same boxes and sizes as with 100 % chosen by name', JSON.stringify(boxes) === JSON.stringify(fixed), { boxes, fixed });
+  }
+  // ---------- the rows at 1258 and the filters at 1000: a third line keeps the tools level, an unknown size says «—»,
+  // the open search the desk's field, the filters' chips on whole rows
+  for (const w of [1258, 1000]) {
+    const { ctx, p } = await open(br, w, 976, '#/'); await p.waitForSelector('.task-card');
+    const r = await p.evaluate(() => [...document.querySelectorAll('.task-card')].map((c) => { const a = c.querySelector('.task-actions').getBoundingClientRect(); const n = c.querySelector('.task-name').getBoundingClientRect(); const st = c.querySelector('.task-line > [data-k="st"]').getBoundingClientRect(); const sz = c.querySelector('.task-line > [data-k="sz"]');
+      return { id: c.dataset.id, act: Math.round(a.top + a.height / 2), mid: Math.round((n.top + st.bottom) / 2), sz: sz ? sz.textContent : null, szShown: !!sz && sz.getBoundingClientRect().width > 0 }; }));
+    if (w === 1258) {
+      ok('1258: each row\'s tools level with its first two lines, a third line or not (±3 px)', r.every((x) => Math.abs(x.act - x.mid) <= 3), r);
+      const u = r.find((x) => x.id === 'd'); ok(`1258: a download of unknown size says «—» in the Size column (${u?.sz})`, !!u && u.szShown && /—/.test(u.sz), u);
+    }
+    const chips = await p.evaluate(() => { const cs = document.querySelector('.downloads-view .body > .chips'); const kids = [...cs.children].filter((x) => x.getBoundingClientRect().width > 0); const tops = kids.map((x) => Math.round(x.getBoundingClientRect().top)); const segs = kids.filter((x) => x.matches('.chip:not(.sort-chip, .chip-sep ~ .chip)')); return { lines: new Set(tops).size, segLines: new Set(segs.map((x) => Math.round(x.getBoundingClientRect().top))).size, over: cs.scrollWidth > cs.clientWidth + 1 }; });
+    ok(`${w}: the filters' state chips on one line (a segmented strip not broken), nothing past the edge`, chips.segLines === 1 && !chips.over, chips);
+    await p.click('.downloads-view > .topbar .topbar-actions > .icon-btn[data-icon="search"]'); await p.waitForTimeout(300);
+    const f = await p.evaluate(() => { const i = document.querySelector('.dl-search .search-input'); const cs = getComputedStyle(i); return { h: Math.round(i.getBoundingClientRect().height), r: parseFloat(cs.borderTopLeftRadius) }; });
+    ok(`${w}: the open search is the desk's field (${f.h} px, corner ${f.r} px, not a pill)`, f.h === 44 && f.r < 16, f);
+    await ctx.close();
   }
   let grid1258;
   { const { ctx, p } = await open(br, 1258, 976, '#/tv?tab=browse'); await p.waitForSelector('.kc-grid .kc', { timeout: 15000 }).catch(() => {}); grid1258 = await p.evaluate(GRID); await ctx.close(); }

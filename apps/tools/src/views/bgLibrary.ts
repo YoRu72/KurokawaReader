@@ -95,6 +95,7 @@ html.pc .sheet.wall-sheet{max-width:720px}
 .wall-sheet .wall-previews{position:sticky;top:-12px;z-index:3;padding-block:6px 10px;background:var(--th-solid-high,var(--md-surface-container-high,var(--md-surface)));box-shadow:0 10px 12px -12px rgb(0 0 0 / .45)}
 @media (max-height:640px){.wall-sheet .wall-previews{position:static;box-shadow:none}}
 html:not(.pc) .wall-sheet .wall-previews{max-width:340px}
+@media (max-width:420px) and (max-height:760px){html:not(.pc) .wall-sheet .wall-previews{max-width:250px;gap:10px;padding-block:4px 6px}html:not(.pc) .wall-sheet .wall-previews figcaption{font-size:11.5px;line-height:14px}html:not(.pc) .wall-sheet .wall-previews figure{gap:3px}}
 .wfx-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.wfx-head>h4{margin:0;font-size:13.5px;font-weight:650}
 .wfx-head .btn{min-height:36px}html:not(.pc) .wfx-head .btn{min-height:48px}
 .wfx-surf{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--md-on-surface) 10%,transparent)}.wfx-surf>h5{margin:0;font-size:13px;font-weight:600;color:var(--md-on-surface)}

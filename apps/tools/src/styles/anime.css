@@ -418,8 +418,11 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .provider-chips .chip small { margin-inline-start: 4px; }
 /* A name to search the sources by. */
 .torrent-name { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
-.torrent-name .search-input { flex: 1; min-width: 0; height: 44px; }
-.torrent-name .btn { flex: none; }
+.torrent-name .search-input { flex: 1; min-width: min(50%, 180px); height: 44px; text-overflow: ellipsis; }
+/* (On a narrow phone the button gives way, its words cut with an ellipsis, so the name typed keeps half the row: at 360 px
+   the title was squeezed to its first word.) */
+.torrent-name .btn { flex: 0 1 auto; min-width: 48px; }
+.torrent-name .btn > .btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alt-titles { margin-bottom: 8px; } .alt-titles .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-browse .kt-files-list { max-height: none; }
 /* A release's tags (a best-release list's best, the source, the video, the audio…). */
@@ -819,6 +822,8 @@ html:not(.pc) .kt-fn-src > .kt-fn-src-name { flex: 1 1 100%; }
 html.pc .kt-fn-move > .icon-btn { width: 40px; height: 40px; }
 /* (FONTNET-100) The search, the sections (folded: their name, count and a switch for all), each source's last answer. */
 .kt-fn-q { width: 100%; min-height: 48px; box-sizing: border-box; } html.pc .kt-fn-q { min-height: 40px; }
+/* (The sources' head — name, count, search — stays at the top of the page's scroll while the list passes under it.) */
+.kt-fn-srchead { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding-block: 4px 8px; margin-bottom: -8px; background: var(--kt-fn-head-bg, var(--th-solid-mid, var(--md-surface-container, var(--md-surface)))); }
 .kt-fn-total { display: block; color: var(--md-on-surface-variant); font-weight: 400; }
 .kt-fn-group .kt-fn-srcs { max-height: min(560px, 70vh); }
 .kt-fn-sec { display: flex; flex-direction: column; gap: 8px; flex: none; }

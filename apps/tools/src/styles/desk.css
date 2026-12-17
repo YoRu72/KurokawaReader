@@ -173,6 +173,11 @@ html.pc .downloads-view > .body { container: dl / inline-size; }
   html.pc .downloads-view .task-main .kt-spark { grid-column: 4; grid-row: 2; justify-self: end; }
   html.pc .downloads-view .task-main:has(> .task-text > .kt-spark) .task-line > [data-k='sp'] { grid-row: 1; }
   html.pc .downloads-view > .body > .dl-cols { display: flex; }
+  /* (The tools level with the row's first two lines — its columns' middle —, not the middle of a row a third line made
+     taller: there they sat about 10 px low.) */
+  html.pc .downloads-view .task-card { align-items: flex-start; }
+  html.pc .downloads-view .task-card > .task-actions { align-self: flex-start; height: 54px; align-items: center; }
+  html.pc .downloads-view .task-card > .task-pick { align-self: flex-start; margin-top: 16px; }
 }
 /* (The bar only where it says something: a download on its way or paused part-way — not a finished one's full bar, not an
    empty track for one waiting or failed.) */
@@ -321,14 +326,14 @@ html.pc .files-view .files-kinds { flex-wrap: wrap; row-gap: 6px; }
 /* (A page's search field — Search, Subtitles —: the control's corner and an edge, on the sheet.) */
 html.pc .view > .body > .search-form .search-input { height: 44px; min-height: 44px; border-radius: var(--r-panel); font: 400 15px/20px var(--font-ui); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); border: 0; }
 html.pc .view > .body > .search-form .search-input:focus { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); outline: none; }
+/* (The Downloads search, opened: the desk's field — the control's corner, a hairline, the raised tone — not the old pill.) */
+html.pc .downloads-view .body > .dl-search .search-input { height: 44px; min-height: 44px; border-radius: var(--r-panel); font: 400 15px/20px var(--font-ui); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); border: 0; }
+html.pc .downloads-view .body > .dl-search .search-input:focus { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); outline: none; }
 /* (Choosing several: the header keeps over its columns, past the rows' marks.) */
 html.pc .downloads-view.selecting .body > .dl-cols { padding-inline-start: calc(var(--dl-pad-s) + 41px); }
 
-/* ---------- a title's releases (views/streamList.ts): the sources, the qualities, the sizes and the languages each a tidy
-   row of their own, not one run wrapping into ragged lines ---------- */
-html.pc .stream-filters { flex-direction: column; align-items: flex-start; row-gap: 8px; }
-html.pc .stream-filters > .stream-chipset:not(:empty) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
-html.pc .stream-filters > .stream-chipset:empty { display: none; }
-html.pc .stream-filters .stream-chipset + .stream-chipset:not(:empty)::before { content: none; }
+/* ---------- a title's releases (views/streamList.ts): the chips one wrapping row (a chip set alone on a line of its own
+   left the Blu-ray chip by itself on the first); a thin line between the sets ---------- */
+html.pc .stream-filters { flex-wrap: wrap; align-items: center; row-gap: var(--tap-gap, 8px); }
 html.pc .stream-filters .chip { height: 32px; min-height: 32px; border-radius: var(--r-ctl); }
 html.pc .stream-tools { align-items: flex-start; }

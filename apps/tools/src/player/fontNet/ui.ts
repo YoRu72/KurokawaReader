@@ -172,6 +172,14 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
  * asked); on a phone «Wi-Fi only»; «Fetched fonts: N · X of CAP» with «Clear»;
  * the fetched fonts, each with its source, size and Remove. `desktop`: a computer's (no phone-only row).
  */
+/** The first ancestor's background that is (nearly) opaque: what a sticky header over a scrolling list is painted with. */
+function solidUnder(el: HTMLElement): string {
+  for (let e = el.parentElement; e; e = e.parentElement) {
+    const c = getComputedStyle(e).backgroundColor; const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) continue;
+    const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); if ((v[3] ?? 1) >= 0.95) return c;
+  }
+  return '';
+}
 export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
   box.classList.add('kt-fn-group'); box.dataset.row = 'onlinefonts';
   const srcBox = h('div', { class: 'kt-fn-sources' }); const cache = h('div', { class: 'kt-fn-cache' }); const list = h('div', { class: 'kt-fn-list' });
@@ -236,7 +244,11 @@ export function onlineFontsGroup(box: HTMLElement, desktop: boolean): void {
     listBox.scrollTop = top;
   };
   const drawSources = () => {
-    srcBox.replaceChildren(h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint')), total), search, listBox);
+    // (The name, the count and the search held at the top while the page scrolls through the long list, on the page's own
+    // solid tone so no row shows through it.)
+    const head = h('div', { class: 'kt-fn-srchead' }, h('div', { class: 'kt-fn-sub' }, t('fnSources'), h('small', { class: 'src', style: { display: 'block' } }, t('fnSourcesHint')), total), search);
+    srcBox.replaceChildren(head, listBox);
+    requestAnimationFrame(() => { const bg = solidUnder(srcBox); if (bg) head.style.setProperty('--kt-fn-head-bg', bg); });
     drawList();
   };
   const drawStore = async () => {

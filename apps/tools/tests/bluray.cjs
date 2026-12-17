@@ -141,6 +141,12 @@ async function inApp() {
       const chip = await p.$eval('.bd-chip', (b) => { const r = b.getBoundingClientRect(); return { on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), text: b.textContent, n: b.querySelector('.bd-n').textContent, h: Math.round(r.height), first: b.closest('.stream-filters').querySelector('.chip') === b }; });
       ok(`${tag}: the «Blu-ray» chip first in the filters, off, with its count (2)`, !chip.on && chip.pressed === 'false' && chip.first && (chip.n === '2' || chip.n === '٢') && chip.text.includes(ar ? 'بلو-راي' : 'Blu-ray'), chip);
       ok(`${tag}: the chip is ${min} px tall at least`, chip.h >= min, chip.h);
+      if (vp.pc) { const row = await p.evaluate(() => { const c = [...document.querySelectorAll('.stream-filters .chip')].filter((x) => x.offsetParent); return c.slice(0, 3).map((x) => Math.round(x.getBoundingClientRect().top)); });
+        ok(`${tag}: the filter chips one wrapping row — the Blu-ray chip not alone on its line`, row.length >= 3 && row[0] === row[1] && row[1] === row[2], row); }
+      else { await p.setViewportSize({ width: 360, height: vp.h }); await p.waitForTimeout(300);
+        const nf = await p.evaluate(() => { const f = document.querySelector('.sheet .torrent-name'); const i = f.querySelector('.search-input').getBoundingClientRect(); const b = f.querySelector('.btn'); const fr = f.getBoundingClientRect(); return { field: Math.round(i.width), form: Math.round(fr.width), btnRight: Math.round(b.getBoundingClientRect().right), btnLeft: Math.round(b.getBoundingClientRect().left), fl: Math.round(fr.left), frr: Math.round(fr.right), cut: b.querySelector('.btn-label').scrollWidth > b.querySelector('.btn-label').clientWidth };});
+        ok(`${tag}: on a 360 px phone the name field keeps ${nf.field} of ${nf.form} px (40 % at least), the button inside the row`, nf.field >= nf.form * 0.4 && nf.btnLeft >= nf.fl - 1 && nf.btnRight <= nf.frr + 1, nf);
+        await shot('name-360'); await p.setViewportSize({ width: vp.w, height: vp.h }); await p.waitForTimeout(200); }
       const tags = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (rs) => rs.map((r) => [...r.querySelectorAll('.t-src')].map((x) => x.textContent).join()));
       ok(`${tag}: the Blu-ray rows carry their source tag (BluRay, REMUX); the web rows WEB-DL`, tags.filter((x) => /BluRay|REMUX|BD/.test(x)).length === 2 && tags.filter((x) => /WEB/.test(x)).length === 3, tags);
       await shot('chip-off');
@@ -169,6 +175,8 @@ async function inApp() {
       await p.goto(`${base}#/settings/streaming`); await p.waitForFunction((l) => [...document.querySelectorAll('#streaming label')].some((x) => x.textContent.includes(l)), ar ? 'بلو-راي أولًا' : 'Blu-ray first', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400);
       const row = await p.evaluate((label) => { const l = [...document.querySelectorAll('#streaming label')].find((x) => x.textContent.includes(label) && x.querySelector('input')); if (!l) return null; const i = l.querySelector('input'); const prev = l.previousElementSibling?.textContent ?? ''; l.scrollIntoView({ block: 'center' }); const r = l.getBoundingClientRect(); return { role: i.getAttribute('role'), type: i.type, checked: i.checked, h: Math.round(r.height), prev }; }, ar ? 'بلو-راي أولًا' : 'Blu-ray first');
       ok(`${tag}: Settings → Streaming has «Blu-ray first», a switch, off by default, next to the source order`, !!row && row.role === 'switch' && !row.checked && /source order|ترتيب مصادري/.test(row.prev), row);
+      { const g = await p.evaluate((label) => { const l = [...document.querySelectorAll('#streaming label')].find((x) => x.textContent.includes(label) && x.querySelector('input')); const a = l.previousElementSibling.getBoundingClientRect(), b = l.getBoundingClientRect(), c = l.nextElementSibling.getBoundingClientRect(); return { above: Math.round(b.top - a.bottom), below: Math.round(c.top - b.bottom) }; }, ar ? 'بلو-راي أولًا' : 'Blu-ray first');
+        ok(`${tag}: no wider gap above «Blu-ray first» than below it`, Math.abs(g.above - g.below) <= 1, g); }
       await shot('setting-row');
       await p.evaluate(() => sessionStorage.setItem('bd.over', JSON.stringify({ bluRayFirst: true }))); await p.reload(); await p.waitForTimeout(500);
       await open();
