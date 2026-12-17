@@ -6,6 +6,7 @@
 import { h } from './dom';
 import { getSettings, onSettingsChange } from '../settings';
 import { dateLocale } from '../i18n';
+import { nativePlatform } from '../native';
 
 const ACTIVITY = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 const TICK_MS = 4000; const ROTATE_MS = 13000; const FADE_MS = 1600; const DEEP_MS = 6 * 60000;
@@ -36,7 +37,9 @@ export async function slides(kind = getSettings().screensaverShow ?? 'backdrops'
   if (kind === 'mine') {
     try {
       const L = await import('../theme/bgLib'); const out: Slide[] = [];
-      for (const it of L.libItems().slice(0, 16)) { const b = await L.itemFile(it); if (b) out.push({ src: URL.createObjectURL(b), title: it.name, video: it.kind === 'video' }); }
+      // (Android: mpv alone plays video — the user's videos left out, their pictures shown.)
+      const android = nativePlatform() === 'android';
+      for (const it of L.libItems().filter((x) => !(android && x.kind === 'video')).slice(0, 16)) { const b = await L.itemFile(it); if (b) out.push({ src: URL.createObjectURL(b), title: it.name, video: it.kind === 'video' }); }
       if (out.length) return out;
     } catch { /* the titles below */ }
   }

@@ -5,7 +5,7 @@
 // built by clipArgs (pure, checked by the tests).
 import { h, toast, pickButton, icon } from '../ui/dom';
 import { t, formatBytes, localDigits } from '../i18n';
-import { ktPlugin } from '../native';
+import { ktPlugin, nativePlatform } from '../native';
 import { getPrefs, updatePrefs } from './prefs';
 import { getSettings } from '../settings';
 import { cuesToSrt, parseCues, type Cue } from './subs';
@@ -49,7 +49,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
   const rezoom = () => {
     win = zoomWindow(a, b, D, whole); stopThumbs(); const n = Math.max(4, Math.min(12, Math.round((track.clientWidth || 360) / 64)));
     const cells = Array.from({ length: n }, () => h('i', { class: 'cut-thumb' })); thumbs.replaceChildren(...cells);
-    stopThumbs = fillThumbs(cells, thumbTimes(win, n), { at: job.thumbAt, src: job.video.currentSrc || undefined });
+    stopThumbs = fillThumbs(cells, thumbTimes(win, n), { at: job.thumbAt, src: nativePlatform() === 'android' ? undefined : job.video.currentSrc || undefined }); // (Android: mpv alone decodes — the preview sheets' pictures or none)
     winL.textContent = fmt(win.w0).replace(/^00:/, ''); winR.textContent = fmt(win.w1).replace(/^00:/, '');
   };
   const paint = () => { if (!holding && (a < win.w0 || b > win.w1)) rezoom(); const pa = fracOf(a, win) * 100, pb = fracOf(b, win) * 100; (track.querySelector('.cut-range') as HTMLElement).style.cssText = `left:${pa}%;width:${Math.max(0, pb - pa)}%`; (track.querySelector('.cut-h.a') as HTMLElement).style.left = `${pa}%`; (track.querySelector('.cut-h.b') as HTMLElement).style.left = `${pb}%`; aIn.value = fmt(a); bIn.value = fmt(b); badge.textContent = `${fmt(b - a).replace(/^00:/, '')}`; };
