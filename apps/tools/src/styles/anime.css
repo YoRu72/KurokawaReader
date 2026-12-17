@@ -335,6 +335,11 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .kt-player[data-sub-bg='none'] .kt-cue { text-shadow: var(--sub-ring, none); }
 .kt-player[data-sub-bg='none'][data-sub-ring='wide'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
 .kt-player[data-sub-bg='box'] .kt-cue { background: var(--sub-box-bg, rgb(0 0 0 / var(--sub-bg-a))); padding: .18em .5em; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 var(--sub-shadow, 2px) 3px rgb(0 0 0 / .8); }
+.kt-player[data-sub-bg='none'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
+/* (REX) the lines of a cue justified; the second line at a place of its own */
+.kt-player[data-sub-justify='left'] .kt-cue { text-align: left; } .kt-player[data-sub-justify='right'] .kt-cue { text-align: right; } .kt-player[data-sub-justify='center'] .kt-cue { text-align: center; }
+.kt-player[data-sub2='pos'] .kt-subs.top { top: calc(var(--vr-t, 0px) + var(--vr-h, 100%) * var(--sub2-pos, .1)); }
 .kt-player.sub-italic .kt-cue { font-style: italic; }
 /* (S9) The second subtitle: at the top of the picture, or just above the main line (drawn in the main box, first),
    at its own size against the main one. */
@@ -2335,3 +2340,16 @@ html.pc[dir="rtl"] .kt-minibar { inset-inline-start: auto; inset-inline-end: cal
 .kt-mini-text b { font-size: 14px; font-weight: 600; } .kt-mini-text small { font-size: 12px; opacity: .7; }
 .kt-mini-btns { display: flex; align-items: center; flex: none; }
 .kt-mini-btns .icon-btn { width: 48px; height: 48px; min-width: 48px; }
+/* (REX) the subtitles menu: an added track's «×», the colour card's reset, the justification chips, the speed presets, the phone's own file picker */
+.kt-sublist .kt-subrm { flex: none; min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: var(--md-on-surface-variant); }
+.kt-sublist .kt-subrm svg { width: 18px; height: 18px; }
+.kt-colr .kt-colr-end { display: inline-flex; align-items: center; gap: 6px; }
+.kt-colr .kt-colr-reset { min-height: 48px; }
+.kt-subjustify .kt-justify-chips { flex-wrap: wrap; justify-content: flex-end; }
+.kt-subspeed-presets { padding-top: 0; }
+.kt-subpicker .kt-subpick-head { display: flex; align-items: center; gap: 6px; }
+.kt-subpicker .kt-subpick-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; margin: 0; align-self: center; }
+.sheet.kt-subpicker .dest-row.kt-subpick-row { min-height: 48px; grid-template-columns: auto minmax(0, 1fr) auto; }
+.sheet.kt-subpicker .dest-row.kt-subpick-row > .name { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.sheet.kt-subpicker .dest-row.kt-subpick-row > .kt-subpick-chip { flex: none; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.kt-subpicker .kt-subpick-pin[aria-pressed='true'] { color: var(--md-primary); }

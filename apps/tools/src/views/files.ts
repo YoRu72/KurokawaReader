@@ -839,6 +839,16 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   };
 
   // ---- opening
+  /** (REX) A video of a network storage: its subtitle files in the same folder there (the same name at the start)
+   *  fetched with it, so the player finds them beside it. */
+  const remoteSidecars = async (e: Entry, local: string): Promise<void> => {
+    try {
+      const [SC, F] = await Promise.all([import('../player/sidecarSubs'), import('../player/files')]);
+      const dir = e.path.replace(/\/[^/]*$/, ''); const subs = SC.sidecarsAmong(e.name, (await vfs.list(dir)).entries);
+      const got: string[] = []; for (const [i, x] of subs.entries()) { try { got.push((await vfs.fetch(x.path, `rf-sub-${Date.now()}-${i}`)).path); } catch { /* one missing */ } }
+      F.addFetchedSiblings(local, got);
+    } catch { /* the folder not listed: the video alone */ }
+  };
   const open = async (e: Entry) => {
     const ae = e as AppEntry;
     if (pk && !e.dir) { choose(e); return; }
@@ -847,7 +857,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     if (isArc(e.path)) { const m = await import('./filesArc'); await openInArc(e, m); return; }
     if (isVirtual(e.path)) {
       const jid = `rf-${Date.now()}`; const el = jobRow(jid, t('remoteFetching', { name: e.name }), () => void vfs.cancel(jid));
-      try { const r = await vfs.fetch(e.path, jid); el.remove(); await open({ ...e, path: r.path }); } catch (err) { el.remove(); toast(friendlyVfs(String((err as Error).message ?? err)), 'error'); }
+      try { const r = await vfs.fetch(e.path, jid); if (isRemote(e.path) && kindOfFile(e.name) === 'video') await remoteSidecars(e, r.path); el.remove(); await open({ ...e, path: r.path }); } catch (err) { el.remove(); toast(friendlyVfs(String((err as Error).message ?? err)), 'error'); }
       return;
     }
     const k = kindOfFile(e.name); const pl = plug();

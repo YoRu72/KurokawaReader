@@ -50,6 +50,10 @@ let assPlainNoted = false;
 let phAhead = false;
 function noteAssPlain(): void { if (assPlainNoted) return; assPlainNoted = true; toast(t('subAssPlain'), 'info', 7000); }
 type SubTab = 'tracks' | 'type' | 'colours' | 'misc' | 'delay' | 'looks';
+/** A #rrggbb colour's red, green and blue (white when it is none). */
+const rgbOf = (hex: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? ''); const n = m ? parseInt(m[1], 16) : 0xffffff; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+/** The colour as CSS with its opacity (0–255; solid as it is). */
+const withAlpha = (hex: string, a = 255): string => (a >= 255 ? hex : `rgb(${rgbOf(hex).join(' ')} / ${Math.round((Math.max(0, a) / 255) * 1000) / 1000})`);
 /** The Subtitles menu's tab open now (a phone; it opens on the tracks). */
 let lastTab: SubTab = 'tracks';
 export function subtitlesPart(c: SubsCtx) {
@@ -123,10 +127,12 @@ export function subtitlesPart(c: SubsCtx) {
     const p = getPrefs(); const st = root.style;
     // (A Latin run's font: the reader's own font when it is not one of the app's Arabic ones, then Inter.)
     { const f = p.subFont; st.setProperty('--sub-font-lat', f && ![UTHMAN_SUB_FONT, ...PLACEHOLDER_AR].some((x) => x.toLowerCase() === f.toLowerCase()) ? cssFamily(f, p.subNoSystemFonts !== true) : "'Inter'"); }
-    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', p.subColor); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) { mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); mpv.set('sub-codepage', (p.subCodepage || '').trim() || 'auto'); } { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', isPreset(fam) ? `${faceStack(fam)}, ` : `"${fam}", `); presetFaces(fam); void import('./subFont').then((m) => m.ensureFace(fam)); }
-    st.setProperty('--sub-outline', p.subOutline); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub-box-bg', rgbA(p.subBoxColor, p.subBgOpacity / 100)); st.setProperty('--sub-op', String(textOpacity(p.subOpacity)));
+    st.setProperty('--sub-size', String(p.subSize)); st.setProperty('--sub-color', withAlpha(p.subColor, p.subColorAlpha)); st.setProperty('--sub-lift', String(Math.max(0, 100 - p.subPos) / 100)); if (mpv && !phoneMpv) { mpv.set('sub-pos', Math.max(0, Math.min(150, Math.round(p.subPos)))); mpv.set('sub-codepage', (p.subCodepage || '').trim() || 'auto'); } { const fam = p.subFont || DEFAULT_SUB_FONT; st.setProperty('--sub-font', isPreset(fam) ? `${faceStack(fam)}, ` : `"${fam}", `); presetFaces(fam); void import('./subFont').then((m) => m.ensureFace(fam)); }
+    st.setProperty('--sub-outline', withAlpha(p.subOutline, p.subOutlineAlpha)); st.setProperty('--sub-outline-w', `${p.subOutlineWidth}px`); st.setProperty('--sub-bg-a', String(p.subBgOpacity / 100)); st.setProperty('--sub-box-bg', rgbA(p.subBoxColor, p.subBgOpacity / 100)); st.setProperty('--sub-op', String(textOpacity(p.subOpacity)));
     { const ring = outlineRing(p.subOutline, p.subOutlineWidth); st.setProperty('--sub-ring', ring || 'none'); root.dataset.subRing = ring || !(p.subOutlineWidth > 0) ? 'ring' : 'wide'; }
     root.classList.toggle('no-subdot', p.subIndicator === false); st.setProperty('--sub2-scale', String(subPrefs().second.scale)); root.dataset.sub2 = subPrefs().second.place;
+    // (REX: the shadow's offset — 1.4 drew 2 px —, the lines' justification, the second line's own place.)
+    st.setProperty('--sub-shadow', `${Math.round((p.subShadow ?? 1.4) * 1.43 * 10) / 10}px`); root.dataset.subJustify = subPrefs().justify ?? 'auto'; st.setProperty('--sub2-pos', String(Math.min(0.95, Math.max(0, (subPrefs().second.pos ?? 10) / 100))));
     root.classList.toggle('sub-bold', p.subBold); root.classList.toggle('sub-italic', p.subItalic); root.dataset.subBg = p.subBackground;
     root.dataset.subAlign = subPrefs().align; st.setProperty('--sub-spacing', `${subPrefs().spacing}px`);
     // (Appearance: the accent, the seek bar, the shade, the title, the marks, the size — another player's page.)
@@ -175,7 +181,7 @@ export function subtitlesPart(c: SubsCtx) {
     window.addEventListener('resize', onSize); video.addEventListener('resize', onSize); mpv?.onTracks(() => sendPhoneStyle());
   }
   /** The reader's subtitle style, as assStyle.ts takes it (the font left to «In styled subtitles too»). */
-  function readerStyle(): import('./assStyle').ReaderStyle { const p = getPrefs(); return { size: p.subSize, pos: p.subPos, color: p.subColor, outline: p.subOutline, outlineWidth: p.subOutlineWidth, background: p.subBackground, bgOpacity: p.subBgOpacity / 100, bold: p.subBold, italic: p.subItalic, font: '', align: subPrefs().align, opacity: (p.subOpacity ?? 100) / 100, boxColor: p.subBoxColor }; }
+  function readerStyle(): import('./assStyle').ReaderStyle { const p = getPrefs(); return { size: p.subSize, pos: p.subPos, color: p.subColor, outline: p.subOutline, outlineWidth: p.subOutlineWidth, background: p.subBackground, bgOpacity: p.subBgOpacity / 100, bold: p.subBold, italic: p.subItalic, font: '', align: subPrefs().align, opacity: (p.subOpacity ?? 100) / 100, boxColor: p.subBoxColor, colorAlpha: (p.subColorAlpha ?? 255) / 255, outlineAlpha: (p.subOutlineAlpha ?? 255) / 255, shadow: p.subShadow, justify: subPrefs().justify, scaleByWindow: subPrefs().scaleByWindow }; }
   /** mpv's sub-filter-sdh only where it is safe: the track on is not forced and in a Latin-script language. */
   function mpvSdhAllowed(): boolean { const sid = mpv?.sid() ?? 0; const tr = mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid); return sdhFilterAllowed(tr ? { forced: /\bforced\b/i.test(tr.title ?? ''), lang: tr.lang } : current ? { forced: current.forced, lang: langOfTrack(current) } : null); }
   /* ---------- A/C: the styled renderer's dialogue styles follow the reader's style (assStyle.ts), live ---------- */
@@ -383,9 +389,12 @@ export function subtitlesPart(c: SubsCtx) {
   /** The track the rules pick now (subPick.ts), among mpv's and the page's offered ones. */
   function autoPick(): Cand | null {
     const langs = langsFor(getSettings().subLangs ?? [], show?.subLang); const all = [...mpvCands(), ...tracks.filter((x) => offered.has(x.id)).map(pageCand)];
+    // (REX's pass 0: the track chosen by hand on the video before, by its title and language — loaded with the player.)
+    if (carryMod) { const hit = carryMod.matchCarry(all, carryMod.carryNow(), (x) => (x.slot.k === 'mpv' ? (x.external ? '' : x.title) : tracks.find((y) => y.id === x.slot.id)?.embedded ? x.name : ''), (x) => x.lang); if (hit) return hit; }
     if (subPrefs().forcedWhenNativeAudio) { const a = audioLang(); if (a && langScore(a, langs) >= 0) return pickForced(all, langs); }
     return pickSubtitle(all, langs, { preferEmbedded: subPrefs().preferEmbedded, block: blockWords(getPrefs().trackBlockWords) });
   }
+  let carryMod: typeof import('./subTap') | null = null; void import('./subTap').then((m) => { carryMod = m; });
   const slotKey = (s: Slot | undefined): string | null => (s ? `${s.k}:${s.id}` : null);
   let repickTimer = 0; let repickExternal = false;
   /** The pick made again after a track arrived (a moment later, so a file's tracks read one by one decide together). */
@@ -466,7 +475,7 @@ export function subtitlesPart(c: SubsCtx) {
   root.addEventListener('dragleave', (e) => { if (e.target === root || !root.contains(e.relatedTarget as Node)) root.classList.remove('kt-drop'); });
   root.addEventListener('drop', (e) => {
     root.classList.remove('kt-drop'); const fs = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(srt|ass|ssa|vtt|sub|zip|gz)$/i.test(f.name)); if (!fs.length) return; e.preventDefault();
-    void (async () => { let last: SubTrack | null = null; for (const f of fs.slice(0, 8)) last = (await addTrackFromBytes(f.name, new Uint8Array(await f.arrayBuffer()))) ?? last; if (last) { byHand(); showChose(last); await useTrack(last); toast(t('subsLoaded', { name: last.name })); } })();
+    void (async () => { let last: SubTrack | null = null; for (const f of fs.slice(0, 8)) { const b = new Uint8Array(await f.arrayBuffer()); const tr = await addTrackFromBytes(f.name, b); if (tr) keepPicked(f.name, b); last = tr ?? last; } if (last) { byHand(); showChose(last); await useTrack(last); toast(t('subsLoaded', { name: last.name })); } })();
   });
   // The torrent's own subtitle files, for a video watched while it comes (torrentplayer's matching): the same name
   // (Show.mkv → Show.en.srt), a «Subs»/«Subtitles» folder beside it, or any when the torrent has a single video —
@@ -484,8 +493,38 @@ export function subtitlesPart(c: SubsCtx) {
       try { const u = await eng.streamUrl(tk.id, f.index); const r = await fetch(u, { signal: AbortSignal.timeout(60000) }); if (!r.ok) continue; const b = new Uint8Array(await r.arrayBuffer()); const tr = await addTrackFromBytes(f.path.split('/').pop()!, b); if (tr) { tr.lastResort = subs.length === 1; offer(tr); } } catch { /* the next */ }
     }
   })();
-  // Subtitles beside a local file (same base name) are offered first.
-  void (async () => { if (!src.localPath) return; const list = (await siblingFiles(src.localPath)).filter((x) => /\.(srt|ass|ssa|vtt)$/i.test(x)).slice(0, 8); for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; tr.lastResort = list.length === 1; offer(tr); } } } })();
+  // Subtitles beside a local file (same base name) are offered first: the text ones read here; with mpv, every other
+  // subtitle file REX loads (Blu-ray .sup, DVD .idx/.sub, TTML, SAMI, LRC… — sidecarSubs.ts) handed to it by its path.
+  void (async () => {
+    if (!src.localPath) return; const SC = await import('./sidecarSubs'); const plan = SC.sidecarPlan(src.localPath, await siblingFiles(src.localPath), !!mpv);
+    // (A computer's mpv finds the files in the video's own folder itself — sub-auto «all», mpvwin/imp.rs —: only those
+    // elsewhere, the show's Subtitles folder, handed to it there; a phone's finds none, sub-auto «no».)
+    const vdir = src.localPath.replace(/[\\/][^\\/]*$/, '');
+    for (const f of plan.mpv.filter((x) => phoneMpv || x.replace(/[\\/][^\\/]*$/, '') !== vdir)) { if (c.gone()) return; const nm = f.split(/[\\/]/).pop()!; const lg = langOfTrack({ name: nm }); mpv!.command('sub-add', f, 'auto', nm, ...(lg ? [lg] : [])); }
+    const list = plan.page; for (const f of list) { const b = await readLocal(f); if (b) { const tr = await addTrackFromBytes(f.split(/[\\/]/).pop()!, b); if (tr) { tr.path = f; tr.lastResort = list.length === 1; offer(tr); } } }
+  })();
+  // (REX) A video played from a direct web address (not a site's page, a playlist or a nameless stream): the usual
+  // subtitle names tried at the same address — sidecarSubs.ts networkSidecars —, each loaded when it is there.
+  void (async () => {
+    if (src.localPath || src.task || src.subtitles?.length || /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(src.url)) return;
+    const SC = await import('./sidecarSubs'); const urls = SC.networkSidecars(src.url, src.name, !!mpv); if (!urls.length) return;
+    await firstFrame.catch(() => undefined);
+    for (const x of urls) {
+      if (c.gone()) return;
+      if (x.mpvOnly) { mpv?.command('sub-add', x.url, 'auto', x.name); continue; }
+      try { const r = await request(x.url, { binary: true, headers: src.headers }); if (r.status >= 400) continue; const b = Uint8Array.from(atob(r.body), (ch) => ch.charCodeAt(0)); if (!b.length || b.length > SUB_LIMITS.networkBytes || /^\s*</.test(new TextDecoder().decode(b.slice(0, 64)))) continue; const tr = await addTrackFromBytes(x.name, b); if (tr) offer(tr); } catch { /* not there */ }
+    }
+  })();
+  // (REX) The subtitle files picked by hand for this video before (addedSubs.ts): added again quietly; the one that was
+  // on comes on again.
+  void (async () => {
+    const A = await import('./addedSubs'); const kept = await A.addedFor(key); if (!kept.length || c.gone()) return;
+    for (const f of kept) {
+      if (f.path && !/\.(srt|ass|ssa|vtt|zip|gz)$/i.test(f.name)) { if (mpv) mpv.command('sub-add', f.path, 'auto', f.name); continue; }
+      const tr = await addTrackFromBytes(f.name, f.bytes, f.lang); if (!tr || c.gone()) continue; if (f.path) tr.path = f.path;
+      if (mem?.sub === tr.id && !chosenByHand && !offAtOpen()) { chosenByHand = true; await useTrack(tr); }
+    }
+  })();
 
   // The show's subtitle pack (./subPacks): this episode's file loaded by itself — the one chosen by hand for it, else
   // the match — before the online search, which then leaves it be; every candidate a track to switch to.
@@ -779,6 +818,29 @@ export function subtitlesPart(c: SubsCtx) {
     const was = slotsNow(); if (slot && !was[0]) { await applySlots(was, [slot], 'menu'); return; }
     secondChoice = slot ? slotId(slot) : null; await applySlots(was, [was[0], ...(slot ? [slot] : [])].filter(Boolean) as Slot[], 'menu');
   }
+  /** (REX) A track's switch in the phone's list: subTap.ts tapPlan — stacked as the second, the second promoted, off. */
+  async function tapPick(slot: Slot, picture: boolean): Promise<void> {
+    const T = await import('./subTap'); const was = slotsNow(); const next = T.tapPlan(was, slot, !picture);
+    if (next[1] && !sameSlot(next[1], was[1])) secondChoice = slotId(next[1]); else if (!next[1] && was[1]) secondChoice = null;
+    await applySlots(was, next, 'menu');
+  }
+  /** (REX) An added track taken out of the list: turned off first when it is on, not offered again by itself, and not
+   *  added again the next time this video opens. */
+  async function removeTrack(tr: SubTrack): Promise<void> {
+    const was = slotsNow(); const mine = (x: Slot | undefined) => !!x && x.k === 'page' && x.id === tr.id;
+    // (Not a choice of «off»: the show's and this video's off-memory are left alone; a second on takes the main's place.)
+    if (mine(was[0]) || mine(was[1])) { const next = was.filter((x) => !mine(x)); if (mine(was[1])) secondChoice = null; if (next.length) await applySlots(was, next, 'second'); else await useTrack(null); }
+    tracks = tracks.filter((x) => x !== tr); offered.delete(tr.id); autoSynced.delete(tr.id);
+    if (memoryOf(key)?.sub === tr.id) remember(key, { sub: undefined });
+    void import('./addedSubs').then((A) => A.dropAdded(key, tr.name)); toast(t('subRemoved', { name: tr.name }));
+    window.dispatchEvent(new CustomEvent('kt-subslots'));
+  }
+  /** A file mpv was handed by its path, taken out of mpv's list (sub-remove). */
+  function removeMpv(id: number, name: string): void {
+    const was = slotsNow(); if (sameSlot(was[1], { k: 'mpv', id })) { mpv?.set('secondary-sid', 'no'); secondChoice = null; }
+    const f = mpv?.tracks().find((x) => x.id === id && x.type === 'sub')?.file; mpv?.command('sub-remove', String(id)); if (f) void import('./addedSubs').then((A) => A.dropAdded(key, f.split(/[\\/]/).pop() ?? f));
+    toast(t('subRemoved', { name: name || `#${localDigits(id)}` }));
+  }
   /* ---------- S9: the second subtitle (secondSub.ts) — «auto», the second language's best track, until a «2nd» sets one or none ---------- */
   let secondChoice: SecondChoice = 'auto'; let autoSecondId: string | null = null; let secondTimer = 0; let secondBusy = false;
   const slotId = (x: Slot): string => `${x.k}:${x.id}`;
@@ -805,6 +867,11 @@ export function subtitlesPart(c: SubsCtx) {
   function descOf(x: Slot): SubDesc | null {
     if (x.k === 'page') { const tr = tracks.find((y) => y.id === x.id); return tr ? { lang: normLang(langOfTrack(tr)), styled: !!tr.ass, forced: !!tr.forced || isForcedTrack({ id: '', name: tr.name }), title: tr.name } : null; }
     const m = mpv?.tracks().find((y) => y.type === 'sub' && y.id === x.id); return m ? { lang: normLang(m.lang), styled: /^(ass|ssa)$/i.test(m.codec ?? ''), forced: isForcedTrack({ id: '', title: m.title, forced: m.forced }), title: m.title } : null;
+  }
+  /** A slot's own title (an inner track's; a file's name is not one) and its language, for carrying to the next video. */
+  function carryOf(x: Slot): { title?: string; lang?: string } | null {
+    if (x.k === 'page') { const tr = tracks.find((y) => y.id === x.id); return tr ? { title: tr.embedded ? tr.name : '', lang: langOfTrack(tr) } : null; }
+    const m = mpv?.tracks().find((y) => y.type === 'sub' && y.id === x.id); return m ? { title: m.external ? '' : m.title, lang: m.lang } : null;
   }
   const allSlots = (): Slot[] => [...(mpv ? mpv.tracks().filter((x) => x.type === 'sub').map((x) => ({ k: 'mpv', id: x.id }) as Slot) : []), ...tracks.map((x) => ({ k: 'page', id: x.id }) as Slot)];
   /** The words said on T: «Subtitles off», «Subtitles: English» (and the second). */
@@ -842,6 +909,8 @@ export function subtitlesPart(c: SubsCtx) {
     if (by !== 'second') chosenByHand = true; if (by === 'menu') { toggle = initialToggle(); waitingDescs = []; descsWanted = false; dropCarry(); }
     remember(key, next.length ? { subsOn: next, subsHidden: false } : { subsHidden: true, ...(was.length ? { subsOn: was } : {}) });
     if (by === 'menu') showChose(next[0] ? descOf(next[0]) : null, !next.length);
+    // (REX: the track chosen by hand carried to the next video by its title and language — subTap.ts.)
+    if (by === 'menu' && next[0]) { const c = carryOf(next[0]); if (c) void import('./subTap').then((T) => T.carryPick(c.title, c.lang)); }
     const pageOf = (x: Slot) => tracks.find((y) => y.id === x.id) ?? null;
     // (The second let go first: mpv will not show one track in both slots.)
     if (!sameSlot(was[1], next[1]) && was[1]) { if (was[1].k === 'mpv') mpv?.set('secondary-sid', 'no'); else secondary = null; }
@@ -904,6 +973,15 @@ export function subtitlesPart(c: SubsCtx) {
   /** Shift+H (a line heard now) and Shift+J (the guided card) on a computer. */
   async function liveKey(which: 'heard' | 'open'): Promise<void> { if (!c.api || c.gone()) return; const L = await import('./pc/liveSync'); if (which === 'heard') L.heardNow(c.api, liveHost()); else L.openLiveSync(c.api, liveHost()); }
   const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
+  /** (REX) A file chosen in the phone's own picker: a text one read and turned on; any other (a .sup, an .idx…) handed to
+   *  mpv by its path. Kept for this video either way. */
+  async function pickPath(path: string, name: string, sh: { close(): void }): Promise<boolean> {
+    if (/\.(srt|ass|ssa|vtt|zip|gz)$/i.test(name)) { const b = await readLocal(path); if (!b) { toast(t('subsCantRead'), 'error'); return false; } const ok = await loadPicked([{ name, bytes: b }]); if (ok) { keepPicked(name, b, path); sh.close(); } return ok; }
+    if (!mpv) { toast(t('subPickNeedsMpv'), 'error'); return false; }
+    if (current) await useTrack(null); byHand(); mpv.command('sub-add', path, 'select', name); keepPicked(name, new Uint8Array(0), path); toast(t('subsLoaded', { name })); sh.close(); return true;
+  }
+  /** (REX) A file picked by hand kept for this video (addedSubs.ts): added again the next time it opens. */
+  const keepPicked = (name: string, bytes: Uint8Array, path?: string): void => { void import('./addedSubs').then((A) => A.keepAdded(key, { name, bytes, path })); };
   /** (S5) What the search inside the subtitles panel and the phone's menu asks of the player (pc/subSearch.ts). */
   const videoNameNow = () => (src.localPath ?? src.name).split(/[\\/]/).pop();
   async function searchAskNow(): Promise<import('./pc/subPanel').SearchAsk> { const meta = src.task?.meta ?? src.meta; const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? (parsed.title ? (await import('../subs/lookup')).fileTitle(parsed.title, parsed.year) : ''), year: meta?.title ? undefined : parsed.year, anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName: videoNameNow(), showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; }
@@ -911,13 +989,15 @@ export function subtitlesPart(c: SubsCtx) {
   async function pcPanel(): Promise<void> {
     const api = c.api; if (!api) return; const [P0, R, SB] = await Promise.all([import('./pc/subPanel'), import('../subs/releaseMatch'), import('./pc/subStyleBar')]); if (c.gone()) return;
     const meta = src.task?.meta ?? src.meta; const videoName = (src.localPath ?? src.name).split(/[\\/]/).pop();
-    const row = (tr: SubTrack): import('./pc/subPanel').PanelRow => ({ id: `page:${tr.id}`, slot: { k: 'page', id: tr.id }, name: tr.name, lang: tr.lang ?? langOfTrack(tr), fmt: tr.fmt, external: !tr.embedded, imported: !offered.has(tr.id) && !packTracks.has(tr.id) && !tr.id.includes('→'), forced: !!tr.forced || isForcedTrack({ id: '', name: tr.name }), sdh: isSdhTrack(tr), isDefault: !!tr.default, machine: tr.id.includes('→'), synced: syncFor === tr.id && syncState.kind === 'moved', on: current === tr, second: secondary === tr });
-    const mpvRow = (x: ReturnType<NonNullable<typeof mpv>['tracks']>[number]): import('./pc/subPanel').PanelRow => { const on = slotsNow(); return { id: `mpv:${x.id}`, slot: { k: 'mpv', id: x.id }, name: x.title || langName(x.lang) || `#${localDigits(x.id)}`, lang: x.lang, fmt: x.codec ?? '', external: !!x.external, imported: false, forced: /\bforced\b/i.test(x.title ?? ''), sdh: isSdhTrack(x), isDefault: !!x.default, machine: false, synced: false, on: sameSlot(on[0], { k: 'mpv', id: x.id }), second: sameSlot(on[1], { k: 'mpv', id: x.id }) }; };
-    const fileIn = h('input', { type: 'file', accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz', hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); if (await loadPicked([{ name: f.name, bytes }])) void offerFrom(f, bytes); fileIn.value = ''; } }) as HTMLInputElement;
+    const row = (tr: SubTrack): import('./pc/subPanel').PanelRow => ({ id: `page:${tr.id}`, slot: { k: 'page', id: tr.id }, name: tr.name, lang: tr.lang ?? langOfTrack(tr), fmt: tr.fmt, external: !tr.embedded, imported: !offered.has(tr.id) && !packTracks.has(tr.id) && !tr.id.includes('→'), forced: !!tr.forced || isForcedTrack({ id: '', name: tr.name }), sdh: isSdhTrack(tr), isDefault: !!tr.default, machine: tr.id.includes('→'), synced: syncFor === tr.id && syncState.kind === 'moved', on: current === tr, second: secondary === tr, removable: !tr.embedded });
+    const mpvRow = (x: ReturnType<NonNullable<typeof mpv>['tracks']>[number]): import('./pc/subPanel').PanelRow => { const on = slotsNow(); return { id: `mpv:${x.id}`, slot: { k: 'mpv', id: x.id }, name: x.title || langName(x.lang) || `#${localDigits(x.id)}`, lang: x.lang, fmt: x.codec ?? '', external: !!x.external, imported: false, forced: /\bforced\b/i.test(x.title ?? ''), sdh: isSdhTrack(x), isDefault: !!x.default, machine: false, synced: false, on: sameSlot(on[0], { k: 'mpv', id: x.id }), second: sameSlot(on[1], { k: 'mpv', id: x.id }), removable: !!x.external && !String(x.file ?? '').startsWith('memory://') }; };
+    const fileIn = h('input', { type: 'file', accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz', hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); if (await loadPicked([{ name: f.name, bytes }])) { keepPicked(f.name, bytes); void offerFrom(f, bytes); } fileIn.value = ''; } }) as HTMLInputElement;
     const host: import('./pc/subPanel').SubPanelHost = {
       rows: () => [...(mpv ? mpv.tracks().filter((x) => x.type === 'sub').map(mpvRow) : []), ...tracks.map(row)], langName,
       pick: pickMain, second: pickSecond,
       delay: () => subDelay, setDelay: (v) => setSubDelay(v),
+      defaultDelay: () => defDelay(), setDefaultDelay: () => { updatePrefs({ subDelay }); toast(t('subDelayDefaultSet', { s: fmtDelay(subDelay) })); },
+      remove: (slot) => { if (slot.k === 'page') { const tr = tracks.find((x) => x.id === slot.id); if (tr) void removeTrack(tr); } else removeMpv(slot.id as number, mpv?.tracks().find((x) => x.id === slot.id)?.title ?? ''); },
       subFps: () => (mpv ? subFps : null), setSubFps: (v) => void setSubFps(v), videoFps: () => videoFps,
       stream: () => R.streamTags({ release: videoName, season: meta?.season, episode: meta?.episode }),
       sync: syncView, runSync: () => void syncToSpeech(), canSync: async () => !!(await canSync()),
@@ -988,11 +1068,15 @@ export function subtitlesPart(c: SubsCtx) {
     const [TM, streamF] = await Promise.all([import('./trackMatch'), streamNow()]);
     // (S9, as Harbor's rows: the switch makes a track the main subtitle — off turns them off —; «2nd» on any other text
     // track shows it as the second for this video.)
-    const subRow = (slot: Slot, name: string, meta: string, marks: string[] = [], picture = false) => {
+    // (REX: a switch turned on while a main subtitle is on stacks the track as the second; the main one turned off hands
+    // its place to the second — subTap.ts. An added file has an «×» that takes it out of the list.)
+    const subRow = (slot: Slot, name: string, meta: string, marks: string[] = [], picture = false, remove?: () => void) => {
       const now = slotsNow(); const on = sameSlot(now[0], slot); const two = sameSlot(now[1], slot);
-      const box = h('input', { type: 'checkbox', role: 'switch', class: 'kt-subsw', checked: on, 'aria-checked': String(on), 'aria-label': name, onchange: () => void pickMain(on ? null : slot) }) as HTMLInputElement;
+      if (on && now[1]) marks = [t('subMarkMain'), ...marks];
+      const box = h('input', { type: 'checkbox', role: 'switch', class: 'kt-subsw', checked: on || two, 'aria-checked': String(on || two), 'aria-label': name, onchange: () => void tapPick(slot, picture) }) as HTMLInputElement;
+      const rm = remove ? h('button', { type: 'button', class: 'kt-subrm', 'aria-label': `${t('subRemove')}: ${name}`, title: t('subRemove'), onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); remove(); } }, icon('close')) : null;
       const sec = !on && !picture ? h('button', { type: 'button', class: 'kt-sub2nd' + (two ? ' on' : ''), 'aria-pressed': String(two), 'aria-label': `${two ? t('psStop2nd') : t('psShow2nd')}: ${name}`, title: two ? t('psStop2nd') : t('psShow2nd'), onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); void pickSecond(two ? null : slot); } }, icon('translate'), h('span', null, t('ps2nd'))) : null;
-      return h('label', { class: 'dest-row switch-row kt-subrow' + (on ? ' on' : '') + (two ? ' second' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), h('span', { class: 'kt-submarks' }, ...(two ? [h('span', { class: 'chip small kt-submark kt-submark2' }, t('ps2nd'))] : []), ...marks.map((m) => h('span', { class: 'chip small kt-submark' }, m)), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null)), sec, box);
+      return h('label', { class: 'dest-row switch-row kt-subrow' + (on ? ' on' : '') + (two ? ' second' : ''), dataset: { slot: `${slot.k}:${slot.id}` } }, h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, name), h('span', { class: 'kt-submarks' }, ...(two ? [h('span', { class: 'chip small kt-submark kt-submark2' }, t('ps2nd'))] : []), ...marks.map((m) => h('span', { class: 'chip small kt-submark' }, m)), meta ? h('small', { class: 'src kt-submeta', dir: 'auto' }, meta) : null)), sec, rm, box);
     };
     const drawList = () => {
       const rows: HTMLElement[] = [];
@@ -1005,11 +1089,14 @@ export function subtitlesPart(c: SubsCtx) {
       const items: import('./trackMatch').TrackItem[] = []; const now = slotsNow();
       const item = (el: HTMLElement, slot: Slot, text: string, external: boolean, o: { forced?: boolean; name?: string; title?: string }) => { items.push({ el, slot, text, external, forced: !!o.forced || isForcedTrack({ ...o, id: '' }), sdh: isSdhTrack(o), on: sameSlot(now[0], slot) }); return el; };
       if (inFile.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsInVideo')), ...inFile.map((x) => { const ln = langName(x.lang); const slot: Slot = { k: 'mpv', id: x.id }; return item(subRow(slot, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), marks(x), isPictureCodec(x.codec)), slot, x.title ?? '', false, x); }));
-      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); const slot: Slot = { k: 'page', id: tr.id }; return item(subRow(slot, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr)), slot, tr.name, true, tr); }));
+      if (tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded')), ...tracks.map((tr) => { const lg = tr.lang ?? langOfTrack(tr); const ln = langName(lg); const slot: Slot = { k: 'page', id: tr.id }; return item(subRow(slot, ln || tr.name, [tr.fmt.toUpperCase(), (lg ?? '').toLowerCase(), ln ? tr.name : ''].filter(Boolean).join(' · '), marks(tr), false, tr.embedded ? undefined : () => void removeTrack(tr)), slot, tr.name, true, tr); }));
+      // (Files handed to mpv by their path — a .sup or .idx beside the video, a file picked here —: added, with their «×».)
+      const outer = mpv ? mpv.tracks().filter((x) => x.type === 'sub' && x.external && !String(x.file ?? '').startsWith('memory://')) : [];
+      if (outer.length) { if (!tracks.length) rows.push(h('h4', { class: 'kt-subhead' }, t('subsAdded'))); rows.push(...outer.map((x) => { const ln = langName(x.lang); const slot: Slot = { k: 'mpv', id: x.id }; return item(subRow(slot, ln || x.title || `#${localDigits(x.id)}`, [(x.codec ?? '').toUpperCase(), (x.lang ?? '').toLowerCase(), ln ? x.title : ''].filter(Boolean).join(' · '), [...marks(x), t('subMarkExternal')], isPictureCodec(x.codec), () => removeMpv(x.id, x.title ?? '')), slot, x.title ?? '', true, x); })); }
       list.replaceChildren(...rows); hint.hidden = !!rows.length && !hintOpen;
       matchBox.replaceChildren(...TM.decorate(items, streamF(), (slot) => void pickMain(slot), drawList));
     };
-    const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); if (await loadPicked([{ name: f.name, bytes }])) sh.close(); void offerFrom(f, bytes); fileIn.value = ''; } }) as HTMLInputElement;   // (chosen by hand, like every other way in: a pack arriving later keeps off it, the show remembers it)
+    const fileIn = h('input', { type: 'file', ...(ktPlugin() ? {} : { accept: '.srt,.ass,.ssa,.vtt,.sub,.txt,.zip,.gz' }), hidden: true, onchange: async () => { const f = fileIn.files?.[0]; if (!f) return; const bytes = new Uint8Array(await f.arrayBuffer()); if (await loadPicked([{ name: f.name, bytes }])) { sh.close(); keepPicked(f.name, bytes); } void offerFrom(f, bytes); fileIn.value = ''; } }) as HTMLInputElement;   // (chosen by hand, like every other way in: a pack arriving later keeps off it, the show remembers it)
     // (The ways to add one: one compact row of equal buttons — a file, a search, the phone's own files, the voice, a
     // show's pack as a folder or an archive —; what a pack is, behind the info button, or shown when the list is empty.)
     let hintOpen = false; const hint = h('p', { class: 'hint kt-subadd-hint' }, t('packNone'));
@@ -1017,7 +1104,8 @@ export function subtitlesPart(c: SubsCtx) {
     const showKey = async () => (await showMeta()).key;
     const packAdd = async (kind: 'folder' | 'archive') => { const s0 = await showMeta(); const SM = await import('../views/subPackSheet'); if (s0.key && (await SM.addSource(s0.key, s0.title ?? '', kind))) { sh.close(); packInfo = null; chosenByHand = false; await packSubs(); } };
     const adds = h('div', { class: 'kt-sub-adds' },
-      addBtn('upload', t('subsAddFile'), 'file', () => fileIn.click()),
+      // (REX: on a phone, the app's own picker — at the video's folder, its matching names first —; the system's as its fallback.)
+      addBtn('upload', t('subsAddFile'), 'file', () => { if (!(ktPlugin() as unknown as { filesList?: unknown } | null)?.filesList) { fileIn.click(); return; } void import('./subPicker').then((SP) => SP.openSubPicker({ videoPath: src.localPath, pick: (path, name) => pickPath(path, name, sh), system: () => fileIn.click() })); }),
       addBtn('search', t('subsAddFind'), 'find', () => void findInMenu(sh)),
       ...(ktPlugin() ? [addBtn('folder', t('subsAddPhone'), 'phone', () => { sh.close(); void localSubs(); })] : []),
       addBtn('mic', t('subsAddVoice'), 'voice', () => { sh.close(); void voiceSheet(); }),
@@ -1060,20 +1148,32 @@ export function subtitlesPart(c: SubsCtx) {
     const size = VS.valueSlider({ label: t('subSize'), min: 40, max: 250, step: 5, value: p.subSize, def: D.subSize, format: VS.fmt.pct, typed: true, cls: 'kt-vs-subsize', onInput: (v) => { updatePrefs({ subSize: v }); applySubStyle(); } });
     // (A1: the ranges mpv allows — the place up to 150, below the picture's bottom; the outline up to 20.)
     const SR = (await import('./subStyle')).SUB_RANGES;
-    const vs = (label: string, k: 'subPos' | 'subOutlineWidth' | 'subBgOpacity' | 'subOpacity', min: number, max: number, step: number, format: (v: number) => string) => VS.valueSlider({ label, min, max, step, value: p[k], def: D[k], format, typed: true, cls: `kt-vs-${k.toLowerCase()}`, onInput: (v) => { updatePrefs({ [k]: v }); applySubStyle(); } });
-    const pos = vs(t('subPosition'), 'subPos', SR.subPos[0], SR.subPos[1], 1, VS.fmt.pct);
+    const vs = (label: string, k: 'subPos' | 'subOutlineWidth' | 'subBgOpacity' | 'subOpacity' | 'subShadow', min: number, max: number, step: number, format: (v: number) => string) => VS.valueSlider({ label, min, max, step, value: p[k], def: D[k], format, typed: true, cls: `kt-vs-${k.toLowerCase()}`, onInput: (v) => { updatePrefs({ [k]: v }); applySubStyle(); } });
+    // (REX: while a second subtitle is on, the place is the main one's, and the second has a place of its own beside it.)
+    const twoOn = !!slotsNow()[1];
+    const pos = vs(twoOn ? t('subPosPrimary') : t('subPosition'), 'subPos', SR.subPos[0], SR.subPos[1], 1, VS.fmt.pct);
+    const s2 = subPrefs().second; const pos2 = twoOn ? VS.valueSlider({ label: t('subPosSecond'), hint: t('subPosSecondHint'), min: 0, max: 150, step: 1, value: typeof s2.pos === 'number' ? s2.pos : s2.place === 'pos' ? 10 : s2.place === 'top' ? 0 : Math.max(0, getPrefs().subPos - 8), def: 10, format: VS.fmt.pct, typed: true, cls: 'kt-vs-sub2pos', onInput: (v) => { setSubPrefs({ second: { ...subPrefs().second, place: 'pos', pos: v } }); window.dispatchEvent(new Event('kt-subsprefs')); } }) : null;
     const outlineW = vs(t('subOutlineWidth'), 'subOutlineWidth', SR.subOutlineWidth[0], SR.subOutlineWidth[1], 0.5, VS.fmt.px); const bgA = vs(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, VS.fmt.pct); const textA = vs(t('subOpacity'), 'subOpacity', 20, 100, 5, VS.fmt.pct);
+    // (REX: the drop shadow's offset, mpv's sub-shadow-offset — with the shadow background.)
+    const shadow = vs(t('subShadowOffset'), 'subShadow', 0, 20, 0.5, VS.fmt.px);
     const delayVal = h('output', { class: 'kt-vs-val kt-delay-val', dir: 'ltr' }, fmtDelay(subDelay));
-    // (Another player's colour card: swatches — no yellow, amber or orange — and the colour's red, green and blue, each live.)
-    const colourCard = (label: string, k: 'subColor' | 'subOutline' | 'subBoxColor', swatches: string[]): HTMLElement => {
-      const rgb = (hex: string): [number, number, number] => { const m = /^#?([0-9a-f]{6})$/i.exec(hex); const n = m ? parseInt(m[1], 16) : 0xffffff; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    // (Another player's colour card: swatches — no yellow, amber or orange — and the colour's red, green and blue, each
+    // live; REX's: its opacity too (0–255), and «Reset» back to the default colour and opacity. The box's opacity is the
+    // Background opacity setting, shown here on the same 0–255 scale.)
+    const colourCard = (label: string, k: 'subColor' | 'subOutline' | 'subBoxColor', ak: 'subColorAlpha' | 'subOutlineAlpha' | 'subBgOpacity', swatches: string[]): HTMLElement => {
       const hex = (c3: number[]): string => `#${c3.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')}`;
+      const colNow = (): string => getPrefs()[k] || D[k];
+      const aNow = (): number => (ak === 'subBgOpacity' ? Math.round(getPrefs().subBgOpacity * 2.55) : getPrefs()[ak] ?? 255);
+      const setA = (v: number): void => { updatePrefs(ak === 'subBgOpacity' ? { subBgOpacity: Math.round(v / 2.55) } : { [ak]: v }); applySubStyle(); paintChip(); };
       const chip = h('i', { class: 'kt-colr-now', 'aria-hidden': 'true' });
-      const set = (v: string, from?: number): void => { updatePrefs({ [k]: v }); applySubStyle(); chip.style.background = v; sws.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === v.toLowerCase()))); const c3 = rgb(v); chans.forEach((s, i) => { if (i !== from) s.set(c3[i]); }); };
-      const sws = swatches.map((c3) => h('button', { type: 'button', class: 'kt-swatch', 'data-c': c3, 'aria-label': c3, 'aria-pressed': String(getPrefs()[k].toLowerCase() === c3), style: { background: c3 }, onclick: () => set(c3) }));
-      const chans = ([t('colRed'), t('colGreen'), t('colBlue')]).map((name, i) => VS.valueSlider({ label: name, min: 0, max: 255, step: 1, value: rgb(getPrefs()[k])[i], typed: true, cls: `kt-vs-${k.toLowerCase()}-${'rgb'[i]}`, onInput: (v) => { const c3 = rgb(getPrefs()[k]); c3[i] = v; set(hex(c3), i); } }));
-      chip.style.background = getPrefs()[k];
-      return h('div', { class: `kt-colr kt-colr-${k.toLowerCase()}` }, h('div', { class: 'row' }, h('span', null, label), chip), h('div', { class: 'kt-swatches' }, ...sws), ...chans.map((s) => s.el));
+      const paintChip = (): void => { const [r, g, b] = rgbOf(colNow()); chip.style.background = `rgb(${r} ${g} ${b} / ${aNow() / 255})`; };
+      const set = (v: string, from?: number): void => { updatePrefs({ [k]: v }); applySubStyle(); paintChip(); sws.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === v.toLowerCase()))); const c3 = rgbOf(v); chans.forEach((s, i) => { if (i !== from) s.set(c3[i]); }); };
+      const sws = swatches.map((c3) => h('button', { type: 'button', class: 'kt-swatch', 'data-c': c3, 'aria-label': c3, 'aria-pressed': String(colNow().toLowerCase() === c3), style: { background: c3 }, onclick: () => set(c3) }));
+      const chans = ([t('colRed'), t('colGreen'), t('colBlue')]).map((name, i) => VS.valueSlider({ label: name, min: 0, max: 255, step: 1, value: rgbOf(colNow())[i], typed: true, cls: `kt-vs-${k.toLowerCase()}-${'rgb'[i]}`, onInput: (v) => { const c3 = rgbOf(colNow()); c3[i] = v; set(hex(c3), i); } }));
+      const alpha = VS.valueSlider({ label: t('colAlpha'), min: 0, max: 255, step: 1, value: aNow(), typed: true, cls: `kt-vs-${k.toLowerCase()}-a`, onInput: (v) => setA(v) });
+      const reset = h('button', { type: 'button', class: 'btn text small kt-colr-reset', onclick: () => { set(D[k]); const a0 = ak === 'subBgOpacity' ? Math.round(D.subBgOpacity * 2.55) : D[ak]; alpha.set(a0); setA(a0); } }, icon('undo'), t('colReset'));
+      paintChip();
+      return h('div', { class: `kt-colr kt-colr-${k.toLowerCase()}` }, h('div', { class: 'row' }, h('span', null, label), h('span', { class: 'kt-colr-end' }, reset, chip)), h('div', { class: 'kt-swatches' }, ...sws), ...chans.map((s) => s.el), alpha.el);
     };
     const sw = (label: string, k: 'subBold' | 'subItalic' | 'subForceLtr', after?: () => void) => h('label', { class: 'row switch-row' }, h('span', null, label), h('input', { type: 'checkbox', role: 'switch', checked: p[k], onchange: (e: Event) => { updatePrefs({ [k]: (e.target as HTMLInputElement).checked }); applySubStyle(); after?.(); } }));
     // (The track as a file of its own — a translation kept, or a file's inner subtitle taken out —, and the
@@ -1098,16 +1198,18 @@ export function subtitlesPart(c: SubsCtx) {
     switch (tab) {
       case 'type': return [fontBox, size.el, sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), outlineW.el,
       h('div', { class: 'row' }, h('span', null, t('subBackground')), pickButton(t('subBackground'), [['none', t('psOutline')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]], p.subBackground, (v) => { updatePrefs({ subBackground: v }); applySubStyle(); }, t('close'))), bgA.el,
-        alignRow(), spacingSlider(VS)];
-      case 'colours': return [colourCard(t('subColor'), 'subColor', ['#ffffff', '#e0e0e0', '#80deea', '#a5d6a7', '#f48fb1', '#b39ddb']), textA.el, colourCard(t('subOutlineColor'), 'subOutline', ['#000000', '#212121', '#37474f', '#1a237e', '#4a148c', '#004d40']),
+        shadow.el, alignRow(), justifyRow(), spacingSlider(VS)];
+      case 'colours': return [colourCard(t('subColor'), 'subColor', 'subColorAlpha', ['#ffffff', '#e0e0e0', '#80deea', '#a5d6a7', '#f48fb1', '#b39ddb']), textA.el, colourCard(t('subOutlineColor'), 'subOutline', 'subOutlineAlpha', ['#000000', '#212121', '#37474f', '#1a237e', '#4a148c', '#004d40']),
         // (Harbor's box colour: dark ones first, then the text colours' deep tones.)
-        colourCard(t('subBoxColor'), 'subBoxColor', ['#000000', '#212121', '#263238', '#1a237e', '#4a148c', '#004d40'])];
-      case 'misc': return [pos.el, dual!,
+        colourCard(t('subBoxColor'), 'subBoxColor', 'subBgOpacity', ['#000000', '#212121', '#263238', '#1a237e', '#4a148c', '#004d40'])];
+      case 'misc': return [pos.el, ...(pos2 ? [pos2.el] : []), dual!,
         // (A: «Use the file's own styling» / «Override with my style» — live, the track not reopened; S3: sound descriptions.)
       assRows!,
       subSwitch(t('subHideSdh'), t('subHideSdhHint'), subPrefs().hideSdh, (on) => { setSubPrefs({ hideSdh: on }); applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }, 'kt-sdh'),
         sw(t('subForceLtr'), 'subForceLtr', () => { delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); }),
-      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), [['', t('subCodepageAuto')], ['windows-1256', 'Windows-1256 (Arabic)'], ['utf-8', 'UTF-8'], ['windows-1252', 'Windows-1252'], ['windows-1251', `Windows-1251 (${t('subCpCyrillic')})`], ['windows-1250', `Windows-1250 (${t('subCpCentralEu')})`], ['windows-1255', `Windows-1255 (${t('subCpHebrew')})`], ['windows-874', `Windows-874 (${t('subCpThai')})`], ['shift_jis', 'Shift_JIS'], ['euc-kr', 'EUC-KR'], ['gbk', 'GBK'], ['big5', 'Big5'], ['windows-1254', 'Windows-1254']], p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); redecode(); }, t('close'))),
+      // (REX: «Scale by window» — the lines may sit in the black bars, sized by the window; mpv only.)
+      ...(mpv ? [subSwitch(t('subScaleWindow'), t('subScaleWindowHint'), subPrefs().scaleByWindow, (on) => { setSubPrefs({ scaleByWindow: on }); applySubStyle(); }, 'kt-scalewin')] : []),
+      h('div', { class: 'row' }, h('span', null, t('subCodepage')), pickButton(t('subCodepage'), (await import('./subEncodings')).encodingOptions((k) => t(k), p.subCodepage), p.subCodepage, (v) => { updatePrefs({ subCodepage: v }); applySubStyle(); redecode(); }, t('close'))),
         ...(exportRow ? [exportRow] : []), trBox,
         // (S1: how a track is chosen by itself.)
         h('h4', null, t('subChoosing')),
@@ -1119,7 +1221,10 @@ export function subtitlesPart(c: SubsCtx) {
       case 'delay': return [
       h('div', { class: 'row' }, h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, t('subDelay'), h('small', { class: 'src' }, t('subDelayHint'))), delayVal), h('div', { class: 'kt-delay-ctl' }, delayChips, h('div', { class: 'progress-ctl' }, holdButton('minus', t('less'), () => nudge(-0.05)), delay, holdButton('plus', t('more'), () => nudge(0.05))),
         // (undo-redo) Back to no delay in one tap, and Undo for it — beside the stepper, named, never a second «0» inside it (UIHUNT2).
-        h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: t('subDelayZero'), onclick: () => { const was = subDelay; if (!was) return; setSubDelay(0); offerUndo(t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(0), { scope: 'player' }); } }, icon('undo'), t('subDelayZero')))),
+        // (REX: «Reset» goes back to the default delay — none until one is set —, and «Set as default» makes the delay now
+        // every video's starting delay.)
+        h('button', { type: 'button', class: 'btn tonal small kt-delay-zero', title: defDelay() ? t('subDelayToDefault', { s: fmtDelay(defDelay()) }) : t('subDelayZero'), onclick: () => { const was = subDelay; const to = defDelay(); if (Math.abs(was - to) < 0.005) return; setSubDelay(to); offerUndo(to ? t('subDelayReset', { s: fmtDelay(to) }) : t('subDelayZeroed'), () => setSubDelay(was), () => setSubDelay(to), { scope: 'player' }); } }, icon('undo'), defDelay() ? t('subDelayReset0') : t('subDelayZero')),
+        h('button', { type: 'button', class: 'btn tonal small kt-delay-default', title: t('subDelayDefaultHint'), onclick: () => { updatePrefs({ subDelay }); toast(t('subDelayDefaultSet', { s: fmtDelay(subDelay) })); const z = document.querySelector<HTMLElement>('.sheet .kt-delay-zero'); if (z) { const d = defDelay(); z.title = d ? t('subDelayToDefault', { s: fmtDelay(d) }) : t('subDelayZero'); z.replaceChildren(icon('undo'), d ? t('subDelayReset0') : t('subDelayZero')); } } }, icon('check'), t('subDelayDefault')))),
       // (S6: guided live sync — the lines around now, «Heard now» on the one just heard; two far apart fix a drift.)
       h('div', { class: 'row kt-livesync-row' }, h('span', null, t('psLiveSync'), h('small', { class: 'src' }, t('liveSyncHint'))), h('button', { type: 'button', class: 'btn tonal small kt-livesync', onclick: () => { sh.close(); void liveKey('open'); } }, icon('speak'), t('psGuided'))),
       // (S19: the offset bar over the picture while it plays; S12: lined up with another subtitle by structure.)
@@ -1127,7 +1232,8 @@ export function subtitlesPart(c: SubsCtx) {
       ...(() => { const cands = matchCandidates(); if (!cands.length) return []; const pb = pickButton(t('subMatchRow'), [['', t('psMatchTrack')], ...cands.map((x): [string, string] => [x.id, x.name])], '', (v) => { pb.setValue(''); const pv = tracks.find((x) => x.id === v); if (!pv) return; sh.close(); void syncToTrack(pv); }, t('close'));
         return [h('div', { class: 'row kt-match-row' }, h('span', null, t('subMatchRow'), h('small', { class: 'src' }, t('subMatchHint'))), pb)]; })(),
       h('div', { class: 'row' }, h('span', null, t('subLineSeek')), h('div', { class: 'row-actions' }, iconButton('chevronLeft', t('subPrevLine'), () => subLine(-1)), iconButton('chevronRight', t('subNextLine'), () => subLine(1)))),
-      h('div', { class: 'row' }, h('span', null, t('subSpeed'), h('small', { class: 'src' }, t('subSpeedHint'))), pickButton(t('subSpeed'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(p.subSpeed), (v) => { updatePrefs({ subSpeed: Number(v) }); drawSubs(video.currentTime); }, t('close'))),
+      // (REX: the speed free, 0.1–10×; the frame-rate pairs kept as presets beside it.)
+      speedRow(VS, p.subSpeed),
         ...speechRow(delay), (await import('./autoSyncRows')).autoSyncRows(), ...(mpv ? [subFpsRow()] : [])];
       default: return looksTab(sh);
     }
@@ -1137,6 +1243,22 @@ export function subtitlesPart(c: SubsCtx) {
     const box = h('div', { class: 'chips kt-align-chips' });
     const draw = () => box.replaceChildren(...([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]] as const).map(([v, label]) => h('button', { type: 'button', class: 'chip' + (subPrefs().align === v ? ' on' : ''), 'aria-pressed': String(subPrefs().align === v), onclick: () => { setSubPrefs({ align: v }); applySubStyle(); draw(); } }, label)));
     draw(); return h('div', { class: 'row kt-subalign' }, h('span', null, t('psAlign')), box);
+  }
+  /** (REX) How the lines of a cue line up with each other (mpv's sub-justify; styled tracks too while a side is chosen,
+   *  sub-ass-justify): automatic, left, centre, right — the block itself stays where the alignment puts it. */
+  function justifyRow(): HTMLElement {
+    const box = h('div', { class: 'chips kt-justify-chips' });
+    const draw = () => box.replaceChildren(...([['auto', t('subJustifyAuto')], ['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]] as const).map(([v, label]) => h('button', { type: 'button', class: 'chip' + (subPrefs().justify === v ? ' on' : ''), 'aria-pressed': String(subPrefs().justify === v), 'data-v': v, onclick: () => { setSubPrefs({ justify: v }); applySubStyle(); draw(); } }, label)));
+    draw(); return h('div', { class: 'row kt-subjustify' }, h('span', null, t('subJustify'), h('small', { class: 'src' }, t('subJustifyHint'))), box);
+  }
+  /** The default delay (Set as default): where Reset goes back to. */
+  function defDelay(): number { return clampDelay(getPrefs().subDelay || 0); }
+  /** The subtitle speed: a free slider (REX's 0.1–10×; typed exactly) and the frame-rate pairs as presets. */
+  function speedRow(VS: typeof import('../ui/valueSlider'), now: number): HTMLElement {
+    const setSpeed = (v: number) => { updatePrefs({ subSpeed: Math.round(Math.max(0.1, Math.min(10, v)) * 1000) / 1000 }); applyTiming(); };
+    const sl = VS.valueSlider({ label: t('subSpeed'), hint: t('subSpeedHint'), min: 0.1, max: 10, step: 0.001, value: now || 1, def: 1, typed: true, format: (v) => `${localDigits(String(Number(v.toFixed(3))))}×`, cls: 'kt-vs-subspeed', onInput: setSpeed });
+    const presets = pickButton(t('subSpeedPresets'), [['1', '1×'], ['0.959', '25 → 23.976'], ['1.043', '23.976 → 25'], ['0.96', '25 → 24'], ['1.042', '24 → 25'], ['0.999', '24 → 23.976'], ['1.001', '23.976 → 24']], String(now), (v) => { setSpeed(Number(v)); sl.set(Number(v)); }, t('close'));
+    return h('div', { class: 'kt-subspeed' }, sl.el, h('div', { class: 'row kt-subspeed-presets' }, h('span', null, t('subSpeedPresets')), presets));
   }
   /** The room between lines (mpv's sub-spacing). */
   function spacingSlider(VS: typeof import('../ui/valueSlider')): HTMLElement {

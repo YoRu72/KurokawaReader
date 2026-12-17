@@ -4,7 +4,7 @@
 // subtitles automatically» (the player's preference, off by default) with «Only my languages», a switch per installed
 // subtitle source (by the name its add-on carries), and on a phone «Wi-Fi only».
 import { h } from '../ui/dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { nativePlatform } from '../native';
@@ -29,5 +29,34 @@ export function subtitleSettings(): HTMLElement[] {
     }).catch(() => srcBox.replaceChildren());
   };
   drawAuto();
-  return [subLangRows(), auto];
+  return [subLangRows(), auto, ...rexRows()];
+}
+/** (REX) The search's «Hearing-impaired friendly»; on a phone, where the subtitle file picker opens; «Clear downloaded
+ *  subtitles» — the files «Save too» downloaded, each a download of its own, taken off the device after one question. */
+function rexRows(): HTMLElement[] {
+  const out: HTMLElement[] = [h('h4', null, t('subSearchPrefs')), sw(t('subSearchHi'), t('subSearchHiHint'), getSettings().subHiFirst === true, (v) => updateSettings({ subHiFirst: v }), 'sub-search-hi')];
+  if (nativePlatform() === 'android') {
+    const box = h('div', { class: 'sub-picker-prefs' });
+    const draw = () => void import('../player/subPrefs').then(({ subPrefs, setSubPrefs }) => {
+      const pk = subPrefs().picker;
+      box.replaceChildren(h('h4', null, t('subPickTitle')), sw(t('subPickAtVideo'), t('subPickAtVideoHint'), pk.atVideo, (v) => { setSubPrefs({ picker: { ...subPrefs().picker, atVideo: v } }); }, 'sub-pick-atvideo'),
+        h('div', { class: 'row sub-pick-folder' }, h('span', null, t('subPickFolder'), h('small', { class: 'src', dir: pk.folder ? 'ltr' : 'auto' }, pk.folder || t('subPickFolderNone'))),
+          pk.folder ? h('button', { type: 'button', class: 'btn text small', onclick: () => { setSubPrefs({ picker: { ...subPrefs().picker, folder: '' } }); draw(); } }, t('subPickFolderClear')) : null));
+    });
+    draw(); out.push(box);
+  }
+  const clear = h('button', { type: 'button', class: 'btn tonal small sub-clear-dl', onclick: () => void clearDownloaded(clear) }, t('subClearDl'));
+  out.push(h('div', { class: 'row sub-clear-row' }, h('span', null, t('subClearDl'), h('small', { class: 'src' }, t('subClearDlHint'))), clear));
+  return out;
+}
+async function clearDownloaded(btn: HTMLButtonElement): Promise<void> {
+  const { getEngine } = await import('../engine'); const eng = getEngine();
+  const subs = (await eng.list().catch(() => [])).filter((x) => x.meta?.kind === 'subtitle');
+  const { toast } = await import('../ui/dom');
+  if (!subs.length) { toast(t('subClearDlNone')); return; }
+  const { confirmSheet } = await import('../ui/undo');
+  if (!(await confirmSheet(t('subClearDl'), [t('subClearDlAsk', { n: localDigits(subs.length) })], t('delete')))) return;
+  btn.disabled = true; let n = 0;
+  for (const x of subs) { try { await eng.remove(x.id, true); n++; } catch { /* one left */ } }
+  btn.disabled = false; toast(t('subClearDlDone', { n: localDigits(n) }));
 }

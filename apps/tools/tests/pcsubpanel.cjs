@@ -204,7 +204,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length }));
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[0].click()); await sleep(250);
     const al = await p.evaluate(() => ({ a: document.querySelector('.kt-player').dataset.subAlign, ai: getComputedStyle(document.querySelector('.kt-subs')).alignItems }));
-    ok(`${T} the advanced menu: edge, thickness, position, align, spacing; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows === 5 && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
+    ok(`${T} the advanced menu: edge, thickness, position, align, spacing, justification, text and outline opacity, shadow offset; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows >= 8 && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
     await shot(p, 'advanced');
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[1].click()); await sleep(150);
     await p.keyboard.press('Escape'); await sleep(150); const menuGone = await p.evaluate(() => !document.querySelector('.pcx-sb-menu') && !!document.querySelector('.pcx-sb'));

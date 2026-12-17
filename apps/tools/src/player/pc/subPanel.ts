@@ -25,13 +25,15 @@ import { secondLangOptions, setSecond } from '../dualRows';
 import { SUBTITLE_FPS_PRESETS, validateSubtitleFps, formatSubtitleFps, subFpsOptions } from '../subFps';
 import { zoomOf } from '../../ui/zoomOf';
 
-export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean }
+export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean; /** (REX) An added file: taken out of the list by its «×». */ removable?: boolean }
 export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number } | { phase: SyncPhase; by?: number; scaled?: boolean };
 export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; showKey?: string | null; series: boolean }
 export interface SubPanelHost {
   rows(): PanelRow[]; langName(code?: string): string;
   pick(slot: Slot | null): Promise<void>; second(slot: Slot | null): Promise<void>;
   delay(): number; setDelay(v: number): void;
+  /** (REX) The default delay (Reset goes back to it) and «Set as default»; an added track taken out of the list. */
+  defaultDelay?(): number; setDefaultDelay?(): void; remove?(slot: Slot): void;
   /** (subFps.ts) The subtitle file's frame rate for this play (null: the page's own player, which has none), and the video's. */
   subFps(): string | null; setSubFps(v: string): void; videoFps(): number | null;
   /** This video's release tags (its name, season and episode), for the match estimate. */ stream(): ReleaseTags | null;
@@ -153,6 +155,7 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
           h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.name, dataset: { raw: r.name } }, (r.external && releaseLabel(r.name)) || r.name),
             h('span', { class: 'pcx-sp-meta' }, h('b', { dir: 'auto' }, host.langName(r.lang) || (r.lang ?? '').toUpperCase() || t('psUnknownLang')), h('span', { 'aria-hidden': 'true' }, '·'), h('span', { class: r.imported ? 'acc' : '' }, src), r.fmt ? h('span', { 'aria-hidden': 'true' }, '·') : null, r.fmt ? h('span', { dir: 'ltr' }, r.fmt.toUpperCase()) : null,
               ...tags(r).map(([l, tone]) => h('span', { class: `pcx-sp-tag ${tone}` }, l))))),
+        r.removable && host.remove ? h('button', { type: 'button', class: 'pcx-sp-rm', title: t('subRemove'), 'aria-label': `${t('subRemove')}: ${r.name}`, onclick: () => { host.remove!(r.slot); window.setTimeout(redraw, 60); } }, pcIcon('x', 12, 2.4)) : null,
         !r.on ? h('button', { type: 'button', class: 'pcx-sp-sec' + (r.second ? ' on' : ''), 'aria-pressed': String(r.second), title: r.second ? t('psStop2nd') : t('psShow2nd'), 'aria-label': r.second ? t('psStop2nd') : t('psShow2nd'), onclick: () => { void host.second(r.second ? null : r.slot).then(redraw); } }, pcIcon('languages', 12, 2.4)) : null,
         h('span', { class: 'pcx-sp-est', title: [est, ...why.map(reasonText)].join('\n'), 'aria-label': `${localDigits(rank)}, ${est}` }, h('span', { 'aria-hidden': 'true', class: r.on ? 'acc' : '' }, localDigits(rank)), h('span', { 'aria-hidden': 'true', class: pct === undefined ? 'mute' : pct >= 90 ? 'acc' : pct >= 70 ? '' : 'mute', dir: 'ltr' }, pct === undefined ? '—' : `${localDigits(pct)}%`)));
     };
@@ -200,9 +203,14 @@ export function openSubPanel(api: PlayerApi, host: SubPanelHost, anchor: HTMLEle
     // ---- the settings column
     let delayBox: HTMLElement = h('div');
     const drawSide = () => {
-      const d = stepper(t('subDelay'), () => fmtDelay(host.delay()), () => host.setDelay(host.delay() - 0.05), () => host.setDelay(host.delay() + 0.05), 'pcx-sp-delay', true);
-      const zero = h('button', { type: 'button', class: 'pcx-delay-reset', 'aria-label': t('subDelayZero'), title: t('subDelayZero'), hidden: !host.delay(), onclick: () => { host.setDelay(0); drawSide(); } }, pcIcon('rotateCcw', 12, 2.2));
-      d.el.querySelector('.pcx-sp')?.after(zero); delayBox = d.el;
+      const d = stepper(t('subDelay'), () => fmtDelay(host.delay()), () => { host.setDelay(host.delay() - 0.05); showReset(); }, () => { host.setDelay(host.delay() + 0.05); showReset(); }, 'pcx-sp-delay', true);
+      // (REX: Reset goes back to the default delay; «Set as default» makes the delay now every video's.)
+      const def = host.defaultDelay?.() ?? 0; const zl = def ? t('subDelayReset0') : t('subDelayZero');
+      const zero = h('button', { type: 'button', class: 'pcx-delay-reset', 'aria-label': zl, title: zl, hidden: Math.abs(host.delay() - def) < 0.005, onclick: () => { host.setDelay(def); drawSide(); } }, pcIcon('rotateCcw', 12, 2.2));
+      const setDef = host.setDefaultDelay ? h('button', { type: 'button', class: 'pcx-delay-default', 'aria-label': t('subDelayDefault'), title: t('subDelayDefaultHint'), hidden: Math.abs(host.delay() - def) < 0.005, onclick: () => { host.setDefaultDelay!(); drawSide(); } }, pcIcon('check', 12, 2.4)) : null;
+      // (Shown as soon as the delay leaves the default, not at the next redraw.)
+      function showReset(): void { const away = Math.abs(host.delay() - def) >= 0.005; zero.hidden = !away; if (setDef) setDef.hidden = !away; }
+      d.el.querySelector('.pcx-sp')?.after(zero, ...(setDef ? [setDef] : [])); delayBox = d.el;
       const size = stepper(t('subSize'), () => `${localDigits(getPrefs().subSize)}%`, () => { updatePrefs({ subSize: Math.max(40, getPrefs().subSize - 5) }); host.restyle(); }, () => { updatePrefs({ subSize: Math.min(250, getPrefs().subSize + 5) }); host.restyle(); }, 'pcx-sp-size');
       const pos = stepper(t('subPosition'), () => `${localDigits(getPrefs().subPos)}%`, () => { updatePrefs({ subPos: Math.max(0, getPrefs().subPos - 2) }); host.restyle(); }, () => { updatePrefs({ subPos: Math.min(100, getPrefs().subPos + 2) }); host.restyle(); }, 'pcx-sp-pos');
       const sel = <T extends string>(label: string, opts: [T, string][], cur: T, set: (v: T) => void, cls: string) => { const s = h('select', { class: 'pcx-select', 'aria-label': label, onchange: () => set(s.value as T) }, ...opts.map(([v, l]) => h('option', { value: v, selected: v === cur }, l))) as HTMLSelectElement; return h('div', { class: `pcx-am-row ${cls}` }, h('span', { class: 'pcx-am-label', dir: 'auto' }, label), s); };

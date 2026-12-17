@@ -11,8 +11,12 @@ export async function localFileUrl(path: string): Promise<string | null> {
 export async function siblingFiles(path: string): Promise<string[]> {
   const d = window.kurokawaTools as unknown as Desk | undefined; const p = ktPlugin() as unknown as Plug | null;
   const own = d?.siblings ? (await d.siblings(path).catch(() => [])) ?? [] : p?.siblings ? (await p.siblings({ path }).catch(() => ({ paths: [] }))).paths ?? [] : [];
-  return [...own, ...(await subsFolderOf(path))];
+  return [...own, ...(await subsFolderOf(path)), ...(fetchedBeside.get(path) ?? [])];
 }
+/** (REX) A video fetched from a network storage to be played: the subtitle files fetched beside it from its folder there
+ *  (views/files.ts), found as if beside it. */
+const fetchedBeside = new Map<string, string[]>();
+export function addFetchedSiblings(video: string, subs: string[]): void { if (subs.length) fetchedBeside.set(video, subs); }
 /** (AN3-E) The subtitles saved for this video in its show's «Subtitles» folder (named after the video): found as if beside it. */
 async function subsFolderOf(path: string): Promise<string[]> {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')); if (cut <= 0) return [];

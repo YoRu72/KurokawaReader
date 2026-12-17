@@ -1247,7 +1247,7 @@ export function openPlayer(src: PlayerSource): void {
     const viewH = parseFloat(getComputedStyle(root).getPropertyValue('--vr-h')) || undefined;
     const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
     const two = by === 'page' ? S.secondary : null;
-    return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place, scale: sp.second.scale } } : {}) };
+    return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place === 'above' ? 'above' : 'top', scale: sp.second.scale } } : {}) };
   }
   async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);

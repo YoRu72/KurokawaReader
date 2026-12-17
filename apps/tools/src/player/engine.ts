@@ -47,7 +47,7 @@ export const mpvExtra = (P: PlayerPrefs, opt: { softwareOnce?: boolean } = {}): 
 export function phoneStyleRows(P: PlayerPrefs, o: { sdh?: boolean; assScale?: number | null } = {}): [string, string | number | boolean][] {
   const sp = subPrefs();
   return [
-    ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor }, sp.assMode, { sdh: !!o.sdh, assScale: o.assScale }),
+    ...mpvSubProps({ size: P.subSize, pos: P.subPos, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, bold: P.subBold, italic: P.subItalic, font: '', align: sp.align, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, colorAlpha: (P.subColorAlpha ?? 255) / 255, outlineAlpha: (P.subOutlineAlpha ?? 255) / 255, shadow: P.subShadow, justify: sp.justify, scaleByWindow: sp.scaleByWindow }, sp.assMode, { sdh: !!o.sdh, assScale: o.assScale }),
     ...phoneRows({ subPos: P.subPos, subForceLtr: !!P.subForceLtr, subCodepage: P.subCodepage ?? '', align: sp.align, spacing: sp.spacing }),
     ...secondRows(sp.second, P.subPos, P.subSize),
   ];

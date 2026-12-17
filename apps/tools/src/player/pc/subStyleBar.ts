@@ -106,14 +106,20 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
       row(t('subPosition'), h('div', { class: 'pcx-sb-updown' }, h('button', { type: 'button', 'aria-label': t('psRaise'), onclick: () => { set({ subPos: clamp(getPrefs().subPos - 2, 0, 100) }); } }, pcIcon('chevronUp', 15, 2)), h('button', { type: 'button', 'aria-label': t('psLower'), onclick: () => { set({ subPos: clamp(getPrefs().subPos + 2, 0, 100) }); } }, pcIcon('chevronDown', 15, 2)))),
       row(t('psAlign'), seg<'left' | 'center' | 'right'>([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.align, (v) => { setSubPrefs({ align: v }); apply(); }, 'pcx-sb-align')),
       row(t('psSpacing'), step(localDigits(String(s.spacing)), () => { setSubPrefs({ spacing: clamp(subPrefs().spacing - 1, 0, 12) }); apply(); }, () => { setSubPrefs({ spacing: clamp(subPrefs().spacing + 1, 0, 12) }); apply(); }, 'pcx-sb-spacing')),
+      // (REX: the lines justified; the text's and the outline's own opacity; with the shadow, its offset — the box's colour is Harbor's row above.)
+      row(t('subJustify'), seg<'auto' | 'left' | 'center' | 'right'>([['auto', t('subJustifyAuto')], ['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.justify, (v) => { setSubPrefs({ justify: v }); apply(); }, 'pcx-sb-justify')),
+      row(t('subTextOpacity'), step(`${localDigits(Math.round(((p.subColorAlpha ?? 255) / 255) * 100))}%`, () => set({ subColorAlpha: clamp((p.subColorAlpha ?? 255) - 26, 0, 255) }), () => set({ subColorAlpha: clamp((p.subColorAlpha ?? 255) + 26, 0, 255) }), 'pcx-sb-texta')),
+      row(t('subOutlineOpacity'), step(`${localDigits(Math.round(((p.subOutlineAlpha ?? 255) / 255) * 100))}%`, () => set({ subOutlineAlpha: clamp((p.subOutlineAlpha ?? 255) - 26, 0, 255) }), () => set({ subOutlineAlpha: clamp((p.subOutlineAlpha ?? 255) + 26, 0, 255) }), 'pcx-sb-outa')),
+      ...(p.subBackground === 'shadow' ? [row(t('subShadowOffset'), step(localDigits(String(p.subShadow ?? 1.4)), () => set({ subShadow: clamp(Math.round(((p.subShadow ?? 1.4) - 0.5) * 10) / 10, 0, 20) }), () => set({ subShadow: clamp(Math.round(((p.subShadow ?? 1.4) + 0.5) * 10) / 10, 0, 20) }), 'pcx-sb-shadow'))] : []),
       h('div', { class: 'pcx-sb-hr' }),
       // (S10, as Harbor's advanced menu: «Use my style» on — mpv's «force» —, off back to the file's own; Settings has the three.)
       swi(t('assForce'), t('assForceHint'), s.assMode === 'force', (v) => { setSubPrefs({ assMode: v ? 'force' : 'no' }); apply(); window.dispatchEvent(new Event('kt-subsprefs')); }, 'pcx-sb-override'),
       swi(t('subNoSys'), t('subNoSysHint'), p.subNoSystemFonts === true, (v) => { updatePrefs({ subNoSystemFonts: v }); host.fontChanged(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); apply(); }, 'pcx-sb-nosys'),
-      swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'));
+      swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'),
+      swi(t('subScaleWindow'), t('subScaleWindowHint'), s.scaleByWindow, (v) => { setSubPrefs({ scaleByWindow: v }); apply(); }, 'pcx-sb-scalewin'));
     return body;
   };
-  adv.onclick = () => openMenu(adv, advBody(), 'pcx-sb-advmenu', 280);
+  adv.onclick = () => openMenu(adv, advBody(), 'pcx-sb-advmenu', 340);
   // ---- the bar
   const done = h('button', { type: 'button', class: 'pcx-sb-icon', 'aria-label': t('psDone'), title: t('psDone'), onclick: () => close() }, pcIcon('x', 18, 2.2));
   const bar = h('div', { class: 'pcx-sb', role: 'toolbar', 'aria-label': t('psAppearance'), dir },

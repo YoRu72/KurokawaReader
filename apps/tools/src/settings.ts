@@ -173,7 +173,7 @@ export interface Settings {
   subLangs: string[];
   /** Auto-find (the player's «Find subtitles automatically», kept in its preferences): the installed sources switched
    *  off for it (add-on ids), whether only the languages above may be applied (default on), Wi-Fi only on a phone (default on). */
-  subAutoOff?: string[]; subAutoOnly?: boolean; subAutoWifi?: boolean;
+  subAutoOff?: string[]; subAutoOnly?: boolean; subAutoWifi?: boolean; /** (REX «Hearing-impaired friendly») Subtitle searches rank hearing-impaired (SDH) files first when on, last when off. */ subHiFirst?: boolean;
   /** The Videos tab (the Player add-on's library: the phone's videos, the recent ones, media servers). */
   videosTab?: boolean;
   /** Media servers (a media server, WebDAV) the library browses. */

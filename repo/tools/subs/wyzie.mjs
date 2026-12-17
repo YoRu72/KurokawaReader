@@ -1,5 +1,6 @@
 // Wyzie Subs (sub.wyzie.io): films and series by IMDb id (or name), season and episode, every language asked at once;
-// one search covers the sites it gathers. Needs the user's own free key (sub.wyzie.io/redeem).
+// one search covers the sites it gathers (its own list can be narrowed: «opensubtitles,subdl», blank: all), and only
+// hearing-impaired files are asked for when the app's search prefers SDH. Needs the user's own free key (sub.wyzie.io/redeem).
 const BASE = 'https://sub.wyzie.io/search';
 // (An answer read: a short reason for a refusal, a bot-check page or a page in place of data — never a raw throw.)
 const botCheck = (text) => /just a moment|cf-chl|challenge-platform/i.test(String(text).slice(0, 4000));
@@ -13,7 +14,8 @@ export default {
     const p = new URLSearchParams();
     if (q.imdbId) p.set('id', q.imdbId.startsWith('tt') ? q.imdbId : `tt${q.imdbId}`); else if (q.title) p.set('query', q.title); else return [];
     if (q.kind !== 'movie') { if (q.season != null) p.set('season', String(q.season)); if (q.episode != null) p.set('episode', String(q.episode)); }
-    p.set('source', 'all'); if (q.languages.length) p.set('language', q.languages.join(',')); p.set('key', key);
+    const sources = String(ctx.settings.sources || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    p.set('source', sources.length ? sources.join(',') : 'all'); if (q.hi) p.set('hi', 'true'); if (q.languages.length) p.set('language', q.languages.join(',')); p.set('key', key);
     const r = await q.fetch(`${BASE}?${p}`, { headers: { Accept: 'application/json' } });
     if (r.status === 401 || r.status === 403) throw keyError('the API key was refused');
     // (Nothing found is a 404 with a message, not a failure.)

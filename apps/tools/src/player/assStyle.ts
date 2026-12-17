@@ -6,7 +6,10 @@
 export interface AssStyleRow { name: string; fontName: string; fontSize: number; primary: string; outlineColour: string; back: string; bold: boolean; italic: boolean; borderStyle: number; outline: number; shadow: number; alignment: number; marginV: number }
 export interface AssHead { playResY: number; styles: AssStyleRow[]; /** Style name → its lines, and how many are placed by hand. */ use: Record<string, { lines: number; placed: number }> }
 export interface ReaderStyle { size: number; pos: number; color: string; outline: string; outlineWidth: number; background: 'none' | 'shadow' | 'box'; bgOpacity: number; bold: boolean; italic: boolean; font: string; /** Where the dialogue sits across (override only). */ align?: 'left' | 'center' | 'right';
-  /** The whole line's opacity 0.2–1 (every colour's alpha times it) and the box's colour; left out, opaque and black. */ opacity?: number; boxColor?: string }
+  /** The whole line's opacity 0.2–1 (every colour's alpha times it) and the box's colour; left out, opaque and black. */ opacity?: number; boxColor?: string;
+  /** (REX) The text's and the outline's own opacity (0–1, solid when absent; times `opacity`), the drop shadow's offset
+   *  (the shadow background; 1.4 when absent), the lines' justification and «Scale by window». */
+  colorAlpha?: number; outlineAlpha?: number; shadow?: number; justify?: 'auto' | 'left' | 'center' | 'right'; scaleByWindow?: boolean }
 /** The fields of a style to set (libass's names, as JASSUB's setStyle takes them); only those that change. */
 export type StylePatch = Partial<{ FontName: string; FontSize: number; PrimaryColour: number; OutlineColour: number; BackColour: number; Bold: number; Italic: number; BorderStyle: number; Outline: number; Shadow: number; MarginV: number; Alignment: number }>;
 
@@ -74,11 +77,11 @@ export function stylePatches(head: AssHead, rs: ReaderStyle, mode: import('./sub
       // (The reader's size as the plain lines have it: 5.8 % of the picture's height at 100 %.)
       p.FontSize = Math.round(head.playResY * 0.058 * k * 10) / 10;
       if (rs.font) p.FontName = rs.font;
-      const op = rs.opacity ?? 1; p.PrimaryColour = libassColour(rs.color, op); p.OutlineColour = libassColour(rs.outline, op);
+      const op = rs.opacity ?? 1; p.PrimaryColour = libassColour(rs.color, op * (rs.colorAlpha ?? 1)); p.OutlineColour = libassColour(rs.outline, op * (rs.outlineAlpha ?? 1));
       p.Bold = rs.bold ? -1 : 0; p.Italic = rs.italic ? -1 : 0;
       const w = Math.max(0, rs.outlineWidth) * (head.playResY / 720);
       if (rs.background === 'box') { p.BorderStyle = 3; p.BackColour = libassColour(rs.boxColor || '#000000', rs.bgOpacity * op); p.Outline = Math.max(1, w); p.Shadow = 0; }
-      else { p.BorderStyle = 1; p.Outline = w; p.Shadow = rs.background === 'shadow' ? Math.round(head.playResY / 360 * 10) / 10 : 0; p.BackColour = libassColour('#000000', 0.6 * op); }      // (The alignment chosen on the appearance bar — left or right; centre leaves the file's —, the bottom row kept.)
+      else { p.BorderStyle = 1; p.Outline = w; p.Shadow = rs.background === 'shadow' ? Math.round((head.playResY / 720) * (rs.shadow ?? 1.4) * 1.43 * 10) / 10 : 0; p.BackColour = libassColour('#000000', 0.6 * op); }      // (The alignment chosen on the appearance bar — left or right; centre leaves the file's —, the bottom row kept.)
       if (bottom && rs.align && rs.align !== 'center') { const a = rs.align === 'left' ? 1 : 3; if (a !== s.alignment) p.Alignment = a; }
     }
     const mv = bottom ? Math.round(Math.max(s.marginV + rise, clear)) : s.marginV; if (mv !== s.marginV) p.MarginV = mv;
@@ -94,8 +97,11 @@ export function mpvSubProps(rs: ReaderStyle, mode: import('./subPrefs').AssMode,
   const col = (hex: string, a = 1) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); return `#${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0').toUpperCase()}${(m ? m[1] : 'FFFFFF').toUpperCase()}`; };
   const box = rs.background === 'box'; const op = rs.opacity ?? 1;
   return [
-    ['sub-scale', o.assScale != null ? Math.round(Math.min(6, Math.max(0.2, o.assScale)) * 1000) / 1000 : Math.min(4, Math.max(0.4, rs.size / 100))], ['sub-color', col(rs.color, op)], ['sub-border-color', col(rs.outline, op)], ['sub-border-size', Math.max(0, rs.outlineWidth)],
-    ['sub-back-color', box ? col(rs.boxColor || '#000000', rs.bgOpacity * op) : '#00000000'], ['sub-border-style', box ? 'background-box' : 'outline-and-shadow'], ['sub-shadow-offset', rs.background === 'shadow' ? 1.4 : 0],
+    ['sub-scale', o.assScale != null ? Math.round(Math.min(6, Math.max(0.2, o.assScale)) * 1000) / 1000 : Math.min(4, Math.max(0.4, rs.size / 100))], ['sub-color', col(rs.color, op * (rs.colorAlpha ?? 1))], ['sub-border-color', col(rs.outline, op * (rs.outlineAlpha ?? 1))], ['sub-border-size', Math.max(0, rs.outlineWidth)],
+    ['sub-back-color', box ? col(rs.boxColor || '#000000', rs.bgOpacity * op) : '#00000000'], ['sub-border-style', box ? 'background-box' : 'outline-and-shadow'], ['sub-shadow-offset', rs.background === 'shadow' ? Math.round(Math.max(0, Math.min(20, rs.shadow ?? 1.4)) * 100) / 100 : 0],
+    // (REX: the lines justified — styled tracks too while a side is chosen —, and «Scale by window», the second's too.)
+    ['sub-justify', rs.justify ?? 'auto'], ['sub-ass-justify', !!rs.justify && rs.justify !== 'auto'],
+    ...(rs.scaleByWindow === undefined ? [] : (['sub-scale-by-window', 'sub-use-margins', 'secondary-sub-scale-by-window', 'secondary-sub-use-margins'] as const).map((k): [string, boolean] => [k, k.endsWith('scale-by-window') ? true : rs.scaleByWindow!])),
     ['sub-bold', rs.bold ? 'yes' : 'no'], ['sub-italic', rs.italic ? 'yes' : 'no'], ['sub-filter-sdh', o.sdh], ['sub-filter-sdh-harder', false],
     ['sub-ass-override', o.assScale != null ? 'scale' : mode],
   ];

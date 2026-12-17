@@ -985,10 +985,10 @@
         "ko": "sub.wyzie.io — IMDb ID로 영화와 시리즈를 찾고 여러 사이트를 한 번에 검색합니다. 무료 키는 sub.wyzie.io/redeem에서.",
         "zh": "sub.wyzie.io — 按 IMDb ID 查找电影和剧集，一次搜索多个网站；免费密钥见 sub.wyzie.io/redeem。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "subs/wyzie.mjs",
-      "sha256": "1ba8009353452d1dc62e66fd3cf6895ad41c927bcf0955cac1c551792882b2ec",
-      "size": 2566,
+      "sha256": "23d8685fe45a13fcbf0f5bad200bacfe6f1d4ad32685c7634abef0b89312ddfc",
+      "size": 2904,
       "icon": "subtitles",
       "settings": [
         {
@@ -1001,6 +1001,17 @@
             "zh": "Wyzie API 密钥"
           },
           "type": "password"
+        },
+        {
+          "id": "sources",
+          "label": "Wyzie's sources (comma-separated, blank: all)",
+          "labels": {
+            "ar": "مصادر Wyzie (مفصولة بفواصل، فارغة: الكل)",
+            "ja": "Wyzie のソース（カンマ区切り、空欄ですべて）",
+            "ko": "Wyzie 소스(쉼표로 구분, 비우면 전체)",
+            "zh": "Wyzie 的来源（逗号分隔，留空为全部）"
+          },
+          "type": "text"
         }
       ]
     },

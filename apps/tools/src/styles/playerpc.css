@@ -837,3 +837,9 @@ html.pc .kt-player .kt-sv-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 html.pc .kt-player .kt-sv-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 8px; background: rgb(255 255 255 / .08); font-weight: 600; color: rgb(255 255 255 / .8); }
 html.pc .kt-player .kt-sv-btn.primary { background: var(--kt-accent, var(--md-primary)); color: var(--md-on-primary, #0b0b0c); }
 html.pc .kt-player .kt-sv-ack { display: flex; align-items: center; gap: 6px; } html.pc .kt-player .kt-sv-ack svg { color: #86efac; }
+/* (REX) an added track's «×», and «Set as default» beside the delay's reset */
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-rm { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 24px; height: 24px; margin: 0 2px; border-radius: 6px; color: rgb(255 255 255 / .55); opacity: 0; transition: opacity .15s; }
+html.pc .kt-player.pcx .pcx-sp-row:is(:hover, :focus-within) .pcx-sp-rm { opacity: 1; }
+html.pc .kt-player.pcx .pcx-pop .pcx-sp-rm:hover { background: rgb(255 255 255 / .1); color: #fff; }
+html.pc .kt-player.pcx .pcx-pop .pcx-delay-default { display: grid; place-items: center; width: 24px; height: 24px; margin-inline-start: 4px; border-radius: 6px; background: rgb(255 255 255 / .08); color: rgb(255 255 255 / .6); }
+html.pc .kt-player.pcx .pcx-pop .pcx-delay-default[hidden] { display: none; }

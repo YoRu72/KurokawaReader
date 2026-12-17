@@ -9,7 +9,7 @@ import { getSettings } from '../settings';
 import { langRankOf, normLang } from '../player/langPrefs';
 import type { TitleCard } from './lookup';
 
-export interface SubQuery { title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow tt-id when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
+export interface SubQuery { /** (REX) The reader wants hearing-impaired (SDH) files: sources that can filter may. */ hi?: boolean; title: string; titles: string[]; year?: number; kind: 'anime' | 'movie' | 'series'; imdbId?: string; anilistId?: number; malId?: number; tvdbId?: number; anidbAid?: number; season?: number; episode?: number; /** An anime's own episode number (episode/season above follow tt-id when known). */ animeEpisode?: number; kitsuId?: number; /** The video's file name and size, when known. */ fileName?: string; videoSize?: number; languages: string[]; fetch: (u: string, i?: RequestInit) => Promise<Response> }
 export interface SubResult { title: string; note?: string; language?: string; site: string; url?: string; page?: string; hi?: boolean; /** Only the parts in another language (signs, songs). */ forced?: boolean; partial?: boolean; ai?: boolean; downloads?: number; rating?: number; season?: number; episode?: number; archive?: 'zip' | 'rar' | '7z' | 'xz'; size?: number; resolve?: Record<string, unknown>; addon: string }
 type Mod = { search(q: SubQuery, ctx: { settings: Record<string, unknown>; lang: string }): Promise<SubResult[]>; resolve?(r: SubResult, q: SubQuery, ctx: { settings: Record<string, unknown> }): Promise<{ url: string; name?: string }> };
 
@@ -35,7 +35,7 @@ async function searchOne(a: AddonEntry, q: SubQuery): Promise<SubResult[]> {
 /** (A list emptied by hand still searches — in English —: the sources ask once per language, and none would be asked.) */
 export function queryFor(c: TitleCard, season: number | undefined, episode: number | undefined, languages: string[]): SubQuery {
   const mapped = c.kind === 'anime' && episode ? c.epMap?.[episode] : undefined;
-  return { title: c.title, titles: c.titles, year: c.year, kind: c.kind, imdbId: c.ids.imdb, anilistId: c.ids.anilist, malId: c.ids.mal, tvdbId: c.ids.tvdb, anidbAid: c.ids.anidb, kitsuId: c.ids.kitsu, season: mapped ? mapped.s : c.kind === 'series' ? season ?? 1 : season, episode: mapped ? mapped.e : episode, animeEpisode: c.kind === 'anime' ? episode : undefined, languages: languages.length ? languages : ['en'], fetch: addonFetch() as SubQuery['fetch'] };
+  return { hi: getSettings().subHiFirst === true, title: c.title, titles: c.titles, year: c.year, kind: c.kind, imdbId: c.ids.imdb, anilistId: c.ids.anilist, malId: c.ids.mal, tvdbId: c.ids.tvdb, anidbAid: c.ids.anidb, kitsuId: c.ids.kitsu, season: mapped ? mapped.s : c.kind === 'series' ? season ?? 1 : season, episode: mapped ? mapped.e : episode, animeEpisode: c.kind === 'anime' ? episode : undefined, languages: languages.length ? languages : ['en'], fetch: addonFetch() as SubQuery['fetch'] };
 }
 const timeout = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: timed out`)), ms))]);
 
@@ -73,9 +73,9 @@ export function appliedFor(show: string, season: number | undefined, episode: nu
 /** Results ranked for the episode being watched: the one applied before first; this episode's, then a season's pack,
  *  then others; the user's languages in order (others last, marked); the video's own group; .ass before .srt; then
  *  popularity. Duplicates (the same name and language from two sources) kept once. */
-export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; episode?: number; season?: number; videoName?: string; applied?: string }): Promise<RankedSub[]> {
+export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; episode?: number; season?: number; videoName?: string; applied?: string; /** SDH first (else after the others); the setting when absent. */ hi?: boolean }): Promise<RankedSub[]> {
   const M = await import('../player/subMatch'); const vg = o.videoName ? M.groupOf(o.videoName) : undefined;
-  const seen = new Map<string, RankedSub>(); const out: RankedSub[] = [];
+  const seen = new Map<string, RankedSub>(); const out: RankedSub[] = []; const wantHi = o.hi ?? getSettings().subHiFirst === true;
   for (const r of rs) {
     const read = M.subEpisode(`${r.title}${/\.(srt|ass|ssa|vtt)$/i.test(r.title) ? '' : '.srt'}`); const ep = r.episode ?? (read.batch ? undefined : read.episode);
     const pack = read.batch || (!!r.archive && r.episode === undefined && (o.episode === undefined || ep === undefined));
@@ -87,6 +87,8 @@ export async function rankForEpisode(rs: SubResult[], o: { langs: string[]; epis
     if (o.season !== undefined && r.season !== undefined && r.season !== o.season) sc -= 40;
     sc += li >= 0 ? 40 - 10 * li : otherLang ? -30 : 0;
     const g = M.groupOf(r.title); if (g && vg && g === vg) sc += 10;
+    // (REX «Hearing-impaired friendly»: SDH files first when asked for, else after the others — a small nudge, below the episode and language.)
+    if (r.hi !== undefined) sc += r.hi === wantHi ? 4 : -4;
     if (format === 'ASS') sc += 3; if (r.partial) sc -= 20; if (r.ai) sc -= 5; sc += Math.min(9, Math.log10((r.downloads ?? 0) + 1) * 2);
     const x: RankedSub = { r, score: sc, pack, otherLang, applied, format };
     const dk = `${r.title.toLowerCase().replace(/\s+/g, ' ').trim()}|${lang ?? ''}|${r.archive ?? ''}`; const was = seen.get(dk);
