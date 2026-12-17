@@ -29,6 +29,8 @@ const holes = shifted(1, -2).filter((_, i) => i % 11 !== 4).flatMap((c, i) => (i
 r = S.structuralSync(holes, pivot); ok('lines missing and two split: still lined up, −2 s', r.decision !== 'refuse' && near(r.delay, -2, 0.1), r);
 // (Another episode entirely: a different rhythm.)
 seed = 99; const wrong = []; tm = 5; for (let i = 0; i < 150; i++) { const d = 0.5 + rnd() * 5; wrong.push({ start: tm, end: tm + d, text: 'z'.repeat(3 + Math.floor(rnd() * 40)) }); tm += d + rnd() * 6; }
+{ const far = shifted(1, -95); const r1 = S.structuralSync(far, pivot); const r2 = S.structuralSync(far, pivot, { maxDelay: 60 });
+  ok('95 s off: lined up within ten minutes; past the player\'s ±60 s limit refused as too far, not cut short', r1.decision !== 'refuse' && near(r1.delay, -95, 0.1) && r2.decision === 'refuse' && r2.rule === 'too-far', [r1, r2]); }
 r = S.structuralSync(wrong, pivot); ok('another episode: not applied', r.decision !== 'apply', r);
 ok('nothing to line up: refused', S.structuralSync([], pivot).decision === 'refuse' && S.structuralSync(pivot.slice(0, 3), pivot).decision === 'refuse');
 const al = S.alignCues(shifted(1, 0), pivot); ok('the alignment: anchors in order, most lines matched, all three thirds', al.anchors.length > 100 && al.anchors.every((a, i) => i === 0 || a.src >= al.anchors[i - 1].src) && al.coverage > 0.8 && Math.min(...al.regions) > 0.6, { n: al.anchors.length, c: al.coverage, r: al.regions });

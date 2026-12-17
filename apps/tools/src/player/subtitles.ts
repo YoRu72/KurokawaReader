@@ -755,7 +755,8 @@ export function subtitlesPart(c: SubsCtx) {
     const M = await import('./structSync'); if (c.gone() || current !== tr) return;
     syncFor = tr.id; const slot = timingKey(); verdict('analyzing');
     await new Promise((ok) => window.setTimeout(ok, 30));
-    const r = M.structuralSync(tr.cues, pivot.cues, { offsetOnly: !!tr.ass });
+    // (No further than the player's delay goes, ±60 s: one past it would be applied cut short and called lined up.)
+    const r = M.structuralSync(tr.cues, pivot.cues, { offsetOnly: !!tr.ass, maxDelay: 60 });
     if (c.gone() || current !== tr) { verdict(null); return; }
     const was: [number, number] = [subDelay, subScale]; const to: [number, number] = [clampDelay(r.delay), r.rate]; const by = to[0] - subDelay; const scaled = Math.abs(r.rate - 1) > 1e-4;
     const again = () => void syncToTrack(pivot);

@@ -109,8 +109,9 @@ export function fitAnchors(a: Anchor[], offsetOnly = false): Line & { residual: 
   if (!offsetOnly && a.length >= 3 && a[a.length - 1].src - a[0].src >= 60) { const aff = robust(a, 'affine'); if (med(off) > 0.35 && med(off) - med(aff) >= 0.12) best = aff; }
   return { ...best, residual: med(best) };
 }
-/** `target` lined up with `pivot` (the pivot's lines taken as shown): the gate's decision and the timing. */
-export function structuralSync(target: readonly StructCue[], pivot: readonly StructCue[], o: { offsetOnly?: boolean } = {}): StructResult {
+/** `target` lined up with `pivot` (the pivot's lines taken as shown): the gate's decision and the timing; a delay past
+ *  `maxDelay` (seconds, ten minutes unless the player's own limit is given) refused as too far. */
+export function structuralSync(target: readonly StructCue[], pivot: readonly StructCue[], o: { offsetOnly?: boolean; maxDelay?: number } = {}): StructResult {
   const al = alignCues(target, pivot); const n = al.anchors.length;
   const out = (decision: StructResult['decision'], rule: string, f: Line = { delay: 0, rate: 1 }, heldOut: number | null = null): StructResult => ({ decision, rule, delay: Math.round(f.delay * 1000) / 1000, rate: Math.round(f.rate * 1e6) / 1e6, anchors: n, coverage: Math.round(al.coverage * 100) / 100, heldOut });
   const regionMin = Math.min(...al.regions);
@@ -119,7 +120,7 @@ export function structuralSync(target: readonly StructCue[], pivot: readonly Str
   const held = n >= 8 ? al.anchors.filter((_, i) => i % 4 === 1) : []; const train = n >= 8 ? al.anchors.filter((_, i) => i % 4 !== 1) : al.anchors;
   const f = fitAnchors(train, o.offsetOnly); const ho = held.length ? median(held.map((x) => Math.abs(x.dst - (f.delay + f.rate * x.src)))) : null;
   if (ho !== null && ho > 1.5) return out('refuse', 'held-out', f, ho);
-  if (Math.abs(f.delay) > 600) return out('refuse', 'too-far', f, ho);
+  if (Math.abs(f.delay) > (o.maxDelay ?? 600)) return out('refuse', 'too-far', f, ho);
   const sure = n >= 10 && al.coverage >= 0.6 && regionMin >= 0.35 && held.length >= 3 && ho !== null && ho <= 0.75;
   return out(sure ? 'apply' : 'offer', sure ? 'all-evidence' : 'ceiling', f, ho);
 }
