@@ -29,6 +29,7 @@ const MB = 1024 * 1024; const H = (n) => n.toString(16).padStart(40, '0'); const
 /** A stand-in service: the hashes it holds, the link (or failure) per hash, how long a link takes. */
 const svc = (id, o = {}) => {
   const d = { id, name: id.toUpperCase(), plays: [], checks: [],
+    async listLibrary() { d.listed = (d.listed ?? 0) + 1; return { ok: true, data: (o.lib ?? []).map((h) => ({ id: h, name: h, hash: h, size: 1 })) }; },
     async cacheCheck(hs) { d.checks.push(hs); const out = {}; for (const h of hs) if ((o.holds ?? []).includes(h)) out[h] = true; return { ok: true, data: out }; },
     async playableUrl(magnet, fileIdx, signal, hint) {
       const h = /btih:([0-9a-f]+)/.exec(magnet)[1]; d.plays.push({ h, fileIdx, hint });
@@ -78,6 +79,14 @@ const svc = (id, o = {}) => {
   const s5 = { infoHash: H(5).toUpperCase(), cached: { realdebrid: false } };
   await R.checkCached(s5, [a, b], sig());
   ok('a stream not checked is asked about (each service once, only those not answered yet)', s5.cached.torbox === true && a.checks.length === 1 && a.checks[0][0] === H(5) && b.checks.length === 0, { s5, a: a.checks, b: b.checks });
+
+  // (Real-Debrid answers no cache check: a stream its account holds is cached there — marked as in the library, or found
+  // in the account's listing —, so a kept last link from the library plays through it, not peer to peer.)
+  b = svc('realdebrid'); const s6 = { infoHash: H(6), cached: {}, inLibrary: { realdebrid: true } };
+  await R.checkCached(s6, [b], sig());
+  b = svc('realdebrid', { lib: [H(7)] }); const s7 = { infoHash: H(7), cached: {} }; const s8 = { infoHash: H(8), cached: {} };
+  await R.checkCached(s7, [b], sig()); await R.checkCached(s8, [b], sig());
+  ok('in the account\'s library: cached there (marked so, or by its listing); not held: still not', s6.cached.realdebrid === true && s7.cached.realdebrid === true && s8.cached.realdebrid === undefined, { s6, s7, s8 });
 
   // ---------- prepared ahead ----------
   a = svc('torbox', { wait: 50 });

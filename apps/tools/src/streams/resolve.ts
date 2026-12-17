@@ -9,7 +9,7 @@ import { pickPrefs } from './pick';
 import type { Session, Target } from './gather';
 export { dropPrepared };
 
-type Stream = { infoHash?: string; fileIdx?: number; libraryFile?: string; url?: string; cached?: Partial<Record<DebridId, boolean>>; size?: number; release?: unknown };
+type Stream = { infoHash?: string; fileIdx?: number; libraryFile?: string; inLibrary?: Partial<Record<DebridId, boolean>>; url?: string; cached?: Partial<Record<DebridId, boolean>>; size?: number; release?: unknown };
 export type ResolveResult = { ok: true; data: DebridLink; via: Debrid } | { ok: false; code: string; tried: { debrid: Debrid; fail: DebridFail }[] };
 const ERROR_VIDEO_MAX_BYTES = 80 * 1024 * 1024;
 /** How long a stream not checked yet waits for the services' answer (ms). */
@@ -51,12 +51,21 @@ export const hintOf = (x: Target | { season?: number; episode?: number }): Episo
   return t?.season != null && t.episode != null ? { season: t.season, episode: t.episode } : undefined;
 };
 
-/** The services not asked yet asked about this one stream; the «cached» answers put on it. */
+/** The services not asked yet asked about this one stream; the «cached» answers put on it. A torrent the account
+ *  holds is cached there: the only way to know it on Real-Debrid, which answers no cache check (a last link kept
+ *  without its answers, a pick made before the list's arrived). */
 export async function checkCached(s: Stream, services: Debrid[], signal: AbortSignal): Promise<void> {
-  const hash = s.infoHash?.toLowerCase(); const ask = services.filter((d) => s.cached?.[d.id] === undefined); if (!hash || !ask.length) return;
+  const hash = s.infoHash?.toLowerCase();
+  for (const d of services) if (s.inLibrary?.[d.id] && s.cached?.[d.id] === undefined) (s.cached ??= {})[d.id] = true;
+  const ask = services.filter((d) => s.cached?.[d.id] === undefined); if (!hash || !ask.length) return;
   const ac = new AbortController(); const stop = () => ac.abort(); signal.addEventListener('abort', stop, { once: true }); const tm = setTimeout(stop, CHECK_MS);
   try {
-    await Promise.all(ask.map(async (d) => { const r = await d.cacheCheck([hash], ac.signal).catch(() => null); if (r?.ok && r.data[hash] === true) (s.cached ??= {})[d.id] = true; }));
+    await Promise.all(ask.map(async (d) => {
+      const r = await d.cacheCheck([hash], ac.signal).catch(() => null); if (r?.ok && r.data[hash] === true) { (s.cached ??= {})[d.id] = true; return; }
+      // (Its account's torrents: one listing, kept a while, shared with the list's cache checks.)
+      const l = await Promise.resolve().then(() => d.listLibrary(ac.signal)).catch(() => null);
+      if (l?.ok && l.data.some((e) => e.hash?.toLowerCase() === hash)) (s.cached ??= {})[d.id] = true;
+    }));
   } finally { clearTimeout(tm); signal.removeEventListener('abort', stop); }
 }
 
