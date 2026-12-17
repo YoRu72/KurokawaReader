@@ -40,7 +40,7 @@ const FIXTURE = (lang, port, pc) => {
   };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */ })); } } catch { /* blank */ }
+  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */, ...(lang === 'ar' ? { dtapLook: 'oval' } /* (the oval walked in Arabic, the default capsule in English) */ : {}) })); } } catch { /* blank */ }
   if (pc) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc'));
 };
 
@@ -184,7 +184,8 @@ const bottomOrder = new Map();
       await tap(sg.cx, sg.cy - 150); await until(() => document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
       ok('a tap on a paused stage hides the controls (paused too) and does not play', s.hidden && s.paused === was, s);
       await shot('controls-hidden-paused');
-      await tap(sg.cx, sg.cy - 150); await until(() => !document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
+      // (Two taps, not a double tap: «Instant controls» hides at the first lift, so the second waits out the 300 ms window.)
+      await sleep(400); await tap(sg.cx, sg.cy - 150); await until(() => !document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
       ok('another tap brings them back, state unchanged', !s.hidden && s.paused === was, s); }
       await p.evaluate(() => document.querySelector('.kt-video').play()); await until(() => document.querySelector('.kt-player').classList.contains('hide-ui'), null, 9000);
       s = await st(); ok('playing: the controls hide by themselves (2 s setting)', s.hidden && !s.paused, s);
@@ -243,8 +244,8 @@ const bottomOrder = new Map();
       ok('lock: locked, controls hidden, «Slide to unlock» drawn', s.locked && s.hidden && s.unlock, s);
       const t0 = s.t; if (pc) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Space'); await sleep(250); } await tap(sg.cx, sg.cy); await sleep(400); s = await st();
       ok('lock: taps and keys change nothing while locked (no seek, no play/pause)', s.t === t0 && s.paused && s.locked, [t0, s.t, s.paused]);
-      // (A10: the knob slid half way comes back and keeps the lock; past 85 % of the way it unlocks — right to left in Arabic.)
-      { const dir = lang === 'ar' ? -1 : 1; if ((await st()).unlock === false) { await tap(sg.cx, sg.cy); await sleep(300); }
+      // (A10: the knob slid half way comes back and keeps the lock; past 85 % of the way it unlocks — left to right in Arabic too.)
+      { const dir = 1; /* (C32: left to right in Arabic too, as every player control) */ if ((await st()).unlock === false) { await tap(sg.cx, sg.cy); await sleep(300); }
         let kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 60, kb.cy], 8); await sleep(450); s = await st();
         ok('slide to unlock: let go part way, still locked, the knob back', s.locked && Math.abs((await rectOf('.kt-su-knob')).cx - kb.cx) < 2, s);
         kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 170, kb.cy], 12); await sleep(1200); s = await st(); }
@@ -268,10 +269,10 @@ const bottomOrder = new Map();
         await tapBtn(fb); await sleep(600); s = await st(); const mid = await p.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerHTML + e.getAttribute('aria-label') : null; }, fb);
         ok('full screen: the player is marked full and the button now shows the way out (icon or label changed)', s.full ? mid !== before : true, [s.full]);
         if (s.full) { await showControls(); await tapBtn(fb); await sleep(500); ok('full screen: pressed again, back to normal', !(await st()).full); } }
-      { await showControls(); const sgd = await rectOf('.kt-stage'); const hb = (await st()).hidden; const tb = (await st()).t; const dx = sgd.x + sgd.w * 0.9, dy = sgd.cy - 120; let oval = null; if (pc) await p.mouse.dblclick(dx, dy); else { await tap(dx, dy); await sleep(60); await tap(dx, dy); await sleep(150); oval = await p.evaluate(() => { const e = document.querySelector('.kt-dtap'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { right: e.classList.contains('right'), tri: e.querySelectorAll('.kt-dtap-tri svg').length, text: e.textContent, x: r.x, w: r.width }; }); await shot('dtap'); } await sleep(600); s = await st();
+      { await showControls(); const sgd = await rectOf('.kt-stage'); const hb = (await st()).hidden; const tb = (await st()).t; const dx = sgd.x + sgd.w * 0.9, dy = sgd.cy - 120; let oval = null; if (pc) await p.mouse.dblclick(dx, dy); else { await tap(dx, dy); await sleep(60); await tap(dx, dy); await sleep(150); oval = await p.evaluate(() => { const e = document.querySelector('.kt-dtap'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { right: e.classList.contains('right'), capsule: e.classList.contains('capsule'), chev: e.querySelectorAll('.kt-dtap-cap svg').length, tri: e.querySelectorAll('.kt-dtap-tri svg').length, text: e.textContent, x: r.x, w: r.width }; }); await shot('dtap'); } await sleep(600); s = await st();
         // (A computer's mouse — another player's stage —: a double click is full screen, not a seek.)
         if (pc) { ok('a double click on the picture goes full screen (no seek)', s.full && Math.abs(s.t - tb) < 2, [tb, s.t, s.full]); await p.mouse.dblclick(dx, dy); await sleep(600); ok('… and back', !(await st()).full); }
-        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok('phone: the double tap shows an oval on the right side, three triangles and +10s (in Arabic too)', !!oval && oval.right && oval.tri === 3 && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
+        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok(lang === 'ar' ? 'phone: the double tap (oval look) shows an oval on the right side, three triangles and +10s' : 'phone: the double tap (default capsule look) shows a capsule on the right side, a chevron and +10s', !!oval && oval.right && (lang === 'ar' ? !oval.capsule && oval.tri === 3 : oval.capsule && oval.chev >= 1 && oval.tri === 0) && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
       // ----- the level at the side while volume or brightness changes
       // (A computer: the volume card at the top — pc/hud.ts.)
       if (pc) { await p.keyboard.press('ArrowUp'); await sleep(150); const lv = await p.evaluate(() => { const l = document.querySelector('.pcx-hud-vol.on'); return l ? { txt: l.textContent, fill: l.querySelector('.pcx-hud-fill').style.width } : null; }); ok('PC: the volume keys show the volume card at the top', !!lv && /\d/.test(lv.txt), lv); await shot('level'); await sleep(1300); ok('PC: the card goes away by itself', await p.evaluate(() => !document.querySelector('.pcx-hud-vol.on'))); }
@@ -281,7 +282,10 @@ const bottomOrder = new Map();
       await showControls(); await tapBtn('.kt-play'); await sleep(300); s = await st(); ok('buffering: a press on Play still works and the icons agree', s.playIcon === s.bigIcon, s);
       await p.evaluate(() => document.querySelector('.kt-video').dispatchEvent(new Event('canplay'))); await sleep(100); ok('buffering: the spinner clears on canplay', !(await st()).busy);
       await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await sleep(200); s = await st(); ok('floating window: controls hidden and marked', s.pip && s.hidden, s);
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window: the controls are shown again', !s.pip && !s.hidden, s);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window while playing: the controls stay hidden (C22)', !s.pip && !s.paused && s.hidden, s);
+      await p.evaluate(() => document.querySelector('.kt-video').pause()); await sleep(150);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await sleep(200);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window while paused: the controls are shown again', !s.pip && s.paused && !s.hidden, s);
 
       // ===== 6. time labels with a two hour video
       await p.evaluate(() => { const v = document.querySelector('.kt-video'); Object.defineProperty(v, 'duration', { get: () => 7384, configurable: true }); Object.defineProperty(v, 'currentTime', { get: () => 3725, set() {}, configurable: true }); v.dispatchEvent(new Event('timeupdate')); });

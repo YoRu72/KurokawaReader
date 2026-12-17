@@ -177,7 +177,7 @@ async function open(br, port, lang, prefs) {
     ok('G21: the subtitle drag off: its place unchanged', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.player')).subPos ?? 100)) === 100);
     // C32: Slide to unlock left to right in Arabic.
     if (await T.hidden()) { await T.tap(cx, cy); await p.waitForTimeout(400); }
-    await p.evaluate(() => document.querySelector('[data-fixed="lock"]')?.click()); await p.waitForTimeout(300);
+    ok('C32: the lock button is in the bar', await p.evaluate(() => { const b = document.querySelector('.kt-bottom [data-lbtn="lock"]'); b?.click(); return !!b; })); await p.waitForTimeout(300);
     await T.tap(cx, cy); await p.waitForTimeout(300);
     const su = await p.evaluate(() => { const el = document.querySelector('.kt-slideunlock'); const k = el.querySelector('.kt-su-knob').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { shown: !el.hidden, dir: getComputedStyle(el).direction, knobLeft: k.left - r.left, w: r.width, kx: k.left + k.width / 2, ky: k.top + k.height / 2, page: document.documentElement.dir }; });
     ok('C32: in Arabic the slider is left to right, its knob at the left', su.shown && su.page === 'rtl' && su.dir === 'ltr' && su.knobLeft < 20, su);

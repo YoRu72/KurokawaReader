@@ -97,10 +97,10 @@ async function phoneRow() {
       const ctx = await b.newContext({ ...devices['Pixel 7'], viewport: { width: W, height: H }, screen: { width: W, height: H }, deviceScaleFactor: 2 });
       const p = await ctx.newPage(); await p.addInitScript(`(${FIX.toString()})(${JSON.stringify(lang)}, ${port})`);
       await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 10000 });
-      await p.click('.task-card[data-id="v"] .task-actions button >> nth=0'); await p.waitForSelector('.kt-player .kt-row.buttons [data-fixed="grid"]', { timeout: 10000 });
+      await p.click('.task-card[data-id="v"] .task-actions button >> nth=0'); await p.waitForSelector('.kt-player .kt-row.buttons [data-lbtn="grid"]', { timeout: 10000 });
       await p.evaluate(() => { const v = document.querySelector('.kt-video'); v.pause(); document.querySelector('.kt-player').classList.remove('hide-ui'); }); await p.waitForTimeout(700);
       const ROW = () => { const row = document.querySelector('.kt-player .kt-row.buttons'); const rr = row.getBoundingClientRect(); const bs = [...row.querySelectorAll('button')].filter((x) => x.getClientRects().length);
-        const box = (x) => { const r = x.getBoundingClientRect(); return { id: x.dataset.tool || x.dataset.fixed, l: r.left, r: r.right, w: r.width, h: r.height, shown: r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5 }; };
+        const box = (x) => { const r = x.getBoundingClientRect(); return { id: x.dataset.lbtn || x.dataset.tool, l: r.left, r: r.right, w: r.width, h: r.height, shown: r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5 }; };
         return { dir: getComputedStyle(row).direction, x: row.scrollLeft, max: row.scrollWidth - row.clientWidth, cls: row.className, page: [scrollX, document.scrollingElement.scrollLeft, document.body.scrollLeft], rr: { l: rr.left, r: rr.right, t: rr.top, h: rr.height }, bs: bs.map(box) }; };
       const a = await p.evaluate(ROW); const ids = a.bs.map((x) => x.id);
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `row-${W}x${H}-${lang}-rest.png`) }); }
