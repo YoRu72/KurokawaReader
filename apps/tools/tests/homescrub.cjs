@@ -4,7 +4,7 @@
 //   · a click on a mark, a drag along the index and the keys (↓ ↑ Home End) go to that row;
 //   · scrolling measures nothing (the rows' places are read only when the page changes size);
 //   · on the inline end (the right; the left in Arabic), at least 40 px wide, named for a reader;
-//   · hidden when fewer than 4 rows are shown; absent on the phone.
+//   · hidden when fewer than 4 rows are shown, there from 4; absent on the phone.
 const { chromium } = require('playwright'); const F = require('./homefix.cjs');
 const LANGS = process.argv[2] === 'en' || process.argv[2] === 'ar' ? [process.argv[2]] : ['en', 'ar'];
 let fails = 0, passes = 0; const ok = (name, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); };
@@ -53,12 +53,15 @@ const settle = (p) => p.waitForTimeout(350);
       if (lang === 'en') await p.screenshot({ path: '/tmp/p02/scrub.png' });
       await ctx.close();
     }
-    // fewer than 4 rows: every catalogue empty (only the tiles and the genres are left)
-    {
-      const tag = `${lang} pc 1280 (empty catalogues)`; const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang, count: 0 });
+    // every catalogue empty: the rows that need none are left (the tiles, the genre chips, the genres, the film lists) —
+    // 4 rows, the index shown; one of them hidden in the home's layout: fewer than 4, the index hidden
+    for (const hide of [false, true]) {
+      const tag = `${lang} pc 1280 (empty catalogues${hide ? ', the film lists hidden' : ''})`; const { ctx, p } = await F.open(br, { pc: true, w: 1280, h: 860, lang, count: 0 });
+      if (hide) await ctx.addInitScript(() => localStorage.setItem('kt.home.layout', JSON.stringify({ v: 1, order: {}, hidden: { tv: ['lists'] } })));
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-cat'); await p.waitForTimeout(1500);
       const s = await p.evaluate(`(() => ({ rails: ${RAILS}.length, hidden: document.querySelector('.dc-scrub')?.hidden }))()`);
-      ok(`${tag}: ${s.rails} rows shown — the index is hidden`, s.rails < 4 && s.hidden === true, s);
+      if (hide) ok(`${tag}: ${s.rails} rows shown — the index is hidden`, s.rails < 4 && s.hidden === true, s);
+      else ok(`${tag}: ${s.rails} rows shown — the index is there`, s.rails === 4 && s.hidden === false, s);
       await ctx.close();
     }
     {
