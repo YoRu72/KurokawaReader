@@ -4,6 +4,7 @@
 // unfinished, and the year in review.
 import * as al from '../anilist';
 import { coverFor } from './covers';
+import { tastePicks, anilistGenre } from '../tv/tastePicks';
 
 type ListRaw = { status: al.AlStatus; score: number; progress: number; updatedAt?: number; media: { id: number; genres?: string[]; tags?: { name: string; rank: number }[]; averageScore?: number; episodes?: number | null; duration?: number | null; studios?: { nodes: { name: string }[] }; title: { userPreferred?: string; romaji?: string }; coverImage?: { large?: string }; nextAiringEpisode?: { episode: number } | null; status?: string } };
 let tasteCache: { at: number; w: Map<string, number> } | null = null;
@@ -11,7 +12,8 @@ let tasteCache: { at: number; w: Map<string, number> } | null = null;
 /** The user's taste: each genre and tag, weighed by their scores (or by status when they do not score). */
 export async function taste(net?: al.Net): Promise<Map<string, number>> {
   if (tasteCache && Date.now() - tasteCache.at < 6 * 3600000) return tasteCache.w;
-  const u = al.user(); const w = new Map<string, number>(); if (!u) return w;
+  // (Not signed in: the genres picked at the first start, tv/tastePicks.ts — none, and every show fits alike.)
+  const u = al.user(); const w = new Map<string, number>(); if (!u) { for (const g of tastePicks()) w.set(`g:${anilistGenre(g)}`, 1); return w; }
   const d = await al.gql<{ MediaListCollection: { lists: { entries: ListRaw[] }[] } }>('query ($user: Int) { MediaListCollection(userId: $user, type: ANIME) { lists { entries { status score(format: POINT_100) progress media { id genres tags { name rank } } } } } }', { user: u.id }, true, false, net);
   const seen = new Set<number>();
   for (const l of d.MediaListCollection?.lists ?? []) for (const e of l?.entries ?? []) {

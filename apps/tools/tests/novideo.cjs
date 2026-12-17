@@ -23,6 +23,10 @@ const KNOWN = {
   'views/player.ts': 'the browser build without the Player add-on',
   'player/engine.ts': 'the web engine: a shell without mpv (Android ships it)',
   'anime/providers.ts': "the browser build's codec question",
+  'video/jellyfinRemote.ts': "the codec question (HLS), asked only off Android and a computer's shell",
+  'views/videos.ts': "the codec question (HLS), asked only off Android and a computer's shell",
+  'ui/screensaver.ts': "the screensaver's «Your pictures» videos (left out on Android)",
+  'player/cutTimeline.ts': "the clip sheet's timeline pictures grabbed from a silent copy (player/cut.ts: never on Android)",
 };
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
 const found = {};

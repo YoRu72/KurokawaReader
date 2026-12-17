@@ -2,6 +2,7 @@
 // left out when asked); from a season pack when one is found — one torrent, its files read once, every wanted episode's
 // file taken in one add (or, the same torrent already here, added to the files it takes), after Harbor's
 // season-download.ts — else each handed to the page's own «best release» download, two at a time.
+// When the engine cannot take the pack, each episode's file comes from a debrid service that holds it (packViaDebrid).
 // Pure: the engine's calls are given.
 import type { Task, TaskSource, TorrentInfo } from '../engine/types';
 import { epDl, taskFor } from '../downloads/epDlState';
@@ -84,4 +85,24 @@ export async function fromPack<E extends TvEp>(eps: readonly E[], source: TaskSo
     await io.setFiles(same.id, pri);
   } else await io.add(source, picks.map((p) => p.idx).sort((a, b) => a - b));
   r.queued = picks.length; return r;
+}
+
+/** Whether a file's name is this episode (SxxEyy and the like, else its own plain number), or says nothing either way. */
+export function fileIsEpisode(name: string | undefined, ep: TvEp): boolean {
+  const file = (name ?? '').split(/[\\/]/).pop() ?? ''; if (!file) return true;
+  if (matchEpisodeFileIndex([file], ep) >= 0) return true;
+  const p = parseFilename(file); return p.episode === undefined ? !/s\d{1,3}[ ._-]*e\d{1,4}|\d{1,3}x\d{1,4}/i.test(file) : p.episode === ep.episode && (p.season === undefined || p.season === ep.season);
+}
+/** The season from a pack through debrid (Harbor's season-download.ts, when the engine cannot take the pack): each
+ *  episode's own file asked of the services that hold it and added as one direct download, two at a time; a link
+ *  that names another episode is not added. `missing`: the episodes it gave nothing for. */
+export async function packViaDebrid<E extends TvEp, L extends { link: { name?: string } }>(eps: readonly E[], linkFor: (e: E) => Promise<L | null>, add: (e: E, l: L) => Promise<unknown>, o: { stop?: () => boolean } = {}): Promise<SeasonResult & { missing: E[] }> {
+  const r = { total: eps.length, queued: 0, failed: 0, missing: [] as E[] }; const limit = limiter(MAX_AT_ONCE);
+  await Promise.all(eps.map((e) => limit(async () => {
+    if (o.stop?.()) { r.missing.push(e); return; }
+    const l = await linkFor(e).catch(() => null);
+    if (!l || !fileIsEpisode(l.link.name, e) || !(await add(e, l).then(() => true, () => false))) { r.missing.push(e); return; }
+    r.queued++;
+  })));
+  r.missing.sort((a, b) => eps.indexOf(a) - eps.indexOf(b)); return r;
 }

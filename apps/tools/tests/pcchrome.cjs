@@ -80,5 +80,6 @@ ok('the timings are another player\'s', V.CHROME_HIDE_MS_PLAYING === 1800 && V.C
   vis.hide(true); ok('phone: a tap hides them while paused', !st.shown);
   st.playing = true; vis.wake(); vis.hold('scrub', true); tick(60000); ok('phone: held while scrubbing', st.shown); vis.hold('scrub', false); tick(2000); ok('phone: hidden 2 s after the scrub', !st.shown);
   vis.wake(); st.locked = true; tick(2000); ok('phone: the timer hides nothing on a locked screen', st.shown);
+  st.shown = false; st.playing = false; vis.playChanged(); vis.wake(); ok('phone locked: a pause (headset, call, the end) shows nothing', !st.shown);
   off(); }
 console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

@@ -70,11 +70,18 @@ export function ensureTokenizer(onStatus?: (s: string) => void): Promise<Tokeniz
 const KANJI = /[㐀-鿿豈-﫿々]/;
 const kataToHira = (s: string) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
-/** Looks like Japanese: kana present, or kanji without Chinese-only punctuation. */
+/** Looks like Japanese: kana make a real share of its kana and kanji — at least 5 % (the most kanji-heavy Japanese
+ *  prose has its particles and endings in kana: a fifth and more). A Chinese text with a name or two in katakana
+ *  («作者：青木ノゾミ» at the head of a web novel) stays Chinese: any kana at all used to make it Japanese, and the
+ *  reader offered it the Japanese dictionary. (The middle dot ・ and the long-vowel mark ー count for neither:
+ *  Chinese uses them too.) */
 export function isJapanese(text: string, lang?: string): boolean {
   if (lang && /^ja/i.test(lang)) return true;
   if (lang && /^zh/i.test(lang)) return false;
-  return /[぀-ヿ]/.test(text);
+  const kana = text.match(/[ぁ-ゖァ-ヺ]/g)?.length ?? 0;
+  if (!kana) return false;
+  const kanji = text.match(/[㐀-䶿一-鿿豈-﫿]/g)?.length ?? 0;
+  return kana >= 0.05 * (kana + kanji);
 }
 
 /** Wrap the kanji of a token in <ruby>, each run of kanji with its own reading: the kana between and around

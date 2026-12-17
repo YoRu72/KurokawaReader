@@ -36,7 +36,8 @@ export interface ChromeVis {
 export function chromeVis(host: VisHost): ChromeVis {
   let on = true; let timer = 0; let resume = false; let kb = false; const holds = new Set<HoldSource>(); let mo: MutationObserver | null = null;
   const cursor = () => { if (host.pc) host.root.classList.toggle('idle', !on && host.playing()); };
-  const show = () => { on = true; host.show(); cursor(); };
+  // (Locked: nothing brings the bars back — a pause by the headset or a call, the end of the video —; unlocking does.)
+  const show = () => { if (host.locked()) return; on = true; host.show(); cursor(); };
   const off = () => { window.clearTimeout(timer); on = false; host.hide(); cursor(); };
   const hide = (byTap = false) => {
     if (host.pc) { off(); return; }
@@ -61,6 +62,8 @@ export function chromeVis(host: VisHost): ChromeVis {
     if (kb && !host.keyboardPauseShows()) { off(); return; }
     wake();
   };
+  // (A game controller pressed — ui/gamepad.ts —: the bars come up, as for the mouse; then its D-pad moves over them.)
+  host.listen(window, 'kt:padactivity', () => { kb = false; if (!host.locked() && !host.pip()) wake(); });
   if (host.pc) {
     const { listen } = host;
     const activity = () => { kb = false; if (!host.locked() && !host.pip()) wake(); };

@@ -13,13 +13,13 @@ let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', wha
 const STUBS = {
   db: `const store = globalThis.__store; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async () => {}, deleteFile: async () => {} };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => ({ ok: false, status: 500, text: async () => '' });`,
-  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
-  addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false; export const addonSettings = () => ({});`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
+  addons: `export const loadIndex = async () => ({ addons: [] }); export const installed = () => false; export const addonSettings = () => ({}); export const moduleUrl = async () => null;`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
-  i18n: `export const t = (k, v) => k + (v ? ' ' + JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
+  i18n: `export const t = (k, v) => k + (v ? ' ' + JSON.stringify(v) : ''); export const localDigits = (n) => String(n); export const getLang = () => 'en'; export const formatBytes = (n) => String(n); export const countFiles = (n) => String(n);`,
   'ui/dom': `const mk = (tag, a, ...kids) => ({ tag, a: a || {}, kids: kids.flat().filter((k) => k !== null && k !== undefined && k !== false), disabled: false, get text() { return this.kids.map((k) => typeof k === 'string' ? k : k.text || '').join(''); } });
-    export const h = mk; export const icon = (n) => mk('i', { name: n });
+    export const h = mk; export const icon = (n) => mk('i', { name: n }); export const iconButton = (n, label) => mk('button', { name: n, 'aria-label': label });
     export const toast = (m, kind) => globalThis.__toasts.push({ m, kind });
     export const openSheet = (title) => { const sh = { title, closed: false, el: { classList: { add() {} } }, body: mk('body'), actions: mk('actions'), close() { sh.closed = true; } }; sh.body.append = (...k) => sh.body.kids.push(...k); sh.actions.append = (...k) => sh.actions.kids.push(...k); globalThis.__sheets.push(sh); return sh; };`,
 };

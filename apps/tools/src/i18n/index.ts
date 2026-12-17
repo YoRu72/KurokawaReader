@@ -1,4 +1,5 @@
 import { en, type Strings } from './en';
+import { loadIcons } from '../ui/iconLoad';
 
 export type Lang = 'en' | 'ar' | 'ja' | 'zh' | 'ko';
 // (English is always here, the fallback for any string; the language in use is fetched before the first view is
@@ -30,7 +31,8 @@ function fetchRest(lang: Lang): Promise<void> {
   return p;
 }
 /** The rest of the strings of the language in use (and of any chosen later) fetched: every screen but the first. */
-export function loadRest(): Promise<void> { restWanted = true; return fetchRest(current); }
+// (The rest of the icons with them — ui/iconLoad.ts —: every screen's code that waits for the strings finds its icons too.)
+export function loadRest(): Promise<void> { restWanted = true; return Promise.all([fetchRest(current), loadIcons()]).then(() => undefined); }
 // (The build makes the start's every import() of another module this — scripts/build.mjs lazyAfterRest —: the rest of
 // the strings first, then the module, from the folder this module's chunk shares with every other.)
 const here = import.meta.url;

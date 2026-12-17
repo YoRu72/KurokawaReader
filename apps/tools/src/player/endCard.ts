@@ -5,6 +5,7 @@
 import { h, icon } from '../ui/dom';
 import { t } from '../i18n';
 import { pushLayer } from '../ui/backstack';
+import { zoomOf } from '../ui/zoomOf';
 
 /** How far a finger takes the card before it is put away (px). */
 export const SWIPE_PX = 60;
@@ -50,7 +51,7 @@ export function endCard(host: HTMLElement, o: { cls: string; label: string; thum
   el.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || (e.target as Element).closest('button')) return;
     const x0 = e.clientX, y0 = e.clientY; let dx = 0, dy = 0; try { el.setPointerCapture(e.pointerId); } catch { /* a pointer the page made */ } el.classList.add('dragging');
-    const mv = (ev: PointerEvent) => { dx = ev.clientX - x0; dy = Math.max(0, ev.clientY - y0); const side = Math.abs(dx) > dy; el.style.transform = side ? `translateX(${dx}px)` : `translateY(${dy}px)`; el.style.opacity = String(Math.max(0.3, 1 - Math.abs(side ? dx : dy) / 200)); };
+    const mv = (ev: PointerEvent) => { dx = ev.clientX - x0; dy = Math.max(0, ev.clientY - y0); const side = Math.abs(dx) > dy; const z = zoomOf(el); el.style.transform = side ? `translateX(${dx / z}px)` : `translateY(${dy / z}px)`; el.style.opacity = String(Math.max(0.3, 1 - Math.abs(side ? dx : dy) / 200)); };
     const up = (ev: Event) => {
       el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.classList.remove('dragging');
       const away = ev.type === 'pointerup' && (dy > SWIPE_PX || Math.abs(dx) > SWIPE_PX);

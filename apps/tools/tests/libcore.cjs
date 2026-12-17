@@ -126,5 +126,27 @@ const T = (i, extra = {}) => ({ kind: 'tv', id: `tt300000${i}`, type: i % 2 ? 'm
   P.setActive(p2.id); ok('remembered per profile (the second has the defaults)', JSON.stringify(V.libView()) === JSON.stringify(V.LIB_DEFAULT)); P.setActive('p1');
   localStorage.setItem('kt.lib.view', '{"sort":"evil","type":5}'); ok('a broken choice reads as the defaults', V.libView().sort === 'recent' && V.libView().type === 'all');
 
+  // ---------- the play queue (library/queue.ts): add, no twice, remove, toggle, move, reorder, neighbours, the one
+  // playing, what was watched since queued pruned (never the one playing), per profile, Undo, a broken store.
+  const Q = await load('library/queue.ts');
+  const film = { kind: 'tv', mid: 'tt5000001', type: 'movie', name: 'Paper Comets' }; const e1 = { kind: 'tv', mid: 'tt5000002', type: 'series', name: 'Echo Valley', season: 1, episode: 1 };
+  const e3 = { ...e1, episode: 3 }; const an = { kind: 'anime', mid: '777', name: 'Lumen Street', season: 1, episode: 4 }; const show = { kind: 'tv', mid: 'tt5000003', type: 'series', name: 'The Ninth Tide' };
+  ok('added in order; the same one never twice', Q.add(film, 1000) && Q.add(e1, 1000) && Q.add(e3, 1000) && !Q.add({ ...e3 }, 1000) && Q.queue().map((x) => x.name).join() === 'Paper Comets,Echo Valley,Echo Valley');
+  ok('neighbours: after, before, none past the ends', Q.after(e1).episode === 3 && Q.before(e1).mid === 'tt5000001' && Q.after(e3) === null && Q.before(film) === null && Q.after({ kind: 'tv', mid: 'tt9' }) === null);
+  ok('toggle: out, then in again (at the end)', Q.toggle(film) === false && !Q.isQueued(film) && Q.toggle(film) === true && Q.queue()[2].mid === 'tt5000001');
+  const ids = Q.queue().map((x) => x.id); Q.move(ids[2], 0); ok('moved to the top', Q.queue()[0].id === ids[2] && Q.queue()[1].id === ids[0]);
+  Q.reorder([ids[1], ids[0], ids[2]]); ok('reordered by ids', Q.queue().map((x) => x.id).join() === [ids[1], ids[0], ids[2]].join());
+  ok('nav: not queued → the queue\'s first as next; queued → its neighbours', Q.navOf({ kind: 'tv', mid: 'tt9' }).next.id === ids[1] && Q.navOf({ kind: 'tv', mid: 'tt9' }).prev === null && Q.navOf(e1).prev.id === ids[1] && Q.navOf(e1).next.id === ids[2]);
+  Q.add(an, 1000); Q.add(show, 1000);
+  ok('a show queued without an episode stands for any of its episodes while one plays', Q.itemOf({ kind: 'tv', mid: 'tt5000003', season: 2, episode: 5 })?.name === 'The Ninth Tide' && Q.after({ kind: 'tv', mid: 'tt5000003', season: 2, episode: 5 }) === null && Q.before({ kind: 'tv', mid: 'tt5000003', season: 1, episode: 1 }).mid === '777');
+  const qseen = [{ imdbId: 'tt5000002', season: 1, episode: 1, watched: true, at: 2000 }, { imdbId: 'tt5000002', season: 1, episode: 3, watched: true, at: 500 }, { anilistId: 777, episode: 4, watched: true, at: 3000 }, { imdbId: 'tt5000003', season: 1, episode: 1, watched: true, at: 3000 }, { imdbId: 'tt5000001', watched: false, at: 3000 }];
+  Q.setPlaying(an, qseen);
+  ok('watched since queued: pruned; watched before it was queued, not; the one playing, never; a show without an episode stays', !Q.isQueued(e1) && Q.isQueued(e3) && Q.isQueued(an) && Q.isQueued(show) && Q.isQueued(film) && Q.playingKey() === 'anime:777:1:4', Q.queue().map((x) => Q.keyOf(x)));
+  Q.setPlaying(null, qseen); ok('…and once it stops playing, it goes too', !Q.isQueued(an));
+  const qsnap = Q.snapshot(); Q.clear(); ok('cleared; Undo brings it back', !Q.queue().length && (Q.restore(qsnap), Q.queue().length === 3));
+  P.setActive(p2.id); ok('per profile (the second has its own, empty)', Q.queue().length === 0 && Q.add(film) && Q.queue().length === 1); P.setActive('p1'); ok('…the first\'s untouched', Q.queue().length === 3);
+  localStorage.setItem('kt.queue', '{"nope":1}'); ok('a broken store reads as empty', Q.queue().length === 0);
+  localStorage.setItem('kt.queue', JSON.stringify([{ id: 'a', kind: 'evil', mid: 'x' }, { id: 'b', kind: 'tv', mid: 'tt1', name: 'Ok' }])); ok('items of an unknown kind dropped', Q.queue().length === 1 && Q.queue()[0].id === 'b');
+
   console.log(`\n${passes} ok, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

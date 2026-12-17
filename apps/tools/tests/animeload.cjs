@@ -86,7 +86,9 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
     { const { p, ctx } = await open('discover', w, hh, true);
       let off = 0; for (let i = 0; i < 30 && !off; i++) { await sleep(100); off = await p.evaluate(() => document.querySelectorAll('.dc-rail[data-state="offline"]').length); }
       ok(`discover ${at}: offline said in place, once`, off >= 5 && await p.evaluate(() => document.querySelectorAll('.dc-rail .net-fail').length === 1 && /offline/i.test(document.querySelector('.dc-rail .net-fail').textContent)), off);
-      ok(`discover ${at}: no row hidden`, await p.evaluate(() => ![...document.querySelectorAll('.dc-rail')].some((x) => x.hidden && x.getAttribute('aria-label') !== 'Continue watching')));
+      // (Continue watching and New episodes stay hidden with nothing to show — nothing watched here.)
+      const hiddenRows = await p.evaluate(() => [...document.querySelectorAll('.dc-rail')].filter((x) => x.hidden && x.getAttribute('aria-label') !== 'Continue watching' && !x.classList.contains('ne-rail')).map((x) => x.getAttribute('aria-label') || x.className));
+      ok(`discover ${at}: no row hidden`, !hiddenRows.length, hiddenRows);
       S.offline = false; await p.evaluate(() => { window.__off = false; window.dispatchEvent(new Event('online')); });
       let cards = 0; for (let i = 0; i < 40 && cards < 100; i++) { await sleep(100); cards = await p.evaluate(() => document.querySelectorAll('.dc-rail[data-state="ready"] .dc-poster').length); }
       ok(`discover ${at}: back online, filled without a click`, cards >= 100, cards);

@@ -70,8 +70,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
   await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000);
   await toSettings();
-  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /—/.test(await p.$eval('.dl-root .dl-path', (e) => e.textContent)));
-  await p.evaluate(() => window.__picks.push('D:\\Media')); await p.click('.dl-root .btn.tonal');
+  ok('no layout yet: the root row says so, no section rows', !(await p.$('.dl-sec')) && /—/.test(await p.$eval('.dl-layout-text.dl-root small', (e) => e.textContent)));
+  await p.evaluate(() => window.__picks.push('D:\\Media')); await p.click('.dl-root .dl-change');
   await p.waitForSelector('.dl-sec-anime');
   const rows = await p.$$eval('.dl-sec .dl-path', (e) => e.map((x) => x.textContent));
   ok('four sections under D:\\Media\\KurokawaTools', JSON.stringify(rows) === JSON.stringify(['D:\\Media\\KurokawaTools\\Anime', 'D:\\Media\\KurokawaTools\\TV', 'D:\\Media\\KurokawaTools\\Movies', 'D:\\Media\\KurokawaTools\\Downloads']), rows);
@@ -84,9 +84,9 @@ const MOD = `export default { async test() { return true; }, async single() { re
   ok('Reset on every row, off while at the default', (await p.$$eval('.dl-layout-grid .dl-reset', (e) => e.length)) === 5 && (await p.$$eval('.dl-layout-grid .dl-sec .dl-reset', (e) => e.every((b) => b.disabled))) && !(await p.$eval('.dl-layout-grid .dl-root .dl-reset', (b) => b.disabled)));
   await p.waitForTimeout(300); const cols = await p.$$eval('.dl-layout-grid .dl-layout-btns', (e) => e.map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; }));
   ok('one actions column: every row\'s buttons (and «Move existing downloads») line up, equal widths', cols.every((c) => c[0] === cols[0][0] && c[1] === cols[0][1]) && (await p.$$eval('.dl-layout-grid .dl-change', (e) => new Set(e.map((b) => Math.round(b.getBoundingClientRect().width))).size)) === 1, cols);
-  await p.evaluate(() => window.__picks.push('E:\\Anime')); await p.click('.dl-sec-anime .btn.tonal'); await settle(() => document.querySelector('.dl-sec-anime .dl-path')?.textContent === 'E:\\Anime'); await p.waitForSelector('.dl-sec-anime .btn.text:not([disabled])');
+  await p.evaluate(() => window.__picks.push('E:\\Anime')); await p.click('.dl-sec-anime .dl-change'); await settle(() => document.querySelector('.dl-sec-anime .dl-path')?.textContent === 'E:\\Anime'); await p.waitForSelector('.dl-sec-anime .dl-reset:not([disabled])');
   ok('Anime overridden', (await p.$eval('.dl-sec-anime .dl-path', (e) => e.textContent)) === 'E:\\Anime' && (await S()).dlLayout.anime === 'E:\\Anime');
-  await p.click('.dl-sec-anime .btn.text:not([disabled])'); await settle(() => document.querySelector('.dl-sec-anime .dl-path')?.textContent === 'D:\\Media\\KurokawaTools\\Anime');
+  await p.click('.dl-sec-anime .dl-reset:not([disabled])'); await settle(() => document.querySelector('.dl-sec-anime .dl-path')?.textContent === 'D:\\Media\\KurokawaTools\\Anime');
   ok('Reset: back under the root', (await p.$eval('.dl-sec-anime .dl-path', (e) => e.textContent)) === 'D:\\Media\\KurokawaTools\\Anime' && !(await S()).dlLayout.anime);
   // The move: dry run, run, Undo.
   await p.click('.dl-move-btn'); await p.waitForSelector('.dl-move-sheet .dl-move-sum');
@@ -121,7 +121,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
   const batch = async () => { await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.ep-row[data-ep="2"]', { timeout: 20000 }); await p.click('.anime-episodes .card-head .btn.tonal'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }); await p.click('.sheet .result-row'); await p.waitForSelector('.pick-files .pick-row', { timeout: 10000 }); if (await p.$eval('.pick-files .btn.primary', (b) => b.disabled)) await p.click('.pick-files .pick-master'); await p.click('.pick-files .btn.primary'); };
   await batch(); await settle(() => window.__added.length > 0);
   ok('a batch saved into the show\'s own folder', await p.evaluate(() => window.__added[0]?.dir) === 'D:\\Media\\KurokawaTools\\Anime\\Lantern Keeper', await p.evaluate(() => window.__added[0]?.dir));
-  await toSettings(); await p.evaluate(() => window.__picks.push('F:\\Gone')); await p.click('.dl-root .btn.tonal'); await settle(() => /F:/.test(document.querySelector('.dl-root .dl-path')?.textContent ?? ''));
+  await toSettings(); await p.evaluate(() => window.__picks.push('F:\\Gone')); await p.click('.dl-root .dl-change'); await settle(() => /F:/.test(document.querySelector('.dl-root .dl-path')?.textContent ?? ''));
   await batch();
   ok('root gone: nothing downloaded, «Choose another folder» offered', await settle(() => /F:\\Gone/.test(document.querySelector('.toast')?.textContent ?? '') && !!document.querySelector('.toast button')) && (await p.evaluate(() => window.__added.length)) === 1);
   await shot('rootgone');
@@ -136,6 +136,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
   const ph = await (await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true })).newPage();
   await ph.addInitScript((lang) => { localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }, LANG);
   await ph.goto(`${BASE}/#/settings/downloads`); await ph.waitForSelector('.dl-layout', { timeout: 15000 });
+  await ph.waitForSelector('.dl-layout-note', { timeout: 8000 }).catch(() => {});   // (drawn a moment after the card on a slow machine)
   ok('phone: the layout note, no PC rows', !!(await ph.$('.dl-layout-note')) && !(await ph.$('.dl-root')));
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

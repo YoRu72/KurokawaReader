@@ -82,7 +82,12 @@ const silence = (secs) => new Float32Array(Math.round(secs * R));
   const b2 = (l) => l.map((s) => `${s.kind}@${s.start}-${s.end}:${s.source}`).join(' ');
   let m = G2.merge([chap, fp], DUR); ok('chapters name the intro → theirs kept; the credits by sound fill in', b2(m) === 'intro@0-88:chapters outro@1320-1410:fingerprint', b2(m));
   m = G2.merge([svc, fp], DUR); ok('the shared source names both → nothing by sound', b2(m) === 'intro@41-131:timestamps outro@1300-1390:timestamps', b2(m));
-  m = G2.merge([chap, svc, fp], DUR); ok('chapters, then the shared source, then sound', !m.some((s) => s.source === 'fingerprint') && m[0].source === 'chapters', b2(m));
+  // (Sound found at its own places, so no two sources agree against the chapters: the plain order.)
+  const fpOwn = P.partsToSegments({ intro: [50, 140], outro: [120, 30], at: 1 }, DUR);
+  m = G2.merge([chap, svc, fpOwn], DUR); ok('chapters, then the shared source, then sound', !m.some((s) => s.source === 'fingerprint') && m[0].source === 'chapters' && b2(m) === 'intro@0-88:chapters outro@1300-1390:timestamps', b2(m));
+  // (segConsensus.ts: the shared source and the sound agreeing on an intro outvote the chapters' clashing one; the
+  // backed intro then by source order — the shared source's, never the sound's.)
+  m = G2.merge([chap, svc, fp], DUR); ok('the shared source and sound agreeing outvote the chapters\' intro; still nothing by sound', b2(m) === 'intro@41-131:timestamps outro@1300-1390:timestamps', b2(m));
   m = G2.merge([[], fp], DUR); ok('nothing else → both by sound', b2(m) === 'intro@40-130:fingerprint outro@1320-1410:fingerprint', b2(m));
   ok('the order of sources: fingerprint after chapters and the shared source', G2.PRIORITY.indexOf('fingerprint') > G2.PRIORITY.indexOf('timestamps') && G2.PRIORITY.indexOf('timestamps') > G2.PRIORITY.indexOf('chapters'));
 

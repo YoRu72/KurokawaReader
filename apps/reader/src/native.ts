@@ -5,7 +5,7 @@
 import { goBack, wirePcBack, backSteps } from './ui/backstack';
 import { importFiles } from './library';
 import { navigate, leaveView, onRoute } from './router';
-import { toast, closeSheets } from './ui/dom';
+import { toast, closeSheets, h } from './ui/dom';
 import { t, onLangChange } from './i18n';
 import { brandIcon, setBrandIcon } from './ui/brandIcon';
 import { getSettings } from './settings';
@@ -73,7 +73,10 @@ export function leaveToCaller(bookId: string): boolean {
   return true;
 }
 function openFromOutside(ids: string[]): void {
+  booksOpened++;
   externalBook = fromOutside && ids.length === 1 ? ids[0] : null;
+  // (The book already on screen — the same file handed over again —: no view is made, so nothing says it is shown.)
+  if (location.hash === `#/read/${ids.join(',')}`) hideOpening();
   navigate(`/read/${ids.join(',')}`);
 }
 
@@ -119,38 +122,100 @@ function repaint(): void {
   requestAnimationFrame(() => requestAnimationFrame(() => void k?.repaint?.().catch(() => undefined)));
 }
 
+/* A file handed over by another app (Android «Open with» / share): «Opening <name>…» over the whole screen from the
+ * moment it is known — at a start, before any view is drawn (main.ts) — until the book is on screen (the reader's
+ * `kr:book-shown`), so neither the library nor a half-laid-out reader shows on the way. */
+let openingEl: HTMLElement | null = null;
+let openingTimer = 0;
+let openingRouted = false;
+function showOpening(name: string): void {
+  if (!openingEl) {
+    openingEl = h('div', { class: 'opening-file', role: 'status', 'aria-live': 'polite' }, h('div', { class: 'spinner' }), h('p'));
+    document.body.append(openingEl);
+    document.addEventListener('kr:book-shown', hideOpeningSoon);
+  }
+  if (!openingRouted) { openingRouted = true; onRoute((r) => { if (r.name !== 'read') hideOpening(); }); }
+  openingEl.querySelector('p')!.textContent = name ? t('openingFile', { name }) : t('loading');
+  // (A book that takes very long: its own loading screen shows after a while, not this one for ever.)
+  window.clearTimeout(openingTimer); openingTimer = window.setTimeout(hideOpening, 20000);
+}
+function hideOpening(): void {
+  window.clearTimeout(openingTimer);
+  document.removeEventListener('kr:book-shown', hideOpeningSoon);
+  openingEl?.remove(); openingEl = null;
+}
+// (A frame later: the reader's first layout — its bars, the system bars hidden — settled under it.)
+function hideOpeningSoon(): void { requestAnimationFrame(() => window.setTimeout(hideOpening, 120)); }
+/** Whether an address is a document handed over (not one of the app's own links). */
+export const isHandedFile = (url: string | null | undefined): url is string => !!url && /^(content|file):/i.test(url);
+
+type KrOpened = { takeOpened?(): Promise<{ url?: string }> };
+/** The file the Android shell keeps for the page (MainActivity keepOpened), taken — so it is opened once. undefined:
+ *  a shell that does not keep it (older). */
+async function takeOpened(): Promise<string | null | undefined> {
+  const k = (window.Capacitor?.Plugins as { Kurokawa?: KrOpened } | undefined)?.Kurokawa;
+  if (!k?.takeOpened) return undefined;
+  try { return (await k.takeOpened())?.url ?? null; } catch { return undefined; }
+}
+/** At the start: what the app was opened with (a file handed over, a link of its own), asked before the first view is
+ *  drawn — waited for `wait` ms at most; an answer later than that is opened when it comes, as a hand-over to a
+ *  running app is. */
+export function launchUrl(wait = 800): Promise<string | null> {
+  const cap = window.Capacitor;
+  if (!cap?.isNativePlatform?.() || !cap.Plugins?.App) return Promise.resolve(null);
+  const app = cap.Plugins.App;
+  let late = false;
+  const ask = (async () => {
+    const kept = await takeOpened();
+    if (kept) return kept;
+    // (The shell keeps only files: the app's own links it was started with — words or a link shared, kurokawareader://open,
+    // a sign-in's return — are asked for as before. A file it reports again is not taken: one kept was taken already.)
+    const u = (await app.getLaunchUrl().catch(() => null))?.url ?? null;
+    return kept === null && isHandedFile(u) ? null : u;
+  })();
+  void ask.then((u) => { if (late && u) void handleUrl(u); });
+  return Promise.race([ask, new Promise<null>((res) => window.setTimeout(() => { late = true; res(null); }, wait))]);
+}
+/** What the app was started with, opened (main.ts, before it draws any view when it is a file). Resolves when that is
+ *  done: true when a book of it is being opened (its route already set). */
+export const openLaunchUrl = (url: string): Promise<boolean> => handleUrl(url);
+
+let booksOpened = 0;
 let opening: string | null = null;
-async function handleUrl(url: string): Promise<void> {
+async function handleUrl(url: string): Promise<boolean> {
   if (/^kurokawareader:\/\/open\b/i.test(url)) {
     const sp = new URL(url).searchParams; const to = sp.get('to');
-    if (to && to.startsWith('/')) { navigate(to); return; }
+    if (to && to.startsWith('/')) { navigate(to); return false; }
     // (A link or words shared from another app: see sources/linkopen.)
     const shared = sp.get('shared');
-    if (shared) { if (opening === url) return; opening = url; setTimeout(() => { if (opening === url) opening = null; }, 4000); repaint(); void import('./sources/linkopen').then((m) => m.openShared(shared)).catch(() => undefined); }
-    return;
+    if (shared) { if (opening === url) return false; opening = url; setTimeout(() => { if (opening === url) opening = null; }, 4000); repaint(); void import('./sources/linkopen').then((m) => m.openShared(shared)).catch(() => undefined); }
+    return false;
   }
-  if (/^kurokawareader:/i.test(url)) { void import('./sync').then((m) => m.handleOAuthRedirect(url)).catch((e) => toast(String((e as Error).message ?? e), 'error')); return; }
-  if (!/^(content|file):/i.test(url)) return;
-  if (opening === url) return; // getLaunchUrl and appUrlOpen can both report the same file
+  if (/^kurokawareader:/i.test(url)) { void import('./sync').then((m) => m.handleOAuthRedirect(url)).catch((e) => toast(String((e as Error).message ?? e), 'error')); return false; }
+  if (!isHandedFile(url)) return false;
+  if (opening === url) return false; // getLaunchUrl and appUrlOpen can both report the same file
   opening = url; setTimeout(() => { if (opening === url) opening = null; }, 4000);
   fromOutside = true; setTimeout(() => { fromOutside = false; }, 60000);
   const plugins = window.Capacitor?.Plugins as { Filesystem?: { readFile(o: { path: string }): Promise<{ data: string | Blob }> }; Kurokawa?: KrDoc } | undefined;
   const kr = plugins?.Kurokawa;
   const fs = plugins?.Filesystem;
-  toast(t('loading'), 'info', 60000);
+  const before = booksOpened;
+  const guess = (() => { try { return decodeURIComponent(url.split('?')[0].split('/').pop() ?? ''); } catch { return ''; } })();
+  // (A content:// address rarely ends in the file's name: its name comes from the shell a moment later.)
+  showOpening(/\.[a-z0-9]{2,5}$/i.test(guess) ? guess : '');
   repaint();
   try {
     let name = '';
     let file: File | null = null;
     // Already in the library (same name and size)? Open it straight away instead of importing it again.
     const info = kr?.docInfo ? await kr.docInfo({ uri: url }).catch(() => null) : null;
-    if (info?.name) name = info.name;
+    if (info?.name) { name = info.name; showOpening(name); }
     if (info && info.size > 0 && name) {
       const { db } = await import('./db');
       const same = (await db.allBooks()).find((b) => b.fileName === name && b.size === info.size);
-      if (same) { openFromOutside([same.id]); repaint(); return; }
+      if (same) { openFromOutside([same.id]); repaint(); return true; }
     }
-    if (!name) name = decodeURIComponent(url.split('?')[0].split('/').pop() ?? '');
+    if (!name) name = guess;
     if (!name || !/\.[a-z0-9]{2,5}$/i.test(name)) name = (name || 'document') + '.bin';
     if (kr?.docInfo || kr?.readDocument) {
       file = await readContentUri(url, name);
@@ -160,14 +225,16 @@ async function handleUrl(url: string): Promise<void> {
       const res = await fs.readFile({ path: url });
       file = new File([typeof res.data === 'string' ? base64ToBlob(res.data) : res.data], name);
     }
-    if (!file) return;
+    if (!file) return false;
     await openIncoming(file);
     repaint();
   } catch (err) {
     toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 5000);
   } finally {
-    document.querySelectorAll('.toast').forEach((el) => { if (el.textContent === t('loading')) el.remove(); });
+    // (Not a book after all — fonts, a backup, a question asked —, or it failed: nothing waits for a book.)
+    if (booksOpened === before) hideOpening();
   }
+  return booksOpened !== before;
 }
 
 export function initNativeBridges(): void {
@@ -183,8 +250,9 @@ export function initNativeBridges(): void {
   });
   const cap = window.Capacitor;
   if (cap?.isNativePlatform?.() && cap.Plugins?.App) {
-    void cap.Plugins.App.addListener('appUrlOpen', (d) => void handleUrl(d.url));
-    void cap.Plugins.App.getLaunchUrl().then((d) => { if (d?.url) void handleUrl(d.url); }).catch(() => undefined);
+    // (A file handed to the running app: the shell's own copy of it let go too — taken here, it is not opened again at
+    // the next start. What the app was started with is asked by main.ts, before the first view: launchUrl.)
+    void cap.Plugins.App.addListener('appUrlOpen', (d) => { if (isHandedFile(d.url)) void takeOpened(); void handleUrl(d.url); });
     // Android back: what is open on top first, then a place inside the view, then the view (see backstack);
     // at the library's top the app is put away.
     // (ReadEra's «exit only by double-clicking Back», when it is on: the first press at the library's top warns.)
@@ -301,9 +369,26 @@ export async function setImmersive(on: boolean): Promise<void> {
   if (desk?.setImmersive) { try { await desk.setImmersive(on); } catch { /* ignore */ } return; }
   const plugins = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: ImmersivePlugin; StatusBar?: StatusBarPlugin } }) | undefined)?.Plugins;
   try {
-    if (nativePlatform() === 'android' && plugins?.Kurokawa?.setImmersive) { await plugins.Kurokawa.setImmersive({ on }); return; }
+    if (nativePlatform() === 'android' && plugins?.Kurokawa?.setImmersive) { watchSafeInsets(); await plugins.Kurokawa.setImmersive({ on }); return; }
     if (plugins?.StatusBar) { if (on) await plugins.StatusBar.hide(); else await plugins.StatusBar.show(); }
   } catch { /* ignore */ }
+}
+
+/** The system bars over the page, told by the Android shell (KurokawaPlugin checkSafeInsets) as --kr-sys-* on the root:
+ *  immersive, the window lies under the bars, and when the system shows them again the WebView's own
+ *  env(safe-area-inset-*) knows only the camera cutout (base.css takes the larger of the two). */
+let safeWatched = false;
+function watchSafeInsets(): void {
+  if (safeWatched) return;
+  safeWatched = true;
+  type SafePlug = { addListener?(ev: 'safeInsets', fn: (d: Record<string, unknown>) => void): Promise<unknown> };
+  const plug = (window.Capacitor as (CapGlobal & { Plugins?: { Kurokawa?: SafePlug } }) | undefined)?.Plugins?.Kurokawa;
+  try {
+    void plug?.addListener?.('safeInsets', (d) => {
+      const st = document.documentElement.style;
+      for (const k of ['top', 'bottom', 'left', 'right']) { const n = Math.max(0, Number(d?.[k]) || 0); if (n) st.setProperty(`--kr-sys-${k}`, `${n}px`); else st.removeProperty(`--kr-sys-${k}`); }
+    })?.catch?.(() => undefined);
+  } catch { /* none */ }
 }
 
 // Screen wake lock while reading (Web API; works in Android WebView, desktop Chromium, Safari 16.4+).

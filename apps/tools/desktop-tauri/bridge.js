@@ -160,6 +160,8 @@
     writeText: function (o) { return call('kt_write_text', { o: obj(o) }); },
     writeTemp: function (name, text) { return call('kt_write_temp', { o: { name: name, text: text } }); },
     writeTempBytes: function (o) { return call('kt_write_temp_bytes', { o: obj(o) }); },
+    tempUsage: function () { return call('kt_temp_usage', {}); },
+    tempClear: function () { return call('kt_temp_clear', {}); },
     // (A font taken out of the app: its copy in mpv's fonts folder — fontseed.rs remove_copy.)
     mpvFontRemove: function (name) { return call('kt_mpv_font_remove', { name: name }); },
     removeFile: function (p) { return call('kt_remove_file', { p: str(p) }); },
@@ -287,6 +289,8 @@
     pickDir: function () { return call('kt_pick_dir'); },
     pickFile: function (o) { return call('kt_pick_file', { o: obj(o) }); },
     saveText: function (o) { return call('kt_save_text', { o: obj(o) }); },
+    /* the last run's panic report, once, and whether it ended without a normal exit: lastCrash() → { text, unclean } */
+    lastCrash: function () { return call('kt_last_crash'); },
     clipboardText: function () { return call('kt_clipboard_text'); },
 
     /* the window's own title bar (src-tauri/src/titlebar.rs, the Reader's): titleBar(o) — o.own asks for the app's own
@@ -311,6 +315,8 @@
 
     /* network */
     http: function (o) { return call('kt_http', { o: obj(o) }); },
+    // (The torrent network check's UDP half: a UDP tracker and the DHT routers asked — netcheck.rs.)
+    netCheck: function () { return call('kt_net_check'); },
     checkUpdate: function (o) { return call('kt_check_update', { o: obj(o) }); },
     /* stage P8 (0.21 P9: the chain): DNS over HTTPS for the app's own requests and aria2's (src-tauri/src/dohtools.rs
        over kt-core's dohchain), the probe, the status, what answered each name; the updater (src-tauri/src/update.rs over kt-core's updatelogic: this build's own release
@@ -400,6 +406,17 @@
     localApi: function (o) { return call('kt_local_api', { o: obj(o) }); },
     avScan: function (o) { return call('kt_av_scan', { o: obj(o) }); },
     avAvailable: function () { return call('kt_av_available'); },
+    /* the phone remote and the LAN finder (src-tauri/src/remote.rs, rules in remotelogic.rs): remote({ on, page } |
+       { on: false } | { rekey: true } | {}) → { on, port, url, phone, pairing }; remotePush({ state }) — what plays,
+       as JSON text; onRemote(cb) — a command from the phone or a paired device; onRemotePair(cb) — { code, peer, secs }
+       while a device pairs, { done, ok } after; lanIdentity() → { id, name, plat, ver }; lanFind({ ms }) → the other
+       apps on the network: [{ id, name, plat, ver, host, port }]. */
+    remote: function (o) { return call('kt_remote', { o: obj(o) }); },
+    remotePush: function (o) { return call('kt_remote_push', { o: obj(o) }); },
+    onRemote: function (cb) { return subscribe('kt:remote', cb); },
+    onRemotePair: function (cb) { return subscribe('kt:remotePair', cb); },
+    lanIdentity: function () { return call('kt_lan_identity'); },
+    lanFind: function (o) { return call('kt_lan_find', { o: obj(o) }); },
     /* stage P5 — the video tools (src-tauri/src/vtools.rs, vtjobs.rs, vtffmpeg.rs over kt-core's
        videotools / vidjson): yt-dlp fetched, checked, updated, rolled back (videoReady's fetch progress as
        kt:update-progress with what: 'yt-dlp'), `-J` shaped for the Add sheet, a site yt-dlp is always asked about, the
@@ -465,6 +482,21 @@
     subpopReady: function () { return call('kt_subpop_ready'); },
     subpopSize: function (o) { return call('kt_subpop_size', { o: obj(o) }); },
     onSubpopCue: function (cb) { return subscribe('kt:subpopCue', cb); },
+    /* (Settings → Window and the tray — src-tauri/src/winextras.rs): winPrefs({ onTop?, pauseMin?, pauseUnfocus?, gfx? }) →
+       { onTop, pauseMin, pauseUnfocus, gfx, gfxNow, gfxCan }; onWinPrefs(cb) (the tray changed one); onWindowActivity(cb)
+       ({ focused, minimized, pauseMin, pauseUnfocus }); scheme({ scheme: 'stremio', on? }) → { can, on };
+       procMemory() → { bytes, count }. The player on the taskbar and the system's media controls (playbar.rs):
+       playbar(state); playbarArt({ rgba, size } | {}); onPlaybar(cb) ({ action, to? }). Discord (discord.rs):
+       discord({ appId, presence }) → { status }. */
+    winPrefs: function (o) { return call('kt_win_prefs', { o: obj(o) }); },
+    onWinPrefs: function (cb) { return subscribe('kt:winPrefs', cb); },
+    onWindowActivity: function (cb) { return subscribe('kt:windowActivity', cb); },
+    scheme: function (o) { return call('kt_scheme', { o: obj(o) }); },
+    procMemory: function () { return call('kt_proc_memory'); },
+    playbar: function (o) { return call('kt_playbar', { o: obj(o) }); },
+    playbarArt: function (o) { return call('kt_playbar_art', { o: obj(o) }); },
+    onPlaybar: function (cb) { return subscribe('kt:playbar', cb); },
+    discord: function (o) { return call('kt_discord', { o: obj(o) }); },
     onSubpopReady: function (cb) { return subscribe('kt:subpopReady', cb); },
     onSubpopClosed: function (cb) { return subscribe('kt:subpopClosed', cb); },
     /* SVP motion smoothing (src-tauri/src/svp.rs): svpStatus() → { supported, reason, installed, ready, loadable, loadError,

@@ -82,9 +82,9 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   ok(`${L} «2nd» on every row but the main one, a 48 px target`, s.rows.filter((r) => r.slot !== 'mpv:1').every((r) => r.twoBtn >= 48) && s.rows.find((r) => r.slot === 'mpv:1')?.twoBtn === 0, s.rows);
   await reset(); await tap2('mpv:2'); let c = await calls();
   ok(`${L} «2nd» on the other → secondary-sid=2 (shown, its place and size sent), sid untouched`, c.some((x) => x[1] === 'secondary-sid' && x[2] === '2') && c.some((x) => x[1] === 'secondary-sub-visibility' && x[2] === 'yes') && !c.some((x) => x[1] === 'sid'), c);
-  await engine(1, 2); s = await sheet(); ok(`${L} engine says both → the main switched on, the other marked second`, s.rows.filter((r) => r.on).length === 1 && s.rows.find((r) => r.slot === 'mpv:2')?.two === true, s.rows); await shot('two-on');
+  await engine(1, 2); s = await sheet(); ok(`${L} engine says both → both switched on (REX), the other marked second`, s.rows.filter((r) => r.on).length === 2 && s.rows.find((r) => r.slot === 'mpv:2')?.two === true, s.rows); await shot('two-on');
   await reset(); await tap('mpv:2'); c = await calls();
-  ok(`${L} the second switched on as the main → sid=2, secondary-sid=no`, c.some((x) => x[1] === 'sid' && x[2] === '2') && c.some((x) => x[1] === 'secondary-sid' && x[2] === 'no'), c);
+  ok(`${L} the second's switch tapped → the second off (secondary-sid=no), the main kept (REX)`, !c.some((x) => x[1] === 'sid') && c.some((x) => x[1] === 'secondary-sid' && x[2] === 'no'), c);
   await engine(2, 0); s = await sheet(); await reset(); await tap('mpv:2'); c = await calls();
   ok(`${L} the last unticked → sid=no, and no toast or line says «off»`, c.some((x) => x[1] === 'sid' && x[2] === 'no') && !OFF_WORDS.test(await p.evaluate(() => document.body.textContent)), c);
   await engine(0, 0); s = await sheet();
@@ -100,7 +100,11 @@ const load = async (f) => { const out = await esb.build({ entryPoints: [path.joi
   const st = await p.evaluate(() => { const sh = document.querySelector('.sheet.kt-subprefs'); if (!sh) return null; return { font: true, atOnce: !!sh.querySelector('.kt-dual .kt-dual-lang'), tracks: sh.querySelectorAll('.kt-subrow').length, back: !!sh.querySelector('.kt-subtab[data-tab="tracks"]') }; });
   ok(`${L} the settings tabs: the font under Text, «Dual subtitles» under More, no track rows, the Tracks tab a tap away`, !!st0 && st0.font && st0.tracks === 0 && !!st && st.atOnce && st.tracks === 0 && st.back, { st0, st }); await shot('settings');
   // (S9: a second language set → its track comes on by itself as the second; T takes both off and brings both back.)
-  await engine(0, 0); s = await sheet(); await tap('mpv:1'); await p.waitForTimeout(200);   // (the video's subtitles on again, as its memory then says)
+  await engine(0, 0); s = await sheet();
+  // (The file added above taken out by its «×» — so it is not added again when the video opens next, addedSubs.ts —, then
+  // the video's own subtitles on again, as its memory then says; with the file still on, the tap would stack it as the second.)
+  await p.evaluate(() => document.querySelector('.sheet .kt-subrow[data-slot^="page:"] .kt-subrm')?.click()); await p.waitForTimeout(300);
+  await tap('mpv:1'); await p.waitForTimeout(200);
   await p.evaluate(() => { localStorage.setItem('kt.player.subs.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('kt.player.subs.v1') || '{}'), second: { lang: 'en', place: 'top', scale: 0.85 } })); });
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove())); await p.evaluate(() => { location.hash = '#/'; }); await p.reload(); await play();
   await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'time-pos', value: 30 }); });

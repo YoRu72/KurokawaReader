@@ -27,9 +27,9 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
   const H = await build(`export * from './anime/pluginHost'; export { PLUGIN_BODY_CAP } from './anime/plugins';`, {
     http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
     'anime/pluginRuntime': `export const runtimeSource = () => '';`,
-    db: `export const db = {};`, settings: `export const getSettings = () => ({ addonSettings: {} }); export const updateSettings = () => {};`,
+    db: `export const db = {};`, settings: `export const getSettings = () => ({ addonSettings: {} }); export const updateSettings = () => {}; export const onSettingsChange = () => () => {};`,
     native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-    anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`, 'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
+    anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`, 'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   });
   const B64 = (s) => Buffer.from(s).toString('base64');
   const chain = (hops, last = { status: 200, body: B64('done') }) => (u) => { const i = hops.findIndex((x) => x.from === u); if (i >= 0) return { status: hops[i].status ?? 302, url: u, headers: { location: hops[i].to }, body: '' }; return { status: last.status, url: u, headers: { 'content-type': 'text/plain' }, body: last.body }; };
@@ -37,7 +37,7 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
   answer = chain([{ from: 'https://a.example.test/x', to: '/y' }, { from: 'https://a.example.test/y', to: 'https://b.example.test/z' }]);
   let r = await H.pluginFetch({ url: 'https://a.example.test/x', method: 'GET', headers: { 'X-One': '1' } });
   ok('redirects followed here, one hop at a time, to the end', r.status === 200 && r.url === 'https://b.example.test/z' && asked.map((x) => x.u).join(' ') === 'https://a.example.test/x https://a.example.test/y https://b.example.test/z', asked.map((x) => x.u));
-  ok('every hop asked with redirects off, the size cap and a time limit', asked.every((x) => x.i.noRedirect === true && x.i.maxBytes === H.PLUGIN_BODY_CAP && x.i.timeoutMs > 0 && x.i.binary === true), asked.map((x) => x.i));
+  ok('every hop asked with redirects off, the size cap, a time limit and none of the app\'s cookies', asked.every((x) => x.i.noRedirect === true && x.i.maxBytes === H.PLUGIN_BODY_CAP && x.i.timeoutMs > 0 && x.i.binary === true && x.i.isolated === true), asked.map((x) => x.i));
   ok('the plugin\'s own header carried on each hop', asked.every((x) => x.i.headers['X-One'] === '1'));
 
   const bad = ['http://127.0.0.1/a', 'http://localhost/a', 'http://10.1.2.3/a', 'http://192.168.0.5/a', 'http://172.20.0.1/a', 'http://169.254.169.254/latest', 'http://100.64.0.1/a', 'http://[::1]/a', 'http://[fd00::1]/a', 'http://[fe80::1]/a', 'http://[::ffff:127.0.0.1]/a', 'http://[::ffff:7f00:1]/a', 'http://printer.local/a', 'http://intranet/a', 'https://app.example.test/a', 'ftp://files.example.test/a', 'file:///etc/passwd'];

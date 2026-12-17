@@ -13,8 +13,10 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
   // (Harbor's anime display face — theme/displayFaces.ts —: a made-up catalogue on this machine, the fixture font's bytes.)
   const FACE = fs.readFileSync(path.join(__dirname, 'fixtures', 'Caladea-Bold.ttf')); const faceAsked = [];
   const statics = serve(DIST); const web = http.createServer((req, res) => {
-    if (req.url === '/fx/fonts.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ kurokawa: 'fonts', app: 'tools', format: 1, fonts: [{ id: 'anime', name: 'Wonderful Fonty Cure', family: 'WonderfulFontyCure', role: '--font-anime', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/cure.ttf`, weight: '400 900', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] }] })); return; }
-    if (req.url === '/fx/cure.ttf') { faceAsked.push(req.url); res.writeHead(200, { 'content-type': 'font/ttf' }); res.end(FACE); return; }
+    if (req.url === '/fx/fonts.json') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ kurokawa: 'fonts', app: 'tools', format: 1, fonts: [{ id: 'anime', name: 'Wonderful Fonty Cure', family: 'WonderfulFontyCure', role: '--font-anime', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/cure.ttf`, weight: '400 900', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] },
+      // (and the TV & Movies Top 10's rank face, the same way)
+      { id: 'rank', name: 'Oswald', family: 'Oswald', role: '--font-rank', faces: [{ url: `http://127.0.0.1:${web.address().port}/fx/made-up-rank.ttf`, weight: '200 700', style: 'normal', size: FACE.length, sha256: require('node:crypto').createHash('sha256').update(FACE).digest('hex') }] }] })); return; }
+    if (req.url === '/fx/cure.ttf' || req.url === '/fx/made-up-rank.ttf') { faceAsked.push(req.url); res.writeHead(200, { 'content-type': 'font/ttf' }); res.end(FACE); return; }
     statics.emit('request', req, res);
   }).listen(0); const port = web.address().port;
   const br = await chromium.launch(); const errors = []; const check = (what, ok) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) errors.push(what); };
@@ -34,15 +36,20 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
       else data = { Page: { pageInfo: { hasNextPage: false }, media: Array.from({ length: 6 }, (_, i) => media(i)) } };
       r.fulfill({ headers: cors, json: { data } });
     });
-    const TV = (i, type) => ({ id: `tt10000${i}`, imdb_id: `tt10000${i}`, type, name: `${type === 'movie' ? 'Film' : 'Series'} ${i}`, poster: pic(`p${type}${i}`), background: pic(`bg${type}${i}`), releaseInfo: '2024', imdbRating: '8.1', genres: ['Drama', 'Crime'], description: 'Something happens.', runtime: '50 min' });
+    const TV = (i, type) => ({ id: `tt10000${i}`, imdb_id: `tt10000${i}`, type, name: `${type === 'movie' ? 'Film' : 'Series'} ${i}`, poster: `https://images.metahub.space/poster/medium/tt10000${i}/img`, background: i % 3 ? pic(`bg${type}${i}`) : `https://dead.example/bg${type}${i}.svg`, releaseInfo: '2024', imdbRating: '8.1', genres: ['Drama', 'Crime'], description: 'Something happens.', runtime: '50 min' });
+    // (ui/artChain.ts: catalogue posters at metahub's size for the card, a wide picture whose server is down giving way to the poster.)
+    const dead = []; await p.route('https://dead.example/**', (r) => { dead.push(r.request().url()); r.fulfill({ status: 404, body: '' }); });
+    await p.route('https://images.metahub.space/**', (r) => r.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="#357"/></svg>' }));
     await p.route('https://cinemeta-catalogs.strem.io/**', (r) => { const type = r.request().url().includes('/movie/') ? 'movie' : 'series'; r.fulfill({ headers: cors, json: { metas: Array.from({ length: 12 }, (_, i) => TV(i, type)) } }); });
     await p.route('https://v3-cinemeta.strem.io/**', (r) => r.fulfill({ headers: cors, json: { meta: TV(1, 'series') } }));
     await p.addInitScript((lang) => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv'], lang })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.fontIndex', `${location.origin}/fx/fonts.json`); localStorage.setItem('kt.tv.tab', 'discover');
       localStorage.setItem('kt.player.memory', JSON.stringify({ '/x/ep5.mkv': { pos: 300, duration: 1440, at: Date.now(), anilistId: 101, episode: 5, show: 'Show number 1', cover: 'https://img.example/b1.svg' } })); }, process.env.LANG_UI || 'en');
     await p.goto(`http://127.0.0.1:${port}/#/anime?tab=discover`);
-    await p.waitForSelector('.dc-hero-slide', { timeout: 15000 }); await p.evaluate(() => { const r = [...document.querySelectorAll('.dc-rail')]; r[r.length - 4].scrollIntoView(); }); await p.waitForSelector('.dc-tile-img'); await p.evaluate(() => { document.querySelector('.anime-body').scrollTop = 0; }); await p.waitForTimeout(600);
+    await p.waitForSelector('.dc-hero-slide', { timeout: 15000 }); await p.evaluate(async () => { for (const r of document.querySelectorAll('.dc-rail')) { r.scrollIntoView(); await new Promise((f) => setTimeout(f, 120)); } }); // (each row scrolled past: the ones asked for when near — studios, tiles — ask)
+    await p.waitForSelector('.dc-tile-img'); await p.evaluate(() => { document.querySelector('.anime-body').scrollTop = 0; }); await p.waitForTimeout(600);
     check(`${tag}: hero slides`, (await p.$$('.dc-hero-slide')).length === 8);
-    check(`${tag}: trending ranked`, (await p.textContent('.dc-rail:nth-of-type(2) .dc-badge')) !== null);
+    // (Trending: the row after Continue watching and New episodes — hidden with nothing new.)
+    check(`${tag}: trending ranked`, (await p.textContent('.dc-rail.ne-rail + .dc-rail .dc-badge')) !== null);
     check(`${tag}: airing badges`, (await p.$$('.dc-badge.k-new, .dc-badge.k-live')).length > 0);
     // (Harbor's anime Top 10: its rank numerals in the anime display face, fetched once and kept; the app's font meanwhile.)
     const tops = await p.$$eval('.dc-badge.k-top', (b) => b.map((x) => [x.textContent, getComputedStyle(x).fontFamily]));
@@ -63,6 +70,17 @@ const studio = (i) => ({ id: i + 1, name: ['MAPPA', 'ufotable', 'Kyoto Animation
     // TV
     await p.goto(`http://127.0.0.1:${port}/#/tv?tab=discover`); await p.waitForSelector('.dc-hero-slide'); await p.waitForSelector('.dc-poster'); await p.waitForTimeout(800);
     check(`${tag}: tv rails`, (await p.$$('.dc-rail:not([hidden])')).length >= 7);
+    const mh = await p.$$eval('.dc-poster img[src*="metahub"]', (a) => a.map((x) => x.getAttribute('src')));
+    // (Pictures at density 2 on a computer: its cards need more than «small» gives, so the full size is right there.)
+    check(`${tag}: catalogue posters asked for at the card's size (metahub «small»)`, mh.length > 0 && mh.every((u) => u.includes(SHOTS && tag === 'pc' ? '/poster/' : '/poster/small/')));
+    const fellBack = await p.waitForFunction(() => { const im = [...document.querySelectorAll('img.dc-hero-img[src], .dc-land-pic img')]; return !im.some((x) => x.getAttribute('src').includes('dead.example') && x.complete) && im.some((x) => x.getAttribute('src').includes('metahub') && x.complete && x.naturalWidth > 0) ? true : null; }, null, { timeout: 8000 }).then(() => true, async () => { console.log(await p.$$eval('img.dc-hero-img, .dc-land-pic img', (a) => a.slice(0, 12).map((x) => [x.getAttribute('src'), x.complete, x.naturalWidth]))); return false; });
+    check(`${tag}: a wide picture whose server fails gives way to the poster (none left broken)`, fellBack && dead.length > 0 && (tag === 'phone' || await p.$$eval('.dc-land-pic', (a) => a.some((x) => x.classList.contains('cover') && x.querySelector('img')?.getAttribute('src').includes('metahub')))));
+    // (Harbor's movie and series Top 10: the rank numbers in its rank face, fetched once and kept; the app's font meanwhile.)
+    const ranks = await p.$$eval('.dc-ranked .dc-badge', (b) => b.map((x) => [x.textContent, getComputedStyle(x).fontFamily, x.getBoundingClientRect().height]));
+    check(`${tag}: the popular series and films ranked in the rank face (--font-rank), the app's own font after it`, ranks.length >= 20 && ranks.every(([n, f]) => /^#/.test(n) && /^"?Oswald"?, .*Inter/.test(f)));
+    const rankGot = await p.waitForFunction(() => [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Oswald' && f.status === 'loaded'), null, { timeout: 10000 }).then(() => true, () => false);
+    const ranks2 = await p.$$eval('.dc-ranked .dc-badge', (b) => b.map((x) => x.getBoundingClientRect().height));
+    check(`${tag}: … the face fetched by its catalogue and kept on the device; the badges' height the same before and after`, rankGot && faceAsked.filter((u) => /made-up-rank/.test(u)).length >= 1 && ranks2.every((hh, i) => Math.abs(hh - ranks[i][2]) < 0.5) && await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('kurokawa-tools'); r.onsuccess = () => { const q = r.result.transaction('files').objectStore('files').get('font:display:rank:0'); q.onsuccess = () => res(!!q.result); }; })));
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/tv-${tag}.png` });
     await p.click('.dc-tile >> nth=0'); await p.waitForSelector('.tv-card');
     check(`${tag}: genre tile opens Browse`, (await p.$$('.tv-card')).length > 0 && await p.evaluate(() => location.hash.includes('browse')));

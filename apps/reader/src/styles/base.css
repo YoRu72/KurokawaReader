@@ -68,8 +68,9 @@
   --radius-sm: var(--sh-md);
   --shadow: var(--el-3);
   --topbar-h: 64px;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* (--kr-sys-*: the system bars over the page, told by the Android shell — src/native.ts watchSafeInsets.) */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--kr-sys-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--kr-sys-bottom, 0px));
   color-scheme: dark;
 }
 
@@ -438,6 +439,10 @@ html[data-card-look='list'] .book-card:hover .cover { transform: none; }
 .empty .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 
 .drop-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, var(--md-surface) 88%, transparent); border: 3px dashed var(--md-primary); margin: 14px; border-radius: var(--sh-xxl); font-size: 22px; font-weight: 600; color: var(--md-primary); pointer-events: none; }
+/* A file handed over by another app being opened (src/native.ts showOpening): over every view until its book shows; under
+   sheets and toasts (a question it asks, its error). */
+.opening-file { position: fixed; inset: 0; z-index: 65; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px; background: var(--md-surface); color: var(--md-on-surface-dim); font: 500 16px var(--font-ui); text-align: center; animation: fade var(--dur-med) ease; }
+.opening-file p { margin: 0; max-width: 32ch; overflow-wrap: anywhere; }
 
 /* Selection action bar — floating toolbar */
 .selection-bar {
@@ -1533,7 +1538,7 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 .snap-options .segmented button { white-space: normal; height: auto; min-height: 40px; padding: 6px 10px; line-height: 1.25; }
 /* The tool that cuts a part of a page by hand: over the pages, a frame dragged out, its corners to adjust. */
 .pdf-cutter { position: fixed; inset: 0; z-index: 60; touch-action: none; cursor: crosshair; background: rgba(0,0,0,.18); }
-.pdf-cutter-bar { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 14px var(--font-ui); cursor: default; }
+.pdf-cutter-bar { position: absolute; inset: 0 0 auto 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: calc(10px + var(--safe-top)); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 14px var(--font-ui); cursor: default; }
 .pdf-cutter-bar span { flex: 1; min-width: 0; }
 .pdf-cut-rect { position: absolute; border: 2px solid var(--md-primary, #4a8df8); box-shadow: 0 0 0 9999px rgba(0,0,0,.35); cursor: move; }
 .pdf-cut-h { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--md-primary, #4a8df8); border: 3px solid #fff; }

@@ -13,6 +13,8 @@ import { lookup, enrich, type TitleCard } from '../subs/lookup';
 import { runSearch, searchSources, warmSources, addResult, type SearchResult, type TitleCtx } from '../addons/search';
 import { parseRelease, groupKey, matchRelease, type Release } from '../meta/match';
 import { similar } from '../anime/anitomy';
+import { isBluRay, bluRayFirst, bdOnly, setBdOnly } from '../streams/bluray';
+import { bdChip, bdEmpty } from './bdChip';
 
 const kindName = (k: TitleCard['kind']) => t(k === 'anime' ? 'kindAnime' : k === 'movie' ? 'formatMovie' : 'kindSeries');
 const QUAL = ['2160p', '1080p', '720p', '480p'];
@@ -21,7 +23,7 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
   const input = h('input', { type: 'search', class: 'search-input', placeholder: t('torrentSearchHint'), value: q ?? '', dir: 'auto', enterkeyhint: 'search' }) as HTMLInputElement;
   const body = h('div', { class: 'body search-body' });
   const root = h('div', { class: 'view search-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('torrentSearch'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('addons'), () => navigate('/settings/addons')))), body) as HTMLElement & { dispose?: () => void };
-  let token = 0; let picked: TitleCard | null = null; let season: number | undefined; let episode: number | undefined; let qual = ''; let sort: 'seeds' | 'size' | 'name' = 'seeds';
+  let token = 0; let picked: TitleCard | null = null; let season: number | undefined; let episode: number | undefined; let qual = ''; let sort: 'seeds' | 'size' | 'name' = 'seeds'; let bd = bdOnly('search');
   const cards = h('div', { class: 'title-cards kc-row' }); const pickedBox = h('div'); const status = h('div', { class: 'chips provider-chips' }); const tools = h('div', { class: 'chip-row wrap search-tools' }); const list = h('div', { class: 'release-groups' });
   body.append(h('form', { class: 'search-form', onsubmit: (e: Event) => { e.preventDefault(); picked = null; void find(); } }, input), cards, pickedBox, status, tools, list);
   let found: TitleCard[] = []; let results: SearchResult[] = []; const matched = new Map<string, TitleCard | null>();
@@ -90,11 +92,16 @@ export function searchView(q?: string): HTMLElement & { dispose?: () => void } {
     let rows = results.map((r) => ({ r, p: parseRelease(r.title) }));
     if (qual) rows = rows.filter((x) => (x.r.quality ?? x.p.resolution ?? '').toLowerCase().startsWith(qual));
     rows.sort((a, b) => (sort === 'size' ? (b.r.size ?? 0) - (a.r.size ?? 0) : sort === 'name' ? a.r.title.localeCompare(b.r.title) : (b.r.seeds ?? 0) - (a.r.seeds ?? 0)));
-    tools.replaceChildren(...(results.length ? [
+    // (Blu-ray: the chip — how many of the rows the quality leaves are Blu-ray —, kept for this page; «Blu-ray first» over the order.)
+    const bdN = rows.filter((x) => isBluRay(x.r.title)).length; const before = rows.length;
+    if (bd) rows = rows.filter((x) => isBluRay(x.r.title)); else if (getSettings().bluRayFirst) rows = bluRayFirst(rows, (x) => x.r.title);
+    tools.replaceChildren(...(results.length ? [bdChip(bd, bdN, () => { bd = !bd; setBdOnly('search', bd); draw(); }),
       ...['', ...QUAL].map((q) => h('button', { type: 'button', class: 'chip small' + (qual === q ? ' on' : ''), onclick: () => { qual = q; draw(); } }, q || t('allQualities'))),
       h('span', { class: 'chip-sep' }),
       h('button', { type: 'button', class: 'chip small', onclick: () => { sort = sort === 'seeds' ? 'size' : sort === 'size' ? 'name' : 'seeds'; draw(); } }, icon('sort'), t(sort === 'seeds' ? 'sortSeeds' : sort === 'size' ? 'sortSize' : 'sortName')),
     ] : []));
+    // (Only Blu-ray and none: said so, with every release back, or — a typed search — asked again with the disc's word.)
+    if (!rows.length && bd && before && !busy) { const s = input.value.trim(); const word = picked?.kind === 'anime' || /\[[^\]]+\]/.test(results[0]?.title ?? '') ? 'BD' : 'BluRay'; list.replaceChildren(bdEmpty(() => { bd = false; setBdOnly('search', false); draw(); }, picked || !s || isBluRay(s) ? undefined : () => { input.value = `${s} ${word}`; void find(); })); return; }
     if (!rows.length) { list.replaceChildren(busy ? skeletonRows(5) : h('p', { class: 'empty small' }, t('noResults'))); return; }
     // When a work is picked, everything is under it.
     if (picked) {

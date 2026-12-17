@@ -14,7 +14,8 @@ const write = (k: string, v: unknown): void => { try { if (v === null) ls().remo
 const listeners = new Set<() => void>();
 /** Told when anything of a service changes (the card redraws). */
 export function onSync(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
-const changed = (): void => { listeners.forEach((f) => { try { f(); } catch { /* a closed view */ } }); };
+/** (Also told by the Stremio account's own store, sync/stremio.ts: the card redraws.) */
+export const changed = (): void => { listeners.forEach((f) => { try { f(); } catch { /* a closed view */ } }); };
 
 /* ---------- the owner's application ---------- */
 export interface Creds { id: string; secret: string }

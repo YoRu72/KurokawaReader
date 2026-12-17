@@ -59,7 +59,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
     else if (k === 'gpuNext') rows.push(row(k, t('decRenderer'), pickButton(t('decRenderer'), [['default', t('decRendererDefault')], ['next', t('decRendererNext')]], d.gpuNext ? 'next' : 'default', (v) => set({ gpuNext: v === 'next' }), t('close')), t('decRendererHint')));
     else if (k === 'yuv420p') rows.push(toggle(k, t('decYuv'), d.yuv420p, (v) => set({ yuv420p: v }), t('decYuvHint')));
     else if (k === 'matchRefresh') rows.push(toggle(k, t('decRefresh'), d.matchRefresh, (v) => set({ matchRefresh: v }), t(pc ? 'decRefreshHintPc' : 'decRefreshHintPhone')));
-    else if (k === 'deband') rows.push(toggle(k, t('decDeband'), d.deband, (v) => set({ deband: v }), t('decDebandHint')));
+    else if (k === 'deband') { const cur = getPrefs().debanding ?? (d.deband ? 'gpu' : 'none');
+      rows.push(row(k, t('decDeband'), pickButton(t('decDeband'), [['none', t('debandNone')], ['cpu', t('debandCpu'), t('debandCpuHint')], ['gpu', t('debandGpu'), t('debandGpuHint')]], cur, (v) => set({ debanding: v, deband: v === 'gpu' } as never), t('close')), t('decDebandHint'))); }
     else if (k === 'mpvQuality') rows.push(row(k, t('decQuality'), pickButton(t('decQuality'), [['performance', t('decQualityPerf'), t('decQualityPerfHint')], ['balanced', t('decQualityBal'), t('decQualityBalHint')], ['quality', t('decQualityMax'), t('decQualityMaxHint')]], d.mpvQuality, (v) => set({ mpvQuality: v as 'performance' | 'balanced' | 'quality' }), t('close')), t(d.mpvQuality === 'performance' ? 'decQualityPerfHint' : d.mpvQuality === 'quality' ? 'decQualityMaxHint' : 'decQualityBalHint')));
     else if (k === 'toneMapping') { const lab: Record<string, string> = { '': t('decToneAuto'), 'bt.2390': t('decToneRef'), hable: t('decToneHable'), mobius: t('decToneMobius'), reinhard: t('decToneReinhard'), spline: t('decToneSpline') };
       rows.push(row(k, t('decTone'), pickButton(t('decTone'), TONE_MAPPINGS.map((v) => [v || 'auto', lab[v]] as [string, string]), d.toneMapping || 'auto', (v) => set({ toneMapping: (v === 'auto' ? '' : v) as typeof d.toneMapping }), t('close')), t('decToneHint'))); }
@@ -95,7 +96,8 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
       h('span', { class: 'row-btns' }, h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { const d = await pickDir().catch(() => null); if (d) { setDecoding({ mpvCacheDir: d } as never); rerender(); } } }, t('cacheDirChoose')),
         cur ? h('button', { type: 'button', class: 'btn text small', onclick: () => { setDecoding({ mpvCacheDir: '' } as never); rerender(); } }, t('cacheDirReset')) : null))); }
   // (A computer: the reader's own mpv.conf lines — applied after everything above —, the risky keys and unreadable
-  // lines said under the box.)
+  // lines said under the box. The phone's box is the player's own group's, panel.ts; there the lines its mpv does not
+  // take at open are set once the file is in, engineLive.ts.)
   if (pc) { const warn = h('small', { class: 'src kt-conf-warn', role: 'status', hidden: true });
     const check = (raw: string) => { const c = validateMpvConf(raw); const parts = [...(c.risky.length ? [t('ppMpvConfRisky', { keys: c.risky.join(', ') })] : []), ...(c.skipped ? [t('ppMpvConfSkipped', { n: localDigits(c.skipped) })] : [])]; warn.textContent = parts.join(' '); warn.hidden = !parts.length; };
     check(getPrefs().mpvConf ?? '');
@@ -111,9 +113,14 @@ export function decodingRows(pc: boolean, rerender: () => void): HTMLElement {
   // (A computer: SVP motion smoothing — svpRows.ts, loaded when the page is drawn.)
   const svpAt = h('div', { class: 'kt-svp-at' });
   if (pc) void import('./svpRows').then((m) => { if (m.svpHere()) svpAt.replaceChildren(m.svpRows(rerender)); });
+  // (The phone's mpv: its profile, Vulkan, the shaders — Anime4K, hdr-toys —, the codecs here; both: input.conf, and the
+  // phone's Lua scripts — engineRows.ts, loaded when the page is drawn.)
+  const engineAt = h('div', { class: 'kt-engine-at' });
+  void import('./engineRows').then((m) => engineAt.replaceChildren(m.engineRows(pc, rerender)));
+  if (!pc) void import('./shaderRows').then((m) => shadersAt.replaceChildren(m.shaderRows(rerender, true)));
   return h('div', { class: 'kt-set-rows kt-dec-rows', 'data-plat': pc ? 'pc' : 'phone' },
     h('h4', null, t('decodingGroup')),
     ...(pc ? [h('p', { class: 'hint kt-dec-pc-hint' }, t('decodingPcHint'))] : []),
     ...rows,
-    h('div', { class: 'kt-dec-reset-row' }, reset), shadersAt, svpAt);
+    h('div', { class: 'kt-dec-reset-row' }, reset), shadersAt, svpAt, engineAt);
 }

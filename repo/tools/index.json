@@ -24,7 +24,12 @@
         "torrent-search-knaben",
         "torrent-search-tpb",
         "torrent-search-yts",
-        "torrent-search-eztv"
+        "torrent-search-eztv",
+        "torrent-search-torrentsdb",
+        "torrent-search-therarbg",
+        "torrent-search-torrentscsv",
+        "torrent-search-nyaa-live",
+        "torrent-search-archive"
       ]
     },
     {
@@ -32,14 +37,14 @@
       "kind": "torrent-search",
       "parent": "torrent-search",
       "name": "Nyaa",
-      "description": "Anime torrents from nyaa.si, seeders first: a picked work asked by all its names in one request, its episode with them; a mirror, a category and a filter to choose.",
+      "description": "Anime torrents from nyaa.si, seeders first: a picked work asked by all its names in one request, its episode with them (and its season's «S02E05», «S2 - 05»); a mirror, a category and a filter to choose.",
       "descriptions": {
-        "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
+        "ar": "تورنتات الأنمي من nyaa.si، الأكثر باذرين أولًا: يُسأل عن العمل المختار بجميع أسمائه في طلبٍ واحد، ومعها حلقته (وصيغ موسمه «S02E05» و«S2 - 05»)؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.2.0",
+      "version": "0.3.1",
       "module": "torrent-search/nyaa.mjs",
-      "sha256": "9ebd1026064d16b0c9ce336481119701508a33d8768fccca59c64401b5d688ea",
-      "size": 3602,
+      "sha256": "02791dd62410028304549acae28029d3ed12a044105d0043d4b2602d2eb79379",
+      "size": 6286,
       "icon": "magnet",
       "settings": [
         {
@@ -252,6 +257,231 @@
       ]
     },
     {
+      "id": "torrent-search-torrentsdb",
+      "kind": "torrent-search",
+      "parent": "torrent-search",
+      "name": "TorrentsDB",
+      "description": "Films and episodes by IMDb id (pick a work first) from many sites — EZTV, YTS, 1337x, LimeTorrents, Rutor, Torrent9, 1lou and more —, each naming its file in a season pack. Also on film and episode pages.",
+      "descriptions": {
+        "ar": "الأفلام والحلقات بمعرّف IMDb (اختر العمل أولًا) من مواقع كثيرة — EZTV وYTS و1337x وLimeTorrents وRutor وTorrent9 و1lou وغيرها —، وكلُّ نتيجةٍ تسمّي ملفَّها في حزمة الموسم. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ja": "IMDb ID で映画とエピソードを検索（先に作品を選択）。EZTV、YTS、1337x、LimeTorrents、Rutor、Torrent9、1lou など多くのサイトから取得し、シーズンパック内のファイルも示します。映画・エピソードのページにも表示されます。",
+        "ko": "IMDb ID로 영화와 에피소드를 찾습니다(먼저 작품 선택). EZTV, YTS, 1337x, LimeTorrents, Rutor, Torrent9, 1lou 등 여러 사이트에서 가져오며 시즌 팩 안의 파일도 알려 줍니다. 영화·에피소드 페이지에도 나옵니다.",
+        "zh": "按 IMDb ID 查找电影和剧集（先选作品），来自 EZTV、YTS、1337x、LimeTorrents、Rutor、Torrent9、1lou 等众多站点，并指明季包中的对应文件。也显示在电影和剧集页面。"
+      },
+      "version": "0.1.1",
+      "module": "torrent-search/torrentsdb.mjs",
+      "sha256": "7ed87cf4adc62e673a2ee2dd19d33e767e461c48b1295ef3ac650cde64e7219b",
+      "size": 3593,
+      "icon": "magnet",
+      "streams": true,
+      "settings": [
+        {
+          "id": "domain",
+          "label": "Address",
+          "labels": {
+            "ar": "العنوان",
+            "ja": "アドレス",
+            "ko": "주소",
+            "zh": "地址"
+          },
+          "type": "text",
+          "value": "https://torrentsdb.com"
+        }
+      ]
+    },
+    {
+      "id": "torrent-search-therarbg",
+      "kind": "torrent-search",
+      "parent": "torrent-search",
+      "name": "TheRARBG",
+      "description": "Films and series from RARBG's heir, with many dubbed and multi-language releases: a film by its IMDb id, an episode by name with its season's packs. Also on film and episode pages.",
+      "descriptions": {
+        "ar": "الأفلام والمسلسلات من وريث RARBG، وفيه إصدارات مدبلجة ومتعددة اللغات كثيرة: الفيلم بمعرّف IMDb، والحلقة باسمها مع حزم موسمها. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ja": "RARBG の後継サイトから映画とシリーズを検索。吹き替えや多言語リリースが豊富です。映画は IMDb ID、エピソードは名前とシーズンパックで探します。映画・エピソードのページにも表示されます。",
+        "ko": "RARBG의 후계 사이트에서 영화와 시리즈를 찾습니다. 더빙·다국어 릴리스가 많습니다. 영화는 IMDb ID로, 에피소드는 이름과 시즌 팩으로 찾습니다. 영화·에피소드 페이지에도 나옵니다.",
+        "zh": "从 RARBG 的继任站点查找电影和剧集，配音和多语言版本丰富：电影按 IMDb ID，剧集按名称并附带整季合集。也显示在电影和剧集页面。"
+      },
+      "version": "0.1.0",
+      "module": "torrent-search/therarbg.mjs",
+      "sha256": "84b2be73c01fb4f73a0fd7760f7fd54b8784148f6f79fd6e68d605e62789f3df",
+      "size": 3596,
+      "icon": "magnet",
+      "streams": true,
+      "settings": [
+        {
+          "id": "domain",
+          "label": "Address",
+          "labels": {
+            "ar": "العنوان",
+            "ja": "アドレス",
+            "ko": "주소",
+            "zh": "地址"
+          },
+          "type": "text",
+          "value": "https://therarbg.to"
+        }
+      ]
+    },
+    {
+      "id": "torrent-search-torrentscsv",
+      "kind": "torrent-search",
+      "parent": "torrent-search",
+      "name": "Torrents-CSV",
+      "description": "An open index of torrents seen on the DHT, many from sites that cannot be read directly; by name, seeders first. Also on film and episode pages.",
+      "descriptions": {
+        "ar": "فهرسٌ مفتوح للتورنتات التي تظهر في شبكة DHT، وكثيرٌ منها من مواقع لا تُقرأ مباشرة؛ بالاسم، الأكثر باذرين أولًا. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ja": "DHT 上で見つかったトレントのオープンな索引。直接読めないサイトのものも多く含みます。名前で検索し、シーダーの多い順。映画・エピソードのページにも表示されます。",
+        "ko": "DHT에서 보이는 토렌트의 공개 색인으로, 직접 읽을 수 없는 사이트의 것도 많습니다. 이름으로 찾고 시더가 많은 순입니다. 영화·에피소드 페이지에도 나옵니다.",
+        "zh": "DHT 网络中种子的开放索引，许多来自无法直接读取的站点；按名称搜索，做种多的在前。也显示在电影和剧集页面。"
+      },
+      "version": "0.1.0",
+      "module": "torrent-search/torrentscsv.mjs",
+      "sha256": "1855d0b67693e1c198b02935583733d3ef8601377971a2b68fa41b5c0b5397f5",
+      "size": 2836,
+      "icon": "magnet",
+      "streams": true,
+      "settings": [
+        {
+          "id": "domain",
+          "label": "Address",
+          "labels": {
+            "ar": "العنوان",
+            "ja": "アドレス",
+            "ko": "주소",
+            "zh": "地址"
+          },
+          "type": "text",
+          "value": "https://torrents-csv.com"
+        },
+        {
+          "id": "size",
+          "label": "Results",
+          "labels": {
+            "ar": "عدد النتائج",
+            "ja": "結果の数",
+            "ko": "결과 수",
+            "zh": "结果数"
+          },
+          "type": "number",
+          "value": 40
+        }
+      ]
+    },
+    {
+      "id": "torrent-search-nyaa-live",
+      "kind": "torrent-search",
+      "parent": "torrent-search",
+      "name": "Nyaa (live action)",
+      "names": {
+        "ar": "Nyaa (تمثيل حي)",
+        "ja": "Nyaa（実写）",
+        "ko": "Nyaa (실사)",
+        "zh": "Nyaa（真人）"
+      },
+      "description": "Live-action dramas and films from nyaa.si — Japanese, Korean and Chinese series, raws and fan subtitles the other sites miss. Also on film and episode pages.",
+      "descriptions": {
+        "ar": "المسلسلات والأفلام الحية من nyaa.si — مسلسلات يابانية وكورية وصينية، خامًا ومترجمةً من المعجبين، مما يفوت المواقع الأخرى. وتظهر أيضًا في صفحات الأفلام والحلقات.",
+        "ja": "nyaa.si の実写ドラマと映画。日本・韓国・中国のドラマ、生データ、ファン字幕など他のサイトにないものが見つかります。映画・エピソードのページにも表示されます。",
+        "ko": "nyaa.si의 실사 드라마와 영화. 일본·한국·중국 드라마, 원본(raw), 팬 자막 등 다른 사이트에 없는 것을 찾습니다. 영화·에피소드 페이지에도 나옵니다.",
+        "zh": "来自 nyaa.si 的真人剧集和电影——日剧、韩剧、华语剧、生肉和字幕组版本，其他站点常常没有。也显示在电影和剧集页面。"
+      },
+      "version": "0.2.1",
+      "module": "torrent-search/nyaa.mjs",
+      "sha256": "02791dd62410028304549acae28029d3ed12a044105d0043d4b2602d2eb79379",
+      "size": 6286,
+      "icon": "magnet",
+      "streams": true,
+      "settings": [
+        {
+          "id": "domain",
+          "label": "Nyaa address (a mirror)",
+          "labels": {
+            "ar": "عنوان Nyaa (أو موقع بديل)",
+            "ja": "Nyaa のアドレス（ミラー）",
+            "ko": "Nyaa 주소 (미러)",
+            "zh": "Nyaa 地址（镜像）"
+          },
+          "type": "text",
+          "value": "https://nyaa.si"
+        },
+        {
+          "id": "category",
+          "label": "Category (auto: anime for a picked anime; 0_0 all, 1_0 anime, 1_2 English, 1_3 other languages, 1_4 raw, 3_0 literature, 4_0 live action)",
+          "labels": {
+            "ar": "القسم (auto: الأنمي إذا اخترتَ أنمي؛ 0_0 الكل، 1_0 أنمي، 1_2 بالإنجليزية، 1_3 بلغات أخرى، 1_4 خام، 3_0 كتب، 4_0 تمثيل حي)",
+            "ja": "カテゴリ（auto: アニメを選んだときはアニメ。0_0 すべて、1_0 アニメ、1_2 英語、1_3 その他の言語、1_4 生、3_0 文学、4_0 実写）",
+            "ko": "카테고리 (auto: 애니메이션을 고르면 애니메이션; 0_0 전체, 1_0 애니메이션, 1_2 영어, 1_3 기타 언어, 1_4 원본, 3_0 문학, 4_0 실사)",
+            "zh": "分类（auto：选了动画时为动画；0_0 全部，1_0 动画，1_2 英语，1_3 其他语言，1_4 生肉，3_0 文学，4_0 真人）"
+          },
+          "type": "select",
+          "options": [
+            "auto",
+            "0_0",
+            "1_0",
+            "1_2",
+            "1_3",
+            "1_4",
+            "3_0",
+            "4_0"
+          ],
+          "value": "4_0"
+        },
+        {
+          "id": "filter",
+          "label": "Filter (0 none, 1 no remakes, 2 trusted only)",
+          "labels": {
+            "ar": "المرشّح (0 لا شيء، 1 بلا إعادات، 2 الموثوق فقط)",
+            "ja": "フィルター（0 なし、1 リメイクを除く、2 信頼済みのみ）",
+            "ko": "필터 (0 없음, 1 리메이크 제외, 2 신뢰된 것만)",
+            "zh": "筛选（0 无，1 不含重制，2 仅可信）"
+          },
+          "type": "select",
+          "options": [
+            "0",
+            "1",
+            "2"
+          ],
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": "torrent-search-archive",
+      "kind": "torrent-search",
+      "parent": "torrent-search",
+      "name": "Internet Archive",
+      "description": "Public-domain and freely licensed feature films from archive.org as direct video files that play at once, no torrent; a film by its name and year. Also on film pages.",
+      "descriptions": {
+        "ar": "أفلامٌ في الملك العام أو بتراخيص حرة من archive.org، ملفاتُ فيديو مباشرة تُشغَّل فورًا بلا تورنت؛ الفيلم باسمه وسنته. وتظهر أيضًا في صفحات الأفلام.",
+        "ja": "archive.org のパブリックドメインや自由ライセンスの長編映画を、すぐ再生できる直接の動画ファイルで。トレント不要。映画は名前と公開年で探します。映画のページにも表示されます。",
+        "ko": "archive.org의 퍼블릭 도메인·자유 라이선스 장편 영화를 바로 재생되는 직접 동영상 파일로 제공합니다. 토렌트가 필요 없습니다. 영화는 이름과 연도로 찾습니다. 영화 페이지에도 나옵니다.",
+        "zh": "来自 archive.org 的公有领域和自由许可长片，直接视频文件，即点即播，无需种子；电影按名称和年份查找。也显示在电影页面。"
+      },
+      "version": "0.1.1",
+      "module": "torrent-search/archive.mjs",
+      "sha256": "1510541d790abb78e8823679e8bfc83e5f6b81134a8f28d20524828c04271b82",
+      "size": 4729,
+      "icon": "film",
+      "streams": true,
+      "serves": [
+        "movie"
+      ],
+      "settings": [
+        {
+          "id": "items",
+          "label": "Items to open",
+          "labels": {
+            "ar": "عدد العناصر التي تُفتح",
+            "ja": "開く項目の数",
+            "ko": "열어 볼 항목 수",
+            "zh": "打开的条目数"
+          },
+          "type": "number",
+          "value": 3
+        }
+      ]
+    },
+    {
       "id": "anime",
       "kind": "anime",
       "name": "Anime",
@@ -265,13 +495,19 @@
       "descriptions": {
         "ar": "تبويب للأنمي: بحث AniList، وقائمتك مع التتبّع، وجدول الموسم بالعدّ التنازلي، وجدول الأسبوع، وكل حلقة تُوجد تورنتًا عبر المصادر أدناه — أو عبر مستودعات امتدادات تضيفها."
       },
-      "version": "0.1.0",
+      "version": "0.2.0",
       "icon": "tv",
       "children": [
         "anime-nyaa",
         "anime-torrentio",
         "anime-seadex",
-        "anime-animetosho"
+        "anime-nekobt",
+        "anime-subsplease",
+        "anime-animetosho",
+        "anime-mikan",
+        "anime-animegarden",
+        "anime-tokyotosho",
+        "anime-aniliberty"
       ]
     },
     {
@@ -279,14 +515,14 @@
       "kind": "anime-provider",
       "parent": "anime",
       "name": "Nyaa (anime)",
-      "description": "Episodes and batches from nyaa.si.",
+      "description": "Episodes and batches from nyaa.si: every name of the show and every way releases write the episode («- 05», «S02E05», «S2 - 05», the number from the first season) asked in one request; only real batches answer a batch; a mirror, a section and a filter to choose.",
       "descriptions": {
-        "ar": "الحلقات والحزم من nyaa.si."
+        "ar": "الحلقات والحزم من nyaa.si: كل أسماء العمل وكل صيغ كتابة الحلقة في الإصدارات («- 05» و«S02E05» و«S2 - 05» والرقم من الموسم الأول) في طلبٍ واحد؛ ولا يُجاب طلب الحزمة إلا بحزمٍ حقيقية؛ ولك أن تختار موقعًا بديلًا وقسمًا ومرشّحًا."
       },
-      "version": "0.2.0",
+      "version": "0.3.1",
       "module": "anime/nyaa.mjs",
-      "sha256": "7dff9486b5b73e97df29c7ab933a21d44eb473ee77539e6b0c8158615375d39a",
-      "size": 3331,
+      "sha256": "1086b405a71bf47f8f4fe892f14d64072d49c2b66b64ae9d5816a2108be08121",
+      "size": 11863,
       "icon": "magnet",
       "settings": [
         {
@@ -297,6 +533,22 @@
           },
           "type": "text",
           "value": "https://nyaa.si"
+        },
+        {
+          "id": "category",
+          "label": "Section (auto: English-translated when your subtitle languages are English only, all anime otherwise; 1_0 all anime, 1_2 English-translated, 1_3 other languages, 1_4 raw)",
+          "labels": {
+            "ar": "القسم (auto: المترجَم إلى الإنجليزية إن كانت لغات ترجمتك الإنجليزية وحدها، وكل الأنمي غير ذلك؛ 1_0 كل الأنمي، 1_2 مترجَم إلى الإنجليزية، 1_3 بلغات أخرى، 1_4 خام)"
+          },
+          "type": "select",
+          "options": [
+            "auto",
+            "1_0",
+            "1_2",
+            "1_3",
+            "1_4"
+          ],
+          "value": "auto"
         },
         {
           "id": "filter",
@@ -317,6 +569,17 @@
           "label": "Extra word (e.g. Dubbed, Arabic)",
           "labels": {
             "ar": "كلمة إضافية (مثل Arabic)"
+          },
+          "type": "text"
+        },
+        {
+          "id": "uploader",
+          "label": "Uploader (one Nyaa account, e.g. a release group's; empty: everyone)",
+          "labels": {
+            "ar": "الرافع (حساب واحد في Nyaa، كحساب فريق إصدار؛ فارغ: الجميع)",
+            "ja": "アップローダー（Nyaa のアカウント 1 つ、例: リリースグループのもの。空欄: 全員）",
+            "ko": "업로더(Nyaa 계정 하나, 예: 릴리스 그룹 계정. 비우면 모두)",
+            "zh": "上传者（一个 Nyaa 账号，如某发布组的；留空：所有人）"
           },
           "type": "text"
         }
@@ -381,19 +644,140 @@
       "icon": "star"
     },
     {
+      "id": "anime-nekobt",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "nekoBT",
+      "description": "Episodes and batches from nekoBT, an anime tracker whose answers say the size, seeders and which releases are batches.",
+      "descriptions": {
+        "ar": "الحلقات والحزم من nekoBT، متتبّع أنمي تذكر إجاباته الحجم والباذرين وأيّ الإصدارات حزم.",
+        "ja": "アニメ専門トラッカー nekoBT のエピソードとまとめ。サイズ・シーダー数・まとめかどうかが分かります。",
+        "ko": "애니메이션 트래커 nekoBT의 에피소드와 묶음. 크기, 시더 수, 묶음 여부를 알려 줍니다.",
+        "zh": "来自动漫种子站 nekoBT 的单集与合集，附大小、做种数，并标明哪些是合集。"
+      },
+      "version": "0.1.0",
+      "module": "anime/nekobt.mjs",
+      "sha256": "b1dd8b83b578a6b0d07677972fdd01719ed38863be508fa1999191546005e89f",
+      "size": 4651,
+      "icon": "magnet"
+    },
+    {
+      "id": "anime-subsplease",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "SubsPlease",
+      "description": "This season's simulcasts with English subtitles, each episode in 1080p, 720p and 480p, straight from SubsPlease's own list.",
+      "descriptions": {
+        "ar": "أعمال الموسم المعروضة الآن بترجمة إنجليزية، كل حلقة بدقة 1080p و720p و480p، من قائمة SubsPlease نفسها.",
+        "ja": "今期の同時配信作品（英語字幕）。各話 1080p・720p・480p を SubsPlease の一覧から。",
+        "ko": "이번 분기 동시 방영작(영어 자막). 각 화 1080p·720p·480p를 SubsPlease 목록에서 바로.",
+        "zh": "本季同步播出的英文字幕作品，每集提供 1080p、720p、480p，直接取自 SubsPlease 的列表。"
+      },
+      "version": "0.1.0",
+      "module": "anime/subsplease.mjs",
+      "sha256": "dfe7f5ea7c125a478b862015935b7e344de45ac7fb904a7f362f95815f1f37c8",
+      "size": 6040,
+      "icon": "magnet"
+    },
+    {
       "id": "anime-animetosho",
       "kind": "anime-provider",
       "parent": "anime",
       "name": "AnimeTosho",
-      "description": "AnimeTosho's feed, by AniDB id when known.",
+      "description": "AnimeTosho's archive, read from its pages (its feed is switched off): releases up to 9 May 2026, when the site stopped updating — older shows, not new episodes. By AniDB id when known.",
       "descriptions": {
-        "ar": "خلاصة AnimeTosho، بمعرّف AniDB حين يُعرف."
+        "ar": "أرشيف AnimeTosho مقروءًا من صفحاته (أُوقفت خلاصته): الإصدارات حتى 9 مايو 2026 حين توقّف الموقع عن التحديث — للأعمال الأقدم لا للحلقات الجديدة. بمعرّف AniDB حين يُعرف."
+      },
+      "version": "0.2.1",
+      "module": "anime/animetosho.mjs",
+      "sha256": "a8ce02638504b0ef62b9ca6cf6ad8b9cb19ee48476ef2890877f5b098b27a91d",
+      "size": 8972,
+      "icon": "magnet"
+    },
+    {
+      "id": "anime-mikan",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Mikan",
+      "description": "Releases of the Chinese fansub groups from Mikan Project. On at first only when Chinese is among your subtitle languages or is the app's language.",
+      "descriptions": {
+        "ar": "إصدارات فرق الترجمة الصينية من Mikan Project. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ja": "Mikan Project の中国語字幕グループのリリース。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
+        "ko": "Mikan Project의 중국어 자막 그룹 릴리스. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
+        "zh": "来自蜜柑计划（Mikan Project）的中文字幕组发布。仅当字幕语言或应用语言包含中文时默认开启。"
       },
       "version": "0.1.1",
-      "module": "anime/animetosho.mjs",
-      "sha256": "65501d9b46b796307c6d7dccd39c85eb944cc7b69d0fc6a8ab8c5bcd3a4f8b89",
-      "size": 2460,
-      "icon": "magnet"
+      "module": "anime/mikan.mjs",
+      "sha256": "d887d8ccc9e6316f0d87a538e3c4014959fea226fc1e874717d7ce94c8893403",
+      "size": 5759,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "zh"
+      ]
+    },
+    {
+      "id": "anime-animegarden",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Anime Garden",
+      "description": "Releases of the Chinese fansub groups from dmhy, Bangumi Moe and ANi in one search (Anime Garden), with sizes and which are collections. On at first only when Chinese is among your subtitle languages or is the app's language.",
+      "descriptions": {
+        "ar": "إصدارات فرق الترجمة الصينية من dmhy وBangumi Moe وANi في بحثٍ واحد (Anime Garden)، مع الأحجام وأيّها مجموعات. يعمل من البداية فقط إن كانت الصينية من لغات ترجمتك أو لغة التطبيق.",
+        "ja": "dmhy・Bangumi Moe・ANi の中国語字幕グループのリリースを一度に検索（Anime Garden）。サイズとまとめかどうかが分かります。字幕言語かアプリの言語が中国語のときだけ最初からオンになります。",
+        "ko": "dmhy·Bangumi Moe·ANi의 중국어 자막 그룹 릴리스를 한 번에 검색(Anime Garden). 크기와 묶음 여부를 알려 줍니다. 자막 언어나 앱 언어가 중국어일 때만 처음부터 켜집니다.",
+        "zh": "一次搜索动漫花园、萌番组与 ANi 的中文字幕组发布（Anime Garden），附大小并标明合集。仅当字幕语言或应用语言包含中文时默认开启。"
+      },
+      "version": "0.1.1",
+      "module": "anime/animegarden.mjs",
+      "sha256": "ad75da7d65e6bb4476f95ad53aa20f44d5f22cb949c29767ec9114b485f69fe7",
+      "size": 6623,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "zh"
+      ]
+    },
+    {
+      "id": "anime-tokyotosho",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "Tokyo Toshokan",
+      "description": "Episodes and batches listed on Tokyo Toshokan, an index of releases from Nyaa, AniDex and the groups' own trackers — its anime, raw, non-English and batch sections only. It gives sizes but no seeder counts.",
+      "descriptions": {
+        "ar": "الحلقات والحزم المدرجة في Tokyo Toshokan، فهرسٍ لإصدارات Nyaa وAniDex ومتتبّعات الفرق نفسها — من أقسام الأنمي والخام وغير الإنجليزية والحزم وحدها. يذكر الأحجام دون عدد الباذرين.",
+        "ja": "Nyaa・AniDex・各グループのトラッカーのリリースをまとめた索引 Tokyo Toshokan のエピソードとまとめ。アニメ・Raw・英語以外・まとめの各セクションのみ。サイズは分かりますがシーダー数はありません。",
+        "ko": "Nyaa·AniDex·각 그룹 트래커의 릴리스를 모은 색인 Tokyo Toshokan의 에피소드와 묶음. 애니메이션·원본·비영어·묶음 섹션만. 크기는 알려 주지만 시더 수는 없습니다.",
+        "zh": "东京图书馆（Tokyo Toshokan）收录的单集与合集，汇集 Nyaa、AniDex 及各字幕组自有 tracker 的发布——仅限动画、生肉、非英语和合集分区。提供大小，但没有做种数。"
+      },
+      "version": "0.1.0",
+      "module": "anime/tokyotosho.mjs",
+      "sha256": "aab40fa5be2780450a57c1a469da0c53244e61fe9ec5bd406f2483b1f0914ed5",
+      "size": 6836,
+      "icon": "magnet",
+      "minApp": "0.27.3"
+    },
+    {
+      "id": "anime-aniliberty",
+      "kind": "anime-provider",
+      "parent": "anime",
+      "name": "AniLiberty",
+      "description": "Anime with Russian voice-over from AniLiberty (formerly AniLibria): season packs told by the show's MyAnimeList id, with sizes and seeders. On at first only when Russian is among your subtitle languages.",
+      "descriptions": {
+        "ar": "أنمي بدبلجة روسية من AniLiberty (AniLibria سابقًا): حزم مواسم يُعرف العمل فيها بمعرّف MyAnimeList، مع الأحجام والباذرين. يعمل من البداية فقط إن كانت الروسية من لغات ترجمتك.",
+        "ja": "AniLiberty（旧 AniLibria）のロシア語吹き替えアニメ。MyAnimeList の ID で作品を特定したシーズンまとめで、サイズとシーダー数付き。字幕言語にロシア語があるときだけ最初からオンになります。",
+        "ko": "AniLiberty(구 AniLibria)의 러시아어 더빙 애니메이션. MyAnimeList ID로 작품을 찾은 시즌 묶음이며 크기와 시더 수를 알려 줍니다. 자막 언어에 러시아어가 있을 때만 처음부터 켜집니다.",
+        "zh": "来自 AniLiberty（原 AniLibria）的俄语配音动画：按作品的 MyAnimeList ID 找到的整季合集，附大小与做种数。仅当字幕语言包含俄语时默认开启。"
+      },
+      "version": "0.1.0",
+      "module": "anime/aniliberty.mjs",
+      "sha256": "e05b60381b4f15fa8ae8593a4882dcb6e722b5302eb1bf3b34c0034d6507d660",
+      "size": 4904,
+      "icon": "magnet",
+      "minApp": "0.27.3",
+      "langs": [
+        "ru"
+      ]
     },
     {
       "id": "subtitles",
@@ -420,7 +804,8 @@
         "subs-subf2m",
         "subs-animetosho",
         "subs-jimaku",
-        "subs-yify"
+        "subs-yify",
+        "subs-wyzie"
       ]
     },
     {
@@ -538,14 +923,14 @@
       "kind": "subtitle-source",
       "parent": "subtitles",
       "name": "AnimeTosho",
-      "description": "Subtitles pulled out of anime releases (anime only); no key.",
+      "description": "No longer works: AnimeTosho shut down the store that held its subtitle attachments (October 2026); it says so instead of searching.",
       "descriptions": {
-        "ar": "ترجمات مستخرجة من إصدارات الأنمي (للأنمي فقط)؛ بلا مفتاح."
+        "ar": "لم يعد يعمل: أغلق AnimeTosho المخزن الذي كان يحفظ ملفات الترجمة المرفقة (أكتوبر 2026)؛ فيقول ذلك بدل أن يبحث."
       },
-      "version": "0.2.1",
+      "version": "0.3.1",
       "module": "subs/animetosho.mjs",
-      "sha256": "1755d1827a5b7d2027eea1f1431b6ada6d8ca963cf1aa001782dd8c989424301",
-      "size": 3915,
+      "sha256": "105813b8351ab710cdda094769a24d4d08e69531549718e0e1095ff4dd4ce722",
+      "size": 848,
       "icon": "subtitles"
     },
     {
@@ -587,6 +972,48 @@
       "sha256": "5fc851f2d7c2effe43c75a140afe69ff1a42a3a142945446fe63b21ad0664c1d",
       "size": 2281,
       "icon": "subtitles"
+    },
+    {
+      "id": "subs-wyzie",
+      "kind": "subtitle-source",
+      "parent": "subtitles",
+      "name": "Wyzie Subs",
+      "description": "sub.wyzie.io — films and series by IMDb id, many sites in one search; a free key from sub.wyzie.io/redeem.",
+      "descriptions": {
+        "ar": "sub.wyzie.io — الأفلام والمسلسلات بمعرّف IMDb، مواقع عدة في بحث واحد؛ مفتاح مجاني من sub.wyzie.io/redeem.",
+        "ja": "sub.wyzie.io — IMDb ID で映画とシリーズを検索、複数のサイトを一度に。無料キーは sub.wyzie.io/redeem で。",
+        "ko": "sub.wyzie.io — IMDb ID로 영화와 시리즈를 찾고 여러 사이트를 한 번에 검색합니다. 무료 키는 sub.wyzie.io/redeem에서.",
+        "zh": "sub.wyzie.io — 按 IMDb ID 查找电影和剧集，一次搜索多个网站；免费密钥见 sub.wyzie.io/redeem。"
+      },
+      "version": "0.1.1",
+      "module": "subs/wyzie.mjs",
+      "sha256": "23d8685fe45a13fcbf0f5bad200bacfe6f1d4ad32685c7634abef0b89312ddfc",
+      "size": 2904,
+      "icon": "subtitles",
+      "settings": [
+        {
+          "id": "apiKey",
+          "label": "Wyzie API key",
+          "labels": {
+            "ar": "مفتاح واجهة Wyzie",
+            "ja": "Wyzie の API キー",
+            "ko": "Wyzie API 키",
+            "zh": "Wyzie API 密钥"
+          },
+          "type": "password"
+        },
+        {
+          "id": "sources",
+          "label": "Wyzie's sources (comma-separated, blank: all)",
+          "labels": {
+            "ar": "مصادر Wyzie (مفصولة بفواصل، فارغة: الكل)",
+            "ja": "Wyzie のソース（カンマ区切り、空欄ですべて）",
+            "ko": "Wyzie 소스(쉼표로 구분, 비우면 전체)",
+            "zh": "Wyzie 的来源（逗号分隔，留空为全部）"
+          },
+          "type": "text"
+        }
+      ]
     },
     {
       "id": "video",

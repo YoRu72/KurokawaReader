@@ -10,7 +10,7 @@
 // joined, reused for fifteen minutes, dropped when empty, twelve at most, started over when refreshed; the debrid
 // cache checks beside it (none without a key; TorBox asked in batches of 25, at most once per 1.5 s, each hash once;
 // answers on the streams of a partial list without a redraw of the groups; stopped when the list closes; a failure
-// silent).
+// silent; the account's own library (src/streams/library.ts) matched to the title and counted as cached).
 const path = require('node:path'); const nodeCrypto = require('node:crypto'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
@@ -20,8 +20,10 @@ const STUBS = {
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
   native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-  addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = () => false; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  addons: `export const loadIndex = async () => ({ addons: globalThis.__ix ?? [] }); export const installed = (id) => (globalThis.__inst ?? []).includes(id); export const needsApp = (e) => e.minApp === '99'; export const addonSettings = (e) => ({ ...(globalThis.__settings.addonSettings[e.id] ?? {}) });`,
+  // (The torrent sites a title's page asks — streams/sites.ts —: what each answers is the test's.)
+  'addons/search': `export const askSource = async (a, q, ctx) => globalThis.__ask(a, q, ctx);`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
 };
@@ -66,9 +68,9 @@ let pluginCalls = 0;
 globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTimeout(r, 30)); return { ok: true, json: JSON.stringify([{ url: `https://cdn.plug.example.test/${c.args[0]}.mp4`, name: 'Plug 1080p', title: 'Plug stream', size: '2 GB' }]), logs: [] }; };
 
 (async () => {
-  const entry = `export * as G from './streams/gather'; export * as S from './streams/parse'; export * as F from './streams/filters'; export * as V from './anime/providers';`;
+  const entry = `export * as G from './streams/gather'; export * as S from './streams/parse'; export * as F from './streams/filters'; export * as V from './anime/providers'; export * as L from './streams/library'; export * as E from './debrid/episode';`;
   const out = await esb.build({ stdin: { contents: entry, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, plugins: [stubPlugin], logLevel: 'error' });
-  const { G, S, F, V } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const { G, S, F, V, L, E } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 
   // ---------- ids and addresses ----------
   ok('a film is asked by its own id; an episode by its own video id, else «id:season:episode»', S.videoIdFor('tt1', undefined, undefined) === 'tt1' && S.videoIdFor('tt1', 1, 2, 'tt1:1:2') === 'tt1:1:2' && S.videoIdFor('tt1', 1, 2, '  ') === 'tt1:1:2' && S.videoIdFor('tmdb:5', 3, 4, 'custom-ep') === 'custom-ep');
@@ -106,6 +108,26 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   globalThis.__settings.pluginScope = 'all';
   const noTmdb = await G.sourcesFor({ ...ep, tmdbId: undefined });
   ok('a plugin that cannot be asked (no metadata id) is listed to say why', noTmdb.sources.find((x) => x.name === 'Plug')?.skip === 'no TMDB id for this title');
+  {
+    // (The Torrent search add-on's sites marked for a title's page: after the built-in torrents, before the add-ons;
+    // one not marked, not installed or too new for the app is not asked; nor under «Plugins only», nor without a
+    // name or a «tt» id to ask by.)
+    const site = (id, more = {}) => ({ id, kind: 'torrent-search', name: id.toUpperCase(), version: '1', module: `torrent-search/${id}.mjs`, streams: true, ...more });
+    globalThis.__ix = [site('sa'), site('sb'), site('plain', { streams: undefined }), site('gone'), site('new', { minApp: '99' })]; globalThis.__inst = ['sa', 'sb', 'plain', 'new'];
+    const asked = []; globalThis.__ask = async (a, q, ctx) => { asked.push([a.id, q, ctx]); return a.id === 'sb' ? [] : [
+      { title: 'Lantern.Harbor.S01E02.1080p.WEB', magnet: `magnet:?xt=urn:btih:${HASH('c')}&dn=x`, size: 9e8, seeds: 30, source: 'sa' },
+      { title: 'Lantern.Harbor.S01E03.1080p.WEB', magnet: `magnet:?xt=urn:btih:${HASH('d')}&dn=x`, seeds: 30, source: 'sa' }]; };
+    const named = { ...ep, name: 'Lantern Harbor' };
+    let r = await G.sourcesFor(named);
+    ok('sites: the marked, installed ones asked, after the built-in torrents and before the add-ons', eq([...r.sources].sort((a, b) => a.order - b.order).map((x) => x.name), ['builtin', 'SA', 'SB', 'Alpha', 'Beta', 'Broken', 'Plug']) && r.sources.find((x) => x.name === 'SA').kind === 'provider', r.sources.map((x) => `${x.name}:${x.order}`));
+    const got = await r.sources.find((x) => x.name === 'SA').run();
+    ok('sites: asked by the name with the IMDb id, season and episode; another episode left out', eq(asked[0].slice(0, 2), ['sa', 'Lantern Harbor']) && asked[0][2].imdb === 'tt100' && asked[0][2].season === 1 && asked[0][2].episode === 2 && got.length === 1 && got[0].infoHash === HASH('c') && got[0].sourceName === 'SA', { asked, got: got.map((x) => x.title) });
+    ok('sites: an id without a name still asks by the «tt» id', (await G.sourcesFor(ep)).sources.some((x) => x.name === 'SA'));
+    ok('sites: nothing to ask by (no name, not a «tt» id): not asked', !(await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).sources.some((x) => x.name === 'SA'));
+    globalThis.__settings.pluginScope = 'plugins';
+    ok('sites: not under «Plugins only»', !(await G.sourcesFor(named)).sources.some((x) => x.name === 'SA'));
+    globalThis.__settings.pluginScope = 'all'; globalThis.__ix = []; globalThis.__inst = [];
+  }
   ok('an id no add-on serves: the built-in torrents only for a «tt» id', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2', tmdbId: undefined })).sources.every((x) => x.kind !== 'addon' && x.kind !== 'builtin'));
   await V.saveProviders([]);
   ok('nothing installed and no built-in for this id: «none»', (await G.sourcesFor({ ...ep, metaId: 'mal:5', videoId: 'mal:5:1:2' })).empty === 'none');
@@ -137,6 +159,8 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   ok('a video id trimmed, a type lower-cased; a magnet\'s hash read from it; the description falls back to the title', yt.ytId === 'abc' && yt.type === 'youtube' && mg.infoHash === HASH('c') && !mg.url && rawA.description === rawA.title);
   ok('quality, size and codec: the size hint first, else the text (binary units, comma decimals)', rawA.resolution === 1080 && rawA.size === 1610612736 && rawA.codec === 'hevc' && u720.resolution === 720 && u720.size === 700 * 1024 ** 2 && u720.codec === 'avc' && mg.resolution === 2160 && s.groups.find((g) => g.name === 'Beta').items[0].size === Math.round(3.5 * 1024 ** 3) && s.groups.find((g) => g.name === 'Beta').items[0].codec === 'av1');
   ok('resolution as whole words: 4K, UHD, FHD, HD (not inside HDR), SD', S.resolutionOf('Film 4K') === 2160 && S.resolutionOf('uhd') === 2160 && S.resolutionOf('FHD rip') === 1080 && S.resolutionOf('HDR only') === 0 && S.resolutionOf('a HD b') === 720 && S.resolutionOf('x.SD.y') === 480 && S.resolutionOf('1440p') === 1440 && S.resolutionOf('720pp') === 0);
+  ok('size in text: thousands commas, a comma decimal, a codec number before the size', S.sizeOfText('1,024.5 MB') === Math.round(1024.5 * 1024 ** 2) && S.sizeOfText('1,5 GB') === Math.round(1.5 * 1024 ** 3) && S.sizeOfText('x264.1.4GB') === Math.round(1.4 * 1024 ** 3) && S.sizeOfText('2,048 MB') === 2048 * 1024 ** 2,
+    ['1,024.5 MB', '1,5 GB', 'x264.1.4GB', '2,048 MB'].map((x) => S.sizeOfText(x)));
   ok('size badge: one decimal in GB from 1 GiB, whole MB below', S.sizeBadge(1610612736) === '1.5 GB' && S.sizeBadge(700 * 1024 ** 2) === '700 MB' && S.sizeBadge(0) === '' && S.sizeOfText('0 GB') === 0);
   const built = s.groups[0].items[0];
   ok('the built-in torrents: every field read, its own release kept (seeders, site, file)', built.infoHash === HASH('b') && built.filename === 'Show.S01E02.1080p.mkv' && built.seeders === 50 && built.release.provider === 'Site' && built.release.hints.filename === 'Show.S01E02.1080p.mkv');
@@ -156,6 +180,10 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   await V.saveProviders(entries);
   const e1 = await G.gather(film); await e1.done; const e2 = await G.gather(film);
   ok('a search that found nothing is not kept', e1 !== e2 && !e1.items().length);
+  // (Refreshed while the old search found nothing yet: the old one, ending later, does not drop the new one.)
+  delay.builtin = 150; const o1 = await G.gather({ ...film, metaId: 'tt250' });
+  delay.builtin = 1; answers.builtin = answers.builtinSave; const o2 = await G.gather({ ...film, metaId: 'tt250' }, { fresh: true }); await o2.done; await o1.done;
+  ok('a cancelled search ending after its refresh leaves the refresh kept', o1.cancelled && o2.items().length > 0 && (await G.gather({ ...film, metaId: 'tt250' })) === o2);
   fail.alpha = false; fail.beta = false; answers.builtin = answers.builtinSave;
   G.clearSessions(); const many = []; for (let i = 0; i < 14; i++) { const x = await G.gather({ ...film, metaId: `tt3${String(i).padStart(2, '0')}` }); await x.done; many.push(x); }
   const again = await G.gather({ ...film, metaId: 'tt300' }); const kept = await G.gather({ ...film, metaId: 'tt313' });
@@ -194,9 +222,10 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   const flat = tb.flatMap((x) => x.hs);
   ok('with a TorBox key: every hash asked, each once', flat.length === all.size && new Set(flat).size === flat.length, [flat.length, all.size]);
   ok('in batches of 25 at most', tb.every((x) => x.hs.length <= 25) && tb.some((x) => x.hs.length === 25), tb.map((x) => x.hs.length));
-  const rounds = [...new Set(tb.map((x) => Math.round(x.at / 50)))].length; const gaps = tb.slice(1).map((x, i) => x.at - tb[i].at).filter((d) => d > 50);
+  // (Rounds are runs of requests less than 50 ms apart: fixed 50 ms buckets split one round when it straddles a bucket edge.)
+  const gaps = tb.slice(1).map((x, i) => x.at - tb[i].at).filter((d) => d > 50); const rounds = tb.length ? gaps.length + 1 : 0;
   ok('at most once per 1.5 s: the first source\'s hashes at once, the rest together after the gap', tb[0].hs.length < 3 && rounds === 2 && gaps.every((d) => d >= 1490), { first: tb[0].hs.length, gaps, rounds });
-  ok('Real-Debrid (its door closed) asks nothing', !asked.some((u) => /real-debrid/.test(u)));
+  ok('Real-Debrid (its door closed) asks no cache check, only its account\'s own list', asked.filter((u) => /real-debrid/.test(u)).every((u) => /\/torrents\?limit=100$/.test(u)), asked.filter((u) => /real-debrid/.test(u)));
   const first = w.seen.find((x) => x.cached > 0);
   ok('the answer comes on a partial list (sources still loading), without a new groups version', !!first && first.loading > 0 && w.seen.some((x, i) => i > 0 && x.cached > 0 && x.v === w.seen[i - 1].v && w.seen[i - 1].cached === 0), w.seen.slice(0, 8));
   const byHash = (h) => ck.items().filter((i) => i.infoHash === h);
@@ -226,6 +255,41 @@ globalThis.__call = async (c) => { pluginCalls++; await new Promise((r) => setTi
   const f3 = await G.gather(ep); const off3 = f3.subscribe(() => undefined); await f3.done; await wait(60); off3();
   ok('TorBox answering 500: silent, nothing marked', tb.length > 0 && f3.items().every((i) => !i.cached.torbox));
   tbFail = false; globalThis.__ix = []; globalThis.__settings.addons = []; G.clearSessions();
+
+  // ---------- the user's debrid library (src/streams/library.ts) ----------
+  const lf = (name, size = 900e6) => ({ id: name, name, size });
+  const sq = { type: 'series', title: 'Red Lantern Hollow', season: 1, episode: 2 };
+  const lpack = { name: 'Red.Lantern.Hollow.S01.1080p.WEB-DL', size: 3e9, files: [lf('Red.Lantern.Hollow.S01/Red.Lantern.Hollow.S01E01.1080p.mkv'), lf('Red.Lantern.Hollow.S01/Red.Lantern.Hollow.S01E02.1080p.mkv'), lf('Red.Lantern.Hollow.S01/Red.Lantern.Hollow.S01E03.1080p.mkv'), lf('Red.Lantern.Hollow.S01/sample.mkv', 9e6)] };
+  ok('library: a season pack\'s file that names the episode', L.matchEntry(lpack, sq)?.name === 'Red.Lantern.Hollow.S01E02.1080p.mkv', L.matchEntry(lpack, sq));
+  ok('library: another season\'s pack is not it', L.matchEntry({ ...lpack, name: 'Red.Lantern.Hollow.S02.1080p', files: lpack.files.map((x) => ({ ...x, name: x.name.replace(/S01/g, 'S02') })) }, sq) === null);
+  ok('library: another show is not it', L.matchEntry({ ...lpack, name: 'Blue.Harbor.Nights.S01', files: lpack.files.map((x) => ({ ...x, name: x.name.replace(/Red\.Lantern\.Hollow/g, 'Blue.Harbor.Nights') })) }, sq) === null);
+  const lplain = { name: 'Red Lantern Hollow Season 1', size: 3e9, files: [lf('Red Lantern Hollow Season 1/03.mkv'), lf('Red Lantern Hollow Season 1/01.mkv'), lf('Red Lantern Hollow Season 1/02.mkv'), lf('Red Lantern Hollow Season 1/cover.jpg', 1e5)] };
+  ok('library: a season folder of plainly numbered files: the episode by its place', L.matchEntry(lplain, sq)?.name === '02.mkv' && L.matchEntry(lplain, { ...sq, episode: 5 }) === null, [L.matchEntry(lplain, sq), L.matchEntry(lplain, { ...sq, episode: 5 })]);
+  const lfilm = { name: 'Paper Orchard (2019) 1080p BluRay', size: 8e9, files: [lf('Paper Orchard (2019)/extras/trailer.mkv', 2e8), lf('Paper Orchard (2019)/Paper.Orchard.2019.1080p.BluRay.mkv', 7.8e9), lf('Paper Orchard (2019)/sample.mkv', 5e7)] };
+  const fq = { type: 'movie', title: 'Paper Orchard', year: 2019 };
+  ok('library: a film is its largest copy, its trailer and sample left; a year more than one off is another film', L.matchEntry(lfilm, fq)?.name === 'Paper.Orchard.2019.1080p.BluRay.mkv' && L.matchEntry(lfilm, { ...fq, year: 2008 }) === null && L.matchEntry(lfilm, { ...fq, title: 'Glass Meadow' }) === null, [L.matchEntry(lfilm, fq), L.matchEntry(lfilm, { ...fq, year: 2008 })]);
+  ok('library: a short title is a whole title, not a piece of another («Up» is not «Supernatural», «Lost» not «Lost in Space»); a year or season word after it is still it', L.matchEntry({ name: 'Supernatural.S01E01.720p.mkv', size: 9e8, files: [lf('Supernatural.S01E01.720p.mkv')] }, { type: 'movie', title: 'Up', year: 2009 }) === null && L.matchEntry({ name: 'Lost.in.Space.S01E01.720p.mkv', size: 9e8, files: [lf('Lost.in.Space.S01E01.720p.mkv')] }, { type: 'series', title: 'Lost', season: 1, episode: 1 }) === null && !!L.matchEntry({ name: 'Up.2009.1080p.BluRay.mkv', size: 9e8, files: [lf('Up.2009.1080p.BluRay.mkv')] }, { type: 'movie', title: 'Up', year: 2009 }) && !!L.matchEntry({ name: 'Lost.S01E01.720p.mkv', size: 9e8, files: [lf('Lost.S01E01.720p.mkv')] }, { type: 'series', title: 'Lost', season: 1, episode: 1 }));
+  // (Played or downloaded: the file asked of the service by its name — a film among others, an episode known by its place.)
+  const ltitled = { name: 'Red Lantern Hollow Season 1', size: 3e9, files: [lf('Red Lantern Hollow Season 1/Pilot.mkv'), lf('Red Lantern Hollow Season 1/The Return.mkv'), lf('Red Lantern Hollow Season 1/Night Falls.mkv')] };
+  const tm = L.matchEntry(ltitled, sq); const nm = (x) => x.name; const sz = (x) => x.size;
+  ok('library: an episode known only by its place is found again by its name (not lost to the episode hint)', !!tm && E.pickFile(ltitled.files, nm, sz, undefined, { season: 1, episode: 2 }) === null && E.pickFile(ltitled.files, nm, sz, undefined, { season: 1, episode: 2, file: tm.name })?.name.endsWith(tm.name), tm);
+  const lcoll = { files: [lf('Paper Orchard Collection/Paper.Orchard.2.2021.1080p.mkv', 9e9), lf('Paper Orchard Collection/Paper.Orchard.2019.1080p.mkv', 7e9)] };
+  ok('library: a film in a collection: its own file, not the largest', E.pickFile(lcoll.files, nm, sz, undefined, { season: null, episode: null, file: 'paper.orchard.2019.1080p.mkv' })?.size === 7e9 && E.pickFile(lcoll.files, nm, sz, undefined, undefined)?.size === 9e9);
+  const lib = [{ id: 'realdebrid', entries: [{ ...lpack, hash: HASH('d') }, { ...lfilm, hash: HASH('e') }, { ...lplain, hash: 'nothex' }] }, { id: 'torbox', entries: [{ ...lpack, hash: HASH('d').toUpperCase() }] }];
+  const li = L.libraryItems(lib, sq, { id: 'debrid:library', name: 'Library', kind: 'provider' });
+  ok('library: one stream per torrent and file, held by both services, cached and in the library on each; no file index (each service numbers its own)', li.length === 1 && li[0].infoHash === HASH('d') && li[0].cached.realdebrid && li[0].cached.torbox && li[0].inLibrary.realdebrid && li[0].inLibrary.torbox && li[0].libraryFile === 'Red.Lantern.Hollow.S01E02.1080p.mkv' && li[0].fileIdx === undefined && li[0].resolution === 1080 && /btih:d{40}/.test(li[0].release.link), li);
+  // (In the gathering: a source of its own, first; and every other stream whose torrent the account holds marked.)
+  let listed = 0; let checked = [];
+  G.cacheHooks.services = async () => [{ id: 'realdebrid', name: 'Real-Debrid', cacheCheck: async (hs) => { checked.push(...hs); return { ok: true, data: {} }; }, listLibrary: async () => { listed++; return { ok: true, data: [{ id: '1', name: 'Show.S01E02.2160p', hash: HASH('c'), size: 4e9, progress: 100, status: 'ready', files: [lf('Show.S01E02.2160p.mkv', 4e9)] }, { ...lfilm, id: '2', hash: HASH('e'), progress: 100, status: 'ready' }] }; } }];
+  globalThis.__ix = [{ id: 'debrid' }]; globalThis.__settings.addons = ['debrid']; G.clearSessions();
+  const lg = await G.gather({ ...ep, name: 'Show' }); const offL = lg.subscribe(() => undefined); await lg.done; await wait(1700); offL();
+  const lgrp = lg.groups[0]; const mag = lg.items().filter((i) => i.infoHash === HASH('c') && i.sourceId !== 'debrid:library');
+  ok('library: its own group, first, with the episode the account holds', lgrp?.id === 'debrid:library' && lgrp.state === 'done' && lgrp.items.length === 1 && lgrp.items[0].infoHash === HASH('c') && lgrp.items[0].inLibrary?.realdebrid === true, lg.groups.map((g) => [g.id, g.state, g.items.length]));
+  ok('library: an add-on\'s stream of a torrent the account holds is cached and marked, not asked again', mag.length > 0 && mag.every((i) => i.cached.realdebrid === true && i.inLibrary?.realdebrid === true) && !checked.includes(HASH('c')) && checked.length > 0, [mag.map((i) => [i.cached, i.inLibrary]), checked.length]);
+  ok('library: the account listed for the search, the listing shared', listed >= 1 && listed <= 2, listed);
+  G.clearSessions(); const ng = await G.gather(ep); await ng.done;
+  ok('library: no title name (nothing to match by): no library source', !ng.groups.some((g) => g.id === 'debrid:library'));
+  G.cacheHooks.services = realSvc; globalThis.__ix = []; globalThis.__settings.addons = []; G.clearSessions();
 
   // ---------- anime ----------
   G.clearSessions(); asked.length = 0;

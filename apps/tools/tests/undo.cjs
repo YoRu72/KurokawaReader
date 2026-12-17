@@ -187,12 +187,12 @@ function restoreInit(lang) {
 async function restore(br, base, lang, kind) {
   const L = (s) => `[${lang} restore ${kind}] ${s}`;
   const p = await br.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 }); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await ctxRoutes(p); await p.addInitScript(restoreInit, lang); await p.goto(base + '#/settings/about'); await p.waitForSelector('.settings-body');
+  await ctxRoutes(p); await p.addInitScript(restoreInit, lang); await p.goto(base + '#/settings/backup'); await p.waitForSelector('.settings-body');
   const file = kind === 'settings' ? { app: 'kurokawa-tools', kind: 'settings', version: 1, data: { 'kt.test.a': 'NEW', 'kt.test.b': 'B', 'kt.anilist.token': 'STOLEN' } }
     : { kurokawa: 'tools-backup', data: { 'kt.test.a': 'NEW', 'kt.test.b': 'B', 'kr.test': 'newkr', 'kt.debrid.key': 'STOLEN', 'kt.anilist.token': 'STOLEN' } };
-  const label = kind === 'settings' ? (lang === 'ar' ? 'استعِد الإعدادات' : 'Restore the settings') : null;
   const fc = p.waitForEvent('filechooser');
-  await p.evaluate(({ label, kind }) => { const bs = [...document.querySelectorAll('.settings-body button')]; const b = kind === 'settings' ? bs.find((x) => x.textContent.trim() === label) : bs.find((x) => x.querySelector('[data-icon], svg') && x.closest('#backup') && /upload/.test(x.innerHTML) && x !== bs.find((y) => y.textContent.trim() === label)); (b || bs.find((x) => x.closest('#backup') && x.matches(':last-child'))).click(); }, { label, kind });
+  // (H13a: one Backup card reads either kind of file — the old «settings» one too.)
+  await p.evaluate(() => document.querySelector('#backup [data-act="backup-restore"]').click());
   const chooser = await fc; await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await p.waitForSelector('.confirm-sheet');
   const ask = await p.textContent('.confirm-sheet .sheet-body');

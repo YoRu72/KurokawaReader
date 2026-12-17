@@ -17,17 +17,24 @@ const done = new Set<string>();
 export async function preloadNextSources(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number }): Promise<void> {
   if (!pickPrefs().preloadNextEpisodeSources || (typeof navigator !== 'undefined' && navigator.onLine === false) || !m.episode) return;
   const key = `${m.anilistId ?? m.imdbId}:${m.season ?? ''}:${m.episode}`; if (done.has(key)) return; done.add(key);
+  // (Kept as done only once asked, or when there is no next episode: a failed request or one not aired yet is tried
+  // again the next time.)
+  let kept = false;
+  try { kept = await preload(m); } finally { if (!kept) done.delete(key); }
+}
+async function preload(m: { anilistId?: number; imdbId?: string; season?: number; episode?: number }): Promise<boolean> {
   if (m.imdbId && m.season !== undefined) {
     const cm = await import('../tv/cinemeta'); const meta = await cm.meta('series', m.imdbId);
     const vs = (meta.videos ?? []).filter((v) => v.season > 0); const i = vs.findIndex((v) => v.season === m.season && v.episode === m.episode); const next = i >= 0 ? vs[i + 1] : undefined;
-    if (!next || !cm.aired(next)) return;
-    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb });
-    await (await import('./resolve')).warmSession(s, { season: next.season, episode: next.episode });
+    if (!next) return true; if (!cm.aired(next)) return false;
+    const s = await gather({ kind: 'title', type: 'series', metaId: meta.id, season: next.season, episode: next.episode, videoId: next.id, tmdbId: meta.tmdb, name: meta.name });
+    await (await import('./resolve')).warmSession(s, { season: next.season, episode: next.episode }); return true;
   } else if (m.anilistId) {
     const al = await import('../anilist'); const a = await al.media(m.anilistId);
-    const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && m.episode + 1 > aired) return;
+    const aired = a.nextAiring ? a.nextAiring.episode - 1 : a.episodes ?? 0; if (aired && m.episode! + 1 > aired) return !a.nextAiring;
     const { buildQuery } = await import('../anime/providers');
-    const s = await gather({ kind: 'anime', query: await buildQuery(a, m.episode + 1) });
-    await (await import('./resolve')).warmSession(s);
+    const s = await gather({ kind: 'anime', query: await buildQuery(a, m.episode! + 1) });
+    await (await import('./resolve')).warmSession(s); return true;
   }
+  return true;
 }

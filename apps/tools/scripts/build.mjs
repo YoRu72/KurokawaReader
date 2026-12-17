@@ -74,26 +74,38 @@ function staticClosure(meta) {
   return mods;
 }
 const I18N = /src[\\/]i18n[\\/](?:rest[\\/])?(en|ar|ja|zh|ko)\.ts$/;
+const ICONS = /src[\\/]ui[\\/]icons\.ts$/; const ICONS_REST = /src[\\/]ui[\\/]iconsRest\.ts$/;
+/** A data module's export, read by running its source (strings, icons: plain objects). */
+async function evalTs(file, name) { const { code } = await esbuild.transform(await fs.readFile(path.join(root, file), 'utf8'), { loader: 'ts', format: 'cjs' }); const m = { exports: {} }; vm.runInNewContext(code, { module: m, exports: m.exports, require: () => ({}) }); return m.exports[name]; }
 async function splitStrings(opts) {
   const pass = await esbuild.build({ ...opts, write: false, metafile: true, logLevel: 'silent' });
   const start = staticClosure(pass.metafile);
-  const table = async (l) => { const { code } = await esbuild.transform(await fs.readFile(path.join(root, `src/i18n/${l}.ts`), 'utf8'), { loader: 'ts', format: 'cjs' }); const m = { exports: {} }; vm.runInNewContext(code, { module: m, exports: m.exports, require: () => ({}) }); return m.exports[l]; };
+  const table = (l) => evalTs(`src/i18n/${l}.ts`, l);
   const tables = Object.fromEntries(await Promise.all(LANGS.map(async (l) => [l, await table(l)])));
-  const keys = Object.keys(tables.en); const words = new Set(); let whole = false;
+  const keys = Object.keys(tables.en); const words = new Set(); const quoted = new Set(); let whole = false;
   const DYNAMIC = /keyof\s+Strings|\bt\(\s*`/;
   // (A module's words, and for a key built at run time from a template — `tvGenre_${g}` — every key so begun.)
   const wordsOf = (src, into) => { for (const w of src.matchAll(/[A-Za-z_$][\w$]*/g)) into.add(w[0]); for (const m of src.matchAll(/`([A-Za-z][A-Za-z_]{2,})\$\{/g)) for (const k of keys) if (k.startsWith(m[1])) into.add(k); return into; };
   for (const f of start) {
-    if (!/\.ts$/.test(f) || /src[\\/]i18n[\\/]/.test(f)) continue;
+    if (!/\.ts$/.test(f) || /src[\\/]i18n[\\/]/.test(f) || ICONS.test(f)) continue;
     const src = await fs.readFile(path.join(root, f), 'utf8');
     if (DYNAMIC.test(src)) { console.warn(`splitStrings: ${f} builds a key at run time — every string kept at the start`); whole = true; }
     wordsOf(src, words);
+    // (Icon names are only ever written as strings: the words inside the module's string literals, comments left out.)
+    const { code } = await esbuild.transform(src, { loader: 'ts' });
+    for (const q of code.matchAll(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g)) for (const w of q[0].matchAll(/[A-Za-z_$][\w$]*/g)) quoted.add(w[0]);
   }
   const core = new Set(whole ? keys : keys.filter((k) => words.has(k)));
   const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
   const restKeys = keys.filter((k) => !core.has(k));
-  return { core, start, plugin: { name: 'split-strings', setup(b) {
+  // (The icons cut the same way — ui/icons.ts —: the names a start module mentions, and «more», drawn for a name
+  // unknown; the rest to ui/iconsRest.ts, fetched with the rest of the strings — ui/iconLoad.ts.)
+  const icons = await evalTs('src/ui/icons.ts', 'PATHS'); const iconCore = Object.keys(icons).filter((k) => k === 'more' || quoted.has(k));
+  const iconRest = Object.keys(icons).filter((k) => !iconCore.includes(k));
+  return { core, start, icons: [iconCore.length, iconRest.length], plugin: { name: 'split-strings', setup(b) {
     b.onLoad({ filter: /\.ts$/ }, async (a) => {
+      if (ICONS.test(a.path)) return { contents: `export const PATHS = ${JSON.stringify(pick(icons, iconCore))};`, loader: 'js' };
+      if (ICONS_REST.test(a.path)) return { contents: `export const rest = ${JSON.stringify(pick(icons, iconRest))};`, loader: 'js' };
       const m = I18N.exec(a.path); const rel = path.relative(root, a.path).split(path.sep).join('/');
       if (m) {
         const l = m[1]; const isRest = /[\\/]rest[\\/]/.test(a.path);
@@ -112,7 +124,8 @@ async function lazyAfterRest(meta) {
   const outs = meta.outputs; const rel = (o) => path.relative(path.join(dist, 'assets'), path.resolve(o)).split(path.sep).join('/');
   const seen = new Set(); const todo = [Object.keys(outs).find((o) => /assets\/app\.js$/.test(o))];
   while (todo.length) { const o = todo.pop(); if (!o || seen.has(o)) continue; seen.add(o); for (const i of outs[o].imports) if (i.kind === 'import-statement') todo.push(i.path); }
-  const strings = (o) => { const ins = Object.keys(outs[o]?.inputs ?? {}); return ins.length > 0 && ins.every((k) => /^src\/i18n\//.test(k)); };
+  // (The strings' and the rest of the icons' own chunks: what the rest is made of, not waiting for it.)
+  const strings = (o) => { const ins = Object.keys(outs[o]?.inputs ?? {}); return ins.length > 0 && ins.every((k) => /^src\/i18n\//.test(k) || k === 'src/ui/iconsRest.ts'); };
   let n = 0;
   for (const o of seen) {
     if (!o.endsWith('.js')) continue;
@@ -150,10 +163,10 @@ if (watch || serve) {
   const built = await esbuild.build({ ...options, metafile: true, plugins: split ? [split.plugin] : [] });
   if (split) {
     // (The cut checked: the start the same as the first build found, no rest of the strings in it.)
-    const now = staticClosure(built.metafile); const bad = [...now].filter((k) => !split.start.has(k) || /src\/i18n\/rest\//.test(k));
+    const now = staticClosure(built.metafile); const bad = [...now].filter((k) => !split.start.has(k) || /src\/i18n\/rest\/|src\/ui\/iconsRest\.ts/.test(k));
     if (bad.length) throw new Error(`splitStrings: the start changed or took the rest of the strings: ${bad.join(', ')}`);
     const n = await lazyAfterRest(built.metafile); if (!n) throw new Error('lazyAfterRest: no import() of the start found');
-    console.log(`Strings at the start: ${split.core.size} keys; ${n} ways out of the start wait for the rest`);
+    console.log(`Strings at the start: ${split.core.size} keys; icons: ${split.icons[0]}, ${split.icons[1]} with the rest; ${n} ways out of the start wait for the rest`);
   }
   if (!process.env.KR_META) built.metafile = undefined;
   if (built.metafile) await fs.writeFile(path.join(root, 'meta.json'), JSON.stringify(built.metafile));

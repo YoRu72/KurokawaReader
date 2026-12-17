@@ -31,14 +31,22 @@ const sentList = (): string[] => { try { return JSON.parse(localStorage.getItem(
 const noteSent = (k: string) => { const l = sentList().filter((x) => x !== k); l.push(k); try { localStorage.setItem(SENT, JSON.stringify(l.slice(-300))); } catch { /* full */ } };
 const malNow = () => import('./mal').then((m) => (m.malLinked() ? m : null)).catch(() => null);
 /** Progress set to `episode` when the entry is behind it (never backwards) — on AniList when linked, and on
- *  MyAnimeList when signed in there; each watched episode once (a second watch of it sends nothing). Unreachable:
- *  kept and tried again later, the entry read anew then. `fromDownload`: a finished download (no «once» mark). */
+ *  MyAnimeList when signed in there; each watched episode once (a second watch of it sends nothing, unless the list
+ *  is behind it again: a rewatch). Unreachable, or the AniList sign-in ended: kept and tried again later (online, signed
+ *  in again), the entry read anew then. `fromDownload`: a finished download (no «once» mark). */
 export async function markWatched(anilistId: number, episode: number, title?: string, fromDownload = false): Promise<void> {
+  // (Watched — not only downloaded —: told to Simkl as well when signed in there, by its own switch — sync/simklAnime.ts.)
+  if (!fromDownload && /"id":"[^"]/.test(localStorage.getItem('kt.sync.secret.simkl') ?? '')) void import('../sync/simklAnime').then((m) => m.sendAnimeWatched(anilistId, episode)).catch(() => undefined);
   if (!autoOn()) return;
-  const k = `${anilistId}:${episode}`; if (!fromDownload && sentList().includes(k)) return;
-  const mal = await malNow(); if (!al.linked() && !mal) return;
+  const k = `${anilistId}:${episode}`; const once = !fromDownload && sentList().includes(k);
+  const keep = () => { const w = waiting(); w[k] = { id: anilistId, ep: episode, title, dl: fromDownload || undefined }; keepWaiting(w); };
+  // (The AniList sign-in ended — refused, not undone by the user —: the episode waits for the next sign-in.)
+  const alGone = !al.linked() && !!al.expired();
+  if (once && !al.linked() && !alGone) return;
+  const mal = await malNow(); if (!al.linked() && !mal) { if (alGone) keep(); return; }
   try {
     const a = await al.media(anilistId, undefined, true);
+    if (once && al.linked() && !(a.entry && a.entry.progress < episode)) return;
     if (mal) await mal.malProgress(a.idMal, episode, a.episodes).catch(() => undefined);
     if (al.linked()) {
       const e = a.entry;
@@ -48,10 +56,10 @@ export async function markWatched(anilistId: number, episode: number, title?: st
         toast(t('animeProgressMarked', { title: title ?? a.title, n: episode }));
       }
     }
-    if (!fromDownload) noteSent(k);
+    if (alGone) keep(); else if (!fromDownload) noteSent(k);
   } catch (err) {
-    // (Out of reach: the episode kept and tried again — the entry read anew then, so never lowered.)
-    if (al.isLater(err)) { const w = waiting(); w[k] = { id: anilistId, ep: episode, title, dl: fromDownload || undefined }; keepWaiting(w); }
+    // (Out of reach, or the sign-in refused: the episode kept and tried again — the entry read anew then, so never lowered.)
+    if (al.isLater(err) || al.isAuth(err)) keep();
     /* else refused; the user can set it by hand */
   }
 }
@@ -68,3 +76,5 @@ export async function flushWatched(): Promise<void> {
 /** The switch turned off: what was waiting to be sent by itself is dropped (AniList's and MyAnimeList's). */
 export function clearAutoQueues(): void { try { localStorage.removeItem(WAIT); localStorage.removeItem('kt.tmp.malPending'); } catch { /* none */ } }
 window.addEventListener('online', () => void flushWatched());
+// (Signed in to AniList again: what waited for it sent.)
+window.addEventListener('kt-al-account', () => { if (al.linked()) void flushWatched(); });

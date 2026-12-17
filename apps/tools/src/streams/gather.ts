@@ -6,21 +6,28 @@
 // kept as a session: the same title asked again joins the running one, or reuses a finished one with results for
 // fifteen minutes (twelve at most; a forced refresh starts over). While someone looks at the list, each debrid service
 // with a key is asked which hashes it holds (Harbor's pipeline.ts): beside the sources, at most once per 1.5 s per
-// service, each hash once; the answers marked on the streams as they come, a failure silent.
+// service, each hash once; the answers marked on the streams as they come, a failure silent. Each service's own
+// library is read first: what it holds counts as cached and is marked so; the title's matches are a source of their own.
 import { request } from '../http';
+import { t as tr } from '../i18n';
 import { getSettings } from '../settings';
 import { providers, syncBuiltins, runProvider, servesStreams, type AnimeQuery, type ProviderEntry } from '../anime/providers';
 import { noteHealth } from '../anime/addonHealth';
-import { applyChoice, normalizeChoice, type ChoicePrefs } from './filters';
+import { applyChoice, normalizeChoice, addonTimeoutMs, type ChoicePrefs } from './filters';
 import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, type StreamItem, type SourceKind } from './parse';
 import { streamHooks } from './hooks';
 import type { Debrid, DebridId } from '../debrid';
 
-export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number }
+export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: string; season?: number; episode?: number; videoId?: string; tmdbId?: number;
+  /** The title's name and year (the torrent sites that search by name, streams/sites.ts). */
+  name?: string; year?: number;
+  /** Its release date (ISO) and length as the catalogue writes it («2h 15min», «135 min»), for the best pick's
+   *  sanity checks (./score.ts). */
+  released?: string; runtime?: string }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
 export type Target = TitleTarget | AnimeTarget;
 export interface Group { id: string; name: string; kind: SourceKind; order: number; state: 'loading' | 'done' | 'failed'; error?: string; items: StreamItem[] }
-export interface Source { id: string; name: string; kind: SourceKind; order: number; run: () => Promise<StreamItem[]>; skip?: string }
+export interface Source { id: string; name: string; kind: SourceKind; order: number; run: () => Promise<StreamItem[]>; skip?: string; timeoutMs?: number }
 export interface Session {
   readonly key: string; readonly target: Target; readonly groups: Group[];
   /** Nothing to ask: no source at all, or none that serves this title. */
@@ -72,6 +79,15 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
     return { sources: out, empty: out.length ? null : any ? 'incompatible' : 'none' };
   }
   const id = targetId(t); const has = { builtin: opt.builtin !== false && /^tt\d+/.test(t.metaId), any: false };
+  // (What the user's debrid accounts hold already, first: ready at once — ./library.ts.)
+  if (scope !== 'plugins' && t.name && getSettings().addons.includes('debrid')) {
+    const services = await cacheHooks.services().catch(() => []);
+    if (services.length) {
+      const src = { id: 'debrid:library', name: tr('streamLibrary'), kind: 'provider' as const };
+      const q = { type: t.type, title: t.name, year: t.year, season: t.season, episode: t.episode };
+      out.push({ ...src, order: -2, run: async () => (await import('./library')).libraryStreams(services, q, src) });
+    }
+  }
   if (has.builtin && scope !== 'plugins') {
     const src = { id: BUILTIN_ID, name: 'builtin', kind: 'builtin' as const };
     out.push({ ...src, order: -1, run: async () => {
@@ -79,14 +95,23 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
       return (await withTimeout(T.streamEntries(t.type, id), SOURCE_TIMEOUT, 'torrents')).flatMap(({ raw, rel }) => { const it = parseStreamEntry(raw, src); if (!it) return []; it.release = { ...rel, hints: it.release.hints }; it.seeders = rel.seeders; it.size ||= rel.size; return [it]; });
     } });
   }
+  // (The torrent sites of the Torrent search add-on that serve a title's page — streams/sites.ts —: after the built-in
+  // torrents, before the user's own add-ons.)
+  if (scope !== 'plugins') {
+    const W = await import('./sites');
+    if (W.titleCtx(t)) (await W.titleSites(t.type)).forEach((a, k) => {
+      const src = { id: `site:${a.id}`, name: a.name, kind: 'provider' as const }; has.any = true;
+      out.push({ ...src, order: -1 + (k + 1) / 1000, run: () => W.askSite(a, t, src) });
+    });
+  }
   all.forEach((p, i) => {
     if (p.format === 'stremio' && p.enabled && servesStreams(p)) has.any = true;
     if (pluginOk(p)) has.any = true;
     if (p.format === 'stremio' && p.enabled && servesStreams(p) && scope !== 'plugins' && supportsStream(p, t.type, id)) {
-      const src = { id: p.id, name: p.name, kind: 'addon' as const };
-      out.push({ ...src, order: i, run: async () => {
+      const src = { id: p.id, name: p.name, kind: 'addon' as const }; const tm = addonTimeoutMs(p, choicePrefs().timeoutSec);
+      out.push({ ...src, order: i, timeoutMs: tm, run: async () => {
         let body: string;
-        try { const r = await request(streamUrl(p, t.type, id), { timeoutMs: SOURCE_TIMEOUT }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); body = r.body; }
+        try { const r = await request(streamUrl(p, t.type, id), { timeoutMs: tm }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); body = r.body; }
         catch (e) { noteHealth(p.id, e); throw e; }
         let raw: unknown; try { raw = (JSON.parse(body) as { streams?: unknown }).streams; } catch { noteHealth(p.id, 'not JSON'); throw new Error('not JSON'); }
         noteHealth(p.id);
@@ -128,14 +153,15 @@ export async function gather(t: Target, opt: { fresh?: boolean; builtin?: boolea
   for (const [k, s] of sessions) if (s.episode === episode) { s.cancel(); sessions.delete(k); }
   const s = start(t, key, sources, empty, prefs) as Session & { at: number; finished: number; episode: string };
   s.episode = episode; s.at = Date.now(); s.finished = Infinity; sessions.set(key, s); trim();
-  void s.done.then(() => { s.finished = Date.now(); if (!s.items().length) sessions.delete(key);
+  // (A search cancelled since — refreshed, asked again — leaves the map and «Where to watch» to the one after it.)
+  void s.done.then(() => { if (s.cancelled) return; s.finished = Date.now(); if (!s.items().length && sessions.get(key) === s) sessions.delete(key);
     // (The user's own add-ons that gave streams for this title, kept for its page's «Where to watch».)
     if (t.kind === 'title') streamHooks.recordWhere?.(t.metaId, s.groups.filter((g) => g.state === 'done' && g.items.length && (g.kind === 'addon' || g.kind === 'plugin')).map((g) => g.name)); });
   return s;
 }
 /** A search's cache checks: per service the hashes asked and answered, the last ask, one at a time. */
 function cacheChecks(groups: Group[], tell: () => void) {
-  interface Svc { checked: Set<string>; answer: Map<string, boolean>; at: number; timer?: ReturnType<typeof setTimeout>; busy: boolean; again: boolean }
+  interface Svc { checked: Set<string>; answer: Map<string, boolean>; at: number; timer?: ReturnType<typeof setTimeout>; busy: boolean; again: boolean; /** The hashes its account holds (Harbor's library cross-check). */ lib?: Set<string> }
   const st = new Map<DebridId, Svc>(); let services: Promise<Debrid[]> | null = null; let ac: AbortController | null = null; let dead = false;
   const hashes = () => [...new Set(groups.flatMap((g) => g.items.flatMap((i) => (i.infoHash ? [i.infoHash.toLowerCase()] : []))))];
   /** The answers put on the streams; whether any changed. */
@@ -144,19 +170,28 @@ function cacheChecks(groups: Group[], tell: () => void) {
     for (const it of items) {
       const h = it.infoHash?.toLowerCase(); if (!h) continue;
       for (const [id, x] of st) { const v = x.answer.get(h); if (v !== undefined && (it.cached ??= {})[id] !== v) { it.cached[id] = v; changed = true; } }
+      for (const [id, x] of st) if (x.lib?.has(h) && !it.inLibrary?.[id]) { (it.inLibrary ??= {})[id] = true; changed = true; }
     }
     return changed;
   };
   const run = async (d: Debrid, x: Svc): Promise<void> => {
     const fresh = hashes().filter((h) => !x.checked.has(h)); if (!fresh.length || !ac) return;
     const signal = ac.signal; for (const h of fresh) x.checked.add(h); x.at = Date.now();
+    // (Its account's own torrents first — one listing, kept a while —: what it holds is cached there, and the only
+    // way to know it on Real-Debrid, which answers no cache check.)
+    if (!x.lib) {
+      const l = await Promise.resolve().then(() => d.listLibrary(signal)).catch(() => null);
+      if (signal.aborted) { for (const h of fresh) x.checked.delete(h); return; }
+      x.lib = new Set(l?.ok ? l.data.flatMap((e) => (e.hash ? [e.hash.toLowerCase()] : [])) : []);
+    }
+    const lib = x.lib; for (const h of fresh) if (lib.has(h)) x.answer.set(h, true);
+    const ask = fresh.filter((h) => !lib.has(h));
     let r: Awaited<ReturnType<Debrid['cacheCheck']>> | null = null;
-    try { r = await d.cacheCheck(fresh, signal); } catch { /* silent */ }
+    if (ask.length) try { r = await d.cacheCheck(ask, signal); } catch { /* silent */ }
     // (Stopped half way: those hashes are asked again when the list is open again.)
-    if (signal.aborted) { for (const h of fresh) x.checked.delete(h); return; }
-    if (!r?.ok) return;
+    if (signal.aborted) { for (const h of ask) x.checked.delete(h); return; }
     // (Only «cached» is put on a stream: a service that cannot tell — Real-Debrid — answers nothing, not «no».)
-    for (const h of fresh) if (r.data[h] === true) x.answer.set(h, true);
+    if (r?.ok) for (const h of ask) if (r.data[h] === true) x.answer.set(h, true);
     if (mark(groups.flatMap((g) => g.items))) tell();
   };
   const schedule = (): void => {
@@ -192,7 +227,7 @@ function start(t: Target, key: string, sources: Source[], empty: Session['empty'
   const done = Promise.all(sources.map(async (x, i) => {
     const g = groups.find((y) => y.id === x.id) ?? groups[i];
     if (x.skip) { finish(g, null, x.skip); return; }
-    try { finish(g, await withTimeout(x.run(), SOURCE_TIMEOUT + 5000, x.name)); } catch (e) { finish(g, null, e); }
+    try { finish(g, await withTimeout(x.run(), (x.timeoutMs ?? SOURCE_TIMEOUT) + 5000, x.name)); } catch (e) { finish(g, null, e); }
   })).then(() => undefined);
   sort();
   const self: Session = {

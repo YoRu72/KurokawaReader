@@ -5,8 +5,10 @@ import { h } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs, updatePrefs, SEEK_STEP_OPTIONS, type PlayerPrefs } from '../prefs';
 import { pcIcon } from './icons';
+import { customIcon } from '../iconStore';
 import { keyCaps, type Tips } from './tooltip';
 import type { PlayerApi } from '../core';
+import { zoomOf } from '../../ui/zoomOf';
 
 export { SEEK_STEP_OPTIONS };
 const HOLD_MS = 380;
@@ -30,7 +32,7 @@ export function seekStepButton(api: PlayerApi, dir: 'back' | 'forward', tips: Ti
   const wrap = h('div', { class: 'pcx-step-wrap' }, btn);
   // (A step with no numbered picture: the plain arrow and the number over it.)
   img.addEventListener('error', () => { if (img.dataset.plain) return; img.dataset.plain = '1'; img.width = img.height = 34; img.src = `player-icons/seek-${dir}.svg`; btn.append(h('span', { class: 'pcx-step-n' }, String(step(mine)))); });
-  const paint = () => { const n = step(mine); delete img.dataset.plain; btn.querySelector('.pcx-step-n')?.remove(); img.width = img.height = 30; img.src = `player-icons/seek-${dir}-${n}.png`;
+  const paint = () => { const n = step(mine); delete img.dataset.plain; btn.querySelector('.pcx-step-n')?.remove(); img.width = img.height = 30; img.src = customIcon(`seek-${dir === 'back' ? 'back' : 'forward'}`) ?? `player-icons/seek-${dir}-${n}.png`;
     btn.setAttribute('aria-label', `${t(back ? 'pcxBackN' : 'pcxFwdN', { n: localDigits(n) })}. ${t('pcxMoreOptions')}`); };
   paint();
   tips.tip(btn, { label: () => t(back ? 'pcxBackN' : 'pcxFwdN', { n: localDigits(step(mine)) }), keys: () => (back ? 'seekBack' : 'seekFwd'), sub: () => t('pcxMoreOptions') });
@@ -58,7 +60,7 @@ export function seekStepButton(api: PlayerApi, dir: 'back' | 'forward', tips: Ti
   const open = () => {
     if (menu) return; tips.hide(); menu = h('div', { class: 'pcx-menu pcx-step-menu', role: 'menu', dir: document.documentElement.dir || 'ltr' }); wrap.append(menu); draw();
     // (Kept 8 px inside the window: moved sideways from over the button where it would run off.)
-    { const w = wrap.getBoundingClientRect(); const mw = menu.offsetWidth; const r = { left: w.left + w.width / 2 - mw / 2, right: w.left + w.width / 2 + mw / 2 }; const dx = r.left < 8 ? 8 - r.left : r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : 0; menu.style.setProperty('--dx', `${Math.round(dx)}px`); }
+    { const w = wrap.getBoundingClientRect(); const z = zoomOf(menu); const mw = menu.offsetWidth * z; const r = { left: w.left + w.width / 2 - mw / 2, right: w.left + w.width / 2 + mw / 2 }; const dx = r.left < 8 ? 8 - r.left : r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : 0; menu.style.setProperty('--dx', `${Math.round(dx / z)}px`); }
     btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open'); api.holdChrome(true);
     const onDoc = (e: PointerEvent) => { if (!wrap.contains(e.target as Node)) close(); };
     // (Escape caught first and stopped: closing the menu never also leaves the player.)

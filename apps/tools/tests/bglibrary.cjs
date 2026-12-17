@@ -18,7 +18,7 @@
 //     (too large, wrong types, not JSON, paths leaving the folder) refused; nothing read outside the libraries, nothing
 //     but project.json, previews and the chosen video read; search, filters, counts; a video copied in as the
 //     background, a scene marked for a later update with its picture usable;
-//  6. a phone: none of it.
+//  6. a phone: the library (pictures only — tests/wallpaper.cjs) but no Wallpaper Engine; nothing moving behind it.
 // Only loopback, made-up pictures and folders.
 // Run: NODE_PATH=$(npm root -g) node tests/bglibrary.cjs [en|ar]
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const zlib = require('node:zlib');
@@ -213,7 +213,7 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     ok('the rules reached in the page', !r.error, r.error);
     if (!r.error) {
       const c = r.clean;
-      ok('a stored entry cleaned: ranges clamped, unknown fit and glass choice back to defaults, bad colours dropped, junk fields out', c && c.x === 1 && c.dim === 0 && c.blur === 24 && c.veil === 0.2 && c.fit === 'cover' && c.light === 'auto' && c.pal.length === 2 && c.col.accent === 'auto' && c.col.accent2 === 'auto' && c.col.tint === '#abcdef' && !('extra' in c) && c.bytes === 0, c);
+      ok('a stored entry cleaned: ranges clamped, unknown fit and glass choice back to defaults, bad colours dropped, junk fields out', c && c.x === 1 && c.dim === 0 && c.blur === 40 && c.veil === 0.2 && c.fit === 'cover' && c.light === 'auto' && c.pal.length === 2 && c.col.accent === 'auto' && c.col.accent2 === 'auto' && c.col.tint === '#abcdef' && !('extra' in c) && c.bytes === 0, c);
       ok('…its name stripped of control and direction marks, cut to 40', c && c.name.length <= 40 && !/[\u0000-\u001f\u202a-\u202e]/.test(c.name) && c.name.startsWith('Bad name'), c && c.name);
       ok('not an entry (null, a number, a list, a bad id, an empty name, an unknown kind or type): refused', r.refused.every((x) => x === null), r.refused);
       ok(`at most 40 kept, ids unique, junk skipped (${r.many.length})`, r.many.length === 40 && new Set(r.many).size === 40 && r.notList === 0);
@@ -250,11 +250,11 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
     ok(`${mode}: …the background drawn by the user-background run`, await waitFor(p, () => document.getElementById('kt-animbg')?.dataset.engine === 'scene' && document.getElementById('kt-animbg')?.dataset.state === 'still' || document.getElementById('kt-animbg')?.dataset.state === 'running', null, 8000));
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForTimeout(3200);
     const rr = await p.evaluate(READ);
-    // (The home page is the Downloads page; empty, its chips with no tasks are left out (D9), so it has ten texts: the
-    // check names the ones that must be among those read — the title, the empty page's heading and its hint, the
-    // status bar — rather than only counting them.)
+    // (The home page is the Downloads page; empty, the computer's desk look leaves out its chips and column header
+    // (styles/desk.css), so it has eight texts: the check names the ones that must be among those read — the title,
+    // the empty page's heading and its hint, the status bar — rather than only counting them.)
     const missing = T.home.filter((x) => !rr.texts.some((y) => y.startsWith(x)));
-    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n >= 10 && !missing.length && rr.texts.some((y) => y.includes('0 B')), { at: rr.at, missing, texts: rr.texts });
+    ok(`${mode}: every text ≥ 4.5:1 over the bright picture (lowest ${rr.w}, ${rr.n} texts)`, rr.w >= 4.5 && rr.n >= 8 && !missing.length && rr.texts.some((y) => y.includes('0 B')), { at: rr.at, missing, texts: rr.texts });
     const acc = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement); return { on: document.documentElement.classList.contains('abg-tint'), p: cs.getPropertyValue('--md-primary').trim(), g: getComputedStyle(document.documentElement).getPropertyValue('--abg-g').trim() }; });
     const [hh, ch] = HUE(acc.p);
     ok(`${mode}: «Match the app's colours»: the accent from the picture, out of the banned hues (${hh}°)`, acc.on && (ch < 0.06 || hh < 20 || hh > 85), acc);
@@ -423,7 +423,9 @@ const HUE = (s) => { const v = (s.match(/[\d.]+/g) || []).map(Number); const [r,
   {
     const { p, ctx, errs } = await open(PHONE, { phone: true, settings: { uiMode: 'dark', animBg: 'scene:user:abcdef12', animBgLib: [{ id: 'abcdef12', name: 'X', kind: 'image', type: 'image/webp' }] } }, '#/settings/appearance');
     await p.waitForSelector('#appearance').catch(() => {}); await p.waitForTimeout(500);
-    ok('a phone: no library, no Wallpaper Engine, no background', (await p.locator('[data-bg-add], [data-bg-we], [data-bg-lib]').count()) === 0 && (await p.locator('#kt-animbg').count()) === 0);
+    await p.waitForTimeout(1500);
+    const st = await p.evaluate(() => document.querySelector('#kt-animbg')?.dataset.state ?? 'none');
+    ok('a phone: the wallpaper library, no Wallpaper Engine, nothing moving (a missing picture: one still frame)', (await p.locator('[data-bg-lib]').count()) === 1 && (await p.locator('[data-bg-we]').count()) === 0 && (st === 'still' || st === 'none'), st);
     ok('no page errors (phone)', !errs.length, errs); await ctx.close();
   }
 

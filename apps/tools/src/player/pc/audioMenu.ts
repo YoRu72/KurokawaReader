@@ -10,6 +10,7 @@ import { EQ_FREQS, EQ_PRESETS, presetValues } from '../audio';
 import { AUDIO_PRESETS, type AudioPreset } from '../audioPreset';
 import { normLang, langLabel } from '../langPrefs';
 import { pcIcon } from './icons';
+import { fold } from '../../util/arNorm';
 import { openPop, popHead, type Pop } from './popover';
 import type { PlayerApi } from '../core';
 
@@ -20,10 +21,10 @@ export interface AudioHost {
   delay(): number; setDelay(v: number): void;
   setPreset(p: AudioPreset): void; applySound(): void;
   /** Every sound setting back to its start (an Undo offered). */ resetSound(): void;
+  /** (mpv) the channels, «Add an audio file», the delay as the default, the sync assistant (audioExtras.ts). */ extras?: import('../audioExtras').AudioExtrasHost;
 }
 /** Two or three tracks are read at a glance; a dozen dubs are not. */
 export const SEARCH_FROM = 5;
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 const ui = () => document.documentElement.lang || 'en';
 const langName = (code: string) => { const c = normLang(code); return c ? langLabel(c, ui()).name : code; };
 /** A track found by a language typed in its own script as readily as in English, or by its title or codec. */
@@ -63,7 +64,12 @@ export function openAudioMenu(api: PlayerApi, host: AudioHost, anchor: HTMLEleme
     const setD = (v: number) => { host.setDelay(Math.round(v * 100) / 100); paintD(); };
     const delay = h('div', { class: 'pcx-delay' }, h('div', { class: 'pcx-delay-top' }, h('span', { class: 'pcx-delay-name', dir: 'auto' }, t('audioDelay')), h('span', { class: 'pcx-delay-end' }, dVal, dReset)), h('div', { class: 'pcx-delay-steps' }, minus, h('i'), plus));
     paintD(); drawList();
-    pop.el.replaceChildren(h('div', { class: 'pcx-am' }, h('div', { class: 'pcx-am-tracks' }, head, h('div', { class: 'pcx-am-scroll' }, list), delay), soundColumn(host)));
+    const more = h('div', { class: 'pcx-am-more' });
+    pop.el.replaceChildren(h('div', { class: 'pcx-am' }, h('div', { class: 'pcx-am-tracks' }, head, h('div', { class: 'pcx-am-scroll' }, list), delay, more), soundColumn(host)));
+    // (mpv: the delay kept as the default, the sync assistant, the channels and an audio file of one's own — loaded apart.)
+    const ex = host.extras;
+    if (ex) void import('../audioExtras').then((X) => { if (!more.isConnected) return; delay.append(h('div', { class: 'pcx-delay-more' }, X.defaultDelayButton(ex, true)));
+      more.append(X.syncAssistant(ex, paintD, true), popHead(t('audioChannels')), X.channelRow(ex, true), X.addAudioButton(ex, true, () => { drawList(); window.setTimeout(drawList, 600); })); });
   } });
 }
 

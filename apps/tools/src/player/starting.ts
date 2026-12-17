@@ -16,7 +16,7 @@ export interface Start {
   /** What is happening now, and how far (0–100) when it is known. */
   status(text: string, pct?: number): void;
   /** The start could not be made: the sheet with Try again / Back (/ Another stream). */
-  fail(why: string, o: { retry?: () => void; another?: () => void }): void;
+  fail(why: string, o: { retry?: () => void; another?: () => void; /** The sheet's title (default: the stream stopped). */ title?: string; /** One more way out (a trailer's «Watch on YouTube»). */ extra?: { label: string; icon: string; run: () => void } }): void;
   /** The real player took over: this screen goes without a trace (no «back to the page»). */
   handover(): void;
   /** Closed from outside (nothing to tell the opener). */
@@ -44,10 +44,11 @@ export function openStart(o: { title: string; meta?: { anilistId?: number; episo
       if (gone || sheetClose) return; failed = true; root.querySelector('.kt-centre')?.classList.remove('busy');
       // (The sheet put away without a choice — its close button, the scrim, Escape, Back — is Back: no dead black screen left behind.)
       let acted = false;
-      const sh = openMenu(t('streamDeadTitle'), { stack: true, onClose: () => { sheetClose = null; if (!acted) cancel(); } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
+      const sh = openMenu(a.title ?? t('streamDeadTitle'), { stack: true, onClose: () => { sheetClose = null; if (!acted) cancel(); } }); sheetClose = sh.close; sh.body.classList.add('kt-problem');
       const act = (label: string, ic: string, cls: string, fn: () => void) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { acted = true; sh.close(); fn(); } }, icon(ic), label);
       sh.body.append(h('p', { class: 'kt-problem-msg', dir: 'auto' }, why), h('div', { class: 'ext-error-actions' },
         ...(a.retry ? [act(t('streamRetry'), 'refresh', 'primary', () => { failed = false; root.querySelector('.kt-centre')?.classList.add('busy'); line.textContent = t('streamStarting'); a.retry!(); })] : []),
+        ...(a.extra ? [act(a.extra.label, a.extra.icon, 'tonal', () => { const run = a.extra!.run; cancel(); run(); })] : []),
         act(t('streamBack'), 'back', 'tonal', () => cancel()),
         ...(a.another ? [act(t('streamAnother'), 'list', 'tonal', () => { cancelled = true; end(); o.onCancel(); playerClosed({ watched: false, meta: o.meta, at: location.hash }); a.another!(); })] : [])));
     },

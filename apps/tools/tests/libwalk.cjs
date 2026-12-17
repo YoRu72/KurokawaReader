@@ -51,9 +51,10 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       // continue watching: the part-watched episode; its menu takes it off, Undo puts it back
       await p.waitForSelector('.dc-cont'); const cw0 = await p.evaluate(() => document.querySelectorAll('.dc-cont').length);
       ok(`${tag}: continue watching shows the part-watched episode`, cw0 === 1, cw0);
-      await p.click('.dc-cont', { button: 'right' }); await p.waitForSelector('.lib-menu');
-      const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => b.textContent.trim()));
-      ok(`${tag}: a card's menu: open, add to collection, remove from continue watching (last)`, menu.length === 3, menu);
+      await p.click('.dc-cont', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
+      const menu = await p.evaluate(() => [...document.querySelectorAll('.lib-menu .dest-row')].map((b) => ({ t: b.textContent.trim(), danger: b.classList.contains('danger') })));
+      // (Open, add to collection, the title's own rows — watchlist, mark all watched, auto-download, IMDb, share as link: tests/cardmenu.cjs —, remove from continue watching last.)
+      ok(`${tag}: a card's menu: open, add to collection, the title's rows, remove from continue watching (last)`, menu.length >= 6 && menu[menu.length - 1].danger && menu.filter((x) => x.danger).length === 1, menu);
       await surface(p, tag, '.lib-menu', 'card menu'); await shot(p, `cw-menu-pc-${lang}`);
       await p.click('.lib-menu .dest-row.danger'); await p.waitForTimeout(300);
       ok(`${tag}: removed from continue watching`, await p.evaluate(() => [...document.querySelectorAll('.dc-cont')].every((c) => c.offsetParent === null)));
@@ -162,7 +163,10 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await Promise.all([p.waitForEvent('load'), p.keyboard.type('2468')]); await p.waitForSelector('.nav-rail .rail-profile'); await p.waitForTimeout(400);
       const now = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.profiles')).active);
       ok(`${tag}: the right PIN → the new profile in use (the page started again)`, now !== 'p1', now);
-      ok(`${tag}: «Who is watching?» at that start (several profiles, ask at start)`, await p.evaluate(() => !!document.querySelector('.prof-chooser')));
+      // (The profile just chosen, its PIN given, is not asked for again on the reload that takes it up; the next load asks.)
+      ok(`${tag}: no «Who is watching?» on the reload that takes the chosen profile up`, await p.evaluate(() => !document.querySelector('.prof-chooser')));
+      await p.reload(); await p.waitForSelector('.prof-chooser', { timeout: 5000 }).catch(() => undefined);
+      ok(`${tag}: «Who is watching?» at the next start (several profiles, ask at start)`, await p.evaluate(() => !!document.querySelector('.prof-chooser')));
       await p.click('.prof-card.on'); await p.waitForSelector('.prof-pin .pin-key'); await p.keyboard.type('2468'); await p.waitForSelector('.prof-chooser', { state: 'detached' });
       await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-bar'); await p.waitForTimeout(200);
       const iso = await p.evaluate(() => ({ grid: document.querySelectorAll('.lib-grid .anime-card').length, cols: JSON.parse(localStorage.getItem('kt.p.' + JSON.parse(localStorage.getItem('kt.profiles')).active + '.collections') ?? '{"lists":[]}').lists.length }));
@@ -171,7 +175,8 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       ok(`${tag}: …and its continue watching too`, await p.evaluate(() => document.querySelector('.dc-page > [data-row="cont"]').hidden));
       // back to the first: its data as it was
       await p.click('.nav-rail .rail-profile'); await p.waitForSelector('.prof-chooser .prof-card');
-      await Promise.all([p.waitForEvent('load'), p.click('.prof-card >> nth=0')]); await p.waitForSelector('.prof-chooser .prof-card'); await p.click('.prof-card.on'); await p.waitForSelector('.prof-chooser', { state: 'detached' });
+      await Promise.all([p.waitForEvent('load'), p.click('.prof-card >> nth=0')]); await p.waitForSelector('.nav-rail .rail-profile'); await p.waitForTimeout(400);
+      ok(`${tag}: the profile chosen is not asked for again on its reload`, await p.evaluate(() => !document.querySelector('.prof-chooser')));
       await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-grid'); await p.waitForTimeout(200);
       ok(`${tag}: back on profile 1: its library and collection as they were`, (await p.evaluate(() => document.querySelectorAll('.lib-grid .anime-card').length)) >= 1 && (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.collections')).lists.length)) === 1);
       ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
@@ -203,7 +208,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await shot(p, `library-phone${w}-${lang}`);
       await p.click('.lib-sf'); await p.waitForSelector('.lib-sheet .lib-group');
       const sh = await p.evaluate(() => { const s = document.querySelector('.lib-sheet'); const b = [...s.querySelectorAll('.sheet-actions .btn')].map((x) => Math.round(x.getBoundingClientRect().width)); return { menu: s.classList.contains('as-menu'), groups: s.querySelectorAll('.lib-group').length, b, edit: !!s.querySelector('.lib-col-edit') }; });
-      ok(`${tag}: «Sort and filter» is a bottom sheet: sort, type, watched, collection (with its edit), «Reset» and «Done» of equal width`, !sh.menu && sh.groups === 4 && sh.edit && sh.b.length === 2 && Math.abs(sh.b[0] - sh.b[1]) <= 1, sh);
+      ok(`${tag}: «Sort and filter» is a bottom sheet: sort, type, grouping (the order «when added»), watched, collection (with its edit), «Reset» and «Done» of equal width`, !sh.menu && sh.groups === 5 && sh.edit && sh.b.length === 2 && Math.abs(sh.b[0] - sh.b[1]) <= 1, sh);
       const sk = await p.evaluate(new Function(`return ${small('.lib-sheet button', 48)}`));
       ok(`${tag}: its controls 48 px`, sk.filter((x) => !/icon-btn/.test(x.c) || x.w < 40).length === 0, sk);
       await p.click('.lib-sheet .lib-group >> nth=1 >> .chip >> nth=1');
@@ -246,7 +251,7 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
   for (const lang of LANGS) for (const pc of [true, false]) {
     const tag = `${lang} ${pc ? 'pc1280' : 'phone412'} light`; const { ctx, p } = await open(br, { pc, w: pc ? 1280 : 412, h: 860, lang, theme: 'light' }, { 'kt.collections': JSON.stringify({ v: 1, lists: [{ id: 'c1', name: 'Friday night', home: true, created: 1, items: [{ kind: 'tv', id: 'tt300001', type: 'series', name: 'Glass Harbour', added: 1 }] }] }) });
     await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-page .dc-poster'); await p.waitForTimeout(500);
-    ok(`${tag}: the light theme is in use`, await p.evaluate(() => { const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number); return r + g + b > 600; }));
+    ok(`${tag}: the light theme is in use`, await p.evaluate(() => { const c = getComputedStyle(document.body).backgroundColor; const k = /^color\(srgb/.test(c) ? 255 : 1; const [r, g, b] = c.replace(/^color\(srgb/, '').match(/[\d.]+/g).map((x) => Number(x) * k); return r + g + b > 600; /* (rgb() or, mixed, color(srgb 0–1)) */ }));
     if (pc) { await p.click('.dc-customize'); await p.waitForSelector('.hl-sheet .hl-row'); await surface(p, tag, '.hl-sheet', 'home layout editor'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
     await p.goto(`${base}#/tv?tab=watchlist`); await p.waitForSelector('.lib-sf'); await p.click('.lib-sf'); await p.waitForSelector('.lib-sheet .lib-group'); await surface(p, tag, '.lib-sheet', '«Sort and filter»'); await p.click('.lib-done');
     const c0 = p.locator('.lib-grid .kc >> nth=0'); if (pc) await c0.click({ button: 'right' }); else { const b = await c0.boundingBox(); await p.dispatchEvent('.lib-grid .kc >> nth=0', 'pointerdown', { button: 0, clientX: b.x + 20, clientY: b.y + 20, pointerType: 'touch' }); await p.waitForTimeout(650); await p.dispatchEvent('.lib-grid .kc >> nth=0', 'pointerup', { button: 0, pointerType: 'touch' }); }

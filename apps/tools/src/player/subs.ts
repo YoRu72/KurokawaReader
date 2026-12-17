@@ -13,16 +13,20 @@ export function sniffFormat(name: string, text: string): SubFormat {
   const ext = name.toLowerCase().split('.').pop(); return ext === 'ass' || ext === 'ssa' ? 'ass' : ext === 'vtt' ? 'vtt' : ext === 'srt' ? 'srt' : 'unknown';
 }
 export interface DecodeResult { text: string; encoding: string; health: number; healthy: boolean }
-/** The text of a subtitle file: the code page picked by hand; a BOM; UTF-8; else the best of the legacy code pages
+/** The text of a subtitle file: a BOM; UTF-8; the code page picked by hand («+page»: that page first, always); else the best of the legacy code pages
  *  that fit — the one its bytes look like (guessCodepage), the one its language usually has, Arabic's two —, each
  *  scored on how readable it comes out (the first wins a tie). */
 export function decodeSubtitle(bytes: Uint8Array, codepage?: string, lang?: string): string { return decodeSubtitleDetailed(bytes, codepage, lang).text; }
 export function decodeSubtitleDetailed(bytes: Uint8Array, codepage?: string, lang?: string): DecodeResult {
   const done = (text: string, encoding: string): DecodeResult => { const s = healthOf(text, encoding, lang, encoding.startsWith('utf')); return { text, encoding, health: s, healthy: s >= HEALTHY && !/\uFFFD/.test(text) }; };
-  if (codepage) { try { return done(new TextDecoder(codepage).decode(bytes), codepage); } catch { /* unknown label */ } }
+  // (As mpv's sub-codepage: a page picked by hand is for files that are not UTF-8 — the pick is one setting kept for
+  // every later file, and a UTF-8 one read through it comes out as mojibake —; «+page» forces it on every file.)
+  const forced = codepage?.startsWith('+') ? codepage.slice(1) : '';
+  if (forced) { try { return done(new TextDecoder(forced).decode(bytes), forced); } catch { /* unknown label */ } }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return done(new TextDecoder('utf-16le').decode(bytes.subarray(2)), 'utf-16le');
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return done(new TextDecoder('utf-16be').decode(bytes.subarray(2)), 'utf-16be');
   try { return done(new TextDecoder('utf-8', { fatal: true }).decode(bytes), 'utf-8'); } catch { /* not UTF-8 */ }
+  if (codepage && !forced) { try { return done(new TextDecoder(codepage).decode(bytes), codepage); } catch { /* unknown label */ } }
   const arabic = /^(ar|ara|arabic)(\b|[-_])/i.test(lang ?? '');
   const cands = [...new Set([guessCodepage(bytes), legacyCodepageFor(lang), ...(arabic ? ['windows-1256', 'iso-8859-6'] : [])].filter((x): x is string => !!x))];
   let best: DecodeResult | null = null; const seen: DecodeResult[] = [];
@@ -98,7 +102,8 @@ const clean = (s: string) => s.replace(/<\/?(?:b|i|u|font|c|v|ruby|rt|lang)[^>]*
 /** ASS text without its vector drawings: what follows «\p1» (any \p above 0) up to «\p0» is shapes, not words. */
 const noDrawing = (raw: string): string => { if (!/\\p[1-9]/.test(raw)) return raw; let out = '', draw = false; for (const part of raw.split(/(\{[^}]*\})/)) { if (part.startsWith('{')) { const m = [...part.matchAll(/\\p(\d+)/g)].pop(); if (m) draw = Number(m[1]) > 0; out += part; } else if (!draw) out += part; } return out; };
 export function parseCues(text: string, fmt: SubFormat): Cue[] {
-  text = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  // (\r\r\n: a Windows file converted twice — one line end, not a blank line between every line.)
+  text = text.replace(/^﻿/, '').replace(/\r+\n?/g, '\n');
   if (fmt === 'ass') {
     const cues: Cue[] = []; let fmtCols: string[] | null = null;
     for (const line of text.split('\n')) {
@@ -113,19 +118,30 @@ export function parseCues(text: string, fmt: SubFormat): Cue[] {
     }
     return cues.sort((a, b) => a.start - b.start);
   }
-  const blocks = text.split(/\n{2,}/); const cues: Cue[] = [];
-  for (const b of blocks) {
-    const lines = b.split('\n'); const ti = lines.findIndex((l) => l.includes('-->')); if (ti < 0) continue;
-    const [a, z] = lines[ti].split('-->'); const start = ts(a), end = ts(z); if (!(end > start)) continue;
-    const top = /line:\s*(?:[0-4]\d?%|[0-4])(?!\d)/.test(z); const t = clean(lines.slice(ti + 1).join('\n')); if (t) cues.push({ start, end, text: t, top });
+  // (Read line by line, as mpv does: a timing line starts a cue even with no blank line before it — the index just
+  // above it dropped —, and a line of only spaces ends one like a blank line.)
+  const cues: Cue[] = []; let cur: { start: number; end: number; top: boolean; lines: string[] } | null = null;
+  const close = (c: typeof cur) => { if (c && c.end > c.start) { const t = clean(c.lines.join('\n')); if (t) cues.push({ start: c.start, end: c.end, text: t, top: c.top }); } };
+  for (const l of text.split('\n')) {
+    const ti = l.indexOf('-->'); const start = ti < 0 ? NaN : ts(l.slice(0, ti));
+    if (!Number.isNaN(start)) {
+      if (cur && /^\s*\d+\s*$/.test(cur.lines[cur.lines.length - 1] ?? '')) cur.lines.pop();
+      close(cur); const z = l.slice(ti + 3).split('-->')[0]; cur = { start, end: ts(z), top: /line:\s*(?:[0-4]\d?%|[0-4])(?!\d)/.test(z), lines: [] }; continue;
+    }
+    if (!l.trim()) { close(cur); cur = null; } else cur?.lines.push(l);
   }
+  close(cur);
   return cues.sort((a, b) => a.start - b.start);
 }
-/** The cues on screen at `time` (binary search to the first that could be, then a short scan). */
+/** Per cue list, the latest end among each cue and those before it: how far back a line still on screen can be. */
+const maxEnds = new WeakMap<Cue[], Float64Array>();
+/** The cues on screen at `time` (binary search to the first that could be, then back while an earlier one may
+ *  still be on — a long title under many short karaoke lines too). */
 export function cuesAt(cues: Cue[], time: number): Cue[] {
   let lo = 0, hi = cues.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (cues[mid].start <= time) lo = mid + 1; else hi = mid; }
-  const out: Cue[] = []; for (let i = Math.max(0, lo - 40); i < lo; i++) if (cues[i].end > time && cues[i].start <= time) out.push(cues[i]);
-  return out;
+  let m = maxEnds.get(cues); if (!m || m.length !== cues.length) { m = new Float64Array(cues.length); let x = -Infinity; cues.forEach((c, i) => { x = Math.max(x, c.end); m![i] = x; }); maxEnds.set(cues, m); }
+  const out: Cue[] = []; for (let i = lo - 1; i >= 0 && m[i] > time; i--) if (cues[i].end > time && cues[i].start <= time) out.push(cues[i]);
+  return out.reverse();
 }
 /** ASS text with the header's styles kept and the events shifted by `delay` seconds and stretched by `speed` (for export). */
 export function shiftAss(text: string, delay: number, speed = 1): string {

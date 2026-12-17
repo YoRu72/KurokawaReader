@@ -39,6 +39,8 @@ export interface GuardHost {
   /** The final failure handed on (recovery's chain: the next source, the failure screen): true
    *  when taken, and this guard's own sheet is not shown. */
   fail?(why: string): boolean;
+  /** The reader's own stall wait (recovery.ts stallWaitMs); else QUIET_MS. */
+  quietMs?: number;
 }
 export interface Guard { /** Asked again from where it was (Retry on recovery's failure screen). */ retry(): void; stop(): void; line(): string | null; onError(): boolean; earlyEnd(): boolean; started(): boolean; /** The last place played in order (a jump with no seek not counted). */ played(): number }
 
@@ -47,6 +49,8 @@ export interface Guard { /** Asked again from where it was (Retry on recovery's 
 // longer and then said, never restarted behind the viewer's back.)
 const QUIET_MS = 10000; const QUIET_LIVE_MS = 40000; const TRIES = 2;
 
+/** The reader's stall wait (Settings → Player → Recovery & stats) as this guard's quiet time; 0: its own 10 s. */
+export const quietOf = (v: number | undefined): number | undefined => (typeof v === 'number' && v > 0 ? Math.min(120, Math.max(5, Math.round(v))) * 1000 : undefined);
 export function guardStream(o: GuardHost): Guard {
   const v = o.video; let gone = false; let started = false; let tries = 0; let renewTries = 0; let endTries = 0;
   // (lastGood: the last place played in order; want: where the viewer wants to be — a seek not done yet counts;
@@ -83,7 +87,7 @@ export function guardStream(o: GuardHost): Guard {
     const waiting = o.busy() || (!started && !viewerPaused);
     if (!waiting || document.hidden || offline || (viewerPaused && started) || v.error) { quietSince = Date.now(); return; }
     const live = started && !isFinite(v.duration);
-    if (Date.now() - quietSince < (live ? QUIET_LIVE_MS : QUIET_MS)) return;
+    if (Date.now() - quietSince < (live ? Math.max(QUIET_LIVE_MS, o.quietMs ?? 0) : o.quietMs ?? QUIET_MS)) return;
     quietSince = Date.now();
     if (live) { if (!o.torrent) giveUp(); return; }
     if (tries < TRIES) { tries++; void reopen(o.url(), 'asking'); return; }

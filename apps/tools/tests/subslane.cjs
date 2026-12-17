@@ -64,7 +64,7 @@ const SUBS = {
   let shotN = 0; const region = async (y0, y1, w = 1280) => { const b = await p.screenshot({ clip: { x: 0, y: y0, width: w, height: y1 - y0 } }); if (process.env.KT_SHOTS) fs.writeFileSync(path.join(process.env.KT_SHOTS, `subslane-${String(++shotN).padStart(2, '0')}.png`), b); return b; };
   /** Only the track whose slot matches `re` on (the others unticked first). */
   const only = async (re) => { await menu(); await p.evaluate((src) => { const re = new RegExp(src); for (const x of document.querySelectorAll('.pcx-subpanel .pcx-sp-row')) if (re.test(x.dataset.slot) && !x.classList.contains('sel')) { x.querySelector('.pcx-sp-pick').click(); break; } }, re.source); await sleep(700); await closeSheets(); };
-  const pressT = async () => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('KeyT'); await sleep(350); return p.evaluate(() => document.querySelector('.kt-flash')?.textContent ?? ''); };
+  const pressT = async () => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('KeyT'); await sleep(350); return p.evaluate(() => document.querySelector('.kt-hpill.kt-say')?.textContent ?? ''); };
 
   // ---- D and the marks
   await open(['Show 04.en.srt', 'Show 04.ar.srt', 'Show 04.ar.ass', 'Show 04.en.sdh.srt']);
@@ -118,6 +118,28 @@ const SUBS = {
   await menu(); await p.evaluate(() => document.querySelector('.pcx-sp-sdh .pcx-switch').click()); await sleep(300); await closeSheets();
   const sdh = await p.evaluate(() => document.querySelector('.kt-subs:not(.top)')?.innerText.trim());
   ok('S3: «Hide sound descriptions» takes [DOOR CREAKS] and «JOHN:» away at once', sdh === 'Hello', sdh);
+  // ---- Harbor's look (S13, S15, S18) on a plain line: the dot while a subtitle is on, the soft shadow, the outline
+  // ring, the text opacity and the box in its colour, padded in ems, the lines 1.2 tall
+  await only(/ar\.srt/); await hideUi();
+  const look = () => p.evaluate(() => { const c = document.querySelector('.kt-subs:not(.top) .kt-cue'); const s = c && getComputedStyle(c); const b = document.querySelector('.kt-player button[data-icon="subtitles"]'); const d = b && getComputedStyle(b, '::after');
+    return s && { shadows: s.textShadow === 'none' ? 0 : s.textShadow.split(/,(?![^(]*\))/).length, shadow: s.textShadow, bg: s.backgroundColor, op: Number(s.opacity), lh: Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100, pad: Math.round(parseFloat(s.paddingTop) / parseFloat(s.fontSize) * 100) / 100, dot: d && d.content !== 'none' ? d.backgroundColor : null, held: b && getComputedStyle(b).position === 'relative' }; });
+  let lk = await look();
+  ok('S13: the subtitles button has a green dot (on the button itself) while a subtitle is on', lk && lk.dot === 'rgb(52, 211, 153)' && lk.held, lk);
+  ok('S18: «Shadow»: Harbor\'s three soft layers (0 1px 2px, 0 2px 6px, 0 0 18px), lines 1.2 em tall', lk && lk.shadows === 3 && /18px/.test(lk.shadow) && lk.lh === 1.2, lk);
+  const adv = async (fn) => { await advanced(); await p.evaluate(fn); await sleep(150); await closeSheets(); await hideUi(); };
+  await adv(() => [...document.querySelectorAll('.pcx-sb-edge button')].find((b) => /Outline/.test(b.textContent)).click());
+  lk = await look(); ok('S18: «Outline»: a ring of hard shadows round the letters (2 px: 12 of them), no stroke over them', lk && lk.shadows === 12 && /0px 2px 0px/.test(lk.shadow), lk);
+  for (let i = 0; i < 3; i++) await adv(() => document.querySelector('.pcx-sb-opacity button').click());
+  lk = await look(); ok('S15: «Text opacity» stepped down three times: the line at 70 %', lk && Math.abs(lk.op - 0.7) < 0.01, lk);
+  await adv(() => { [...document.querySelectorAll('.pcx-sb-edge button')].find((b) => /Box/.test(b.textContent)).click(); const c = document.querySelector('.pcx-sb-boxcol'); c.value = '#1a237e'; c.dispatchEvent(new Event('input', { bubbles: true })); });
+  lk = await look(); ok('S15/S18: «Box» in the colour chosen at its opacity (60 %), padded .18 em', lk && lk.bg === 'rgba(26, 35, 126, 0.6)' && lk.pad === 0.18, lk);
+  await pressT(); lk = await p.evaluate(() => { const b = document.querySelector('.kt-player button[data-icon="subtitles"]'); return getComputedStyle(b, '::after').content; });
+  ok('S13: subtitles off: no dot', lk === 'none', lk); await pressT();
+  // ---- S17: the browser's floating window: the line on screen copied into a text track while it is open, let go after
+  const pipT = async (ev) => { await p.evaluate((ev) => document.querySelector('.kt-video').dispatchEvent(new Event(ev)), ev); await sleep(700);
+    return p.evaluate(() => { const v = document.querySelector('.kt-video'); const tr = [...v.textTracks].find((x) => x.label === 'kt-pip'); return tr ? { mode: tr.mode, cues: [...(tr.cues ?? [])].map((c) => c.text) } : null; }); };
+  let pt = await pipT('enterpictureinpicture'); ok('S17: in picture-in-picture the line on screen is a showing text track of the video', pt && pt.mode === 'showing' && pt.cues.length === 1 && /سطر عربي/.test(pt.cues[0]), pt);
+  pt = await pipT('leavepictureinpicture'); ok('S17: …let go when the window closes', pt && pt.mode === 'disabled' && pt.cues.length === 0, pt);
   ok('no page errors', !errs.length, errs);
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);

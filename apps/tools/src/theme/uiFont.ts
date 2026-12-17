@@ -4,8 +4,10 @@
 // default — Inter with Sultan — needs nothing of this. Letters a pair lacks (Arabic, CJK) keep the app's own fonts.
 import { db } from '../db';
 
-export type UiPairId = 'default' | 'sentient-switzer' | 'fraunces-inter' | 'general-sans' | 'cabinet-switzer' | 'plex' | 'plus-jakarta' | 'system';
-export interface UiPair { id: UiPairId; name: string; display: string; sans: string; css: string[] }
+export type UiPairId = 'default' | 'sentient-switzer' | 'fraunces-inter' | 'general-sans' | 'cabinet-switzer' | 'plex' | 'plus-jakarta' | 'manga' | 'spooky' | 'system';
+/** `face`: instead of a stylesheet, one of Harbor's display faces (its id in repo/tools/fonts.json) — fetched once,
+ *  checked and kept on the device (theme/displayFaces.ts), the app's own font until then. */
+export interface UiPair { id: UiPairId; name: string; display: string; sans: string; css: string[]; face?: string }
 
 const FS = 'https://api.fontshare.com/v2/css?display=swap';
 const GF = 'https://fonts.googleapis.com/css2?display=swap';
@@ -14,16 +16,20 @@ export const UI_PAIRS: UiPair[] = [
   { id: 'default', name: 'Inter + Sultan', display: '', sans: '', css: [] },
   { id: 'sentient-switzer', name: 'Sentient + Switzer', display: '"Sentient", "Iowan Old Style", "Georgia", serif', sans: '"Switzer", "Inter", system-ui, sans-serif', css: [`${FS}&f[]=sentient@400,500,600,700&f[]=switzer@400,500,600,700`] },
   { id: 'fraunces-inter', name: 'Fraunces + Inter', display: '"Fraunces", "Iowan Old Style", "Georgia", serif', sans: '"Inter", system-ui, sans-serif', css: [`${GF}&family=Fraunces:opsz,wght@9..144,400..700`] },
-  { id: 'general-sans', name: 'General Sans', display: '"General Sans", "Inter", system-ui, sans-serif', sans: '"General Sans", "Inter", system-ui, sans-serif', css: [`${FS}&f[]=general-sans@400,500,600,700`] },
+  { id: 'general-sans', name: 'General Sans', display: '"General Sans", "Inter", system-ui, sans-serif', sans: '"General Sans", "Inter", system-ui, sans-serif', css: [], face: 'channel' },
   { id: 'cabinet-switzer', name: 'Cabinet Grotesk + Switzer', display: '"Cabinet Grotesk", "Inter", system-ui, sans-serif', sans: '"Switzer", "Inter", system-ui, sans-serif', css: [`${FS}&f[]=cabinet-grotesk@400,500,700,800&f[]=switzer@400,500,600,700`] },
   { id: 'plex', name: 'IBM Plex', display: '"IBM Plex Sans", system-ui, sans-serif', sans: '"IBM Plex Sans", system-ui, sans-serif', css: [`${GF}&family=IBM+Plex+Sans:wght@400;500;600;700`] },
   { id: 'plus-jakarta', name: 'Plus Jakarta Sans', display: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif', sans: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif', css: [`${GF}&family=Plus+Jakarta+Sans:wght@400..800`] },
+  // (Harbor's manga and Spooktober headings: display faces only — the text stays in the app's font.)
+  { id: 'manga', name: 'QR Ames Beta', display: '"QR Ames Beta", "Inter", system-ui, sans-serif', sans: '', css: [], face: 'manga' },
+  { id: 'spooky', name: 'Halloween Nightmare', display: '"SpooktoberNightmare", "Inter", system-ui, sans-serif', sans: '', css: [], face: 'spooky' },
   { id: 'system', name: '', display: 'system-ui, -apple-system, "Segoe UI", sans-serif', sans: 'system-ui, -apple-system, "Segoe UI", sans-serif', css: [] },
 ];
 export const pairOf = (id: string | undefined): UiPair => UI_PAIRS.find((p) => p.id === id) ?? UI_PAIRS[0];
 
-/** A pair's web faces asked for (once each): their stylesheets added to the page. */
+/** A pair's web faces asked for (once each): their stylesheets added to the page, or its display face fetched. */
 export function loadPairCss(p: UiPair): void {
+  if (p.face) { const id = p.face; void import('./displayFaces').then((m) => m.ensureFace(id)); }
   for (const href of p.css) {
     if (document.querySelector(`link[data-ui-font="${CSS.escape(href)}"]`)) continue;
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.crossOrigin = 'anonymous'; l.dataset.uiFont = href; document.head.append(l);

@@ -11,9 +11,10 @@ export interface SegQuery {
   /** The anime's list id (AniList), its episode. */ listId?: number; episode?: number;
   duration: number; film: boolean; chapters: Chapter[];
   /** A local file (for the fingerprint). */ path?: string;
+  /** The title's IMDb id (tt…) and season, for the TV and film services (skipServices.ts). */ imdbId?: string; season?: number;
 }
 export interface SegmentProvider { id: SegSource; find(q: SegQuery): Promise<Segment[]> }
-export interface Fetcher { (url: string, o: { timeoutMs: number }): Promise<{ status: number; body: string }> }
+export interface Fetcher { (url: string, o: { timeoutMs: number; headers?: Record<string, string> }): Promise<{ status: number; body: string }> }
 
 export const LOOKUP_TIMEOUT_MS = 4000;
 
@@ -70,10 +71,11 @@ export function timestampsProvider(o: { base: () => string; fetch: Fetcher; malO
   return {
     id: 'timestamps',
     async find(q) {
-      const base = o.base().trim(); if (!base || !q.listId || !q.episode || (o.online && !o.online())) return [];
+      const base = o.base().trim(); if (!base || !q.listId || !q.episode) return [];
+      if (o.online && !o.online()) return noAnswer();
       const mal = /\{mal\}/.test(base) && o.malOf ? await o.malOf(q.listId).catch(() => undefined) : undefined;
       const url = lookupUrl(base, { listId: q.listId, mal, episode: q.episode, duration: q.duration }); if (!url) return [];
-      try { const r = await o.fetch(url, { timeoutMs: LOOKUP_TIMEOUT_MS }); return r.status === 200 ? parseAnswer(r.body) : []; } catch { return []; }
+      try { const r = await o.fetch(url, { timeoutMs: LOOKUP_TIMEOUT_MS }); return r.status === 200 ? parseAnswer(r.body) : r.status === 404 ? [] : noAnswer(); } catch { return noAnswer(); }
     },
   };
 }
@@ -83,13 +85,21 @@ let fingerprint: SegmentProvider = { id: 'fingerprint', find: async () => [] };
 export function setFingerprintProvider(p: SegmentProvider): void { fingerprint = p; clearSegmentCache(); }
 export const fingerprintProvider = (): SegmentProvider => fingerprint;
 
+/** A provider that could not ask (offline, timed out, failed, resting after a failure): «nothing» for now, not
+ *  «nothing there» — the merged answer is then not kept, so the next time it is asked again. */
+const unanswered = new WeakSet<Segment[]>();
+export function noAnswer(): Segment[] { const a: Segment[] = []; unanswered.add(a); return a; }
+
 const cache = new Map<string, Promise<Segment[]>>();
 export function clearSegmentCache(): void { cache.clear(); }
 /** Every provider asked (side by side), the answers merged; kept per title, episode, length and address. */
 export function findSegments(q: SegQuery, providers: SegmentProvider[], salt = ''): Promise<Segment[]> {
   const k = `${q.key}|${Math.round(q.duration)}|${salt}`;
   const hit = cache.get(k); if (hit) return hit;
-  const p = Promise.all(providers.map((pr) => pr.find(q).catch(() => [] as Segment[]))).then((lists) => merge(lists, q.duration, q.film));
+  const p = Promise.all(providers.map((pr) => pr.find(q).catch(() => noAnswer()))).then((lists) => {
+    if (lists.some((l) => unanswered.has(l)) && cache.get(k) === p) cache.delete(k);
+    return merge(lists, q.duration, q.film);
+  });
   cache.set(k, p);
   return p;
 }

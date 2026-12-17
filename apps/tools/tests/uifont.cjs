@@ -36,7 +36,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await open();
     let T = await tiles();
     const accept = await p.evaluate(() => document.querySelector('.sheet input[type="file"]')?.accept ?? '');
-    ok(`${tag}: the pairs as tiles (the app's own chosen) and a tile to add a font, inside the picker`, T.filter((t) => !t.add).length === 8 && T[0].on === 'true' && T.some((t) => t.add), T);
+    ok(`${tag}: the pairs as tiles (the app's own chosen) and a tile to add a font, inside the picker`, T.filter((t) => !t.add).length === 10 && T[0].on === 'true' && T.some((t) => t.add), T);
     ok(`${tag}: … it takes TTF, OTF, WOFF and WOFF2`, ['.ttf', '.otf', '.woff', '.woff2'].every((x) => accept.split(',').includes(x)), accept);
     ok(`${tag}: every tile a finger's size, none wider than the sheet`, T.every((t) => t.h >= 48 && t.w >= 48 && t.inside), T.filter((t) => !(t.h >= 48 && t.inside)));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `uifont-${tag}-${LANG}.png`) });

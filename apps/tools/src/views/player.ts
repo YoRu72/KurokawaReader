@@ -9,15 +9,18 @@ import { getSettings, updateSettings } from '../settings';
 import { getEngine, isVideo } from '../engine';
 import type { Task } from '../engine/types';
 import { forgetPlayerOpen } from '../player/returnTo';
+import type { ServerPlay } from '../video/mediaServer';
 
-type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number }[]; meta?: Task['meta']; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
+type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?: { url: string; name: string; localPath?: string; task?: Task; fileIndex?: number; meta?: Task['meta']; subtitles?: PlayOpts['subtitles']; startAt?: number; server?: ServerPlay; /** Its address asked only when it plays (its url a `kt-lazy:` stub). */ resolve?: () => Promise<string>; /** Its lasting id (player/source.ts memKey). */ memKey?: string }[]; meta?: Task['meta']; /** The file's lasting id when its address is not one (player/source.ts). */ memKey?: string;
+  /** A media server's item: the player tells the server what plays (src/video/mediaServer.ts). */ server?: ServerPlay; subtitles?: { url: string; name: string; lang?: string; isDefault?: boolean }[]; headers?: Record<string, string>; startAt?: number; forCaller?: boolean;
   /** An online source as the site gives it (its headers, HLS or not): another app gets it through the relay; the app's own player gets `inAppUrl()` (the proxy the web view needs). */ origin?: { url: string; headers: Record<string, string>; hls?: boolean }; inAppUrl?: () => Promise<string>;
   /** The app's own player: a fresh address when the one it plays has expired (src/player/streamGuard.ts). */ renew?: () => Promise<string>;
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
   /** Called when the player is left (back, the end): the chooser the stream was picked in is put back. */ after?: () => void;
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
   /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
-  /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean } };
+  /** A stream picked by itself: told when it does not start (src/player/player.ts). */ startup?: { ms: number; fail: (why: string) => boolean; stub?: (durationSec: number) => boolean } };
+export type { PlayOpts };
 export type PlayWith = 'ask' | 'app' | 'external';
 export const canPlayExternally = (): boolean => { const p = nativePlatform(); return p === 'android' || p === 'desktop'; };
 
@@ -93,7 +96,7 @@ function bare(url: string, name: string, meta?: { anilistId?: number; episode?: 
 }
 /** A task's file in the player: streamed while it comes, or the finished file from disk; the task's other videos as the playlist. */
 import { localPathOf } from '../engine/localPath';
-export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> = {}): Promise<void> {
+export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayOpts, 'start' | 'after' | 'another' | 'startup'> & { /** The player's title (default: the file's name). */ name?: string } = {}): Promise<void> {
   const eng = getEngine();
   // (A download still coming, played from where the user is — a card's Stream button —: the player's own screen opens at
   // once and waits for the stream's address and first data; Back there stops it and leaves the page as it was.)
@@ -104,12 +107,20 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
     const start = openStart({ title: first?.path.split('/').pop() ?? x.name, meta: x.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
     try { await playTaskFile(x, fileIndex, { ...extra, start }); } catch (e) { start.fail(String((e as Error).message ?? e), { retry: () => void playTaskFile(x, fileIndex, { ...extra, start }) }); }
     return;
-  } const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = f?.path.split('/').pop() ?? x.name;
+  } const { name: named, ...rest } = extra; const f = x.files.find((g) => g.index === fileIndex) ?? x.files[0]; const name = named || (f?.path.split('/').pop() ?? x.name);
   const localOf = (g: { index: number }) => localPathOf(x, g.index);
   const { localFileUrl } = await import('../player/files');
   const urlOf = async (g: { index: number; path: string; done: number; size: number }) => { const lp = localOf(g); if (fileComplete(x, g.index) && lp) { const u = await localFileUrl(lp); if (u) return u; } if (eng.streamUrl) return eng.streamUrl(x.id, g.index); return null; };
   const url = f ? await urlOf(f) : null; if (!url) { if (extra.start) { extra.start.fail(t('playerCantPlay'), { another: extra.another ?? extra.after }); return; } if (eng.open) await eng.open(x.id, fileIndex); else toast(t('playerCantPlay'), 'error'); return; }
   const vids = x.files.filter((g) => isVideo(g.path) && g.priority > 0);
-  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: x, fileIndex: g.index }))) : undefined;
-  await openPlayer(url, name, { task: x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...extra });
+  // (An anime download's file: its own episode in the meta the player reads — a batch's meta names none, a stream's only
+  // the first —: what is marked watched, AniList, Continue watching, the skip times. epIndex.ts episodeOfFile.)
+  const anime = !!(x.meta as { anilistId?: number } | undefined)?.anilistId;
+  const [E, S] = anime ? await Promise.all([import('../anime/epIndex'), import('../anime/epState')]) : [null, null];
+  const taskOf = (g: { index: number; path: string }): Task => (E && S ? { ...x, meta: { ...x.meta, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } as Task['meta'] } : x);
+  // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
+  // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
+  // player opens it (player.ts streamOf), the key its place is kept under.)
+  const playlist = vids.length > 1 ? await Promise.all(vids.map(async (g) => ({ url: g.index === f?.index ? url : !fileComplete(x, g.index) && eng.streamUrl ? `stream:/${x.id}/${g.index}` : (await urlOf(g)) ?? '', name: g.path.split('/').pop() ?? g.path, localPath: fileComplete(x, g.index) ? localOf(g) : undefined, task: taskOf(g), fileIndex: g.index }))) : undefined;
+  await openPlayer(url, name, { task: f ? taskOf(f) : x, fileIndex, localPath: f && fileComplete(x, f.index) ? localOf(f) : undefined, playlist: playlist?.filter((p) => p.url), ...rest });
 }

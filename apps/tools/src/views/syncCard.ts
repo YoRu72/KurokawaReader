@@ -104,6 +104,12 @@ function serviceBlock(svc: SvcId, redraw: () => void, syncing: (s: SvcId) => boo
     kids.push(h('div', { class: 'row-actions sync-btns' },
       h('button', { type: 'button', class: 'btn tonal sync-now', disabled: run, onclick: () => void syncOnce(svc, redraw) }, icon('refresh'), run ? t('syncing') : t('syncNow')),
       h('button', { type: 'button', class: 'btn tonal sync-out', onclick: async () => { const { signOut } = await import('../sync/device'); await signOut(def, () => store.forget(svc)); toast(t('syncSignedOut', { name: def.name })); redraw(); } }, icon('close'), t('syncSignOut'))));
+    // (Beyond the sync: Trakt's own lists brought into Collections; Simkl's lists by status and the profile's numbers.)
+    kids.push(h('div', { class: 'row-actions sync-btns sync-more' }, svc === 'trakt'
+      ? h('button', { type: 'button', class: 'btn tonal sync-lists', onclick: async (ev: Event) => { const b = ev.currentTarget as HTMLButtonElement; b.disabled = true;
+        try { const r = await (await import('../sync/listsImport')).importTraktLists(); toast(r.lists ? t('trkListsDone', { n: localDigits(r.lists), m: localDigits(r.added) }) : t('trkListsNone')); }
+        catch (e) { toast(errText(def.name, (e as { why?: string }).why ?? 'bad'), 'error', 5000); } finally { b.disabled = false; } } }, icon('list'), t('trkLists'))
+      : h('button', { type: 'button', class: 'btn tonal sync-sk-lists', onclick: () => void import('./simklLists').then((m) => m.simklListsSheet()) }, icon('list'), t('skLists'))));
     const p = st.prefs; const set = (x: Partial<store.Prefs>) => store.setPrefs(svc, x);
     kids.push(
       sw(t('syncScrobble'), p.scrobble, (v) => set({ scrobble: v }), 'sync-sw-scrobble', t('syncScrobbleHint')),
@@ -120,13 +126,17 @@ function serviceBlock(svc: SvcId, redraw: () => void, syncing: (s: SvcId) => boo
 export function syncCard(card: (id: string, title: string, ...kids: (Node | null)[]) => HTMLElement): HTMLElement {
   const inner = h('div', { class: 'sync-body' });
   let syncing: (s: SvcId) => boolean = () => false;
+  // (The Stremio account, a module of its own: a place kept for it until it is here.)
+  let stremio: ((redraw: () => void) => HTMLElement) | null = null;
   const draw = () => {
     inner.replaceChildren(
       h('p', { class: 'hint sync-hint' }, t('syncHint')),
       ...SERVICES.map((s) => serviceBlock(s, draw, syncing)),
+      stremio ? stremio(draw) : h('div', { class: 'sync-svc', 'data-svc': 'stremio', 'aria-busy': 'true' }),
       h('div', { class: 'sync-all' }, sw(t('syncRewatch'), store.rewatchNew(), (v) => store.setRewatchNew(v), 'sync-sw-rewatch', t('syncRewatchHint'))));
   };
   void import('../sync/run').then((m) => { syncing = m.syncing; });
+  void import('./stremioBlock').then((m) => { stremio = m.stremioBlock; if (el.isConnected) now(); else draw(); });
   const el = card('sync', t('syncTitle'), inner);
   // (Redrawn on a change, unless a field of it is being typed in: then when it is left.)
   let seen = false; let off: (() => void) | null = null;

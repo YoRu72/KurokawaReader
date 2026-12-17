@@ -10,7 +10,7 @@
 // A stream copy («Fast, no re-encode») begins on the keyframe at or before A; when that keyframe is A itself and
 // nothing about the picture changes, the copy is used by itself (exact and fast).
 import { captureIO, type ProbeInfo, type SubPlan } from './io';
-import { enqueue, subPlan, extractSub, currentGifEncoder, type CaptureJob, type JobResult, type Ctl } from './job';
+import { enqueue, subPlan, extractSub, currentGifEncoder, notePartDir, type CaptureJob, type JobResult, type Ctl } from './job';
 import { canCopy, clipAttempts, concatArgs, concatList, estimateClip, cropBox, GIF_MAX, softProblem, type ClipOutput, type ClipQuality, type ClipRequest, type ClipRes, type ClipShape, type ClipSubsMode } from './clipPlan';
 import { unique, safePart } from './naming';
 import { segTime, type Segment } from './segments';
@@ -142,6 +142,8 @@ async function clipTask(job: CaptureJob, c: Ctl, epId: string, segs: Segment[], 
   const io = captureIO(); const ep = findEp(getLib(), epId); if (!ep) throw new Error('gone');
   const src = ep.src; const probe = await probeOf(src); const phone = io.kind === 'android'; const d = desk();
   const dir = spec.dest || await clipsDir(); await io.mkdir(dir).catch(() => undefined);
+  // (A clip is written as «name.kt-part.ext» here: the folder recorded, so an export killed with the app is swept at the next start.)
+  if (io.kind !== 'web') notePartDir(dir);
   const taken = new Set((await io.names(dir)).map((x) => x.toLowerCase()));
   const groups: Segment[][] = spec.join && segs.length > 1 && spec.output !== 'gif' ? [segs] : segs.map((s) => [s]);
   const lens = groups.map((g) => g.reduce((t, s) => t + Math.max(0, (spec.output === 'gif' ? Math.min(s.b, s.a + GIF_MAX) : s.b) - s.a), 0)); const total = Math.max(0.1, lens.reduce((a, b) => a + b, 0));

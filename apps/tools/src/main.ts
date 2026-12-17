@@ -12,6 +12,11 @@ import './theme/editor.css';
 import './styles/glass-tools.css';
 import './styles/pclayout.css';
 import './styles/settingspc.css';
+import './styles/desk.css';
+import './styles/pcwide.css';
+import './styles/playerstreams.css';
+import './styles/extras.css';
+import './styles/tvmode.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
@@ -21,15 +26,18 @@ import { noteTab, tabPath } from './ui/backstack';
 const backNav = () => import('./ui/backnav');
 import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY, setUiFontModule } from './settings';
 import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
+import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
+import './styles/tmdb.css';
 import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
-import { registerNativePlugins, isNative, nativePlatform } from './native';
+import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
 import { downloadsView } from './views/downloads';
 import { getEngine, onEngineChange } from './engine';
 import type { Task } from './engine/types';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
+import './styles/phonesheets.css';
 import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
@@ -45,11 +53,13 @@ window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String
 window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
 let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>();
 
+/** A failed page's «Report this»: the bug report filled with the failure (views/bugReport.ts, loaded then). */
+const reportBtn = (e: unknown): HTMLElement => h('button', { type: 'button', class: 'btn text kt-report-this', onclick: () => void import('./views/bugReport').then((m) => m.reportError(e)) }, t('bugRepThis'));
 function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): HTMLElement & { dispose?: () => void } {
   const shell = h('div', { class: 'view' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
   let inner: (HTMLElement & { dispose?: () => void }) | null = null; let gone = false;
   shell.dispose = () => { gone = true; inner?.dispose?.(); };
-  void make().then((el) => { if (gone) { el.dispose?.(); return; } inner = el; shell.replaceChildren(el); }).catch((e) => { console.error(e); shell.replaceChildren(h('p', { class: 'center' }, String((e as Error)?.message ?? e))); });
+  void make().then((el) => { if (gone) { el.dispose?.(); return; } inner = el; shell.replaceChildren(el); }).catch((e) => { console.error(e); shell.replaceChildren(h('div', { class: 'center' }, h('p', null, String((e as Error)?.message ?? e)), reportBtn(e))); });
   return shell;
 }
 
@@ -57,15 +67,20 @@ function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): 
 const ALL_DESTS = (): [string, string, string, () => void][] => navPlacesAll(getSettings()).map(([id, ic, key, path]) => [id, ic, key, () => goTab(id, path)]);
 /** The places in the reader's order, those hidden left out (Settings always there, always last). */
 const DESTS = (): [string, string, string, () => void][] => {
-  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set(s.navHidden ?? []);
+  // (A profile's places locked by parental controls hidden as well, until the parent PIN — library/parentalGate.ts.)
+  const s = getSettings(); const all = ALL_DESTS(); const order = s.navOrder ?? []; const hidden = new Set([...(s.navHidden ?? []), ...lockedPlaces(activeProfile().id)]);
   const rank = (n: string) => { const i = order.indexOf(n); return i < 0 ? 100 + all.findIndex((d) => d[0] === n) : i; };
   // (A phone's bar too full for them all keeps its main places and puts the rest in its «≡» menu — buildNav.)
   const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
-const isPc = () => (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
+// (TV mode — Settings → Controllers & TV, ui/padMap.ts: «auto» is on for Android with no touch screen and no mouse.
+// Read here, without that module, so the big layout is there at the first paint; a TV takes the computer's rail.)
+const tvOn = (): boolean => { try { const v = localStorage.getItem('kt.tvmode'); return v === 'on' || (v !== 'off' && window.Capacitor?.getPlatform?.() === 'android' && matchMedia('(any-pointer: none)').matches); } catch { return false; } };
+document.documentElement.classList.toggle('tv-mode', tvOn());
+const isPc = () => (document.documentElement.classList.contains('tv-mode') && matchMedia('(min-width: 720px)').matches) || (!!window.kurokawaTools && matchMedia('(min-width: 720px)').matches) || wide.matches;
 let nav: HTMLElement | null = null;
 function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
@@ -130,13 +145,14 @@ function railKeys(nav: HTMLElement): HTMLElement {
   });
   return nav;
 }
-/** The animated background (a computer, when chosen): its module fetched only then, after the first screen. */
+/** The animated background (a computer, when chosen) or a wallpaper of the reader's own (a phone too): its module
+ *  fetched only then, after the first screen. */
 let abg = false;
-function animBg(): void { const s = getSettings(); if (!abg && !(isPc() && s.animBg && s.animBg !== 'off')) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
-/** The sidebar folded: as chosen, or by itself in a window too narrow for it. */
+function animBg(): void { const b = getSettings().animBg; if (!abg && !(b && b !== 'off' && (isPc() || b.startsWith('scene:user:')))) return; abg = true; void import('./theme/animbg').then((m) => m.syncAnimBg()); }
+/** The sidebar folded: as chosen (not chosen yet: unfolded only on a wide window), or by itself in a window too narrow for it. */
 function fitRail(): void {
   let chosen: string | null = null; try { chosen = localStorage.getItem(RAIL_KEY); } catch { /* private */ }
-  document.documentElement.classList.toggle('rail-mini', chosen !== '0');
+  document.documentElement.classList.toggle('rail-mini', (chosen ? chosen !== '0' : innerWidth < 1440) || innerWidth < 1000);
 }
 window.addEventListener('resize', () => { if (isPc()) fitRail(); }, { passive: true });
 window.addEventListener('kt-rail', fitRail);
@@ -177,9 +193,13 @@ function markNav(r: Route): void {
   nav?.querySelectorAll<HTMLElement>('[data-dest], [data-menu]').forEach((b) => { const on = b.dataset.dest ? b.dataset.dest === dest : b.dataset.menu!.split(',').includes(dest); b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 wide.addEventListener('change', placeNav);
+window.addEventListener('kt:tvmode', () => { document.documentElement.classList.toggle('tv-mode', tvOn()); placeNav(); });
+// (A game controller: its module only once one is used — ui/gamepad.ts —, at once in TV mode for the remote's arrows.)
+const padGo = (e?: Event): void => void import('./ui/gamepad').then((m) => m.startGamepad(e as GamepadEvent | undefined));
+window.addEventListener('gamepadconnected', padGo, { once: true }); if (document.documentElement.classList.contains('tv-mode')) padGo();
 
 function mount(route: Route): void {
-  try { mountInner(route); } catch (e) { console.error(e); currentKey = ''; current?.remove(); current = h('div', { class: 'view' }, h('div', { class: 'body' }, h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('p', null, t('crashBody')), h('pre', { class: 'crash-detail', dir: 'ltr' }, `${String((e as Error)?.message ?? e)}\n${String((e as Error)?.stack ?? '').slice(0, 1200)}`), h('button', { type: 'button', class: 'btn tonal', onclick: () => { currentKey = ''; mount(parseRoute()); } }, t('retry'))))) as HTMLElement & { dispose?: () => void }; app.appendChild(current); }
+  try { mountInner(route); } catch (e) { console.error(e); currentKey = ''; current?.remove(); current = h('div', { class: 'view' }, h('div', { class: 'body' }, h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('alert')), h('h2', null, t('crashTitle')), h('p', null, t('crashBody')), h('pre', { class: 'crash-detail', dir: 'ltr' }, `${String((e as Error)?.message ?? e)}\n${String((e as Error)?.stack ?? '').slice(0, 1200)}`), h('button', { type: 'button', class: 'btn tonal', onclick: () => { currentKey = ''; mount(parseRoute()); } }, t('retry')), reportBtn(e)))) as HTMLElement & { dispose?: () => void }; app.appendChild(current); }
 }
 function mountInner(route: Route): void {
   const key = JSON.stringify(route);
@@ -210,7 +230,9 @@ function mountInner(route: Route): void {
     markNav(route); return;
   }
   if (back) { back.el.dispose?.(); back.el.remove(); kept.delete(dest); }
-  switch (route.name) {
+  // (A place parental controls locked for this profile: the parent PIN asked first — views/parental.ts.)
+  if (lockedPlaces(activeProfile().id).includes(dest)) current = lazyView(() => import('./views/parental').then((m) => m.lockedView(dest)));
+  else switch (route.name) {
     case 'task': current = lazyView(() => import('./views/task').then((m) => m.taskView(route.id))); break;
     case 'settings': current = lazyView(() => import('./views/settings').then((m) => m.settingsView(route.section))); break;
     case 'addons': current = lazyView(() => import('./views/settings').then((m) => m.settingsView('addons'))); break;
@@ -236,6 +258,8 @@ function mountInner(route: Route): void {
       // anything else into the Add sheet.
       const u = route.u ?? '';
       // (A link that adds a manifest add-on: a sheet that shows its host and asks first — never installed by itself.)
+      // (A shared title link, kurokawatools://title/<kind>/<id>: the title's page — library/titleLink.ts.)
+      if (/^kurokawatools:\/\/title\//i.test(u)) { current = downloadsView(); void import('./library/titleLink').then((m) => m.openTitleLink(u)); break; }
       if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { current = downloadsView(); void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); break; }
       const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
       if (al || mal) {
@@ -267,7 +291,11 @@ function mountInner(route: Route): void {
 }
 
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
-await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.()]);
+// (A video another app handed over — native KtHanded, player/handedIn.ts —: asked for with them, so the player's
+// opening screen, not another page, is the first thing drawn; then taken again whenever the phone says so.)
+const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken> } | null) : null;
+if (ktp) addEventListener('kt:handed', () => void handedIn().then((m) => m.handed()));
+const [, , handedFirst] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null)]);
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
 // (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
@@ -302,6 +330,8 @@ else {
   wireUndoKeys();
   streamHooks.recordWhere = (id, names) => { void import('./tv/alerts').then((m) => m.recordWhere(id, names)); };
   onSettingsChange((s) => { applyChrome(s); const want = navKey(s); if ((nav?.dataset.addons ?? '') !== want) placeNav(); animBg(); });
+  // (The screensaver, when chosen: its idle watch fetched only then — ui/screensaver.ts.)
+  const saver = (s = getSettings()) => { if (s.screensaver) void import('./ui/screensaver').then((m) => m.watchIdle()); }; saver(); onSettingsChange(saver);
   void import('./downloads/power').then((m) => m.applyPower());
   // (Once after 0.21 moved an install back to «Expressive 3»: the snackbar that says so and can undo it.)
   try { if (localStorage.getItem(MAIN_NOTE_KEY)) afterFirstPaint(() => window.setTimeout(() => void import('./theme/mainNote').then((m) => m.showMainNote()), 700)); } catch { /* private mode */ }
@@ -320,7 +350,9 @@ else {
     const ho = () => import('./handover'); const hs = () => import('./ui/handoversheet');
     try { Object.defineProperty(window, '__KT_HANDOVER__', { configurable: true, value: Object.freeze({ make: () => ho().then((m) => m.makeHandover()), beforeInstall: () => hs().then((m) => m.handoverBeforeInstall()), snapshot: () => ho().then((m) => m.profileSnapshot()), atStart: () => hs().then((m) => m.handoverAtStart()), restore: (dir?: string, mode?: 'auto' | 'copy' | 'merge') => ho().then(async (m) => { const f = await m.handoverApi()!.find!(dir); return m.restoreHandover(f, undefined, { mode }); }) }) }); } catch { /* defined already */ }
   }
-  if ((window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') void import('./ui/firstrun').then((m) => m.startScreens()).catch(() => undefined);
+  if ((window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri') void import('./ui/firstrun').then((m) => m.startScreens()).catch(() => undefined)
+  // (Phone and web: the first start's setup in steps, ui/onboard.ts — loaded only while it is not done.)
+  else try { if (localStorage.getItem('kt.onboard') !== 'done' && !navigator.webdriver) { const fresh = !localStorage.getItem('kt.settings'); void import('./ui/onboard').then((m) => m.startOnboarding(fresh)).catch(() => undefined); } } catch { /* private mode */ }
   // (After the hand-over: the downloads both versions share run in one of them — told when the other holds them.)
   if ((window as unknown as { kurokawaHandover?: { owner?: unknown } }).kurokawaHandover?.owner) void import('./ui/ownersheet').then((m) => m.startOwnerWatch()).catch(() => undefined);
   else if ((window as unknown as { kurokawaHandover?: { shell?: string } }).kurokawaHandover?.shell === 'electron') window.setTimeout(() => void import('./rustswitch').then((m) => m.offerRustSwitch()).catch(() => undefined), 20000);
@@ -338,11 +370,14 @@ else {
   onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });
   // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
   window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
+  // (A setting that changes what kept screens show — the TV keys, views/tvKeys.ts —: they are made anew when next opened.)
+  window.addEventListener('kt:forget', () => { for (const k of kept.values()) { k.el.dispose?.(); k.el.remove(); } kept.clear(); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
   // comes back after Android ended its renderer; ui/restore.ts decides whether this start is such a return.)
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
+  if (handedFirst?.play || handedFirst?.waiting) await handedIn().then((m) => { void m.handed(handedFirst); });
   mount(parseRoute());
   // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
   if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
@@ -357,11 +392,15 @@ else {
   // so the first other screen opened does not wait for them.)
   { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(() => void loadRest(), { timeout: 1500 }); else setTimeout(() => void loadRest(), 300); }
   // (Extractions a crash or a stop left half done: the computer tidies finished ones whose Undo offer ended, once, when idle; Files shows the rest.)
+  // (The phone remote, when it was left on: started again a moment after the first screen — src/remote/host.ts.)
+  if (getSettings().remote?.on && (window.kurokawaTools as unknown as { remote?: unknown } | undefined)?.remote) setTimeout(() => void import('./remote/host').then((m) => m.startRemote()).catch(() => {}), 2500);
   if ((window.kurokawaTools as unknown as { archiveShelf?: unknown } | undefined)?.archiveShelf) { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; const run = () => void import('./views/extractShelf').then((m) => m.shelfAtStart()).catch(() => {}); if (idle) idle(run, { timeout: 5000 }); else setTimeout(run, 2000); }
   void import('./downloads/relink').then((m) => m.startAutoRelink());
   // (The offer to undo a restore, and the update check's code — it waits 3 s before it asks anyway —: nobody waits for them.)
   void import('./backup').then((m) => m.offerRestoreUndo());
   void import('./updates').then((m) => m.scheduleAutoCheck());
+  // (Caches grown too large, or the site's storage near its quota: trimmed once, well after start — storage/recovery.ts.)
+  window.setTimeout(() => void import('./storage/recovery').then((m) => m.proactiveStorageCleanup()).catch(() => undefined), 20000);
   void import('./ui/gestures').then((g) => g.pageSwipe({
     enabled: () => getSettings().swipeTabs !== false,
     view: () => current,
@@ -401,7 +440,7 @@ else {
   // (A video or a sound opened with «Kurokawa Player» from another app: straight into the player, where it asked.)
   // (A phone app's answer that came after Android let this app go: Capacitor hands it back on the next start.)
   try { (window.Capacitor as unknown as { Plugins?: { App?: { addListener?(ev: string, fn: (r: { pluginId?: string; methodName?: string; data?: unknown }) => void): unknown } } } | undefined)?.Plugins?.App?.addListener?.('appRestoredResult', (r) => { if (r?.pluginId === 'KurokawaTools' && r.methodName === 'openPlayerApp') void import('./player/external/run').then((m) => m.restoredResult(r.data as never)); }); } catch { /* no App plugin */ }
-  window.addEventListener('kt:play', (e) => { const d = (e as CustomEvent<{ url: string; name: string; path?: string; position?: number; headers?: Record<string, string>; subs?: string[]; meta?: { title?: string; anilistId?: number; imdbId?: string; season?: number; episode?: number } }>).detail; if (!d?.url) return; void import('./views/player').then((m) => m.openPlayer(d.url, d.name || 'video', { localPath: d.path, startAt: d.position, headers: d.headers, forCaller: true, ...(d.meta ? { meta: d.meta } : {}), subtitles: (d.subs ?? []).map((u, i) => ({ url: u, name: u.split('/').pop()?.split('?')[0] || `subtitle ${i + 1}`, isDefault: i === 0 })) })); });
+  window.addEventListener('kt:play', (e) => void handedIn().then((m) => m.play((e as CustomEvent).detail)));
   window.addEventListener('kt:open', (e) => { const u = (e as CustomEvent<string>).detail; if (u) navigate(`/add?u=${encodeURIComponent(u)}`); });
   // (The app started again while a video was open in its player: back to that page, its history — player/returnTo.ts.)
   try { if (localStorage.getItem('kt.tmp.playerFrom')) void import('./player/returnTo').then((m) => m.restoreAtStart()); } catch { /* none */ }

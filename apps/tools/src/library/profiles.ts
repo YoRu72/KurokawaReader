@@ -1,12 +1,12 @@
 // Profiles: up to six people on one device, each with their own watch history, continue watching, library and
-// collections, player memories and home layout; the app's settings, downloads, add-ons and sign-ins stay shared.
+// collections, player memories, home layout, search histories and episode notes (anime/notes.ts, in the database); the app's settings, downloads, add-ons and sign-ins stay shared.
 // The first profile keeps the keys the app always used (nothing moves, so nothing can be lost); every other profile
 // keeps its own copy of the same stores under «kt.p.<id>.». A PIN is kept salted and hashed (PBKDF2), never as typed;
 // five wrong tries in a row make the next wait 30 s. A profile deleted stays until the app closes (Undo brings it
 // back); only then are its stores emptied. Switching reloads the page, so no module keeps the other profile's data.
 
 /** The stores that belong to a profile (each read through `pk`). */
-export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.tv.alerts', 'kt.tv.genres', 'kt.tv.unseen'] as const;
+export const PROFILE_KEYS = ['kt.player.memory', 'kt.tv.seen', 'kt.tv.watchlist', 'kt.watchedTasks', 'kt.collections', 'kt.home.layout', 'kt.cw', 'kt.lib.view', 'kt.lib.hist', 'kt.lib.histNames', 'kt.tv.alerts', 'kt.tv.alertsUnseen', 'kt.tv.genres', 'kt.tv.unseen', 'kt.searchHistory.anime', 'kt.searchHistory.tv', 'kt.queue', 'kt.queue.stopAtEnd', 'kt.ratings', 'kt.detail.layout', 'kt.taste.genres', 'kt.tv.taste', 'kt.tv.votes', 'kt.tv.taste.done'] as const;
 export type ProfileKey = typeof PROFILE_KEYS[number];
 export const MAX_PROFILES = 6;
 export const PIN_TRIES = 5; export const PIN_WAIT_MS = 30_000;

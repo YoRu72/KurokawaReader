@@ -84,7 +84,7 @@ const serve = () => http.createServer((req, res) => {
   check('reset takes it all back', !(await p.$eval('.kt-video', (v) => v.style.transform)));
   // Bookmarks.
   await seek(4); await p.waitForTimeout(150);
-  await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Bookmarks' }).click(); await p.locator('.sheet .btn.primary', { hasText: 'Bookmark' }).click(); await p.waitForTimeout(150);
+  await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Bookmarks' }).click(); await p.locator('.sheet .kt-stop-add').click(); await p.waitForTimeout(150);
   check('a bookmark on the bar and remembered', (await p.$$('.kt-seek .kt-bm')).length === 1 && await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('kt.player.memory'))).some((m) => (m.marks || []).length === 1)));
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   // Jump to a time.
@@ -145,11 +145,39 @@ const serve = () => http.createServer((req, res) => {
     if (kf < 6.95) check('…and says where it starts', /starts at 0:0\d/.test(card));
     await p.evaluate(() => { window.__ffOn = false; document.querySelectorAll('.clip-tray').forEach((e) => e.remove()); });
   }
+  // CHAP1 — the clipper: the timeline zoomed around A and B with the video's pictures along it, Opening / Ending (none
+  // found in this file: offered, not pressable), «Remove this part» — the whole video saved without 2–4 s, really cut.
+  {
+    await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()); window.__ffOn = true; });
+    await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Cut a clip' }).click(); await p.waitForSelector('.sheet .cut-track');
+    for (const [i, v] of [[0, '00:00:02.000'], [1, '00:00:04.000']]) { const inp = p.locator(`.sheet .cut-end >> nth=${i} >> input`); await inp.fill(v); await inp.dispatchEvent('change'); }
+    await p.waitForTimeout(1500);
+    const tl = await p.evaluate(() => { const w = [...document.querySelectorAll('.sheet .cut-win-t')].map((e) => e.textContent); const a = document.querySelector('.sheet .cut-h.a').style.left; return { w, a, cells: document.querySelectorAll('.sheet .cut-thumb').length, pics: document.querySelectorAll('.sheet .cut-thumb canvas').length, op: document.querySelector('.sheet [data-act="op"]')?.disabled, ed: document.querySelector('.sheet [data-act="ed"]')?.disabled }; });
+    console.log('timeline:', JSON.stringify(tl));
+    check('clipper: the timeline zoomed around A and B (not the whole 12 s), A inside it, the video\'s pictures along it', tl.w[0] === '00:00.000' && tl.w[1] === '00:10.000' && parseFloat(tl.a) > 10 && tl.cells >= 4 && tl.pics >= 2);
+    check('clipper: Opening and Ending offered, not pressable with none found', tl.op === true && tl.ed === true);
+    await p.click('.sheet [data-act="whole"]'); check('clipper: the whole video at a tap', /^00:00\.000,00:12\.\d+$/.test(await p.$$eval('.sheet .cut-win-t', (e) => e.map((x) => x.textContent).join())));
+    if (process.env.CUT_SHOTS) await p.screenshot({ path: process.env.CUT_SHOTS });
+    await p.locator('.sheet .cut-outcome .pick-btn').click(); await p.locator('.sheet .dest-row', { hasText: 'Remove this part' }).last().click(); await p.waitForTimeout(100);
+    check('clipper: removing — said it re-encodes', /re-encoded/.test(await p.$eval('.sheet .cut-outcome', (e) => e.textContent)));
+    if (process.env.CUT_SHOTS) await p.screenshot({ path: process.env.CUT_SHOTS.replace(/\.png$/, '-remove.png') });
+    await p.click('.sheet .btn.primary:has-text("Export")');
+    await p.waitForSelector('.clip-card.done', { timeout: 60000 }).catch(() => {});
+    const out = fs.readdirSync(MEDIA).find((f) => /^clip cut 000002000-000004000\.(mp4|mkv)$/.test(f));
+    const dur = out ? Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(MEDIA, out)]).toString()) : 0;
+    console.log('removed:', out, dur); check('clipper: «Remove this part» — the video saved without 2–4 s (12 s → 10 s)', !!out && Math.abs(dur - 10) < 0.5);
+    await p.evaluate(() => { window.__ffOn = false; document.querySelectorAll('.clip-tray').forEach((e) => e.remove()); });
+    // (The sheet's range is the player's A/B loop: put back as the fast clip left it, 7–11 s, for the walks after.)
+    await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+    await p.keyboard.press('a'); await seek(7); await p.waitForTimeout(80); await p.keyboard.press('a'); await seek(11); await p.waitForTimeout(80); await p.keyboard.press('a');
+  }
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   // The preferences panel.
   await p.click('.kt-top button[aria-label="More"]'); await p.locator('.sheet .dest-row', { hasText: 'Player settings' }).click(); await p.waitForSelector('.sheet .pp-group');
   const groups = await p.$$eval('.sheet .pp-group > summary', (e) => e.map((x) => x.textContent)); console.log('groups:', groups.join(' | '));
-  check('the groups of preferences (the decoder\'s too, on a phone)', groups.length === 11 || (groups.length === 12 && groups.includes('Decoder')));
+  // (The full-screen clock's own group since the player look options; the decoder's only on a phone.)
+  const wantGroups = ['Appearance', 'Full-screen clock', 'Layout', 'Seek bar', 'Gestures', 'Controls', 'Playback', 'Chapters', 'Subtitles', 'Sound', 'Picture', 'Recovery & stats'];
+  check('the groups of preferences (the decoder\'s too, on a phone)', groups.filter((g) => g !== 'Decoder').join('|') === wantGroups.join('|') && groups.length <= wantGroups.length + 1);
   // A subtitle from a file: a site's .zip (a season — the playing episode's taken), a .gz, and one dropped on the
   // player from the computer.
   {
@@ -189,14 +217,17 @@ const serve = () => http.createServer((req, res) => {
     check('the plain lines drawn in it', /Caladea/.test(ff), ff);
   }
   {
-    // The buttons where the reader wants them: the screenshot put on the top bar from Tools → Layout.
+    // The buttons where the reader wants them: Tools → Layout opens the live editor (a phone); the screenshot put in
+    // the top right region, then Cancel puts it back.
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     await p.evaluate(() => document.querySelector('.kt-bottom button[aria-label="Tools"]').click()); await p.waitForSelector('.kt-tool-grid');
-    await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /Layout|layout/.test(b.textContent))?.click()); await p.waitForSelector('.kt-layout .dest-row');
-    await p.locator('.kt-layout .dest-row', { hasText: 'Screenshot' }).locator('.kt-place .chip >> nth=1').click(); await p.waitForTimeout(300);
-    check('a tool put on the top bar from the layout', await p.$eval('.kt-top-tools', (e) => !!e.querySelector('[aria-label="Screenshot"]')));
-    await p.locator('.kt-layout .dest-row', { hasText: 'Screenshot' }).locator('.kt-place .chip >> nth=1').click(); await p.waitForTimeout(200);
-    check('…and taken off again', await p.$eval('.kt-top-tools', (e) => !e.querySelector('[aria-label="Screenshot"]')));
+    await p.evaluate(() => [...document.querySelectorAll('.sheet button')].find((b) => /Layout|layout/.test(b.textContent))?.click()); await p.waitForSelector('.kt-led');
+    await p.click('.kt-bottom [data-lbtn="shot"]'); await p.evaluate(() => [...document.querySelectorAll('.kt-led-acts .btn')].find((b) => /Move to region/.test(b.textContent)).click()); await p.waitForSelector('.sheet .dest-row');
+    await p.evaluate(() => [...document.querySelectorAll('.sheet .dest-row')].find((r) => /Top right/.test(r.textContent)).querySelector('input').click());
+    await p.waitForTimeout(300);
+    check('a tool put on the top bar from the layout', await p.$eval('.kt-top', (e) => !!e.querySelector('[aria-label="Screenshot"]')));
+    await p.click('.kt-led-cancel'); await p.waitForTimeout(200);
+    check('…and back where it was after Cancel', await p.$eval('.kt-top', (e) => !e.querySelector('[aria-label="Screenshot"]')) && !(await p.$('.kt-led')));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   }
   {

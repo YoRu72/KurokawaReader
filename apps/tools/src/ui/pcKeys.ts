@@ -3,7 +3,16 @@
 //   F5       the page loaded again (its data asked for anew: «kt:fresh» lets the kept answers go), never the whole app reloaded;
 //   Enter    a focused row or card that is not a button opens as a click would.
 // Esc (sheets, menus, panes, a selection) and Alt+← (back) are ui/backnav.ts's; Delete is each list's own (with its question).
+// And the app's own keys, changeable in Settings → Shortcuts (ui/appKeyTable.ts): / the search field, Ctrl+K the Search
+// page, Ctrl+, Settings, Ctrl+Tab / Ctrl+Shift+Tab the next and previous place, Ctrl+1–9 a place by its number, F11 the
+// window's full screen, Ctrl+= / Ctrl+- / Ctrl+0 the interface's size. None while the player is open.
 import { getEngine } from '../engine';
+import { navigate } from '../router';
+import { toast } from './dom';
+import { t } from '../i18n';
+import { getSettings, updateSettings } from '../settings';
+import { comboOf } from '../player/keyTable';
+import { appActionFor, loadAppKeys, scaleStep } from './appKeyTable';
 
 const typing = (e: Event): boolean => !!(e.target as HTMLElement | null)?.matches?.('input, textarea, select, [contenteditable], [contenteditable] *');
 const shown = (e: Element): boolean => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -27,9 +36,53 @@ export function refreshPage(): void {
   if (page.querySelector('.downloads-view')) { void getEngine().list().catch(() => undefined); return; }
   window.dispatchEvent(new Event('kt:remount'));
 }
+/** The places of the menu, in its order (Settings last). */
+const places = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.nav-rail [data-dest], .bottom-nav [data-dest]')];
+/** One of the app's keys done (true: the key was used). */
+export function runAppKey(id: string, n?: number): boolean {
+  switch (id) {
+    case 'focusSearch': return focusSearch();
+    case 'openSearch': navigate('/search'); return true;
+    case 'openSettings': navigate('/settings'); return true;
+    case 'nextPlace': case 'prevPlace': case 'goPlace': {
+      const ps = places(); if (!ps.length) return false;
+      let to: HTMLElement | undefined;
+      if (id === 'goPlace') to = ps[(n ?? 1) - 1];
+      else { const at = ps.findIndex((b) => b.classList.contains('active')); const step = id === 'nextPlace' ? 1 : -1; to = ps[((at < 0 ? 0 : at + step) + ps.length) % ps.length]; }
+      if (!to) return false; to.click(); return true;
+    }
+    case 'fullscreen': {
+      const page = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => undefined);
+      // (The computer app: the window itself full screen (titlebar.rs); an older shell without it, or a browser: the page.)
+      const tb = (window as unknown as { __KT_SHELL__?: string; kurokawaTools?: { titleBar?(o: { act: string }): Promise<unknown> } });
+      if (tb.__KT_SHELL__ === 'tauri' && tb.kurokawaTools?.titleBar && !document.fullscreenElement) void tb.kurokawaTools.titleBar({ act: 'fullscreen' }).catch(() => page());
+      else void page();
+      return true;
+    }
+    case 'scaleUp': case 'scaleDown': case 'scaleReset': {
+      const cur = getSettings().uiScale || 100; const next = scaleStep(cur, id === 'scaleUp' ? 1 : id === 'scaleDown' ? -1 : 0);
+      if (next !== cur) updateSettings({ uiScale: next });
+      toast(`${t('uiScale')}: ${next}%`);
+      return true;
+    }
+  }
+  return false;
+}
 let on = false;
 export function startPcKeys(): void {
   if (on) return; on = true;
+  // (Capture: the webview takes Ctrl+Tab and Ctrl+= for itself before a listener of the page's would hear them.)
+  window.addEventListener('keydown', (e) => {
+    if (!document.documentElement.classList.contains('pc') || e.defaultPrevented) return;
+    // (The player's keys are its own; a key being chosen in Settings → Shortcuts is that key, not its action.)
+    if (document.querySelector('.player-view, .kt-key-chip.capturing')) return;
+    const c = comboOf(e); if (!c) return;
+    const hit = appActionFor(c, loadAppKeys()); if (!hit) return;
+    // (A plain key — «/» — is a letter typed in a field; a sheet in front keeps every key but full screen.)
+    if (typing(e) && !/^(Ctrl|Alt)\+|^F\d/.test(c)) return;
+    if (document.querySelector('.sheet') && hit.id !== 'fullscreen' && !hit.id.startsWith('scale')) return;
+    if (runAppKey(hit.id, hit.n)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (!document.documentElement.classList.contains('pc') || e.defaultPrevented) return;
     const mod = e.ctrlKey || e.metaKey; const k = e.key;

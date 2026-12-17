@@ -50,6 +50,52 @@ public class RuT {
     eq("resumed, then paused again before it stopped", KtDlRules.restartAfterStop(true, true, "paused"), false);
     eq("not resumed", KtDlRules.restartAfterStop(false, false, "paused"), false);
     eq("removed meanwhile", KtDlRules.restartAfterStop(true, false, "removed"), false);
+    // The same torrent asked again (episode 4 of a batch whose episode 3 is in the list): joined, never a second task.
+    String hx = "0123456789abcdef0123456789abcdef01234567";
+    eq("the same info-hash: joins the one there", KtDlRules.sameTorrent(hx, "torrent", hx, "downloading"), true);
+    eq("the same, written in capitals", KtDlRules.sameTorrent(hx, "torrent", hx.toUpperCase(Locale.ROOT), "done"), true);
+    eq("a failed one is not joined (never in the session)", KtDlRules.sameTorrent(hx, "torrent", hx, "failed"), false);
+    eq("another torrent", KtDlRules.sameTorrent(hx, "torrent", "ff" + hx.substring(2), "done"), false);
+    eq("a file download is never a torrent", KtDlRules.sameTorrent(hx, "http", hx, "done"), false);
+    eq("no hash read", KtDlRules.sameTorrent(null, "torrent", null, "done"), false);
+    eq("ep 3 wanted, then ep 4: both", Arrays.toString(KtDlRules.mergeWanted(new int[] { 0, 0, 0, 1 }, new int[] { 0, 0, 0, 0, 1 }, 6)), "[0, 0, 0, 1, 1, 0]");
+    eq("a high one stays high", Arrays.toString(KtDlRules.mergeWanted(new int[] { 2, 0 }, new int[] { 1, 1 }, 2)), "[2, 1]");
+    eq("all asked the second time, files known", Arrays.toString(KtDlRules.mergeWanted(new int[] { 0, 1 }, null, 3)), "[1, 1, 1]");
+    eq("all asked, files not known yet: all", KtDlRules.mergeWanted(new int[] { 0, 1 }, null, 0), null);
+    eq("all wanted already: stays all", KtDlRules.mergeWanted(null, new int[] { 0, 1 }, 0), null);
+    eq("ep 4 added: more", KtDlRules.wantsMore(new int[] { 0, 0, 0, 1 }, new int[] { 0, 0, 0, 1, 1 }), true);
+    eq("the same files again: nothing more", KtDlRules.wantsMore(new int[] { 0, 1 }, new int[] { 0, 1 }), false);
+    eq("every file wanted already: nothing more", KtDlRules.wantsMore(null, new int[] { 1, 1 }), false);
+    eq("all asked now: more", KtDlRules.wantsMore(new int[] { 0, 1 }, null), true);
+    eq("finished, not loaded since a restart: added again", KtDlRules.wakeToFetch("done", false, false), true);
+    eq("finished and loaded: woken by its handle instead", KtDlRules.wakeToFetch("done", true, false), false);
+    eq("still downloading: nothing to wake", KtDlRules.wakeToFetch("downloading", false, false), false);
+    eq("no one has the hash: taken", KtDlRules.takesHash("b", null, false, null), true);
+    eq("its own: kept", KtDlRules.takesHash("a", "a", true, "downloading"), true);
+    eq("a live one has it: never taken from it (the copy's failed add, the copy's removal)", KtDlRules.takesHash("b", "a", true, "done"), false);
+    eq("from a failed one", KtDlRules.takesHash("b", "a", true, "failed"), true);
+    eq("from one removed", KtDlRules.takesHash("b", "a", false, "done"), true);
+    // Held downloads after a restart.
+    eq("held for Wi-Fi before the restart: still held", KtDlRules.heldAfterLoad(true, "metered"), "metered");
+    eq("paused by the user: not held", KtDlRules.heldAfterLoad(true, null), null);
+    eq("an empty mark: not held", KtDlRules.heldAfterLoad(true, ""), null);
+    eq("running (a stale mark): not held", KtDlRules.heldAfterLoad(false, "battery"), null);
+    eq("held for Wi-Fi, back on Wi-Fi after the restart: nothing holds it (resumed)", KtDlRules.holdOf(Collections.<String>emptyList(), true, false, false), null);
+    eq("after a restart, the switch on and unchanged: the network watched", KtDlRules.watchNet(false, true, false), true);
+    eq("one download marked Wi-Fi only, the switch off: watched", KtDlRules.watchNet(false, true, false), true);
+    eq("watched already: not again", KtDlRules.watchNet(true, true, false), false);
+    eq("nothing needs it", KtDlRules.watchNet(false, false, false), false);
+    eq("the switch changed: as before", KtDlRules.watchNet(true, false, true), true);
+    // A placed batch's files.
+    eq("placed: the show folder's path", KtDlRules.filePath("Show - 01.mkv", true, "Wrapper/Show - 01.mkv"), "Show - 01.mkv");
+    eq("not placed yet: its own path", KtDlRules.filePath("Show - 01.mkv", false, "Wrapper/Show - 01.mkv"), "Wrapper/Show - 01.mkv");
+    eq("no placed path for it: its own path", KtDlRules.filePath(null, true, "Wrapper/x.nfo"), "Wrapper/x.nfo");
+    eq("removed with files: a wanted placed file deleted", KtDlRules.deleteOnRemove(true, new int[] { 1, 0 }, 0), true);
+    eq("an unwanted placed one kept (maybe another download's)", KtDlRules.deleteOnRemove(true, new int[] { 1, 0 }, 1), false);
+    eq("one inside the torrent's own folder: deleted", KtDlRules.deleteOnRemove(false, new int[] { 1, 0 }, 1), true);
+    eq("moved: folder changed", KtDlRules.movedAll(true, 3), true);
+    eq("none of its files found: folder kept", KtDlRules.movedAll(true, 0), false);
+    eq("one failed: folder kept", KtDlRules.movedAll(false, 2), false);
     System.out.println(ok ? "dlrules: all passed" : "dlrules: FAILED"); System.exit(ok ? 0 : 1);
   }
 }

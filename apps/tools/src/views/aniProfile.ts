@@ -11,6 +11,7 @@ import { openExternal } from '../native';
 import * as al from '../anilist';
 import * as P from '../anime/alProfile';
 import { netLoad, scope } from './animeNet';
+import { whileAlive } from '../ui/liveEvents';
 import { ready } from '../anime/listCache';
 import { getSettings } from '../settings';
 import { styles, ava, cover, bidi, ago, num, ic, isPc, SECTIONS, type Section, type Ctx } from './aniProfileUi';
@@ -40,8 +41,7 @@ export function mountAvatar(btn: HTMLButtonElement): void {
     }
   };
   draw();
-  const on = () => { if (btn.isConnected) draw(); };
-  for (const e of ['kt-al-account', 'kt-al-unread']) window.addEventListener(e, on);
+  whileAlive(btn, ['kt-al-account', 'kt-al-unread'], draw);
   btn.addEventListener('click', () => {
     if (al.linked()) navigate('/anime?tab=user');
     else if (al.expired()) signInAgain(btn);

@@ -3,7 +3,7 @@
 // their new episodes download by themselves as they come out (checked when the app opens and every hour).
 import type { TvKind, TvMeta, TvEpisode } from './cinemeta';
 import { getSettings, updateSettings } from '../settings';
-import { pk } from '../library/profiles';
+import { pk, activeId } from '../library/profiles';
 import type { AutoStatus } from '../downloads/autoState';
 
 export interface Saved { id: string; type: TvKind; name: string; poster?: string; year?: string; /** Its rating when the catalogue gave one (the library sorts by it). */ rating?: string; added: number }
@@ -22,9 +22,11 @@ export function toggleWatchlist(m: TvMeta): boolean { const l = watchlist(); con
 type Seen = Record<string, number>;
 export const seen = (): Seen => read<Seen>(SEEN(), {});
 /** The seen marks put back whole (Undo). */
-export function putSeen(s: Seen): void { const was = seen(); write(SEEN(), s); unmark(Object.keys(was).filter((k) => !(k in s)), Object.keys(s).filter((k) => !(k in was))); }
+export function putSeen(s: Seen): void { const was = seen(); write(SEEN(), s); unmark(Object.keys(was).filter((k) => !(k in s)), Object.keys(s).filter((k) => !(k in was))); toStremio(); }
+/** Signed into Stremio (sync/stremio.ts): a mark changed here is written there a few seconds later. */
+function toStremio(): void { try { if (localStorage.getItem(`kt.sync.stremio.${activeId()}.token`)) void import('../sync/stremio').then((m) => m.pushSoon()).catch(() => undefined); } catch { /* none */ } }
 export const isSeen = (key: string): boolean => !!seen()[key];
-export function setSeen(key: string, on: boolean): void { const s = seen(); const had = key in s; if (on) s[key] = Date.now(); else delete s[key]; write(SEEN(), s); if (on) unmark([], [key]); else if (had) unmark([key], []); }
+export function setSeen(key: string, on: boolean): void { const s = seen(); const had = key in s; if (on) s[key] = Date.now(); else delete s[key]; write(SEEN(), s); if (on) unmark([], [key]); else if (had) unmark([key], []); toStremio(); }
 /** When marks were taken away here (the tombstones a sync with a tracking service reads: sync/run.ts); kept 180 days. */
 export const unmarked = (): Seen => read<Seen>(UNSEEN(), {});
 function unmark(off: string[], on: string[]): void {

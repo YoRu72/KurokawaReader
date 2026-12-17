@@ -15,7 +15,7 @@ import { libraryView } from './views/library';
 import { applyChrome, onSettingsChange, getSettings, warmFonts } from './settings';
 import { loadFonts } from './fonts';
 import { loadExtras } from './fontextras';
-import { initNativeBridges, isNative, setVolumeKeys } from './native';
+import { initNativeBridges, isNative, setVolumeKeys, launchUrl, openLaunchUrl, isHandedFile } from './native';
 import { registerNativePlugins } from './capacitor';
 import { initPcShell } from './ui/pcshell';
 import { startRangeFill } from './ui/rangefill';
@@ -74,7 +74,7 @@ function restore(view: HTMLElement, s: ViewState): void {
   requestAnimationFrame(step);
 }
 
-function mount(route: Route): void {
+function mount(route: Route, keepSheets = false): void {
   const key = JSON.stringify(route);
   if (key === currentKey && current) return;
   // (The reader left — for another screen, or another book: why, for the Performance page.)
@@ -84,7 +84,8 @@ function mount(route: Route): void {
   if (current && currentPath && !currentPath.startsWith('/read/')) { try { states.set(currentPath, snapshot(current)); } catch { /* not kept */ } }
   current?.dispose?.();
   current?.remove();
-  closeSheets(); document.querySelectorAll('.sel-toolbar, .lightbox').forEach((e) => e.remove());
+  if (!keepSheets) closeSheets();
+  document.querySelectorAll('.sel-toolbar, .lightbox').forEach((e) => e.remove());
   switch (route.name) {
     // (Each view's code fetched when first wanted: the library alone at start.)
     case 'read': current = lazyView(() => import('./views/reader').then((m) => m.readerView(route.ids))); break;
@@ -102,9 +103,10 @@ function mount(route: Route): void {
   if (kept) { const view = current; const ready = (view as HTMLElement & { ready?: Promise<void> }).ready; if (ready) void ready.then(() => { if (view.isConnected) restore(view, kept); }); else restore(view, kept); }
 }
 
-// (The interface's language fetched before anything is drawn in it.)
-await loadLang(getLang());
+// (The interface's language fetched before anything is drawn in it — and, beside it, what another app handed over at
+// this start: a file opened with the app is opened straight away, no other view drawn before its book.)
 registerNativePlugins();
+const [, launch] = await Promise.all([loadLang(getLang()), launchUrl()]);
 applyDocumentLang();
 applyChrome();
 initPcShell();
@@ -165,18 +167,26 @@ onSettingsChange((s) => applyChrome(s));
 onLangChange(() => { currentKey = ''; mount(parseRoute()); });
 onRoute(mount);
 const route0 = parseRoute();
-mount(route0);
+const handed = isHandedFile(launch);
+// (A file handed over: «Opening <name>…» — src/native.ts — until its book shows; nothing is drawn beneath it until
+// then, and the book's view goes on top of this start's view (the library: Back leads there). Not a book after all —
+// fonts, a backup, a question, a failure —: the view of the address it left, its question kept open.)
+// (A file slow to read and import: once «Opening…» gives way — after 20 s, src/native.ts showOpening —, the start's view
+// is drawn under it, not an empty screen; the book still opens over it when it is ready.)
+if (handed) { const slow = window.setTimeout(() => { if (!current) mount(parseRoute(), true); }, 20000); void openLaunchUrl(launch).then(() => { window.clearTimeout(slow); if (!current) mount(parseRoute(), true); }); }
+else mount(route0);
+if (launch && !handed) void openLaunchUrl(launch);
 // A book the app was ended under (by the system, for its memory) opened again where it was — not the library.
 const startsOnLibrary = location.hash === '' || location.hash === '#/' || location.hash === '#';
 // (Loaded again by the Android shell because the page did not answer Back — MainActivity checkBack —: on the library,
 // the book not opened again, and the rescue kept for the Performance page.)
 const rescued = /[?&]kr-rescued=1/.test(location.search);
 if (rescued) { diagEvent('rescued'); try { localStorage.removeItem('kr.reading'); } catch { /* none */ } try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* kept */ } }
-const resumed = startsOnLibrary && !rescued ? takeResume() : null;
+const resumed = startsOnLibrary && !rescued && !handed ? takeResume() : null;
 if (resumed) { diagEvent('resume'); navigate(`/read/${resumed.join(',')}`); }
 else if (current && route0.name === 'library') diagMark('shown');
 // Optionally resume the last book on a cold start.
-else if (getSettings().openLastOnLaunch && startsOnLibrary) {
+else if (getSettings().openLastOnLaunch && startsOnLibrary && !handed) {
   void import('./db').then(({ db }) => db.allBooks()).then((books) => {
     const last = books.filter((b) => b.lastOpenedAt).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0];
     if (last) navigate(`/read/${last.id}`);

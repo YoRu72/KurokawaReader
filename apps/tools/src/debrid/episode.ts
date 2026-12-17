@@ -1,7 +1,8 @@
 // Which file of a season pack is the episode asked for (from Harbor's streams/episode-file.ts and episode-span.ts,
 // MIT): SxxEyy, 0102, 1x02, a same-season double episode (S01E01E02, S01E01-02), «Season 1 Episode 2».
 import { parseFilename, seasonFits } from '../anime/anitomy';
-export interface EpisodeHint { season: number | null; episode: number | null }
+export interface EpisodeHint { season: number | null; episode: number | null;
+  /** The file's own name, when known (a stream from the account's library: ../streams/library.ts). */ file?: string }
 export const VIDEO_EXT_RE = /\.(mkv|mp4|avi|mov|m4v|webm|ts|flv|wmv|m2ts|mpg|mpeg|ogv|3gp)(\?|#|$)/i;
 
 interface Span { season: number; episode: number; episodeEnd: number }
@@ -54,6 +55,8 @@ export function matchEpisodeFileIndex(names: string[], hint: EpisodeHint | undef
 export function pickFile<F>(files: F[], nameOf: (f: F) => string, sizeOf: (f: F) => number, fileIdx: number | undefined, hint?: EpisodeHint): F | null {
   if (!files.length) return null;
   if (fileIdx != null && files[fileIdx]) return files[fileIdx];
+  // (Found by its name: a film among others in a collection, an episode known only by its place in the folder.)
+  if (hint?.file) { const want = hint.file.toLowerCase(); const hit = files.find((f) => (nameOf(f).split(/[\\/]/).pop() ?? '').toLowerCase() === want); if (hit) return hit; }
   const videos = files.filter((f) => VIDEO_EXT_RE.test(nameOf(f))); const pool = videos.length ? videos : files;
   const mi = matchEpisodeFileIndex(pool.map(nameOf), hint);
   if (mi >= 0) return pool[mi];

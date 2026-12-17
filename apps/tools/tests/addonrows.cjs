@@ -6,6 +6,11 @@ const { chromium } = require('playwright'); const http = require('node:http'); c
 const DIST = path.join(__dirname, '..', 'dist'); const SHOTS = process.env.SHOTS;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] ?? 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
+// (The movie and series Top 10 now show their ranks in the rank display face — fetched once from the address the app's
+// own font catalogue gives, repo/tools/fonts.json: that catalogue and the rank face's pinned file are the only outside
+// addresses allowed below.)
+const CATALOGUE = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/tools\/fonts\.json$/; // (the build's own repository)
+const FACES = new Set([...require('../../../repo/tools/fonts.json').fonts.filter((f) => f.id === 'rank').flatMap((f) => f.faces.map((x) => x.url))]);
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const pic = (seed) => `https://img.example/${seed}.svg`;
 const TV = (i, type) => ({ id: `tt10000${i}`, imdb_id: `tt10000${i}`, type, name: `${type === 'movie' ? 'Film' : 'Series'} ${i}`, poster: pic(`p${type}${i}`), background: pic(`bg${type}${i}`), releaseInfo: '2024', imdbRating: '8.1', genres: ['Drama'] });
@@ -58,7 +63,7 @@ const RECORD = { id: 'stremio:fake', name: 'Fake Add-on', version: '1.0.0', form
     await p.goBack(); await p.waitForSelector('.dc-addon-rail'); await p.evaluate(() => document.querySelector('.dc-addon-rail').scrollIntoView());
     await p.click('.dc-addon-rail .dc-head button[aria-label="Hide this row"]');
     check(`${tag}: a hidden row is gone and remembered`, await p.evaluate(() => document.querySelector('.dc-addon-rail').hidden && JSON.parse(localStorage.getItem('kt.settings')).tvHiddenRows.includes('fake:series:picks')));
-    check(`${tag}: nothing asked outside the fakes`, outside.every((u) => !/^https?:\/\/(?!127\.0\.0\.1)/.test(u) || /fonts\.|data:/.test(u)) || (console.log('outside', outside), false));
+    check(`${tag}: nothing asked outside the fakes`, outside.every((u) => !/^https?:\/\/(?!127\.0\.0\.1)/.test(u) || /fonts\.|data:/.test(u) || FACES.has(u) || CATALOGUE.test(u)) || (console.log('outside', outside), false));
     await p.close();
   }
   console.log(errors.length ? 'errors ' + JSON.stringify(errors) : 'all passed'); await br.close(); web.close(); process.exit(errors.length ? 1 : 0);

@@ -19,6 +19,7 @@ const PROBES = {
   'subs-yify': { url: 'https://yifysubtitles.ch/movie-imdb/tt0111161', n: count(/href="\/subtitles\//g) },
   'subs-subdl': { key: true },
   'subs-jimaku': { key: true },
+  'subs-wyzie': { key: true },
 };
 const botCheck = (text) => /just a moment|cf-chl|challenge-platform/i.test(text.slice(0, 4000));
 

@@ -9,7 +9,7 @@ export const ja: Partial<Strings> = {
 
   emptyLibraryTitle: 'ライブラリは空です', emptyLibraryBody: 'EPUB・PDF・DOCX・XLSX・PPTX・TXT などを追加できます。すべてこの端末内に保存されます。', dropHint: 'ここにファイルをドロップして追加', importing: '{n}を追加中…', imported: '{n}を追加しました', importFailed: '{name} を追加できません: {error}', searchLibrary: 'ライブラリを検索', sortBy: '並べ替え', sortRecent: '最近開いた順', sortAdded: '追加順', sortTitle: 'タイトル', sortAuthor: '著者', continueReading: '続きを読む', unknownAuthor: '著者不明', deleteConfirm: '{n} 冊をライブラリから削除しますか？ファイルも端末から削除されます。この操作は元に戻せません。', deleteConfirmMany: '{n} 冊をライブラリから削除しますか？ファイルも端末から削除されます。この操作は元に戻せません。', bookDetails: '詳細', format: '形式', size: 'サイズ', added: '追加日', lastOpened: '最後に開いた日', never: 'なし', progress: '進捗', pages: 'ページ',
 
-  loading: '読み込み中…', contents: '目次', bookmarks: 'しおり', search: '検索', searchInBook: '本の中を検索', searchPlaceholder: '検索語を入力…', noResults: '見つかりません', resultsCount: '{n} 件', addBookmark: 'しおりを追加', bookmarkAdded: 'しおりを追加しました', noBookmarks: 'しおりはまだありません', noContents: 'この本には目次がありません', visualOptions: '表示設定', readAloud: '読み上げ', stopReading: '読み上げを停止', autoScroll: '自動スクロール', autoScrollSpeed: '速さ', fullscreen: '全画面', nowReading: '読書中', of: '/', percentRead: '{p}% 読了', chapter: '章', openedTogether: '{n} 冊をまとめて開きました', booksInSession: '一緒に開いている本', jumpToBook: '本へ移動', unsupportedFormat: 'この形式はまだ対応していません', openError: 'ファイルを開けません: {error}',
+  loading: '読み込み中…', openingFile: '{name} を開いています…', contents: '目次', bookmarks: 'しおり', search: '検索', searchInBook: '本の中を検索', searchPlaceholder: '検索語を入力…', noResults: '見つかりません', resultsCount: '{n} 件', addBookmark: 'しおりを追加', bookmarkAdded: 'しおりを追加しました', noBookmarks: 'しおりはまだありません', noContents: 'この本には目次がありません', visualOptions: '表示設定', readAloud: '読み上げ', stopReading: '読み上げを停止', autoScroll: '自動スクロール', autoScrollSpeed: '速さ', fullscreen: '全画面', nowReading: '読書中', of: '/', percentRead: '{p}% 読了', chapter: '章', openedTogether: '{n} 冊をまとめて開きました', booksInSession: '一緒に開いている本', jumpToBook: '本へ移動', unsupportedFormat: 'この形式はまだ対応していません', openError: 'ファイルを開けません: {error}',
 
   page: 'ページ', pageOf: '{n} / {total} ページ', goToPage: 'ページへ移動', go: '移動', previousPage: '前のページ', nextPage: '次のページ', zoomIn: '拡大', zoomOut: '縮小', fitWidth: '幅に合わせる', pdfSearching: '{total} ページ中 {n} ページを検索中…', invertColors: 'ページをダークモードに',
 
@@ -1115,4 +1115,12 @@ export const ja: Partial<Strings> = {
   fontExtraGetting: "{name}：ダウンロード中…",
   fontExtraFailed: "フォントをダウンロードできませんでした（オフライン？）。本文は元のフォントのままです。",
   fontExtraRemove: "{name} をこの端末から削除",
+  snapReading: "自分の読書設定を使う",
+  snapReadingHint: "フォント・サイズ・間隔・揃え・色をページの表示どおりに。",
+  snapBookFormatReadHint: "本の太字・斜体・段落を使います。オフ: プレーンテキスト。",
+  justifyGap: "語間の最大幅",
+  justifyGapTight: "狭い",
+  justifyGapMedium: "標準",
+  justifyGapLoose: "広い",
+  justifyGapHint: "両端揃えの行をどこまで広げるか。狭いほど語が詰まり、それでも語間が広がる段落は行頭揃えにします。",
 };

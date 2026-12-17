@@ -2,6 +2,7 @@
 // in 100 ms; above it 6 px off (below when there is no room), shifted to stay 8 px inside the window; the action's keys
 // in force as key caps beside its name, a second line where there is one. Hidden while a menu of the bars is open.
 import { h } from '../../ui/dom';
+import { zoomOf } from '../../ui/zoomOf';
 import * as KT from '../keyTable';
 
 export interface TipSpec { label: () => string; keys?: () => string | null; sub?: () => string }
@@ -21,9 +22,10 @@ export function pcTips(root: HTMLElement, busy: () => boolean): Tips {
   const specs = new WeakMap<Element, TipSpec>(); let timer = 0; let over: HTMLElement | null = null;
   const hide = () => { window.clearTimeout(timer); el.classList.remove('on'); over = null; };
   const place = (b: HTMLElement) => {
-    const r = b.getBoundingClientRect(); const tw = el.offsetWidth, th = el.offsetHeight;
-    const above = r.top - GAP - th >= EDGE || r.bottom + GAP + th > window.innerHeight - EDGE;
-    let left = r.left + r.width / 2 - tw / 2; left = Math.max(EDGE, Math.min(window.innerWidth - EDGE - tw, left));
+    // (In the tip's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
+    const z = zoomOf(el); const q = b.getBoundingClientRect(); const r = { left: q.left / z, top: q.top / z, width: q.width / z, bottom: q.bottom / z }; const tw = el.offsetWidth, th = el.offsetHeight;
+    const above = r.top - GAP - th >= EDGE || r.bottom + GAP + th > window.innerHeight / z - EDGE;
+    let left = r.left + r.width / 2 - tw / 2; left = Math.max(EDGE, Math.min(window.innerWidth / z - EDGE - tw, left));
     el.style.left = `${Math.round(left)}px`; el.style.top = `${Math.round(above ? r.top - GAP - th : r.bottom + GAP)}px`;
   };
   const show = (b: HTMLElement) => {

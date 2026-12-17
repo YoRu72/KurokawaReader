@@ -69,7 +69,7 @@ function site(fonts) {
 }
 
 const load = async () => {
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Qu from './queue'; export { SOURCE_1 } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Qu from './queue'; export { SOURCE_1, SOURCES } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports;
 };
 
@@ -246,7 +246,7 @@ const load = async () => {
   const port = web.address().port; const br = await chromium.launch();
   const phone = async (enabled) => {
     const ctx = await br.newContext({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
-    await ctx.addInitScript(([port, DIR, font64, MISSING, enabled]) => {
+    await ctx.addInitScript(([port, DIR, font64, MISSING, enabled, ids]) => {
       const listeners = {}; window.__emit = (ev, d) => (listeners[ev] || []).forEach((f) => f(d)); window.__calls = []; window.__ready = 0; window.addEventListener('kt-fonts-ready', () => { window.__ready++; });
       const push = (x) => window.__calls.push(x); const slug = MISSING.toLowerCase().replace(/\s+/g, '-');
       const task = { id: 't1', kind: 'http', name: 'Show 04.mkv', source: { url: 'https://x/f.mkv' }, dir: '/sdcard/Download', state: 'done', done: 100, total: 100, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'Show 04.mkv', size: 100, done: 100, priority: 1 }], addedAt: Date.now(), engine: 'native' };
@@ -266,9 +266,10 @@ const load = async () => {
           if (/\/wp-content\/fonts\//.test(pth)) return { status: 200, url: o.url, headers: {}, body: font64 };
           return { status: 404, url: o.url, headers: {}, body: '' }; },
       }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) } };
+      // (Only the first source on: the made-up font is answered by its paths alone; the others are never asked.)
       if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['en'], lang: 'en', uiMode: 'dark', ...(enabled ? {} : { onlineFonts: { enabled: false } }) })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
-    }, [port, DIR, makeFont(MISSING).toString('base64'), MISSING, enabled]);
+      localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', subLangs: ['en'], lang: 'en', uiMode: 'dark', ...(enabled ? { onlineFonts: { sources: ids.map((id) => ({ id, on: id === 's1' })) } } : { onlineFonts: { enabled: false } }) })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+    }, [port, DIR, makeFont(MISSING).toString('base64'), MISSING, enabled, M.SOURCES.map((d) => d.id)]);
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message));
     await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card', { timeout: 15000 });
     await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');

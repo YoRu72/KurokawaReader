@@ -87,6 +87,8 @@ html:not(.pc) .downloads-view .task-list { padding-bottom: calc(76px + var(--saf
 .settings-view input[type='color'] { width: max(44px, var(--tap)); height: max(44px, var(--tap)); }
 /* (A wrapper of settings rows inside a card — the stream picker's rows — stacks them --tap-gap apart, as the card does.) */
 .settings-view .card > .stream-pick-settings { display: flex; flex-direction: column; gap: var(--tap-gap); }
+/* (Its gap already stands between two switch rows: the rows' own margin would double it — the gap above «Blu-ray first».) */
+.settings-view .card > .stream-pick-settings > .switch-row + .switch-row { margin-top: 0; }
 /* (GAP1, here and not in the shared theme editor's sheet: the card's corner buttons keep their look; a hit area of the tap size is drawn by nothing, and a computer's edit button keeps --tap-gap from the download button beside it.) */
 :root:root :is(.tg-edit, .tg-act)::after { content: ''; position: absolute; inset: min(0px, calc((100% - var(--tap, 40px)) / 2)); border-radius: inherit; }
 :root:root.pc .tg-card[data-pack] .tg-edit { inset-inline-end: 54px; }

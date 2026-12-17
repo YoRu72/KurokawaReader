@@ -6,6 +6,7 @@
 // shared, zipped, with properties; the operations as jobs with their progress and a question when a name is taken;
 // what other apps share to «Save to device» saved where you choose.
 import { musicOn } from '../music/gate';
+import { fold } from '../util/arNorm';
 import { resolvePath, dirOfPath, intoItself } from './filesPath';
 import { sideDrawer, swipeToOpen } from '../ui/sideSwipe';
 import { swipeable } from '../ui/swipe';
@@ -57,6 +58,8 @@ type Desk = { fileUrl?(p: string): Promise<string>; listDir?(p: string): Promise
 const plug = (): Plug | null => { const p = ktPlugin() as unknown as Partial<Plug> | null; return p?.filesList ? (p as Plug) : null; };
 const desk = (): Desk | null => (window.kurokawaTools as unknown as Desk | undefined) ?? null;
 export const canBrowseFiles = (): boolean => !!(plug() || desk()?.listDir);
+/** (REX) How long a network video waits for its subtitle files before it opens without the slow ones (remoteSidecars). */
+export const SIDECAR_WAIT = 2500;
 /** The jobs' side of the phone's plugin — and of a computer's shell where it has them (the Tauri shell's filesJob,
  *  filesCancel, filesAnswer and onFilesJob: the same rules and events as the phone's; Electron's shell has none). */
 type Jobs = Pick<Plug, 'filesJob' | 'filesCancel' | 'filesAnswer'> & { addListener(ev: string, fn: (d: never) => void): unknown };
@@ -104,7 +107,7 @@ const rootIcon = (kind: string): string => ({ app: 'download', downloads: 'downl
 
 /* ---------- what is kept: the view, the sort, hidden files, the last folder, the clipboard ---------- */
 export type Prefs = { view: 'list' | 'grid' | 'gallery'; /** Columns chosen by pinching, per view and kind of folder (`grid:media`, `gallery:plain`…). */ cols?: Record<string, number>; sort: 'name' | 'date' | 'size' | 'type'; desc: boolean; /** Folders listed before files (on unless off). */ foldersFirst?: boolean; hidden: boolean; last?: string; kind: string; /** Two panes side by side on a wide screen. */ dual?: boolean; lastB?: string;
-  /** The folder the page opens on (empty: the last one when `rememberLast`, else the first storage). */ home?: string; rememberLast?: boolean; counts?: boolean; thumbs?: boolean; density?: 'comfortable' | 'compact'; /** The text of names and details in the lists (normal when not set). */ textSize?: 'small' | 'large' | 'larger'; confirmDelete?: boolean; /** A folder's size shown in its row once counted (Calculate size); on unless off. */ dirSizes?: boolean; keepOn?: boolean; eink?: boolean; backUp?: boolean; /** After copying or moving: the engine's size check (the default), or the content compared too. */ verify?: 'size' | 'full'; /** Copy, move, delete and extract jobs: one at a time (waiting in the queue, the default) or together. */ jobsMode?: 'one' | 'together' };
+  /** The folder the page opens on (empty: the last one when `rememberLast`, else the first storage). */ home?: string; rememberLast?: boolean; counts?: boolean; thumbs?: boolean; density?: 'comfortable' | 'compact'; /** The text of names and details in the lists (normal when not set). */ textSize?: 'small' | 'large' | 'larger'; confirmDelete?: boolean; /** A folder's size shown in its row once counted (Calculate size); on unless off. */ dirSizes?: boolean; /** A file's size and date left out of its row (the phone's «Fields» chips). */ hideSize?: boolean; hideDate?: boolean; keepOn?: boolean; eink?: boolean; backUp?: boolean; /** After copying or moving: the engine's size check (the default), or the content compared too. */ verify?: 'size' | 'full'; /** Copy, move, delete and extract jobs: one at a time (waiting in the queue, the default) or together. */ jobsMode?: 'one' | 'together' };
 const PREFS = 'kt.files.prefs';
 /** The view button cycles list, grid, gallery; each says what a tap switches TO. */
 const NEXT_VIEW: Record<Prefs['view'], Prefs['view']> = { list: 'grid', grid: 'gallery', gallery: 'list' };
@@ -114,8 +117,6 @@ export const prefs: Prefs = { view: 'grid', sort: 'name', desc: false, hidden: f
  *  (the list unless changed there, kept under kt.files.pickView) and never changes the page's. */
 let pageView: Prefs['view'] | null = null;
 export const savePrefs = () => { try { localStorage.setItem(PREFS, JSON.stringify(pageView ? { ...prefs, view: pageView } : prefs)); } catch { /* none */ } };
-/** A name folded for searching: letter case, diacritics and the Arabic marks and letter forms aside. */
-const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
 /** The sort of the folder shown when it was chosen to be remembered (views/filesMenu.ts keeps the store), else the global one. */
 export type SortSet = { sort: Prefs['sort']; desc: boolean; ff: boolean };
 export const SORTS = 'kt.files.sorts'; export const RECENT = 'kt.files.recent';
@@ -439,7 +440,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     return h('div', { class: 'files-state', 'data-state': kind, role: 'status' }, kind === 'still' ? h('div', { class: 'spinner small' }) : icon(kind === 'gone' ? 'folder' : 'alert'),
       lines[0] ? h('b', null, lines[0]) : null, lines[1] ? h('small', { class: 'src', dir: 'auto' }, lines[1]) : null,
       h('div', { class: 'files-state-acts' }, h('button', { type: 'button', class: 'btn tonal files-state-retry', onclick: () => void load() }, icon('refresh'), t('tryAgain')),
-        top && top !== at ? h('button', { type: 'button', class: 'btn tonal files-state-root', onclick: () => go(top) }, icon('storage'), t('filesGoRoot')) : null));
+        top && top !== at ? h('button', { type: 'button', class: 'btn tonal files-state-root', onclick: () => go(top) }, icon('storage'), t('filesGoRoot')) : null,
+        kind === 'failed' ? h('button', { type: 'button', class: 'btn text files-state-report', onclick: () => void import('./bugReport').then((m) => m.reportError(new Error(`${t('filesShowFailed')} ${why}`))) }, icon('note'), t('bugRepThis')) : null));
   };
   const load = async () => {
     const my = ++loadSeq; const want = collection ? `c:${collection}` : at; const stale = () => gone || my !== loadSeq; const first = firstLoad; firstLoad = false;
@@ -655,11 +657,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     const canThumb = (thumbable && plug() && (!isVirtual(e.path) || isArc(e.path))) || appIc || (thumbable && pcThumbs() && !isVirtual(e.path) && pcThumbable(e.name));
     const ic = h('span', { class: 'files-ic' + ((thumbable && (!isVirtual(e.path) || isArc(e.path)) || appIc) && prefs.thumbs !== false ? ' thumb' : ''), 'data-thumb': canThumb ? e.path : undefined }, e.dir && phoneNow() && !ae.special && !appIc && !isVirtual(e.path) ? folderIcon(e.name) : icon(e.dir ? (ae.special ? 'folder' : appIc ? 'apps' : 'folder') : ICON[k] ?? 'file'));
     // (The second line: only what is known — an archive's entry without a date shows its size alone, never «10 MB ·».)
-    const when = e.mtime > 0 ? (prefs.view !== 'list' ? formatDateShort(e.mtime) : formatDate(e.mtime)) : '';
+    const when = e.mtime > 0 && !prefs.hideDate ? (prefs.view !== 'list' ? formatDateShort(e.mtime) : formatDate(e.mtime)) : '';
     const known = e.dir && prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null;
-    const meta = ae.sub ? joinMeta([ae.sub, ae.pkg && e.dir && !ae.special ? formatBytes(e.size) : '']) : e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? cntText(e.count) : '', known ? formatBytes(known.bytes) : '', isArc(e.path) ? when : '']) : collection ? joinMeta([formatBytes(e.size), baseOf(parentOf(e.path))]) : joinMeta([e.size >= 0 ? formatBytes(e.size) : '', when]);
+    const meta = ae.sub ? joinMeta([ae.sub, ae.pkg && e.dir && !ae.special ? formatBytes(e.size) : '']) : e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? cntText(e.count) : '', known ? formatBytes(known.bytes) : '', isArc(e.path) ? when : '']) : collection ? joinMeta([formatBytes(e.size), baseOf(parentOf(e.path))]) : joinMeta([e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '', when]);
     const dense = denseNow();
-    const metaD = dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', known ? formatBytes(known.bytes) : '']) : e.size >= 0 ? formatBytes(e.size) : '') : meta;
+    const metaD = dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', known ? formatBytes(known.bytes) : '']) : e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '') : meta;
     if (pk) {
       // (The picker's row: a folder opens; a file is chosen — or, of another kind than asked, greyed and said so.)
       const ok = e.dir || pickable(e);
@@ -839,6 +841,13 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   };
 
   // ---- opening
+  /** (REX) A video of a network storage: its subtitle files in the same folder there (the same name at the start)
+   *  fetched with it, at once (not one after another), so the player finds them beside it. The video waits for them
+   *  SIDECAR_WAIT ms at most: one that comes later is taken by the player when it arrives (player/files.ts). */
+  const remoteSidecars = async (e: Entry, local: string): Promise<void> => {
+    const [SC, F] = await Promise.all([import('../player/sidecarSubs'), import('../player/files')]).catch(() => [null, null] as const); if (!SC || !F) return; const dir = e.path.replace(/\/[^/]*$/, ''); const at = Date.now();
+    await SC.fetchSidecars(async () => SC.sidecarsAmong(e.name, (await vfs.list(dir)).entries), async (x, i) => (await vfs.fetch(x.path, `rf-sub-${at}-${i}`)).path, (got) => F.addFetchedSiblings(local, got), SIDECAR_WAIT);
+  };
   const open = async (e: Entry) => {
     const ae = e as AppEntry;
     if (pk && !e.dir) { choose(e); return; }
@@ -847,7 +856,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     if (isArc(e.path)) { const m = await import('./filesArc'); await openInArc(e, m); return; }
     if (isVirtual(e.path)) {
       const jid = `rf-${Date.now()}`; const el = jobRow(jid, t('remoteFetching', { name: e.name }), () => void vfs.cancel(jid));
-      try { const r = await vfs.fetch(e.path, jid); el.remove(); await open({ ...e, path: r.path }); } catch (err) { el.remove(); toast(friendlyVfs(String((err as Error).message ?? err)), 'error'); }
+      try { const r = await vfs.fetch(e.path, jid); if (isRemote(e.path) && kindOfFile(e.name) === 'video') await remoteSidecars(e, r.path); el.remove(); await open({ ...e, path: r.path }); } catch (err) { el.remove(); toast(friendlyVfs(String((err as Error).message ?? err)), 'error'); }
       return;
     }
     const k = kindOfFile(e.name); const pl = plug();
@@ -1104,7 +1113,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     const extIn = e.dir ? null : h('input', { type: 'text', value: ext, dir: 'ltr', placeholder: t('extension'), class: 'ext-in', spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
     const compose = () => { const n = inp.value.trim(); const x = (extIn?.value ?? '').trim().replace(/^\.+/, ''); return extIn && x && n ? `${n}.${x}` : n; };
     sh.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('fileName')), extIn ? nameDotExt(inp, extIn) : inp));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = compose(); if (!name || name === e.name) { sh.close(); return; } try { if (isVirtual(e.path)) { await vfs.rename(e.path, name); } else { const r = await pl.filesRename({ path: e.path, name }); if (r && r.ok === false) throw new Error(t('filesFailed')); } sh.close(); leaveSel(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('rename')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = compose(); if (!name || name === e.name) { sh.close(); return; } try { if (isVirtual(e.path)) { await vfs.rename(e.path, name); } else { const r = await pl.filesRename({ path: e.path, name }); if (r && r.ok === false) throw new Error(t('filesFailed')); /* (LIB-20) where a video was left follows its new name */ void import('./vlibMem').then((m) => m.memoryMoved(e.path, r?.path || `${parentOf(e.path)}/${name}`)); } sh.close(); leaveSel(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('rename')));
     setTimeout(() => { inp.focus(); inp.select(); }, 50);
   };
   const newFolderSheet = () => {
@@ -1391,6 +1400,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
     if (!el && !rec) { if (ends(ev)) void load(); return; }
     if (ev.status === 'progress') { if (!el) return; const b = el.querySelector('.files-job-bar i') as HTMLElement; const pct = ev.total ? Math.round(((ev.done ?? 0) / ev.total) * 100) : 0; b.style.width = `${pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = `${ev.name ?? ''} · ${formatBytes(ev.done ?? 0)}${ev.total ? ` / ${formatBytes(ev.total)}` : ''} · ${localDigits(ev.files ?? 0)}/${localDigits(ev.ofFiles ?? 0)}`; return; }
     if (ev.status === 'conflict') { conflictSheet(ev); return; }
+    { const q = asks.findIndex((a) => a.id === ev.id); if (q >= 0) asks.splice(q, 1); }
     el?.remove(); void load();
     if (rec) { rec.ended = true; setTimeout(() => liveJobs.delete(ev.id), 2000); }
     liveNote(ev.id, null);
@@ -1407,10 +1417,15 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
       ...(ev.mismatch?.length ? [h('p', { class: 'hint files-verify-note' }, icon('info'), h('span', null, t('filesVerifyMismatchNote', { n: localDigits(ev.mismatch.length) })))] : []),
       h('ul', { class: 'files-failed' }, ...failed.slice(0, 30).map((f) => h('li', { dir: 'auto' }, f))), ...(failed.length > 30 ? [h('p', { class: 'hint' }, '…')] : []));
   };
+  // (One question at a time: a second job's question waits for the first to be answered, never closing it — which
+  // cancelled that job — nor a sheet the reader has open, which it goes over.)
+  let asking: { id: string; el: HTMLElement } | null = null; const asks: JobEvent[] = [];
   const conflictSheet = (ev: JobEvent) => {
+    if (asking?.el.isConnected) { if (asking.id !== ev.id && !asks.some((a) => a.id === ev.id)) asks.push(ev); return; }
     const pl = jobs()!; let answered = false;
     // (Closed unanswered — the button, Escape, the scrim, or another sheet over it —: the job is cancelled, not left waiting.)
-    const sh = openSheet(t('filesNameTakenTitle'), t('cancel'), { onClose: () => { if (!answered) void pl.filesCancel({ id: ev.id }); } });
+    const sh = openSheet(t('filesNameTakenTitle'), t('cancel'), { stack: !!document.querySelector('.sheet'), onClose: () => { if (!answered) void pl.filesCancel({ id: ev.id }); asking = null; const next = asks.shift(); if (next) conflictSheet(next); } });
+    asking = { id: ev.id, el: sh.el };
     const name = baseOf(ev.to ?? ''); const all = h('input', { type: 'checkbox' }) as HTMLInputElement;
     sh.body.append(h('p', null, t('filesNameTakenAsk', { name: `\u2068${name}\u2069` })),
       h('div', { class: 'files-compare' }, h('div', null, h('small', { class: 'src' }, t('filesIncoming')), h('span', null, ...(ev.dir ? [t('filesAFolder')] : metaNodes(joinMeta([formatBytes(ev.size ?? 0), ev.mtime ? formatDate(ev.mtime) : '']))))), h('div', null, h('small', { class: 'src' }, t('filesExisting')), h('span', null, ...metaNodes(joinMeta([formatBytes(ev.existingSize ?? 0), ev.existingMtime ? formatDate(ev.existingMtime) : '']))))),
@@ -1520,7 +1535,12 @@ export function filesPane(route: { p?: string; save?: string; c?: string }, po: 
   if (!quiet && !pk && canJobs() && !queueOffered) { try { if (localStorage.getItem('kt.files.queue') || localStorage.getItem('kt.files.queue.unfinished')) void useQueue().then((m) => { if (!gone && !queueOffered) offUnfinished = m.offerUnfinished(resumeSaved, () => { queueOffered = true; }); }); } catch { /* none */ } }
   const pl = plug(); if (pl) void import('./filesMore').then((m) => m.pruneTrash());
   listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' })));
-  void (async () => { try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { status.textContent = t('filesNoStorage'); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); })();
+  // (No storage at all — none listed, or access not given yet —: the spinner goes, a card says so with Try again,
+  // which asks for the storages again.)
+  const noStorage = () => h('div', { class: 'files-state', 'data-state': 'failed', role: 'status' }, icon('storage'), h('b', null, t('filesNoStorage')),
+    h('div', { class: 'files-state-acts' }, h('button', { type: 'button', class: 'btn tonal files-state-retry', onclick: () => { listEl.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner small' }))); void begin(); } }, icon('refresh'), t('tryAgain'))));
+  const begin = async () => { try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
+  void begin();
   let wake: { release(): Promise<void> } | null = null;
   if (prefs.keepOn) void (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => undefined);
   // Back (the phone's, a mouse's, Alt+←, the arrow in the bar): the open sheet or viewer closes first (the app's back

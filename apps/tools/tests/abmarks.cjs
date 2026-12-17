@@ -49,7 +49,7 @@ const fmt = (s) => { const m = Math.floor(s / 60), x = Math.floor(s % 60); retur
     await p.click(`.task-card button[aria-label="${lang === 'ar' ? await p.evaluate(() => document.querySelector('.task-card button[aria-label]')?.getAttribute('aria-label')) : 'Play'}"]`);
     await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
     await p.waitForSelector('.kt-mpv-video', { state: 'attached', timeout: 15000 }); await p.waitForTimeout(1500);
-    const marks = () => p.evaluate(() => ({ a: document.querySelector('.kt-abpill [data-id="a"] .kt-fs-sub')?.textContent ?? '', b: document.querySelector('.kt-abpill [data-id="b"] .kt-fs-sub')?.textContent ?? '', flash: document.querySelector('.kt-flash')?.textContent ?? '' }));
+    const marks = () => p.evaluate(() => ({ a: document.querySelector('.kt-abpill [data-id="a"] .kt-fs-sub')?.textContent ?? '', b: document.querySelector('.kt-abpill [data-id="b"] .kt-fs-sub')?.textContent ?? '', flash: document.querySelector('.kt-hpill.kt-say')?.textContent ?? '' }));
     const tap = async (id) => { await p.evaluate((id) => document.querySelector(`.kt-abpill [data-id="${id}"]`).click(), id); await p.waitForTimeout(150); };
     // The player's own seek (what the seek bar and the keys call): the adapter's currentTime set.
     const seekTo = async (s) => { await p.evaluate((s) => { const v = document.querySelector('.kt-mpv-video'); v.currentTime = s; v.dispatchEvent(new Event('timeupdate')); }, s); await p.waitForTimeout(120); };

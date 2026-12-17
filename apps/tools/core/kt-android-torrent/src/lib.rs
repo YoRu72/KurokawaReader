@@ -11,6 +11,7 @@
 
 mod jni;
 pub mod dispatch;
+pub mod magnet;
 
 #[cfg(not(kt_fake))]
 #[path = "rqbit.rs"]

@@ -4,11 +4,13 @@ import { bufferRows } from '../player/recoverRows';
 import { skipRows, nextRows, extrasRows, seekPreviewRows } from '../player/skipRows';
 import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
+import { controllerRows } from './controllers';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
+import { fold } from '../util/arNorm';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
 import { h, icon, iconButton, toast, openSheet, pickButton, clampable } from '../ui/dom';
-import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
+import { t, getLang, getLangPref, setLangPref, LANGS, formatBytes, localDigits, dateLocale, countAddons, countDays, getDirPref, setDirPref, digitsPref, type DirPref } from '../i18n';
 import { BUILT_IN, getSettings, updateSettings } from '../settings';
 import { appearanceCard } from './appearance';
 import { releaseGalleryLive } from '../theme/galleryLive';
@@ -29,6 +31,7 @@ import { liveRows } from '../liveUpdates';
 import { profileRows } from './profilesUi';
 import { collectionsSheet } from './libraryUi';
 import { cwPrefs, setCw, CW_MIN_CHOICES } from '../library/continueWatching';
+import { FRAME_DAYS, frameDays, setFrameDays, clearFrames } from '../library/cwFrames';
 import { getPrefs, updatePrefs } from '../player/prefs';
 import { keepRunningOf } from '../downloads/keepRunning';
 import { offerUndo } from '../ui/undo';
@@ -132,7 +135,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     applySearch();
   };
   const applySearch = () => {
-    const q = search.value.trim().toLowerCase();
+    const q = fold(search.value);
     // (The page stays as it is, its name the title; what a search finds is listed in the rail.)
     const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
     if (sub) pgroups?.open(sub);
@@ -175,12 +178,21 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       appIconRow(),
       row(t('language'), pickButton(t('language'), langOpts, getLangPref(), (v) => { setLangPref(v as 'system'); }, t('close'))),
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
-      row(t('navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t('navCustomizeHint')),
-      toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t('swipeTabsHint')),
-      row(t('uiScale'), pickButton(t('uiScale'), [['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], String(s.uiScale), (v) => { updateSettings({ uiScale: Number(v) }); rerender(); }, t('close')), t('uiScaleHint')),
+      row(t(pc() ? 'navCustomizePc' : 'navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t(pc() ? 'navCustomizeHintPc' : 'navCustomizeHint')),
+      toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t(pc() ? 'swipeTabsHintPc' : 'swipeTabsHint')),
+      // (A computer: «Automatic» — 100 % in a small window, larger in a big one, styles/pcwide.css — or a size kept at any window, 100 % too.)
+      row(t('uiScale'), pickButton(t('uiScale'), [...(pc() ? [['auto', t('uiScaleAuto')] as [string, string]] : []), ['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], pc() && s.uiScale === 100 && !s.uiScaleFixed ? 'auto' : String(s.uiScale), (v) => { updateSettings(v === 'auto' ? { uiScale: 100, uiScaleFixed: undefined } : { uiScale: Number(v), uiScaleFixed: pc() || undefined }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
       ...titleBarRows(rerender),
     );
+    // (Settings → Window: the computer's shell only — deskWindow.ts, loaded with the card.)
+    const winCard = (window as unknown as { __KT_SHELL__?: string }).__KT_SHELL__ === 'tauri' && typeof (window.kurokawaTools as unknown as { winPrefs?: unknown } | undefined)?.winPrefs === 'function'
+      ? (() => { const c = card('window', t('winSection')); void import('./deskWindow').then((m) => m.windowRows(c)).catch(() => undefined); return c; })() : null;
     const appearance = appearanceCard(rerender);
+    // (The screensaver after a while idle — ui/screensaver.ts; its preview shown at once.)
+    appearance.append(h('div', { class: 'ss-set', id: 'screensaver' }, toggle(t('ssOn'), !!s.screensaver, (v) => { updateSettings({ screensaver: v }); rerender(); }, t('ssHint')),
+      ...(s.screensaver ? [row(t('ssAfter'), pickButton(t('ssAfter'), (['1', '2', '5', '10', '15', '30', '60'] as const).map((m) => [m, t('parentalMinutes', { n: localDigits(Number(m)) })] as [string, string]), String(s.screensaverMin ?? 5), (v) => updateSettings({ screensaverMin: Number(v) }), t('close'))),
+        row(t('ssShow'), pickButton(t('ssShow'), [['backdrops', t('ssBackdrops'), t('ssBackdropsHint')], ['mine', t('ssMine'), t('ssMineHint')]], s.screensaverShow ?? 'backdrops', (v) => updateSettings({ screensaverShow: v as 'backdrops' | 'mine' }), t('close')))] : []),
+      row(t('ssPreview'), h('button', { type: 'button', class: 'btn tonal small ss-preview', onclick: () => void import('../ui/screensaver').then((m) => m.show(true)) }, icon('moon'), t('ssPreviewBtn')))));
     if (pc() && s.menuStyle !== 'rail') appearance.querySelector(':scope > .menu-style-row')?.after(railWidthRow());
     const eng = getEngine();
     const dirLabel = h('span', { class: 'src', dir: 'ltr' }, s.downloadDir || t('defaultFolder'));
@@ -196,10 +208,12 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('netTimeout'), numberField(NET.timeout, (v) => setNet({ timeout: Math.max(5, Math.min(600, v)) }), { min: 5, max: 600, width: '6em' }), t('netTimeoutHint')),
       row(t('netProxy'), h('input', { type: 'text', dir: 'ltr', value: NET.proxy, placeholder: 'socks5://127.0.0.1:9050', autocomplete: 'off', onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); void import('../downloads/net').then((m) => { if (!m.validProxy(v)) { toast(t('netProxyBad'), 'error'); return; } setNet({ proxy: v }); }); } }), t('netProxyHint')),
       row(t('netConflict'), pickButton(t('netConflict'), [['rename', t('netConflictRename'), t('netConflictRenameHint')], ['overwrite', t('netConflictOverwrite')], ['skip', t('netConflictSkip')]], NET.conflict, (v) => setNet({ conflict: v }), t('close'))),
+      // (Can torrents find peers from this network: HTTPS and UDP trackers, the DHT — views/netCheck.ts.)
+      row(t('netCheckTitle'), h('button', { type: 'button', class: 'btn tonal small kt-netcheck', onclick: () => void import('./netCheck').then((m) => m.netCheckSheet()) }, icon('gauge'), t('netCheckBtn')), t('netCheckHint')),
       !!ktPlugin() ? h('div', { class: 'row' }, h('span', null, t('netHosts'), hostsLine), h('button', { type: 'button', class: 'btn text small', onclick: () => { void ktPlugin()?.configure({ forgetHosts: true }).then(() => { hostsLine.textContent = ''; toast(t('netHostsForgot')); }); } }, t('netHostsForget'))) : null) : null;
     if (connection && !!ktPlugin()) void (ktPlugin() as unknown as { hosts?(): Promise<{ hosts: Record<string, number> }> } | null)?.hosts?.().then((r) => { const e = Object.entries(r.hosts ?? {}); hostsLine.textContent = e.length ? ' ' + e.slice(0, 4).map(([k, v]) => `${k} ≤ ${localDigits(v)}`).join(' · ') + (e.length > 4 ? ' …' : '') : ' ' + t('netHostsNone'); }).catch(() => undefined);
     const downloads = card('downloads', t('downloadsSection'),
-      toggle(t('openDlOnStart'), !!s.openDownloadsOnStart, (v) => updateSettings({ openDownloadsOnStart: v }), t('openDlOnStartHint')),
+      toggle(t('openDlOnStart'), !!s.openDownloadsOnStart, (v) => updateSettings({ openDownloadsOnStart: v }), t(pc() ? 'openDlOnStartHintPc' : 'openDlOnStartHint')),
       row(t('downloadFolder'), canPick ? h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { try { let d: string | null = null; if (window.kurokawaTools?.pickDir) d = await window.kurokawaTools.pickDir(); else if (ktPlugin()) d = (await ktPlugin()!.pickDir()).dir; if (d) { updateSettings({ downloadDir: d }); const ok = await import('./folderAccess').then((m) => m.ensureFolderAccess(d!)); rerender(); if (ok) toast(t('folderPicked', { dir: d })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }, icon('folder'), t('changeFolder')) : h('span'), s.downloadDir || t('defaultFolder')),
       // (AN3-E) The folder layout: a computer's rows (root, sections, preview, move); a phone's note.
       (() => { const slot = h('div', { class: 'dl-layout-slot' }); void import('./dlLayoutUi').then((m) => slot.replaceChildren(m.layoutBlock(rerender))); return slot; })(),
@@ -310,18 +324,17 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // Updates
     const updates = card('updates', t('updates'), ...updateRows(row, toggle, (label, opts, value, set) => row(label, pickButton(label, opts, value, (v) => { set(v); rerender(); }, t('close')))),
       ...liveRows(toggle, h as never, (k, v) => t(k as 'updates', v), (ms) => new Date(ms).toLocaleString(dateLocale()), icon));
-    const backupRow = h('div', { class: 'row-actions wrap' },
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../backup').then((m) => m.saveBackup()).then((p) => { if (p) toast(t('backupSaved')); }).catch((e) => toast(String((e as Error).message ?? e), 'error')) }, icon('upload'), t('backupSettings')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const f = h('input', { type: 'file', accept: '.json', onchange: async () => { const file = f.files?.[0]; if (!file) return; try { const m = await import('../backup'); /* (undo-redo) asked first, the values replaced kept for «Undo restore» */ const n = await m.restoreAsked(m.parseBackup(await file.text())); if (n === null) return; toast(t('backupRestored', { n: localDigits(n) })); setTimeout(() => location.reload(), 1200); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } } }) as HTMLInputElement; f.click(); } }, icon('download'), t('restoreSettings')));
     // (Stage P9, the Tauri build only: the data the previous (Electron) version handed over — brought again, from a
     // folder, or its space freed; ui/handoversheet.ts. Nothing on a phone, the web or the Electron build.)
     const handoverBox = h('div', { class: 'handover-box' });
     if ((window as unknown as { kurokawaHandover?: { shell?: string } }).kurokawaHandover?.shell === 'tauri') void import('../ui/handoversheet').then((m) => { const r = m.handoverRows(); if (r) handoverBox.append(r); }).catch(() => undefined);
-    const about = card('about', t('about'), h('p', { class: 'hint' }, t('aboutBody')), h('p', { class: 'hint about-licence' }, t('aboutLicence')), backupRow, handoverBox, h('div', { class: 'row-actions' },
+    const about = card('about', t('about'), h('p', { class: 'hint' }, t('aboutBody')), h('p', { class: 'hint about-licence' }, t('aboutLicence')), handoverBox, h('div', { class: 'row-actions about-acts' },
       h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}`) }, icon('external'), t('sourceCode')),
-      h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}/issues`) }, icon('note'), t('reportIssue')),
+      h('button', { type: 'button', class: 'btn text small', 'data-act': 'report-problem', onclick: () => void import('./bugReport').then((m) => m.bugReportSheet()) }, icon('note'), t('reportIssue')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses')),
-      h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle'))));
+      h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle')),
+      // (The first start's setup again — ui/onboard.ts, loaded only now.)
+      h('button', { type: 'button', class: 'btn text small ob-replay', title: t('obReplayHint'), onclick: () => void import('../ui/onboard').then((m) => m.showOnboarding()).catch(() => undefined) }, icon('refresh'), t('obReplay'))));
     const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
     const anilist = s.addons.includes('anime') ? anilistCard(rerender) : null;
     // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
@@ -367,9 +380,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       ...(s.doh !== 'off' && ktPlugin() ? [dohBox] : []),
       ...(ktPlugin() ? [toggle(t('secureScreen'), s.secureScreen, (v) => { updateSettings({ secureScreen: v }); void (ktPlugin() as unknown as { secureScreen?(o: { on: boolean }): Promise<void> } | null)?.secureScreen?.({ on: v }); }, t('secureScreenHint'))] : []),
       ...(getLang() === 'ar' ? [row(t('digitsPref'), pickButton(t('digitsPref'), [['auto', t('digitsAuto')], ['western', '123'], ['eastern', '١٢٣']], digitsPref(), (v) => { try { const o = JSON.parse(localStorage.getItem('kr.visual') ?? '{}') as Record<string, string>; o.arDigits = v; localStorage.setItem('kr.visual', JSON.stringify(o)); } catch { /* none */ } location.reload(); }, t('close')))] : []));
+    // (H13a: one Backup card — saved and restored by sections, sign-ins only when asked for; views/backupSheet.ts.)
     const backup = card('backup', t('backup'), h('p', { class: 'hint' }, t('backupHint')), h('div', { class: 'row-actions wrap' },
-      h('button', { type: 'button', class: 'btn tonal small', onclick: async () => { /* (undo-redo) no secrets in the file: the same keys as the other backup, kr.* besides */ const { backupKey } = await import('../backup'); const data: Record<string, string> = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (backupKey(k, true)) data[k] = localStorage.getItem(k) ?? ''; } const b = new Blob([JSON.stringify({ kurokawa: 'tools-backup', version: APP_VERSION, at: new Date().toISOString(), data }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast(t('backupMade')); } }, icon('download'), t('backupSave')),
-      h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const fi = h('input', { type: 'file', accept: '.json,application/json' }) as HTMLInputElement; fi.onchange = async () => { const f = fi.files?.[0]; if (!f) return; try { const j = JSON.parse(await f.text()) as { kurokawa?: string; data?: Record<string, string> }; if (j.kurokawa !== 'tools-backup' || !j.data) throw new Error(t('backupNotOurs')); /* (undo-redo) asked first; only the keys the other restore takes (never a secret), the values replaced kept for «Undo restore» */ const m = await import('../backup'); if (await m.restoreAsked(j.data, true) === null) return; toast(t('backupRestored')); setTimeout(() => location.reload(), 800); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } }; fi.click(); } }, icon('upload'), t('backupRestore'))));
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-save', onclick: () => void import('./backupSheet').then((m) => m.saveBackupSheet(APP_VERSION)) }, icon('download'), t('backupSave')),
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'backup-restore', onclick: () => void import('./backupSheet').then((m) => m.restoreBackupPick()) }, icon('upload'), t('backupRestore'))));
     // The Archives add-on (HatchZip): unpacking downloads, the space margin, verify first, closing when done.
     let archives: HTMLElement | null = null;
     if (s.addons.includes('archives')) { archives = card('archives', t('archivesSection'), toggle(t('autoUnpackSubs'), s.autoUnpackSubs, (v) => updateSettings({ autoUnpackSubs: v })), toggle(t('autoUnpackAll'), s.autoUnpackAll, (v) => updateSettings({ autoUnpackAll: v }), t('autoUnpackAllHint'))); void import('./extract').then((m) => archives!.append(...m.archiveSettingsRows(row, toggle))); }
@@ -390,6 +404,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         row(t('vcFragments'), pickButton(t('vcFragments'), [['0', t('vcAuto')], ['1', '1'], ['2', '2'], ['4', '4'], ['8', '8'], ['16', '16']], String(s.videoFragments ?? 0), (v) => { updateSettings({ videoFragments: Number(v) }); rerender(); }, t('close')), t('vcFragmentsHint')),
         toggle(t('videoRememberPreset'), s.videoRememberPreset !== false, (v) => updateSettings({ videoRememberPreset: v }), t('videoRememberPresetHint')),
         row(t('videoDefaultQuality'), pickButton(t('videoDefaultQuality'), [['best', t('videoBest')], ['2160', '2160p'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['audio', t('videoAudioOnly')]], s.videoQuality, (v) => { updateSettings({ videoQuality: v as 'best', ...dflt(['mode', 'height']) }); rerender(); }, t('close'))),
+        row(t('trailerQuality'), pickButton(t('trailerQuality'), [['auto', t('vcAuto')], ['360p', '360p'], ['720p', '720p'], ['1080p', '1080p'], ['best', t('videoBest')]], s.trailerQuality ?? 'auto', (v) => { updateSettings({ trailerQuality: v as 'auto' }); rerender(); }, t('close')), t('trailerQualityHint')),
         row(t('videoContainer'), pickButton(t('videoContainer'), [['mp4', 'MP4'], ['mkv', 'MKV'], ['webm', 'WebM']], s.videoContainer, (v) => { updateSettings({ videoContainer: v as 'mp4', ...dflt(['container']) }); rerender(); }, t('close'))),
         toggle(t('videoEmbedThumb'), s.videoEmbedThumb, (v) => updateSettings({ videoEmbedThumb: v, ...dflt(['embedThumb']) })),
         row(t('videoSponsorMode'), pickButton(t('videoSponsorMode'), [['off', t('videoSponsorOff')], ['remove', t('videoSponsorRemove')], ['mark', t('videoSponsorMark')]], s.videoSponsorMode ?? (s.videoSponsor ? 'remove' : 'off'), (v) => updateSettings({ videoSponsorMode: v, videoSponsor: v !== 'off', ...dflt(['sponsor']) }), t('close')), t('videoSponsorHint')),
@@ -440,7 +455,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(SP.volume), onchange: (e: Event) => { setSp({ volume: Number((e.target as HTMLInputElement).value) }); playIt('complete'); } }) as HTMLInputElement;
     // (Notifications: the new-episode alerts come through here; the test shows how one looks and asks the system's permission.)
     const notifications = card('notifications', t('notificationsTitle'),
-      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')));
+      row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { const ok = await (await import('../tv/alerts')).sendTest(); if (!ok) toast(t('alertDenied'), 'info', 5000); } finally { b.disabled = false; } } }, icon('bell'), t('alertTest')), t('alertTestHint')),
+      // (The alerts' list and «Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
+      ((slot) => { void import('./webhookRows').then((m) => m.notificationRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'hook-slot' })));
     const sounds = card('sounds', t('soundsSection'),
       toggle(t('soundsOn'), SP.on, (v) => { setSp({ on: v }); rerender(); }),
       ...(SP.on ? [
@@ -479,7 +496,16 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         ...rows.map((r, i) => h('div', { class: 'usage-row' }, h('span', { class: 'dot', style: { '--c': `var(--cat-${i % 6})` } }), h('span', { class: 'grow' }, r.label, h('small', { class: 'src' }, ` · ${localDigits(r.n)}`)), h('b', null, formatBytes(r.size)))),
         h('div', { class: 'usage-row total' }, h('span', { class: 'grow' }, t('usageDownloads')), h('b', null, formatBytes(total))), free >= 0 ? h('div', { class: 'usage-row' }, h('span', { class: 'grow' }, t('usageFree')), h('b', null, formatBytes(free))) : h('span'));
     })();
-    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox) : null;
+    // Posters: the small copies of the cards' pictures kept on the device (ui/posterCache.ts), their size, a clear.
+    const posterBox = h('div', { class: 'poster-cache' }); if (plat === 'android' || plat === 'desktop') void import('../ui/posterCache').then(async (P) => {
+      const size = await P.posterCacheSize();
+      posterBox.replaceChildren(toggle(t('posterCacheRow'), P.posterCacheOn(), (v) => P.setPosterCache(v), t('posterCacheHint')),
+        h('div', { class: 'row' }, h('span', { class: 'grow' }, t('posterCacheClear'), h('small', { class: 'src' }, t('seekPreviewCacheSize', { size: formatBytes(size.bytes) }))),
+          h('button', { type: 'button', class: 'btn tonal small kt-poster-clear', disabled: !size.files, onclick: async () => { await P.clearPosterCache().catch(() => undefined); toast(t('posterCacheCleared')); rerender(); } }, t('seekPreviewCacheBtn'))));
+    });
+    // (The caches, the app's data and, on a computer, its temporary files — on the web too: ./storageCaches.)
+    const cachesBox = h('div'); void import('./storageCaches').then((m) => cachesBox.replaceChildren(m.cacheSection())).catch(() => undefined);
+    const storage = plat === 'android' || plat === 'desktop' ? card('storage', t('storageSection'), h('h4', null, t('usageTitle')), usage, h('h4', null, t('usagePacks')), packsBox, h('h4', null, t('posterCacheTitle')), posterBox, cachesBox) : card('storage', t('storageSection'), cachesBox);
     // Translate on screen (the add-on, Android): its own page.
     const screen = (plat === 'android' || plat === 'desktop') && s.addons.includes('screen') ? card('screen', t('scrTitle'), h('p', { class: 'hint' }, t('scrCardHint')), h('a', { class: 'btn filled', href: '#/screen' }, icon('translate'), t('scrOpenPage'))) : null;
     // Device battery (0.21): the computer's page (views/battery.ts); on Android its own, smaller one — the paired
@@ -494,17 +520,28 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
         toggle(t('cwSetting'), cw.on, (v) => setC({ on: v }), t('cwSettingHint')),
         ...(cw.on ? [row(t('cwMin'), pickButton(t('cwMin'), CW_MIN_CHOICES.map((n) => [String(n), `${localDigits(n)}%`] as [string, string]), String(cw.minPct), (v) => setC({ minPct: Number(v) }), t('close')), t('cwMinHint', { n: localDigits(getPrefs().watchedAt || 90) })),
           toggle(t('cwNextUp'), cw.nextUp, (v) => setC({ nextUp: v }), t('cwNextUpHint')),
+          row(t('cwFrames'), h('div', { class: 'cw-frames' }, pickButton(t('cwFrames'), FRAME_DAYS.map((n) => [String(n), n ? countDays(n) : t('cwFramesOff')] as [string, string]), String(frameDays()), (v) => { setFrameDays(Number(v)); rerender(); }, t('close')),
+            frameDays() ? h('button', { type: 'button', class: 'btn tonal small cw-frames-clear', onclick: () => void clearFrames().then(() => toast(t('cwFramesCleared'))).catch(() => undefined) }, icon('trash'), t('cwFramesClear')) : null), t('cwFramesHint')),
           ...(Object.keys(cw.removed).length ? [row(t('cwRemovedN', { n: localDigits(Object.keys(cw.removed).length) }), h('button', { type: 'button', class: 'btn tonal small cw-restore', onclick: () => { const was = cwPrefs(); setC({ removed: {} }); offerUndo(t('cwRestored'), () => { setCw(was); rerender(); }); } }, icon('undo'), t('cwRestore')))] : [])] : []),
         row(t('colTitle'), h('button', { type: 'button', class: 'btn tonal small col-manage-btn', onclick: () => collectionsSheet(rerender) }, icon('bookmark'), t('colManage')), t('colSettingHint')));
     })();
-    const shortcuts = nativePlatform() === 'desktop' ? card('shortcuts', t('scSettings'), shortcutRows()) : null;
-    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, screen, battery, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    // (keys-android: a keyboard, a TV box's remote or a controller drives the phone's player too — its keys changed here.)
+    const shortcuts = nativePlatform() === 'desktop' || nativePlatform() === 'android' ? card('shortcuts', t('scSettings'), shortcutRows({ phone: nativePlatform() === 'android' })) : null;
+    // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
+    const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
+    // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)
+    const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
   const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
-  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); was?.(); };
+  // (An address set from outside between the Player's pages — #/settings/player/<sub> — is the same route to the app,
+  // so the view is not built again: the page it names shown here, as a tap on the rail does.)
+  const onHash = () => { const m = /^#\/settings\/player\/([a-z]+)/.exec(location.hash); if (root.isConnected && m && pgroups && (PLAYER_SUBS as readonly string[]).includes(m[1]) && `player/${m[1]}` !== pcSec) showSec(`player/${m[1]}`); };
+  window.addEventListener('hashchange', onHash);
+  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
@@ -671,6 +708,7 @@ function recorderSheet(m: typeof import('../downloads/recorder')): void {
   sh.body.append(h('p', { class: 'hint' }, t('recorderHint')), h('pre', { class: 'recorder-log', dir: 'ltr' }, ev.length ? ev.slice(-120).map((e) => `${new Date(e.t).toLocaleTimeString()} ${e.kind} ${e.text}`).join('\n') : t('recorderEmpty')));
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => { m.clear(); sh.close(); toast(t('done')); } }, t('clockClear')),
     h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../native').then(async (n) => { const p = await n.saveText('kurokawa-tools-report.txt', await reportWithMpv(m)); if (p) toast(t('recorderSaved')); }) }, icon('download'), t('save')),
+    h('button', { type: 'button', class: 'btn tonal', 'data-act': 'diag', title: t('bugRepDiagHint'), onclick: () => void import('./bugReport').then((b) => b.saveDiagnostics()) }, icon('download'), t('bugRepDiag')),
     h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 

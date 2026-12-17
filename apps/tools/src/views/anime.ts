@@ -11,6 +11,7 @@ import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
 import * as al from '../anilist';
 import * as guide from '../anime/guide';
+import { tastePicks } from '../tv/tastePicks';
 import type { Anime, Season, AlStatus } from '../anilist';
 import { pullToRefresh } from '../ui/gestures';
 import { coverOf } from '../anime/covers';
@@ -22,8 +23,12 @@ import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
 import { hoverWarm } from '../anime/hoverWarm';
 import { putPlate } from '../ui/discover';
 import { idleWarm } from '../anime/idleWarm';
+import { diaryMonth } from '../anime/diaryMonth';
+import { myAnimeIds, isMyAnime } from '../tv/calendarMine';
 
-export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'library' | 'diary';
+export type AnimeTab = 'discover' | 'search' | 'season' | 'schedule' | 'list' | 'mal' | 'library' | 'diary';
+/** (H18) Signed in to MyAnimeList (its token kept by anime/mal.ts, read here without loading it). */
+export const malOn = (): boolean => { try { return !!localStorage.getItem('kt.mal.token'); } catch { return false; } };
 const TAB_KEY = 'kt.anime.tab';
 
 export const seasonName = (s: Season): string => t(({ WINTER: 'seasonWinter', SPRING: 'seasonSpring', SUMMER: 'seasonSummer', FALL: 'seasonFall' } as const)[s]);
@@ -74,11 +79,11 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('anime') : null;
   const stored = localStorage.getItem(TAB_KEY) as AnimeTab | null;
-  let current: AnimeTab = tab ?? ((pc && stored === 'search' ? null : stored) ?? 'discover');
+  let current: AnimeTab = tab ?? ((pc && stored === 'search') || (stored === 'mal' && !malOn()) ? null : stored) ?? 'discover';
   const body = h('div', { class: 'body anime-body' });
   const chips = h('div', { class: 'chips filter-chips' });
   const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
-  const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
+  const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(malOn() ? [['mal', 'MyAnimeList', 'bookmarkAdd'] as [AnimeTab, string, string]] : []), ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['library', t('animeLibrary'), 'folder'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0;
   const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
   // (Only the rows near the screen are drawn: ui/vgrid.ts. One show that cannot be drawn — a missing title, cover or
@@ -115,6 +120,15 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       const lucky = h('button', { type: 'button', class: 'btn tonal small', title: t('animeLucky'), onclick: async () => { try { const r = await al.searchBy({ sort: 'POPULARITY_DESC', adult: getSettings().animeAdult }, 1 + Math.floor(Math.random() * 20)); const a = r.media[Math.floor(Math.random() * r.media.length)]; if (a) navigate(`/anime/${a.id}`); } catch (e) { toast(reasonOf(e), 'error'); } } }, icon('star'), t('animeLucky'));
       const fbadge = h('span', { class: 'af-badge', hidden: true }); const fbtn = h('button', { type: 'button', class: 'btn tonal small anime-filter-btn', onclick: () => filterSheet(f, () => { saveFilters(f); drawActive(); void run(); }) }, icon('filter'), t('animeFilters'), fbadge) as HTMLButtonElement;
       let runs = 0; let page = 1; let all: Anime[] = []; const studioBox = h('div', { class: 'studio-box' });
+      // (A search by words: its first show is the «Top match», large, with its sequels and prequels — views/searchTop.ts —;
+      // the grid holds the rest.)
+      const topBox = h('div', { class: 'top-box' }); let topN = 0; let topCtl: AbortController | null = null;
+      const drawTop = (words: boolean) => {
+        const a = words ? all[0] : undefined; topN = a ? 1 : 0; if (a && topBox.dataset.id === String(a.id)) return;
+        topCtl?.abort(); topCtl = null; topBox.replaceChildren(); topBox.dataset.id = a ? String(a.id) : ''; if (!a) return;
+        const ctl = new AbortController(); topCtl = ctl;
+        void import('./searchTop').then((m) => { if (!ctl.signal.aborted) topBox.replaceChildren(m.animeTopMatch(a, { name: titleOf, format: fmtFormat, signal: ctl.signal })); }).catch(() => undefined);
+      };
       const drawActive = () => {
         const n = filterCount(f); fbadge.hidden = !n; fbadge.textContent = localDigits(n);
         const x = (label: string, rm: () => void, cls = '') => h('button', { type: 'button', class: 'chip small on ' + cls, onclick: () => { rm(); saveFilters(f); drawActive(); void run(); } }, h('span', { dir: 'auto' }, label), icon('close'));
@@ -135,7 +149,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
         // quiet mark, so a busy catalogue never leaves it empty. Searches by words are not kept on the device.)
         const skey = !f.q ? `search:${JSON.stringify({ ...f, q: undefined, adult: getSettings().animeAdult, u: al.user()?.id ?? 0 })}` : '';
         const kept = !next && skey ? cached<{ media: Anime[]; hasNext: boolean }>(skey) : null;
-        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all); else results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, all.length ? grid(all) : h('p', { class: 'empty small' }, t('noResults')), more); more.hidden = !r.hasNext; more.disabled = false; nearEnd.again(); };
+        const paint = (r: { media: Anime[]; hasNext: boolean }) => { all = all.concat(r.media); results.classList.remove('refreshing'); const vg = results.querySelector<VGridEl<Anime>>(':scope > .vgrid')?.vg; if (next && vg && all.length) vg.set(all.slice(topN)); else { drawTop(!!f.q); results.replaceChildren(...(used && all.length ? [h('p', { class: 'hint small' }, t('searchShowingFor', { q: used }))] : []), studioBox, topBox, all.length ? grid(all.slice(topN)) : h('p', { class: 'empty small' }, t('noResults')), more); } more.hidden = !r.hasNext; more.disabled = false; nearEnd.again(); };
         if (!next) { page = 1; all = []; used = undefined; sNote.clear(); if (kept && restFor(skey)) { paint(kept.v); return; } if (kept) { paint(kept.v); sNote.refreshing(); } else if (results.querySelector('.vgrid, .anime-grid, .grid, .empty:not(.net-fail)')) results.classList.add('refreshing'); else results.replaceChildren(spinner()); } else { page++; more.disabled = true; }
         const shown = () => !!kept || !!results.querySelector('.vgrid, .anime-grid, .grid');
         const net: al.HybridNet = { signal: sc.next(), have: !!kept, onWait: (n) => { if (my === token && mine === runs && n > 0 && shown()) sNote.refreshing(); } };
@@ -178,7 +192,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       type Chart = { r: Anime[]; fits?: Record<number, number>; partial?: boolean };
       // (The header is built once; a load only updates its words, so the button just pressed keeps the focus.)
       const title = h('h2'); const leftChip = h('button', { type: 'button', class: 'chip', onclick: () => { leftovers = !leftovers; load(); } }, t('animeLeftovers'));
-      const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() ? ['FOR_YOU'] : [])]; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
+      const sortText = h('span'); const sortChip = h('button', { type: 'button', class: 'chip', onclick: () => { const order = ['POPULARITY_DESC', 'SCORE_DESC', 'START_DATE', ...(al.linked() || tastePicks().length ? ['FOR_YOU'] : [])] /* (signed out: by the genres picked at the first start, anime/guide.ts) */; sort = order[(order.indexOf(sort) + 1) % order.length]; load(); } }, icon('sort'), sortText);
       head.append(iconButton('chevronLeft', t('back'), () => { at = al.seasonShift(at, -1); load(); }), title, iconButton('chevronRight', t('next'), () => { at = al.seasonShift(at, 1); load(); }), h('div', { class: 'grow' }), leftChip, sortChip);
       // (The next season's first page asked ahead when idle: going on to it paints at once.)
       const idleSig = idleCtl.signal;
@@ -241,32 +255,45 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       };
       body.append(head, list); load();
       timer = tickCountdowns(list);
+    } else if (current === 'schedule' && localStorage.getItem('kt.cal.view') === 'month') {
+      // (The month calendar, TV and anime together: views/releaseCal.ts; its «Week» comes back here.)
+      void import('./releaseCal').then((m) => { if (my === token) m.releaseCal(body, { from: 'anime', live: () => my === token, week: () => draw() }); });
     } else if (current === 'schedule') {
-      const list = h('div'); body.append(list);
+      const list = h('div'); const mineRow = h('div', { class: 'chip-row wrap tv-sched-head' }); let onlyMine = localStorage.getItem('kt.anime.schedMine') === '1'; const mineIds = myAnimeIds();
+      const views = h('div', { class: 'chip-row wrap rc-views' }, h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true' }, t('calWeek')), h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: () => { try { localStorage.setItem('kt.cal.view', 'month'); } catch { /* full */ } draw(); } }, t('calMonth')));
+      body.append(views, mineRow, list);
+      const showSched = (all: al.AiringItem[], box: HTMLElement): void => {
+        // («Yours»: the shows on your list — not dropped or finished —, with an alert on, or in your files.)
+        const isMine = (it: al.AiringItem) => isMyAnime(mineIds, it.media.id, it.media.entry?.status); const mineN = all.filter(isMine).length;
+        const chip = (on: boolean, label: string, v: boolean) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { onlyMine = v; try { localStorage.setItem('kt.anime.schedMine', v ? '1' : '0'); } catch { /* full */ } showSched(all, box); } }, label);
+        mineRow.replaceChildren(chip(!onlyMine, t('tvAll'), false), chip(onlyMine, mineN ? `${t('tvSchedMine')} · ${localDigits(mineN)}` : t('tvSchedMine'), true));
+        const items = onlyMine ? all.filter(isMine) : all;
+        const now = Math.floor(Date.now() / 1000);
+        const days = new Map<string, HTMLElement[]>(); const shown: al.AiringItem[] = [];
+        let df: Intl.DateTimeFormat, tf: Intl.DateTimeFormat;
+        try { df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch { df = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
+        // (A row that cannot be drawn is left out; the day and the rest stay.)
+        for (const it of items) {
+          try {
+            const row = h('button', { type: 'button', class: 'sched-row' + (it.airingAt <= now ? ' aired' : ''), onclick: () => navigate(`/anime/${it.media.id}`) },
+              h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(it.airingAt * 1000))), coverOf(it.media) ? h('img', { src: coverOf(it.media), alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }),
+              h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(it.media)), h('small', { class: 'src' }, `${t('episodeN', { n: it.episode })}${it.media.episodes ? ` / ${localDigits(it.media.episodes, 'prose')}` : ''}${it.media.entry?.status ? ` · ${statusName(it.media.entry.status)}` : ''}`)),
+              h('span', { class: 'sched-until' }, it.airingAt <= now ? t('animeAiredNow') : fmtUntil(it.airingAt - now)));
+            const k = df.format(new Date(it.airingAt * 1000)); (days.get(k) ?? days.set(k, []).get(k)!).push(row); shown.push(it);
+          } catch { /* left out */ }
+        }
+        box.replaceChildren(...[...days].map(([day, rows]) => h('section', { class: 'sched-day' }, h('h3', null, day), ...rows)));
+        if (!days.size) box.replaceChildren(h('p', { class: 'empty small' }, onlyMine ? t('tvSchedMineNone') : t('noResults')));
+        window.clearInterval(timer);
+        timer = window.setInterval(() => { const n = Math.floor(Date.now() / 1000); box.querySelectorAll<HTMLElement>('.sched-row').forEach((row, i) => { const it = shown[i]; if (!it) return; const u = row.querySelector('.sched-until'); if (!u) return; u.textContent = it.airingAt <= n ? t('animeAiredNow') : fmtUntil(it.airingAt - n); row.classList.toggle('aired', it.airingAt <= n); }); }, 30000);
+      };
       netLoad<al.AiringItem[]>({
         host: list, signal: sc.next(), live: () => my === token, key: `schedule:${getSettings().animeAdult ? 1 : 0}`, empty: (x) => !x.length,
         ask: async (net, part) => { const now = Math.floor(Date.now() / 1000); const keep = (xs: al.AiringItem[]) => xs.filter((x) => getSettings().animeAdult || !x.media.isAdult); return keep(await al.airing(now - 6 * 3600, now + 7 * 86400, { ...net, part: (x: al.AiringItem[]) => part(keep(x)) } as al.HybridNet, getSettings().animeAdult)); },
-        show: (items, box) => {
-          const now = Math.floor(Date.now() / 1000);
-          const days = new Map<string, HTMLElement[]>(); const shown: al.AiringItem[] = [];
-          let df: Intl.DateTimeFormat, tf: Intl.DateTimeFormat;
-          try { df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(dateLocale('data'), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch { df = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); tf = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); }
-          // (A row that cannot be drawn is left out; the day and the rest stay.)
-          for (const it of items) {
-            try {
-              const row = h('button', { type: 'button', class: 'sched-row' + (it.airingAt <= now ? ' aired' : ''), onclick: () => navigate(`/anime/${it.media.id}`) },
-                h('span', { class: 'sched-time', dir: 'ltr' }, tf.format(new Date(it.airingAt * 1000))), coverOf(it.media) ? h('img', { src: coverOf(it.media), alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }),
-                h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, titleOf(it.media)), h('small', { class: 'src' }, `${t('episodeN', { n: it.episode })}${it.media.episodes ? ` / ${localDigits(it.media.episodes, 'prose')}` : ''}${it.media.entry?.status ? ` · ${statusName(it.media.entry.status)}` : ''}`)),
-                h('span', { class: 'sched-until' }, it.airingAt <= now ? t('animeAiredNow') : fmtUntil(it.airingAt - now)));
-              const k = df.format(new Date(it.airingAt * 1000)); (days.get(k) ?? days.set(k, []).get(k)!).push(row); shown.push(it);
-            } catch { /* left out */ }
-          }
-          box.replaceChildren(...[...days].map(([day, rows]) => h('section', { class: 'sched-day' }, h('h3', null, day), ...rows)));
-          if (!days.size) box.replaceChildren(h('p', { class: 'empty small' }, t('noResults')));
-          window.clearInterval(timer);
-          timer = window.setInterval(() => { const n = Math.floor(Date.now() / 1000); box.querySelectorAll<HTMLElement>('.sched-row').forEach((row, i) => { const it = shown[i]; if (!it) return; const u = row.querySelector('.sched-until'); if (!u) return; u.textContent = it.airingAt <= n ? t('animeAiredNow') : fmtUntil(it.airingAt - n); row.classList.toggle('aired', it.airingAt <= n); }); }, 30000);
-        },
+        show: showSched,
       });
+    } else if (current === 'mal') {
+      void import('./animeMal').then((m) => { if (my === token) m.malTab(body, { live: () => my === token, redraw: () => draw() }); });
     } else if (current === 'library') {
       void libraryTab(body, () => my === token, grid);
     } else if (current === 'diary') {
@@ -320,7 +347,8 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
 const readyText = (n: number): string => (getLang() === 'ar' || getLang() === 'en' ? t('animeEpisodesReady', { n: countEpisodes(n) }) : t('animeEpisodesReady', { n }));
 export const statusName = (s: al.AlStatus): string => t(({ CURRENT: 'statusWatching', PLANNING: 'statusPlanning', COMPLETED: 'statusCompleted', PAUSED: 'statusPaused', DROPPED: 'statusDropped', REPEATING: 'statusRepeating' } as const)[s]);
 
-/** The year as a heatmap of episodes watched (each day a square, darker for more), and the days listed below. */
+/** The year as a heatmap of episodes watched (each day a square, darker for more), and the days listed below; on a phone
+ *  one month at a time instead (the year's squares would be 12 px there). */
 function diaryCalendar(days: Map<string, guide.DiaryDay>): HTMLElement {
   const year = new Date().getFullYear(); let shownYear = year;
   const box = h('div', { class: 'diary' }); const detail = h('div', { class: 'diary-day' });
@@ -338,6 +366,7 @@ function diaryCalendar(days: Map<string, guide.DiaryDay>): HTMLElement {
     requestAnimationFrame(() => { const hm = box.querySelector<HTMLElement>('.heatmap'); if (hm) hm.scrollLeft = hm.scrollWidth; });
   };
   const showDay = (key: string) => { const d = days.get(key); const df = new Intl.DateTimeFormat(dateLocale('prose'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); detail.replaceChildren(h('h3', null, df.format(new Date(`${key}T12:00:00`))), ...(d ? d.items.map((it) => h('button', { type: 'button', class: 'sched-row', onclick: () => navigate(`/anime/${it.id}`) }, it.cover ? h('img', { src: it.cover, alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }), h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, it.title), h('small', { class: 'src' }, it.episodes.length ? t('diaryEpisodes', { n: [...new Set(it.episodes)].sort((a, b) => a - b).map((x) => localDigits(x, 'prose')).join('، ') }) : statusText(it.status))))) : [h('p', { class: 'empty small' }, t('diaryNothing'))])); };
+  if (matchMedia('(max-width: 599px)').matches) { box.replaceChildren(diaryMonth(days, showDay), detail); return box; }
   draw(); return box;
 }
 const statusText = (s: string) => (/completed/.test(s) ? t('statusCompleted') : /dropped/.test(s) ? t('statusDropped') : /paused/.test(s) ? t('statusPaused') : /plans/.test(s) ? t('statusPlanning') : s);
@@ -353,7 +382,9 @@ function diaryYear(acts: Awaited<ReturnType<typeof guide.activities>>): HTMLElem
       h('div', { class: 'stats' }, stat(localDigits(r.episodes, 'prose'), t('diaryStatEpisodes')), stat(localDigits(Math.round(r.minutes / 60), 'prose'), t('diaryStatHours')), stat(localDigits(r.shows, 'prose'), t('diaryStatShows')), stat(localDigits(r.completed, 'prose'), t('statusCompleted')), stat(localDigits(r.longestStreak, 'prose'), t('diaryStatStreak'))),
       ...(r.busiest ? [h('p', { class: 'src' }, t('diaryBusiest', { date: new Intl.DateTimeFormat(dateLocale('prose'), { day: 'numeric', month: 'long' }).format(new Date(`${r.busiest.date}T12:00:00`)), n: countEpisodes(r.busiest.episodes) }))] : []),
       h('div', { class: 'months' }, ...r.months.map((v, i) => h('div', { class: 'month' }, h('i', { style: { blockSize: `${(v / max) * 100}%` } }), h('small', null, mf.format(new Date(y, i, 1)))))),
-      ...(r.top.length ? [h('h3', null, t('diaryTopShows')), bars(r.top)] : []), ...(r.genres.length ? [h('h3', null, t('diaryTopGenres')), bars(r.genres)] : []), ...(r.studios.length ? [h('h3', null, t('diaryTopStudios')), bars(r.studios)] : []));
+      ...(r.top.length ? [h('h3', null, t('diaryTopShows')), bars(r.top)] : []), ...(r.genres.length ? [h('h3', null, t('diaryTopGenres')), bars(r.genres)] : []), ...(r.studios.length ? [h('h3', null, t('diaryTopStudios')), bars(r.studios)] : []),
+      // (Films and series too, as cards to save or share: views/wrapped.ts.)
+      h('button', { type: 'button', class: 'btn tonal small wrap-open', onclick: () => void import('./wrapped').then((m) => m.wrappedSheet()) }, icon('calendar'), t('wrapEverything')));
   };
   draw(); return box;
 }

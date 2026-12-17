@@ -6,8 +6,10 @@ import { h, pickButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { providers } from '../anime/providers';
-import { pickPrefs, regexProblem, REGEX_PRESETS, TIMEOUT_STEPS, CACHE_HOURS, UNLIMITED, type PickPrefs } from './pick';
-import { normalizeChoice, QUALITY_STEPS, RESULT_STEPS, PER_RES_STEPS, type ChoicePrefs } from './filters';
+import { pickPrefs, regexProblem, REGEX_PRESETS, TIMEOUT_STEPS, CACHE_HOURS, UNLIMITED, BANDWIDTH_STEPS, type PickPrefs } from './pick';
+import { normalizeChoice, QUALITY_STEPS, RESULT_STEPS, PER_RES_STEPS, TIMEOUT_SEC_STEPS, type ChoicePrefs } from './filters';
+import { deadCount, clearDead } from './dead';
+import type { StreamMode } from './mode';
 
 type Kit = { row: (label: string, control: Node, hint?: string) => HTMLElement; toggle: (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => HTMLElement; rerender: () => void };
 const setPick = (o: Partial<PickPrefs>) => updateSettings({ streamPick: { ...pickPrefs(), ...o } });
@@ -34,7 +36,7 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
     // (Which add-ons and plugins may be picked from: none ticked means all of them.)
     const box = h('div', { class: 'stream-pick-names' }); out.push(box);
     void providers().then((ps) => {
-      const names = (kind: 'addon' | 'plugin') => [...new Set(ps.filter((x) => x.enabled && (kind === 'plugin' ? x.format === 'plugin' : x.format !== 'plugin' && x.role !== 'stream')).map((x) => x.name))];
+      const names = (kind: 'addon' | 'plugin') => [...new Set(ps.filter((x) => x.enabled && x.manifestEnabled !== false && (kind === 'plugin' ? x.format === 'plugin' : x.format !== 'plugin' && x.role !== 'stream')).map((x) => x.name))];
       const multi = (label: string, all: string[], on: string[], set: (v: string[]) => void): HTMLElement | null => { if (!all.length) return null; const chips = h('div', { class: 'chip-row wrap' }); const draw = () => chips.replaceChildren(...all.map((n) => h('button', { type: 'button', class: 'chip small' + (on.includes(n) ? ' on' : ''), 'aria-pressed': String(on.includes(n)), onclick: () => { on = on.includes(n) ? on.filter((x) => x !== n) : [...on, n]; set(on); draw(); } }, n))); draw(); return h('div', null, h('span', { class: 'label' }, label), h('small', { class: 'src' }, t('streamPickAnyHint')), chips); };
       box.replaceChildren(...[multi(t('streamPickAddons'), names('addon'), p.streamAutoPlaySelectedAddons, (v) => setPick({ streamAutoPlaySelectedAddons: v })), multi(t('streamPickPlugins'), names('plugin'), p.streamAutoPlaySelectedPlugins, (v) => setPick({ streamAutoPlaySelectedPlugins: v }))].filter((x): x is HTMLElement => !!x));
     }).catch(() => undefined);
@@ -56,7 +58,18 @@ export function streamPickRows({ row, toggle, rerender }: Kit): HTMLElement[] {
   const codecs = h('div', { class: 'chip-row wrap' }); let out2 = [...c.codecsOut];
   const drawCodecs = () => codecs.replaceChildren(...(['hevc', 'avc', 'av1'] as const).map((k) => h('button', { type: 'button', class: 'chip small' + (out2.includes(k) ? ' on' : ''), 'aria-pressed': String(out2.includes(k)), onclick: () => { out2 = out2.includes(k) ? out2.filter((x) => x !== k) : [...out2, k]; setChoice({ codecsOut: out2 }); drawCodecs(); } }, k === 'hevc' ? 'HEVC' : k === 'avc' ? 'H.264' : 'AV1'))); drawCodecs();
   const steps = (xs: number[]) => xs.map((n) => [String(n), n ? localDigits(n) : t('streamNoLimit')] as [string, string]);
+  // (Which kind of stream, the best pick's order and the connection's speed, the wait for each add-on: Harbor's.)
+  const filterBox = h('div', { class: 'stream-filter-box' });
+  const drawFilters = () => void import('../views/streamFilters').then((m) => filterBox.replaceChildren(m.filterRows(drawFilters))).catch(() => undefined); drawFilters();
+  const dead = deadCount();
   out.push(h('h4', null, t('streamListTitle')), h('p', { class: 'hint' }, t('streamListHint')),
+    pick<StreamMode>(t('streamModeKind'), [['both', t('streamModeBoth')], ['addons', t('streamModeAddons')], ['p2p', t('streamModeP2p')]], p.streamMode, (v) => setPick({ streamMode: v }), t('streamModeKindHint')),
+    toggle(t('streamFollowOrder'), p.streamFollowOrder, (v) => setPick({ streamFollowOrder: v }), t('streamFollowOrderHint')),
+    toggle(t('bdFirst'), !!getSettings().bluRayFirst, (v) => updateSettings({ bluRayFirst: v }), t('bdFirstHint')),
+    pick(t('streamBandwidth'), BANDWIDTH_STEPS.map((n) => [String(n), n ? t('streamMbps', { n: localDigits(n) }) : t('streamBandwidthOff')] as [string, string]), String(p.streamBandwidthMbps), (v) => setPick({ streamBandwidthMbps: Number(v) }), t('streamBandwidthHint')),
+    pick(t('streamAddonWait'), TIMEOUT_SEC_STEPS.map((n) => [String(n), t('secShort', { n: localDigits(n) })] as [string, string]), String(c.timeoutSec), (v) => setChoice({ timeoutSec: Number(v) }), t('streamAddonWaitHint')),
+    row(t('streamFailedLately'), h('button', { type: 'button', class: 'btn tonal small stream-dead-clear', disabled: !dead, onclick: () => { clearDead(); rerender(); } }, t('streamDeadClear')), dead ? t('streamDeadN', { n: localDigits(dead) }) : t('streamDeadNone')),
+    filterBox,
     pick(t('streamSort'), [['default', t('streamSortDefault')], ['quality', t('tvSortQuality')], ['size', t('sortSize')]], c.sort, (v) => setChoice({ sort: v })),
     pick(t('streamMinQuality'), QUALITY_STEPS.map((n) => [String(n), n ? `${n}p` : t('allQualities')] as [string, string]), String(c.minQuality), (v) => setChoice({ minQuality: Number(v) })),
     pick(t('streamMaxResults'), steps(RESULT_STEPS), String(c.maxResults), (v) => setChoice({ maxResults: Number(v) })),

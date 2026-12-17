@@ -10,6 +10,7 @@
 import { h, openSheet, perFrame, toast } from '../ui/dom';
 import { getLang, localDigits } from '../i18n';
 import { osT as t } from './batplat';
+import { zoomOf } from '../ui/zoomOf';
 
 type Lvl = { kind: 'exact'; value: number } | { kind: 'coarse'; value: string; bars: number } | { kind: 'steps'; value: number; max: number } | { kind: 'unknown' };
 export type HistPoint = { t: number; level: Lvl | null; charging: 'yes' | 'no' | 'unknown' };
@@ -210,7 +211,7 @@ export function openHistory(d: HistDesk, key: string, ctx: HistCtx): void {
       mark.setAttribute('cx', String(x)); mark.setAttribute('cy', String(y)); mark.setAttribute('stroke', p.charging === 'yes' ? 'var(--bat-blue)' : v < low ? 'var(--md-error)' : 'var(--md-primary)');
       guide.style.display = mark.style.display = ''; tip.hidden = false;
       tip.textContent = t('batHistPoint', { time: tipTime(p.t), level: ctx.levelText(p.level as Lvl) }) + (p.charging === 'yes' ? ' · ' + t('batCharging') : '');
-      const sx = (x / W) * svg.getBoundingClientRect().width + 4; tip.style.left = `${Math.max(60, Math.min(chart.clientWidth - 60, sx))}px`;
+      const sx = ((x / W) * svg.getBoundingClientRect().width) / zoomOf(tip) + 4; tip.style.left = `${Math.max(60, Math.min(chart.clientWidth - 60, sx))}px`;
     };
     const hide = () => { guide.style.display = mark.style.display = 'none'; tip.hidden = true; };
     const nearest = (clientX: number) => {

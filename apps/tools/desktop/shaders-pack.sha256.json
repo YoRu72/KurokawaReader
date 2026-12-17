@@ -29,5 +29,18 @@
  "pq_inv.glsl": "14f6b037dbcc33d35d2d9ecf9b1c33621ed0ecbf835c67508824b7de6c116ae7",
  "bt1886.glsl": "6679d5634f7477fe74a55b37fd66d86220e7125b312b5a91b9dfc2930fad9d1a",
  "astra.glsl": "1522916e47ee46cd0597cd7e4b68fe286559ef9b2486e4604f96426acbeab0f0",
- "bottosson.glsl": "1d46258c81885e5c086c3b0a9a3e1b8b9f353e6f1b05a914ae28d745f0aceb63"
+ "bottosson.glsl": "1d46258c81885e5c086c3b0a9a3e1b8b9f353e6f1b05a914ae28d745f0aceb63",
+ "Anime4K_Restore_CNN_S.glsl": "97c24dc370ab300c108bfaa09db7f175aeff343674842c299cf3940a3d330427",
+ "Anime4K_Restore_CNN_L.glsl": "d6efe215e6ee8af1ec560478a91afc1df83fac4ba43b2c806ee61ca2267ed674",
+ "Anime4K_Restore_CNN_Soft_S.glsl": "9f6867f2ef42786729522d86fe24147cb4ea145418e3974df70496acf52dc392",
+ "Anime4K_Restore_CNN_Soft_L.glsl": "8f2a5c73b526c6e4c67bce0366f7dcd7410bfa4a31e718240d86f53660788e63",
+ "Anime4K_Upscale_CNN_x2_S.glsl": "4c53ec2e287908f7ee7bcb266b0170421626d663576468b7d7dafc62962649a4",
+ "Anime4K_Upscale_CNN_x2_L.glsl": "db1fedf7be82f6fd9034e6bf39b64daf2b7576988bb584ec38f24f5236b1cd97",
+ "Anime4K_Upscale_Denoise_CNN_x2_S.glsl": "1a45ad3aa20d8368399f2fd46791deed957c2fd0a4afd131cc92516827abab93",
+ "Anime4K_Upscale_Denoise_CNN_x2_L.glsl": "6cc4604c9544fd4fd9e3a75fd797511bf5fe1e626e9e1dbcee03302823a63207",
+ "bt2390.glsl": "38d295dd01ef59d4a2d306115f580e8c2ce72f2a8095a6d1143d6d9ce9fbf921",
+ "reinhard.glsl": "87ab71b104ed35206f4a9e56021ee0ad31a199ae0102a275be46b69ec5c0efe4",
+ "linear.glsl": "0a38798047a521663edb864be08062257cb021e38c53b2d30c558baacb04c524",
+ "clip.glsl": "bd4ddd5a1876df9cb8596b46bec5af723e7fbbb88c5dd1c507ee526fea49c0d0",
+ "jedypod.glsl": "7a4cc24a68b8c416f534bdbcc8ff0a942790c2723e218219a3f63477bf2a5f9a"
 }

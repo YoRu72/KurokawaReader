@@ -121,7 +121,10 @@ export const FOUR_TAP_SLOP = 16, FOUR_TAP_MS = 500;
 export interface SubGeo { pos: number; scale: number; lines: number; vrT: number; vrH: number }
 export function subBox(g: SubGeo): { top: number; bottom: number } | null {
   if (!(g.lines > 0) || !(g.vrH > 0)) return null; const u = g.vrH / 720;
-  const bottom = g.vrT + (g.vrH - 12 * u) * Math.min(150, Math.max(0, g.pos)) / 100; const tall = g.lines * 55 * Math.max(0.1, g.scale) * u * 1.15;
+  const tall = g.lines * 55 * Math.max(0.1, g.scale) * u * 1.15;
+  // (mpv keeps a line that would go above the picture at its top edge: the box follows it there — a line at place 0,
+  // the second one at the top.)
+  const bottom = Math.max(g.vrT + tall, g.vrT + (g.vrH - 12 * u) * Math.min(150, Math.max(0, g.pos)) / 100);
   return { top: bottom - tall - 34 * u, bottom: bottom + 34 * u };
 }
 /** The lines in mpv's sub-text (its ASS tags left out; an empty one none). */
@@ -132,3 +135,32 @@ export const SUB_CLAIM = 2.75;
 export const subDragPos = (p0: number, dy: number, vrH: number): number => Math.max(0, Math.min(150, Math.round(p0 + (dy / Math.max(1, vrH)) * 100)));
 /** The size after a pinch from `d0` to `d` px (a base under 8 px ignored): 40–250 % in steps of 5. */
 export const subPinchSize = (s0: number, d: number, d0: number): number => (d0 < 8 ? s0 : Math.max(40, Math.min(250, Math.round((s0 * d) / d0 / 5) * 5)));
+
+// ---- (REX port) double-tap totals, the subtitle drag's limit, image subtitles found by touch
+/** The double-tap total after one more tap of `step` s at `pos` of `duration`: it only grows while there is room —
+ *  nothing is added back at 0:00 or forward at the end (no «−30s» shown at the start). */
+export const dtapTotal = (total: number, step: number, pos: number, duration: number): number =>
+  step < 0 ? (pos > 0 ? total + step : total) : !(duration > 0) || pos < duration ? total + step : total;
+/** The lowest place (mpv's sub-pos, 0–150) a line of `lines` at `scale` may be dragged to: the whole line inside the
+ *  stage (`H` tall, the picture `vrT`…`vrT + vrH` on it), and at least a finger's strip of it above the stage's bottom —
+ *  so a big line is never pushed out of reach. It depends on the scale, which a pinch changes. */
+export function subMaxPos(g: { lines: number; scale: number; vrT: number; vrH: number; H?: number }): number {
+  if (!(g.vrH > 0)) return 150; const u = g.vrH / 720; const H = g.H ?? g.vrT + g.vrH; const usable = Math.max(1, g.vrH - 12 * u);
+  const tall = Math.max(1, g.lines) * 55 * Math.max(0.1, g.scale) * u * 1.15; const pad = (2 + 3 * Math.max(0.1, g.scale)) * u;
+  const inside = ((H - pad - g.vrT) / usable) * 100; const grab = ((H - SUB_STRIP_PX + tall - g.vrT) / usable) * 100;
+  return Math.max(0, Math.min(150, Math.floor(Math.min(inside, grab))));
+}
+/** A finger's strip of a subtitle always left on the stage (px). */
+export const SUB_STRIP_PX = 24;
+/** The place after a drag, held under `max` — or where the line already was when that was lower, until it is moved up. */
+export const subDragPosIn = (p0: number, dy: number, vrH: number, max: number): number => Math.min(subDragPos(p0, dy, vrH), Math.max(max, Math.min(150, Math.round(p0))));
+/** Where an image subtitle (PGS, VobSub, DVB — no text to measure) is looked for: its usual place a little above the
+ *  picture's bottom (96 %), a fifth of the height tall, moved by (100 − place) % of the height, grown or shrunk around
+ *  its middle with the scale, 20 % in from each side. Estimates, not measurements. */
+export function bitmapSubBox(pos: number, scale: number, vrT: number, vrH: number, W: number): { top: number; bottom: number; left: number; right: number } | null {
+  if (!(vrH > 0) || !(W > 0)) return null; const shift = ((100 - Math.max(0, Math.min(150, pos))) / 100) * vrH; const zone = vrH * 0.2;
+  const bottom = Math.max(zone, Math.min(vrH, vrH * 0.96 - shift)); const top = bottom - zone; const mid = (top + bottom) / 2; const f = Math.max(0.3, Math.min(5, scale));
+  return { top: vrT + Math.max(0, mid - (mid - top) * f), bottom: vrT + Math.min(vrH, mid + (bottom - mid) * f), left: W * 0.2, right: W * 0.8 };
+}
+/** A picture subtitle's codec. */
+export const isBitmapCodec = (codec?: string | null): boolean => /pgs|hdmv|dvd_?sub|dvb_?sub|xsub|vobsub/i.test(codec ?? '');

@@ -46,6 +46,17 @@ ok('steps: outline 1–6 by halves, size 40–250 by 5', L.stepOutline(6, 0.5) =
 ok('size: 720 × 460 at first, clamped 420–920 × 320–720', JSON.stringify(P.clampPanelSize({ width: 2000, height: 100 }, { width: 1920, height: 1080 })) === '{"width":920,"height":320}' && P.DEFAULT_PANEL_SIZE.width === 720);
 ok('size: a small window (1280 × 720) keeps 48 px across and 120 px below', JSON.stringify(P.clampPanelSize({ width: 2000, height: 2000 }, { width: 900, height: 600 })) === '{"width":852,"height":480}');
 ok('keys: arrows 24 px (Shift 48), Home back to the first size, others nothing', P.keySize({ width: 500, height: 400 }, 'ArrowLeft', false).width === 476 && P.keySize({ width: 500, height: 400 }, 'ArrowUp', true).height === 448 && P.keySize({ width: 1, height: 1 }, 'Home', false).width === 720 && P.keySize({ width: 1, height: 1 }, 'a', false) === null);
+// ---- S6b: a section moved on its own, a line found by its words, a styled file re-timed whole
+{ const secs = T.putSection(T.putSection([], { lo: 2, hi: 4, off: 1.5 }), { lo: 2, hi: 4, off: 0.7 });
+  ok('S6b: a section set again replaces the one over the same lines', secs.length === 1 && secs[0].off === 0.7);
+  const cues = [0, 1, 2, 3, 4, 5].map((i) => ({ start: i * 10, end: i * 10 + 2, text: `Line ${i}` }));
+  const sh = T.shownCues(cues, (t) => t + 2, secs);
+  ok('S6b: shown lines — the whole moved 2 s, lines 2–4 0.7 s more, the rest not', sh[0].start === 2 && sh[1].start === 12 && near(sh[2].start, 22.7) && near(sh[4].end, 44.7) && sh[5].start === 52, sh.map((c) => c.start));
+  ok('S6b: never before 0', T.shownCues([{ start: 0.5, end: 1, text: 'a' }], (t) => t - 2, [])[0].start === 0);
+  ok('S6b: lines found by their words, any case, tags ignored', JSON.stringify(T.findLines([{ text: 'The {\\i1}Harbour{\\i0} light' }, { text: 'nothing' }, { text: '<i>harbour</i> again' }], 'HARBOUR')) === '[0,2]' && T.findLines(cues, '  ').length === 0);
+  const ass = 'Dialogue: 0,0:00:10.00,0:00:12.50,Default,,0,0,0,,{\\b1}Hi\nComment: 0,0:01:00.00,0:01:02.00,Default,,0,0,0,,note\n';
+  const re = T.retimeAss(ass, (t) => t * 1.5 + 1);
+  ok('S6b: a styled file re-timed whole, its styling kept', /Dialogue: 0,0:00:16\.00,0:00:19\.75,Default,,0,0,0,,\{\\b1\}Hi/.test(re) && /Comment: 0,0:01:31\.00,0:01:34\.00/.test(re), re); }
 // ---- S6/S7 on both engines: the old heard/seen marks gone; Shift+H / Shift+J the live sync's on a phone too; the pill says every delay change
 { const fs = require('node:fs'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'); const sub = rd('player/subtitles.ts'), pl = rd('player/player.ts'), keys = rd('player/keyTable.ts');
   ok('S6: syncMark and heardAt gone from the player', !/syncMark|heardAt/.test(sub + pl));

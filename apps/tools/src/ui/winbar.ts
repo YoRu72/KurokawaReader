@@ -18,7 +18,7 @@ import { brandIcon } from './brandIcon';
 /** What the shell answers and tells (titlebar.rs's state): the bar in force (`own`), the one asked for (`wanted`: on
  *  a Mac a change waits for the next start), and the window's state. */
 export interface WinState { platform: string; height: number; own: boolean; wanted?: boolean; controls?: 'own' | 'system'; maximized?: boolean; fullscreen?: boolean; focused?: boolean }
-export type WinAct = 'minimize' | 'maximize' | 'close' | 'drag';
+export type WinAct = 'minimize' | 'maximize' | 'fullscreen' | 'close' | 'drag';
 export interface WinBridge {
   titleBar?(o?: { own?: boolean; act?: WinAct }): Promise<WinState | null>;
   onTitleBarState?(cb: (s: Partial<WinState>) => void): () => void;

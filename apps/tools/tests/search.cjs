@@ -26,6 +26,8 @@ const svg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="9
   await p.route('https://yts.mx/**', (r) => { calls.push('yts ' + r.request().url().split('?')[1]); r.fulfill({ headers: cors, json: { data: { movies: [{ title: 'Dune: Part Two', title_long: 'Dune: Part Two (2024)', imdb_code: 'tt15239678', url: 'https://yts.mx/m', torrents: [{ hash: (H + '6').toUpperCase(), quality: '1080p', type: 'web', size_bytes: 2.9e9, seeds: 900, peers: 40, date_uploaded: '2024-04-16 00:00:00' }] }] } } }); });
   await p.route('https://torrentio.strem.fun/**', (r) => { calls.push('torrentio ' + r.request().url().split('/stream/')[1]); r.fulfill({ headers: cors, json: { streams: [{ name: 'Torrentio\n4k', description: 'Dune.Part.Two.2024.REMUX.2160p\n👤 55 💾 70.1 GB ⚙️ RARBG', infoHash: H + '7' }] } }); });
   await p.route('https://eztvx.to/**', (r) => r.fulfill({ headers: cors, json: { torrents: [] } }));
+  // (The sites that also serve title pages: nothing found, so no real site is asked.)
+  await p.route(/^https:\/\/(torrentsdb\.com|therarbg\.to|torrents-csv\.com|archive\.org)\//, (r) => r.fulfill({ headers: cors, json: /torrentsdb/.test(r.request().url()) ? { streams: [] } : /therarbg/.test(r.request().url()) ? { results: [] } : /torrents-csv/.test(r.request().url()) ? { torrents: [] } : { response: { docs: [] } } }));
   await p.route('https://arm.haglund.dev/**', (r) => r.fulfill({ headers: cors, json: {} }));
   await p.addInitScript((lang) => localStorage.setItem('kr.lang', lang), lang);
   await p.goto(`http://127.0.0.1:${port}/#/settings/addons`); await p.waitForSelector('.addon-row');

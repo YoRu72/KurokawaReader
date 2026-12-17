@@ -13,15 +13,18 @@ import { subPrefs, setSubPrefs } from '../subPrefs';
 import { SEED_LOOKS, snapshot, matches, patchOf, addLook, overwriteLook, removeLook, stepOutline, stepSize, clamp, type SubLook } from '../subPresets';
 import { pcIcon } from './icons';
 import type { PlayerApi } from '../core';
+import { zoomOf } from '../../ui/zoomOf';
 
 export interface StyleBarHost { restyle(): void; fontChanged(): void; fontsList(): void }
 /** No yellow: white, mint, sky, rose, lilac. */
 export const SWATCHES = ['#ffffff', '#9ae6b4', '#93c5fd', '#fca5a5', '#c4b5fd'];
 const IDLE_MS = 7000;
-let open: { close(): void } | null = null;
+let open: { root: HTMLElement; close(): void } | null = null;
 export const closeStyleBar = (): void => open?.close();
 
 export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
+  // (A bar left by a player that went away is closed first, and this press opens the new one.)
+  if (open && !(open.root === api.root && api.root.isConnected)) open.close();
   if (open) { open.close(); return; }
   const dir = document.documentElement.dir || 'ltr';
   const now = () => snapshot(getPrefs(), subPrefs());
@@ -31,8 +34,9 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
   const closeMenu = () => { menu?.remove(); menuOf?.setAttribute('aria-expanded', 'false'); menu = null; menuOf = null; };
   const openMenu = (btn: HTMLElement, body: HTMLElement, cls: string, w: number) => {
     if (menuOf === btn) { closeMenu(); return; } closeMenu();
-    const r = btn.getBoundingClientRect(); menu = h('div', { class: `pcx-sb-menu ${cls}`, dir, role: 'menu', style: { top: `${Math.round(r.bottom + 8)}px`, left: `${Math.round(Math.max(8, Math.min(r.left, innerWidth - w - 8)))}px`, width: `${w}px` } }, body);
-    api.root.append(menu); menuOf = btn; btn.setAttribute('aria-expanded', 'true'); menu.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+    menu = h('div', { class: `pcx-sb-menu ${cls}`, dir, role: 'menu', style: { width: `${w}px` } }, body); api.root.append(menu);
+    // (In the menu's own CSS px: the window's measures divided by its zoom — the interface size, pcwide.css.)
+    { const r = btn.getBoundingClientRect(); const z = zoomOf(menu); Object.assign(menu.style, { top: `${Math.round((r.bottom + 8) / z)}px`, left: `${Math.round(Math.max(8, Math.min(r.left / z, innerWidth / z - w - 8)))}px` }); } menuOf = btn; btn.setAttribute('aria-expanded', 'true'); menu.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
   };
   // ---- font
   const fontBtn = h('button', { type: 'button', class: 'pcx-sb-font', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('subFont') }) as HTMLButtonElement;
@@ -57,7 +61,7 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
   sizeV.addEventListener('pointermove', (e) => { if (!drag) return; const n = stepSize(drag.v, Math.round((e.clientX - drag.x) / 6) * 5); if (n !== getPrefs().subSize) set({ subSize: n }); });
   const endDrag = (e: PointerEvent) => { if (sizeV.hasPointerCapture(e.pointerId)) sizeV.releasePointerCapture(e.pointerId); drag = null; };
   sizeV.addEventListener('pointerup', endDrag); sizeV.addEventListener('pointercancel', endDrag);
-  sizeV.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); set({ subSize: stepSize(getPrefs().subSize, d) }); });
+  sizeV.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 5 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -5 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); set({ subSize: stepSize(getPrefs().subSize, d) }); });
   const smaller = h('button', { type: 'button', class: 'pcx-sb-a small', 'aria-label': t('psSmaller'), onclick: () => set({ subSize: stepSize(getPrefs().subSize, -5) }) }, 'A');
   const larger = h('button', { type: 'button', class: 'pcx-sb-a large', 'aria-label': t('psLarger'), onclick: () => set({ subSize: stepSize(getPrefs().subSize, 5) }) }, 'A');
   const bold = h('button', { type: 'button', class: 'pcx-sb-bold', 'aria-label': t('subBold'), title: t('subBold'), onclick: () => set({ subBold: !getPrefs().subBold }) }, 'B');
@@ -97,18 +101,27 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
     const redraw = () => { body.replaceWith(advBody()); };
     body.append(
       row(t('psEdge'), seg<'shadow' | 'none' | 'box'>([['shadow', t('subBgShadow')], ['none', t('psOutline')], ['box', t('subBgBox')]], p.subBackground, (v) => set({ subBackground: v }), 'pcx-sb-edge')),
+      // (Harbor's «Text opacity» — the whole line, 20–100 % — and the box's colour.)
+      row(t('subOpacity'), step(`${localDigits(String(p.subOpacity ?? 100))}%`, () => set({ subOpacity: clamp((getPrefs().subOpacity ?? 100) - 10, 20, 100) }), () => set({ subOpacity: clamp((getPrefs().subOpacity ?? 100) + 10, 20, 100) }), 'pcx-sb-opacity')),
+      row(t('subBoxColor'), h('input', { type: 'color', class: 'pcx-sb-boxcol', 'aria-label': t('subBoxColor'), value: /^#[0-9a-f]{6}$/i.test(p.subBoxColor) ? p.subBoxColor : '#000000', oninput: (e: Event) => set({ subBoxColor: (e.target as HTMLInputElement).value }) })),
       row(t('psThickness'), step(localDigits(String(p.subOutlineWidth)), () => set({ subOutlineWidth: stepOutline(p.subOutlineWidth, -0.5) }), () => set({ subOutlineWidth: stepOutline(p.subOutlineWidth, 0.5) }), 'pcx-sb-thick')),
       row(t('subPosition'), h('div', { class: 'pcx-sb-updown' }, h('button', { type: 'button', 'aria-label': t('psRaise'), onclick: () => { set({ subPos: clamp(getPrefs().subPos - 2, 0, 100) }); } }, pcIcon('chevronUp', 15, 2)), h('button', { type: 'button', 'aria-label': t('psLower'), onclick: () => { set({ subPos: clamp(getPrefs().subPos + 2, 0, 100) }); } }, pcIcon('chevronDown', 15, 2)))),
       row(t('psAlign'), seg<'left' | 'center' | 'right'>([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.align, (v) => { setSubPrefs({ align: v }); apply(); }, 'pcx-sb-align')),
       row(t('psSpacing'), step(localDigits(String(s.spacing)), () => { setSubPrefs({ spacing: clamp(subPrefs().spacing - 1, 0, 12) }); apply(); }, () => { setSubPrefs({ spacing: clamp(subPrefs().spacing + 1, 0, 12) }); apply(); }, 'pcx-sb-spacing')),
+      // (REX: the lines justified; the text's and the outline's own opacity; with the shadow, its offset — the box's colour is Harbor's row above.)
+      row(t('subJustify'), seg<'auto' | 'left' | 'center' | 'right'>([['auto', t('subJustifyAuto')], ['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.justify, (v) => { setSubPrefs({ justify: v }); apply(); }, 'pcx-sb-justify')),
+      row(t('subTextOpacity'), step(`${localDigits(Math.round(((p.subColorAlpha ?? 255) / 255) * 100))}%`, () => set({ subColorAlpha: clamp((p.subColorAlpha ?? 255) - 26, 0, 255) }), () => set({ subColorAlpha: clamp((p.subColorAlpha ?? 255) + 26, 0, 255) }), 'pcx-sb-texta')),
+      row(t('subOutlineOpacity'), step(`${localDigits(Math.round(((p.subOutlineAlpha ?? 255) / 255) * 100))}%`, () => set({ subOutlineAlpha: clamp((p.subOutlineAlpha ?? 255) - 26, 0, 255) }), () => set({ subOutlineAlpha: clamp((p.subOutlineAlpha ?? 255) + 26, 0, 255) }), 'pcx-sb-outa')),
+      ...(p.subBackground === 'shadow' ? [row(t('subShadowOffset'), step(localDigits(String(p.subShadow ?? 1.4)), () => set({ subShadow: clamp(Math.round(((p.subShadow ?? 1.4) - 0.5) * 10) / 10, 0, 20) }), () => set({ subShadow: clamp(Math.round(((p.subShadow ?? 1.4) + 0.5) * 10) / 10, 0, 20) }), 'pcx-sb-shadow'))] : []),
       h('div', { class: 'pcx-sb-hr' }),
       // (S10, as Harbor's advanced menu: «Use my style» on — mpv's «force» —, off back to the file's own; Settings has the three.)
       swi(t('assForce'), t('assForceHint'), s.assMode === 'force', (v) => { setSubPrefs({ assMode: v ? 'force' : 'no' }); apply(); window.dispatchEvent(new Event('kt-subsprefs')); }, 'pcx-sb-override'),
       swi(t('subNoSys'), t('subNoSysHint'), p.subNoSystemFonts === true, (v) => { updatePrefs({ subNoSystemFonts: v }); host.fontChanged(); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); apply(); }, 'pcx-sb-nosys'),
-      swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'));
+      swi(t('subItalic'), '', p.subItalic, (v) => set({ subItalic: v }), 'pcx-sb-italic'),
+      swi(t('subScaleWindow'), t('subScaleWindowHint'), s.scaleByWindow, (v) => { setSubPrefs({ scaleByWindow: v }); apply(); }, 'pcx-sb-scalewin'));
     return body;
   };
-  adv.onclick = () => openMenu(adv, advBody(), 'pcx-sb-advmenu', 280);
+  adv.onclick = () => openMenu(adv, advBody(), 'pcx-sb-advmenu', 340);
   // ---- the bar
   const done = h('button', { type: 'button', class: 'pcx-sb-icon', 'aria-label': t('psDone'), title: t('psDone'), onclick: () => close() }, pcIcon('x', 18, 2.2));
   const bar = h('div', { class: 'pcx-sb', role: 'toolbar', 'aria-label': t('psAppearance'), dir },
@@ -121,11 +134,11 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
     any.value = /^#[0-9a-f]{6}$/i.test(p.subColor) ? p.subColor : '#ffffff'; paintFont(); if (!naming) drawLooks();
   }
   // ---- open, the idle timer, Escape
-  let idle = 0; const bump = () => { window.clearTimeout(idle); idle = window.setTimeout(() => { if (!menu && !naming) close(); else bump(); }, IDLE_MS); };
+  let idle = 0; const bump = () => { window.clearTimeout(idle); idle = window.setTimeout(() => { if (!wrap.isConnected || (!menu && !naming)) close(); else bump(); }, IDLE_MS); };
   const onKey = (e: KeyboardEvent) => { bump(); if (e.key !== 'Escape') return; e.preventDefault(); e.stopImmediatePropagation(); if (menu) { const b = menuOf; closeMenu(); b?.focus(); } else close(); };
   const onDown = (e: PointerEvent) => { bump(); if (menu && !menu.contains(e.target as Node) && !menuOf?.contains(e.target as Node)) closeMenu(); };
   window.addEventListener('keydown', onKey, true); window.addEventListener('pointerdown', onDown, true); window.addEventListener('pointermove', bump);
   function close() { if (!open) return; open = null; window.clearTimeout(idle); closeMenu(); wrap.remove(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('pointermove', bump); api.holdChrome(false, 'panel'); }
-  open = { close };
+  open = { root: api.root, close };
   api.root.append(wrap); api.holdChrome(true, 'panel'); paint(); bump(); fontBtn.focus({ preventScroll: true });
 }

@@ -8,7 +8,9 @@ import type { PcSeek } from './pc/seekBar';
 
 export type RepeatMode = PlayerPrefs['repeat'];
 /** The player's sheets, opened by id. `fab`: the chooser of what Frames/A-B opens. */
-export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more' | 'episodes' | 'streams';
+export type SheetId = 'chapters' | 'bookmarks' | 'speed' | 'decoder' | 'zoom' | 'audio' | 'subs' | 'sleep' | 'quality' | 'cut' | 'capture' | 'jump' | 'info' | 'shortcuts' | 'fab' | 'batch' | 'more' | 'episodes' | 'streams' | 'queue'
+  /** (C7) The holds' shortcuts: the aspect's choices, the sound's and the subtitles' delay, the picture's filters, the skip button's length. */
+  | 'aspect' | 'audioDelay' | 'subDelay' | 'filters' | 'skipLen' | 'playlist';
 /** Off, a number of minutes, the end of this episode (`ep`) or of the next one (`ep2`). */
 export type SleepMode = 'off' | 'ep' | 'ep2' | number;
 export interface SleepState { mode: SleepMode; remainingMs: number | null }
@@ -25,7 +27,11 @@ export interface PlayerApi {
   // window
   lock(on: boolean): void; fullscreen(): Promise<void>; pip(): Promise<void>; canPip(): boolean; cycleOrientation(): void;
   // picture
-  cycleAspect(): void; aspectName(): string; flip(axis: 'h' | 'v'): void; flipped(axis: 'h' | 'v'): boolean; ambientTick(): void;
+  cycleAspect(): void; aspectName(): string;
+  /** The shapes offered, the one now, one chosen (said and kept for the video), a shape's name; the fine zoom by stops and its level. */
+  aspects(): string[]; aspect(): string; setAspect(a: string): void; aspectLabel(a: string): string; zoomStep(dir: number): Promise<void> | void; zoomLevel(): number;
+  /** «Clip the last seconds». */ clipLast(): void; /** The video opened again where it is (a setting mpv takes as it starts). */ reload(): void;
+  flip(axis: 'h' | 'v'): void; flipped(axis: 'h' | 'v'): boolean; ambientTick(): void;
   // marks
   chapters(): PlayerChapter[]; addBookmark(): void;
   abMarks(): AbMarks; abPress(): void; markerOn(): boolean; abStripOn(): boolean; toggleAbStrip(on?: boolean): void;
@@ -40,11 +46,14 @@ export interface PlayerApi {
   /** The bars drawn again (a control's state changed). */
   redraw(): void;
   // the chrome's own buttons
-  close(): void; neighbour(dir: number): void; nextEpisode(): void; rotateTurn(): void; toggleTimeEnd(): void;
+  close(): void; neighbour(dir: number): void; nextEpisode(): void; /** The play queue's item before the one playing (library/queue.ts). */ queuePrev(): void; /** The play queue has items. */ queued(): boolean; rotateTurn(): void; /** (C26) On in the mini bar (a phone). */ mini(): void; toggleTimeEnd(): void;
   /** The volume as heard (past 1 with the boost). */ level(): number; /** The loudest the volume goes (past 1 with the boost). */ volMax(): number;
   /** The bars held shown while a popover of theirs is open (a computer); a panel (the episodes, the streams) or the
    *  0–9 marks hold them too. */ holdChrome(on: boolean, by?: 'popover' | 'panel' | 'jump'): void;
-  batchCount(): number; runCustom(b: CustomButton): void;
+  batchCount(): number; /** A button of the reader's own pressed (held: its hold's action). */ runCustom(b: CustomButton, held?: boolean): void;
+  /** (C19) The decoder in use as the bar says it ('' not known). (C7) The zoom put back; the app sent to the background
+   *  playing on. (C9) The next chapter (else bookmark). (C2) The live layout editor (a phone). */
+  decoder(): string; resetZoom(): void; backgroundNow(): void; nextChapter(): void; editLayout(): void;
 }
 export type CustomButton = PlayerPrefs['customButtons'][number];
 
@@ -52,11 +61,12 @@ export type CustomButton = PlayerPrefs['customButtons'][number];
  *  paints, and their tools placed again. */
 export interface Chrome {
   top: HTMLElement; bottom: HTMLElement; title: HTMLElement; clock: HTMLElement; seek: HTMLElement;
-  timeNow: HTMLElement; timeEnd: HTMLElement; playBtn: HTMLElement; nextEpBtn: HTMLElement;
+  timeNow: HTMLElement; timeEnd: HTMLElement; playBtn: HTMLElement; nextEpBtn: HTMLElement; /** «Previous in queue», where there is no playlist: shown when the queue has an item before. */ prevQBtn?: HTMLElement;
   drawTools(): void; drawCustom(): void; paintFull(on: boolean): void;
   /** A phone's centre cluster (previous, the steps, play, next), put in the middle of the picture. */ centre?: HTMLElement;
   /** A computer's: the play button drawn for the state (playing or not); the seek bar's pill, held place and dot. */
   paintPlay?(playing: boolean): void; pcSeek?: PcSeek;
+  /** A computer's title drawn again (its order); the quality chips named again. */ paintTitle?(): void; paintQuality?(): void;
 }
 
 export const nextRepeat = (m: RepeatMode): RepeatMode => (m === 'off' ? 'one' : m === 'one' ? 'all' : 'off');

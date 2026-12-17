@@ -37,7 +37,7 @@ function tileFace(id: string): Promise<boolean> {
 
 /** The name a pair is shown by. */
 export const pairName = (p: UiPair): string => (p.id === 'default' ? t('uifDefault') : p.id === 'system' ? t('uifSystem') : p.name);
-const BLURB: Record<string, Parameters<typeof t>[0]> = { default: 'uifBlurbDefault', 'sentient-switzer': 'uifBlurbSentient', 'fraunces-inter': 'uifBlurbFraunces', 'general-sans': 'uifBlurbGeneral', 'cabinet-switzer': 'uifBlurbCabinet', plex: 'uifBlurbPlex', 'plus-jakarta': 'uifBlurbJakarta', system: 'uifBlurbSystem' };
+const BLURB: Record<string, Parameters<typeof t>[0]> = { default: 'uifBlurbDefault', 'sentient-switzer': 'uifBlurbSentient', 'fraunces-inter': 'uifBlurbFraunces', 'general-sans': 'uifBlurbGeneral', 'cabinet-switzer': 'uifBlurbCabinet', plex: 'uifBlurbPlex', 'plus-jakarta': 'uifBlurbJakarta', manga: 'uifBlurbManga', spooky: 'uifBlurbSpooky', system: 'uifBlurbSystem' };
 
 /** The current choice in a few words (the row's button). */
 export function uiFontNow(): string { const s = getSettings(); return s.uiFontOwn ? s.uiFontOwn : pairName(pairOf(s.uiFontPair)); }

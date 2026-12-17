@@ -69,15 +69,23 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   mpvAvailable: ['kt_mpv_available', []], mpvOpen: ['kt_mpv_open', ['o']], mpvCommand: ['kt_mpv_command', ['o']], mpvFontRemove: ['kt_mpv_font_remove', ['name']], mpvSet: ['kt_mpv_set', ['o']], mpvGet: ['kt_mpv_get', ['o']],
   mpvClose: ['kt_mpv_close', []], mpvTimeRate: ['kt_mpv_time_rate', ['o']], mpvShot: ['kt_mpv_shot', ['o']], mpvFrame: ['kt_mpv_frame', ['o']], mpvRect: ['kt_mpv_rect', ['o']], mpvBox: ['kt_mpv_box', ['o']], mpvStill: ['kt_mpv_still', ['o']], mpvBg: ['kt_mpv_bg', ['o']], mpvAudioDevices: ['kt_mpv_audio_devices', []], mpvLog: ['kt_mpv_log', []], mpvPipEnter: ['kt_mpv_pip_enter', ['o']], mpvPipExit: ['kt_mpv_pip_exit', ['o']], mpvPipFullscreen: ['kt_mpv_pip_fullscreen', []], mpvMonitors: ['kt_mpv_monitors', []], mpvWindowFront: ['kt_mpv_window_front', []],
   // (A saved frame under the download folder, and shown in its folder: commands.rs kt_save_bytes / kt_reveal_path.)
-  saveBytes: ['kt_save_bytes', ['o']], revealPath: ['kt_reveal_path', ['p']],
+  saveBytes: ['kt_save_bytes', ['o']], lastCrash: ['kt_last_crash', []], revealPath: ['kt_reveal_path', ['p']],
   // (The player's subtitles window: subpop.rs.)
   subpopOpen: ['kt_subpop_open', []], subpopClose: ['kt_subpop_close', []], subpopPush: ['kt_subpop_push', ['cue']], subpopIsOpen: ['kt_subpop_is_open', []], subpopReady: ['kt_subpop_ready', []], subpopSize: ['kt_subpop_size', ['o']],
   // (SVP: svp.rs.)
   svpStatus: ['kt_svp_status', []], svpLaunch: ['kt_svp_launch', []], svpEnsureRunning: ['kt_svp_ensure_running', []], svpApply: ['kt_svp_apply', ['o']],
   // (The music engine: mpvwin.rs → music.rs.)
-  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []] };
+  musicPlay: ['kt_music_play', ['o']], musicCommand: ['kt_music_command', ['o']], musicStop: ['kt_music_stop', []],
+  // (The phone remote and the LAN finder: remote.rs.)
+  remote: ['kt_remote', ['o']], remotePush: ['kt_remote_push', ['o']], lanIdentity: ['kt_lan_identity', []], lanFind: ['kt_lan_find', ['o']],
+  // (Temporary files: tempfiles.rs; the connection check: commands.rs.)
+  tempUsage: ['kt_temp_usage', []], tempClear: ['kt_temp_clear', []], netCheck: ['kt_net_check', []],
+  // (Settings → Window and the tray, the link scheme, the app's memory: winextras.rs; the player on the taskbar and the
+  // system's media controls: playbar.rs; Discord: discord.rs.)
+  winPrefs: ['kt_win_prefs', ['o']], scheme: ['kt_scheme', ['o']], procMemory: ['kt_proc_memory', []],
+  playbar: ['kt_playbar', ['o']], playbarArt: ['kt_playbar_art', ['o']], discord: ['kt_discord', ['o']] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -196,7 +204,9 @@ function loadBridge(boot) {
     mpvOpen: { url: 'C:\\v\\a b.mkv', options: { paused: false, start: '12.5', slang: 'ara,ar', 'http-header-fields': 'Referer: https://h/' } }, mpvCommand: { args: ['seek', '12.500', 'absolute'] }, mpvFontRemove: 'Made Up (1).ttf', mpvSet: { name: 'volume', value: '80' },
     mpvGet: { name: 'time-pos' }, mpvTimeRate: { ms: 1000 }, mpvShot: { name: 'Show 01 12.5s.png', subs: true }, mpvFrame: { subs: false, format: 'png' }, mpvPipEnter: { w: 1920, h: 1080 }, mpvPipExit: { show: true }, mpvBox: { left: 10, top: 60, width: 640, height: 360, clipLeft: 10, clipTop: 60, clipWidth: 640, clipHeight: 300, radius: 18, show: true, cssViewW: 1100, cssViewH: 740 }, mpvStill: { path: 'C:\\v\\a b.mkv', px: 240 }, mpvBg: { op: 'set', name: 'pause', value: 'yes' }, mpvRect: { cssLeft: 0, cssTop: 40, cssWidth: 1100, cssHeight: 619, cssViewW: 1100, cssViewH: 740 },
     saveBytes: { dir: 'Screenshots/Frieren', name: 'Frieren 01 03.12.500.png', b64: 'AAEC' }, revealPath: '/d/Kurokawa/Screenshots/Frieren/Frieren 01 03.12.500.png',
-    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 } };
+    subpopPush: { text: 'A line', lang: 'en', paused: false }, subpopSize: { big: true }, svpApply: { target: '48' }, musicPlay: { urls: ['C:\\m\\a.flac', 'C:\\m\\b.flac'], index: 1, volume: 80, replayGain: 'track' }, musicCommand: { op: 'seek', pos: 12.5 },
+    remote: { on: true, page: '<!doctype html>' }, remotePush: { state: '{"idle":true}' }, lanFind: { ms: 1500 },
+    winPrefs: { onTop: true, pauseMin: false }, scheme: { scheme: 'stremio', on: true }, playbar: { playing: true, title: 'Show 01', pos: 12.5, dur: 1440 }, playbarArt: { rgba: 'AAEC', size: 1 }, discord: { appId: '0', presence: null } };
   for (const [m, [cmd, ks]] of Object.entries(OWN)) {
     tCalls = []; await kt[m](ownSamples[m]);
     tCalls = tCalls.filter((c) => c.cmd !== 'kt_state');
@@ -408,8 +418,11 @@ function loadBridge(boot) {
     assert.ok(/client_slot\(doh_active\(\), false\)/.test(fnBody('client_no_redirect')), 'client_no_redirect(): DoH as chosen, no redirects');
     const sc = fnBody('slot_client');
     assert.ok(/builder\(follow\)/.test(sc) && /slot_uses_doh\(slot\)/.test(sc) && /dns_resolver\(Arc::new\(DohResolver\)\)/.test(sc), 'slot_client: one builder, DoH resolver on the DoH slots');
-    const b = fnBody('builder');
-    assert.ok(/cookie_provider\(jar\(\)\)/.test(b) && /Policy::limited\(20\)/.test(b) && /Policy::none\(\)/.test(b), 'builder: the shared jar, 20 redirects or none');
+    const b = fnBody('builder'), bb = fnBody('bare_builder');
+    assert.ok(/bare_builder\(follow_redirects\)\.cookie_provider\(jar\(\)\)/.test(b) && /Policy::limited\(20\)/.test(bb) && /Policy::none\(\)/.test(bb), 'builder: the shared jar, 20 redirects or none');
+    // The plugins' client: no redirects and no cookie jar (bare_builder), the same DoH choice.
+    const iso = fnBody('client_isolated_no_redirect');
+    assert.ok(/bare_builder\(false\)/.test(iso) && !/jar\(\)|cookie_provider|builder\(true\)/.test(iso) && /doh_active\(\)/.test(iso) && /dns_resolver\(Arc::new\(DohResolver\)\)/.test(iso), 'client_isolated_no_redirect(): no jar, no redirects, DoH as chosen');
     for (const s of ['PLAIN', 'VIA_DOH', 'PLAIN_NR', 'VIA_DOH_NR']) assert.ok(new RegExp(`static ${s}: OnceLock<reqwest::Client>`).test(net), `net.rs caches ${s}`);
   }
   // The self-test script: inert without its settings; its verdict; a full run against a fake bridge passes, and fails

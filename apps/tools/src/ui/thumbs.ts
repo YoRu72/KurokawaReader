@@ -65,8 +65,9 @@ export const pcThumbable = (name: string): boolean => IMG_RE.test(name) || VID_R
 export const pcVideo = (name: string): boolean => VID_RE.test(name);
 const toUrl = (c: HTMLCanvasElement): string | null => { try { return c.toDataURL('image/jpeg', 0.78); } catch { return null; } };
 function fit(w: number, hh: number, px: number): [number, number] { const k = Math.min(1, px / Math.max(1, Math.min(w, hh))); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(hh * k))]; }
-/** A picture (its first frame, for a GIF) or a video's frame from `src` (a file's address), as a small JPEG. */
-export function drawThumb(src: string, name: string, px: number): Promise<string | null> {
+/** A picture (its first frame, for a GIF) or a video's frame from `src` (a file's address), as a small JPEG. `cors`:
+ *  `src` is another origin that allows it (the phone's local stream of a network file) — asked so, so it can be drawn. */
+export function drawThumb(src: string, name: string, px: number, cors = false): Promise<string | null> {
   return new Promise((res) => {
     const c = document.createElement('canvas'); const g = c.getContext('2d'); if (!g) { res(null); return; }
     let done = false; const end = (u: string | null) => { if (done) return; done = true; clearTimeout(timer); res(u); }; const timer = setTimeout(() => end(null), 15000);
@@ -76,7 +77,7 @@ export function drawThumb(src: string, name: string, px: number): Promise<string
       im.onerror = () => end(null); im.src = src; return;
     }
     if (!VID_RE.test(name)) { end(null); return; }
-    const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+    const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.playsInline = true; if (cors) v.crossOrigin = 'anonymous';
     const stop = () => { v.removeAttribute('src'); v.load(); };
     v.onloadedmetadata = () => { v.currentTime = isFinite(v.duration) && v.duration > 0 ? Math.min(v.duration * 0.1, 30) : 0; };
     v.onseeked = () => { const [w, hh] = fit(v.videoWidth || 320, v.videoHeight || 180, px); c.width = w; c.height = hh; try { g.drawImage(v, 0, 0, w, hh); } catch { /* none */ } stop(); end(toUrl(c)); };

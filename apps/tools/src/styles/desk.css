@@ -1,0 +1,342 @@
+/* «Desk»: the computer's window as a desktop tool. The sidebar and the title bar one quiet tone (the frame), each page on
+   a raised sheet with a rounded top corner; the page's tools in one toolbar group, named in a tooltip; the open place
+   marked with the accent; the downloads in rows with columns under a header; settings on one card.
+   html.pc only (a phone reads no rule here); the app's colour variables and the scale of base.css only, so every theme,
+   accent and the glass keep working. The floating rail («Floating rail» menu style) keeps its own look. */
+
+html.pc {
+  --desk-frame: var(--md-surface-container-lowest);
+  --desk-sheet: var(--md-surface-container-low);
+  --desk-raise: color-mix(in srgb, var(--md-surface-container) 45%, var(--md-surface-container-high));
+  --desk-hair: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+  --desk-line: color-mix(in srgb, var(--md-on-surface) 14%, transparent);
+  --desk-hover: color-mix(in srgb, var(--md-on-surface) 5%, transparent);
+  --desk-sel: color-mix(in srgb, var(--md-primary) 16%, transparent);
+  --desk-top: 64px; --desk-r: 16px;
+}
+/* (Light: a pale frame, the sheet white — a hairline and the corner tell them apart.) */
+html.pc[data-ui='light'] {
+  --desk-frame: color-mix(in srgb, var(--md-surface) 55%, var(--md-surface-container-lowest)); --desk-sheet: var(--md-surface-container-lowest);
+  --desk-raise: var(--md-surface-container-lowest); --desk-hair: color-mix(in srgb, var(--md-on-surface) 9%, transparent); --desk-line: color-mix(in srgb, var(--md-on-surface) 16%, transparent);
+  --desk-hover: color-mix(in srgb, var(--md-on-surface) 4%, transparent); --desk-sel: color-mix(in srgb, var(--md-primary) 11%, transparent);
+}
+/* (Glass: the theme's own ground shows through the frame; the sheet a pane of it.) */
+html.pc[data-glass] { --desk-frame: transparent; --desk-sheet: var(--g-pane, color-mix(in srgb, var(--md-surface) 60%, transparent)); --desk-raise: var(--g-card, var(--md-surface-container)); }
+
+/* ---------- the frame and the sheet ---------- */
+/* (Not while the reader's own picture or a scene shows through the window — `abg-scene`, not hidden away on another page:
+   a solid body box paints over the background's negative layer and would hide it.) */
+html.pc:not([data-glass]):not([data-menu='rail']):is(:not(.abg-scene), .abg-away) body { background: var(--desk-frame); }
+/* The sheet: one fixed layer under the page (a negative layer of the root, below every box of it — and over a glass
+   theme's backdrop, body::before), from under the title bar to the window's corner; its rounded corner at the sidebar
+   mirrors right-to-left by itself. Gone where the page is see-through: mpv's picture under it, the mini window. */
+html.pc:not([data-menu='rail']):not(.rail-off) body::after {
+  content: ''; position: fixed; z-index: -1; pointer-events: none; inset-block: var(--desk-top) 0; inset-inline: var(--rail-w) 0;
+  background: var(--desk-sheet); border-start-start-radius: var(--desk-r); box-shadow: inset 1px 1px 0 var(--desk-hair);
+  transition: inset-inline-start var(--dur-long) var(--ease-emph);
+}
+html.pc[dir='rtl']:not([data-menu='rail']):not(.rail-off) body::after { box-shadow: inset -1px 1px 0 var(--desk-hair); }
+html.pc:is(.kt-mpv-on, .kt-mpvpip-doc, .mini) body::after { display: none !important; }
+/* (Over a background picture or scene the sheet keeps its corner and edge but no fill: the picture is the page's ground,
+   and its scrim — the veils of the panels, the dimming under bare text — is measured on the picture alone, not on a
+   pane laid between them.) */
+html.pc.abg-scene:not(.abg-away):not([data-menu='rail']) body::after { background: transparent; }
+/* (A page that scrolls under the corner keeps inside it.) */
+html.pc:not([data-menu='rail']):not(.rail-off) .view > .body { border-start-start-radius: var(--desk-r); }
+/* (A home's hero, a layer of its own, cut to the corner too.) */
+html.pc:not([data-menu='rail']):not(.rail-off) .view > .body.dc-page { clip-path: inset(0 round var(--desk-r) 0 0 0); }
+html.pc[dir='rtl']:not([data-menu='rail']):not(.rail-off) .view > .body.dc-page { clip-path: inset(0 round 0 var(--desk-r) 0 0); }
+
+/* ---------- the sidebar: on the frame, the open place tinted and marked with the accent at the edge ---------- */
+html.pc:not([data-menu='rail']) .nav-rail, html.pc.rail-mini:not([data-menu='rail']) .nav-rail { background: var(--desk-frame); border-inline-end: 0; padding-inline: 12px; }
+html.pc[data-glass]:not([data-menu='rail']) .nav-rail { background: transparent; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-items { gap: 4px; margin-top: 20px; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-end { gap: 4px; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item { position: relative; height: 40px; border-radius: var(--r-ctl); font: 500 14px/1 var(--font-ui); color: var(--md-on-surface-variant); }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item .rail-pill svg { width: 20px; height: 20px; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item:hover { background: var(--desk-hover); color: var(--md-on-surface); }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item.active { background: var(--desk-sel); color: var(--md-on-surface); font-weight: 650; box-shadow: none; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item.active svg { color: var(--md-primary); }
+html.pc:not([data-menu='rail']) .nav-rail .rail-item.active::before {
+  content: ''; position: absolute; inset-inline-start: -12px; inset-block: 10px; width: 3px; background: var(--md-primary);
+  border-start-end-radius: 3px; border-end-end-radius: 3px;
+}
+/* «New download»: the one primary action of the window, in the accent. */
+html.pc:not([data-menu='rail']) .nav-rail .rail-fab { margin-top: 18px; min-height: 44px; border-radius: var(--r-panel); background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; font-weight: 650; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-fab:hover { background: color-mix(in srgb, var(--md-primary) 88%, var(--md-on-primary)); box-shadow: var(--el-1); }
+html.pc.rail-mini:not([data-menu='rail']) .nav-rail .rail-fab { height: 44px; padding: 0; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-fab svg { color: currentColor; }
+html.pc:not([data-menu='rail']) .nav-rail .rail-fab:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+/* ---------- the title bar: the frame's tone; the title, its count beside it, the tools in one group ---------- */
+html.pc:not([data-menu='rail']) .view > .topbar { height: var(--desk-top); background: var(--desk-frame); box-shadow: none; }
+html.pc:not([data-glass]):not([data-menu='rail']) .view > .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* (Glass: the bar frosted over the theme's own backdrop, as everywhere in glass.) */
+html.pc[data-glass]:not([data-menu='rail']) .view > .topbar { background: transparent; }
+html.pc .view > .topbar .title > span:first-child, html.pc .view > .topbar .title > bdi:first-child { font: var(--t-title); letter-spacing: -.01em; }
+html.pc[dir='rtl'] .view > .topbar .title > :is(span, bdi):first-child { letter-spacing: 0; }
+html.pc .view > .topbar .title:has(> small) { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+html.pc .view > .topbar .title > small { font: var(--t-caption); white-space: nowrap; }
+html.pc .view > .topbar .topbar-actions { display: flex; align-items: center; gap: var(--tap-gap, 8px); }
+html.pc .view > .topbar .topbar-actions > .icon-btn { position: relative; width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-ctl); color: var(--md-on-surface-variant); }
+html.pc .view > .topbar .topbar-actions > .icon-btn svg { width: 19px; height: 19px; }
+html.pc .view > .topbar .topbar-actions > .icon-btn:hover { background: var(--desk-hover); color: var(--md-on-surface); }
+html.pc .view > .topbar .topbar-actions > .icon-btn:active { transform: none; }
+html.pc .view > .topbar .topbar-actions > .icon-btn[aria-pressed='true'] { background: var(--desk-sel); color: var(--md-on-surface); }
+/* (Three tools or more: one toolbar group on the sheet's tone; one or two stay loose icons, no box around a lone gear.) */
+html.pc .view > .topbar .topbar-actions:has(> :not([hidden]) ~ :not([hidden]) ~ :not([hidden])) { padding: 3px; gap: var(--tap-gap, 8px); border-radius: calc(var(--r-ctl) + 3px); background: var(--desk-sheet); box-shadow: inset 0 0 0 1px var(--desk-hair); }
+html.pc .view > .topbar .topbar-actions:has(> :not([hidden]) ~ :not([hidden]) ~ :not([hidden])) > .icon-btn:hover { background: var(--desk-hover); }
+/* («More» set apart from the page's own tools by a divider.) */
+html.pc .view > .topbar .topbar-actions > .icon-btn[data-icon='more']:not(:first-child) { margin-inline-start: 6px; }
+html.pc .view > .topbar .topbar-actions > .icon-btn[data-icon='more']:not(:first-child)::before { content: ''; position: absolute; inset-inline-start: -8px; inset-block: 10px; width: 1px; background: var(--desk-line); }
+/* (Downloads: its two most used tools named — their own names, already in every language —; a narrow window keeps the icons.) */
+@media (min-width: 1180px) {
+  html.pc .downloads-view > .topbar .topbar-actions > .icon-btn:is([data-icon='search'], [data-icon='check']) { width: auto; padding-inline: 9px 12px; gap: 7px; grid-auto-flow: column; font: var(--t-label); color: var(--md-on-surface); }
+  html.pc .downloads-view > .topbar .topbar-actions > .icon-btn:is([data-icon='search'], [data-icon='check'])::after { content: attr(aria-label); white-space: nowrap; }
+}
+
+/* ---------- one segmented control for a page's tabs and the Downloads filters: a track, the choice a raised pill on it ---------- */
+html.pc { --seg-track: color-mix(in srgb, var(--md-on-surface) 6%, transparent); --seg-on: var(--desk-raise); }
+html.pc[data-ui='light'] { --seg-track: color-mix(in srgb, var(--md-on-surface) 5%, transparent); --seg-on: var(--md-surface-container-lowest); }
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip), .view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip) {
+  position: relative; isolation: isolate; height: var(--ctl-h); min-height: var(--ctl-h); padding-inline: 15px; gap: 6px; margin: 0; border: 0; border-radius: 0; background: var(--seg-track);
+  font: 500 13px/1 var(--font-ui); color: var(--md-on-surface-variant); box-shadow: none;
+}
+/* (The root named twice: the track's rule above, with its :not(), outweighs these otherwise and the ends stay square.) */
+html.pc.pc :is(.downloads-view .body > .chips > .chip:first-child, .view > .filter-chips > .chip:first-child, .videos-body .chips > .chip:first-child, .files-view .files-kinds > .chip:first-child) { border-start-start-radius: calc(var(--r-ctl) + 3px); border-end-start-radius: calc(var(--r-ctl) + 3px); }
+html.pc.pc :is(.downloads-view .body > .chips > .chip:is(:has(+ .chip-sep), :has(+ .sort-chip)), .view > .filter-chips > .chip:not(:has(+ .chip)), .videos-body .chips > .chip:not(:has(+ .chip)), .files-view .files-kinds > .chip:not(:has(+ .chip))) { border-start-end-radius: calc(var(--r-ctl) + 3px); border-end-end-radius: calc(var(--r-ctl) + 3px); }
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip), .view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip):hover { color: var(--md-on-surface); }
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip), .view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip):is(.on, [aria-selected='true'], [aria-pressed='true']) { background: var(--seg-track); color: var(--md-on-surface); font-weight: 650; }
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip), .view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip):is(.on, [aria-selected='true'], [aria-pressed='true'])::before {
+  content: ''; position: absolute; z-index: -1; inset: 4px; border-radius: calc(var(--r-ctl) - 1px); background: var(--seg-on); box-shadow: inset 0 0 0 1px var(--desk-hair), 0 1px 2px color-mix(in srgb, #000 16%, transparent);
+}
+html.pc :is(.view > .filter-chips, .videos-body .chips, .files-view .files-kinds) { gap: 0; }
+/* (The segments a tap's gap apart — no two controls touch —, the track carried across the gap.) */
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip):not(:has(+ .chip-sep), :has(+ .sort-chip)), .view > .filter-chips > .chip:has(+ .chip), .videos-body .chips > .chip:has(+ .chip), .files-view .files-kinds > .chip:has(+ .chip)) { margin-inline-end: var(--tap-gap, 8px); }
+html.pc :is(.downloads-view .body > .chips > .chip:not(.sort-chip, .chip-sep ~ .chip):not(:has(+ .chip-sep), :has(+ .sort-chip)), .view > .filter-chips > .chip:has(+ .chip), .videos-body .chips > .chip:has(+ .chip), .files-view .files-kinds > .chip:has(+ .chip))::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 100%; width: var(--tap-gap, 8px); background: var(--seg-track); pointer-events: none; }
+html.pc :is(.view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip) svg { width: 16px; height: 16px; }
+html.pc :is(.downloads-view .body > .chips > .chip, .view > .filter-chips > .chip, .videos-body .chips > .chip, .files-view .files-kinds > .chip):focus-visible { outline: 2px solid var(--md-primary); outline-offset: -1px; }
+
+/* ---------- Downloads ---------- */
+/* (The page as wide as its sheet: the filters, the header, the rows and the status bar on the same two edges.) */
+html.pc .downloads-view { --col: 100%; --gut: 32px; }
+html.pc .downloads-view > .body { padding-top: 16px; padding-bottom: 0; }
+html.pc .downloads-view .body > .chips { gap: 0; align-items: center; padding: 18px 0 14px; margin-inline: 0; background: var(--desk-sheet); }
+/* (The strip lies over the sheet's top hairline: it starts on the sheet's top and carries the line across — not under the open search field, which keeps its own place.) */
+html.pc:not([data-menu='rail']):not(.rail-off) .downloads-view .body:not(:has(> .dl-search:not([hidden]))) > .chips { top: -16px; margin-top: -16px; padding-top: 16px; box-shadow: inset 0 1px 0 var(--desk-hair); }
+html.pc[data-glass] .downloads-view .body > .chips { background: transparent; }
+html.pc .downloads-view .body > .chips .chip .chip-n { min-width: 18px; height: 18px; box-sizing: border-box; display: inline-grid; place-items: center; padding: 0 5px; border-radius: 9px; font: 600 11px/1 var(--font-ui); background: var(--desk-hover); opacity: 1; color: inherit; }
+html.pc .downloads-view .body > .chips .chip.on .chip-n { background: var(--desk-sel); }
+/* (The kinds after the filters: quiet words with their icon, the one chosen tinted; the sort at the far end, set apart.) */
+html.pc .downloads-view .body > .chips .chip-sep { width: 1px; height: 20px; margin-inline: 16px 8px; background: var(--desk-line); }
+html.pc .downloads-view .body > .chips :is(.chip-sep ~ .chip, .sort-chip) { height: 32px; padding-inline: 10px; gap: 6px; border-radius: var(--r-ctl); background: transparent; box-shadow: none; font: 500 13px/1 var(--font-ui); color: var(--md-on-surface-variant); }
+html.pc .downloads-view .body > .chips :is(.chip-sep ~ .chip, .sort-chip):hover { background: var(--desk-hover); color: var(--md-on-surface); }
+html.pc .downloads-view .body > .chips .chip-sep ~ .chip.on { background: var(--desk-sel); color: var(--md-on-surface); }
+html.pc .downloads-view .body > .chips :is(.chip-sep ~ .chip, .sort-chip) svg { width: 16px; height: 16px; }
+html.pc .downloads-view .body > .chips .sort-chip { margin-inline-start: auto; }
+/* (The kinds too many to sit beside the states: their own line, whole, the order at its end — views/downloads.ts fitChips.) */
+html.pc .downloads-view .body > .chips.kinds-own-line { row-gap: var(--tap-gap, 8px); }
+html.pc .downloads-view .body > .chips.kinds-own-line > .chip-sep { flex-basis: 100%; height: 0; margin: 0; }
+html.pc .downloads-view .body > .chips .chip-sep ~ .chip + .chip:not(.sort-chip) { margin-inline-start: var(--tap-gap, 8px); }
+
+/* The rows: one line each, in columns under a header — name and state | progress and time left | speed | size | tools. */
+html.pc .downloads-view {
+  --dl-grid: 36px minmax(0, 1fr) clamp(140px, 16vw, 260px) 96px clamp(120px, 11vw, 150px);
+  --dl-act: 136px; --dl-pad-s: 12px; --dl-pad-e: 8px;
+}
+html.pc .downloads-view .body > .task-list { order: 3; display: flex; flex-direction: column; gap: 0; margin-bottom: 16px; }
+html.pc .downloads-view .task-card { position: relative; gap: 16px; padding-block: 4px; padding-inline: var(--dl-pad-s) var(--dl-pad-e); border-radius: 0; background: transparent; box-shadow: none; border-bottom: 1px solid var(--desk-hair); }
+html.pc .downloads-view .task-card:hover { background: var(--desk-hover); }
+html.pc .downloads-view .task-main > .task-kind { grid-column: 1; grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--desk-hover); color: var(--md-on-surface-variant); }
+html.pc .downloads-view .task-main > .task-kind svg { width: 18px; height: 18px; }
+/* (The tile says the state: the accent while it downloads, the error's colour when it failed, done in the theme's third colour.) */
+html.pc .downloads-view .task-card:is(.state-downloading, .state-metadata, .state-checking) .task-kind { background: var(--md-primary); color: var(--md-on-primary); }
+html.pc .downloads-view .task-card.state-failed .task-kind { background: color-mix(in srgb, var(--md-error) 16%, transparent); color: var(--md-error); }
+html.pc .downloads-view .task-card:is(.state-done, .state-seeding) .task-kind { background: color-mix(in srgb, var(--md-tertiary) 16%, transparent); color: var(--md-tertiary); }
+html.pc .downloads-view .task-card.state-failed .task-line > [data-k='st'] { color: var(--md-error); }
+html.pc .downloads-view .task-card:is(.state-downloading, .state-metadata) .task-line > [data-k='st'] { color: var(--md-primary); }
+html.pc .downloads-view .task-card.state-done .task-line > [data-k='st'] { color: var(--md-tertiary); }
+/* (The columns where the list is wide enough for them — a narrow window, or beside the details pane, keeps the rows' two
+   lines; the list is a container of its own.) */
+html.pc .downloads-view > .body { container: dl / inline-size; }
+@container dl (min-width: 860px) {
+  html.pc .downloads-view .task-main {
+    display: grid; grid-template-columns: var(--dl-grid); column-gap: 16px; row-gap: 3px; align-items: center; padding: 6px 0; min-height: 40px;
+  }
+  html.pc .downloads-view .task-main > .task-text, html.pc .downloads-view .task-main .task-line { display: contents; }
+  html.pc .downloads-view .task-main .task-name { grid-column: 2; grid-row: 1; min-width: 0; max-width: 100%; font: 600 14px/20px var(--font-ui); }
+  html.pc .downloads-view .task-main .task-line > .sep { display: none; }
+  html.pc .downloads-view .task-main .task-line > .lp { font: var(--t-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; display: block; min-width: 0; }
+  html.pc .downloads-view .task-main .task-line > [data-k='st'] { grid-column: 2; grid-row: 2; color: var(--md-on-surface-dim); }
+  html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; color: var(--md-on-surface-dim); }
+  html.pc .downloads-view .task-main .task-bar { grid-column: 3; grid-row: 1; height: 5px; align-self: end; margin-bottom: 2px; }
+  html.pc .downloads-view .task-main .task-line > [data-k='eta'] { grid-column: 3; grid-row: 2; color: var(--md-on-surface-dim); }
+  html.pc .downloads-view .task-main .task-line > [data-k='sp'] { grid-column: 4; grid-row: 1 / span 2; text-align: end; font-variant-numeric: tabular-nums; color: var(--md-on-surface); font-weight: 600; }
+  html.pc .downloads-view .task-main .task-line > [data-k='sz'] { grid-column: 5; grid-row: 1 / span 2; text-align: end; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
+  html.pc .downloads-view .task-main .kt-spark { grid-column: 4; grid-row: 2; justify-self: end; }
+  html.pc .downloads-view .task-main:has(> .task-text > .kt-spark) .task-line > [data-k='sp'] { grid-row: 1; }
+  html.pc .downloads-view > .body > .dl-cols { display: flex; }
+  /* (The tools level with the row's first two lines — its columns' middle —, not the middle of a row a third line made
+     taller: there they sat about 10 px low.) */
+  html.pc .downloads-view .task-card { align-items: flex-start; }
+  html.pc .downloads-view .task-card > .task-actions { align-self: flex-start; height: 54px; align-items: center; }
+  html.pc .downloads-view .task-card > .task-pick { align-self: flex-start; margin-top: 16px; }
+}
+/* (The bar only where it says something: a download on its way or paused part-way — not a finished one's full bar, not an
+   empty track for one waiting or failed.) */
+html.pc .downloads-view .task-card:is(.state-done, .state-seeding, .state-queued, .state-failed) .task-bar { visibility: hidden; }
+/* The row's tools: quiet until the row is hovered or holds the focus; the column as wide as the most a row has, so the
+   last tool of every row lines up. */
+html.pc .downloads-view .task-actions { display: flex; gap: var(--tap-gap, 8px); width: var(--dl-act); min-inline-size: 0; padding: 0; box-sizing: border-box; flex: none; justify-content: flex-end; }
+html.pc .downloads-view .task-actions .icon-btn { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-ctl); }
+html.pc .downloads-view .task-actions .icon-btn svg { width: 19px; height: 19px; }
+html.pc .downloads-view .task-actions .icon-btn:hover { background: var(--desk-hover); }
+html.pc .downloads-view .task-card:not(:hover):not(:focus-within) .task-actions .icon-btn { color: color-mix(in srgb, var(--md-on-surface-variant) 62%, transparent); }
+/* (The one open in the details pane: tinted, marked at its start edge.) */
+html.pc .downloads-view .task-card.in-pane { background: var(--desk-sel); background-image: none; border-radius: 0; box-shadow: inset 3px 0 0 var(--md-primary); }
+html.pc[dir='rtl'] .downloads-view .task-card.in-pane { box-shadow: inset -3px 0 0 var(--md-primary); }
+html.pc .downloads-view .task-card.picked { background: var(--desk-sel); }
+html.pc .downloads-view .task-group { font: var(--t-section); margin: 24px 0 8px; padding-inline: var(--dl-pad-s); }
+
+/* The header over the columns (views/dlPc.ts): the same grid as the rows; a column's name sorts by it. */
+html.pc :where(.downloads-view .body) > .dl-cols { display: none; }
+html.pc .downloads-view .body > .dl-cols { order: 3; gap: 16px; padding-inline: var(--dl-pad-s) var(--dl-pad-e); border-bottom: 1px solid var(--desk-line); }
+html.pc .downloads-view .body > .dl-cols::after { content: ''; width: var(--dl-act); flex: none; }
+html.pc .dl-cols-in { flex: 1; min-width: 0; display: grid; grid-template-columns: var(--dl-grid); column-gap: 16px; align-items: center; height: var(--ctl-h); margin-bottom: 4px; }
+html.pc .dl-col { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; height: var(--ctl-h); border-radius: 6px; min-width: 0; font: var(--t-label); color: var(--md-on-surface-dim); }
+html.pc .dl-col:hover { color: var(--md-on-surface); }
+html.pc .dl-col:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 0; }
+html.pc .dl-col > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.pc .dl-col > svg { width: 14px; height: 14px; flex: none; opacity: 0; fill: none; stroke: currentColor; stroke-width: 2; }
+html.pc .dl-col[aria-pressed='true'] { color: var(--md-on-surface); }
+html.pc .dl-col[aria-pressed='true'] > svg { opacity: 1; color: var(--md-primary); }
+html.pc .dl-col:is([data-k='speed'], [data-k='size']) { justify-self: end; flex-direction: row-reverse; }
+html.pc .dl-cols-in > .dl-col[data-k='name'] { grid-column: 2; }
+html.pc .downloads-view .body:has(> .empty:not([hidden])) > :is(.dl-cols, .chips) { display: none !important; }
+html.pc .downloads-view .body:has(> .task-list > .task-group) > .dl-cols { border-bottom-color: transparent; }
+
+/* The status bar: a slim strip at the sheet's foot, on the list's edges. */
+html.pc .downloads-view .dl-status { min-height: 34px; box-sizing: border-box; padding: 5px var(--gut); margin-inline: calc(-1 * var(--gut)); font: var(--t-caption); background: var(--desk-sheet); border-top: 1px solid var(--desk-hair); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.pc[data-glass] .downloads-view .dl-status { background: var(--g-pane-s, var(--desk-sheet)); }
+html.pc .downloads-view .dl-status .sb-btn { padding: 3px 8px; border-radius: 6px; }
+html.pc .downloads-view .dl-status .sb-btn:hover { background: var(--desk-hover); }
+
+/* Nothing yet: one card in the middle of the sheet, its words and a way to add a download. */
+html.pc .downloads-view .body > .empty:not([hidden]) { margin: auto; width: min(600px, 100%); max-width: none; box-sizing: border-box; padding: 40px 48px; gap: 12px; border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); }
+html.pc .downloads-view .body > .empty .glyph { width: 72px; height: 72px; border-radius: 20px; animation: none; background: var(--desk-sel); color: var(--md-primary); }
+html.pc .downloads-view .body > .empty .glyph svg { width: 32px; height: 32px; }
+html.pc .downloads-view .body > .empty h2 { font: 650 22px/28px var(--font-ui); letter-spacing: -.01em; margin: 4px 0 0; text-wrap: balance; }
+html.pc .downloads-view .body > .empty p { font: var(--t-body); color: var(--md-on-surface-variant); margin: 0; max-width: 46ch; text-wrap: pretty; }
+html.pc .downloads-view .body > .empty .empty-go { margin-top: 12px; }
+html.pc .downloads-view .body:has(> .empty:not([hidden])) > .dl-status { margin-top: 0; }
+
+/* The details pane: on the sheet under the title bar, an inspector with an edge, no shadow. */
+html.pc:not([data-menu='rail']) .dl-pane { top: var(--desk-top); background: var(--desk-raise); border-inline-start: 1px solid var(--desk-hair); box-shadow: none; }
+html.pc[data-glass] .dl-pane { background: var(--g-sheet-s, var(--desk-raise)); }
+/* The add menu and the choosing bar: raised panels with an edge. */
+html.pc .fab-menu { border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair), var(--el-3); padding: 6px; }
+html.pc .fab-menu .fab-item, html.pc .fab-menu > button { border-radius: var(--r-ctl); }
+html.pc .select-bar { border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair), var(--el-3); }
+
+/* ---------- Settings: the search and the page's name in the title bar, the list and the page's card on the sheet ---------- */
+html.pc .view.settings-view { --kset-sidebar-bg: transparent; --kset-content-max: 880px; --kset-pad: clamp(24px, 3vw, 48px); grid-template-rows: var(--desk-top) minmax(0, 1fr); }
+html.pc .settings-view > .kset-rail { background: transparent; box-shadow: none; border: 0; padding-inline: 4px; }
+html.pc[data-glass] .settings-view > .kset-rail { background: transparent; box-shadow: none; }
+html.pc .settings-view > .kset-rail > .kset-rail-tools { position: sticky; top: 0; z-index: 2; min-block-size: var(--desk-top); padding: 12px 12px 0; margin-block-end: 20px; background: var(--desk-frame); }
+html.pc[data-glass] .settings-view > .kset-rail > .kset-rail-tools { background: transparent; }
+html.pc .settings-view > .kset-rail .kset-search > .settings-search { height: var(--ctl-h); min-height: var(--ctl-h); font: var(--t-body); border-radius: var(--r-ctl); background: var(--desk-sheet); box-shadow: inset 0 0 0 1px var(--desk-hair); padding-inline-start: 38px; }
+/* (Its outline above would hide the field's focus ring: the same ring as the other fields here.) */
+html.pc .settings-view > .kset-rail .kset-search > .settings-search:focus { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); }
+html.pc .settings-view > .kset-rail .kset-search > svg { inset-block-start: 11px; inset-inline-start: 12px; }
+html.pc .settings-view .kset-rail-band[data-open], html.pc .settings-view .kset-rail-band.has-on { background: transparent; box-shadow: none; }
+html.pc .settings-view .kset-rail-category { min-block-size: 40px; border-radius: var(--r-ctl); font: 600 14px/20px var(--font-ui); }
+html.pc .settings-view .kset-rail-row { min-block-size: var(--ctl-h); border-radius: var(--r-ctl); font: 500 13.5px/20px var(--font-ui); }
+html.pc .settings-view .kset-rail-category:hover, html.pc .settings-view .kset-rail-row:hover { background: var(--desk-hover); }
+html.pc .settings-view :is(.kset-rail-row.is-on, .kset-rail-category.is-flat.is-on) { background: var(--desk-sel); color: var(--md-on-surface); }
+html.pc .settings-view :is(.kset-rail-row.is-on, .kset-rail-category.is-flat.is-on)::before { content: ''; position: absolute; inset-inline-start: 0; inset-block: 9px; width: 3px; border-start-end-radius: 3px; border-end-end-radius: 3px; background: var(--md-primary); }
+html.pc .settings-view .kset-rail-category.is-flat { position: relative; }
+html.pc .settings-view .kset-rail-me:hover { background: var(--desk-hover); }
+/* (The page's name in the title bar as on every page; the page's rows on one raised card, as wide as reads well.) */
+html.pc:not(.rail-off) .view.settings-view > .topbar { height: var(--desk-top); padding-block: 0; align-items: center; background: transparent; }
+html.pc .view.settings-view > .topbar .title > span:first-child { font: var(--t-title); letter-spacing: -.01em; }
+html.pc .view.settings-view > .settings-body { padding-block: 24px 48px; }
+html.pc .settings-view > .settings-body > .card:not([hidden]) { max-inline-size: var(--kset-content-max); }
+html.pc .settings-view > .settings-body.kset-one > .card:not([hidden]) { padding: 8px 24px; border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); }
+html.pc .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 12px 0 12px; font: var(--t-body); }
+html.pc :is(.settings-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child,
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > span:first-child { font: 500 14.5px/20px var(--font-ui); letter-spacing: 0; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child > small,
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > small { font: var(--t-caption); margin-top: 2px; color: var(--md-on-surface-variant); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { font: var(--t-section); letter-spacing: 0; }
+/* (Every control of a row one corner, outlined, at the settings' own 44 px; the dropdowns wide enough for their words.) */
+html.pc .settings-view .card .row :is(.pick-btn, .btn, input[type=number], input[type=text], select) { border-radius: var(--r-ctl); font: 500 14px/20px var(--font-ui); }
+html.pc .settings-view .card .row > .pick-btn, html.pc .settings-view .card .row > .row > .pick-btn { background: transparent; box-shadow: inset 0 0 0 1px var(--desk-line); min-width: 180px; }
+html.pc .settings-view .card .row .pick-btn:hover { background: var(--desk-hover); }
+html.pc .settings-view .card .btn:is(.tonal, .danger, :not(.primary, .filled, .text)) { background: transparent; border-color: var(--desk-line); color: var(--md-on-surface); }
+html.pc .settings-view .card .btn:is(.tonal, :not(.primary, .filled, .text, .danger)):hover:not(:disabled) { background: var(--desk-hover); }
+html.pc .settings-view .card .row > :is(input[type=number], input[type=text]) { background: transparent; box-shadow: inset 0 0 0 1px var(--desk-line); border: 0; }
+html.pc .settings-view .dl-layout-text > small, html.pc .settings-view .dl-layout code { font: var(--t-caption); color: var(--md-on-surface-variant); }
+html.pc .settings-view .dl-layout-head { font: var(--t-section); }
+html.pc .settings-view .dl-layout > .hint { font: var(--t-caption); color: var(--md-on-surface-variant); margin-block: 2px 12px; }
+html.pc .settings-view .dl-layout-text > span:first-child { font: 500 14.5px/20px var(--font-ui); }
+html.pc .settings-view .card .segmented { background: var(--seg-track); border-radius: calc(var(--r-ctl) + 3px); padding: 3px; }
+html.pc .settings-view .card .segmented > button { border-radius: var(--r-ctl); }
+
+/* ---------- the media pages (Anime, TV & Movies): their tabs and search in the title bar; the page on the sheet ---------- */
+/* (The title bar's boxes become the page's: the title, the tabs with the search, the tools — one row on the frame's tone;
+   the hero then starts at the sheet's top, under no band.) */
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: var(--desk-top) minmax(0, 1fr); align-items: center; column-gap: 24px; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > * { grid-column: 1 / -1; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .topbar { display: contents; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .topbar > .title { grid-column: 1; grid-row: 1; margin-inline-start: var(--gut); white-space: nowrap; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .topbar > .topbar-actions { grid-column: 3; grid-row: 1; margin-inline-end: var(--gut); }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .topbar > :not(.title, .topbar-actions) { grid-row: 1; grid-column: 1; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips { grid-column: 2; grid-row: 1; flex-wrap: nowrap; align-items: center; min-width: 0; padding: 0 3px; margin: 0; background: transparent; border: 0; box-shadow: none; overflow: visible; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .body { grid-row: 2; align-self: stretch; height: auto; min-height: 0; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip { flex: none; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .dc-search { flex: 1 1 240px; min-width: 150px; max-width: 380px; margin-inline-start: auto; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip:has(+ .dc-search) { margin-inline-end: 12px; }
+@media (max-width: 1279px) { html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip > svg { display: none; } }
+@media (max-width: 1099px) { html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .filter-chips > .chip { padding-inline: 9px; } html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) { column-gap: 14px; } }
+/* (The search: a field at the control height, outlined, on the sheet's tone.) */
+html.pc .view > .filter-chips .dc-search { min-height: var(--ctl-h); height: var(--ctl-h); box-sizing: border-box; border-radius: var(--r-ctl); background: var(--desk-sheet); box-shadow: inset 0 0 0 1px var(--desk-hair); padding-inline: 10px 0; }
+html.pc .view > .filter-chips .dc-search:focus-within { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); }
+html.pc .view > .filter-chips .dc-search input.dc-search-input { height: var(--ctl-h); min-height: var(--ctl-h); margin-block: -1px; min-height: 0; font: var(--t-body); background: transparent; }
+html.pc .view > .filter-chips .dc-search .dc-search-ic svg { width: 17px; height: 17px; }
+html.pc .view > .filter-chips .dc-search .dc-search-go { width: var(--ctl-h); height: var(--ctl-h); min-width: var(--ctl-h); margin-block: -1px; border-radius: var(--r-ctl); }
+/* (The page's top at the sheet's: no padding over the hero; the hero's text and dots on the page's edge.) */
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .body.dc-page { padding-top: 0; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .body.dc-page .dc-hero-box { margin-top: 0; }
+html.pc:not([data-menu='rail']) .view:is(.anime-view, .tv-view) > .body:not(.dc-page) { padding-top: 24px; }
+/* (The one primary action of the hero in the accent; the rows' heads bold words, no icon tile; the covers rounded.) */
+html.pc .dc-hero .dc-hero-btn:first-child { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+/* (Glass paints a primary button's icon in the accent, this button's own ground here: the icon in the words' colour.) */
+html.pc .dc-hero .dc-hero-btn:first-child svg { color: inherit; }
+html.pc .dc-hero .dc-hero-btn:first-child:hover { background: color-mix(in srgb, var(--md-primary) 88%, var(--md-on-primary)); }
+html.pc .dc-page .dc-head-ic { display: none; }
+html.pc .dc-page .dc-title { font: 700 20px/28px var(--font-ui); letter-spacing: -.01em; }
+html.pc[dir='rtl'] .dc-page .dc-title { letter-spacing: 0; }
+html.pc .dc-page .dc-arrow { width: var(--ctl-h); height: var(--ctl-h); min-width: var(--ctl-h); border-radius: var(--r-ctl); background: transparent; box-shadow: inset 0 0 0 1px var(--desk-hair); }
+html.pc .dc-page .dc-arrow:hover { background: var(--desk-hover); }
+html.pc .dc-page .dc-head .btn.dc-all { min-height: var(--ctl-h); border-radius: var(--r-ctl); background: transparent; box-shadow: inset 0 0 0 1px var(--desk-hair); font: var(--t-label); }
+html.pc .dc-page .dc-head .btn.dc-all:hover { background: var(--desk-hover); }
+html.pc .dc-page .dc-scrub { inset-inline-end: 14px; }
+
+/* ---------- the other pages' tabs: on the sheet, in the same segmented control ---------- */
+html.pc .videos-body .chips { width: fit-content; }
+html.pc .files-view .files-kinds { flex-wrap: wrap; row-gap: 6px; }
+/* (A page's search field — Search, Subtitles —: the control's corner and an edge, on the sheet.) */
+html.pc .view > .body > .search-form .search-input { height: 44px; min-height: 44px; border-radius: var(--r-panel); font: 400 15px/20px var(--font-ui); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); border: 0; }
+html.pc .view > .body > .search-form .search-input:focus { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); outline: none; }
+/* (The Downloads search, opened: the desk's field — the control's corner, a hairline, the raised tone — not the old pill.) */
+html.pc .downloads-view .body > .dl-search .search-input { height: 44px; min-height: 44px; border-radius: var(--r-panel); font: 400 15px/20px var(--font-ui); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); border: 0; }
+html.pc .downloads-view .body > .dl-search .search-input:focus { box-shadow: inset 0 0 0 1px var(--md-primary), 0 0 0 3px var(--desk-sel); outline: none; }
+/* (Choosing several: the header keeps over its columns, past the rows' marks.) */
+html.pc .downloads-view.selecting .body > .dl-cols { padding-inline-start: calc(var(--dl-pad-s) + 41px); }
+
+/* ---------- a title's releases (views/streamList.ts): the chips one wrapping row (a chip set alone on a line of its own
+   left the Blu-ray chip by itself on the first); a thin line between the sets ---------- */
+html.pc .stream-filters { flex-wrap: wrap; align-items: center; row-gap: var(--tap-gap, 8px); }
+html.pc .stream-filters .chip { height: 32px; min-height: 32px; border-radius: var(--r-ctl); }
+html.pc .stream-tools { align-items: flex-start; }

@@ -1,8 +1,10 @@
-// The phone's Files menus, loaded on first use: the header's ⋮ as ONE sheet (View, Sort, Show, This folder, Tools),
+// The phone's Files menus, loaded on first use: the header's ⋮ as ONE sheet of cards (Sort, View, Filters, Fields, then
+// This folder, Tools),
 // a folder's own sort (kept for the last 200 folders), and the search that goes down into the sub-folders.
 import { h, icon, openSheet } from '../ui/dom';
 import { t, countItems } from '../i18n';
 import type { Entry, Prefs, SortSet } from './files';
+import { optCard, optTiles, optPair, optDir, optSwitch, optChips, optFold } from './optCards';
 
 const SORTS = 'kt.files.sorts'; const MAX_SORTS = 200;
 type Act = { ic: string; label: string; run: () => void };
@@ -22,39 +24,45 @@ export function saveFolderSort(path: string, o: SortSet | null): void {
 }
 
 export function moreMenu(c: MenuCtx): void {
-  const { prefs } = c; const sh = openSheet(t('navFiles'), t('close')); sh.el.classList.add('files-menu');
+  const { prefs } = c; const sh = openSheet(t('navFiles'), t('close')); sh.el.classList.add('files-menu', 'opt-sheet');
   const label = (text: string) => h('small', { class: 'src files-menu-label' }, text);
-  const seg = <T extends string>(opts: [T, string, string][], cur: () => T, set: (v: T) => void, name: string): HTMLElement => {
-    const row = h('div', { class: 'segmented', role: 'group', 'data-seg': name });
-    const paint = () => row.replaceChildren(...opts.map(([v, text, ic]) => h('button', { type: 'button', 'aria-pressed': String(cur() === v), 'data-v': v, onclick: () => { set(v); paint(); } }, ...(ic ? [icon(ic)] : []), h('span', null, text))));
-    paint(); return row;
-  };
-  const sw = (text: string, get: () => boolean, set: (v: boolean) => void, name: string): HTMLElement => { const i = h('input', { type: 'checkbox', checked: get(), 'data-sw': name, onchange: () => set(i.checked) }) as HTMLInputElement; return h('label', { class: 'switch-row files-menu-sw' }, h('span', { class: 'grow' }, text), i); };
   const rows = (acts: Act[], close: boolean) => h('div', { class: 'dest-list files-menu-rows' }, ...acts.map((a) => h('button', { type: 'button', class: 'dest-row', onclick: () => { if (close) sh.close(); a.run(); } }, icon(a.ic), h('span', { class: 'name' }, a.label))));
 
-  // View: list / grid / gallery, and the rows of a list.
-  const rowsSeg = seg<'compact' | 'comfortable'>([['compact', t('filesCompact'), ''], ['comfortable', t('filesComfortable'), '']], () => (prefs.density === 'comfortable' ? 'comfortable' : 'compact'), (v) => { prefs.density = v; c.savePrefs(); c.redraw('rows'); }, 'rows');
-  const rowsBox = h('div', { class: 'files-menu-sub' }, h('small', { class: 'src' }, t('filesRowsDensity')), rowsSeg);
-  const syncRows = () => { rowsBox.hidden = prefs.view !== 'list'; };
-  const viewSeg = seg<Prefs['view']>([['list', t('fmList'), 'list'], ['grid', t('fmGrid'), 'grid'], ['gallery', t('fmGallery'), 'images']], () => prefs.view, (v) => { prefs.view = v; c.savePrefs(); syncRows(); c.redraw('view'); }, 'view'); syncRows();
-
-  // Sort: the active chip flips the direction; «Remember for this folder» keeps it for this folder only.
+  // Sort: icon tiles (the chosen one tapped again turns the order round), the direction's chip at the card's corner;
+  // «Remember for this folder» keeps it for this folder only.
   let per = !!readSorts()[c.at];
   const cur = (): SortSet => (per ? readSorts()[c.at] ?? { sort: prefs.sort, desc: prefs.desc, ff: prefs.foldersFirst !== false } : { sort: prefs.sort, desc: prefs.desc, ff: prefs.foldersFirst !== false });
   const put = (o: SortSet) => { if (per) { saveFolderSort(c.at, o); c.setOver(o); } else { prefs.sort = o.sort; prefs.desc = o.desc; prefs.foldersFirst = o.ff; c.savePrefs(); } c.redraw('sort'); };
-  const sortRow = h('div', { class: 'segmented', role: 'group', 'data-seg': 'sort' });
-  const paintSort = () => sortRow.replaceChildren(...([['name', t('fmName')], ['date', t('fmDate')], ['size', t('fmSize')], ['type', t('fmType')]] as [Prefs['sort'], string][]).map(([k, text]) => { const s = cur(); const on = s.sort === k; return h('button', { type: 'button', 'aria-pressed': String(on), 'data-v': k, onclick: () => { const x = cur(); put(on ? { ...x, desc: !x.desc } : { ...x, sort: k, desc: false }); paintSort(); } }, h('span', null, text), ...(on ? [icon(s.desc ? 'arrowDown' : 'arrowUp')] : [])); }));
-  paintSort();
-  const ffSw = sw(t('fmFoldersFirst'), () => cur().ff, (v) => { put({ ...cur(), ff: v }); }, 'ff');
-  const perSw = sw(t('fmRemember'), () => per, (v) => { const x = cur(); per = v; if (v) { saveFolderSort(c.at, x); c.setOver(x); } else { saveFolderSort(c.at, null); c.setOver(null); } c.redraw('sort'); paintSort(); }, 'per');
+  const dirBox = h('span', { class: 'opt-dir-box' });
+  const paintDir = () => dirBox.replaceChildren(optDir(cur().desc ? t('sortDescending') : t('sortAscending'), cur().desc, () => { put({ ...cur(), desc: !cur().desc }); paintDir(); sortTiles.replaceWith(sortTiles = makeSort()); }));
+  const makeSort = () => optTiles<Prefs['sort']>([['name', t('fmName'), 'type'], ['date', t('fmDate'), 'calendar'], ['size', t('fmSize'), 'chart'], ['type', t('fmType'), 'file']], () => cur().sort, (k) => {
+    const x = cur(); put(x.sort === k ? { ...x, desc: !x.desc } : { ...x, sort: k, desc: false }); paintDir();
+  }, 'sort', t('fmSort'));
+  let sortTiles = makeSort(); paintDir();
+  const ffSw = optSwitch(t('fmFoldersFirst'), () => cur().ff, (v) => { put({ ...cur(), ff: v }); }, 'ff');
+  const perSw = optSwitch(t('fmRemember'), () => per, (v) => { const x = cur(); per = v; if (v) { saveFolderSort(c.at, x); c.setOver(x); } else { saveFolderSort(c.at, null); c.setOver(null); } c.redraw('sort'); paintDir(); sortTiles.replaceWith(sortTiles = makeSort()); }, 'per');
+
+  // View and the rows of a list, side by side (the rows only for a list).
+  const rowsSeg = optTiles<'compact' | 'comfortable'>([['compact', t('filesCompact'), 'menu'], ['comfortable', t('filesComfortable'), 'list']], () => (prefs.density === 'comfortable' ? 'comfortable' : 'compact'), (v) => { prefs.density = v; c.savePrefs(); c.redraw('rows'); }, 'rows', t('filesRowsDensity'));
+  const viewSeg = optTiles<Prefs['view']>([['list', t('fmList'), 'list'], ['grid', t('fmGrid'), 'grid'], ['gallery', t('fmGallery'), 'images']], () => prefs.view, (v) => { prefs.view = v; c.savePrefs(); syncRows(); c.redraw('view'); }, 'view', t('fmView'));
+  const pair = optPair([t('fmView'), viewSeg], [t('filesRowsDensity'), rowsSeg]);
+  const rowsBox = pair.querySelector<HTMLElement>('.opt-pair-b')!; rowsBox.classList.add('files-menu-sub');
+  const syncRows = () => { rowsBox.hidden = prefs.view !== 'list'; }; syncRows();
+
+  // Fields: what a row shows.
+  const fields = optChips([
+    ['thumbs', t('filesShowThumbs'), () => prefs.thumbs !== false, (v) => { prefs.thumbs = v; c.savePrefs(); c.redraw('show'); }],
+    ['counts', t('fmCounts'), () => prefs.counts !== false, (v) => { prefs.counts = v; c.savePrefs(); c.redraw('show'); }],
+    ['dirSizes', t('fmFolderSizes'), () => prefs.dirSizes !== false, (v) => { prefs.dirSizes = v; c.savePrefs(); c.redraw('show'); }],
+    ['size', t('fmSize'), () => !prefs.hideSize, (v) => { prefs.hideSize = !v; c.savePrefs(); c.redraw('show'); }],
+    ['date', t('fmDate'), () => !prefs.hideDate, (v) => { prefs.hideDate = !v; c.savePrefs(); c.redraw('show'); }],
+  ]);
 
   sh.body.append(
-    label(t('fmView')), viewSeg, rowsBox,
-    label(t('fmSort')), sortRow, ffSw, perSw,
-    label(t('fmShow')),
-    sw(t('fmHidden'), () => !!prefs.hidden, (v) => { prefs.hidden = v; c.savePrefs(); c.redraw('hidden'); }, 'hidden'),
-    sw(t('fmCounts'), () => prefs.counts !== false, (v) => { prefs.counts = v; c.savePrefs(); c.redraw('show'); }, 'counts'),
-    sw(t('filesShowThumbs'), () => prefs.thumbs !== false, (v) => { prefs.thumbs = v; c.savePrefs(); c.redraw('show'); }, 'thumbs'),
+    optCard(t('fmSort'), dirBox, sortTiles, ffSw, perSw),
+    h('section', { class: 'opt-card opt-card-pair' }, pair),
+    optCard(t('filters'), null, optSwitch(t('fmHidden'), () => !!prefs.hidden, (v) => { prefs.hidden = v; c.savePrefs(); c.redraw('hidden'); }, 'hidden')),
+    optFold(t('optFields'), 'kt.files.fieldsOpen', fields),
     label(t('fmFolder')), rows(c.folder, true),
     ...(c.tools.length ? [label(t('fmTools')), rows(c.tools, true)] : []),
     ...(c.more.length ? [label(t('fmMore')), rows(c.more, true)] : []));

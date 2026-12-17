@@ -4,6 +4,7 @@
 import { h } from '../ui/dom';
 import { t } from '../i18n';
 import { getPrefs } from './prefs';
+import { outlineRing, rgbA, textOpacity, SUB_SHADOW } from './subLook';
 import { db } from '../db';
 import { cueFamily, cssFamily, presetFaces, SUB_PRESETS, isPreset, presetNote } from './subFace';
 export { SUB_PRESETS, isPreset, presetFaces, cssFamily, presetNote };
@@ -12,7 +13,8 @@ const CSS = `
 .kt-subprev { position: relative; height: 104px; margin: 4px 0 10px; border-radius: 14px; overflow: hidden; background: radial-gradient(120% 90% at 30% 20%, #4b5563 0%, #1f2937 55%, #0b0f17 100%); }
 .kt-subprev::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / .45), transparent 60%); }
 .kt-subprev-line { position: absolute; inset-inline: 6%; bottom: 14px; z-index: 1; display: flex; justify-content: center; }
-.kt-subprev-line span { padding: 1px 8px; border-radius: 6px; line-height: 1.25; text-align: center; letter-spacing: -.005em; }
+.kt-subprev-line span { padding: 1px 8px; border-radius: .25em; line-height: 1.2; text-align: center; letter-spacing: -.005em; max-width: 80%; }
+.kt-subprev-line span.box { padding: .18em .5em; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .kt-fontpick-sheet .sub-font-row { flex-shrink: 0; }
 .kt-fontpick-sheet .kt-subprev { flex-shrink: 0; }
 .sub-font-row.broken { box-shadow: inset 0 0 0 1px var(--md-error, #d32f2f); }
@@ -21,26 +23,22 @@ const CSS = `
 `;
 const style = () => { if (!document.getElementById('kt-subprev-css')) document.head.append(h('style', { id: 'kt-subprev-css' }, CSS)); };
 
-/** Outline as text shadows of a ring of offsets (the overlay's look on a still). */
-function outline(c: string, w: number): string {
-  const sz = Math.max(1, Math.round(w)) || 2; const o: string[] = [];
-  for (let dx = -sz; dx <= sz; dx++) for (let dy = -sz; dy <= sz; dy++) { const r = Math.hypot(dx, dy); if (r > sz + 0.1 || r < 0.1) continue; o.push(`${dx * 0.55}px ${dy * 0.55}px 0 ${c}`); }
-  return o.join(', ');
-}
 /** The sample line; `update(family)` draws it again with the prefs now and that family. */
 export function previewBox(): { el: HTMLElement; update(family: string): void } {
   style();
   const line = h('span', { dir: 'auto' }, t('subPreviewLine'));
   const el = h('div', { class: 'kt-subprev', role: 'img', 'aria-label': t('subPreview') }, h('div', { class: 'kt-subprev-line' }, line));
   const update = (family: string) => {
-    const p = getPrefs() as ReturnType<typeof getPrefs> & { subOutline?: string; subOutlineWidth?: number; subBgOpacity?: number; subBold?: boolean; subItalic?: boolean };
+    const p = getPrefs();
     presetFaces(family); const s = line.style;
     s.fontFamily = cueFamily(family, p.subNoSystemFonts !== true); s.color = p.subColor || '#fff';
     s.fontSize = `${Math.round(Math.max(14, Math.min(40, 22 * (p.subSize || 100) / 100)))}px`; s.fontWeight = p.subBold ? '700' : '500'; s.fontStyle = p.subItalic ? 'italic' : '';
-    const bg = p.subBackground; s.background = ''; s.textShadow = '';
-    if (bg === 'box') s.background = `rgb(0 0 0 / ${p.subBgOpacity ?? 0.6})`;
-    else if (bg === 'none') s.textShadow = outline(p.subOutline || '#000', p.subOutlineWidth ?? 2);
-    else s.textShadow = '0 1px 2px rgba(0,0,0,.95), 0 2px 6px rgba(0,0,0,.85), 0 0 18px rgba(0,0,0,.55)';
+    // (The player's edges — anime.css .kt-cue, subLook.ts —: the box in its colour at its opacity, the outline's ring at
+    // this smaller size, Harbor's shadow; the whole line at the text opacity.)
+    const bg = p.subBackground; s.background = ''; s.textShadow = ''; line.classList.toggle('box', bg === 'box'); s.opacity = String(textOpacity(p.subOpacity));
+    if (bg === 'box') s.background = rgbA(p.subBoxColor, (p.subBgOpacity ?? 60) / 100);
+    else if (bg === 'none') s.textShadow = outlineRing(p.subOutline || '#000', Math.min(6, (p.subOutlineWidth ?? 2) * 0.55)) || 'none';
+    else s.textShadow = SUB_SHADOW;
   };
   return { el, update };
 }

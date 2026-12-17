@@ -32,8 +32,16 @@ export interface AddonEntry {
   sha256?: string; size?: number; manifestSha256?: string; manifestSize?: number;
   /** The lowest app version this entry runs on: an older app does not take it («needs the app update»). */
   minApp?: string;
+  /** The languages a source's releases are made for (two-letter codes): it starts switched on only for a reader of
+   *  one of them (anime sources; src/anime/providers.ts). */
+  langs?: string[];
   /** Installed even when its version is not higher (a deliberate downgrade). */
   force?: boolean;
+  /** A torrent site (kind `torrent-search`) that is also asked for a film's or an episode's streams on its page
+   *  (streams/sites.ts); an older app reads the entry only for its Search page. */
+  streams?: boolean;
+  /** What such a site serves on a title's page (absent: films and series alike). */
+  serves?: ('movie' | 'series')[];
 }
 export interface AddonSetting { id: string; label: string; labels?: Record<string, string>; type: 'text' | 'password' | 'number' | 'select' | 'toggle'; options?: string[]; value?: string | number | boolean }
 export interface AddonIndex { kurokawa: 'addons'; app: 'tools'; addons: AddonEntry[] }

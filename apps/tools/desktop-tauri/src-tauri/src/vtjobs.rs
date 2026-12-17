@@ -99,7 +99,11 @@ pub fn emit_tasks(app: &AppHandle, aria: Value) {
     if let Ok(mut a) = ARIA.lock() {
         *a = Some(aria.clone());
     }
-    let _ = app.emit("kt:tasks", merged(aria));
+    let all = merged(aria);
+    let _ = app.emit("kt:tasks", all.clone());
+    // (Stage P6: the taskbar, keep-awake, when done, the tray, notices — main.cjs's onDesktopTasks, given allTasks().
+    // Under EMIT, as push_now's, so the two never reach it out of order.)
+    crate::desktop::on_tasks(app, &all);
 }
 
 /// A video task changed: the whole list sent.
@@ -139,7 +143,11 @@ fn push_progress(app: &AppHandle) {
 fn push_now(app: &AppHandle) {
     let _g = EMIT.lock();
     let aria = ARIA.lock().ok().and_then(|a| a.clone()).unwrap_or(Value::Array(Vec::new()));
-    let _ = app.emit("kt:tasks", merged(aria));
+    let all = merged(aria);
+    let _ = app.emit("kt:tasks", all.clone());
+    // (A video job alone moving — aria2's list unchanged, or aria2 down — still keeps the computer awake, moves the
+    // taskbar, ends in «when all done» and its notice; the engine's pass calls this only when aria2's list changes.)
+    crate::desktop::on_tasks(app, &all);
 }
 
 fn set(m: &mut Map<String, Value>, k: &str, v: Option<Value>) {

@@ -1,8 +1,9 @@
 // node tests/p15walk.cjs [en|ar] [--only title,...] [--shots <dir>] : the P15 interface pieces walked in the app (dist/),
 // with made-up titles and fakes only:
 //   title — a title's actions on the computer (1280) and the phone (412, 360): «Watch» first, then one grid of equal
-//   tonal buttons (two columns on a phone), targets 40/48 px, nothing touching, the same order in RTL; the rare actions
-//   (its page on the web, its link copied) only in the «More» menu (opaque, contrast, nothing through it).
+//   tonal buttons (rows always full: two columns on a phone, an odd count's «Rate» on two places), targets 40/48 px,
+//   nothing touching, the same order in RTL; the rare actions (its page on the web, its link copied) only in the «More»
+//   menu (opaque, contrast, nothing through it).
 //   settings — Settings → Player in sub-groups (another player's thirteen; a computer's Shortcuts a section of its own):
 //   each a page of the rail's — beside the page on a computer, the Playback band's list on a phone, the arrow going up —,
 //   kept in the address over a reload; the search's «jump to» list: a found row shown on its page, scrolled into view and lit.
@@ -17,6 +18,14 @@
 //   cached — the same picker with a TorBox key (PC 1280×720 dark, phone 360×800 light, scale 2): the service's answer
 //   puts «TB» under the row's icon at its start (the right in Arabic) while a source is still loading, nothing moved;
 //   a row the service does not hold has none; an add-on's own «[RD+]» marker shows «RD» (outlined); readable.
+//   recommend — the same picker with made-up releases of every kind (PC 1258, phone 390, scale 2): «Recommended» on top
+//   (the best by score: its star, its tier, a film's kind of copy; the best of other tiers under it), quality tags on
+//   every row (a cam plain and outlined), the user's own filter made in its sheet and kept as a chip (only what it
+//   lets through; a filter nothing passes shows everything, said), «peer to peer» only torrents; Settings → Streaming's
+//   new rows (kind of stream, source order, speed, each add-on's wait, streams that failed with Clear, my filters).
+//   library — a film's picker with a Real-Debrid and a TorBox key (PC 1258, phone 390, scale 2): the account's ready copies
+//   of the film in a group of their own, first, marked «in your library»; the same torrent in another group marked too;
+//   held, a torrent nobody holds offers «Cache on TorBox» (handed over, said), one in the library does not.
 // Dark theme; shots only with --shots, names P15-*.png, taken after the opening animations; no native dialog.
 const G = require('./gapcheck.cjs'); // (the sizewalk's touch rule)
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs');
@@ -32,7 +41,7 @@ const NOW = Date.now(); const DAY = 86400e3; const iso = (d) => new Date(NOW + d
 const vid = (s, e, d = -100) => ({ id: `tt3000001:${s}:${e}`, season: s, episode: e, title: `Made-up episode ${s}.${e}`, released: iso(d) });
 const META = { id: 'tt3000001', imdb_id: 'tt3000001', type: 'series', name: 'Glass Harbour', poster: 'https://img.example/poster/1.png', background: 'https://img.example/bg/1.png', releaseInfo: '2021–', imdbRating: '7.4', genres: ['Drama', 'Mystery'], runtime: '50 min', description: 'A harbour town and a missing lighthouse keeper.', trailers: [{ source: 'abcdefghijk', type: 'Trailer' }],
   videos: [vid(1, 1), vid(1, 2), vid(1, 3), vid(1, 4), vid(2, 1)] };
-const MOVIE = { id: 'tt3100007', imdb_id: 'tt3100007', type: 'movie', name: 'Paper Lanterns', poster: 'https://img.example/poster/2.png', background: 'https://img.example/bg/2.png', releaseInfo: '2019', genres: ['Drama'], runtime: '101 min', description: 'A made-up film.' };
+const MOVIE = { id: 'tt3100007', imdb_id: 'tt3100007', type: 'movie', name: 'Paper Lanterns', poster: 'https://img.example/poster/2.png', background: 'https://img.example/bg/2.png', releaseInfo: '2019', genres: ['Drama'], runtime: '101 min', description: 'A made-up film.', trailers: [{ source: 'zzzzzzzzzzz', type: 'Trailer' }] };
 const VPS = [{ n: 'pc', pc: true, w: 1280, h: 860 }, { n: 'phone412', w: 412, h: 860 }, { n: 'phone360', w: 360, h: 780 }];
 
 /** A pretend computer shell or phone (Settings → Player shows only there): every call answered with nothing. */
@@ -55,6 +64,12 @@ async function openPage(br, o) {
 const boxes = (p, sel) => p.$$eval(sel, (els) => els.filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), c: e.className, txt: e.textContent.trim().slice(0, 30) }; }));
 /** The settings as they are now, with `patch` over them, kept through a reload. */
 const keepReload = async (p, patch = {}) => { await p.evaluate((x) => { const cur = JSON.parse(localStorage.getItem('kt.settings') || '{}'); sessionStorage.setItem('p15.over', JSON.stringify({ ...cur, ...x })); }, patch); await p.reload(); };
+/** A grid with no row part-empty: each row reaches both outer edges; the buttons of one width, save an odd count's first
+ *  («Rate»), which takes two places (views/tvTitle.ts). */
+const evenGrid = (g) => { const L = Math.min(...g.map((b) => b.l)), R = Math.max(...g.map((b) => b.r)); const tops = [...new Set(g.map((b) => b.t))];
+  const full = tops.every((t) => { const row = g.filter((b) => b.t === t); return Math.abs(Math.min(...row.map((b) => b.l)) - L) <= 1 && Math.abs(Math.max(...row.map((b) => b.r)) - R) <= 1; });
+  const unit = g.length % 2 ? g.slice(1) : g; const w = unit.map((b) => b.w); const one = Math.max(...w) - Math.min(...w) <= 1;
+  const span = g.length % 2 ? g[0].w > 2 * Math.min(...w) : true; return { ok: full && one && span, rows: tops.length, perRow: tops.map((t) => g.filter((b) => b.t === t).length), w: g.map((b) => b.w) }; };
 const touching = (bs) => bs.some((a, i) => bs.some((c, j) => j > i && !(a.r + 4 <= c.l || c.r + 4 <= a.l || a.b + 4 <= c.t || c.b + 4 <= a.t)));
 
 async function titleWalk(br, base, lang) {
@@ -67,10 +82,12 @@ async function titleWalk(br, base, lang) {
     ok(`${tag}: one primary «Watch» on the page (none left in the episodes card's head)`, (await p.$$('.anime-episodes > .card-head .btn')).length === 0);
     const g = await boxes(p, '.tv-act-grid > .btn');
     const cls = g.map((b) => b.c.split(' ').find((c) => /-btn$/.test(c)));
-    ok(`${tag}: the grid: watchlist, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['wl-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
-    ok(`${tag}: all grid buttons are tonal and of one width`, g.every((b) => / tonal /.test(` ${b.c} `)) && Math.max(...g.map((b) => b.w)) - Math.min(...g.map((b) => b.w)) <= 1, g.map((b) => b.w));
+    ok(`${tag}: the grid: rate, watchlist, queue, collection, follow, subtitles, trailer, More — in this order`, JSON.stringify(cls) === JSON.stringify(['rate-btn', 'wl-btn', 'queue-btn', 'col-add-btn', 'follow-btn', 'subs-btn', 'trailer-btn', 'tv-more-btn']), cls);
+    const ev = evenGrid(g);
+    ok(`${tag}: all grid buttons are tonal and of one width, every row full`, g.every((b) => / tonal /.test(` ${b.c} `)) && ev.ok, ev);
     ok(`${tag}: targets ${min}px tall at least, nothing touching`, g.every((b) => b.h >= min) && !touching(g), g.map((b) => b.h));
-    if (!vp.pc) { const tops = [...new Set(g.map((b) => b.t))]; ok(`${tag}: two columns on a phone`, tops.length === 3 && g.filter((b) => b.t === tops[0]).length === 2, tops); }
+    // (Eight here: two columns of four rows on a phone, two rows of four on a computer.)
+    ok(`${tag}: ${vp.pc ? 'four columns on a computer' : 'two columns on a phone'}`, JSON.stringify(ev.perRow) === JSON.stringify(vp.pc ? [4, 4] : [2, 2, 2, 2]), ev);
     const rtl = lang === 'ar'; const row0 = g.filter((b) => b.t === g[0].t);
     ok(`${tag}: the reading order runs ${rtl ? 'right to left' : 'left to right'}`, row0.length < 2 || (rtl ? row0[0].l > row0[1].l : row0[0].l < row0[1].l), row0.map((b) => b.l));
     ok(`${tag}: no «Open on the web» or «Copy the link» among the visible actions`, !(await p.$$eval('.tv-actions .btn', (bs, x) => bs.some((b) => x.some((y) => b.textContent.includes(y))), lang === 'ar' ? ['الويب', 'نسخ الرابط'] : ['on the web', 'Copy the link'])));
@@ -85,7 +102,10 @@ async function titleWalk(br, base, lang) {
     // a film: no «Follow»; its own Watch card follows the head
     await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-movie'); await p.waitForTimeout(400);
     const mg = await boxes(p, '.tv-act-grid > .btn');
-    ok(`${tag}: a film's grid has no «Follow», equal widths`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length >= 3 && Math.max(...mg.map((b) => b.w)) - Math.min(...mg.map((b) => b.w)) <= 1, mg.map((b) => b.c));
+    const mev = evenGrid(mg);
+    if (vp.n !== 'phone412') await shot(p, `film-${vp.n}-${lang}`);
+    // (Seven — an odd count —: «Rate» takes two places, so no row is left part-empty.)
+    ok(`${tag}: a film's grid has no «Follow», seven buttons, «Rate» on two places, every row full`, !mg.some((b) => /follow-btn/.test(b.c)) && mg.length === 7 && /rate-btn/.test(mg[0].c) && mev.ok, { c: mg.map((b) => b.c), ...mev });
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
@@ -104,7 +124,9 @@ async function settingsWalk(br, base, lang) {
     const here = await p.$$eval('.kset-rail [data-sec^="player/"]', (es) => es.map((e) => ({ id: e.dataset.sec.slice(7), h: Math.round(e.getBoundingClientRect().height) || 99 })));
     ok(`${tag}: ${want.length} sub-groups in order (no Shortcuts under Player)`, JSON.stringify(here.map((x) => x.id)) === JSON.stringify(want), { here, subs });
     const scSec = await p.evaluate(() => ({ section: !!document.querySelector('section.card#shortcuts'), afterGeneral: document.querySelector('section.card#general')?.nextElementSibling?.id === 'shortcuts' }));
-    ok(`${tag}: ${vp.pc ? 'the Shortcuts section right after General' : 'no Shortcuts section on a phone'}`, vp.pc ? scSec.section && scSec.afterGeneral : !scSec.section, scSec);
+    // (keys-android: on an Android phone a keyboard, a TV box's remote or a controller drives the player too, so its keys
+    // have a Shortcuts section there as well — right after General, never under Player. A phone without the app has none.)
+    ok(`${tag}: the Shortcuts section right after General${vp.pc ? '' : ' (the Android phone\'s keys)'}`, scSec.section && scSec.afterGeneral, scSec);
     if (!vp.pc) ok(`${tag}: Shortcuts is not shown on the phone`, !here.some((x) => x.id === 'shortcuts'), subs);
     ok(`${tag}: their heads ${min}px tall at least`, here.every((x) => x.h >= min), here.map((x) => x.h));
     const spread = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#player .set-sub')].map((e) => [e.dataset.sub, [...e.querySelectorAll('.pp-group')].map((g) => g.dataset.g)])));
@@ -136,6 +158,11 @@ async function settingsWalk(br, base, lang) {
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
+  // (A phone in the browser, not the app: no keys to set, so no Shortcuts section.)
+  { const { ctx, p } = await openPage(br, { ...VPS[1], lang, settings: { addons: ['anime', 'tv', 'player'], playerWith: 'app' } });
+    await p.goto(`${base}#/settings`); await p.waitForSelector('section.card#general', { state: 'attached' }); await p.waitForTimeout(300);
+    ok(`${lang} phone412 web settings: no Shortcuts section on a phone without the app`, !(await p.$('section.card#shortcuts')));
+    await ctx.close(); }
 }
 
 async function themeWalk(br, base, lang) {
@@ -240,8 +267,8 @@ async function streamWalk(br, base, lang) {
     ok(`${tag}: «Resume from 12:34» on top`, !!res && /12:34/.test(res.t) && res.first && res.h >= min, res);
     const heads = await p.$$eval('.stream-group-head', (hs) => hs.map((x) => ({ tag: x.tagName, h: Math.round(x.getBoundingClientRect().height), src: x.closest('.stream-group').dataset.source })));
     ok(`${tag}: one group per source, each head a button ${min}px tall at least`, heads.length >= 3 && heads.every((x) => x.tag === 'BUTTON' && x.h >= min), heads);
-    // one filter row
-    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
+    // one filter row (counted by the chips' middles: the Blu-ray chip is 48 px, the others 40, all on one line)
+    const fr = await p.evaluate(() => { const f = document.querySelector('.stream-filters'); const cs = [...f.querySelectorAll('.chip')].map((c) => c.getBoundingClientRect()); const sheet = document.querySelector('.stream-sheet-list').getBoundingClientRect(); return { n: cs.length, rows: new Set(cs.map((r) => Math.round(r.top + r.height / 2))).size, scroll: f.scrollWidth > f.clientWidth + 2, inSheet: cs.every((r) => r.right <= sheet.right + 1 && r.left >= sheet.left - 1), h: Math.min(...cs.map((r) => r.height)), sizes: f.querySelectorAll('.stream-size-chips .chip').length, langs: [...f.querySelectorAll('.stream-lang-chips .chip')].map((c) => c.textContent) }; });
     if (vp.pc) ok(`${tag}: the filters inline in the sheet (sources, quality, size, language)`, fr.n >= 10 && fr.inSheet && fr.sizes === 4 && fr.langs.length >= 3, fr);
     else ok(`${tag}: the filters one row that scrolls sideways, chips ${min - 8}px+ tall`, fr.rows === 1 && fr.scroll && fr.sizes === 4 && fr.langs.length >= 3 && fr.h >= 40, fr);
     ok(`${tag}: no horizontal overflow of the page`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -271,6 +298,73 @@ async function streamWalk(br, base, lang) {
     const sizes = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (r) => r.map((x) => x.querySelector('.result-title').textContent));
     ok(`${tag}: …and the good source's rows largest first`, /2160p/.test(sizes[0] ?? '') && /720p/.test(sizes[sizes.length - 1] ?? ''), sizes);
     await shot(p, `streams-sorted-${vp.n}-${lang}`);
+    ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
+const RSTREAMS = [
+  { name: 'Good 2160p', title: 'Test Film 2001 2160p WEB-DL DV HDR10 Atmos 5.1 HEVC\n💾 14 GB', url: 'https://good.example.test/v2160.mkv' },
+  { name: 'Good 1080p', title: 'Test Film 2001 1080p BluRay x264 DTS\n💾 9 GB', url: 'https://good.example.test/v1080.mkv' },
+  { name: 'Good 720p', title: 'Test Film 2001 720p WEBRip AAC ENG\n💾 1.4 GB', url: 'https://good.example.test/v720.mp4' },
+  { name: 'Good CAM', title: 'Test Film 2001 HDCAM 720p\n💾 1.1 GB', url: 'https://good.example.test/cam.mp4' },
+];
+async function recommendWalk(br, base, lang) {
+  const vps = lang === 'ar' ? [{ n: 'phone390', w: 390, h: 844, dpr: 2 }] : [{ n: 'pc1258', pc: true, w: 1258, h: 860, dpr: 2 }, { n: 'phone390', w: 390, h: 844, dpr: 2 }];
+  for (const vp of vps) {
+    const tag = `${lang} ${vp.n} recommend`; const { ctx, p } = await openPage(br, { ...vp, lang, settings: { addons: ['player', 'anime', 'tv'], playerWith: 'app' } });
+    const rshot = async (name) => { if (!SHOTS) return; await p.waitForTimeout(700); await p.screenshot({ path: path.join(SHOTS, `${name}-${vp.n}-${lang}.png`) }); };
+    await ctx.route(/example\.test\//, (r) => { const u = new URL(r.request().url()); if (u.pathname.endsWith('/manifest.json')) return r.fulfill({ headers: F.cors, json: { id: 'test.good', name: 'Good source', version: '1.0.0', resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt'], catalogs: [] } }); return r.fulfill({ headers: F.cors, json: { streams: RSTREAMS } }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: TORRENTS } }));
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001', runtime: '101 min' } } }));
+    await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(500);
+    await p.fill('.repo-add input', 'https://good.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Good source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+    const open = async (src = 'stremio:test.good') => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector(`.stream-group[data-source="${src}"] .result-row`, { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(500); };
+    await open();
+    const rec = await p.evaluate(() => { const g = document.querySelector('.stream-list > .stream-group'); const rows = [...g.querySelectorAll('.result-row')]; return { first: g.classList.contains('stream-rec'), n: rows.length, title: rows[0]?.querySelector('.result-title').textContent, star: !!rows[0]?.querySelector('.t-rec svg'), tiers: rows.map((r) => r.querySelector('.t-tier')?.textContent), confirm: rows[0]?.querySelector('.stream-confirm')?.textContent, recs: g.querySelectorAll('.t-rec').length }; });
+    ok(`${tag}: «Recommended» first — the 4K Dolby Vision web copy, starred, its tier and «2001 · Web release»`, rec.first && /2160p/.test(rec.title) && rec.star && rec.recs === 1 && rec.tiers[0] === '4K · Dolby Vision' && /2001|٢٠٠١/.test(rec.confirm) && rec.confirm.includes(lang === 'ar' ? 'إصدار ويب' : 'Web release'), rec);
+    ok(`${tag}: under it the best of other tiers (1080p, 720p), each with its tier, at most four rows`, rec.n >= 3 && rec.n <= 4 && rec.tiers.includes('1080p') && rec.tiers.includes('720p'), rec.tiers);
+    const tags = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (rs) => rs.map((r) => [...r.querySelectorAll('.rel-tag')].map((x) => x.className.replace('rel-tag ', '') + ':' + x.textContent).join(' ')));
+    ok(`${tag}: quality tags from the text — DV, WEB-DL, Atmos; BluRay, DTS; a cam plainly «CAM»`, /t-hdr:DV/.test(tags[0]) && /t-src:WEB-DL/.test(tags[0]) && /t-audio:Atmos/.test(tags[0]) && /t-src:BluRay/.test(tags[1]) && /t-audio:DTS/.test(tags[1]) && /t-rough:CAM/.test(tags[3]), tags);
+    const camFg = await p.$eval('.t-rough', (e) => getComputedStyle(e).color); const err = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-error').trim());
+    ok(`${tag}: no yellow, amber or orange in the new tags`, await p.evaluate(() => [...document.querySelectorAll('.t-rec, .t-tier, .t-rough, .t-hdr, .t-src, .t-audio')].every((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor].every((v) => { const [r, g, b] = (v.match(/[\d.]+/g) || [0, 0, 0]).map(Number); return !(r > 180 && g > 90 && b < 90 && r > g); }); })), { camFg, err });
+    { const f = await G.check(p, { pc: !!vp.pc, rtl: lang === 'ar' }); for (const x of f) console.log(`GAP ${tag} | ${x}`); ok(`${tag}: no controls touching`, !f.length, f); }
+    ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await rshot('recommended');
+    if (lang === 'ar') { ok(`${tag}: the page mirrored`, await p.evaluate(() => document.documentElement.dir === 'rtl')); ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs); await ctx.close(); continue; }
+    // (A filter of one's own: «+», a name, 4K, saved — the chip on, only 4K rows.)
+    const add = await p.$eval('.user-filter-add', (b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), t: b.textContent }; });
+    ok(`${tag}: «New filter» at the head of the chips (${vp.pc ? 'its words' : '48 px wide at least'})`, add.t === 'New filter' && add.h >= (vp.pc ? 28 : 40), add);
+    await p.click('.user-filter-add'); await p.waitForSelector('.stream-filter-sheet'); await p.waitForTimeout(400);
+    const sw = await p.$$eval('.stream-filter-sheet input[type=checkbox]', (xs) => xs.map((x) => x.getAttribute('role')));
+    ok(`${tag}: the filter sheet's on/off choices are switches`, sw.length === 2 && sw.every((r) => r === 'switch'), sw);
+    await p.click('.stream-filter-sheet .btn.primary'); await p.waitForTimeout(200);
+    ok(`${tag}: no name — not saved, said`, !!(await p.$('.stream-filter-sheet')) && (await p.evaluate(() => document.body.innerText.includes('Give the filter a name'))));
+    await p.fill('.stream-filter-name', '4K only'); await p.locator('.stream-filter-sheet .stream-filter-part').first().locator('.chip', { hasText: '4K' }).click();
+    await p.locator('.stream-filter-sheet .stream-filter-part').nth(2).locator('.chip', { hasText: 'HEVC' }).click(); await p.waitForTimeout(200);
+    ok(`${tag}: the sheet sums the filter up`, (await p.textContent('.stream-filter-summary')) === '4K / HEVC', await p.textContent('.stream-filter-summary'));
+    await rshot('filter-sheet');
+    await p.click('.stream-filter-sheet .btn.primary'); await p.waitForTimeout(400);
+    const after = await p.evaluate(() => ({ chip: document.querySelector('.user-filter.on')?.textContent, rows: [...document.querySelectorAll('.stream-list .result-row .t-res')].map((x) => x.textContent), kept: JSON.parse(localStorage.getItem('kt.settings')).streamFilterList }));
+    ok(`${tag}: saved, its chip on, only the 4K HEVC row shown; kept in the settings`, after.chip === '4K only' && after.rows.length === 1 && after.rows[0] === '4K' && after.kept?.[0]?.name === '4K only', after);
+    await rshot('filter-on');
+    // (A filter nothing passes: everything shown, and said.)
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.streamFilterList.push({ id: 'none1', name: 'Only SD', resolution: ['SD'] }); localStorage.setItem('kt.settings', JSON.stringify(s)); });
+    await keepReload(p, { streamFilterOn: 'none1' }); await open();
+    const fell = await p.evaluate(() => ({ note: document.querySelector('.stream-filter-fell').textContent, rows: document.querySelectorAll('.stream-group[data-source="stremio:test.good"] .result-row').length }));
+    ok(`${tag}: a filter nothing passes shows every stream and says so`, fell.rows === 4 && /Only SD/.test(fell.note), fell);
+    // (Peer to peer only: the torrents alone.)
+    await p.keyboard.press('Escape'); await keepReload(p, { streamFilterOn: '', streamPick: { streamMode: 'p2p' } }); await open('builtin:torrents');
+    const p2p = await p.evaluate(() => [...document.querySelectorAll('.stream-list .stream-group:not(.stream-rec) .result-row')].map((r) => r.querySelector('.result-title').textContent));
+    ok(`${tag}: «Peer to peer» — only the torrents listed`, p2p.length === 2 && p2p.every((x) => /Test\.Film/.test(x)), p2p);
+    // (Settings → Streaming's new rows.)
+    await p.keyboard.press('Escape'); await p.goto(`${base}#/settings/streaming`); await p.waitForSelector('#streaming .stream-filter-row', { timeout: 15000 }); await p.waitForTimeout(400);
+    const st = await p.evaluate(() => { const box = document.querySelector('#streaming'); const txt = box.innerText; return { kind: txt.includes('Kind of stream'), follow: txt.includes('Follow my source order'), speed: txt.includes('Connection speed'), wait: txt.includes('Wait for each add-on'), failed: txt.includes('Streams that failed lately'), clear: box.querySelector('.stream-dead-clear')?.disabled, filters: [...box.querySelectorAll('.stream-filter-row b')].map((b) => b.textContent), sw: box.querySelector('.switch-row input')?.getAttribute('role') }; });
+    ok(`${tag}: Settings → Streaming: kind, order, speed, add-on wait, failed streams (Clear off with none), my filters`, st.kind && st.follow && st.speed && st.wait && st.failed && st.clear === true && st.filters.join() === '4K only,Only SD' && st.sw === 'switch', st);
+    await p.evaluate(() => localStorage.setItem('kt.streams.dead', JSON.stringify({ 'u:https://x.test/a': { ts: Date.now(), reason: 'stub' } }))); await keepReload(p); await p.waitForSelector('#streaming .stream-dead-clear', { timeout: 15000 });
+    ok(`${tag}: a failed stream counted; Clear forgets it`, await p.evaluate(() => !document.querySelector('.stream-dead-clear').disabled)); await p.click('.stream-dead-clear'); await p.waitForTimeout(300);
+    ok(`${tag}: …cleared`, await p.evaluate(() => !localStorage.getItem('kt.streams.dead')));
+    await p.locator('#streaming .stream-filter-rows').scrollIntoViewIfNeeded(); await rshot('settings');
     ok(`${tag}: no native dialog, no page error`, p.dialogs === 0 && p.errs.length === 0, p.errs);
     await ctx.close();
   }
@@ -323,6 +417,54 @@ async function cachedWalk(br, base, lang) {
   }
 }
 
+// (DL-LIB, Q-CACHE) The user's debrid library and «Cache on …», with a Real-Debrid and a TorBox key, made-up answers.
+async function libraryWalk(br, base, lang) {
+  const REPO = path.join(__dirname, '..', '..', '..', 'repo'); const H = (c) => c.repeat(40);
+  for (const vp of [{ n: 'pc', pc: true, w: 1258, h: 800, dpr: 2 }, { n: 'phone390', w: 390, h: 844, dpr: 2 }]) {
+    const tag = `${lang} ${vp.n} library`;
+    const { ctx, p } = await openPage(br, { ...vp, lang, settings: { uiMode: 'dark', addons: ['player', 'anime', 'tv', 'debrid'], addonSettings: { debrid: { realdebridKey: 'rd-test', torboxKey: 'tb-test' } }, playerWith: 'app' } });
+    await ctx.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, (r) => { const f = path.join(REPO, r.request().url().split('/main/repo/')[1].split('?')[0]); if (!fs.existsSync(f)) return r.fulfill({ status: 404, headers: F.cors, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: 'text/plain', headers: F.cors }); });
+    await ctx.route(/torrentio\.strem\.fun\//, (r) => r.fulfill({ headers: F.cors, json: { streams: CTORRENTS } }));
+    const rdLib = [{ id: 'R1', filename: 'Test.Film.2001.1080p.BluRay.REMUX', hash: H('d'), bytes: 24e9, progress: 100, status: 'downloaded' }, { id: 'R2', filename: 'Test.Film.2001.720p.WEB', hash: H('b'), bytes: 9e8, progress: 100, status: 'downloaded' }, { id: 'R3', filename: 'Another.Made.Up.Film.1999.1080p', hash: H('e'), bytes: 2e9, progress: 100, status: 'downloaded' }, { id: 'R4', filename: 'Test.Film.2001.2160p.WEB', hash: H('f'), bytes: 1e10, progress: 40, status: 'downloading' }];
+    let rdAsked = 0; const created = [];
+    await ctx.route(/api\.real-debrid\.com\//, (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const u = r.request().url(); if (/\/torrents\?limit=100/.test(u)) { rdAsked++; return r.fulfill({ headers: F.cors, json: rdLib }); } return r.fulfill({ status: 404, headers: F.cors, json: {} }); });
+    await ctx.route(/api\.torbox\.app\//, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: F.cors }); const u = new URL(r.request().url());
+      if (u.pathname.endsWith('/checkcached')) return r.fulfill({ headers: F.cors, json: { success: true, data: {} } });
+      if (u.pathname.endsWith('/createtorrent')) { created.push(r.request().postData() ?? ''); return r.fulfill({ headers: F.cors, json: { success: true, data: { torrent_id: 7 } } }); }
+      return r.fulfill({ headers: F.cors, json: { success: true, data: [] } }); });
+    await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Test Film', genres: ['Drama'], year: '2001' } } }));
+    await p.goto(`${base}#/tv/movie/tt0000777`); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click();
+    const LG = '.stream-group[data-source="debrid:library"]';
+    await p.waitForSelector(`${LG} .result-row`, { timeout: 15000 });
+    const lib = await p.$$eval(`${LG} .result-row`, (rs) => rs.map((r) => ({ title: r.querySelector('.result-title').textContent, badge: r.querySelector('.t-cached')?.textContent ?? '', inLib: !!r.querySelector('.t-cached.in-lib'), label: r.querySelector('.t-cached')?.getAttribute('aria-label') ?? '' })));
+    ok(`${tag}: the library's group holds the account's copies of this film only (ready ones; another film and one still coming left out)`, lib.length === 2 && lib.every((x) => /Test\.Film\.2001/.test(x.title)) && !lib.some((x) => /2160p/.test(x.title)), lib);
+    ok(`${tag}: each said to be in the Real-Debrid library («RD», drawn apart)`, lib.every((x) => x.badge === 'RD' && x.inLib && /Real-Debrid/.test(x.label)), lib);
+    const G0 = '.stream-group[data-source="builtin:torrents"]';
+    await p.waitForSelector(`${G0} .result-row .t-cached.in-lib`, { timeout: 15000 });
+    const tor = await p.$$eval(`${G0} .result-row`, (rs) => rs.map((r) => ({ title: r.querySelector('.result-title').textContent, inLib: !!r.querySelector('.t-cached.in-lib') })));
+    ok(`${tag}: a torrent the account holds is marked in the torrents' group too; the others not`, tor.filter((x) => x.inLib).map((x) => x.title).join() === tor.filter((x) => /720p/.test(x.title)).map((x) => x.title).join() && tor.some((x) => !x.inLib), tor);
+    ok(`${tag}: the account listed once for the whole list`, rdAsked === 1, rdAsked);
+    const order = await p.$$eval('.stream-list > .stream-group', (gs) => gs.map((g) => g.dataset.source));
+    ok(`${tag}: the library first among the sources`, order.filter((x) => x !== 'best')[0] === 'debrid:library', order);
+    if (SHOTS) { await p.$eval(LG, (g) => g.scrollIntoView({ block: 'start' })); await p.waitForTimeout(600); await p.screenshot({ path: path.join(SHOTS, `library-${vp.n}-${lang}.png`) }); }
+    // (Held: a torrent nobody holds offers «Cache on TorBox»; one in the library does not.)
+    const menuOf = async (re) => { await p.locator(`${G0} .result-row`, { hasText: re }).first().click({ button: 'right' }); await p.waitForSelector('.stream-menu', { timeout: 5000 }); await p.waitForTimeout(300); return p.$$eval('.stream-menu .dest-row', (rs) => rs.map((r) => ({ t: r.textContent.trim(), h: Math.round(r.getBoundingClientRect().height) }))); };
+    const closeMenu = async () => { await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.stream-menu'), null, { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(300); };
+    let rows = await menuOf(/720p/);
+    ok(`${tag}: a held torrent: no «Cache on»`, rows.length >= 2 && !rows.some((x) => /TorBox/.test(x.t)), rows);
+    await closeMenu();
+    rows = await menuOf(/2160p/);
+    const cacheRow = rows.find((x) => /TorBox/.test(x.t));
+    ok(`${tag}: a torrent nobody holds: «Cache on TorBox», ${vp.pc ? 40 : 48} px tall at least`, !!cacheRow && cacheRow.h >= (vp.pc ? 40 : 48), rows);
+    if (SHOTS) { await p.screenshot({ path: path.join(SHOTS, `cache-menu-${vp.n}-${lang}.png`) }); }
+    await p.locator('.stream-menu .dest-row', { hasText: /TorBox/ }).click();
+    await p.waitForSelector('.toast', { timeout: 5000 }); const msg = await p.$eval('.toast', (e) => e.textContent);
+    ok(`${tag}: handed to TorBox (its magnet), the user told it is being fetched`, created.length === 1 && created[0].includes(H('c')) && /TorBox/.test(msg) && !(await p.$('.toast.error')), { created, msg });
+    ok(`${tag}: no horizontal overflow, no native dialog, no page error`, (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)) && p.dialogs === 0 && p.errs.length === 0, p.errs);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   for (const lang of LANGS) {
@@ -332,6 +474,8 @@ async function cachedWalk(br, base, lang) {
     if (on('reorder')) await reorderWalk(br, base, lang);
     if (on('streams')) await streamWalk(br, base, lang);
     if (on('cached')) await cachedWalk(br, base, lang);
+    if (on('recommend')) await recommendWalk(br, base, lang);
+    if (on('library')) await libraryWalk(br, base, lang);
   }
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

@@ -163,6 +163,8 @@ final class KtFileExec {
         KtFileJobs.Job j; KtFilePlan.Snap snap; final List<String> answers = new ArrayList<>(); final Set<String> renameFailed = new LinkedHashSet<>();
         List<JSONArray> steps; List<JSONArray> ref; boolean onRust, resuming; Set<Integer> disputed = new HashSet<>(); List<String> itemPaths = new ArrayList<>();
         final long[] done = { 0, 0 }, total = { 0, 0 }, told = { 0 }; final JSONArray failed = new JSONArray(); int skipped, replans; final JSONArray remaining = new JSONArray();
+        /** Where each chosen item was written (a «keep both» renames it), the items not wholly arrived, and what the end tells of it. */
+        final java.util.Map<Integer, String> wroteAs = new java.util.HashMap<>(); final java.util.Set<Integer> badItems = new java.util.HashSet<>(); final JSONObject placed = new JSONObject();
         final Map<Integer, Boolean> ok = new HashMap<>(); final Set<Integer> dead = new HashSet<>(); final Map<Integer, Integer> parentOf = new HashMap<>(); final Set<Integer> toldDisputed = new HashSet<>(); final Set<Integer> delFailed = new HashSet<>(); final Set<Integer> settled = new HashSet<>();
         Journal jr; String jid; List<File> paths = new ArrayList<>();
         Exec(String id, String op, File dest, KtFileJobs.Events ev) { this.id = id; this.op = op; this.dest = dest; this.ev = ev; mv = op.equals("move"); }
@@ -260,6 +262,7 @@ final class KtFileExec {
         /** One step; false: a rename failed (to be re-planned with it copied). */
         boolean step(int k, JSONArray s) throws Exception {
             String kind = s.optString(0);
+            if (kind.equals("rename") || kind.equals("copy")) wroteAs.putIfAbsent(s.optInt(1), s.optString(4)); else if (kind.equals("endDir")) wroteAs.put(s.optInt(1), s.optString(5)); else if (kind.equals("skip") || kind.equals("fail")) badItems.add(s.optInt(1));
             switch (kind) {
                 case "rename": {
                     File from = new File(s.optString(3)), to = new File(s.optString(4));
@@ -287,7 +290,7 @@ final class KtFileExec {
                     if (!f.delete() && (f.exists() || KtFileJobs.link(f))) { int item = s.optInt(1); delFailed.add(item); fail(itemPath(item), "cannot delete " + f.getName()); rec(false, "F", k, "cannot delete"); return true; }
                     done[0] += sz; done[1]++; rec(false, "D", k, 0, 0); progress(f.getName(), false); return true;
                 }
-                case "end": { File f = new File(itemPath(s.optInt(1))); if (mv && s.optBoolean(2) && f.exists()) remaining.put(f.getAbsolutePath()); rec(false, "D", k, 0, 0); return true; }
+                case "end": { File f = new File(itemPath(s.optInt(1))); if (mv && s.optBoolean(2) && f.exists()) remaining.put(f.getAbsolutePath()); String to = wroteAs.get(s.optInt(1)); if (to != null && !badItems.contains(s.optInt(1)) && new File(to).exists() && (!mv || !f.exists())) placed.put(f.getAbsolutePath(), new File(to).getAbsolutePath()); rec(false, "D", k, 0, 0); return true; }
                 default: throw new IOException("unknown step " + kind);
             }
         }
@@ -341,7 +344,7 @@ final class KtFileExec {
                 JSONObject end = new JSONObject(); end.put("id", id);
                 if (error != null) { end.put("status", "failed"); end.put("message", error); }
                 else {
-                    end.put("status", j.cancel.get() ? "cancelled" : "done"); end.put("done", done[0]); end.put("total", total[0]); end.put("files", done[1]); end.put("failed", failed); end.put("skipped", skipped);
+                    end.put("status", j.cancel.get() ? "cancelled" : "done"); end.put("done", done[0]); end.put("total", total[0]); end.put("files", done[1]); end.put("failed", failed); end.put("skipped", skipped); end.put("placed", placed);
                     if (mv) {
                         // (What a move left: the files still under the chosen paths that are still there — counted on the disk.)
                         JSONArray rem = remaining; long left = 0;

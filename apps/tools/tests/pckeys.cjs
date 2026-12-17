@@ -95,6 +95,27 @@ const ctrl = (k) => `Control+${k}`;
     ok(`${tag}: Delete on a focused download asks first (nothing removed yet)`, del.sheet && del.danger && del.still, del);
     await p.keyboard.press('Escape'); await wait(300);
     ok(`${tag}: Esc keeps the download`, !(await p.$('.sheet')) && !!(await p.$('.task-card[data-id="c"]')));
+    // ---- the app's own keys (H15a): the places by number and in turn, Search, Settings, /, the size, full screen
+    await go(p, '#/', '.task-card'); await p.evaluate(() => document.activeElement?.blur());
+    const hashAfter = async (k) => { await p.keyboard.press(k); await wait(500); return p.evaluate(() => location.hash); };
+    const places = await p.evaluate(() => [...document.querySelectorAll('.nav-rail [data-dest]')].map((b) => b.dataset.dest));
+    ok(`${tag}: Ctrl+2 opens the menu's second place`, places[1] === 'search' && /^#\/search/.test(await hashAfter(ctrl('2'))), places);
+    ok(`${tag}: Ctrl+Tab the next place, Ctrl+Shift+Tab back`, /^#\/anime/.test(await hashAfter(ctrl('Tab'))) && /^#\/search/.test(await hashAfter('Control+Shift+Tab')));
+    ok(`${tag}: Ctrl+, opens Settings, Ctrl+K Search`, /^#\/settings/.test(await hashAfter(ctrl('Comma'))) && /^#\/search/.test(await hashAfter(ctrl('k'))));
+    await go(p, '#/tv?tab=discover', '.dc-hero-slide.on'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Slash'); await wait(200);
+    ok(`${tag}: / puts the focus in the page's search field, and types there after`, await p.evaluate(() => document.activeElement?.classList.contains('dc-search-input') && document.activeElement.value === ''));
+    await p.keyboard.press('Slash'); ok(`${tag}: … a second / is a letter in the field`, await p.evaluate(() => document.activeElement.value === '/')); await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement?.blur());
+    const scale = () => p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).uiScale);
+    await p.keyboard.press(ctrl('Equal')); await wait(150); const up = await scale(); const zoom = await p.evaluate(() => document.documentElement.style.zoom);
+    await p.keyboard.press(ctrl('Minus')); await p.keyboard.press(ctrl('Minus')); await wait(150); const down = await scale();
+    await p.keyboard.press(ctrl('0')); await wait(150);
+    ok(`${tag}: Ctrl+= / Ctrl+- / Ctrl+0 change the interface's size`, up === 110 && zoom === '1.1' && down === 90 && (await scale()) === 100, { up, zoom, down });
+    await p.keyboard.press('F11'); await wait(300); const full = await p.evaluate(() => !!document.fullscreenElement); await p.keyboard.press('F11'); await wait(300);
+    ok(`${tag}: F11 the window's full screen, again to leave`, full && !(await p.evaluate(() => !!document.fullscreenElement)));
+    // (H15b: changed in Settings → Shortcuts, the new key works and the old one is free.)
+    await p.evaluate(() => localStorage.setItem('kt.app.keys', JSON.stringify({ goPlace: ['Alt+Digit'] }))); await go(p, '#/', '.task-card');
+    ok(`${tag}: the places moved to Alt+digit: Alt+2 opens Search, Ctrl+2 nothing`, /^#\/$/.test(await hashAfter(ctrl('2'))) && /^#\/search/.test(await hashAfter('Alt+2')));
+    await p.evaluate(() => localStorage.removeItem('kt.app.keys'));
     // ---- the focus drawn everywhere: Tab through each page
     for (const [hash, sel] of [['#/', '.task-card'], ['#/tv?tab=discover', '.dc-hero-slide.on'], ['#/anime?tab=discover', '.dc-hero-slide.on'], ['#/settings/appearance', '.menu-style-seg'], ['#/settings/general', '.settings-search'], ['#/search', '.view']]) {
       await go(p, hash, sel); await p.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); }); await wait(100);

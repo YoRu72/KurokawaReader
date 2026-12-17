@@ -67,6 +67,15 @@ ok('at most two at once', S.MAX_AT_ONCE === 2);
   const packT = { ...here, files: here.files.map((f) => ({ ...f, priority: [0, 2, 5].includes(f.index) ? 1 : 0, done: f.index === 0 ? 100 : f.index === 2 ? 40 : 0 })) };
   const pending = S.pendingTv('tt1', eps.slice(0, 6), [packT]).map((e) => e.episode);
   ok('pending: the pack\'s episodes are had', JSON.stringify(pending) === '[3,4,6]', pending);
+  // (SEASON-DBR) The pack through debrid: each episode's own file asked, two at a time; a link naming another episode,
+  // none, or an add that fails leaves the episode missing for the one-by-one path.
+  ok('fileIsEpisode: SxxEyy, a plain number, a name that says nothing; another episode not', S.fileIsEpisode('Show.S01E03.mkv', { season: 1, episode: 3 }) && S.fileIsEpisode('[Grp] Show - 03 [1080p].mkv', { season: 1, episode: 3 }) && S.fileIsEpisode('', { season: 1, episode: 3 }) && !S.fileIsEpisode('Show.S01E04.mkv', { season: 1, episode: 3 }) && !S.fileIsEpisode('Show.S02E03.mkv', { season: 1, episode: 3 }));
+  let live = 0, peak = 0; const added = [];
+  const linkFor = async (e) => { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 5)); live--; return e.episode === 2 ? null : { link: { name: e.episode === 3 ? 'Show.S01E04.mkv' : `Show.S01E0${e.episode}.mkv` } }; };
+  const dv = await S.packViaDebrid([1, 2, 3, 4, 5].map((n) => ({ season: 1, episode: n })), linkFor, async (e) => { if (e.episode === 5) throw new Error('disk'); added.push(e.episode); });
+  ok('packViaDebrid: E1 and E4 added; E2 (no link), E3 (another file) and E5 (add failed) missing, in order; two at a time', dv.queued === 2 && added.sort().join() === '1,4' && dv.missing.map((e) => e.episode).join() === '2,3,5' && peak === 2, { dv, added, peak });
+  const sv = await S.packViaDebrid([{ season: 1, episode: 1 }], linkFor, async () => {}, { stop: () => true });
+  ok('packViaDebrid: stopped → nothing asked, all missing', sv.queued === 0 && sv.missing.length === 1);
   console.log(`${passes} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
 })();

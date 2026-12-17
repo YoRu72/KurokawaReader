@@ -89,7 +89,7 @@ export const en = {
   pages: 'Pages',
 
   // Reader
-  loading: 'Loading…',
+  loading: 'Loading…', openingFile: 'Opening {name}…',
   contents: 'Contents',
   bookmarks: 'Bookmarks',
   search: 'Search',
@@ -2900,6 +2900,14 @@ export const en = {
   repoErrTimeout: "The repository did not answer in time.",
   repoErrBlocked: "The repository's site refused the request.",
   repoErrFailed: "The repository's list could not be fetched.",
+  snapReading: "Use my reading settings",
+  snapReadingHint: "Font, size, spacing, alignment and colours as your page shows them.",
+  snapBookFormatReadHint: "The book's own bold, italics and paragraphs; off: plain text.",
+  justifyGap: "Largest word gap",
+  justifyGapTight: "Tight",
+  justifyGapMedium: "Medium",
+  justifyGapLoose: "Loose",
+  justifyGapHint: "How far a justified line may stretch: tighter sets words closer; a paragraph that would still open wide gaps is set ragged.",
 };
 
 export type Strings = typeof en;

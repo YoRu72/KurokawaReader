@@ -40,7 +40,7 @@ function show(anchor: HTMLElement, hovered: boolean): void {
       h('span', { class: 'dlp-acts' }, ...acts));
   };
   const draw = (ts: Task[]) => {
-    const latest = [...ts].sort((a, b) => Number(UNDER_WAY.has(b.state)) - Number(UNDER_WAY.has(a.state)) || b.addedAt - a.addedAt).slice(0, 8);
+    const latest = ts.filter((x) => x.meta?.kind !== 'trailer').sort((a, b) => Number(UNDER_WAY.has(b.state)) - Number(UNDER_WAY.has(a.state)) || b.addedAt - a.addedAt).slice(0, 8);
     list.replaceChildren(...(latest.length ? latest.map(row) : [h('p', { class: 'hint' }, t('downloadsEmptyTitle'))]));
   };
   const place = () => {

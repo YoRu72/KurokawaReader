@@ -30,11 +30,11 @@ async function phoneSuite(browser, port, z, lang) {
 
   // ---- the ⋮ sheet: one sheet, sections in order, 48 px rows, equal segments
   await openMore();
-  const labels = await p.$$eval('.files-menu .files-menu-label', (e) => e.map((x) => x.textContent));
-  ok(L('one sheet with the sections View, Sort, Show, This folder, Tools'), JSON.stringify(labels.slice(0, 5).map((x) => x.toLowerCase())) === JSON.stringify([S.fmView, S.fmSort, S.fmShow, S.fmFolder, S.fmTools].map((x) => x.toLowerCase())), labels);
-  const geo = await p.evaluate(() => { const r = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()); const seg = (n) => r(`.files-menu [data-seg="${n}"] button`); return { view: seg('view').map((b) => Math.round(b.width)), sort: seg('sort').map((b) => Math.round(b.width)), hv: seg('view').map((b) => Math.round(b.height)), sw: r('.files-menu .files-menu-sw').map((b) => Math.round(b.height)), rowH: r('.files-menu .dest-row').map((b) => Math.round(b.height)), checkboxes: document.querySelectorAll('.files-menu input[type=checkbox]').length, sheetW: document.querySelector('.sheet.files-menu').getBoundingClientRect().width }; });
-  ok(L('segments of equal width (view, sort), 48 px tall'), new Set(geo.view).size === 1 && Math.max(...geo.sort) - Math.min(...geo.sort) <= 1 && geo.hv.every((x) => x === 48), geo);
-  ok(L('switch rows and action rows are at least 48 px'), geo.sw.every((x) => x >= 48) && geo.rowH.every((x) => x >= 48) && geo.sw.length === 5, geo);
+  const labels = await p.evaluate(() => [...document.querySelectorAll('.files-menu :is(.opt-card-title, .opt-pair .opt-sub, .files-menu-label)')].map((x) => x.textContent.toLowerCase()));
+  ok(L('one sheet of cards: Sort, View | Rows, Filter, Fields, then This folder, Tools'), JSON.stringify(labels.slice(0, 7)) === JSON.stringify([S.fmSort, S.fmView, S.filesRowsDensity, S.filters, S.optFields, S.fmFolder, S.fmTools].map((x) => x.toLowerCase())), labels);
+  const geo = await p.evaluate(() => { const r = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()); const seg = (n) => r(`.files-menu [data-seg="${n}"] button`); return { view: seg('view').map((b) => Math.round(b.width)), sort: seg('sort').map((b) => Math.round(b.width)), hv: seg('view').map((b) => Math.round(b.height)), sw: r('.files-menu .opt-sw').map((b) => Math.round(b.height)), rowH: r('.files-menu .dest-row').map((b) => Math.round(b.height)), checkboxes: document.querySelectorAll('.files-menu input[type=checkbox]').length, sheetW: document.querySelector('.sheet.files-menu').getBoundingClientRect().width }; });
+  ok(L('tiles of equal width (view, sort), at least 48 px each way'), new Set(geo.view).size === 1 && Math.max(...geo.sort) - Math.min(...geo.sort) <= 1 && geo.hv.every((x) => x >= 48) && [...geo.view, ...geo.sort].every((x) => x >= 48), geo);
+  ok(L('switch rows and action rows are at least 48 px'), geo.sw.every((x) => x >= 48) && geo.rowH.every((x) => x >= 48) && geo.sw.length === 3, geo);
   const tools = await p.$$eval('.files-menu .files-menu-label', (e) => { const out = []; for (const l of e) { out.push([l.textContent, l.nextElementSibling && l.nextElementSibling.classList.contains('files-menu-rows') ? l.nextElementSibling.children.length : -1]); } return out; });
   ok(L('Tools lists analyzer, duplicates, compare, verify, jobs, trash'), tools.find((x) => x[0].toLowerCase() === S.fmTools.toLowerCase())?.[1] === 6, tools);
   await p.evaluate(() => Promise.all(document.querySelector('.sheet.files-menu').getAnimations().map((x) => x.finished.catch(() => undefined)))); await p.waitForTimeout(300);
@@ -57,7 +57,7 @@ async function phoneSuite(browser, port, z, lang) {
   let n = await names(); ok(L('Sort by size: smallest file first (folders first)'), n.indexOf('broken.bin') === 2 && n[n.length - 1] === 'Song.mp3' || n.indexOf('broken.bin') >= 0 && n.indexOf('broken.bin') < n.indexOf('Song.mp3'), n);
   await seg('sort', 'size'); await p.waitForTimeout(250); n = await names();
   const pr = await ls('kt.files.prefs');
-  ok(L('Tapping the active chip flips the direction (arrow shown), persisted'), pr.sort === 'size' && pr.desc === true && n.indexOf('Song.mp3') < n.indexOf('broken.bin') && (await p.$$eval('.files-menu [data-seg="sort"] [aria-pressed="true"] svg', (e) => e.length)) === 1, { pr, n });
+  ok(L('Tapping the active chip flips the direction (arrow shown), persisted'), pr.sort === 'size' && pr.desc === true && n.indexOf('Song.mp3') < n.indexOf('broken.bin') && (await p.$eval('.files-menu .opt-dir', (e) => e.dataset.dir)) === 'down', { pr, n });
   await seg('sort', 'name'); await p.waitForTimeout(200); await seg('sort', 'name'); await p.waitForTimeout(250); n = await names();
   ok(L('Name descending, folders first: a folder leads'), ['Sub', 'Many'].includes(n[0]), n);
   await sw('ff'); await p.waitForTimeout(250); n = await names();
@@ -83,9 +83,18 @@ async function phoneSuite(browser, port, z, lang) {
   ok(L('Hidden files hidden by default'), !(await names()).includes('.secret.txt'));
   await sw('hidden'); await p.waitForTimeout(500);
   ok(L('Show hidden files: the list reads again at once and persists'), (await names()).includes('.secret.txt') && (await ls('kt.files.prefs')).hidden === true && (await sheetOpen()));
-  await sw('hidden'); await sw('counts'); await sw('thumbs'); await p.waitForTimeout(300);
-  const pr2 = await ls('kt.files.prefs'); ok(L('Item counts and Thumbnails switches persist (prefs.counts / prefs.thumbs)'), pr2.counts === false && pr2.thumbs === false && pr2.hidden === false, pr2);
-  await sw('counts'); await sw('thumbs');
+  const field = (k) => p.click(`.files-menu [data-field="${k}"]`);
+  if (!(await p.isVisible('.files-menu [data-field="counts"]'))) await p.click('.files-menu .opt-fold-head');
+  await sw('hidden'); await field('counts'); await field('thumbs'); await p.waitForTimeout(300);
+  const pr2 = await ls('kt.files.prefs'); ok(L('Fields: Item counts and Thumbnails chips persist (prefs.counts / prefs.thumbs)'), pr2.counts === false && pr2.thumbs === false && pr2.hidden === false, pr2);
+  await field('counts'); await field('thumbs');
+  // (Size off: a file's row loses its size, kept; the Fields card stays open over a reload of the sheet.)
+  const sizeText = () => p.$$eval('.files-row:not(.files-subrow)', (e) => e.filter((x) => !x.querySelector('.files-ic svg') || true).map((x) => x.innerText).join(' '));
+  await field('size'); await p.waitForTimeout(300);
+  ok(L('Fields: Size off hides a file\'s size, persisted'), (await ls('kt.files.prefs')).hideSize === true && !/\d\s?(B|KB|MB|بايت)\b/.test(await sizeText()), await sizeText());
+  await shut(); await openMore();
+  ok(L('Fields: the card still open, Size still off, on reopening'), (await p.isVisible('.files-menu [data-field="size"]')) && (await p.$eval('.files-menu [data-field="size"]', (e) => e.getAttribute('aria-pressed'))) === 'false');
+  await field('size'); await p.waitForTimeout(200);
 
   // This folder: actions close the sheet
   await p.click(`.files-menu .dest-row:has-text("${S.refresh}")`); await p.waitForTimeout(500);

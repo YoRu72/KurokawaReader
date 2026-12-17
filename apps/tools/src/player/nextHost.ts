@@ -24,7 +24,7 @@ export interface NextHost {
 }
 export const stillWatching = (): StillWatching => new StillWatching({ get: () => { try { return sessionStorage.getItem('kt.stillwatch'); } catch { return null; } }, set: (v) => { try { sessionStorage.setItem('kt.stillwatch', v); } catch { /* none */ } } });
 
-export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src: PlayerSource; segments: () => Segment[]; leave: () => void; close: () => void; gone: () => boolean; /** No next episode (the last one): the controls' button goes. */ onNone?: () => void }): NextHost {
+export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src: PlayerSource; segments: () => Segment[]; leave: () => void; close: () => void; gone: () => boolean; /** The sleep timer ends with this episode: the card not offered before its end, so the end closes the player. */ sleepStop?: () => boolean; /** No next episode (the last one): the controls' button goes. */ onNone?: () => void }): NextHost {
   const m = o.src.task?.meta ?? o.src.meta; const film = isFilm(m);
   const still = stillWatching();
   let asked = false; let asking = false; let none = false; let pressed = false; let nx: import('../streams/nextUp').NextUp | null = null; let card: { remove(): void; live(): boolean; stop(): void } | null = null;
@@ -58,13 +58,13 @@ export function attachNext(o: { root: HTMLElement; video: HTMLVideoElement; src:
     tick(c, d) {
       if (o.gone() || !(d > 0)) return;
       if (film) { const at = postPlayAt(d, o.segments()); if (!postShown && at !== null && c >= at && c < d - 0.5) postPlay(false); return; }
-      if (!asked && d > 60 && cardDue(c, d, o.segments(), nextPrefs())) offer();
+      if (!asked && d > 60 && !o.sleepStop?.() && cardDue(c, d, o.segments(), nextPrefs())) offer();
     },
     ended() {
       if (film) { postPlay(true); return true; }
       offer(); return asking || !!card?.live();
     },
-    offerNow() { if (film) postPlay(false); else offer(); },
+    offerNow() { if (film) postPlay(false); else if (!o.sleepStop?.()) offer(); },
     cardUp: () => !!card?.live() || !!post?.live(),
     asking: () => asking,
     canNext: () => !film && episodeCard() && !none,

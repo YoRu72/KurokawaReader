@@ -1,6 +1,6 @@
 // «New episodes»: every series fetched by itself in one list — the TV & Movies follows and the anime rules —, each with
 // its cover, its title (opening the show), its status (fetched so far, the last one, no sources found, checking now,
-// when the next episode airs, when the next check is) and its choices (the highest quality; for a series, cached
+// when the next episode airs, when the next check is) and its choices (the highest quality; cached
 // links only or torrents too; until stopped, until the season ends or for N more), and Stop with undo. On top «Check
 // now» and a search to add a series or an anime. Ported from Harbor's views/downloads/auto-download-{modal,row,
 // controls,add}.tsx (MIT); its dotted inline links are our pick buttons.
@@ -22,6 +22,8 @@ export function dur(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60000));
   return m < 60 ? t('minShort', { n: localDigits(m) }) : m < 48 * 60 ? t('durHours', { n: localDigits(Math.round(m / 60)) }) : t('durDays', { n: localDigits(Math.round(m / 1440)) });
 }
+/** «Cached only» chosen with no debrid key: nothing could ever be fetched, so it is said where to add one. */
+export async function cachedKeyHint(): Promise<void> { const D = await import('../debrid'); if (!(await D.debridServices().catch(() => [])).length) toast(t('autoCachedNoKey'), 'info', 6000); }
 const keyOf = (e: Entry) => (e.kind === 'tv' ? `tv:${e.f.id}` : `anime:${e.r.anilistId}`);
 const stOf = (e: Entry): AS.AutoStatus => (e.kind === 'tv' ? e.f : e.r);
 /** The status line, as Harbor's row: what was fetched (or why not), the last one, the next air date, the next check. */
@@ -64,7 +66,7 @@ export function openAutoManager(): void {
     const go = () => { sh.close(); navigate(e.kind === 'tv' ? `/tv/series/${encodeURIComponent(e.f.id)}` : `/anime/${e.r.anilistId}`); };
     const picks = h('div', { class: 'auto-picks' },
       pickButton(t('animeQuality'), QUALS.map(([v, l]) => [v, v ? l : t('allQualities')] as [string, string]), quality ?? '', (v) => save(e, e.kind === 'tv' ? { quality: v } : { resolution: v }), t('close')),
-      ...(e.kind === 'tv' ? [pickButton(t('autoSourceLabel'), [['p2p', t('autoAllowP2p')], ['cached', t('autoCachedOnly')]], e.f.allowP2p === false ? 'cached' : 'p2p', (v) => save(e, { allowP2p: v === 'p2p' }), t('close'))] : []),
+      pickButton(t('autoSourceLabel'), [['p2p', t('autoAllowP2p')], ['cached', t('autoCachedOnly')]], (e.kind === 'tv' ? e.f.allowP2p : e.r.allowP2p) === false ? 'cached' : 'p2p', (v) => { save(e, { allowP2p: v === 'p2p' }); if (v === 'cached') void cachedKeyHint(); }, t('close')),
       pickButton(t('autoStopLabel'), [['off', t('autoStopOff')], ['seasonEnd', t('autoStopSeason')], ...COUNTS.map((n) => [`count:${n}`, t('autoStopN', { n: localDigits(n) })] as [string, string])], stopValue(AS.normalStop(st.stop)), (v) => save(e, { stop: stopOf(v, st) }), t('close')));
     const status = h('small', { class: 'src auto-status', 'aria-live': 'polite' }, statusLine(st, { checking: AS.isChecking(keyOf(e)), nextRun: AS.nextRunAt(), cursorSeason: e.kind === 'tv' ? e.f.season : undefined }));
     return h('div', { class: 'auto-row', role: 'listitem', dataset: { key: keyOf(e) } },

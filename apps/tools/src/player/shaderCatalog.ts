@@ -23,8 +23,10 @@ export const SHADER_CATALOG: ShaderEntry[] = [
 export type Anime4kMode = 'A' | 'B' | 'C' | 'AA' | 'BB' | 'CA';
 export const ANIME4K_MODES: Anime4kMode[] = ['A', 'B', 'C', 'AA', 'BB', 'CA'];
 const CLAMP = 'Anime4K_Clamp_Highlights.glsl', D2 = 'Anime4K_AutoDownscalePre_x2.glsl', D4 = 'Anime4K_AutoDownscalePre_x4.glsl', UP_M = 'Anime4K_Upscale_CNN_x2_M.glsl', RE_M = 'Anime4K_Restore_CNN_M.glsl', RES_M = 'Anime4K_Restore_CNN_Soft_M.glsl';
-export function anime4kFiles(mode: Anime4kMode, tier: 'hq' | 'fast'): string[] {
-  const b = tier === 'hq' ? 'VL' : 'M'; const re = `Anime4K_Restore_CNN_${b}.glsl`, res = `Anime4K_Restore_CNN_Soft_${b}.glsl`, up = `Anime4K_Upscale_CNN_x2_${b}.glsl`, dn = `Anime4K_Upscale_Denoise_CNN_x2_${b}.glsl`;
+/** The sizes of Anime4K's networks: light (S — a phone's Fast), fast (M — Balanced), high (L), hq (VL — a computer's best). */
+export type Anime4kTier = 'light' | 'fast' | 'high' | 'hq';
+export function anime4kFiles(mode: Anime4kMode, tier: Anime4kTier): string[] {
+  const b = tier === 'hq' ? 'VL' : tier === 'high' ? 'L' : tier === 'light' ? 'S' : 'M'; const re = `Anime4K_Restore_CNN_${b}.glsl`, res = `Anime4K_Restore_CNN_Soft_${b}.glsl`, up = `Anime4K_Upscale_CNN_x2_${b}.glsl`, dn = `Anime4K_Upscale_Denoise_CNN_x2_${b}.glsl`;
   switch (mode) {
     case 'B': return [CLAMP, res, up, D2, D4, UP_M];
     case 'C': return [CLAMP, dn, D2, D4, UP_M];
@@ -34,7 +36,12 @@ export function anime4kFiles(mode: Anime4kMode, tier: 'hq' | 'fast'): string[] {
     default: return [CLAMP, re, up, D2, D4, UP_M];
   }
 }
-export interface ShaderChoices { anime4k: boolean; anime4kMode: Anime4kMode; anime4kTier: 'hq' | 'fast'; anime4kAnimeOnly: boolean; shaders: Record<string, { on?: boolean; variant?: string }>; hdrToSdr: boolean; rtxHdr: boolean }
+/** hdr-toys' tone mappings and gamut mappings (the pack has each); astra and bottosson the default. */
+export const HDR_TONES = ['astra', 'bt2390', 'reinhard', 'linear'] as const; export const HDR_GAMUTS = ['bottosson', 'clip', 'jedypod'] as const;
+export type HdrTone = typeof HDR_TONES[number]; export type HdrGamut = typeof HDR_GAMUTS[number];
+/** hdr-toys' chain: PQ in, the tone and gamut mapping chosen, BT.1886 out. */
+export const hdrToysFiles = (tone?: string, gamut?: string): string[] => ['clip_both.glsl', 'pq_inv.glsl', `${(HDR_TONES as readonly string[]).includes(tone ?? '') ? tone : 'astra'}.glsl`, `${(HDR_GAMUTS as readonly string[]).includes(gamut ?? '') ? gamut : 'bottosson'}.glsl`, 'bt1886.glsl'];
+export interface ShaderChoices { hdrTone?: string; hdrGamut?: string; anime4k: boolean; anime4kMode: Anime4kMode; anime4kTier: Anime4kTier; anime4kAnimeOnly: boolean; shaders: Record<string, { on?: boolean; variant?: string }>; hdrToSdr: boolean; rtxHdr: boolean }
 /** Whether a catalogue entry is held off by another setting (HDR to SDR, RTX Video HDR). */
 export const blockedBy = (e: ShaderEntry, c: Pick<ShaderChoices, 'hdrToSdr' | 'rtxHdr'>): boolean => !!e.conflicts?.some((k) => c[k]);
 /** mpv's glsl-shaders (Anime4K first — for anime when asked —, then the catalogue by stage) and the option lines the
@@ -45,7 +52,7 @@ export function shaderPlan(dir: string, c: ShaderChoices, anime: boolean): { sha
   if (c.anime4k && (!c.anime4kAnimeOnly || anime)) stages.push({ order: 0, paths: anime4kFiles(c.anime4kMode, c.anime4kTier).map(at) });
   for (const e of SHADER_CATALOG) {
     const s = c.shaders[e.id]; if (!s?.on || blockedBy(e, c)) continue;
-    const files = e.variants?.length ? (e.variants.find((v) => v.id === s.variant) ?? e.variants[0]).files : e.files;
+    const files = e.id === 'hdr-toys' ? hdrToysFiles(c.hdrTone, c.hdrGamut) : e.variants?.length ? (e.variants.find((v) => v.id === s.variant) ?? e.variants[0]).files : e.files;
     stages.push({ order: STAGE_ORDER[e.stage], paths: files.map(at) }); Object.assign(props, e.companion ?? {});
   }
   stages.sort((a, b) => a.order - b.order);

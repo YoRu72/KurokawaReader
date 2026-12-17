@@ -173,6 +173,16 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format:
     await p.evaluate(() => { const b = document.querySelector('.sheet .kt-delay-box'); b.value = '75'; b.dispatchEvent(new Event('change')); }); const k7 = await kt();
     ok(`${tag}: typed 75 → kept at the 60 s limit`, k7.delay === 60 && (await p.inputValue('.sheet .kt-delay-box')) === '60.00', k7);
     await p.evaluate(() => { const b = document.querySelector('.sheet .kt-delay-box'); b.value = '0'; b.dispatchEvent(new Event('change')); });
+    // (S19) the offset bar over the picture, from the Timing tab: ±0.5 / ±0.1, Discard back to where it opened, 48 px, left to right
+    await openSheet(); await p.click('.sheet .kt-syncbar-open'); await p.waitForSelector('.kt-player .kt-syncbar', { timeout: 4000 }).catch(() => undefined); await sleep(200);
+    const sb = await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-syncbar'); if (!b) return null; return { dir: b.getAttribute('dir'), role: b.getAttribute('role'), steps: [...b.querySelectorAll('.kt-sb-step')].map((x) => x.textContent), sheet: !!document.querySelector('.sheet:not(.closing)'), small: [...b.querySelectorAll('button')].filter((x) => x.offsetParent && !x.classList.contains('kt-sb-reset')).map((x) => x.getBoundingClientRect()).filter((r) => r.height < 47.5 || r.width < 47.5).length, discard: b.querySelector('.kt-sb-discard').hidden }; });
+    ok(`${tag}: the offset bar over the picture — a toolbar, left to right, −0.5 −0.1 +0.1 +0.5, every target ≥ 48 px, no Discard yet`, !!sb && sb.dir === 'ltr' && sb.role === 'toolbar' && sb.steps.length === 4 && /0[.,٫]5/.test(sb.steps[0].replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))) && sb.small === 0 && sb.discard, sb);
+    await p.click('.kt-syncbar .kt-sb-step:nth-of-type(4)'); await p.click('.kt-syncbar .kt-sb-step:nth-of-type(3)'); await sleep(350); const k8 = await kt();
+    const dirty = await p.evaluate(() => !document.querySelector('.kt-syncbar .kt-sb-discard').hidden);
+    ok(`${tag}: +0.5 then +0.1 → +0.6 s, Discard offered`, Math.abs(k8.delay - 0.6) < 1e-9 && dirty, { k8, dirty });
+    await shot('syncbar');
+    await p.click('.kt-syncbar .kt-sb-discard'); await sleep(200); const k9 = await kt();
+    ok(`${tag}: Discard → back to the delay it opened with, the bar gone`, k9.delay === 0 && !(await p.$('.kt-player .kt-syncbar')), k9);
     // picture subtitles (mpv's PGS)
     if (mpvOn) {
       await tracks(true); await sleep(300); await openSheet(); r = await row();

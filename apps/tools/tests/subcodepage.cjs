@@ -36,8 +36,13 @@ ok('pure ASCII → cp1252', S.guessCodepage(new TextEncoder().encode('Hello ther
 ok('a code page picked by hand wins over the guess', S.decodeSubtitle(enc('Głupio', 'windows-1250'), 'windows-1252') === 'G³upio' && S.decodeSubtitle(enc('להב', 'windows-1255'), 'windows-1255') === 'להב');
 
 // ---- the manual list, by name, in every language
+// (The sheet's list is src/player/subEncodings.ts's since the subtitles lane: every encoding named with its region.)
 const sheet = fs.readFileSync(path.join(SRC, 'player/subtitles.ts'), 'utf8');
-for (const [cp, key] of [['windows-1250', 'subCpCentralEu'], ['windows-1251', 'subCpCyrillic'], ['windows-1255', 'subCpHebrew'], ['windows-874', 'subCpThai'], ['windows-1256', null], ['windows-1252', null], ['windows-1254', null]]) ok(`the encoding list offers ${cp}${key ? ` named by ${key}` : ''}`, new RegExp(`\\['${cp}', [^\\]]*${key ? `t\\('${key}'\\)` : ''}`).test(sheet));
+ok('the subtitle sheet\'s encoding picker is the shared list', /\(await import\('\.\/subEncodings'\)\)\.encodingOptions\(/.test(sheet));
+const eo = esb.buildSync({ entryPoints: [path.join(SRC, 'player/subEncodings.ts')], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' });
+const em = { exports: {} }; new Function('module', 'exports', 'require', eo.outputFiles[0].text)(em, em.exports, require);
+const opts = em.exports.encodingOptions((k) => `<${k}>`);
+for (const [cp, key] of [['windows-1250', 'subCpCentralEu'], ['windows-1251', 'subCpCyrillic'], ['windows-1255', 'subCpHebrew'], ['windows-874', 'subCpThai'], ['windows-1256', null], ['windows-1252', null], ['windows-1254', null]]) ok(`the encoding list offers ${cp}${key ? ` named by ${key}` : ''}`, opts.some(([v, label]) => v === cp && (!key || label.includes(`<${key}>`))), opts.find(([v]) => v === cp));
 for (const l of ['en', 'ar', 'ja', 'ko', 'zh']) { const s = fs.readFileSync(path.join(SRC, `i18n/${l}.ts`), 'utf8'); for (const k of ['subCpCentralEu', 'subCpCyrillic', 'subCpHebrew', 'subCpThai', 'subAssPlain']) ok(`${l}: ${k}`, new RegExp(`\\b${k}: "[^"]+"`).test(s)); }
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

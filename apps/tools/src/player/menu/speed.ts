@@ -2,7 +2,7 @@
 // sleep choices): the speed now, large; a slider from 0.1× to 4× with a step either side; the presets; «Keep the pitch»
 // (a switch); the speed made the default for every video. The sleep timer: minutes, the end of this episode or of the
 // next, the time left while one runs, and «Cancel timer». Opened by the bar's speed chip and the tools' sleep timer.
-import { h, icon, iconButton } from '../../ui/dom';
+import { h, icon, iconButton, onLongPress } from '../../ui/dom';
 import { t, localDigits } from '../../i18n';
 import { getPrefs, updatePrefs } from '../prefs';
 import { valueSlider, fmt } from '../../ui/valueSlider';
@@ -23,8 +23,19 @@ export function phoneSpeedMenu(api: PlayerApi, at: 'speed' | 'sleep' = 'speed'):
   const presets = h('div', { class: 'chips kt-speed-chips', dir: 'ltr' });
   const paint = () => {
     const v = api.speed(); out.textContent = `${localDigits(v)}×`; slider.set(v);
-    presets.replaceChildren(...getPrefs().speedPresets.filter((x) => x >= SPEED_LO && x <= SPEED_HI).map((x) => h('button', { type: 'button', class: 'chip' + (Math.abs(x - v) < 0.001 ? ' on' : ''), 'aria-pressed': String(Math.abs(x - v) < 0.001), onclick: () => { api.setSpeed(x); paint(); } }, `${localDigits(x)}×`)));
+    // (REX's PlaybackSpeedSheet: a preset held goes in or out of the speed button's cycle — marked with a dot; the speed
+    // now added as a preset or taken off.)
+    const P = getPrefs(); const cyc = P.speedCycle ?? [];
+    const inCyc = (x: number) => cyc.some((y) => Math.abs(y - x) < 0.001);
+    presets.replaceChildren(...P.speedPresets.filter((x) => x >= SPEED_LO && x <= SPEED_HI).map((x) => {
+      const b = h('button', { type: 'button', class: 'chip' + (Math.abs(x - v) < 0.001 ? ' on' : '') + (inCyc(x) ? ' kt-cyc' : ''), 'aria-pressed': String(Math.abs(x - v) < 0.001), 'data-speed': String(x), title: inCyc(x) ? t('speedInCycle') : '', onclick: () => { api.setSpeed(x); paint(); } }, `${localDigits(x)}×`);
+      onLongPress(b, () => { const now = getPrefs().speedCycle ?? []; const next = inCyc(x) ? now.filter((y) => Math.abs(y - x) >= 0.001) : [...now, x].sort((a, c) => a - c); if (!next.length) return; updatePrefs({ speedCycle: next }); api.redraw(); paint(); });
+      return b; }));
+    const has = P.speedPresets.some((x) => Math.abs(x - v) < 0.001);
+    presetAct.replaceChildren(icon(has ? 'minus' : 'plus'), t(has ? 'speedRemovePreset' : 'speedAddPreset', { s: localDigits(v) })); presetAct.disabled = has && P.speedPresets.length < 2;
   };
+  const presetAct = h('button', { type: 'button', class: 'btn text small kt-speed-preset', onclick: () => { const v = api.speed(); const l = getPrefs().speedPresets; const has = l.some((x) => Math.abs(x - v) < 0.001);
+    updatePrefs({ speedPresets: has ? l.filter((x) => Math.abs(x - v) >= 0.001) : [...l, Math.round(v * 100) / 100].sort((a, b) => a - b), ...(has ? { speedCycle: (getPrefs().speedCycle ?? []).filter((x) => Math.abs(x - v) >= 0.001) } : {}) }); paint(); } }) as HTMLButtonElement;
   const pitch = h('input', { type: 'checkbox', role: 'switch', checked: getPrefs().pitchCorrection, onchange: () => { updatePrefs({ pitchCorrection: pitch.checked }); api.video.preservesPitch = pitch.checked; } }) as HTMLInputElement;
   const asDefault = h('button', { type: 'button', class: 'btn tonal small kt-speed-default', onclick: () => { updatePrefs({ defaultSpeed: api.speed() }); asDefault.replaceChildren(icon('check'), t('speedDefaultSet', { s: localDigits(api.speed()) })); } }, t('speedMakeDefault'));
   // ---- the sleep timer
@@ -39,7 +50,7 @@ export function phoneSpeedMenu(api: PlayerApi, at: 'speed' | 'sleep' = 'speed'):
   paint(); drawSleep();
   const sleepHead = h('h4', { class: 'kt-sleep-head' }, h('span', null, t('sleepTimer')), left);
   m.body.append(h('div', { class: 'kt-speed-head', dir: 'ltr' }, iconButton('minus', '−0.05', () => step(-0.05)), out, iconButton('plus', '+0.05', () => step(0.05))),
-    slider.el, presets, h('label', { class: 'row switch-row' }, h('span', null, t('pitchCorrection')), pitch), h('div', { class: 'row-actions' }, asDefault),
+    slider.el, presets, h('p', { class: 'hint kt-speed-cychint' }, t('speedCycleHint')), h('div', { class: 'row-actions' }, presetAct), h('label', { class: 'row switch-row' }, h('span', null, t('pitchCorrection')), pitch), h('div', { class: 'row-actions' }, asDefault),
     sleepHead, sleepBox, cancel);
   if (at === 'sleep') requestAnimationFrame(() => sleepHead.scrollIntoView({ block: 'start' }));
 }

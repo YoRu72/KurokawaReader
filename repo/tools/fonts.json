@@ -2,7 +2,7 @@
   "kurokawa": "fonts",
   "app": "tools",
   "format": 1,
-  "_": "Harbor's display faces that Kurokawa Tools does not ship, each for one role of the interface (a CSS variable): fetched by the app from Harbor's repository at a pinned commit the first time its surface is shown, checked against size and SHA-256, kept on the device. Until then the app's own font stands in. No font file lives in this repository.",
+  "_": "Harbor's display faces that Kurokawa Tools does not ship, each for one role of the interface (a CSS variable): fetched by the app from their upstream at a pinned commit (or Fontshare's content-addressed file) the first time its surface is shown or its interface font is chosen, checked against size and SHA-256, kept on the device. Until then the app's own font stands in. No font file lives in this repository.",
   "fonts": [
     {
       "id": "anime",
@@ -12,6 +12,49 @@
       "harbor": "the anime Top 10 rank numerals (src/components/top-rank-card.tsx AnimeRankCard, --font-anime in src/index.css); freeware (src/assets/fonts/info.txt)",
       "faces": [
         { "url": "https://raw.githubusercontent.com/crazyrabbit0/harbor/925f60203b541c9b10d824d25b5a34d2b12e78b5/src/assets/fonts/WonderfulFontyCure-4nnoD.ttf", "weight": "400 900", "style": "normal", "size": 57864, "sha256": "a2d3850f978d77e22abd70301f377b042ae0745ed3c4c15823eeea9ee37e1876" }
+      ]
+    },
+    {
+      "id": "rank",
+      "name": "Oswald",
+      "family": "Oswald",
+      "role": "--font-rank",
+      "harbor": "the movie and series Top 10 rank numbers (src/components/top-rank-card.tsx, --font-rank in src/index.css; Harbor loads it from Google Fonts); SIL Open Font License 1.1 (google/fonts ofl/oswald)",
+      "faces": [
+        { "url": "https://raw.githubusercontent.com/google/fonts/99c71a05dd6b9e1224bd42d3ecef52ad91f72f65/ofl/oswald/Oswald%5Bwght%5D.ttf", "weight": "200 700", "style": "normal", "size": 172088, "sha256": "5b38c246e255a12f5712d640d56bcced0472466fc68983d2d0410ec0457c2817" }
+      ]
+    },
+    {
+      "id": "manga",
+      "name": "QR Ames Beta",
+      "family": "QR Ames Beta",
+      "role": "--font-manga",
+      "harbor": "the manga headings (src/views/manga/manga-hero.tsx, manga-universes.tsx); its name table: free for personal use only",
+      "faces": [
+        { "url": "https://raw.githubusercontent.com/crazyrabbit0/harbor/925f60203b541c9b10d824d25b5a34d2b12e78b5/src/assets/fonts/qr-ames-beta.otf", "weight": "400", "style": "normal", "size": 29152, "sha256": "5c593a025281aeb2f03aacaa081dc3b206d4dff41f0b5bb55edc49b5dff62dd4" }
+      ]
+    },
+    {
+      "id": "channel",
+      "name": "General Sans",
+      "family": "General Sans",
+      "role": "--font-channel",
+      "harbor": "the live TV guide's channel cells (src/views/live/guide/guide-channel-cell.tsx, --font-channel in src/index.css; Harbor loads it from Fontshare); the Fontshare free font licence",
+      "faces": [
+        { "url": "https://cdn.fontshare.com/wf/MFQT7HFGCR2L5ULQTW6YXYZXXHMPKLJ3/YWQ244D6TACUX5JBKATPOW5I5MGJ3G73/7YY3ZAAE3TRV2LANYOLXNHTPHLXVWTKH.woff2", "weight": "400", "style": "normal", "size": 23084, "sha256": "3ec2be771caf168b077ca05af4df1dace77088e2b3a27da570036e61be58a039" },
+        { "url": "https://cdn.fontshare.com/wf/3RZHWSNONLLWJK3RLPEKUZOMM56GO4LJ/BPDRY7AHVI3MCDXXVXTQQ76H3UXA63S3/SB2OEB6IKZPRR6JT4GFJ2TFT6HBB6AZN.woff2", "weight": "500", "style": "normal", "size": 22904, "sha256": "c30377df1de8444d07161725c751f458beec07c28034df2fd275d1aa587a239f" },
+        { "url": "https://cdn.fontshare.com/wf/K46YRH762FH3QJ25IQM3VAXAKCHEXXW4/ISLWQPUZHZF33LRIOTBMFOJL57GBGQ4B/3ZLMEXZEQPLTEPMHTQDAUXP5ZZXCZAEN.woff2", "weight": "600", "style": "normal", "size": 23092, "sha256": "94a2a0e1ef59728eb65498ed7fe26e5af7e2858a3a4a278a89ac1f83a0544945" },
+        { "url": "https://cdn.fontshare.com/wf/KWXO5X3YW4X7OLUMPO4X24HQJGJU7E2Q/VOWUQZS3YLP66ZHPTXAFSH6YACY4WJHT/NIQ54PVBBIWVK3PFSOIOUJSXIJ5WTNDP.woff2", "weight": "700", "style": "normal", "size": 21180, "sha256": "a29eab9b114f3c631cb24d537400dfb8d0ceea8cc9fb514864a68c4ead960490" }
+      ]
+    },
+    {
+      "id": "spooky",
+      "name": "Halloween Nightmare",
+      "family": "SpooktoberNightmare",
+      "role": "--font-spooky",
+      "harbor": "the Spooktober (seasonal) page's headings (src/views/spooktober/spooktober-entry.css, public/spooktober/assets/fonts/nightmare.otf); its name table: personal use only",
+      "faces": [
+        { "url": "https://raw.githubusercontent.com/crazyrabbit0/harbor/925f60203b541c9b10d824d25b5a34d2b12e78b5/public/spooktober/assets/fonts/nightmare.otf", "weight": "400", "style": "normal", "size": 49656, "sha256": "359e40471bf527b3567fd1846d94f91a507fa8ba69d16d70ec52e586858b6821" }
       ]
     }
   ]

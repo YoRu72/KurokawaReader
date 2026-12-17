@@ -329,7 +329,7 @@ interface StaticGroup { first: number; last: number; cv: HTMLCanvasElement; bx: 
  *  bare texts (rectangles); null: no page around (a preview): everything counts as bare text. */
 /** The page under a scene: each panel (with the text it holds — measured there, not under its whole surface — when the
  *  page knows it) and each text with no panel under it; rectangles in the canvas's CSS pixels. */
-export interface SceneDom { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text?: { x: number; y: number; w: number; h: number }[] }[]; bare: { x: number; y: number; w: number; h: number }[] }
+export interface SceneDom { panels: { x: number; y: number; w: number; h: number; tint: RGBA; text?: { x: number; y: number; w: number; h: number }[]; floor?: number }[]; bare: { x: number; y: number; w: number; h: number }[] }
 /** What the scrim asks of the page: each panel's veil (0–PANEL_MAX), in the panels' order, and the most of them. */
 export interface SceneScrim { panels: number[]; max: number }
 
@@ -358,6 +358,9 @@ export class SceneRun {
   thumb = false;
   /** The scene has large moving layers (ribbons, a mirror, settled snow): its frames are measured too. */
   private wide = false;
+  /** Particles that barely move (frost crystals on the glass, gathered in the corners): art that stays where it is, so
+   *  the frames are measured as for a wide scene — the static layers alone would miss them under the text. */
+  private stillParts = false;
   private ribCv: HTMLCanvasElement | null = null;
   /** The bare text's dimming of a scene measured from its frames, laid over every frame (null: none, or baked). */
   private dimCv: HTMLCanvasElement | null = null;
@@ -371,6 +374,7 @@ export class SceneRun {
     const fps = this.ex.scene_hint(h, 0), res = this.ex.scene_hint(h, 1);
     this.fps = fps >= 10 && fps <= 30 ? fps : 24; this.resolution = res >= 0.25 && res <= 1 ? res : 0.5;
     this.space = { w: this.ex.scene_hint(h, 2), h: this.ex.scene_hint(h, 3), ov: this.ex.scene_hint(h, 4) };
+    this.stillParts = stillParticles(def);
   }
   get alive(): boolean { return !this.dead && !this.eng.poisoned; }
   /** The scene file's small UI palette for the mode (accent, accent2, tint), when it has one. */
@@ -460,7 +464,7 @@ export class SceneRun {
   private buildStatics(cmds: Float32Array, base: number, n: number, k: number): StaticGroup[] {
     const L = this.L; const groups: { first: number; last: number; scale: number; tx: number; ty: number; par: number }[] = [];
     const still = this.reactK <= 0; this.builds++;
-    this.wide = false; for (let i = 0; i < n; i++) { const kd = cmds[base + i * L.CS + L.KIND] | 0; if (cmds[base + i * L.CS + L.KNOWN] && (kd === 4 || (kd >= 9 && kd <= 11))) this.wide = true; }
+    this.wide = this.stillParts; for (let i = 0; i < n; i++) { const kd = cmds[base + i * L.CS + L.KIND] | 0; if (cmds[base + i * L.CS + L.KNOWN] && (kd === 4 || (kd >= 9 && kd <= 11))) this.wide = true; }
     for (let i = 0; i < n; i++) {
       const o = base + i * L.CS; if (!cmds[o + L.STATIC] || !cmds[o + L.KNOWN]) continue;
       const [s, tx, ty, bl, par] = [cmds[o + L.SCALE], cmds[o + L.TX], cmds[o + L.TY], cmds[o + L.BLEND], cmds[o + 4]];
@@ -706,6 +710,16 @@ export class SceneRun {
   private abandon(): void { if (this.dead) return; this.dead = true; this.sprites.clear(); this.drop(); this.ribCv = this.dimCv = null; this.mirrorCv = this.reflCv = null; this.accumBumps.clear(); this.f32 = this.u32 = null; this.buf = null; live--; }
 }
 
+/** Whether a scene document has an emitter whose particles stay put: no wind, at most 1 unit/s either way, and many
+ *  of them (a few still sparks are not art the text can sit on). */
+function stillParticles(def: unknown): boolean {
+  const ems = (def as { emitters?: unknown[] })?.emitters; if (!Array.isArray(ems)) return false;
+  return ems.some((e) => {
+    const x = e as { max?: number; wind?: number; initializers?: { kind?: string; min?: unknown; max?: unknown }[] }; if (!(Number(x.max) >= 40) || Number(x.wind ?? 1) !== 0) return false;
+    const v = x.initializers?.find((i) => i?.kind === 'velocity'); if (!v) return false;
+    return [v.min, v.max].every((a) => Array.isArray(a) && a.every((n) => Math.abs(Number(n)) <= 1));
+  });
+}
 /** A built-in scene started in the engine (throws UnknownScene, or when the engine or the scene cannot be loaded). */
 export async function openScene(id: string, seed: number, slot: EngineSlot = 'main'): Promise<SceneRun> {
   // (A scene from the repository — or a mix made on one —: its document fetched, checked and kept on first use, by

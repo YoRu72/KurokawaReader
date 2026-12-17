@@ -5,6 +5,8 @@
 // credits lands. Pure: the sources' answers merged (merge), the one playing now (activeAt), where a skip lands
 // (skipTarget). The sources are in segSources.ts; the button and auto-skip in skipState.ts and skipHost.ts.
 
+import { dropOutvoted, dropSelfContradicting, voter } from './segConsensus';
+
 export type SegKind = 'intro' | 'recap' | 'outro' | 'preview' | 'mixed' | 'post' | 'sponsor' | 'silence';
 /** Who told it: the file's own chapters, a timestamp service, our own audio fingerprint (P11), or a guess. */
 export type SegSource = 'chapters' | 'timestamps' | 'fingerprint' | 'heuristic' | 'silence';
@@ -22,6 +24,8 @@ export interface Segment {
   measuredOn?: number;
   /** A sponsor stretch's own words (its chapter title after the marker). */
   label?: string;
+  /** A timestamp service's own name (several may answer; each is a voter of its own — segConsensus.ts). */
+  service?: string;
 }
 
 export const SEG = {
@@ -32,7 +36,8 @@ export const SEG = {
   /** The same kind starting this soon after the one left takes over without the button going away. */ grace: 2,
   /** Parts of one kind this close are one part. */ joinGap: 1,
 };
-/** The sources in their order: the file's own chapters first, then the service, then our fingerprint. */
+/** The sources in their order: the file's own chapters first, then the services (in the order their lists are given),
+ *  then our fingerprint, then a guess from the chapters' shape. */
 export const PRIORITY: SegSource[] = ['chapters', 'timestamps', 'fingerprint', 'heuristic', 'silence'];
 const rank = (s: SegSource): number => PRIORITY.indexOf(s);
 
@@ -87,16 +92,21 @@ function clean(list: Segment[], duration: number, film: boolean): Segment[] {
 
 /** The sources' answers as one list for this file (sorted by start):
  *  - none for a file under the real-content length;
- *  - per kind, the first source in order (chapters, the service, our fingerprint) that has that kind supplies it;
+ *  - a source's intro and recap that overlap dropped, and a part no other source backs dropped when two sources back
+ *    a clashing one of its kind (segConsensus.ts);
+ *  - per kind, the first source in order (chapters, the services, our fingerprint, a guess) that has that kind supplies it;
  *  - overlapping parts: the higher source (then the surer one) keeps its range, the other is cut to its larger free
  *    side, and dropped when that is under the minimum. */
 export function merge(lists: Segment[][], duration: number, film = false): Segment[] {
   if (!(duration > 0)) return [];
   // (A short clip has no episode parts — but a video's sponsor stretches count at any length.)
-  const all = lists.flatMap((l) => clean(l ?? [], duration, film)).filter((s) => duration >= SEG.realContent || s.kind === 'sponsor');
-  const winner = new Map<string, SegSource>();
-  for (const s of [...all].sort((a, b) => rank(a.source) - rank(b.source))) if (!winner.has(category(s))) winner.set(category(s), s.source);
-  const chosen = all.filter((s) => winner.get(category(s)) === s.source);
+  // (Each source's self-contradicting parts out, then the outvoted ones — segConsensus.ts —; per kind the first voter in
+  // order wins: by source, then by the list's place, so of several services the first that has the kind supplies it.)
+  const lists2 = dropOutvoted(lists.map((l) => dropSelfContradicting(clean(l ?? [], duration, film).filter((s) => duration >= SEG.realContent || s.kind === 'sponsor'))));
+  const all = lists2.flat(); const ord = new Map<Segment, number>(); lists2.forEach((l, i) => l.forEach((s) => ord.set(s, rank(s.source) * 1000 + i)));
+  const winner = new Map<string, string>();
+  for (const s of [...all].sort((a, b) => (ord.get(a) ?? 0) - (ord.get(b) ?? 0))) if (!winner.has(category(s))) winner.set(category(s), voter(s));
+  const chosen = all.filter((s) => winner.get(category(s)) === voter(s));
   const placed: Segment[] = [];
   for (const s of chosen.sort((a, b) => rank(a.source) - rank(b.source) || b.confidence - a.confidence || a.start - b.start)) {
     let { start, end } = s; let gone = false;

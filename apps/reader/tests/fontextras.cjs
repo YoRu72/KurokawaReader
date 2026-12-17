@@ -166,8 +166,13 @@ const shoot = async (p, name, kept = false) => {
     ok(`${label}: … chosen in the list (in its own face) and listed among the downloaded fonts with a remove button of a finger's size`, L.buttons.some((b) => b.pressed === 'true' && /Stub Serif/.test(b.font)) && L.kept.some((k) => k.id === 'stubserif' && k.h >= 48 && k.w >= 48) && L.text.includes(S('fontExtrasKept')), L.kept);
     await clickExtra(p, 'stubnaskh');
     await until(p, () => JSON.parse(localStorage.getItem('kr.visual') || '{}').arabicFont === 'extra:stubnaskh');
-    const fa = await textFont(p, '[dir=rtl]');
-    ok(`${label}: an Arabic one picked: applied to the Arabic text`, /Stub Naskh/.test(fa) && (await loaded(p, 'Stub Naskh')), fa);
+    // (The text is laid out again after the pick: wait for the Arabic paragraph to be back in its new face, and for the
+    // face itself — asked at once, the paragraph was sometimes not there yet and the check failed on a good run.)
+    await until(p, () => { const el = [...document.querySelectorAll('.reader-flow .kr-content p')].find((x) => x.matches('[dir=rtl]')); return !!el && /Stub Naskh/.test(getComputedStyle(el).fontFamily) && [...document.fonts].some((f) => f.family.replace(/^['"]|['"]$/g, '') === 'Stub Naskh' && f.status === 'loaded'); }, undefined, 10000);
+    // (Read a few times: on a slow machine the text can be between two layouts at the instant it is asked; what is there is told on a failure.)
+    let fa = null; for (let i = 0; i < 25 && !/Stub Naskh/.test(fa ?? ''); i++) { fa = await textFont(p, '[dir=rtl]'); if (!/Stub Naskh/.test(fa ?? '')) await p.waitForTimeout(200); }
+    const faSeen = await p.evaluate(() => ({ ps: document.querySelectorAll('.reader-flow .kr-content p').length, rtl: document.querySelectorAll('.reader-flow .kr-content [dir=rtl]').length, faces: [...document.fonts].filter((f) => /Stub/.test(f.family)).map((f) => f.family + ':' + f.status), arabicFont: JSON.parse(localStorage.getItem('kr.visual') || '{}').arabicFont }));
+    ok(`${label}: an Arabic one picked: applied to the Arabic text`, /Stub Naskh/.test(fa) && (await loaded(p, 'Stub Naskh')), { fa, ...faSeen });
     await shoot(p, `fonts-${label}-downloaded`, true);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.panel.open .panel-head > button[data-icon="close"]')?.click()); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, `text-${label}-${LANG}.png`) }); }
     /* 4. */

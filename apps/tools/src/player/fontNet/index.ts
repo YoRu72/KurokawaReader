@@ -5,18 +5,21 @@
 // event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
 // family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
 // lazily, with the player; never from a start module.
-import { covers, fetchFrom, hasLatin, isVariable, verifyDownload, type FetchOutcome, type FetchResult, type Net } from './fetcher';
+import { covers, fetchFrom, hasLatin, isVariable, probe, verifyDownload, type FetchOutcome, type FetchResult, type Net, type ProbeResult } from './fetcher';
 import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
 import { makeStore, type Store } from './store';
-import { arabicRuns, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
+import { arabicRuns, baseName, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily } from './normalise';
+import { makeStats, type Stats, type SrcStat } from './stats';
+import { aliasesOf } from './aliases';
 import { bundledTwinOf, twinOf } from './twins';
 import { SOURCES } from './sources';
-import type { SourceDef } from './source';
+import type { Script, SourceDef } from './source';
 import type { CaughtFile, PageView } from './appNet';
 
 export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'failed';
 /** `twin`: the stand-in drawn for it ('replaced'). */
-export interface FamilyState { family: string; state: FontState; source?: string; host?: string; twin?: string; arabicIn?: string; tried: { source: string; result: FetchResult | 'paused' }[] }
+/** `progress` (while searching): the sources answered so far of those planned for it. */
+export interface FamilyState { family: string; state: FontState; source?: string; host?: string; twin?: string; arabicIn?: string; tried: { source: string; result: FetchResult | 'paused' | 'resting' }[]; progress?: { done: number; total: number } }
 export interface OnlinePrefs { enabled: boolean; sources: { id: string; on: boolean }[]; wifiOnly: boolean; twins: boolean; /** Each font fetched kept on the device too (a phone: saved into the fonts folder; Windows: installed for the user); off: only cached while watched. */ keep: boolean }
 
 interface Deps {
@@ -42,6 +45,11 @@ interface Deps {
   missing: (ass: string) => Promise<string[]>;
   /** Fonts just fetched (their stored ids) kept on the device — keepNative.ts —, with «keep» on. */
   keepOut: (ids: string[]) => Promise<void>;
+  /** Sources asked at once for one family at most; a next one starts when one has answered, or when the last started has
+   *  not answered within `hedgeMs` (a slow source never holds the others up). */
+  concurrency: number; hedgeMs: number;
+  /** One family's search ends after this long (no new source started); what was not asked is asked next time. */
+  budgetMs: number;
 }
 
 /** The settings with their defaults: on; every source on, in the built-in order; Wi-Fi only off; similar open fonts
@@ -91,17 +99,72 @@ const defaults = (): Deps => ({
     const list = (await D().store.list()).filter((x) => ids.includes(x.id)); if (!list.length) return;
     if (mode === 'phone') await K.saveToFolder(list); else await K.installFonts(list);
   },
+  concurrency: 4, hedgeMs: 1500, budgetMs: 90_000,
 });
 const AR_SAMPLE = 'مرحبا بكم في هذه الحلقة';
-let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null;
+let deps: Deps | null = null; let queue: Queue | null = null; let namesReady: Promise<void> | null = null; let stats: Stats | null = null;
 const D = (): Deps => (deps ??= defaults());
 /** The settings read again (the screens call it after a change: a switch turned off stops the next request). */
 export async function prefsChanged(): Promise<void> { prefsNow = await onlinePrefs(); }
 /** The sources defined, in their built-in order (the settings list them). */
 export const sourceDefs = (): SourceDef[] => D().sources;
 const Q = (): Queue => (queue ??= makeQueue(D().clock, D().keep));
+const S = (): Stats => (stats ??= makeStats(D().clock, D().keep));
 /** (Tests) Parts handed in; the queue made again with them. */
-export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; states.clear(); namesReady = Promise.resolve(); }
+export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; stats = null; states.clear(); namesReady = Promise.resolve(); }
+/** What each source has done (the settings show it). */
+export const sourceStats = (): Record<string, SrcStat> => S().all();
+/** A source resting after repeated failures (until its rest ends, a success or the user's test). */
+export const sourceResting = (id: string): boolean => S().resting(id);
+/**
+ * The settings' «Test» of one source: asked for its sample family's first answers (its search or index — no font file
+ * in full), through the same paced network. Kept as the source's last test; a source that answers ends its rest.
+ */
+export async function testSource(id: string): Promise<{ result: ProbeResult; ms: number }> {
+  const d = D(); const def = d.sources.find((x) => x.id === id); if (!def) return { result: 'failed', ms: 0 };
+  if (!d.online()) return { result: 'offline', ms: 0 };
+  const t = d.clock.now(); const r = await probe(def, def.sample || 'Roboto', Q().gate(await d.net()), d.origins[id]).catch((): ProbeResult => 'failed');
+  const ms = Math.max(0, d.clock.now() - t); S().tested(id, r, ms); return { result: r, ms };
+}
+
+/* ---------- the plan: which sources, in what order, for one family ---------- */
+const SUB_SCRIPT: Record<string, Script> = { arabic: 'arabic', japanese: 'cjk', korean: 'cjk', 'chinese-simplified': 'cjk', cyrillic: 'cyrillic', greek: 'greek', hebrew: 'hebrew', thai: 'thai' };
+/** The scripts a family is wanted for: those of its lines (beyond Latin) and of its own name's letters. */
+export function scriptsWanted(family: string, subsets?: string[]): Set<Script> {
+  const w = new Set<Script>(); for (const x of subsets ?? []) if (SUB_SCRIPT[x]) w.add(SUB_SCRIPT[x]);
+  if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(family)) w.add('cjk'); if (/[\u0600-\u06ff\u0750-\u077f]/.test(family)) w.add('arabic');
+  if (/[\u0400-\u04ff]/.test(family)) w.add('cyrillic'); if (/[\u0370-\u03ff]/.test(family)) w.add('greek'); if (/[\u0590-\u05ff]/.test(family)) w.add('hebrew'); if (/[\u0e00-\u0e7f]/.test(family)) w.add('thai');
+  return w;
+}
+/** A source that cannot have the name (its first address is none, by the name, its family alone, or another name). */
+function cannotHave(def: SourceDef, family: string): boolean {
+  if (def.kind !== 'index') return false;
+  try { return [family, baseName(family), ...aliasesOf(family)].every((n) => !def.direct?.(n) && def.first(n) === null); } catch { return false; }
+}
+/**
+ * The sources to ask for one family, in order: those on (the user's order), less those that cannot have the name, rest
+ * after failing, or said in the last 12 hours that they lack it (`force`: those asked again); those for the family's
+ * scripts first (a catalogue of every script among them), Latin-only ones next, those of other scripts last; within
+ * that, by how often each had the font and how fast (stats.ts — the user's order as the prior, so it stands while
+ * nothing is known); a source of split files last whatever the order.
+ */
+export function plan(family: string, subsets: string[] | undefined, p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[], st: Pick<Stats, 'resting' | 'lacks' | 'score'>, force: boolean): { ask: SourceDef[]; resting: SourceDef[] } {
+  const on = orderedSources(p, all); const key = normFamily(family); const want = scriptsWanted(family, subsets);
+  const tier = (d: SourceDef): number => {
+    const sc = d.scripts ?? []; if (!sc.length || sc.includes('all')) return 0;
+    if (want.size) return [...want].some((w) => sc.includes(w)) ? 0 : sc.includes('latin') ? 1 : 2;
+    return sc.includes('latin') ? 0 : 2;
+  };
+  const resting: SourceDef[] = []; const ask: { d: SourceDef; t: number; s: number; i: number }[] = [];
+  on.forEach((d, i) => {
+    if (cannotHave(d, family) || (!force && st.lacks(d.id, key))) return;
+    if (st.resting(d.id)) { resting.push(d); return; }
+    ask.push({ d, t: tier(d), s: st.score(d.id, 1 - (0.5 * i) / Math.max(1, on.length)), i });
+  });
+  const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
+  ask.sort((a, b) => Number(split(a.d)) - Number(split(b.d)) || a.t - b.t || b.s - a.s || a.i - b.i);
+  return { ask: ask.map((x) => x.d), resting };
+}
 export const _queue = (): Queue => Q();
 
 /* ---------- states and their listeners ---------- */
@@ -126,7 +189,7 @@ export function holdFonts(families: string[]): () => void {
 }
 const isHeld = (family: string): boolean => held.has(normFamily(family));
 // (Tests: the engine handed to a test page that asked for it before the app started — nothing of it otherwise.)
-{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), openCheckWindow: (o: Parameters<typeof openCheckWindow>[0]) => openCheckWindow(o), _pause: (h: string, u?: string, f?: string) => Q().pause(h, u, f), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders, openList: (rep: unknown) => import('./ui').then((m) => { m.fontsListSheet({ report: () => rep as import('../fontResolve').FontReport, fallback: () => 'Fallback', want: () => undefined }); }) }; }
+{ const g = globalThis as { __ktFontNetTest?: boolean; __ktFontNet?: unknown }; if (g.__ktFontNetTest) g.__ktFontNet = { _configure, _tell, _subCount, ensureFonts: (f: string[], o?: { force?: boolean }) => ensureFonts(f, o), openCheck: (o: Parameters<typeof openCheck>[0]) => openCheck(o), openCheckWindow: (o: Parameters<typeof openCheckWindow>[0]) => openCheckWindow(o), _pause: (h: string, u?: string, f?: string) => Q().pause(h, u, f), _opening: () => _opening(), stateOf: (f: string) => stateOf(f), sourceDefs: () => D().sources, sourceStats: () => S().all(), fetchedFonts: () => fetchedFonts(), retryHolders: () => retryHolders, openList: (rep: unknown) => import('./ui').then((m) => { m.fontsListSheet({ report: () => rep as import('../fontResolve').FontReport, fallback: () => 'Fallback', want: () => undefined }); }) }; }
 /* ---------- the fetched fonts (Settings) ---------- */
 export type { StoredFont } from './store';
 /** The fonts fetched and kept, newest first. */
@@ -291,7 +354,6 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   // (A family never fetched: not asked of any source.)
   if (isBlocked(family)) return notFound(family, tried, subsets, ar);
   if (!d.online() || (p.wifiOnly && d.isPhone() && d.metered())) { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
-  tell({ family, state: 'searching', tried });
   const net = q.gate(await d.net()); let needsUser = false; let pausedHost = '';
   const seen = new Set<FontState>();
   /** The files kept from one source, and the row told; null: the store refused them. */
@@ -317,26 +379,60 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   // (Within the family, best first: static files with the letters needed, taken at once; a variable file — libass draws
   // its default face only and makes a bold one up — kept aside while the next sources are asked for static ones; a face
   // of the name that lacks the letters needed kept aside last — only one with Latin letters: a symbol-encoded face draws none. Whatever is kept aside is used when nothing better came.)
-  let aside: { def: SourceDef; host: string; r: FetchOutcome; rank: number } | null = null;
-  for (const def of orderedSources(p, d.sources)) {
-    const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
-    if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); continue; }
-    const r = await fetchFrom(def, family, net, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, subsets }).catch((): FetchOutcome => ({ result: 'failed', host }));
+  type Aside = { def: SourceDef; host: string; r: FetchOutcome; rank: number };
+  let aside = null as Aside | null; // (set by the answers' handler)
+  const { ask, resting } = plan(family, subsets, p, d.sources, S(), force);
+  for (const def of resting) tried.push({ source: def.id, result: 'resting' });
+  // (Several sources at once, each answer handled in turn; once one is kept no new request leaves for this family and
+  // the answers still coming are let go.)
+  let done = null as { state: FontState; fresh: boolean } | null; let offline = false as boolean; let cut = false; let answered = 0; const t0 = d.clock.now();
+  // (Past the search's time no page or index request leaves either — a source in the middle of its walk stops there; a
+  // file already found is still fetched, with its own time limit.)
+  const stop = (): boolean => { if (!done && !offline && d.clock.now() - t0 > d.budgetMs) cut = true; return !!done || offline || cut; };
+  const guard: Net = { text: (u) => (stop() ? Promise.reject(new Error('stopped')) : net.text(u)), bytes: (u, m) => (done || offline ? Promise.reject(new Error('stopped')) : net.bytes(u, m)) };
+  let turn: Promise<unknown> = Promise.resolve();
+  const handle = async (def: SourceDef, host: string, r: FetchOutcome): Promise<void> => {
+    if (done || offline) return;
     tried.push({ source: def.id, result: r.result });
     if (r.result === 'saved' && r.files?.length) {
-      if (r.files.every((f) => isVariable(f.bytes))) { if (!aside || aside.rank < 2) aside = { def, host, r, rank: 2 }; continue; }
-      const k = await keepFrom(def, host, r); if (k) return k; continue;
+      if (r.files.every((f) => isVariable(f.bytes))) { if (!aside || aside.rank < 2) aside = { def, host, r, rank: 2 }; return; }
+      const k = await keepFrom(def, host, r); if (k) done = k; return;
     }
-    if (r.result === 'wrongFont' && r.why === 'script' && r.files?.some((f) => hasLatin(f.bytes))) { if (!aside) aside = { def, host, r: { ...r, result: 'saved' }, rank: 1 }; seen.add('wrongFont'); continue; }
-    if (r.result === 'challenge') { q.pause(host, r.url, r.file); needsUser = true; pausedHost ||= host; continue; }
-    if (r.result === 'offline') { if (aside) break; tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
+    if (r.result === 'wrongFont' && r.why === 'script' && r.files?.some((f) => hasLatin(f.bytes))) { if (!aside) aside = { def, host, r: { ...r, result: 'saved' }, rank: 1 }; seen.add('wrongFont'); return; }
+    if (r.result === 'challenge') { q.pause(host, r.url, r.file); needsUser = true; pausedHost ||= host; return; }
+    if (r.result === 'offline') { offline = true; return; }
     seen.add(r.result === 'refused' ? 'failed' : r.result === 'saved' ? 'notFound' : r.result as FontState);
+  };
+  const one = async (def: SourceDef): Promise<void> => {
+    const origin = d.origins[def.id] ?? def.origin; const host = new URL(origin).host.toLowerCase();
+    if (q.paused(host)) { needsUser = true; pausedHost ||= host; tried.push({ source: def.id, result: 'paused' }); return; }
+    const t = d.clock.now();
+    const r = await fetchFrom(def, family, guard, { familyNames: d.familyNames, maxBytes: 40 << 20, origin, subsets }).catch((): FetchOutcome => ({ result: 'failed', host }));
+    if (done || offline) return;
+    // (A walk stopped by the search's time is no answer: neither the source's failure nor its «not found».)
+    if (cut && r.result !== 'saved') return;
+    S().record(def.id, r.result, Math.max(0, d.clock.now() - t), key);
+    const h = turn.then(() => handle(def, host, r)); turn = h.catch(() => undefined); await h;
+    answered++; if (!done && !offline) tell({ family, state: 'searching', tried, progress: { done: answered, total: ask.length } });
+  };
+  const running = new Set<Promise<void>>();
+  tell({ family, state: 'searching', tried, progress: { done: 0, total: ask.length } });
+  for (const def of ask) {
+    if (stop()) break;
+    if (running.size >= Math.max(1, d.concurrency)) await Promise.race(running);
+    else if (running.size) { let tm: ReturnType<typeof setTimeout> | undefined; await Promise.race([...running, new Promise<void>((r) => { tm = setTimeout(r, d.hedgeMs); })]); clearTimeout(tm); }
+    if (stop()) break;
+    const job: Promise<void> = one(def).catch(() => undefined).finally(() => { running.delete(job); }); running.add(job);
   }
+  await Promise.all(running); await turn;
+  if (done) return done;
+  if (offline && !aside) { tell({ family, state: 'offline', tried }); return { state: 'offline', fresh: false }; }
   if (aside) { const k = await keepFrom(aside.def, aside.host, aside.r); if (k) return k; }
   // (A check to pass: the family waits for the user; meanwhile its lines are drawn in the face of their script, said.)
   if (needsUser) { const face = ar != null && p.twins !== false ? await d.scriptFace(ar).catch(() => null) : null; tell({ family, state: 'needsUser', host: pausedHost, ...(face ? { twin: face } : {}), tried }); return { state: 'needsUser', fresh: false }; }
   const state = RANK.find((s) => seen.has(s)) ?? 'notFound';
-  q.setMiss(key, state);
+  // (A search cut short by its time, or with sources resting, keeps no miss: those not asked are asked next time.)
+  if (!cut && !resting.length) q.setMiss(key, state);
   // (Every source said «not found»: an open stand-in, when there is one and it can be drawn for this family alone.)
   if (state === 'notFound') return notFound(family, tried, subsets, ar);
   tell({ family, state, tried });

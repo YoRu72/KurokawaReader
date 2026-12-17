@@ -1,0 +1,67 @@
+{
+ "links": {
+  "next": null,
+  "previous": null
+ },
+ "page_size": 50,
+ "count": 4,
+ "total": 4,
+ "results": [
+  {
+   "pk": "a1",
+   "n": "Lantern Harbor S01E02 1080p WEB h264-QUAY",
+   "a": 1797000000,
+   "c": "TV",
+   "s": 1610612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 12,
+   "le": 3,
+   "i": "tt9900001",
+   "h": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "tg": []
+  },
+  {
+   "pk": "a2",
+   "n": "Lantern Harbor S01E02 MULTi 1080p WEB x264-FR",
+   "a": 1797100000,
+   "c": "TV",
+   "s": 1710612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 55,
+   "le": 4,
+   "i": "tt9900001",
+   "h": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+   "tg": []
+  },
+  {
+   "pk": "a3",
+   "n": "Lantern Harbor S01E02 Pilot 720p (other show)",
+   "a": 1797100000,
+   "c": "TV",
+   "s": 710612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 99,
+   "le": 4,
+   "i": "tt9900099",
+   "h": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "tg": []
+  },
+  {
+   "pk": "a4",
+   "n": "Lantern Harbor S01E02 no hash",
+   "a": 1797100000,
+   "c": "TV",
+   "s": 710612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 99,
+   "le": 4,
+   "i": "tt9900001",
+   "h": "",
+   "tg": []
+  }
+ ]
+}

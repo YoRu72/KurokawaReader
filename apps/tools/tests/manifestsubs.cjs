@@ -13,11 +13,11 @@ const STUBS = {
   db: `const store = globalThis.__store; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async () => {}, deleteFile: async () => {} };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {});
     export const addonFetch = () => async (u, i) => { const r = await globalThis.__net(u, i || {}); return { ok: r.status < 300, status: r.status, text: async () => r.body, json: async () => JSON.parse(r.body) }; };`,
-  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
+  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
   addons: `export const loadIndex = async () => ({ addons: [{ id: 'subs-standin', name: 'Stand-in', kind: 'subtitle-source', version: '1', module: 'subs/standin.mjs' }] });
     export const installed = () => true; export const addonSettings = () => ({});
     export const moduleUrl = async () => 'data:text/javascript,' + encodeURIComponent("export default { async search(q) { return [{ title: 'Own source E05', language: 'en', site: 'Stand-in', url: 'https://own.example.test/a.srt', episode: 5 }]; } }");`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
 };
 const stubPlugin = { name: 'stubs', setup(b) {
@@ -51,6 +51,8 @@ globalThis.__net = async (u, init) => {
 globalThis.__store = { 'anime:providers': [{ id: 'stremio:old', name: 'Old record', version: '1', format: 'stremio', code: 'https://old.example.test', repo: 'https://old.example.test/manifest.json', media: 'tt', enabled: true }] };
 globalThis.__settings = { animeRepos: [], subLangs: ['en', 'ar'], addonSettings: {} };
 globalThis.window = globalThis; globalThis.addEventListener = () => {};
+// (The stream gathering reads its strings from the real i18n, which looks up the saved language.)
+const ls = new Map(); globalThis.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
 
 (async () => {
   const entry = `export * as P from './anime/providers'; export * as S from './subs/search'; export * as M from './subs/manifestSubs'; export * as K from './anime/market';`;

@@ -83,9 +83,22 @@ pub fn engine() -> Option<Arc<dyn StreamEngine>> {
         let _ = std::fs::create_dir_all(&dir);
         // (No DHT in a self-test run: its swarm is loopback only — the made-up torrent's own tracker on 127.0.0.1.
         // Elsewhere DHT is on, as aria2's is, for magnets.)
-        let opts = librqbit::SessionOptions { disable_dht: kurokawa_shell::selftest::active(), enable_upnp_port_forwarding: false, ..Default::default() };
-        let made = run(|rt| rt.block_on(librqbit::Session::new_with_opts(dir, opts)).map_err(|e| format!("{:#}", e)));
-        match made.and_then(|r| r) {
+        let no_dht = kurokawa_shell::selftest::active();
+        let start = |disable_dht: bool| {
+            let opts = librqbit::SessionOptions { disable_dht, enable_upnp_port_forwarding: false, ..Default::default() };
+            run(|rt| rt.block_on(librqbit::Session::new_with_opts(dir.clone(), opts)).map_err(|e| format!("{:#}", e))).and_then(|r| r)
+        };
+        // (Tiers, as Harbor's torrent engine starts — lifecycle.rs, MIT: a session whose DHT cannot start — its UDP port
+        // refused, a network without UDP — is made again without it rather than not at all; its HTTPS trackers still
+        // find peers, and aria2 stays the fallback either way.)
+        let made = match start(no_dht) {
+            Err(e) if !no_dht => {
+                eprintln!("rqbit: no session with the DHT ({}); again without it", e);
+                start(true)
+            }
+            other => other,
+        };
+        match made {
             Ok(session) => Some(Arc::new(RqbitStream { session, held: Mutex::new(HashMap::new()), aria2: Aria2Stream::new() })),
             Err(e) => {
                 let _ = WHY.set(format!("no session: {}", e));
@@ -95,6 +108,11 @@ pub fn engine() -> Option<Arc<dyn StreamEngine>> {
         }
     });
     e.as_ref().map(|x| x.clone() as Arc<dyn StreamEngine>)
+}
+
+/// Whether the engine has started this run (its folder in the temp folder is then in use: tempfiles.rs leaves it).
+pub fn started() -> bool {
+    ENGINE.get().is_some_and(|e| e.is_some())
 }
 
 /// Why the session did not start (empty when it did, or was never asked).

@@ -8,6 +8,10 @@ export const AUDIO_PRESETS: AudioPreset[] = ['normal', 'voice', 'night', 'bass',
 /** The volume's ceiling: 200 % (the web view's graph, the phone's mpv); a computer's mpv: 600 %, mpv's own ceiling there. */
 export const BOOST_MAX = 2;
 export const BOOST_MAX_PC_MPV = 6;
+/** The phone's mpv: up to 300 % (Settings' boost, 0…200 above 100 %, is its volume-max). */
+export const BOOST_MAX_PHONE_MPV = 3;
+/** The phone's mpv's volume-max (%) for the boost setting: 100 + the boost, 100…300. */
+export const phoneVolumeMax = (boost: number): number => 100 + Math.max(0, Math.min(200, Math.round(isFinite(boost) ? boost : 100)));
 
 export interface PresetFilter { type: 'highpass' | 'lowshelf' | 'peaking' | 'highshelf'; f: number; q: number; g: number }
 export interface PresetComp { threshold: number; knee: number; ratio: number; attack: number; release: number }
@@ -34,7 +38,7 @@ const n = (x: number): string => String(Math.round(x * 1000) / 1000);
 const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 /** A preset, and the player's other sound choices — the equaliser, loudness evened out, mono, the balance —, as mpv's
  *  `af` (one lavfi graph, a limiter last; '' when nothing is asked) and its volume (0…200). */
-export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number }): { af: string; volume: number } {
+export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number; /** Left and right swapped (audioChannels.ts swapFilter). */ swap?: boolean }): { af: string; volume: number } {
   const s = PRESET_SHAPES[o.preset] ?? PRESET_SHAPES.normal; const parts: string[] = [];
   if (o.eq?.on) {
     if (o.eq.pre) parts.push(`volume=${n(o.eq.pre)}dB`);
@@ -51,6 +55,7 @@ export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: bo
   // (Frame length × window size is the look-ahead the sound waits on at each start and seek: 250 ms × 15.)
   if (o.normalize) parts.push('dynaudnorm=f=250:g=15:p=0.9:m=4:b=1');
   if (o.mono) parts.push('aformat=channel_layouts=mono');
+  else if (o.swap) parts.push('pan=stereo|c0=c1|c1=c0');
   const bal = Math.max(-100, Math.min(100, o.balance ?? 0)); if (bal) parts.push(`stereotools=balance_out=${n(bal / 100)}`);
   if (parts.length) parts.push('alimiter=limit=0.97');
   return { af: parts.length ? `lavfi=[${parts.join(',')}]` : '', volume: Math.round(clampBoost(o.volume) * 100) };

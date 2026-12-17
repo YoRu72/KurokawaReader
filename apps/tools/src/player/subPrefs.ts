@@ -15,12 +15,18 @@ export interface SubPrefs {
   /** The looks saved from the appearance bar (subPresets.ts); undefined: the three seeds. */ looks?: import('./subPresets').SubLook[];
   /** The sync pill shown when the delay changes: on, where (nine places) and how big. */ offsetPill: { on: boolean; pos: OffsetPos; size: 'small' | 'medium' | 'large' };
   /** (S9) Dual subtitles: the second language turned on by itself beside the main one ('' off), where its line sits
-   *  (the top of the picture, or just above the main line) and its size against the main one (0.4–1.4). */ second: SecondPrefs;
+   *  (the top of the picture, just above the main line, or a place of its own: `pos`) and its size against the main one (0.4–1.4). */ second: SecondPrefs;
+  /** (REX) How the lines of a subtitle line up with each other (mpv's sub-justify; styled tracks too, sub-ass-justify):
+   *  'auto' leaves them as they are. */ justify: 'auto' | 'left' | 'center' | 'right';
+  /** (REX «Scale by window») mpv may put the lines in the black bars around the picture, at a size the window sets
+   *  (sub-use-margins and sub-scale-by-window, the second subtitle's too); off, they stay inside the picture. */ scaleByWindow: boolean;
+  /** (REX) The subtitle file picker on a phone: it opens at the video's folder, else at the folder chosen here, else
+   *  where a file was last picked. */ picker: { atVideo: boolean; folder: string; last: string };
 }
 export type AssMode = 'no' | 'scale' | 'force';
-export interface SecondPrefs { lang: string; place: 'top' | 'above'; scale: number }
+export interface SecondPrefs { lang: string; place: 'top' | 'above' | 'pos'; scale: number; /** (REX port) Where its line was dragged to by touch, or its own place set by hand ('pos'; mpv's 0–150, 10 when none); none: by `place`. */ pos?: number | null }
 export type OffsetPos = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right';
-export const SUB_PREFS_DEFAULT: SubPrefs = { preferEmbedded: false, forcedWhenNativeAudio: false, autoUpgrade: false, startOff: false, hideSdh: false, assMode: 'no', assNormalize: false, autoSync: false, autoSyncApply: false, align: 'center', spacing: 0, offsetPill: { on: true, pos: 'bottom', size: 'medium' }, second: { lang: '', place: 'top', scale: 0.85 } };
+export const SUB_PREFS_DEFAULT: SubPrefs = { preferEmbedded: false, forcedWhenNativeAudio: false, autoUpgrade: false, startOff: false, hideSdh: false, assMode: 'no', assNormalize: false, autoSync: false, autoSyncApply: false, align: 'center', spacing: 0, offsetPill: { on: true, pos: 'bottom', size: 'medium' }, second: { lang: '', place: 'top', scale: 0.85 }, justify: 'auto', scaleByWindow: false, picker: { atVideo: true, folder: '', last: '' } };
 const KEY = 'kt.player.subs.v1';
 let cur: SubPrefs | null = null;
 export function subPrefs(): SubPrefs {
@@ -34,7 +40,7 @@ export function subPrefs(): SubPrefs {
       o.looks = o.looks?.map((l) => { const v = l.values as typeof l.values & { assStyle?: string }; if (!('assStyle' in v)) return l; const { assStyle, ...rest } = v; return { ...l, values: { ...rest, assMode: assStyle === 'override' ? 'force' : 'scale' } }; });
       try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* full */ }
     }
-    cur = { ...SUB_PREFS_DEFAULT, ...o, second: { ...SUB_PREFS_DEFAULT.second, ...(o.second ?? {}) } };
+    cur = { ...SUB_PREFS_DEFAULT, ...o, second: { ...SUB_PREFS_DEFAULT.second, ...(o.second ?? {}) }, picker: { ...SUB_PREFS_DEFAULT.picker, ...(o.picker ?? {}) } };
   } catch { cur = { ...SUB_PREFS_DEFAULT }; }
   return cur;
 }

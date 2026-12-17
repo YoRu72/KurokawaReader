@@ -48,3 +48,29 @@ export function syncPhase(o: { ok: boolean; why?: string; score?: number; second
 }
 /** The pill's words: «+300 ms» (Arabic digits by the caller). */
 export const offsetText = (sec: number): string => { const ms = Math.round(sec * 1000); return `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms)} ms`; };
+
+/* ---------- (S6b) live sync: one section fixed on its own, a line found by its words, the result kept as a track ---------- */
+/** A section of lines (by index, both ends in) moved by `off` seconds on top of the whole subtitle's timing. */
+export interface Section { lo: number; hi: number; off: number }
+/** A section set again: the one over the same lines replaced. */
+export const putSection = (secs: Section[], s: Section): Section[] => [...secs.filter((x) => !(x.lo === s.lo && x.hi === s.hi)), s];
+/** The extra shift of line `i`. */
+export const sectionShift = (secs: Section[], i: number): number => secs.reduce((a, s) => a + (i >= s.lo && i <= s.hi ? s.off : 0), 0);
+/** The lines as they would be shown: `base` (own time → shown time) and each line's section shift; never before 0. */
+export function shownCues<C extends { start: number; end: number; text: string }>(cues: C[], base: (t: number) => number, secs: Section[]): C[] {
+  return cues.map((c, i) => { const x = sectionShift(secs, i); const start = Math.round(Math.max(0, base(c.start) + x) * 1000) / 1000; return { ...c, start, end: Math.max(start + 0.001, Math.round((base(c.end) + x) * 1000) / 1000) }; });
+}
+/** The plain words of a line (tags and styling codes out). */
+export const plainLine = (s: string): string => s.replace(/\{[^}]*\}|<[^>]+>/g, '').replace(/\\N/g, ' ').split('\n').join(' ');
+/** The lines whose words hold `q` (any case), at most `max`. */
+export function findLines(cues: { text: string }[], q: string, max = 60): number[] {
+  const w = q.trim().toLocaleLowerCase(); if (!w) return []; const out: number[] = [];
+  for (let i = 0; i < cues.length && out.length < max; i++) if (plainLine(cues[i].text).toLocaleLowerCase().includes(w)) out.push(i);
+  return out;
+}
+/** A styled (ASS) file's events re-timed through `map` (own time → shown time), its styling kept whole. */
+export function retimeAss(text: string, map: (t: number) => number): string {
+  const parse = (s: string) => { const m = /^\s*(\d+):(\d{1,2}):(\d{1,2})[.,](\d{1,3})\s*$/.exec(s); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] + +`0.${m[4]}` : null; };
+  const fmt = (v: number) => { const c = Math.max(0, Math.round(v * 100)); return `${Math.floor(c / 360000)}:${String(Math.floor(c / 6000) % 60).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
+  return text.replace(/^((?:Dialogue|Comment):\s*[^,]*,)([^,]*),([^,]*),/gm, (all, a: string, s: string, e: string) => { const s0 = parse(s), e0 = parse(e); if (s0 === null || e0 === null) return all; const s1 = map(s0); return `${a}${fmt(s1)},${fmt(Math.max(s1 + 0.01, map(e0)))},`; });
+}

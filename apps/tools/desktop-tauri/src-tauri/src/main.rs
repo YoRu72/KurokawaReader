@@ -24,12 +24,23 @@ mod batdefs;
 mod batreport;
 mod sevenparse;
 mod commands;
+// (The torrent network check's UDP half — std only: a UDP tracker's connect, the DHT routers' find_node.)
+mod netcheck;
 // (0.21 P9: DNS over HTTPS — kt-core's dohchain put to work, the proxy aria2 uses.)
 mod dohtools;
 // (Stage P6: the computer's side of the downloads — tray, notices, hotkeys, keep-awake, when done, taskbar progress, the
 // mini window, launches handed over, a Mac's menu bar; desklogic.rs its rules, std only.)
 mod desklogic;
 mod desktop;
+// (Settings → Window and the tray's switches: on top, pause when minimised / in the background, the graphics back
+// end, stremio: links, the memory line — winextras.rs; their rules winlogic.rs.)
+mod winextras;
+#[allow(dead_code)]
+mod winlogic;
+// (The player on the taskbar, the window's icon, the system's media controls — playbar.rs —; Discord's «Watching» —
+// discord.rs.)
+mod discord;
+mod playbar;
 // (Stage P6: kt:captureUrl and kt:siteWindow — the sign-in window and the site window.)
 mod sitewin;
 // (Stage P7: the in-app browser, kt:browse — its rules in the shared crate's browserlogic.rs.)
@@ -37,6 +48,9 @@ mod browser;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
 mod lanlogic;
 mod lanshare;
+// (The phone remote and the LAN finder — remotelogic.rs their rules, std only.)
+mod remote;
+mod remotelogic;
 mod engine;
 // (Stage P3: the recycle bin, free space, fonts, MEGA, the Files page's jobs.)
 mod filecmds;
@@ -46,6 +60,8 @@ mod fontinstall;
 // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — rules, then commands.)
 mod fontwin;
 mod fontwindow;
+// (Settings → Storage: the app's own temporary files, their size and «Clear»; swept at start — kt-core's tempsweep.rs.)
+mod tempfiles;
 mod rpc;
 mod selftest;
 // (Stage P3: the window's own title bar, the Reader's — the page draws it, src/ui/winbar.ts.)
@@ -233,6 +249,8 @@ fn main() {
             commands::kt_read_file,
             commands::kt_write_text,
             commands::kt_write_temp,
+            tempfiles::kt_temp_usage,
+            tempfiles::kt_temp_clear,
             commands::kt_write_temp_bytes,
             commands::kt_write_bytes,
             fontseed::kt_mpv_font_remove,
@@ -246,8 +264,10 @@ fn main() {
             commands::kt_pick_dir,
             commands::kt_pick_file,
             commands::kt_save_text,
+            commands::kt_last_crash,
             commands::kt_clipboard_text,
             commands::kt_http,
+            commands::kt_net_check,
             commands::kt_check_update,
             commands::kt_set_doh,
             commands::kt_doh_probe,
@@ -307,6 +327,12 @@ fn main() {
             desktop::kt_mini,
             desktop::kt_open_take,
             desktop::kt_register_magnet,
+            winextras::kt_win_prefs,
+            winextras::kt_scheme,
+            winextras::kt_proc_memory,
+            playbar::kt_playbar,
+            playbar::kt_playbar_art,
+            discord::kt_discord,
             desktop::kt_selftest_desk,
             sitewin::kt_capture_url,
             sitewin::kt_site_window,
@@ -319,6 +345,10 @@ fn main() {
             lanshare::kt_local_api,
             lanshare::kt_av_scan,
             lanshare::kt_av_available,
+            remote::kt_remote,
+            remote::kt_remote_push,
+            remote::kt_lan_identity,
+            remote::kt_lan_find,
             lanshare::kt_selftest_lan,
             selftest::kt_selftest_progress,
             selftest::kt_selftest_done,
@@ -464,6 +494,7 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             winstate::on_event(window, event);
+            winextras::on_event(window, event);
             titlebar::on_event(window, event);
             desktop::on_event(window, event);
             sitewin::on_event(window, event);
@@ -476,6 +507,13 @@ fn main() {
             mpvwin::on_event(window, event);
         })
         .setup(|app| {
+            // (First: a panic from here on written down for the next start, and this run marked as running until its
+            // normal exit — kt-core crashlog.rs; the page asks for it with kt:lastCrash, ui/crash.ts.)
+            if let Ok(dir) = app.path().app_data_dir() {
+                if let Err(e) = kt_core::crashlog::start(&dir.join("crash-recovery"), &app.package_info().version.to_string(), std::env::consts::OS) {
+                    eprintln!("[kt::crash] {}", e);
+                }
+            }
             // (Before any request: the app's own requests named as Tools' (shared crate's net.rs), the cookies sites
             // set kept between runs in <app data>/cookies.txt, as Electron's session keeps them.)
             kurokawa_shell::net::configure(format!(
@@ -494,6 +532,8 @@ fn main() {
                     }
                 });
             }
+            // (The app's own temporary files a day old — a crash's leftovers — swept in the background: tempfiles.rs.)
+            tempfiles::sweep_at_start(app.handle());
             // (The subtitle faces the program carries — resources/fonts/ — into mpv's fonts folder: fontseed.rs.)
             fontseed::seed_at_start(app.handle());
             // The engine: its files in the app's data folder, aria2c looked for in the resource folder (then beside
@@ -567,6 +607,10 @@ fn main() {
             // its title hidden. Made here rather than in tauri.conf.json so it can carry the initialization script.)
             let own = titlebar::own_at_start(&handle);
             let saved = winstate::load(&handle, &WINDOW);
+            // (Nothing saved yet: the first window is fitted to its screen — winextras.rs.)
+            let first = winstate::file(&handle).map(|f| !f.exists()).unwrap_or(false);
+            // (The graphics back end's flags, before the web view reads them.)
+            winextras::before_window(&handle);
             let mut b = tauri::WebviewWindowBuilder::new(
                 app.handle(),
                 "main",
@@ -609,6 +653,7 @@ fn main() {
                 b = b.background_color(tauri::utils::config::Color(r, g, bl, 255));
             }
             fit_work_area(&b.build()?);
+            winextras::after_window(&handle, first);
             mpvwin::at_start(&handle);
             // (Stage P6 part: the icon of the user's choosing put on again — window, taskbar, shortcuts, entry.)
             appicon::at_start(&handle);
@@ -638,6 +683,8 @@ fn main() {
             // (Quitting: aria2c's session saved and aria2c stopped; an update downloaded in the background and not
             // installed is installed quietly — update.rs, as electron-updater's autoInstallOnAppQuit.)
             if let tauri::RunEvent::Exit = event {
+                // (A normal exit: not reported as a crash at the next start.)
+                kt_core::crashlog::clean_exit();
                 // (Stage P4: the stream server stopped — its port and files let go, its ffmpegs ended.)
                 streamserver::stop();
                 if let Some(e) = engine::get() {

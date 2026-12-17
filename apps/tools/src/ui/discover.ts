@@ -7,27 +7,42 @@ import { h, icon, patchKids, fadeIn } from './dom';
 import { pageRow, wireArrows } from './homeRows';
 import { t } from '../i18n';
 import { shapeOfKind, skeletonCards, markWatched, progressBar, withRating } from './cards';
+import { myRateMark } from '../ratings/peek';
 import { isOffline, offlineCard, failCard, onBackOnline, onNet } from './offline';
+import { chainImg, type CardKind } from './artChain';
+import { nativePlatform } from '../native';
 
-export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
-export interface TileItem { /** kept across repaints (the label by default) */ key?: string; image?: string; label: string; sub?: string; color?: string; onClick: () => void }
-export interface ContinueItem { key?: string; image?: string; title: string; line?: string; chip?: string; progress?: number; watched?: boolean; onClick: () => void }
+/** (`fallbacks`: the pictures tried, in order, when the card's own fails — ui/artChain.ts.) */
+export interface PosterItem { /** the title's key (the hero follows a card by it) */ key?: string; fallbacks?: (string | undefined)[]; /** «landscape»: the 16:9 card of the home rows — the wide picture, the logo (or the name) over it */ shape?: 'landscape'; backdrop?: string; logo?: string; image?: string; title: string; sub?: string; badge?: string; badgeKind?: 'rank' | 'new' | 'live' | 'soon' | 'plain' | 'top'; overlay?: string; color?: string; /** seen to the end: the «Watched» mark */ watched?: boolean; /** part-watched (0..1): the bar */ progress?: number; onClick: () => void }
+export interface TileItem { /** kept across repaints (the label by default) */ key?: string; image?: string; fallbacks?: (string | undefined)[]; label: string; sub?: string; color?: string; onClick: () => void }
+export interface ContinueItem { key?: string; image?: string; fallbacks?: (string | undefined)[]; title: string; line?: string; chip?: string; /** «+2»: new episodes since last watched, at the other corner, `count.label` saying it in words */ count?: { text: string; label: string }; progress?: number; watched?: boolean; onClick: () => void }
 
 import { hero as pcHero, type HeroItem, type HeroChip } from './homeHero';
 export type { HeroItem } from './homeHero';
 const isPc = () => document.documentElement.classList.contains('pc');
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('reduce-motion'); } catch { return false; } };
 /** The phone's hero (the compact one it always had): the picture, the title, the facts and chips, swiped. */
-interface ClassicHeroItem { image?: string; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string; onClick: () => void; action?: { label: string; icon: string; run: () => void } }
+interface ClassicHeroItem { image?: string; fallbacks?: (string | undefined)[]; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string; onClick: () => void; action?: { label: string; icon: string; run: () => void } }
 /** A chip of the hero: a rating or a score as a star and its number (named «Rating: 7.0»), never a site's name. */
 const chipEl = (c: HeroChip): HTMLElement => { const x = typeof c === 'string' ? { text: c, kind: 'plain' as const } : { text: c.text, kind: c.kind ?? 'plain' }; const star = x.kind === 'rating' || x.kind === 'score'; return h('span', { class: `dc-chip k-${x.kind}`, dir: 'auto', role: x.kind === 'rating' ? 'img' : null, 'aria-label': x.kind === 'rating' ? t('ratingAria', { n: x.text }) : null }, star ? icon('star') : null, x.text); };
 /** The hero: the big backdrop one on a computer (homeHero.ts); on a phone the compact one that swipes (as before). */
 export function hero(items: HeroItem[], opts?: Parameters<typeof pcHero>[1]): HTMLElement {
   if (isPc()) return pcHero(items, opts);
-  return classicHero(items.map((x) => ({ image: x.image, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips, text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
+  return classicHero(items.map((x) => ({ image: x.image, fallbacks: x.fallbacks, logo: x.logo, title: x.title, facts: x.facts, chips: x.chips, text: x.text?.slice(0, 260), color: x.color, onClick: x.onClick })));
 }
 
-const img = (src: string | undefined, cls = '', failed?: () => void) => (src ? h('img', { class: `${cls} fade`.trim(), src, alt: '', loading: 'lazy', decoding: 'async', onload: fadeIn, onerror: (e: Event) => { (e.target as HTMLElement).remove(); failed?.(); } }) : null);
+/** A card's picture: the first of `src` that loads, sized for a card of `kind` (ui/artChain.ts); none left → removed, `failed`. */
+const img = (src: string | undefined | (string | undefined)[], cls = '', failed?: () => void, kind: CardKind = 'poster', loaded?: (im: HTMLImageElement) => void) =>
+  chainImg(Array.isArray(src) ? src : [src], kind, { class: `${cls} fade`.trim(), onload: (e: Event) => { fadeIn(e); loaded?.(e.target as HTMLImageElement); } }, failed);
+/** A poster's picture through the small copies kept on the disk (posterCache.ts) where the app has its own request
+ *  path and the cache is on; else — and when that copy fails — straight from the site, the card's other pictures after. */
+const posterImg = (srcs: (string | undefined)[], failed: () => void) => {
+  const src = srcs.find((x) => !!x); let on = false; try { on = !!src && /^https?:/i.test(src) && nativePlatform() !== 'web' && localStorage.getItem('kt.posterCache') !== '0'; } catch { /* no storage */ }
+  if (!on) return img(srcs, '', failed);
+  const el = h('img', { class: 'fade', alt: '', decoding: 'async', onload: fadeIn, onerror: () => { const next = img(srcs, '', failed); if (next) el.replaceWith(next); else { el.remove(); failed(); } } }) as HTMLImageElement;
+  void import('./posterCache').then((m) => m.fillPoster(el, src!)).catch(() => { el.src = src!; });
+  return el;
+};
 /** A card's plate while its picture is not there (none, it failed, or it is still coming and the card has no colour of
  *  its own): soft glows of a hue drawn from its name, the
  *  same each time — never the yellow / orange range. */
@@ -63,7 +78,7 @@ function classicHero(items: ClassicHeroItem[]): HTMLElement {
   if (!items.length) { el.classList.add('skeleton'); return el; }
   items.forEach((it, i) => {
     track.append(h('div', { class: 'dc-hero-slide', role: 'group', 'aria-label': it.title, style: it.color ? { '--dc-tint': it.color } : undefined, onclick: it.onClick },
-      img(it.image, 'dc-hero-img'), h('div', { class: 'dc-hero-shade' }),
+      img([it.image, ...(it.fallbacks ?? [])], 'dc-hero-img', undefined, 'hero'), h('div', { class: 'dc-hero-shade' }),
       h('div', { class: 'dc-hero-text' },
         it.logo ? h('img', { class: 'dc-hero-logo', src: it.logo, alt: it.title, onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(h('h2', { class: 'dc-hero-title', dir: 'auto' }, it.title)); } }) : h('h2', { class: 'dc-hero-title', dir: 'auto' }, it.title),
         it.facts.length ? h('p', { class: 'dc-hero-facts' }, ...it.facts.flatMap((f, k) => (k ? [h('span', { class: 'dot' }, '•'), h('span', { dir: 'auto' }, f)] : [h('span', { dir: 'auto' }, f)]))) : null,
@@ -124,7 +139,7 @@ export function rail(title: string, ic?: string, opts: { seeAll?: () => void; ki
 /** A poster: the picture, a badge at its top, a dim line of facts over its foot, the title and a line under it. */
 export function poster(p: PosterItem): HTMLElement {
   if (p.shape === 'landscape' && isPc()) return landCard(p);
-  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, img(p.image, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic' }, posterImg([p.image, ...(p.fallbacks ?? [])], () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.overlay ? h('span', { class: 'dc-overlay' }, ...withRating(p.overlay)) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null, myRateMark(p.key));
   const el = h('button', { type: 'button', class: 'dc-poster kc kc-poster kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating(p.sub ?? '')));
   if (!p.image || !p.color) putPlate(pic, p.key ?? p.title);
@@ -137,8 +152,8 @@ function landCard(p: PosterItem): HTMLElement {
   const art = p.backdrop ?? p.image;
   const name = () => h('b', { class: 'dc-land-name', dir: 'auto' }, p.title);
   const mark = p.logo ? h('img', { class: 'dc-land-logo', src: p.logo, alt: '', loading: 'lazy', decoding: 'async', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(name()); } }) : name();
-  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img(art, '', () => putPlate(pic, p.key ?? p.title)) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
-    p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null);
+  const pic: HTMLElement = h('span', { class: 'dc-poster-pic kc-pic dc-land-pic' + (p.backdrop ? '' : ' cover') }, img([p.backdrop, p.image, ...(p.fallbacks ?? [])], '', () => putPlate(pic, p.key ?? p.title), 'landscape', (im) => { if (p.backdrop && im.dataset.pick !== '0') pic.classList.add('cover'); }) ?? icon('film'), h('span', { class: 'dc-land-shade' }), h('span', { class: 'dc-land-mark' }, mark),
+    p.badge ? h('span', { class: `dc-badge k-${p.badgeKind ?? 'plain'}` }, p.badge) : null, p.progress !== undefined && !p.watched ? progressBar(p.progress) : null, myRateMark(p.key));
   const el = h('button', { type: 'button', class: 'dc-poster dc-land kc kc-landscape kc-text', 'data-key': p.key, style: p.color ? { '--cover-color': p.color } : undefined, onclick: p.onClick },
     pic, h('span', { class: 'dc-poster-title kc-title', dir: 'auto' }, p.title), h('span', { class: 'dc-poster-sub kc-sub', dir: 'auto' }, ...withRating([p.sub, p.overlay].filter(Boolean).join(' • '))));
   if (!art || !p.color) putPlate(pic, p.key ?? p.title);
@@ -148,12 +163,13 @@ function landCard(p: PosterItem): HTMLElement {
 /** A picture tile with a big label (genres, seasons, decades) — `square` for the studios. */
 export function tile(x: TileItem, square = false): HTMLElement {
   return h('button', { type: 'button', class: `dc-tile kc kc-pic ${square ? 'square kc-square' : 'kc-landscape'}`, 'data-key': x.key ?? x.label, style: x.color ? { '--dc-tint': x.color } : undefined, onclick: x.onClick },
-    img(x.image, 'dc-tile-img'), h('span', { class: 'dc-tile-shade' }), h('span', { class: 'dc-tile-text' }, h('b', { class: 'dc-tile-label', dir: 'auto' }, x.label), x.sub ? h('small', { dir: 'auto' }, x.sub) : null));
+    img([x.image, ...(x.fallbacks ?? [])], 'dc-tile-img', undefined, square ? 'square' : 'landscape'), h('span', { class: 'dc-tile-shade' }), h('span', { class: 'dc-tile-text' }, h('b', { class: 'dc-tile-label', dir: 'auto' }, x.label), x.sub ? h('small', { dir: 'auto' }, x.sub) : null));
 }
 /** A wide «continue watching» card: the picture, a chip at its corner, the episode, the title, its bar. */
 export function continueCard(c: ContinueItem): HTMLElement {
   const el = h('button', { type: 'button', class: 'dc-cont kc kc-wide kc-pic', 'data-key': c.key, onclick: c.onClick },
-    img(c.image, 'dc-cont-img'), h('span', { class: 'dc-tile-shade' }), c.chip ? h('span', { class: 'dc-badge k-plain dc-cont-chip' }, c.chip) : null,
+    img([c.image, ...(c.fallbacks ?? [])], 'dc-cont-img', undefined, 'wide'), h('span', { class: 'dc-tile-shade' }), c.chip ? h('span', { class: 'dc-badge k-plain dc-cont-chip' }, c.chip) : null,
+    c.count ? h('span', { class: 'dc-badge k-rank dc-cont-new', role: 'img', 'aria-label': c.count.label, title: c.count.label }, h('bdi', { dir: 'ltr' }, c.count.text)) : null,
     h('span', { class: 'dc-cont-text' }, c.line ? h('small', { dir: 'auto' }, c.line) : null, h('b', { dir: 'auto' }, c.title)),
     c.progress !== undefined && !c.watched ? progressBar(c.progress) : null);
   if (c.watched) markWatched(el);

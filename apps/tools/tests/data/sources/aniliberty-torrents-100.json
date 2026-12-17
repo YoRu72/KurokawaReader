@@ -1,0 +1,26 @@
+[
+ {
+  "id": 153,
+  "hash": "5555555555555555555555555555555555555555",
+  "size": 6400000000,
+  "type": {
+   "value": "WEBRip"
+  },
+  "label": "Hoshizora Bakery - AniLiberty.TOP [WEBRip 1080p][HEVC][1-12]",
+  "codec": {
+   "value": "x265/HEVC"
+  },
+  "magnet": "magnet:?xt=urn:btih:5555555555555555555555555555555555555555&dn=x&tr=http://tracker.example.test:2710/announce",
+  "seeders": 50,
+  "leechers": 2,
+  "quality": {
+   "value": "1080p"
+  },
+  "filename": "Hoshizora Bakery - AniLiberty.TOP [WEBRip 1080p][HEVC][1-12].torrent",
+  "created_at": "2026-10-03T09:00:00+00:00",
+  "updated_at": "2026-11-07T09:00:00+00:00",
+  "is_hardsub": false,
+  "description": "1-12",
+  "completed_times": 500
+ }
+]

@@ -13,7 +13,7 @@ import { request } from '../http';
 import { SkipState, UNDO_MS } from './skipState';
 import { labelKey, merge, EPISODE_KINDS, type Segment } from './segments';
 import { findSegments, chaptersProvider, timestampsProvider, fingerprintProvider, setFingerprintProvider, clearSegmentCache, type SegQuery } from './segSources';
-import { skipPrefs, segmentService } from './skipPrefs';
+import { skipPrefs, segmentService, skipServicesOn, skipServiceKey } from './skipPrefs';
 import type { Chapter } from './chapterKinds';
 
 // (Our own sound prints — introFind.ts —: the parts kept for a local file, at once; working them out is done below,
@@ -70,7 +70,8 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
   function hide(): void { shown = null; btn.hidden = true; xBtn.hidden = true; paintOn(); stopPad(); }
   // (A gamepad's A button — the standard mapping's first — pressed while the button shows.)
   let pad = 0; let padWas = true;
-  const padDown = (): boolean => { try { return [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.buttons?.[0]?.pressed); } catch { return false; } };
+  // (Not while the app's controller support runs — ui/gamepad.ts presses it then, A being play there otherwise.)
+  const padDown = (): boolean => { if (document.documentElement.dataset.pad) return false; try { return [...(navigator.getGamepads?.() ?? [])].some((g) => !!g?.buttons?.[0]?.pressed); } catch { return false; } };
   const startPad = () => { if (pad || typeof navigator.getGamepads !== 'function') return; padWas = padDown(); pad = window.setInterval(() => { const d = padDown(); if (d && !padWas) press(); padWas = d; }, 100); };
   function stopPad(): void { window.clearInterval(pad); pad = 0; }
   void (async () => {
@@ -78,11 +79,15 @@ export function attachSkip(o: SkipHostOpts): SkipHost {
     if (stopped || !(dur > 0) || !Number.isFinite(dur)) return;
     const chapters = await o.chapters().catch(() => [] as Chapter[]); if (stopped) return;
     // (The shared source asked only while some part of an episode is wanted — a button or auto-skip —, as before.)
-    const want = skipPrefs(); const base = EPISODE_KINDS.some((k) => want.mode[k] !== 'off') ? segmentService() : '';
-    const providers = [chaptersProvider, timestampsProvider({ base: () => base, fetch: (u, x) => request(u, x),
-      malOf: async (id) => (await import('../anilist')).idsOf(id).then((i) => (i as { mal?: number }).mal), online: () => navigator.onLine !== false }), fingerprintProvider()];
+    const want = skipPrefs(); const wanted = EPISODE_KINDS.some((k) => want.mode[k] !== 'off'); const base = wanted ? segmentService() : '';
     const q = { ...o.query(dur, chapters), chapters, duration: dur };
-    const segs = await findSegments(q, providers, base).catch(() => [] as Segment[]);
+    const online = () => navigator.onLine !== false; const fetch = (u: string, x: { timeoutMs: number; headers?: Record<string, string> }) => request(u, x);
+    // (The TV and film services — skipServices.ts —: loaded only for a title with an IMDb id, when switched on.)
+    const services = wanted && skipServicesOn() && q.imdbId ? (await import('./skipServices')).serviceProviders({ fetch, online, key: skipServiceKey }) : [];
+    if (stopped) return;
+    const providers = [chaptersProvider, timestampsProvider({ base: () => base, fetch,
+      malOf: async (id) => (await import('../anilist')).idsOf(id).then((i) => (i as { mal?: number }).mal), online }), ...services, fingerprintProvider()];
+    const segs = await findSegments(q, providers, `${base}|${services.length ? `s${skipServiceKey() ? 'k' : ''}` : ''}`).catch(() => [] as Segment[]);
     if (stopped) return;
     if (q.path && !segs.some((x) => x.source === 'fingerprint')) void bySound(q.path, dur, q.film);
     state.setSegments(segs, dur); o.root.dataset.segments = String(segs.length);

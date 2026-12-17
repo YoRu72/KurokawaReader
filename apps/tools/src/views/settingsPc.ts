@@ -9,6 +9,8 @@ import { t, localDigits } from '../i18n';
 import type { Strings } from '../i18n/en';
 import { activeProfile, profiles } from '../library/profiles';
 import { avatar } from './profilesUi';
+import { fold } from '../util/arNorm';
+import { fuzzyScore } from '../util/fuzzy';
 
 /** The bands, in order: their label, their glyph, their cards. An add-on's own page (src-<id>) goes with the add-ons;
  *  a card in no band goes to System, so every card is reachable once. */
@@ -19,11 +21,14 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'addons', label: 'setBandAddons', glyph: 'puzzle', cards: ['addons', 'anime', 'tv', 'video', 'archives', 'models'] },
   { id: 'downloads', label: 'setBandDownloads', glyph: 'download', cards: ['downloads', 'connection', 'aria2', 'antivirus'] },
   { id: 'appearance', label: 'setBandAppearance', glyph: 'palette', cards: ['appearance', 'sounds', 'notifications'] },
-  { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'screen', 'battery'] },
-  { id: 'system', label: 'setBandSystem', glyph: 'sliders', cards: ['storage', 'privacy', 'advanced'] },
+  { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'controllers', 'screen', 'battery', 'lan'] },
+  { id: 'system', label: 'setBandSystem', glyph: 'sliders', cards: ['window', 'storage', 'privacy', 'advanced'] },
   { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['updates', 'backup', 'apps'] },
   { id: 'help', label: 'setBandHelp', glyph: 'help', cards: ['about'] },
 ];
+/** A phone's first page: the bands under small captions, each with a line of what is inside. */
+const PHONE_GROUPS: [keyof Strings, string[]][] = [['setCapYou', ['setup']], ['setCapPlay', ['playback', 'languages']], ['setCapSources', ['addons', 'downloads']], ['setCapLook', ['appearance', 'devices']], ['setCapSystem', ['system', 'updates', 'help']]];
+const SUMMARY: Record<string, keyof Strings> = { setup: 'setSumSetup', playback: 'setSumPlayback', languages: 'setSumLanguages', addons: 'setSumAddons', downloads: 'setSumDownloads', appearance: 'setSumAppearance', devices: 'setSumDevices', system: 'setSumSystem', updates: 'setSumUpdates', help: 'setSumHelp' };
 export const bandOf = (id: string): string => { const card = id.split('/')[0]; return card.startsWith('src-') ? 'addons' : CATEGORIES.find((c) => c.cards.includes(card))?.id ?? 'system'; };
 
 // (The glyphs the app's own set has not got.)
@@ -72,13 +77,13 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
   const render = () => {
     el.classList.toggle('kset-rail-phone', phone()); el.toggleAttribute('data-in-band', phone() && !!inBand);
     if (phone() && inBand) { nav.replaceChildren(h('div', { class: 'kset-category-pages', role: 'group', 'aria-label': bandName(inBand) }, ...pagesOf(inBand).map(row))); return; }
-    nav.replaceChildren(...CATEGORIES.filter((c) => pagesOf(c.id).length).map((c) => {
+    const bands = CATEGORIES.filter((c) => pagesOf(c.id).length).map((c) => {
       const list = pagesOf(c.id);
       const ico = h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(c.glyph));
       const name = h('span', { class: 'kset-category-name' }, t(c.label));
       // (A phone: each band a row — its glyph, its name over its pages' names —, into its list, or its one page.)
       if (phone()) return h('div', { class: 'kset-rail-band', 'data-band': c.id }, h('button', { type: 'button', class: 'kset-rail-category is-flat', 'data-sec': list.length === 1 ? list[0].id : undefined, 'data-go-band': c.id, onclick: () => (list.length === 1 ? pick(list[0].id) : goBand(c.id)) },
-        ico, h('span', { class: 'kset-rail-stack kset-category-name' }, h('span', { class: 'kset-rail-label' }, t(c.label)), h('span', { class: 'kset-rail-where', dir: 'auto' }, list.map((p) => p.label).join(t('listSep')))),
+        ico, h('span', { class: 'kset-rail-stack kset-category-name' }, h('span', { class: 'kset-rail-label' }, t(c.label)), h('span', { class: 'kset-rail-where', dir: 'auto' }, SUMMARY[c.id] ? t(SUMMARY[c.id]) : list.map((p) => p.label).join(t('listSep')))),
         list.some((p) => p.dot) ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null, go()));
       if (list.length === 1) return h('div', { class: 'kset-rail-band', 'data-band': c.id }, h('button', { type: 'button', class: 'kset-rail-category is-flat', 'data-sec': list[0].id, onclick: () => pick(list[0].id) }, ico, name, list[0].dot ? h('i', { class: 'new-dot', 'aria-hidden': 'true' }) : null));
       const open = opened.has(c.id);
@@ -92,7 +97,12 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
         box.classList.remove('kset-expand'); if (on) { void box.offsetWidth; box.classList.add('kset-expand'); }
       };
       return band;
-    }));
+    });
+    if (!phone()) { nav.replaceChildren(...bands); return; }
+    // (A phone: the bands as cards under their group's caption; a band in no group goes last, on its own.)
+    const left = new Set(bands); const of = (id: string) => bands.find((b) => b.dataset.band === id);
+    nav.replaceChildren(...PHONE_GROUPS.flatMap(([cap, ids]) => { const got = ids.map(of).filter((b): b is HTMLDivElement => !!b); got.forEach((b) => left.delete(b));
+      return got.length ? [h('h2', { class: 'kset-phone-cap' }, t(cap)), h('div', { class: 'kset-phone-group' }, ...got)] : []; }), ...left);
   };
   const mark = (current: string) => {
     cur = current;
@@ -106,11 +116,17 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     nav.hidden = !!q; results.hidden = !q; firstHit = null;
     if (!q) { results.replaceChildren(); return; }
     const band = (id: string) => CATEGORIES.find((c) => c.id === bandOf(id));
-    const pg = pages.filter((p) => p.label.toLowerCase().includes(q) || t(band(p.id)?.label ?? 'settings').toLowerCase().includes(q));
+    // (Ranked as the settings are — util/fuzzy.ts —: a page named so first, one found by its band's name after.)
+    // (A band's summary line — «Player, streaming, …» under its name — counts as the band's name.)
+    const bandWords = (id: string) => { const b = band(id); return fold(`${t(b?.label ?? 'settings')} ${b && SUMMARY[b.id] ? t(SUMMARY[b.id]) : ''}`); };
+    const pg = pages.map((p) => ({ p, s: Math.max(fold(p.label).includes(q) ? Math.max(1, fuzzyScore(q, fold(p.label))) : -1, bandWords(p.id).includes(q) ? 0 : -1) }))
+      .filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.p);
     const kid = (label: string, where: string, sec: string, go: () => void) => h('button', { type: 'button', role: 'listitem', class: 'kset-rail-kid' + (sec === cur ? ' is-on' : ''), onclick: go },
       h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(band(sec)?.glyph ?? 'sliders')),
       h('span', { class: 'kset-rail-stack' }, h('span', { class: 'kset-rail-label', dir: 'auto' }, label), h('span', { class: 'kset-rail-where', dir: 'auto' }, where)));
-    const shown = hits.slice(0, MAX_HITS);
+    // (One row shown once: the same setting met twice — the subtitle font's switch in two of the page's groups — listed at its
+    // first place. Within one card only: two pages' settings of one name are two settings.)
+    const seen = new Set<string>(); const shown = hits.filter((x) => { const k = `${x.sec.split('/')[0]}|${fold(x.label)}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_HITS);
     firstHit = pg.length ? () => pick(pg[0].id) : shown[0]?.go ?? null;
     results.replaceChildren(
       ...(pg.length || shown.length ? [] : [h('p', { class: 'kset-rail-empty' }, t('setSearchEmpty'))]),

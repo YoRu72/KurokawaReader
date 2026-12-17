@@ -28,7 +28,7 @@ const serve = () => http.createServer((q, r) => {
 });
 
 // The made-up phone: three finished downloads (a normal clip, one with a 90 character name, one whose file is gone).
-const FIXTURE = (lang, port, pc) => {
+const FIXTURE = (lang, port, pc, oval) => {
   const now = Date.now(); const long = 'A very long episode title that goes on and on and on, season two part nine, directors cut - '.slice(0, 86) + 'clip.webm';
   const mk = (id, name, p) => ({ id, kind: 'http', name, source: { url: `https://x/${id}` }, dir: '/sdcard/Download', state: 'done', done: 1, total: 1, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: p, size: 1, done: 1, priority: 1 }], addedAt: now - 60e3, doneAt: now, engine: 'native' });
   const tasks = [mk('v', 'clip.webm', 'clip.webm'), mk('w', long, long), mk('x', 'gone.webm', 'gone.webm')];
@@ -40,7 +40,7 @@ const FIXTURE = (lang, port, pc) => {
   };
   const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */ })); } } catch { /* blank */ }
+  try { localStorage.setItem('kr.lang', lang); if (!sessionStorage.getItem('walk-init')) { sessionStorage.setItem('walk-init', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], navOrder: ['downloads'], playerWith: 'app' })); localStorage.setItem('kt.player', JSON.stringify({ controlsTimeout: 2, swapSides: lang === 'ar', abSeparate: true /* (the A/B chip walked below: «Separate A/B button») */, ...(oval ? { dtapLook: 'oval' } /* (the oval walked on the smallest Arabic phone, the default capsule everywhere else — Arabic's other widths included) */ : {}) })); } } catch { /* blank */ }
   if (pc) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc'));
 };
 
@@ -66,7 +66,7 @@ const STATE = () => {
   const sl = root.querySelector('.kt-vol-slider'); const pv = root.querySelector('.pcx-vol-track');
   return { t: v.currentTime, d: v.duration, paused: v.paused, rate: v.playbackRate, vol: v.volume, muted: v.muted, hidden: root.classList.contains('hide-ui'), locked: root.classList.contains('locked'), full: root.classList.contains('kt-full'), pip: root.classList.contains('kt-pip'), busy: !!root.querySelector('.kt-centre.busy'), holding: root.classList.contains('holding'),
     playLabel: play && play.getAttribute('aria-label'), bigLabel: big && big.getAttribute('aria-label'), playIcon: svg(play), bigIcon: svg(big), volIcon: svg(vol), chips,
-    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on') ? root.querySelector('.kt-chip.on').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-slideunlock').hidden };
+    sliderVal: pv ? Number(pv.getAttribute('aria-valuenow')) : sl ? Number(sl.value) : -1, ab: root.querySelector('.kt-chip.on:not([data-tool="speed"])') ? root.querySelector('.kt-chip.on:not([data-tool="speed"])').textContent : '', marks: [...root.querySelectorAll('.kt-mark')].map((m) => !m.hidden), unlock: !root.querySelector('.kt-slideunlock').hidden };
 };
 // Every button, chip and handle that is on screen, with its box.
 const BOXES = () => {
@@ -100,7 +100,11 @@ const bottomOrder = new Map();
     const ctx = await b.newContext(pc ? { viewport: { width: W, height: H }, deviceScaleFactor: 1 } : { ...devices['Pixel 7'], viewport: { width: W, height: H }, screen: { width: W, height: H }, deviceScaleFactor: 1 });
     const p = await ctx.newPage(); const cdp = await ctx.newCDPSession(p);
     const pageErrors = []; p.on('pageerror', (e) => pageErrors.push(e.message));
-    await p.addInitScript(`(${FIXTURE.toString()})(${JSON.stringify(lang)}, ${port}, ${pc})`);
+    // (The double tap's look: the oval on the smallest Arabic phone walked, the default capsule on every other — so Arabic
+    // walks both when two phone widths run, the default.)
+    const oval = rtl && !pc && W === Math.min(...WIDTHS.filter((w) => w < 1000));
+    const ovalLook = oval; // (the name `oval` is the drawn shape's further down)
+    await p.addInitScript(`(${FIXTURE.toString()})(${JSON.stringify(lang)}, ${port}, ${pc}, ${oval})`);
     const ok = (name, c, x) => { if (c) passes++; else { fails++; faultLog.push(`${tag} ${name} ${x === undefined ? '' : JSON.stringify(x).slice(0, 300)}`); } console.log((c ? 'ok   ' : 'FAIL ') + `[${tag}] ` + name + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 300))); };
     const shot = async (name) => { try { await p.screenshot({ path: path.join(SHOTS, `D2-${tag}-${name.replace(/[^\w-]+/g, '_')}.png`) }); } catch { /* gone */ } };
     const st = () => p.evaluate(STATE);
@@ -184,7 +188,8 @@ const bottomOrder = new Map();
       await tap(sg.cx, sg.cy - 150); await until(() => document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
       ok('a tap on a paused stage hides the controls (paused too) and does not play', s.hidden && s.paused === was, s);
       await shot('controls-hidden-paused');
-      await tap(sg.cx, sg.cy - 150); await until(() => !document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
+      // (Two taps, not a double tap: «Instant controls» hides at the first lift, so the second waits out the 300 ms window.)
+      await sleep(400); await tap(sg.cx, sg.cy - 150); await until(() => !document.querySelector('.kt-player').classList.contains('hide-ui')); s = await st();
       ok('another tap brings them back, state unchanged', !s.hidden && s.paused === was, s); }
       await p.evaluate(() => document.querySelector('.kt-video').play()); await until(() => document.querySelector('.kt-player').classList.contains('hide-ui'), null, 9000);
       s = await st(); ok('playing: the controls hide by themselves (2 s setting)', s.hidden && !s.paused, s);
@@ -222,9 +227,10 @@ const bottomOrder = new Map();
         await p.evaluate(() => [...document.querySelectorAll('.pcx-pop-row')].find((x) => /^1[.,٫]5×$/.test(x.textContent.trim()))?.click()); await sleep(300); s = await st();
         ok('a speed in the menu sets the rate and the button shows it', s.rate === 1.5 && /1[.,٫]5/.test(await p.evaluate(() => document.querySelector('[data-ctl="speed"]').textContent)), s.rate);
       } else {
-      await showControls(); const speedChip = await p.evaluate(() => [...document.querySelectorAll('.kt-chip')].findIndex((c) => /×/.test(c.textContent)));
-      ok('a speed chip is on the bar', speedChip >= 0);
-      await p.evaluate((i) => document.querySelectorAll('.kt-chip')[i].click(), speedChip); await until(() => document.querySelector('.sheet')); await shot('speed-sheet'); await gaps('speed sheet');
+      // (REX Player's speed button: its icon at 1×, a tap steps through the cycle, a hold opens the sheet.)
+      await showControls(); const speedChip = await p.evaluate(() => !!document.querySelector('.kt-bottom .kt-chip[data-tool="speed"]'));
+      ok('a speed chip is on the bar', speedChip);
+      await p.evaluate(() => document.querySelector('.kt-bottom .kt-chip[data-tool="speed"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))); await until(() => document.querySelector('.sheet')); await shot('speed-sheet'); await gaps('speed sheet');
       ok('no yellow in the speed sheet', !(await p.evaluate(YELLOW)).length, await p.evaluate(YELLOW));
       const pick = await p.evaluate((dg) => { const c = [...document.querySelectorAll('.sheet .chip, .sheet button')].find((x) => /^1[.,٫]5/.test(x.textContent.trim().replace(/[٠-٩]/g, (q) => dg.indexOf(q)))); if (c) { c.click(); return c.textContent.trim(); } return null; }, '٠١٢٣٤٥٦٧٨٩');
       await sleep(300); s = await st(); ok('a speed preset sets the rate and the chip shows it', !!pick && s.rate === 1.5 && s.chips.some((c) => /1[.,٫]5/.test(DIGITS(c))), [pick, s.rate, s.chips]);
@@ -242,8 +248,8 @@ const bottomOrder = new Map();
       ok('lock: locked, controls hidden, «Slide to unlock» drawn', s.locked && s.hidden && s.unlock, s);
       const t0 = s.t; if (pc) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Space'); await sleep(250); } await tap(sg.cx, sg.cy); await sleep(400); s = await st();
       ok('lock: taps and keys change nothing while locked (no seek, no play/pause)', s.t === t0 && s.paused && s.locked, [t0, s.t, s.paused]);
-      // (A10: the knob slid half way comes back and keeps the lock; past 85 % of the way it unlocks — right to left in Arabic.)
-      { const dir = lang === 'ar' ? -1 : 1; if ((await st()).unlock === false) { await tap(sg.cx, sg.cy); await sleep(300); }
+      // (A10: the knob slid half way comes back and keeps the lock; past 85 % of the way it unlocks — left to right in Arabic too.)
+      { const dir = 1; /* (C32: left to right in Arabic too, as every player control) */ if ((await st()).unlock === false) { await tap(sg.cx, sg.cy); await sleep(300); }
         let kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 60, kb.cy], 8); await sleep(450); s = await st();
         ok('slide to unlock: let go part way, still locked, the knob back', s.locked && Math.abs((await rectOf('.kt-su-knob')).cx - kb.cx) < 2, s);
         kb = await rectOf('.kt-su-knob'); await drag([kb.cx, kb.cy], [kb.cx + dir * 170, kb.cy], 12); await sleep(1200); s = await st(); }
@@ -267,10 +273,12 @@ const bottomOrder = new Map();
         await tapBtn(fb); await sleep(600); s = await st(); const mid = await p.evaluate((q) => { const e = document.querySelector(q); return e ? e.innerHTML + e.getAttribute('aria-label') : null; }, fb);
         ok('full screen: the player is marked full and the button now shows the way out (icon or label changed)', s.full ? mid !== before : true, [s.full]);
         if (s.full) { await showControls(); await tapBtn(fb); await sleep(500); ok('full screen: pressed again, back to normal', !(await st()).full); } }
-      { await showControls(); const sgd = await rectOf('.kt-stage'); const hb = (await st()).hidden; const tb = (await st()).t; const dx = sgd.x + sgd.w * 0.9, dy = sgd.cy - 120; let oval = null; if (pc) await p.mouse.dblclick(dx, dy); else { await tap(dx, dy); await sleep(60); await tap(dx, dy); await sleep(150); oval = await p.evaluate(() => { const e = document.querySelector('.kt-dtap'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { right: e.classList.contains('right'), tri: e.querySelectorAll('.kt-dtap-tri svg').length, text: e.textContent, x: r.x, w: r.width }; }); await shot('dtap'); } await sleep(600); s = await st();
+      // (The device drive, tests/drive/mpvandroid.mjs, opens the subtitles sheet by the layout capsules' button.)
+      if (!pc) { await showControls(); const sb = await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top [data-lbtn="subs"]'); const r = b?.getBoundingClientRect(); return b ? { w: r.width, h: r.height, old: !!document.querySelector('.kt-ph-tools') } : null; }); ok('phone: the subtitles button is a top capsule\'s [data-lbtn="subs"] (no old .kt-ph-tools box)', !!sb && sb.w > 0 && !sb.old, sb); }
+      { await showControls(); const sgd = await rectOf('.kt-stage'); const hb = (await st()).hidden; const tb = (await st()).t; const dx = sgd.x + sgd.w * 0.9, dy = sgd.cy - 120; let oval = null; if (pc) await p.mouse.dblclick(dx, dy); else { await tap(dx, dy); await sleep(60); await tap(dx, dy); await sleep(150); oval = await p.evaluate(() => { const e = document.querySelector('.kt-dtap'); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { right: e.classList.contains('right'), capsule: e.classList.contains('capsule'), chev: e.querySelectorAll('.kt-dtap-cap svg').length, tri: e.querySelectorAll('.kt-dtap-tri svg').length, text: e.textContent, x: r.x, w: r.width }; }); await shot('dtap'); } await sleep(600); s = await st();
         // (A computer's mouse — another player's stage —: a double click is full screen, not a seek.)
         if (pc) { ok('a double click on the picture goes full screen (no seek)', s.full && Math.abs(s.t - tb) < 2, [tb, s.t, s.full]); await p.mouse.dblclick(dx, dy); await sleep(600); ok('… and back', !(await st()).full); }
-        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok('phone: the double tap shows an oval on the right side, three triangles and +10s (in Arabic too)', !!oval && oval.right && oval.tri === 3 && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
+        else { ok('a double tap on the forward side seeks ahead and does not also toggle the controls', s.t - tb > 4 && s.hidden === hb, [tb, s.t, hb, s.hidden]); ok(ovalLook ? 'phone: the double tap (oval look) shows an oval on the right side, three triangles and +10s' : 'phone: the double tap (default capsule look) shows a capsule on the right side, a chevron and +10s', !!oval && oval.right && (ovalLook ? !oval.capsule && oval.tri === 3 : oval.capsule && oval.chev >= 1 && oval.tri === 0) && /\+\s?[1١][0٠]s/.test(oval.text) && oval.x > W / 2, oval); } }
       // ----- the level at the side while volume or brightness changes
       // (A computer: the volume card at the top — pc/hud.ts.)
       if (pc) { await p.keyboard.press('ArrowUp'); await sleep(150); const lv = await p.evaluate(() => { const l = document.querySelector('.pcx-hud-vol.on'); return l ? { txt: l.textContent, fill: l.querySelector('.pcx-hud-fill').style.width } : null; }); ok('PC: the volume keys show the volume card at the top', !!lv && /\d/.test(lv.txt), lv); await shot('level'); await sleep(1300); ok('PC: the card goes away by itself', await p.evaluate(() => !document.querySelector('.pcx-hud-vol.on'))); }
@@ -280,7 +288,10 @@ const bottomOrder = new Map();
       await showControls(); await tapBtn('.kt-play'); await sleep(300); s = await st(); ok('buffering: a press on Play still works and the icons agree', s.playIcon === s.bigIcon, s);
       await p.evaluate(() => document.querySelector('.kt-video').dispatchEvent(new Event('canplay'))); await sleep(100); ok('buffering: the spinner clears on canplay', !(await st()).busy);
       await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await sleep(200); s = await st(); ok('floating window: controls hidden and marked', s.pip && s.hidden, s);
-      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window: the controls are shown again', !s.pip && !s.hidden, s);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window while playing: the controls stay hidden (C22)', !s.pip && !s.paused && s.hidden, s);
+      await p.evaluate(() => document.querySelector('.kt-video').pause()); await sleep(150);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: true }))); await sleep(200);
+      await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktpip', { detail: false }))); await sleep(300); s = await st(); ok('back from the floating window while paused: the controls are shown again', !s.pip && s.paused && !s.hidden, s);
 
       // ===== 6. time labels with a two hour video
       await p.evaluate(() => { const v = document.querySelector('.kt-video'); Object.defineProperty(v, 'duration', { get: () => 7384, configurable: true }); Object.defineProperty(v, 'currentTime', { get: () => 3725, set() {}, configurable: true }); v.dispatchEvent(new Event('timeupdate')); });
@@ -293,7 +304,7 @@ const bottomOrder = new Map();
       const bx = await p.evaluate(BOXES); ok('after turning: every control inside the screen', bx.every((x) => x.x >= -0.5 && x.x + x.w <= lw + 0.5 && x.y >= -0.5 && x.y + x.h <= lh + 0.5), bx.filter((x) => x.x + x.w > lw || x.y + x.h > lh).slice(0, 4));
       const bh = await p.evaluate(() => document.querySelector('.kt-bottom').getBoundingClientRect().height + document.querySelector('.kt-top').getBoundingClientRect().height); ok('after turning: the top and bottom bars leave at least 45% of the height for the picture', bh <= lh * 0.55, [Math.round(bh), lh]);
       const fitL = await p.evaluate(() => { const row = document.querySelector('.kt-row.buttons, .kt-row.pcx-row'); const rr = row.getBoundingClientRect(); return [...row.querySelectorAll(':scope > *, .kt-tools > *, .kt-transport > *, .kt-ph-cap > *')].filter((c) => { const r = c.getBoundingClientRect(); return r.width && (r.right > rr.right + 0.5 || r.left < rr.left - 0.5); }).map((c) => c.getAttribute('aria-label') || c.className); }); ok('after turning: the bottom row has nothing partly outside it', !fitL.length, fitL);
-      if (!pc) { const one = await p.evaluate(() => { const ti = document.querySelector('.kt-ph-head .kt-title'); if (!ti) return null; const was = ti.textContent; ti.textContent = 'A.Very.Long.Show.S01E10.Some.Episode.Name.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264.MSubs-Group.Another.Tag.mkv'; const h = document.querySelector('.kt-ph-head').getBoundingClientRect(), t = document.querySelector('.kt-ph-tools').getBoundingClientRect(); const r = { sameLine: Math.abs(h.top - t.top) <= 1, apart: h.right <= t.left + 0.5 || t.right <= h.left + 0.5, tools: Math.round(t.width) }; ti.textContent = was; return r; }); ok('after turning: a long name is cut short on the tools\' line, never pushing them under it', !one || (one.sameLine && one.apart), one); }
+      if (!pc) { const one = await p.evaluate(() => { const ti = document.querySelector('.kt-ph-head .kt-title'); if (!ti) return null; const was = ti.textContent; ti.textContent = 'A.Very.Long.Show.S01E10.Some.Episode.Name.1080p.NF.WEB-DL.DUAL.DDP5.1.H.264.MSubs-Group.Another.Tag.mkv'; const h = document.querySelector('.kt-ph-head').getBoundingClientRect(), t = document.querySelector('.kt-top .kt-rg.tr').getBoundingClientRect(); const r = { sameLine: Math.abs(h.top - t.top) <= 1, apart: h.right <= t.left + 0.5 || t.right <= h.left + 0.5, tools: Math.round(t.width) }; ti.textContent = was; return r; }); ok('after turning: a long name is cut short on the tools\' line, never pushing them under it', !one || (one.sameLine && one.apart), one); }
       await shot('landscape'); await p.setViewportSize({ width: W, height: H }); await sleep(500);
 
       // ===== 8. title of 90 characters

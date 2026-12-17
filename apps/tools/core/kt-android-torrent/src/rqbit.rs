@@ -12,7 +12,8 @@
 //! SessionOptions.listen_port_range; `nodhtfile` SessionOptions.disable_dht_persistence; `limits`
 //! SessionOptions.ratelimits (LimitsConfig { upload_bps, download_bps }); `trackers` AddTorrentOptions.trackers;
 //! `listonly` AddTorrentOptions.list_only → AddTorrentResponse::ListOnly(r) with r.info.name / r.info.files;
-//! `fileprog` TorrentStats.file_progress; `upload` TorrentStats.uploaded_bytes; and the features' build itself
+//! `fileprog` TorrentStats.file_progress; `upload` TorrentStats.uploaded_bytes; `peeropts` AddTorrentOptions.peer_opts
+//! (PeerConnectionOptions) and .force_tracker_interval — the PC's shapes, never built with Android's features; and the features' build itself
 //! (no default features, «rust-tls»).
 //!
 //! ONE Tokio runtime (`rt`, two workers): librqbit spawns tasks from its calls and its drops, so every call runs inside
@@ -158,6 +159,16 @@ pub fn meta(_magnet: &str) -> Result<Meta, String> {
 
 pub fn add(src: &Src, folder: &str, only: Option<&[usize]>) -> Result<Added, String> {
     let s = session()?;
+    // (A magnet carries the app's trackers in itself: librqbit drops AddTorrentOptions.trackers for a magnet, and where
+    // UDP and the DHT are blocked its HTTPS trackers are the only way to peers — magnet.rs.)
+    let embedded;
+    let src: &Src = match src {
+        Src::Magnet(m) => {
+            embedded = Src::Magnet(crate::magnet::embed_trackers(m, &TRACKERS.get().map(|t| lock(t).clone()).unwrap_or_default()));
+            &embedded
+        }
+        other => other,
+    };
     let (rid, h) = run(|rt| -> Result<(usize, Handle), String> {
         let opts = librqbit::AddTorrentOptions {
             only_files: only.map(|o| o.to_vec()),
@@ -166,6 +177,13 @@ pub fn add(src: &Src, folder: &str, only: Option<&[usize]>) -> Result<Added, Str
             // (UNPROVEN, «trackers»: the app's extra trackers.)
             #[cfg(feature = "trackers")]
             trackers: extra_trackers(),
+            // («peeropts», the PC's stream_rqbit.rs shapes: a peer that does not connect in 4 s or goes quiet 10 s is
+            // let go for another — librqbit's defaults wait far longer on a dead one; the trackers asked again every
+            // 5 minutes whatever interval they gave, so new peers keep coming to a slow swarm.)
+            #[cfg(feature = "peeropts")]
+            peer_opts: Some(librqbit::PeerConnectionOptions { connect_timeout: Some(Duration::from_secs(4)), read_write_timeout: Some(Duration::from_secs(10)), keep_alive_interval: None }),
+            #[cfg(feature = "peeropts")]
+            force_tracker_interval: Some(Duration::from_secs(300)),
             ..Default::default()
         };
         let resp = rt.block_on(s.add_torrent(add_of!(src), Some(opts))).map_err(|e| format!("rqbit: {:#}", e))?;

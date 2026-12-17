@@ -25,7 +25,7 @@ export const packsHere = (): boolean => !!(plug() || desk());
 /** The packs this platform has (the desktop has only ffmpeg: yt-dlp there is a single program). */
 // (The Tauri shell also has «deno», yt-dlp's JavaScript runtime — Electron gives yt-dlp its own Node.)
 // (Tools 0.24: «gif», the High-quality GIF add-on, where the shell or the phone can run it — kt:gifAddon / gifPack.)
-export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : [])] : []);
+export const packNames = (): PackName[] => (desk() ? ['ffmpeg', ...(mpvPackHere() ? ['mpv', 'shaders'] as PackName[] : []), ...((window.kurokawaTools as unknown as { videoJsRuntime?: unknown })?.videoJsRuntime ? ['deno' as PackName] : []), ...(gifPackHere() ? ['gif' as PackName] : [])] : plug() ? ['python', 'ffmpeg', 'mpv', ...(gifPackHere() ? ['gif' as PackName] : []), 'shaders'] : []);
 /** Whether this computer gets the in-app player's mpv as a pack (Windows, a shell with mpv inside the window). */
 export function mpvPackHere(): boolean { const d = window.kurokawaTools as unknown as { mpvAvailable?: unknown; packStatus?: unknown; os?: string } | undefined; return !!d?.packStatus && typeof d.mpvAvailable === 'function' && (d.os === 'windows' || d.os === 'win32'); }
 /** Whether this build can run the High-quality GIF add-on (a computer's shell with kt:gifAddon, a phone with gifPack). */

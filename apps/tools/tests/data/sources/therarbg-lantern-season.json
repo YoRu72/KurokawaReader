@@ -1,0 +1,53 @@
+{
+ "links": {
+  "next": null,
+  "previous": null
+ },
+ "page_size": 50,
+ "count": 3,
+ "total": 3,
+ "results": [
+  {
+   "pk": "b1",
+   "n": "Lantern Harbor S01 COMPLETE 1080p WEB x265-QUAY",
+   "a": 1797200000,
+   "c": "TV",
+   "s": 16106127360,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 30,
+   "le": 2,
+   "i": "tt9900001",
+   "h": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+   "tg": []
+  },
+  {
+   "pk": "b2",
+   "n": "Lantern Harbor S01E02 MULTi 1080p WEB x264-FR",
+   "a": 1797100000,
+   "c": "TV",
+   "s": 1710612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 55,
+   "le": 4,
+   "i": "tt9900001",
+   "h": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+   "tg": []
+  },
+  {
+   "pk": "b3",
+   "n": "Lantern Harbor S03E01 1080p WEB",
+   "a": 1797300000,
+   "c": "TV",
+   "s": 1610612736,
+   "t": "/x.jpg",
+   "u": "DHT",
+   "se": 5,
+   "le": 1,
+   "i": "tt9900001",
+   "h": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+   "tg": []
+  }
+ ]
+}

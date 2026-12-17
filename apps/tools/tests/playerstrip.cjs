@@ -40,17 +40,18 @@ const serve = () => http.createServer((req, res) => {
 let fails = 0; const check = (what, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + what + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 400))); if (!c) fails++; };
 const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(450); await p.screenshot({ path: path.join(SHOTS, `PL1-${name}.png`) }); } };
 
-async function run(br, port, form, lang) {
+async function run(br, port, form, lang, look) {
   const L = `${form} ${lang}:`; const pc = form === 'pc';
   const ctx = await br.newContext({ viewport: pc ? { width: 1280, height: 800 } : { width: Number(process.env.KT_W) || 412, height: 915 }, hasTouch: !pc, isMobile: !pc, deviceScaleFactor: 1, acceptDownloads: true });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript(([port, lang, theme]) => {
+  await p.addInitScript(([port, lang, theme, look]) => {
+    if (look) localStorage.setItem('kt.player', JSON.stringify(look));
     localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', uiMode: theme, lang })); localStorage.setItem('kt.firstrun', '1');
     const task = { id: 'v', kind: 'http', name: 'clip.webm', source: { url: 'https://x/clip.webm' }, dir: '/sdcard/Download', state: 'done', done: 1, total: 1, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: 'clip.webm', size: 1, done: 1, priority: 1 }], addedAt: Date.now() - 60e3, doneAt: Date.now() - 30e3 };
     const api = { orientation: async (o) => { (window.__turns ||= []).push(o.to); return {}; }, addListener: () => Promise.resolve({ remove() {} }), list: async () => ({ tasks: [task] }), localUrl: async (o) => ({ url: `http://127.0.0.1:${port}/media/${o.path.split('/').pop()}` }), siblings: async () => ({ paths: ['/sdcard/Download/clip.srt'] }), httpRequest: async (o) => { const r = await fetch(o.url); return { status: r.status, headers: {}, body: await r.text() }; } };
     const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
-  }, [port, lang, THEME]);
+  }, [port, lang, THEME, look]);
   await p.goto(`http://127.0.0.1:${port}/`); await p.waitForSelector('.task-card');
   await p.evaluate(() => [...document.querySelectorAll('.task-card button')].find((b) => /Play|تشغيل/.test(b.getAttribute('aria-label') || ''))?.click());
   await p.waitForSelector('.kt-player video.kt-video'); await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 0.3, null, { timeout: 15000 });
@@ -63,6 +64,7 @@ async function run(br, port, form, lang) {
     return p.evaluate((id) => { const b = document.querySelector(`.kt-tool-grid button[data-tool="${id}"]`); if (b) { b.click(); return true; } return false; }, id); };
   // (GAP: the sizewalk's own touch rule over what is on screen, and every strip button 8 px inside its strip's edge.)
   const gaps = async (name) => { const f = await G.check(p, { pc, rtl: lang === 'ar', scope: '.kt-fstrip, .kt-shotpad' }); const edge = await p.evaluate(() => [...document.querySelectorAll('.kt-fstrip')].flatMap((st) => { const R = st.getBoundingClientRect(); return [...st.querySelectorAll('.kt-fs-btn')].filter((b) => b.getBoundingClientRect().width).map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.left - R.left, R.right - r.right, r.top - R.top, R.bottom - r.bottom); }); })); for (const x of f) console.log(`GAP ${L} ${name} | ${x}`); check(`${L} ${name}: no controls touching, strip buttons 8 px inside their strip`, !f.length && edge.every((e) => e >= 8 - 0.01), { f, edge: edge.filter((e) => e < 8) }); };
+  if (look) { await lookCheck(p, L, wake, tool, look.subBackground === 'shadow'); check(`${L} no page errors`, !errors.length, errors); await ctx.close(); return; }
   // ---- the sheet
   await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad', { timeout: 4000 });
   const sheet = await p.evaluate(() => { const acts = [...document.querySelectorAll('.kt-shotpad .kt-fp-acts .btn')]; const ti = document.querySelector('.kt-shotpad .kt-fp-title'); return { acts: acts.map((b) => [b.textContent.trim(), Math.round(b.getBoundingClientRect().width)]), titleH: ti.getBoundingClientRect().height, touching: acts.some((b) => { const r = b.getBoundingClientRect(); return [...b.children].some((c) => { const q = c.getBoundingClientRect(); return q.right > r.right + 1 || q.left < r.left - 1; }); }) }; });
@@ -97,9 +99,11 @@ async function run(br, port, form, lang) {
     const A = await img(on), B = await img(off); let top = A.h, minX = A.w, maxX = 0, n = 0;
     for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const i = (y * A.w + x) * 4; if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) > 60) { n++; if (y < top) top = y; if (x < minX) minX = x; if (x > maxX) maxX = x; } }
     // (The same line drawn as the player draws it, in the default face and in the fallback: whose width matches?)
-    const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); const size = Math.round((A.h / 18) * ((P.subSize ?? 100) / 100));
-    const ink = (font) => { const c = new OffscreenCanvas(A.w, size * 3); const g = c.getContext('2d'); g.font = `500 ${size}px ${font}`; g.direction = 'rtl'; return g.measureText(line).width; };
-    await document.fonts.load(`500 ${size}px "KFGQPC Uthman Taha Naskh"`, line);
+    // (At the page's size: its em 5.8 % of the picture on screen, 15–84 px there, scaled to the saved frame; weight 600.)
+    const P = JSON.parse(localStorage.getItem('kt.player') || '{}'); const k = (P.subSize ?? 100) / 100; const vh = parseFloat(getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--vr-h')) || 0;
+    const size = vh > 0 ? Math.min(84, Math.max(15, vh * 0.058 * k)) * (A.h / vh) : A.h * 0.058 * k;
+    const ink = (font) => { const c = new OffscreenCanvas(A.w, size * 3); const g = c.getContext('2d'); g.font = `600 ${size}px ${font}`; g.direction = 'rtl'; return g.measureText(line).width; };
+    await document.fonts.load(`600 ${size}px "KFGQPC Uthman Taha Naskh"`, line);
     return { w: A.w, h: A.h, n, top, inkW: maxX - minX, uth: ink('"KFGQPC Uthman Taha Naskh"'), fb: ink('sans-serif') };
   }, [on, off, LINE]);
   check(`${L} saved at the video's own size`, px.w === 640 && px.h === 360, px);
@@ -230,8 +234,24 @@ async function run(br, port, form, lang) {
   check(`${L} no page errors`, !errors.length, errors);
   await ctx.close();
 }
+/** The saved picture takes the text colour's and the outline colour's own opacity (the style's colour cards): both at 0
+ *  — the line invisible on screen — and the saved frame with subtitles ON is the same as OFF (no ink, no stroke). */
+async function lookCheck(p, L, wake, tool, shadow) {
+  await wake(); await tool('shot'); await p.waitForSelector('.kt-shotpad', { timeout: 4000 });
+  await p.click('.kt-shotpad [data-act="float"]'); await p.waitForSelector('.kt-fstrip[data-strip="frames"]');
+  const btn = '.kt-fstrip[data-strip="frames"] [data-id="subs"]'; if ((await p.getAttribute(btn, 'aria-pressed')) !== 'true') await p.click(btn);
+  const save = async () => { const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.click('.kt-fstrip[data-strip="frames"] [data-id="shot"]')]); const f = path.join(MEDIA, `${Date.now()}.png`); await dl.saveAs(f); return fs.readFileSync(f).toString('base64'); };
+  const on = await save(); await p.click(btn); const off = await save();
+  const n = await p.evaluate(async ([on, off]) => {
+    const img = async (b64) => { const bm = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()); const c = new OffscreenCanvas(bm.width, bm.height); const g = c.getContext('2d'); g.drawImage(bm, 0, 0); return { w: bm.width, h: bm.height, d: g.getImageData(0, 0, bm.width, bm.height).data }; };
+    const A = await img(on), B = await img(off); let n = 0; for (let i = 0; i < A.d.length; i += 4) if (Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]) > 60) n++; return n;
+  }, [on, off]);
+  // (The shadow look: a see-through text colour keeps its drop shadow, as CSS text-shadow does on screen.)
+  if (shadow) check(`${L} the shadow look with the text colour at 0 % opacity: the line's drop shadow still in the saved picture`, n > 20, n);
+  else check(`${L} the text and outline colours at 0 % opacity: the saved picture with subtitles is the same as without (as on screen)`, n < 20, n);
+}
 (async () => {
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  try { for (const f of FORMS) for (const l of LANGS) await run(br, port, f, l); } catch (e) { console.log('FAIL', e); fails++; }
+  try { for (const f of FORMS) for (const l of LANGS) await run(br, port, f, l); await run(br, port, FORMS[0], LANGS[0], { frameSubs: true, subColorAlpha: 0, subOutlineAlpha: 0, subBackground: 'none' }); await run(br, port, FORMS[0], LANGS[0], { frameSubs: true, subColorAlpha: 0, subOutlineAlpha: 0, subBackground: 'shadow' }); } catch (e) { console.log('FAIL', e); fails++; }
   await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

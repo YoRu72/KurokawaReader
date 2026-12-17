@@ -16,6 +16,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,7 +36,13 @@ import java.util.concurrent.atomic.AtomicLong;
  * JSON the page knows; `tasksChanged` events carry the whole list as it moves. Also: a plain file download with
  * progress (`downloadFile`, for an app's APK), the installer, the device's ABIs, another app's presence.
  */
-@CapacitorPlugin(name = "KurokawaTools")
+// (The phone's videos asked through Capacitor's own permission request, so mediaAccess({ask}) answers after the
+// system's dialog. One alias per permission: only those the Android version has are asked, and all are in the manifest.)
+@CapacitorPlugin(name = "KurokawaTools", permissions = {
+    @Permission(alias = "mediaVideo", strings = { "android.permission.READ_MEDIA_VIDEO" }),
+    @Permission(alias = "mediaPicked", strings = { "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" }),
+    @Permission(alias = "mediaStorage", strings = { "android.permission.READ_EXTERNAL_STORAGE" })
+})
 public class KtPlugin extends Plugin {
     private KtEngine engine;
     private final ExecutorService bg = Executors.newCachedThreadPool();
@@ -62,7 +70,7 @@ public class KtPlugin extends Plugin {
     }
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = false; }
-    @Override protected void handleOnDestroy() { stopTurnWatch(); super.handleOnDestroy(); }
+    @Override protected void handleOnDestroy() { stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
     @Override protected void handleOnResume() { super.handleOnResume(); visible = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
@@ -129,8 +137,43 @@ public class KtPlugin extends Plugin {
             String url = KtShare.get().start(paths, names); JSObject r = new JSObject(); r.put("url", url); r.put("files", KtShare.get().fileCount()); call.resolve(r);
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
+    /** A video handed in by another app (MainActivity handMedia, KtHanded): taken by the page — at its start, before its
+     *  first screen, and on each «kt:handed» event. */
+    @PluginMethod public void takePlay(PluginCall call) { try { call.resolve(new JSObject(KtHanded.take())); } catch (org.json.JSONException e) { call.resolve(); } }
     /** The player closed on something another app asked to play: its position handed back (MainActivity). */
     @PluginMethod public void playerDone(PluginCall call) { android.app.Activity a = getActivity(); if (a instanceof MainActivity) ((MainActivity) a).playerDone(call.getInt("position", 0), call.getInt("duration", 0), call.getString("endBy", "user")); call.resolve(); }
+    /** The other apps on this network that answer the LAN finder's probe (KtLanRules; the computer's remote.rs answers
+     *  while its phone remote is on): [{ id, name, plat, ver, host, port }], this phone left out. */
+    @PluginMethod public void lanFind(PluginCall call) {
+        final int ms = Math.max(400, Math.min(5000, call.getInt("ms", 1500)));
+        new Thread(() -> {
+            JSArray out = new JSArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+            try (java.net.DatagramSocket so = new java.net.DatagramSocket()) {
+                so.setBroadcast(true); so.setSoTimeout(150);
+                java.util.List<java.net.InetAddress> to = new java.util.ArrayList<>(); to.add(java.net.InetAddress.getByName("255.255.255.255"));
+                String sb = KtLanRules.subnetBroadcast(KtRemote.localIp()); if (sb != null) to.add(java.net.InetAddress.getByName(sb));
+                long end = System.currentTimeMillis() + ms, nextProbe = 0; byte[] buf = new byte[2048];
+                while (System.currentTimeMillis() < end) {
+                    // (Asked three times over the window: a probe can be lost on Wi-Fi.)
+                    if (System.currentTimeMillis() >= nextProbe) { for (java.net.InetAddress a : to) { try { so.send(new java.net.DatagramPacket(KtLanRules.PROBE, KtLanRules.PROBE.length, a, KtLanRules.DISCOVER_PORT)); } catch (java.io.IOException ignored) {} } nextProbe = System.currentTimeMillis() + ms / 3 + 1; }
+                    java.net.DatagramPacket pk = new java.net.DatagramPacket(buf, buf.length);
+                    try { so.receive(pk); } catch (java.net.SocketTimeoutException e) { continue; }
+                    KtLanRules.Peer p = KtLanRules.parse(pk.getData(), pk.getLength()); if (p == null || !(pk.getAddress() instanceof java.net.Inet4Address) || !seen.add(p.id)) continue;
+                    JSObject o = new JSObject(); o.put("id", p.id); o.put("name", p.name); o.put("plat", p.plat); o.put("ver", p.ver); o.put("host", pk.getAddress().getHostAddress()); o.put("port", p.port); out.put(o);
+                }
+            } catch (Exception e) { /* no network: none found */ }
+            JSObject r = new JSObject(); r.put("peers", out); call.resolve(r);
+        }, "kt-lan-find").start();
+    }
+    /** This phone as the LAN finder shows it to others: { id (kept), name, plat, ver }. */
+    @PluginMethod public void lanIdentity(PluginCall call) {
+        android.content.SharedPreferences sp = getContext().getSharedPreferences("kt_lan", android.content.Context.MODE_PRIVATE); String id = sp.getString("id", null);
+        if (id == null || id.length() != 16) { byte[] b = new byte[8]; new java.security.SecureRandom().nextBytes(b); StringBuilder x = new StringBuilder(); for (byte v : b) x.append(String.format(java.util.Locale.ROOT, "%02x", v)); id = x.toString(); sp.edit().putString("id", id).apply(); }
+        String name = null; try { name = android.provider.Settings.Global.getString(getContext().getContentResolver(), "device_name"); } catch (Exception ignored) {}
+        if (name == null || name.trim().isEmpty()) name = android.os.Build.MODEL;
+        String ver = ""; try { ver = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        JSObject r = new JSObject(); r.put("id", id); r.put("name", name == null ? "Android" : name.trim()); r.put("plat", "android"); r.put("ver", ver == null ? "" : ver); call.resolve(r);
+    }
     @PluginMethod public void shareWifiStop(PluginCall call) { KtShare.get().stop(); call.resolve(); }
     @PluginMethod public void shareWifiStatus(PluginCall call) { KtShare s = KtShare.get(); JSObject r = new JSObject(); r.put("running", s.running()); r.put("url", s.url()); r.put("sent", s.sentBytes()); r.put("hits", s.hitCount()); call.resolve(r); }
     @PluginMethod public void shareFile(PluginCall call) {
@@ -870,13 +913,18 @@ public class KtPlugin extends Plugin {
                 final boolean side = o == KtTurn.SENSOR_LANDSCAPE; final long[] since = { 0 };
                 turnWatch = new android.view.OrientationEventListener(a) { @Override public void onOrientationChanged(int deg) {
                     if (!KtTurn.held(deg, side)) { since[0] = 0; return; } long now = android.os.SystemClock.uptimeMillis(); if (since[0] == 0) { since[0] = now; return; } if (now - since[0] < 600) return;
-                    boolean auto = false; try { auto = android.provider.Settings.System.getInt(a.getContentResolver(), android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 1; } catch (Throwable ignored) {}
-                    stopTurnWatch(); if (auto) a.runOnUiThread(() -> { try { a.setRequestedOrientation(KtTurn.FULL_USER); } catch (Throwable ignored) {} });
+                    stopTurnWatch(); a.runOnUiThread(() -> { try { a.setRequestedOrientation(KtTurn.FULL_SENSOR); } catch (Throwable ignored) {} });
                 } };
                 if (turnWatch.canDetectOrientation()) turnWatch.enable(); else turnWatch = null;
             }
             JSObject r = new JSObject(); r.put("requested", o); call.resolve(r);
         } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
+    }
+    /** The screen kept awake while a video plays (the web view has no wake lock of its own): on at play, off at pause
+     *  and when the player closes — the phone's own sleep timer counts again. */
+    @PluginMethod public void keepScreen(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> { try { android.view.Window w = getActivity().getWindow(); if (on) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } });
     }
     /* ---------- the player's floating window (picture in picture): now, or by itself when the app is left playing ---------- */
     /** The floating window's buttons (another player's): back 10 s, play or pause, on 10 s — broadcasts MainActivity hands
@@ -899,6 +947,9 @@ public class KtPlugin extends Plugin {
                 b.setActions(acts);
             } catch (Throwable ignored) {}
         }
+        // (C22: where the picture is on screen — the letterboxed video, in window pixels, from the page —: the system
+        // shrinks from it into the window instead of from the whole screen.)
+        int[] rr = MainActivity.pipRect; if (rr != null && rr[2] > 0 && rr[3] > 0) try { b.setSourceRectHint(new android.graphics.Rect(rr[0], rr[1], rr[0] + rr[2], rr[1] + rr[3])); } catch (Throwable ignored) {}
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(true);
         return b.build();
     }
@@ -906,7 +957,11 @@ public class KtPlugin extends Plugin {
     private static void pipState(PluginCall call) {
         MainActivity.pipActions = Boolean.TRUE.equals(call.getBoolean("actions", MainActivity.pipActions));
         MainActivity.pipPlaying = Boolean.TRUE.equals(call.getBoolean("playing", MainActivity.pipPlaying));
+        Integer rx = call.getInt("rx"), ry = call.getInt("ry"), rw = call.getInt("rw"), rh = call.getInt("rh");
+        if (rx != null && ry != null && rw != null && rh != null) MainActivity.pipRect = new int[] { rx, ry, rw, rh };
     }
+    /** The player up on screen (on) or not: the volume keys move its card instead of Android's panel (MainActivity). */
+    @PluginMethod public void playerKeys(PluginCall call) { MainActivity.playerKeys = Boolean.TRUE.equals(call.getBoolean("on", false)); call.resolve(); }
     @PluginMethod public void pip(PluginCall call) {
         if (android.os.Build.VERSION.SDK_INT < 26) { call.reject("unsupported"); return; }
         final int w = call.getInt("w", 16), h = call.getInt("h", 9); pipState(call);
@@ -1108,9 +1163,13 @@ public class KtPlugin extends Plugin {
                     // (A file the app can read where it is — shared storage, with the access it has — is used there: an
                     // archive or an app is read in place, the HatchZip way, not copied first.)
                     File real = realFile(u); if (real != null) { paths.put(real.getAbsolutePath()); continue; }
-                    File dir = new File(engine().defaultDir(), "Archives"); dir.mkdirs(); File out = new File(dir, name);
+                    // (The provider's name cleaned and never over another file; copied whole under a temporary name first,
+                    // so a copy cut off half-way leaves nothing that looks like the file.)
+                    File dir = new File(engine().defaultDir(), "Archives"); dir.mkdirs(); File out = KtFiles.keepBoth(new File(dir, KtNameSafe.plainName(name))); File part = new File(out.getPath() + KtNameSafe.TEMP_SUFFIX);
                     // (A file already in the app's folders is used where it is; anything else is copied in.)
-                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(out)) { byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    try (java.io.InputStream in = getContext().getContentResolver().openInputStream(u); java.io.OutputStream os = new java.io.FileOutputStream(part)) { if (in == null) throw new java.io.IOException("cannot read"); byte[] b = new byte[1 << 16]; int n; while ((n = in.read(b)) > 0) os.write(b, 0, n); }
+                    catch (Exception e) { part.delete(); throw e; }
+                    if (!part.renameTo(out)) { part.delete(); throw new java.io.IOException("rename"); }
                     paths.put(out.getAbsolutePath());
                 }
                 JSObject r = new JSObject(); r.put("paths", paths); call.resolve(r);
@@ -1602,24 +1661,34 @@ public class KtPlugin extends Plugin {
     /* ---------- the video library: the phone's videos, from Android's media index ---------- */
     private static String mediaPerm() { return Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_VIDEO" : "android.permission.READ_EXTERNAL_STORAGE"; }
     /** Whether the app may read the phone's videos (all of them, or only those picked — Android 14's choice); asked
-     *  when `ask` is set (the system's own dialog; its answer read again by the page). */
+     *  when `ask` is set: the system's own dialog, and the call answered with its outcome once it is closed. */
     @PluginMethod public void mediaAccess(PluginCall call) {
+        boolean all = getContext().checkSelfPermission(mediaPerm()) == PackageManager.PERMISSION_GRANTED;
+        if (!all && Boolean.TRUE.equals(call.getBoolean("ask", false)) && getActivity() != null) {
+            String[] aliases = Build.VERSION.SDK_INT >= 34 ? new String[] { "mediaVideo", "mediaPicked" } : Build.VERSION.SDK_INT >= 33 ? new String[] { "mediaVideo" } : new String[] { "mediaStorage" };
+            requestPermissionForAliases(aliases, call, "mediaPermResult");
+            return;
+        }
+        mediaAccessAnswer(call);
+    }
+    @PermissionCallback private void mediaPermResult(PluginCall call) { if (call != null) mediaAccessAnswer(call); }
+    private void mediaAccessAnswer(PluginCall call) {
         android.content.Context c = getContext(); boolean all = c.checkSelfPermission(mediaPerm()) == PackageManager.PERMISSION_GRANTED;
         boolean some = Build.VERSION.SDK_INT >= 34 && c.checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED;
-        if (!all && Boolean.TRUE.equals(call.getBoolean("ask", false)) && getActivity() != null) {
-            String[] want = Build.VERSION.SDK_INT >= 34 ? new String[] { mediaPerm(), "android.permission.READ_MEDIA_VISUAL_USER_SELECTED" } : new String[] { mediaPerm() };
-            getActivity().requestPermissions(want, 4711);
-        }
         JSObject r = new JSObject(); r.put("granted", all); r.put("partial", !all && some); call.resolve(r);
     }
     /** The phone's videos (newest first): path, name, folder, length, size, picture size, when changed. */
     @PluginMethod public void mediaVideos(PluginCall call) {
         bg.execute(() -> {
             JSArray out = new JSArray();
-            String[] cols = { android.provider.MediaStore.Video.Media._ID, android.provider.MediaStore.Video.Media.DATA, android.provider.MediaStore.Video.Media.DISPLAY_NAME, android.provider.MediaStore.Video.Media.BUCKET_DISPLAY_NAME, android.provider.MediaStore.Video.Media.DURATION, android.provider.MediaStore.Video.Media.SIZE, android.provider.MediaStore.Video.Media.WIDTH, android.provider.MediaStore.Video.Media.HEIGHT, android.provider.MediaStore.Video.Media.DATE_MODIFIED };
+            String[] cols = { android.provider.MediaStore.Video.Media._ID, android.provider.MediaStore.Video.Media.DATA, android.provider.MediaStore.Video.Media.DISPLAY_NAME, android.provider.MediaStore.Video.Media.BUCKET_DISPLAY_NAME, android.provider.MediaStore.Video.Media.DURATION, android.provider.MediaStore.Video.Media.SIZE, android.provider.MediaStore.Video.Media.WIDTH, android.provider.MediaStore.Video.Media.HEIGHT, android.provider.MediaStore.Video.Media.DATE_MODIFIED, Build.VERSION.SDK_INT >= 29 ? "orientation" : android.provider.MediaStore.Video.Media.DATE_MODIFIED };
             try (android.database.Cursor cu = getContext().getContentResolver().query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null, android.provider.MediaStore.Video.Media.DATE_MODIFIED + " DESC")) {
                 if (cu != null) while (cu.moveToNext() && out.length() < 20000) {
-                    JSObject o = new JSObject(); o.put("id", cu.getLong(0)); o.put("path", cu.getString(1)); o.put("name", cu.getString(2)); o.put("folder", cu.getString(3)); o.put("duration", cu.getLong(4)); o.put("size", cu.getLong(5)); o.put("width", cu.getInt(6)); o.put("height", cu.getInt(7)); o.put("mtime", cu.getLong(8) * 1000); out.put(o);
+                    JSObject o = new JSObject(); o.put("id", cu.getLong(0)); o.put("path", cu.getString(1)); o.put("name", cu.getString(2)); o.put("folder", cu.getString(3)); o.put("duration", cu.getLong(4)); o.put("size", cu.getLong(5)); o.put("width", cu.getInt(6)); o.put("height", cu.getInt(7)); o.put("mtime", cu.getLong(8) * 1000);
+                    // (LIB-01) The folder by its full path: two folders of one name stay two. The picture's turn, for Shorts.
+                    String data = cu.getString(1); int cut = data == null ? -1 : data.lastIndexOf('/'); if (cut > 0) o.put("dir", data.substring(0, cut));
+                    if (Build.VERSION.SDK_INT >= 29) o.put("rot", cu.getInt(9));
+                    out.put(o);
                 }
                 JSObject r = new JSObject(); r.put("videos", out); call.resolve(r);
             } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
@@ -1637,14 +1706,23 @@ public class KtPlugin extends Plugin {
     /** A video's small picture as a data: URL: kept on disk (by its id, path, time and size); else Android's own
      *  thumbnail from its media index; else a frame read from the file itself (KtFiles.videoFrame). */
     @PluginMethod public void videoThumb(PluginCall call) {
-        final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime = longArg(call, "mtime", 0L); final long size = longArg(call, "size", 0L);
+        final long id = longArg(call, "id", 0L); final String path = call.getString("path", ""); final long mtime0 = longArg(call, "mtime", 0L); final long size0 = longArg(call, "size", 0L);
+        // (LIB-31) A cover beside the video first when asked; the frame at the share of its length chosen (-1: as before).
+        final int pos = (int) longArg(call, "pos", -1L); final boolean covers = Boolean.TRUE.equals(call.getBoolean("covers", false));
         bg.execute(() -> {
             try {
-                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size;
+                // (Asked without a time and size — a row of Recent —: the file's own, so another file later saved under the
+                // same path is not given this one's picture. With covers, the folder's time too: a poster added later shows.)
+                File vf = path == null || path.isEmpty() ? null : new File(path);
+                long mtime = mtime0, size = size0; if (vf != null && mtime == 0 && size == 0) { mtime = vf.lastModified(); size = vf.length(); }
+                File vdir = vf == null ? null : vf.getParentFile();
+                String key = "v|" + id + "|" + path + "|" + mtime + "|" + size + (pos >= 0 ? "|p" + pos : "") + (covers ? "|c" + (vdir == null ? "" : vdir.lastModified()) : "");
                 String kept = KtFiles.diskThumb(getContext(), key);
                 if (kept != null) { JSObject r = new JSObject(); r.put("url", kept); call.resolve(r); return; }
                 android.graphics.Bitmap b = null;
-                if (id > 0) {
+                if (covers && path != null && !path.isEmpty()) b = coverBeside(new File(path), 320);
+                if (b == null && pos >= 0 && path != null && !path.isEmpty()) b = frameAt(new File(path), 320, pos);
+                if (b == null && id > 0) {
                     try {
                         Uri u = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id);
                         if (Build.VERSION.SDK_INT >= 29) b = getContext().getContentResolver().loadThumbnail(u, new android.util.Size(320, 180), null);
@@ -1659,6 +1737,57 @@ public class KtPlugin extends Plugin {
                 byte[] bytes = bo.toByteArray(); KtFiles.keepThumb(getContext(), key, bytes);
                 JSObject r = new JSObject(); r.put("url", "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)); call.resolve(r);
             } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
+
+    /** (LIB-31) The picture beside a video (KtLibPlan.coverFor), shrunk to at most `px` a side; null when there is none. */
+    private static android.graphics.Bitmap coverBeside(File video, int px) {
+        try {
+            File dir = video.getParentFile(); String[] names = dir == null ? null : dir.list(); String c = KtLibPlan.coverFor(video.getName(), names); if (c == null) return null;
+            File f = new File(dir, c); android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options(); o2.inSampleSize = KtLibPlan.sampleSize(o.outWidth, o.outHeight, px);
+            return android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        } catch (Throwable e) { return null; }
+    }
+    /** (LIB-31) One frame at `pct` % of the video's length (KtLibPlan.frameAtUs), at most `px` a side; null when none. */
+    private static android.graphics.Bitmap frameAt(File f, int px, int pct) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getAbsolutePath()); long dur = 0; try { String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION); if (d != null) dur = Long.parseLong(d); } catch (Throwable ignored) {}
+            long us = KtLibPlan.frameAtUs(dur, pct); if (us < 0) return null;
+            if (Build.VERSION.SDK_INT >= 27) { android.graphics.Bitmap b = r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px, px); if (b != null) return b; }
+            android.graphics.Bitmap full = r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC); if (full == null) return null;
+            float k = Math.min(1f, px / (float) Math.max(full.getWidth(), full.getHeight())); if (k >= 1f) return full;
+            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(full, Math.max(1, Math.round(full.getWidth() * k)), Math.max(1, Math.round(full.getHeight() * k)), true); if (sm != full) full.recycle(); return sm;
+        } catch (Throwable e) { return null; } finally { try { r.release(); } catch (Throwable ignored) {} }
+    }
+    /** (LIB-31) The kept list pictures let go of (Settings of the library: «Clear the picture cache»). */
+    @PluginMethod public void videoThumbsClear(PluginCall call) {
+        bg.execute(() -> { int n = 0; File[] all = new File(getContext().getCacheDir(), "kt-thumbs").listFiles(); if (all != null) for (File f : all) if (f.delete()) n++; JSObject r = new JSObject(); r.put("removed", n); call.resolve(r); });
+    }
+    /** (LIB-15/32) A file's tracks by Android's own reader (no ffmpeg pack needed): {container, duration s, bitrate,
+     *  streams: [{type, codec, lang, width, height, fps, channels, rate, bitrate}]} — the page's Probe (views/vlib.ts). */
+    @PluginMethod public void videoProbe(PluginCall call) {
+        final String path = call.getString("path", "");
+        bg.execute(() -> {
+            android.media.MediaExtractor ex = new android.media.MediaExtractor();
+            try {
+                ex.setDataSource(path); JSArray st = new JSArray(); long durUs = 0;
+                for (int i = 0; i < ex.getTrackCount(); i++) {
+                    android.media.MediaFormat f = ex.getTrackFormat(i); String mime = f.containsKey(android.media.MediaFormat.KEY_MIME) ? f.getString(android.media.MediaFormat.KEY_MIME) : "";
+                    JSObject o = new JSObject(); o.put("type", KtLibPlan.trackType(mime)); o.put("codec", KtLibPlan.codecOf(mime));
+                    if (f.containsKey(android.media.MediaFormat.KEY_LANGUAGE)) { String l = f.getString(android.media.MediaFormat.KEY_LANGUAGE); if (l != null && !l.isEmpty() && !"und".equals(l)) o.put("lang", l); }
+                    if (f.containsKey(android.media.MediaFormat.KEY_WIDTH)) o.put("width", f.getInteger(android.media.MediaFormat.KEY_WIDTH));
+                    if (f.containsKey(android.media.MediaFormat.KEY_HEIGHT)) o.put("height", f.getInteger(android.media.MediaFormat.KEY_HEIGHT));
+                    if (f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) { try { o.put("fps", f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE)); } catch (ClassCastException e) { try { o.put("fps", (double) f.getFloat(android.media.MediaFormat.KEY_FRAME_RATE)); } catch (Throwable ignored) {} } }
+                    if (f.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) o.put("channels", f.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT));
+                    if (f.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) o.put("rate", f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE));
+                    if (f.containsKey(android.media.MediaFormat.KEY_BIT_RATE)) { try { o.put("bitrate", f.getInteger(android.media.MediaFormat.KEY_BIT_RATE)); } catch (Throwable ignored) {} }
+                    if (f.containsKey(android.media.MediaFormat.KEY_DURATION)) { try { durUs = Math.max(durUs, f.getLong(android.media.MediaFormat.KEY_DURATION)); } catch (Throwable ignored) {} }
+                    st.put(o);
+                }
+                long bytes = new File(path).length(); JSObject r = new JSObject(); r.put("container", KtLibPlan.containerOf(path)); r.put("duration", durUs / 1_000_000.0); r.put("bitrate", durUs > 0 ? bytes * 8L * 1_000_000L / durUs : 0); r.put("streams", st); call.resolve(r);
+            } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } finally { try { ex.release(); } catch (Throwable ignored) {} }
         });
     }
 
@@ -1721,6 +1850,15 @@ public class KtPlugin extends Plugin {
         } catch (Throwable ignored) { /* a result that cannot be read: nothing told */ }
         r.put("extras", ex); call.resolve(r);
     }
+    /** A network storage's video as a local address mpv reads with seeking (KtStream /remote) — not copied first. */
+    @PluginMethod public void remoteStreamUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("url", engine().stream().remoteUrl(call.getString("id", ""), call.getString("path", "/"))); call.resolve(r); }); }
+    /** Material You: the system's accent (drawn from the wallpaper) as #rrggbb, Android 12+; null before. */
+    @PluginMethod public void systemAccent(PluginCall call) {
+        JSObject r = new JSObject();
+        if (android.os.Build.VERSION.SDK_INT >= 31) { try { int c = getContext().getColor(android.R.color.system_accent1_500); r.put("color", String.format(java.util.Locale.ROOT, "#%06x", c & 0xffffff)); } catch (Exception e) { r.put("color", JSObject.NULL); } }
+        else r.put("color", JSObject.NULL);
+        call.resolve(r);
+    }
     @PluginMethod public void proxyUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); JSObject hd = call.getObject("headers", new JSObject()); r.put("url", engine().stream().proxyUrl(call.getString("url", ""), hd.toString())); call.resolve(r); }); }
     /* ---------- the Player add-on's engine: mpv (KtMpv), shipped in the APK; the mpv pack repairs it ---------- */
     // («bundled»: this APK ships mpv, so it is the only player — the page never falls back to the web view's.)
@@ -1733,6 +1871,27 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void mpvCommand(PluginCall call) { try { KtMpv.get().command(new org.json.JSONArray(call.getArray("args", new com.getcapacitor.JSArray()).toString())); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); } }
     @PluginMethod public void mpvSet(PluginCall call) { try { KtMpv.get().set(call.getString("name", ""), call.getString("value", "")); call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
     @PluginMethod public void mpvGet(PluginCall call) { try { JSObject r = new JSObject(); r.put("value", KtMpv.get().getString(call.getString("name", ""))); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); } }
+    /** The device's decoders (Settings → Player → Decoding → «Codecs on this device»): each type a decoder takes, its
+     *  name, hardware or software (KtMpvPure sorts them), and the largest picture a video decoder takes. */
+    @PluginMethod public void mpvCodecs(PluginCall call) {
+        bg.execute(() -> {
+            try {
+                JSArray out = new JSArray();
+                for (android.media.MediaCodecInfo ci : new android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).getCodecInfos()) {
+                    if (ci.isEncoder()) continue;
+                    Boolean hw = null; boolean alias = false;
+                    if (Build.VERSION.SDK_INT >= 29) { hw = ci.isHardwareAccelerated(); alias = ci.isAlias(); }
+                    if (alias) continue;
+                    for (String type : ci.getSupportedTypes()) {
+                        JSObject o = new JSObject(); o.put("name", ci.getName()); o.put("mime", type); o.put("kind", KtMpvPure.kind(type)); o.put("label", KtMpvPure.label(type)); o.put("hw", KtMpvPure.hardware(ci.getName(), hw));
+                        try { android.media.MediaCodecInfo.VideoCapabilities v = ci.getCapabilitiesForType(type).getVideoCapabilities(); if (v != null) { o.put("w", v.getSupportedWidths().getUpper()); o.put("h", v.getSupportedHeights().getUpper()); } } catch (Throwable ignored) {}
+                        out.put(o);
+                    }
+                }
+                JSObject r = new JSObject(); r.put("codecs", out); r.put("sdk", Build.VERSION.SDK_INT); call.resolve(r);
+            } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
     /** A frame saved for real (KtMpv.shot), in Pictures/Kurokawa/<dir>: its name and where it went, or the reason it could not be saved. */
     @PluginMethod public void mpvShot(PluginCall call) {
         final String name = call.getString("name", "frame.png"); final boolean subs = Boolean.TRUE.equals(call.getBoolean("subs", false)); final String dir = call.getString("dir", "");
@@ -1741,6 +1900,16 @@ public class KtPlugin extends Plugin {
     /** How often mpv's place reaches the page (ms, 100..2000): lower while the player's controls are hidden (PERF1). */
     @PluginMethod public void mpvTimeRate(PluginCall call) { KtMpv.get().timeRate(call.getInt("ms", 200)); call.resolve(); }
     @PluginMethod public void mpvClose(PluginCall call) { KtMpv.get().close(); call.resolve(); }
+    /** The player in the phone's media controls (KtMediaSession; src/player/nativeSession.ts): its state, or on false
+     *  to take it all back; the buttons come back as event «mediaAction». Notifications asked for (Android 13) the first
+     *  time a video plays with background play on. */
+    @PluginMethod public void mediaSession(PluginCall call) {
+        final org.json.JSONObject o; try { o = new org.json.JSONObject(call.getData().toString()); } catch (Exception e) { call.reject(e.getMessage()); return; }
+        if (o.optBoolean("on") && o.optBoolean("background") && o.optBoolean("playing")) askNotify();
+        final android.content.Context c = getContext();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { try { KtMediaSession.get().update(c, o, (a, at) -> { try { JSObject ev = new JSObject(); ev.put("action", a); if (at >= 0) ev.put("seekTime", (Object) Double.valueOf(at)); notifyListeners("mediaAction", ev); } catch (Exception ignored) {} }); } catch (Throwable e) { android.util.Log.w("KtPlugin", "mediaSession: " + e); } });
+        call.resolve();
+    }
     /** (A video in a box of the page: Capture's editor) the box's place, the part of it shown, and whether it shows (KtMpv.box). */
     @PluginMethod public void mpvBox(PluginCall call) {
         KtMpv.get().box(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 0.0), call.getDouble("height", 0.0), call.getDouble("clipLeft", 0.0), call.getDouble("clipTop", 0.0), call.getDouble("clipWidth", 0.0), call.getDouble("clipHeight", 0.0), call.getDouble("dpr", 1.0), call.getDouble("radius", 0.0), Boolean.TRUE.equals(call.getBoolean("show", false)));
@@ -1796,14 +1965,17 @@ public class KtPlugin extends Plugin {
     }
     /** A file just made (a clip) shown to the gallery and other apps at once. */
     @PluginMethod public void mediaScan(PluginCall call) { try { android.media.MediaScannerConnection.scanFile(getContext(), new String[] { call.getString("path", "") }, null, null); } catch (Throwable ignored) {} call.resolve(); }
-    /** A small text file the user keeps (an exported list, a settings backup): put in Downloads/Kurokawa. */
+    /** A small text file the user keeps (an exported list, a settings backup): put in Downloads/Kurokawa. With `b64`
+     *  the file is those bytes instead (the diagnostics .zip). */
     @PluginMethod public void saveText(PluginCall call) {
         bg.execute(() -> {
             try {
                 String name = call.getString("name", "kurokawa.txt").replaceAll("[\\\\/:*?\"<>|]+", "_");
                 File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Kurokawa"); dir.mkdirs();
                 File f = new File(dir, name);
-                try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                String b64 = call.getString("b64", null);
+                byte[] bytes = b64 != null ? android.util.Base64.decode(b64, android.util.Base64.DEFAULT) : call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                try (java.io.OutputStream o = new java.io.FileOutputStream(f)) { o.write(bytes); }
                 try { android.media.MediaScannerConnection.scanFile(getContext(), new String[] { f.getAbsolutePath() }, null, null); } catch (Throwable ignored) {}
                 JSObject r = new JSObject(); r.put("path", f.getAbsolutePath()); call.resolve(r);
             } catch (Exception e) { call.reject(e.getMessage()); }
@@ -1868,7 +2040,7 @@ public class KtPlugin extends Plugin {
     /* ---------- packs: the heavy native parts, downloaded when an add-on needs them ---------- */
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> packJobs = new java.util.concurrent.ConcurrentHashMap<>();
     @PluginMethod public void packStatus(PluginCall call) {
-        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
+        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
     }
     @PluginMethod public void packInstall(PluginCall call) {
         final String name = call.getString("name", ""); final String url = call.getString("url", ""); final String sha = call.getString("sha256", ""); final String ver = call.getString("version", "1");
@@ -1941,26 +2113,40 @@ public class KtPlugin extends Plugin {
         // the body read only up to maxBytes, the rest never downloaded.)
         final boolean noRedirect = Boolean.TRUE.equals(call.getBoolean("noRedirect", false));
         final long maxBytes = call.getData().has("maxBytes") ? Math.max(0L, call.getData().optLong("maxBytes", 0L)) : 0L;
+        // (`isolated`: third-party code's request — the WebView's cookies neither sent nor written to.)
+        final boolean isolated = Boolean.TRUE.equals(call.getBoolean("isolated", false));
         bg.execute(() -> {
             try {
                 // With DNS over HTTPS on, the connection goes to the address the resolver gave and redirects are
-                // followed here, each by its own name.
+                // followed here, each by its own name — the way the system's client does: never from https down to
+                // http (the 3xx handed back), credentials not carried to another host, a 303 (and a POST's 301/302)
+                // gone on as GET without the body.
                 URL at = new URL(urlStr); HttpURLConnection conn; int code; int hop = 0;
+                String verb = method; boolean sendBody = body != null; boolean otherHost = false;
                 while (true) {
                     conn = KrDoh.open(at); if (noRedirect) conn.setInstanceFollowRedirects(false); else if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
-                    conn.setRequestMethod(method); conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
+                    conn.setRequestMethod(verb); conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
                     boolean hasUa = false; Iterator<String> it = headers.keys();
-                    while (it.hasNext()) { String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue; conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true; }
+                    while (it.hasNext()) {
+                        String k = it.next(); if (k.equalsIgnoreCase("accept-encoding")) continue;
+                        if (otherHost && (k.equalsIgnoreCase("authorization") || k.equalsIgnoreCase("proxy-authorization") || k.equalsIgnoreCase("cookie"))) continue;
+                        if (!sendBody && (k.equalsIgnoreCase("content-type") || k.equalsIgnoreCase("content-length"))) continue;
+                        conn.setRequestProperty(k, headers.getString(k)); if (k.equalsIgnoreCase("user-agent")) hasUa = true;
+                    }
                     if (!hasUa) { try { conn.setRequestProperty("User-Agent", android.webkit.WebSettings.getDefaultUserAgent(getContext())); } catch (Exception ignored) {} }
-                    try { String ck = android.webkit.CookieManager.getInstance().getCookie(at.toString()); if (ck != null && !ck.isEmpty() && !headers.has("cookie") && !headers.has("Cookie")) conn.setRequestProperty("Cookie", ck); } catch (Exception ignored) {}
-                    if (body != null) { conn.setDoOutput(true); try (java.io.OutputStream os = conn.getOutputStream()) { os.write(Boolean.TRUE.equals(call.getBoolean("bodyBase64", false)) ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } }
+                    if (!isolated) { try { String ck = android.webkit.CookieManager.getInstance().getCookie(at.toString()); if (ck != null && !ck.isEmpty() && (otherHost || (!headers.has("cookie") && !headers.has("Cookie")))) conn.setRequestProperty("Cookie", ck); } catch (Exception ignored) {} }
+                    if (sendBody) { conn.setDoOutput(true); try (java.io.OutputStream os = conn.getOutputStream()) { os.write(Boolean.TRUE.equals(call.getBoolean("bodyBase64", false)) ? android.util.Base64.decode(body, android.util.Base64.DEFAULT) : body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } }
                     code = conn.getResponseCode();
                     String loc = conn.getHeaderField("Location");
                     if (noRedirect || !KrDoh.on() || code < 300 || code >= 400 || loc == null || hop++ >= 9) break;
-                    at = new URL(at, loc); conn.disconnect();
+                    URL next = new URL(at, loc); String scheme = next.getProtocol().toLowerCase(java.util.Locale.ROOT);
+                    if (!scheme.equals("https") && !(scheme.equals("http") && at.getProtocol().equalsIgnoreCase("http"))) break;
+                    if (!next.getHost().equalsIgnoreCase(at.getHost())) otherHost = true;
+                    if (code == 303 || ((code == 301 || code == 302) && verb.equalsIgnoreCase("POST"))) { if (!verb.equalsIgnoreCase("HEAD")) verb = "GET"; sendBody = false; }
+                    at = next; conn.disconnect();
                 }
                 final URL finalUrl = at;
-                try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(urlStr, c); } } catch (Exception ignored) {}
+                if (!isolated) { try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); String where = (KrDoh.on() ? finalUrl : conn.getURL()).toString(); for (String c : set) cm.setCookie(where, c); } } catch (Exception ignored) {} }
                 java.io.InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 final long cap = maxBytes > 0 ? Math.min(maxBytes, 50_000_000L) : 50_000_000L; boolean truncated = false;

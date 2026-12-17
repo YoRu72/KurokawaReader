@@ -24,7 +24,7 @@ use tauri::AppHandle;
 
 use crate::lanlogic as logic;
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     match m.lock() {
         Ok(g) => g,
         Err(p) => p.into_inner(),
@@ -39,7 +39,7 @@ extern "system" {
     fn BCryptGenRandom(alg: *mut std::ffi::c_void, buf: *mut u8, len: u32, flags: u32) -> i32;
 }
 
-fn random_hex(n: usize) -> Result<String, String> {
+pub(crate) fn random_hex(n: usize) -> Result<String, String> {
     let mut b = vec![0u8; n];
     #[cfg(windows)]
     {
@@ -58,9 +58,9 @@ fn random_hex(n: usize) -> Result<String, String> {
 
 /* ---------- the servers' frame ---------- */
 
-struct Server {
+pub(crate) struct Server {
     stop: Arc<AtomicBool>,
-    port: u16,
+    pub(crate) port: u16,
 }
 
 impl Drop for Server {
@@ -70,7 +70,7 @@ impl Drop for Server {
 }
 
 /// Accepts until stopped; each connection on a thread of its own (at most CONN_MAX), with timeouts.
-fn serve(listener: TcpListener, handler: Arc<dyn Fn(&mut TcpStream) + Send + Sync>) -> Result<Server, String> {
+pub(crate) fn serve(listener: TcpListener, handler: Arc<dyn Fn(&mut TcpStream) + Send + Sync>) -> Result<Server, String> {
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
@@ -131,7 +131,7 @@ fn finish(s: &mut TcpStream) {
 
 /// A body not wanted read and dropped first (at most 4 MiB, beyond what came with the head), so the client is
 /// reading when the refusal comes.
-fn discard(s: &mut TcpStream, head: &logic::Head, already: usize) {
+pub(crate) fn discard(s: &mut TcpStream, head: &logic::Head, already: usize) {
     let want: usize = head.header("content-length").and_then(|v| v.trim().parse().ok()).unwrap_or(0);
     let mut left = want.saturating_sub(already).min(4 << 20);
     let mut buf = [0u8; 16 * 1024];
@@ -144,7 +144,7 @@ fn discard(s: &mut TcpStream, head: &logic::Head, already: usize) {
 }
 
 /// A request's head read (at most HEAD_MAX bytes) → the head and what of the body came with it.
-fn read_head(s: &mut TcpStream) -> Option<(logic::Head, Vec<u8>)> {
+pub(crate) fn read_head(s: &mut TcpStream) -> Option<(logic::Head, Vec<u8>)> {
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
     let mut chunk = [0u8; 4096];
     loop {
@@ -163,7 +163,7 @@ fn read_head(s: &mut TcpStream) -> Option<(logic::Head, Vec<u8>)> {
     }
 }
 
-fn reply(s: &mut TcpStream, status: &str, headers: &[(&str, String)], body: &[u8]) {
+pub(crate) fn reply(s: &mut TcpStream, status: &str, headers: &[(&str, String)], body: &[u8]) {
     let mut h: Vec<(&str, String)> = headers.to_vec();
     h.push(("Content-Length", body.len().to_string()));
     let _ = s.write_all(logic::response_head(status, &h).as_bytes());
@@ -189,7 +189,7 @@ struct Share {
 static SHARE: Mutex<Option<Share>> = Mutex::new(None);
 
 /// This computer's IPv4 addresses that a route goes out by (no packet is sent: a UDP socket only «connected»).
-fn lan_ip() -> Option<Ipv4Addr> {
+pub(crate) fn lan_ip() -> Option<Ipv4Addr> {
     let mut cands: Vec<Ipv4Addr> = Vec::new();
     for to in ["192.168.0.1:9", "10.0.0.1:9", "172.16.0.1:9", "192.0.2.1:9", "8.8.8.8:53"] {
         if let Ok(u) = UdpSocket::bind("0.0.0.0:0") {

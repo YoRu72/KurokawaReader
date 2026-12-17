@@ -45,7 +45,7 @@ import { navigate, back as goBackView, leaveView, parseRoute, viewBelow } from '
 import { ReadingTracker, countWords, countWordsAndChars } from '../stats';
 import { showBookInfo } from '../ui/bookinfo';
 import { snapNames } from '../booktitles';
-import { renderTextCanvas, showSnapshot, pictureNear, pictureOnByDefault, styledBlocks } from '../ui/textcard';
+import { renderTextCanvas, showSnapshot, pictureNear, pictureOnByDefault, styledBlocks, pageSnap } from '../ui/textcard';
 import { exportNotes, exportNotesAnki } from '../ui/exportnotes';
 import { attachEdgeBrightness, attachPinchText } from '../ui/brightness';
 import { attachTranslator } from '../ui/translator';
@@ -177,7 +177,11 @@ export function readerView(ids: string[]): HTMLElement {
     // (A series kept in the library without its volumes opens on its source, where its volumes are.)
     if (books[0].format === 'series' && books[0].remote?.link) { diagLeaveIntent('series'); navigate(books[0].remote.link, true); return; }
     // (The opening timed for the Performance page — its kind and rounded size only: src/diag.ts.)
-    const op = diagOpen(books[0].format, books.length);
+    // (Its first content on screen — or its failure — also told to the page: the «Opening…» screen of a file handed
+    // over by another app goes then — src/native.ts.)
+    const said = () => document.dispatchEvent(new CustomEvent('kr:book-shown'));
+    const rec = diagOpen(books[0].format, books.length);
+    const op: DiagOpen = { ...rec, shown: () => { rec.shown(); said(); }, placed: () => { rec.placed(); said(); }, failed: (what) => { rec.failed(what); said(); } };
     setActiveBook(books[0].id); onDispose(() => setActiveBook(null));
     if (books[0].format === 'anki') { const { mountAnki } = await import('./anki'); await mountAnki(root, books[0], onDispose); op.placed(); return; }
     if (books.every((b) => b.format === 'audio')) { const { mountAudio } = await import('./audio'); await mountAudio(root, books, onDispose); op.placed(); return; }
@@ -189,7 +193,7 @@ export function readerView(ids: string[]): HTMLElement {
     if (pdfs.length && (flows.length || pdfs.length > 1)) toast(t('fmtPdf') + ' · ' + t('open'), 'info', 3000);
     if (pdfs.length && !flows.length) await mountPdf(root, pdfs[0], onDispose, gone, op);
     else await mountFlow(root, flows.length ? flows : pdfs, onDispose, gone, op);
-  })().catch((err) => { console.error(err); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 6000); });
+  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 6000); });
 
   (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (disposed) return; disposed = true; cleanups.splice(0).forEach(run); };
   return root;
@@ -1095,12 +1099,22 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       pct = doc.allBlocks.length ? Math.min(1, Math.max(0, (Math.max(0, first) + within * blocks.length) / doc.allBlocks.length)) : (doc.chapter + within) / doc.chapters.length;
     }
     const tocIdx = block ? tocIndexFor(doc, block) : -1;
-    return { doc, loc: { bookId: doc.book.id, block: globalIdx >= 0 ? globalIdx : lo, offset, pct, chapter: doc.chapter, ...(tocIdx >= 0 ? { toc: tocIdx } : {}) } };
+    return { doc, loc: { bookId: doc.book.id, block: globalIdx >= 0 ? globalIdx : lo, offset, pct, chapter: doc.chapter, ...(tocIdx >= 0 ? { toc: tocIdx } : {}), ...(doc.book.format === 'txt' ? { split: 2 as const } : {}) } };
+  }
+  /** A plain text's place kept when its paragraphs were counted otherwise (db Locator.split): its block and the share
+   *  through it found among the paragraphs it is in now. */
+  function placeNow(doc: OpenDoc, loc: Locator): Locator {
+    const old = doc.render?.oldBlocks;
+    if (!old || loc.split || loc.block === undefined || doc.book.format !== 'txt') return loc;
+    const k = Math.min(Math.max(0, loc.block), old.length - 2); if (k < 0) return loc;
+    const n = old[k + 1] - old[k]; const at = Math.min(n - 1e-9, Math.max(0, (loc.offset ?? 0) * n));
+    return { ...loc, block: old[k] + Math.floor(at), offset: at - Math.floor(at), split: 2 };
   }
 
   function scrollToLocator(loc: Locator): void {
     const doc = docs.find((d) => d.book.id === loc.bookId) ?? docs[0];
     if (!doc) return;
+    loc = placeNow(doc, loc);
     for (const d of docs) if (d.render) sizeRuns(d.render.element);
     programmatic = performance.now();
     if (loc.anchor) { scrollToAnchor(loc.anchor); return; }
@@ -1585,7 +1599,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     // turned back the text came out doubled.)
     if (want !== typoOn) { typoOn = want; for (const d of docs) if (d.render) { unmarkHighlights(d); (want ? applyTypography : revertTypography)(d.render.element); applyHighlights(d); } }
     syncFocus();
-    { const k = JSON.stringify([s.align, s.fontSize, s.fontWeight, s.latinFont, s.arabicFont, s.cjkFont, s.wordSpacing, s.letterSpacing, s.textWidth, s.margin, s.hyphenate, s.indent, s.bookFormat, s.publisherStyles, s.customCss, s.bookSizes]); if (k !== justifyKey) { justifyKey = k; justify(true); } }
+    { const k = JSON.stringify([s.align, s.justifyGap, s.fontSize, s.fontWeight, s.latinFont, s.arabicFont, s.cjkFont, s.wordSpacing, s.letterSpacing, s.textWidth, s.margin, s.hyphenate, s.indent, s.bookFormat, s.publisherStyles, s.customCss, s.bookSizes]); if (k !== justifyKey) { justifyKey = k; justify(true); } }
     // Text size, line spacing, margins, a font: the text flows again, and the paragraph being read is kept at the top.
     for (const d of docs) if (d.render) sizeRuns(d.render.element);
     if (before) { const after = currentLocator(); if (after && (after.doc !== before.doc || after.loc.block !== before.loc.block || Math.abs((after.loc.offset ?? 0) - (before.loc.offset ?? 0)) > 0.02)) scrollToLocator(before.loc); }
@@ -1612,7 +1626,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     speedReader(root, units, { onClose: (at) => {
       // Back in the text where the reading stopped.
       let k = 0; for (let j = 0; j < starts.length; j++) if (starts[j] <= at) k = j;
-      scrollToLocator({ bookId: cur.doc.book.id, block: from + k, offset: 0, pct: cur.loc.pct });
+      scrollToLocator({ bookId: cur.doc.book.id, block: from + k, offset: 0, pct: cur.loc.pct, ...(cur.loc.split ? { split: cur.loc.split } : {}) });
     } });
   }
 
@@ -1739,8 +1753,10 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
       const picture = pictureNear(range); const on = pictureOnByDefault(picture);
       // (The words as the book sets them, read now — the selection does not last —: drawn so when «Use book formatting» is on.)
       const blocks = styledBlocks(range, getSettings().fontSize);
-      const opts = { text, title: book.title, author: book.author, appName: getSettings().snapWatermark ? t('appName') : '', picture: picture ?? undefined, pictureOn: on, blocks, bookFormat: !!blocks?.length && getSettings().snapBookFormat };
-      showSnapshot(await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts));
+      // (… and a copy of them, set again beside the page when «Use my reading settings» is on: the picture reads like the page.)
+      const page = pageSnap(range, text);
+      const opts = { text, title: book.title, author: book.author, appName: getSettings().snapWatermark ? t('appName') : '', picture: picture ?? undefined, pictureOn: on, blocks, bookFormat: !!blocks?.length && getSettings().snapBookFormat, page, reading: !!page && getSettings().snapReading !== false };
+      showSnapshot(await renderTextCanvas(opts), snapName(book.title), book.title, (style, pictureOn, bookFormat, reading) => renderTextCanvas({ ...opts, style, pictureOn: pictureOn ?? on, bookFormat: bookFormat ?? opts.bookFormat, reading: reading ?? opts.reading }), { has: !!picture, on }, undefined, { has: !!blocks?.length }, snapNames(book, opts), { has: !!page });
     } catch (err) { toast(String((err as Error).message ?? err), 'error'); }
   }
 

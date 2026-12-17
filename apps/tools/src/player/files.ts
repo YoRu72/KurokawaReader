@@ -11,7 +11,16 @@ export async function localFileUrl(path: string): Promise<string | null> {
 export async function siblingFiles(path: string): Promise<string[]> {
   const d = window.kurokawaTools as unknown as Desk | undefined; const p = ktPlugin() as unknown as Plug | null;
   const own = d?.siblings ? (await d.siblings(path).catch(() => [])) ?? [] : p?.siblings ? (await p.siblings({ path }).catch(() => ({ paths: [] }))).paths ?? [] : [];
-  return [...own, ...(await subsFolderOf(path))];
+  return [...own, ...(await subsFolderOf(path)), ...(fetchedBeside.get(path) ?? [])];
+}
+/** (REX) A video fetched from a network storage to be played: the subtitle files fetched beside it from its folder there
+ *  (views/files.ts), found as if beside it. */
+const fetchedBeside = new Map<string, string[]>();
+export function addFetchedSiblings(video: string, subs: string[]): void {
+  const was = fetchedBeside.get(video) ?? []; const more = subs.filter((x) => !was.includes(x)); if (!more.length) return;
+  fetchedBeside.set(video, [...was, ...more]);
+  // (One that arrives after the video opened: the player takes it then — subtitles.ts, kt-fetched-subs.)
+  window.dispatchEvent(new CustomEvent('kt-fetched-subs', { detail: { video, subs: more } }));
 }
 /** (AN3-E) The subtitles saved for this video in its show's «Subtitles» folder (named after the video): found as if beside it. */
 async function subsFolderOf(path: string): Promise<string[]> {

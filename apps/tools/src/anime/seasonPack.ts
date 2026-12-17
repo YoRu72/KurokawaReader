@@ -10,8 +10,11 @@
 // before, as a list of signals with their points (harbor-core scoring.rs score_stream, size_mislabel_penalty).)
 import { parseFilename, similar, audioOf, subFit } from './anitomy';
 import { codecOf, resolutionOf } from '../streams/parse';
+import { BLURAY_RX, isBluRay, bluRayFirst } from '../streams/bluray';
+import { fileEpsOf, mapFile, isVideoName, type ShowRef } from './epIndex';
 import type { TorrentResult } from './providers';
 import type { Anime } from '../anilist';
+import type { Task, TaskFile } from '../engine/types';
 
 /* ---------- the show and the options ---------- */
 export interface PackShow {
@@ -40,6 +43,8 @@ export interface PackOptions {
   subLangs?: string[]; audioLangs?: string[];
   /** Groups the reader took a season or episodes from before (keys, any spelling): a modest bonus. */
   learned?: string[];
+  /** «Blu-ray first»: among the lines that meet the same wishes, the Blu-ray ones first; a Blu-ray batch first. */
+  bluRay?: boolean;
 }
 
 /* ---------- a release read ---------- */
@@ -113,7 +118,7 @@ export function groupOf(title: string): string | undefined {
 /* ---------- what a name says ---------- */
 const SERVICE = /\b(CR|AMZN|NF|DSNP|HIDI|HIDIVE|ADN|BILI|B-Global|HULU|ABEMA|U-NEXT|BAHA|FUNI|VRV|IQIYI|YT)\b/;
 // (Harbor parser.rs SOURCE_RX, the ones a fansub or web release carries.)
-const SOURCE: [RegExp, string][] = [[/\bRemux\b/i, 'BD Remux'], [/\b(BluRay|Blu-Ray|BDRip|BRRip|BD)\b/i, 'BD'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEB-?Rip\b/i, 'WEBRip'], [/\bHDTV\b/i, 'HDTV'], [/\bDVDRip\b/i, 'DVD'], [/\bWEB\b/i, 'WEB']];
+const SOURCE: [RegExp, string][] = [[/\bRemux\b/i, 'BD Remux'], [BLURAY_RX, 'BD'], [/\bWEB[.-]?DL\b/i, 'WEB-DL'], [/\bWEB-?Rip\b/i, 'WEBRip'], [/\bHDTV\b/i, 'HDTV'], [/\bDVDRip\b/i, 'DVD'], [/\bWEB\b/i, 'WEB']];
 const REPACK = /\b(REPACK|PROPER)(\d+)?\b/i;
 /** The source as shown: the streaming service and the kind («CR WEB-DL», «BD»), '' when the name says neither. */
 export function sourceOf(title: string): { source: string; service?: string } {
@@ -387,7 +392,8 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   const tiers = [an.lines.filter((l) => wantRes(l) && wantHevc(l)), an.lines.filter((l) => wantRes(l)), an.lines.filter((l) => wantHevc(l)), an.lines];
   const wishTier = (l: LineInfo) => tiers.findIndex((t) => t.includes(l));
   let order: LineInfo[] = [];
-  for (const t of tiers) for (const l of rankLines(t, scores)) if (!order.includes(l)) order.push(l);
+  const disc = (l: LineInfo) => (o.bluRay && l.picks.filter((x) => isBluRay(x.title)).length * 2 > l.picks.length ? 'BD' : '');
+  for (const t of tiers) for (const l of bluRayFirst(rankLines(t, scores), disc)) if (!order.includes(l)) order.push(l);
   // (Typed groups first, in their order — each group's lines in the order above —, then the rest as ranked.)
   const typed = (o.prefer ?? []).map((x) => x.trim()).filter(Boolean); const typedKeys = typed.map((x) => groupsMatching(x, an.groups));
   if (typed.length && !manualKey) { const first: LineInfo[] = []; for (const ks of typedKeys) for (const l of order) if (ks.includes(l.groupKey) && !first.includes(l)) first.push(l); order = [...first, ...order.filter((l) => !first.includes(l))]; }
@@ -431,7 +437,7 @@ export function planSeason(show: PackShow, pool: TorrentResult[] | Analysis, o: 
   const segments: Segment[] = [];
   for (const e of entries) { const s = segments[segments.length - 1]; if (s && s.line === e.release.line && s.to === e.episode - 1) s.to = e.episode; else segments.push({ from: e.episode, to: e.episode, group: e.group, groupKey: e.release.groupKey, line: e.release.line }); }
   const mine = (b: PackBatch) => !manualKey || manualKeys.includes(b.groupKey) || b.groupKey === manualKey;
-  const full = an.batches.filter((b) => b.covers && mine(b));
+  const full = bluRayFirst(an.batches.filter((b) => b.covers && mine(b)), (b) => (o.bluRay ? b.title : ''));
   // (A batch of 1–N with the rest out one by one: every later episode must be in the plan.)
   let batchPlus: SeasonPlan['batchPlus'] = null;
   if (!full.length) {
@@ -507,6 +513,83 @@ export async function packShowOf(a: Anime): Promise<PackShow> {
   return { titles: ref.titles, season: ref.season, offset: ref.offset, episodes: a.episodes ?? null, aired };
 }
 
+/* ---------- what is included: the reader's choice before anything starts ---------- */
+/** A file of a pack read for the show: the episodes it holds ([]: an extra, another season's or show's file, or one
+ *  whose number cannot be told). */
+export interface PackFile { index: number; path: string; name: string; size: number; eps: number[]; video: boolean; sub: boolean; extra: boolean }
+/** Episodes turned off (one by one, or a pack's whose files are not known yet), and files set by hand (a pack's). */
+export interface PackChoice { off: Set<number>; files: Map<number, boolean> }
+const SUB_FILE = /\.(ass|ssa|srt|vtt|sup|idx|sub)$/i;
+const refOf = (show: PackShow): ShowRef => ({ id: 0, titles: show.titles, episodes: show.episodes ?? null, offset: show.offset ?? 0, season: show.season ?? 1 });
+/** A pack's files matched to the show's episodes the way the episode index matches them (epIndex `fileEpsOf`). */
+export function packFiles(files: { index: number; path: string; size: number }[], show: PackShow): PackFile[] {
+  const ref = refOf(show); const fe = fileEpsOf(files, ref);
+  return files.map((f) => { const name = f.path.split(/[\\/]/).pop() ?? f.path; const video = isVideoName(name);
+    return { index: f.index, path: f.path, name, size: f.size, eps: fe[String(f.index)] ?? [], video, sub: SUB_FILE.test(name), extra: video && !!mapFile(f.path, ref).extra }; });
+}
+/** An episode is in unless it is had (or coming) or turned off. */
+export const epOn = (n: number, c: PackChoice, have: Set<number>): boolean => !have.has(n) && !c.off.has(n);
+/** A file every episode of which is had: shown, never taken again. */
+export const fileHad = (f: PackFile, have: Set<number>): boolean => f.eps.length > 0 && f.eps.every((n) => have.has(n));
+/** A video file is in when set so by hand; else when it holds an episode that is in — an extra, a file of no episode
+ *  of this season and one already had start out. Subtitles are not chosen: they follow their video. */
+export function fileOn(f: PackFile, c: PackChoice, have: Set<number>): boolean {
+  if (!f.video || fileHad(f, have)) return false;
+  return c.files.get(f.index) ?? (!f.extra && f.eps.some((n) => epOn(n, c, have)));
+}
+/** The files handed to the engine: the videos chosen and each one's subtitles (named after it), in index order. */
+export function chosenFiles(fs: PackFile[], c: PackChoice, have: Set<number>): number[] {
+  const vids = fs.filter((f) => fileOn(f, c, have)); const stems = vids.map((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase());
+  const subs = fs.filter((f) => f.sub && stems.some((s) => f.name.toLowerCase().startsWith(s)));
+  return [...vids, ...subs].map((f) => f.index).sort((a, b) => a - b);
+}
+/** The episodes a pack's choice holds: its chosen files' (when read), else `from`–`to` as turned on. */
+export function chosenEps(fs: PackFile[] | null | undefined, from: number, to: number, c: PackChoice, have: Set<number>): number[] {
+  if (fs) return [...new Set(fs.filter((f) => fileOn(f, c, have)).flatMap((f) => f.eps))].sort((a, b) => a - b);
+  return range(to).filter((n) => n >= from && epOn(n, c, have));
+}
+/** A choice made by episode number, applied to a pack's files read later: their priorities, the episodes' videos and
+ *  subtitles 1, the rest 0 (null: no file holds those episodes — nothing is changed rather than everything left out). */
+export function prioritiesForEps(files: { index: number; path: string; size: number }[], show: PackShow, eps: number[]): (0 | 1)[] | null {
+  if (files.length < 2) return null;
+  const want = new Set(eps); const fs = packFiles(files, show); const c: PackChoice = { off: new Set(fs.flatMap((f) => f.eps).filter((n) => !want.has(n))), files: new Map() };
+  const keep = new Set(chosenFiles(fs, c, new Set())); if (!keep.size) return null;
+  const n = Math.max(...files.map((f) => f.index)) + 1;
+  return Array.from({ length: n }, (_, i) => (keep.has(i) ? 1 : 0));
+}
+/** What `holdForFiles` asks of the engine. */
+export interface HoldEngine { onChange(fn: (tasks: Task[]) => void): () => void; setFiles?(id: string, priorities: (0 | 1 | 2)[]): Promise<void>; resume(id: string): Promise<void> }
+/** A pack added paused because its file list could not be read first: once the engine knows the files, the choice
+ *  is applied to them (`pick`) and only then is it started — so a file turned off never starts. An engine that fetches
+ *  no metadata while paused is started after `wait` ms instead, and the choice applied the moment the files come.
+ *  Resolves true once applied (false: given up after `giveUp` ms, the task gone from the list for good, or no files). */
+export function holdForFiles(eng: HoldEngine, id: string, pick: (files: TaskFile[]) => (0 | 1 | 2)[] | null, o: { wait?: number; giveUp?: number } = {}): Promise<boolean> {
+  return new Promise((res) => {
+    let started = false; let busy = false; let done = false; let seen = false; let hash = '';
+    const stop: { off?: () => void } = {};
+    const finish = (v: boolean) => { if (done) return; done = true; clearTimeout(t1); clearTimeout(t2); stop.off?.(); res(v); };
+    const start = () => { if (started) return Promise.resolve(); started = true; return eng.resume(id).catch(() => undefined); };
+    const t1 = setTimeout(() => { if (!done) void start(); }, o.wait ?? 20000);
+    const t2 = setTimeout(() => finish(false), o.giveUp ?? 30 * 60000);
+    const hashOf = (x: Task) => (x.infoHash || /btih:([a-z0-9]+)/i.exec(x.source?.magnet ?? '')?.[1] || '').toLowerCase();
+    stop.off = eng.onChange((ts) => {
+      if (done || busy) return; let x = ts.find((y) => y.id === id);
+      if (x) hash = hashOf(x) || hash;
+      // (aria2 — the computer's engine, or a remote one —: a magnet's metadata step is followed by the real download
+      // under another id, the first then left out of the list; the torrent is followed by its hash.)
+      else if (hash) x = ts.find((y) => hashOf(y) === hash);
+      if (!x) { if (seen) finish(false); return; } seen = true;
+      // (Not yet its files: none (libtorrent before the metadata), or aria2's metadata step — one empty «[METADATA]» file.)
+      if (!x.files.length || !x.files.some((f) => f.size > 0)) return;
+      busy = true; const cur = x;
+      void (async () => { const p = cur.files.length > 1 ? pick(cur.files) : null; if (p && eng.setFiles) await eng.setFiles(cur.id, p).catch(() => undefined);
+        // (The follower may have come paused like the step before it.)
+        if (cur.id !== id) { started = true; await eng.resume(cur.id).catch(() => undefined); } else await start(); finish(!!p); })();
+    });
+    if (done) stop.off();
+  });
+}
+
 /* ---------- the download (Harbor season-download.ts: pending episodes, two at a time, a count back) ---------- */
 export interface SeasonDownloadResult { total: number; queued: number; failed: number; skipped: number }
 function limiter(max: number) {
@@ -518,9 +601,11 @@ function limiter(max: number) {
     try { return await fn(); } finally { release(); }
   };
 }
+/** A pack's choice handed to the entry: its files when read; else `hold` — added paused, the episodes' files taken once known. */
+export interface AddChoice { files?: number[]; hold?: boolean }
 export interface DownloadDeps {
   /** The download entry (auto.ts `addFor` by default). */
-  add?: (a: Anime, r: TorrentResult, ep: number, eps?: number[]) => Promise<unknown>;
+  add?: (a: Anime, r: TorrentResult, ep: number, eps?: number[], o?: AddChoice) => Promise<unknown>;
   /** The episodes already had or coming (the episode index by default). */
   have?: (a: Anime) => Promise<Set<number>>;
 }
@@ -543,9 +628,10 @@ export async function downloadPlan(a: Anime, plan: SeasonPlan, o: { signal?: Abo
   })));
   return result;
 }
-/** A batch taken instead: its files for the episodes not had (the entry picks them out of the torrent). */
-export async function downloadBatch(a: Anime, b: PackBatch, upTo: number, o: DownloadDeps = {}): Promise<SeasonDownloadResult> {
-  const d = await deps0(o); const have = await d.have(a); const eps = range(upTo).filter((n) => !have.has(n));
-  if (!eps.length) return { total: 0, queued: 0, failed: 0, skipped: upTo };
-  try { await d.add(a, b.raw, 0, eps); return { total: 1, queued: 1, failed: 0, skipped: upTo - eps.length }; } catch { return { total: 1, queued: 0, failed: 1, skipped: upTo - eps.length }; }
+/** A batch taken instead: its files for the episodes not had (`eps`: those chosen; `files`: the files chosen, when its
+ *  list was read — else the entry picks the episodes' files out of the torrent once it knows them). */
+export async function downloadBatch(a: Anime, b: PackBatch, upTo: number, o: DownloadDeps & { eps?: number[]; files?: number[] } = {}): Promise<SeasonDownloadResult> {
+  const d = await deps0(o); const have = await d.have(a); const eps = (o.eps ?? range(upTo)).filter((n) => !have.has(n)); const skipped = upTo - eps.length;
+  if (o.files ? !o.files.length : !eps.length) return { total: 0, queued: 0, failed: 0, skipped };
+  try { await d.add(a, b.raw, 0, eps, o.files ? { files: o.files } : { hold: true }); return { total: 1, queued: 1, failed: 0, skipped }; } catch { return { total: 1, queued: 0, failed: 1, skipped }; }
 }

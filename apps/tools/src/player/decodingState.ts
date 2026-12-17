@@ -17,9 +17,11 @@ export function decodingSuspect(plat: MpvPlatform): boolean {
 /** A decoding setting set (and the change marked). */
 export function setDecoding(p: Partial<Decoding>): void { updatePrefs(p); markDecodingChanged(); }
 /** Every decoding setting back to its default; the values before, for Undo. */
+// (Kept beside the decoding rows: debanding's mode and strength, the phone's mpv profile and Vulkan — reset with them.)
+const BESIDE = ['debanding', 'debandIterations', 'debandThreshold', 'debandRange', 'debandGrain', 'mpvProfile', 'vulkan'] as const;
 export function resetDecoding(): Partial<Decoding> {
-  const P = getPrefs(); const was: Partial<Decoding> = {}; for (const k of DECODING_KEYS) (was as Record<string, unknown>)[k] = P[k];
-  updatePrefs({ ...DECODING_DEFAULTS }); clearDecodingChanged(); return was;
+  const P = getPrefs(); const was: Partial<Decoding> = {}; for (const k of [...DECODING_KEYS, ...BESIDE]) (was as Record<string, unknown>)[k] = P[k];
+  updatePrefs({ ...DECODING_DEFAULTS, ...Object.fromEntries(BESIDE.map((k) => [k, undefined])) }); clearDecodingChanged(); return was;
 }
 /** Undo of a reset: the values before put back. */
 export function restoreDecoding(was: Partial<Decoding>): void { updatePrefs(was); markDecodingChanged(); }

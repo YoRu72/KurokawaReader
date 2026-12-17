@@ -97,6 +97,19 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   const jPairs = {}; for (const m of blk.matchAll(/\{\s*"([^"]+)",\s*(null|"([^"]*)")\s*\}/g)) jPairs[m[1]] = m[2] === 'null' ? null : m[3];
   ok('KtMpv.java\'s open list has the very pairs of MPV_OPEN_OPTIONS (names and reset values)', eq(jPairs, M.MPV_OPEN_OPTIONS), { java: jPairs, ts: M.MPV_OPEN_OPTIONS });
   ok('KtMpv.java applies the open list (no second, shorter list of names)', /for \(String\[\] kv : OPEN_OPTIONS\)/.test(java) && !/new String\[\] \{ "aid", "sid"/.test(java));
+  // (subtitles-2: the computer's subtitle encoding — the shell's default mpv's own auto-detection (UTF-8 first), never a
+  // fixed utf-8; the reader's «Encoding» sent at open, taken by the shell's open list, and live through the property bridge.)
+  { const imp = fs.readFileSync(path.join(__dirname, '..', 'desktop-tauri/src-tauri/src/mpvwin/imp.rs'), 'utf8');
+    const rules = fs.readFileSync(path.join(__dirname, '..', 'core/kt-core/src/mpvrules.rs'), 'utf8');
+    const cps = [...imp.matchAll(/set\("sub-codepage", "([^"]*)"\)/g)].map((m) => m[1]);
+    ok('Windows shell: sub-codepage «auto» at start (a file in UTF-8 stays UTF-8, another is guessed), no fixed utf-8', eq(cps, ['auto']), cps);
+    const openList = JSON.parse('[' + /pub const OPEN_OPTIONS: &\[&str\] = &\[([^\]]*)\]/.exec(rules)[1].replace(/,\s*$/, '') + ']');
+    ok('Windows shell: the page\'s sub-codepage is an open option it takes, and not a blocked property', openList.includes('sub-codepage') && !/"sub-codepage"|"sub-code/.test(/BLOCKED: &\[&str\] = &\[([^\]]*)\]/.exec(rules)[1]));
+    const desk = (p) => { globalThis.window = { kurokawaTools: {} }; try { return E.mpvExtra({ ...P0, ...p }); } finally { delete globalThis.window; } };
+    ok('computer: the encoding sent at open — «auto» by default, the reader\'s choice when made, the mpv.conf line last', desk({})['sub-codepage'] === 'auto' && desk({ subCodepage: 'windows-1256' })['sub-codepage'] === 'windows-1256' && desk({ subCodepage: 'windows-1256', mpvConf: 'sub-codepage=cp1251' })['sub-codepage'] === 'cp1251', [desk({}), desk({ subCodepage: 'windows-1256' })]);
+    ok('computer: of the phone\'s style rows only the encoding is sent at open', M.PHONE_STYLE_OPEN_KEYS.filter((k) => k in desk({}) && k !== 'sub-pos').join() === 'sub-codepage', Object.keys(desk({})));
+    const subs = fs.readFileSync(path.join(__dirname, '..', 'src/player/subtitles.ts'), 'utf8');
+    ok('computer: the encoding written live as the style is applied (the property bridge)', /if \(mpv && !phoneMpv\) \{[^}]*mpv\.set\('sub-codepage'/.test(subs)); }
   const B = await load('player/buffer.ts');
   const sent = new Set(['start', 'paused', 'alang', 'slang', 'speed', 'http-header-fields']);
   const decoSets = [{}, { hwdec: 'direct' }, { hwdec: 'sw' }, { gpuNext: true, deband: true, yuv420p: true, mpvAssRes: 'video', mpvAssScale: true }];
@@ -171,20 +184,20 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     ok(`${tag}: ${pc ? 'the computer\'s rows (no retry in software) and the hint line about the app\'s own player' : 'the phone\'s rows (with the retry in software), no computer hint'}`, !!d && eq(d.keys.filter((k) => !['mpvCacheDir', 'mpvLog', 'mpvConf'].includes(k)), M.DECODING_ROWS[pc ? 'pc' : 'android'].filter((k) => !pc || !M.PC_WINDOWS_ROWS.includes(k) || d.keys.includes(k))) && d.hint === pc, d && d.keys);
     ok(`${tag}: switches, not checkboxes; no controls touching; targets ≥ ${pc ? 40 : 48} px`, !!d && d.roles.every((x) => x === 'switch') && !d.touching.length && d.minRow >= (pc ? 40 : 48) - 0.5 && d.minBtn >= (pc ? 40 : 48) - 0.5, d && { touching: d.touching, minRow: d.minRow, minBtn: d.minBtn });
     ok(`${tag}: digits 0-9 only`, !!d && !/[٠-٩۰-۹]/.test(d.text));
-    ok(`${tag}: ${pc ? 'Harbor\'s HDR rows (HDR to SDR, the curve)' : 'no HDR rows'}`, !!d && (pc ? /HDR/.test(d.text) : !/HDR|tone|Dolby/i.test(d.text)));
+    ok(`${tag}: ${pc ? 'Harbor\'s HDR rows (HDR to SDR, the curve)' : 'the HDR curve (the phone too, now) and no Dolby rows'}`, !!d && (pc ? /HDR/.test(d.text) : !/Dolby/i.test(d.text) && d.keys.includes('toneMapping')));
     ok(`${tag}: Reset not offered with everything at its default`, !!d && d.reset === true);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.kt-dec-rows > h4').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, `P09-decoding-${pc ? 'pc1280' : 'phone412'}-${lang}.png`) }); }
     if (!ar) {
-      // (Deband on, then the reset with its Undo.)
-      await p.click('.kt-dec-rows [data-dec="deband"] input'); await p.waitForTimeout(300);
-      const after = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, mark: localStorage.getItem('kt.player.decodingChanged'), reset: document.querySelector('.kt-dec-reset').disabled }));
-      ok(`${tag}: a switch kept, the change marked, Reset offered`, after.deband === true && !!after.mark && after.reset === false, after);
+      // (10-bit to 8-bit on — deband is a choice of three now —, then the reset with its Undo.)
+      await p.click('.kt-dec-rows [data-dec="yuv420p"] input'); await p.waitForTimeout(300);
+      const after = await p.evaluate(() => ({ yuv420p: JSON.parse(localStorage.getItem('kt.player')).yuv420p, mark: localStorage.getItem('kt.player.decodingChanged'), reset: document.querySelector('.kt-dec-reset').disabled }));
+      ok(`${tag}: a switch kept, the change marked, Reset offered`, after.yuv420p === true && !!after.mark && after.reset === false, after);
       await p.click('.kt-dec-reset'); await p.waitForTimeout(400);
-      const r1 = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, on: document.querySelector('.kt-dec-rows [data-dec="deband"] input').checked, undo: [...document.querySelectorAll('.toast button, .undo button, [class*="undo"] button')].map((b) => b.textContent) }));
-      ok(`${tag}: Reset → back to the default, with Undo offered`, r1.deband === false && !r1.on && r1.undo.some((x) => /Undo/.test(x)), r1);
+      const r1 = await p.evaluate(() => ({ yuv420p: JSON.parse(localStorage.getItem('kt.player')).yuv420p, on: document.querySelector('.kt-dec-rows [data-dec="yuv420p"] input').checked, undo: [...document.querySelectorAll('.toast button, .undo button, [class*="undo"] button')].map((b) => b.textContent) }));
+      ok(`${tag}: Reset → back to the default, with Undo offered`, r1.yuv420p === false && !r1.on && r1.undo.some((x) => /Undo/.test(x)), r1);
       await p.evaluate(() => [...document.querySelectorAll('.toast button, .undo button, [class*="undo"] button')].find((b) => /Undo/.test(b.textContent))?.click()); await p.waitForTimeout(400);
-      const r2 = await p.evaluate(() => ({ deband: JSON.parse(localStorage.getItem('kt.player')).deband, on: document.querySelector('.kt-dec-rows [data-dec="deband"] input').checked }));
-      ok(`${tag}: Undo → deband back on`, r2.deband === true && r2.on, r2);
+      const r2 = await p.evaluate(() => ({ yuv420p: JSON.parse(localStorage.getItem('kt.player')).yuv420p, on: document.querySelector('.kt-dec-rows [data-dec="yuv420p"] input').checked }));
+      ok(`${tag}: Undo → 10-bit to 8-bit back on`, r2.yuv420p === true && r2.on, r2);
     }
     await ctx.close();
   }

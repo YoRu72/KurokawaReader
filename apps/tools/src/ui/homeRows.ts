@@ -154,10 +154,10 @@ export function toolbarSearch(section: 'tv' | 'anime'): { el: HTMLFormElement; i
 }
 
 /** One of the first row's big tiles: an icon and a name on a surface tinted by the name (never a warm yellow or orange). */
-export interface CatTile { label: string; icon: string; sub?: string; onClick: () => void }
+export interface CatTile { label: string; icon: string; sub?: string; onClick: () => void; /** the home row it goes to (its name follows a rename) */ row?: string }
 export function hueNum(s: string): number { let n = 0; for (const ch of s) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return 165 + (n % 170); /* teal, blue, violet, magenta: never a red-brown, orange or yellow */ }
 export function catTile(x: CatTile): HTMLElement {
-  return h('button', { type: 'button', class: 'dc-cat kc kc-square kc-pic', style: { '--dc-hue': String(hueNum(x.label)) }, onclick: x.onClick },
+  return h('button', { type: 'button', class: 'dc-cat kc kc-square kc-pic', 'data-for': x.row, style: { '--dc-hue': String(hueNum(x.label)) }, onclick: x.onClick },
     h('span', { class: 'dc-cat-ic', 'aria-hidden': 'true' }, icon(x.icon)), h('span', { class: 'dc-cat-text' }, h('b', { dir: 'auto' }, x.label), x.sub ? h('small', { dir: 'auto' }, x.sub) : null));
 }
 /** Scrolls the page to one of its rows. */

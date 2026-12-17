@@ -14,7 +14,8 @@ import { db } from '../db';
 import { addonFetch, request } from '../http';
 import { getSettings, updateSettings } from '../settings';
 import { parseFilename } from './anitomy';
-import { idsOf, titlesOf, type Anime } from '../anilist';
+import { isBluRay } from '../streams/bluray';
+import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
 import { noteHealth } from './addonHealth';
@@ -24,6 +25,9 @@ export interface AnimeQuery {
   media: Anime; anilistId: number; anidbAid?: number; anidbEid?: number; kitsuId?: number; imdbId?: string; tmdbId?: number; tvdbId?: number;
   titles: string[]; episode: number; episodeCount?: number; absoluteEpisodeNumber?: number;
   resolution: '' | '2160' | '1080' | '720' | '540' | '480'; exclusions: string[];
+  /** The reader's subtitle languages (two-letter codes): a source asks the matching section of its site (Nyaa's
+   *  English-translated one for an English-only reader, every translation otherwise). */
+  subLangs?: string[];
   /** A name typed by hand: the sources search by it instead of telling the show by its ids. */
   query?: string;
 }
@@ -170,16 +174,22 @@ type HayaseModule = { test?: () => Promise<boolean>; single?: (q: unknown, o?: u
 const modules = new Map<string, Promise<HayaseModule | SeanimeClass>>();
 export type SeanimeClass = { new (): { search(o: unknown): Promise<unknown[]>; smartSearch?(o: unknown): Promise<unknown[]>; getLatest?(): Promise<unknown[]>; getSettings?(): { canSmartSearch?: boolean; smartSearchFilters?: string[]; episodeServers?: string[]; supportsDub?: boolean }; findEpisodes?(id: string): Promise<unknown[]>; findEpisodeServer?(ep: unknown, server: string): Promise<unknown> }; __seanime: true };
 
+/** A catalogue source made for readers of some languages (Chinese-subtitled releases…) starts switched on only for a
+ *  reader of one of them — by the subtitle languages or the app's own —; the others can switch it on in the list. */
+export const forReader = (made: string[] | undefined, reader: string[]): boolean => !made?.length || made.some((l) => reader.includes(l));
 /** The providers that came with the Anime add-on (children of kind `anime-provider`): listed from what the
  *  add-on store holds, so installing or removing the add-on is all it takes. */
 export async function syncBuiltins(): Promise<void> {
   const { loadIndex, installed } = await import('../addons');
   const ix = await loadIndex().catch(() => null); if (!ix) return;
   const cur = await providers(); let changed = false;
+  const { getLang } = await import('../i18n'); const langs = [...(getSettings().subLangs ?? []), getLang()];
   for (const a of ix.addons) {
     if (a.kind !== 'anime-provider' || !a.module) continue;
     const id = `kurokawa:${a.id}`; const i = cur.findIndex((x) => x.id === id);
-    if (installed(a.id)) { if (i < 0) { cur.push({ id, name: a.name, description: a.description, version: a.version, format: 'module', code: `addon:${a.id}`, enabled: true, builtin: true, options: Object.fromEntries((a.settings ?? []).map((f) => [f.id, { type: f.type, label: f.label, default: f.value, values: f.options }])) }); changed = true; } else if (cur[i].version !== a.version) { cur[i] = { ...cur[i], version: a.version, name: a.name, description: a.description }; modules.delete(id); changed = true; } }
+    // (A new version's settings replace the old list: a setting it adds shows in the source's sheet.)
+    const options = Object.fromEntries((a.settings ?? []).map((f) => [f.id, { type: f.type, label: f.label, labels: f.labels, default: f.value, values: f.options }]));
+    if (installed(a.id)) { if (i < 0) { cur.push({ id, name: a.name, description: a.description, version: a.version, format: 'module', code: `addon:${a.id}`, enabled: forReader(a.langs, langs), builtin: true, options }); changed = true; } else if (cur[i].version !== a.version) { cur[i] = { ...cur[i], version: a.version, name: a.name, description: a.description, options }; modules.delete(id); changed = true; } }
     else if (i >= 0) { cur.splice(i, 1); modules.delete(id); changed = true; }
   }
   if (changed) await keep([...cur]);
@@ -313,7 +323,12 @@ export async function buildQuery(media: Anime, episode: number): Promise<AnimeQu
   // not on a phone with mpv.)
   // (Asked of the web view only where it is the player: the browser build; a phone asks mpv.)
   const ex: string[] = []; try { const plat = nativePlatform(); if (plat === 'android') { const { mpvAvailable } = await import('../player/mpv'); if (!(await mpvAvailable().catch(() => false))) ex.push('HEVC', 'x265', 'H.265'); } else if (plat !== 'desktop') { const v = document.createElement('video'); if (!v.canPlayType('video/mp4; codecs="hvc1"') && !v.canPlayType('video/mp4; codecs="hev1"')) ex.push('HEVC', 'x265', 'H.265'); } } catch { /* none */ }
-  return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, resolution: s.animeQuality, exclusions: ex };
+  // (A later season's episode by its number counted from the first season — «Kusuriya no Hitorigoto - 59» for the
+  // third season's 11th —, as some groups name it: from the episode map the show's page has usually read already;
+  // not waited on long.)
+  let abs: number | undefined;
+  if (episode > 0) { const art = await Promise.race([episodeArt(media.id), new Promise<null>((ok) => setTimeout(() => ok(null), 2500))]).catch(() => null); const a = art?.get(episode)?.absolute; if (a && a !== episode) abs = a; }
+  return { media, anilistId: media.id, anidbAid: ids.anidb, kitsuId: ids.kitsu, imdbId: ids.imdb, tmdbId: ids.tmdb, tvdbId: ids.tvdb, titles: titlesOf(media), episode, episodeCount: media.episodes ?? undefined, absoluteEpisodeNumber: abs, resolution: s.animeQuality, exclusions: ex, subLangs: [...(s.subLangs ?? [])] };
 }
 // (Some sources — the anime torrent index, the ElfHosted add-ons — take long to answer on a slow day.)
 const TIMEOUT = 35000;
@@ -363,11 +378,14 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   }
   return out;
 }
+// (What a source says of a release — its episode, resolution, group — where the name alone does not tell it.)
+const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined);
+const str = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() ? x.trim().slice(0, 60) : undefined);
 function sanitize(t: Record<string, unknown>, p: ProviderEntry): TorrentResult | null {
   const link = String(t.link ?? ''); const hash = String(t.hash ?? '').toLowerCase() || hashOf(link); if (!HEX.test(hash) && !t.url) return null;
   const parsed = parseFilename(String(t.title ?? ''));
   const acc = (['high', 'medium', 'low'] as const).includes(t.accuracy as Accuracy) ? (t.accuracy as Accuracy) : 'low';
-  return { title: String(t.title ?? ''), link: link || magnetOf({ hash, title: String(t.title ?? '') } as TorrentResult), hash, size: Math.max(0, Number(t.size) || 0), seeders: Math.max(0, Number(t.seeders) || 0), leechers: Math.max(0, Number(t.leechers) || 0), downloads: Math.max(0, Number(t.downloads) || 0), accuracy: acc, date: t.date ? new Date(t.date as string) : undefined, type: ['batch', 'best', 'alt'].includes(String(t.type)) ? (t.type as 'batch') : undefined, provider: p.name, resolution: parsed.resolution, episode: parsed.episode, group: parsed.group, url: typeof t.url === 'string' ? t.url : undefined, fileIdx: typeof t.fileIdx === 'number' ? t.fileIdx : undefined };
+  return { title: String(t.title ?? ''), link: link || magnetOf({ hash, title: String(t.title ?? '') } as TorrentResult), hash, size: Math.max(0, Number(t.size) || 0), seeders: Math.max(0, Number(t.seeders) || 0), leechers: Math.max(0, Number(t.leechers) || 0), downloads: Math.max(0, Number(t.downloads) || 0), accuracy: acc, date: t.date ? new Date(t.date as string) : undefined, type: ['batch', 'best', 'alt'].includes(String(t.type)) ? (t.type as 'batch') : undefined, provider: p.name, resolution: parsed.resolution ?? str(t.resolution), episode: parsed.episode ?? num(t.episode), group: parsed.group ?? str(t.group), url: typeof t.url === 'string' ? t.url : undefined, fileIdx: typeof t.fileIdx === 'number' ? t.fileIdx : undefined };
 }
 function fromSeanime(t: Record<string, unknown>, p: ProviderEntry): TorrentResult | null {
   const link = String(t.magnetLink || t.downloadUrl || t.link || ''); const hash = String(t.infoHash ?? '').toLowerCase() || hashOf(link); if (!HEX.test(hash) && !/^https?:/.test(String(t.downloadUrl ?? ''))) return null;
@@ -415,7 +433,7 @@ export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] 
   if (r.type === 'best') add('best', best, true);
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
-  if (/\b(bd|bdrip|blu-?ray|bdremux)\b/i.test(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
+  if (isBluRay(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
   if (/\bremux\b/i.test(n)) add('remux', 'Remux', true);
   if (/\b(hevc|x265|h\.?265)\b/i.test(n)) add('hevc', 'HEVC'); else if (/\bav1\b/i.test(n)) add('av1', 'AV1'); else if (/\b(avc|x264|h\.?264)\b/i.test(n)) add('avc', 'AVC');
   if (/\b(10.?bit|hi10p?)\b/i.test(n)) add('10bit', '10-bit');
@@ -438,9 +456,14 @@ export function releaseScore(r: TorrentResult): number {
 }
 /** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
  *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */
-export function rank(rs: TorrentResult[], want: string): TorrentResult[] {
+export function rank(rs: TorrentResult[], want: string, bd = bluRayFirstOn()): TorrentResult[] {
   const acc = { high: 2, medium: 1, low: 0 }; const res = (r: TorrentResult) => (want && r.resolution?.startsWith(want) ? 1 : 0);
   const sc = new Map(rs.map((r) => [r, releaseScore(r)]));
   const alive = (r: TorrentResult) => (r.seeders > 0 ? 1 : 0); const anyAlive = rs.some((r) => r.seeders > 0);
-  return [...rs].sort((a, b) => (b.type === 'best' ? 1 : 0) - (a.type === 'best' ? 1 : 0) || (anyAlive ? alive(b) - alive(a) : 0) || acc[b.accuracy] - acc[a.accuracy] || res(b) - res(a) || sc.get(b)! - sc.get(a)! || b.seeders - a.seeders);
+  // («Blu-ray first»: a Blu-ray release ahead of the others once it is seeded and is this episode as surely — a dead
+  // or doubtful disc release first would be picked by itself and not play.)
+  const disc = new Map(rs.map((r) => [r, bd && isBluRay(r.title) ? 1 : 0]));
+  return [...rs].sort((a, b) => (b.type === 'best' ? 1 : 0) - (a.type === 'best' ? 1 : 0) || (anyAlive ? alive(b) - alive(a) : 0) || acc[b.accuracy] - acc[a.accuracy] || disc.get(b)! - disc.get(a)! || res(b) - res(a) || sc.get(b)! - sc.get(a)! || b.seeders - a.seeders);
 }
+/** «Blu-ray first» (Settings → Streaming, the anime settings); off where the settings cannot be read. */
+export function bluRayFirstOn(): boolean { try { return !!getSettings().bluRayFirst; } catch { return false; } }

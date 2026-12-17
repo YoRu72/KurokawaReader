@@ -6,12 +6,14 @@
 // Shortcuts.)
 import { h } from '../ui/dom';
 import { t } from '../i18n';
+import { fold } from '../util/arNorm';
+import { fuzzyScore } from '../util/fuzzy';
 
 export const PLAYER_SUBS = ['appearance', 'layout', 'seekbar', 'gestures', 'controls', 'playback', 'skipping', 'upnext', 'chapters', 'subtitles', 'sound', 'decoding', 'recovery'] as const;
 export type PlayerSub = typeof PLAYER_SUBS[number];
 export const titleOf = (id: PlayerSub): string => t(({ appearance: 'ppAppearance', layout: 'ppLayout', seekbar: 'setSeekBar', gestures: 'setGesturesMouse', controls: 'ppControls', playback: 'ppPlayback', skipping: 'skipGroup', upnext: 'setUpNext', chapters: 'setChapters', subtitles: 'ppSubtitles', sound: 'ppAudio', decoding: 'setVideoDecoder', recovery: 'setRecoveryStats' } as const)[id]);
 /** Which sub-group a group of the player's own preferences goes into (by its first key: panel.ts's data-g). */
-export const subOfPanelGroup = (g: string): PlayerSub => (({ accent: 'appearance', bar: 'layout', seekStyle: 'seekbar', doubleTapSeek: 'gestures', controlsTimeout: 'controls', resume: 'playback', chapterMarks: 'chapters', subSize: 'subtitles', audioLangs: 'sound', hwdec: 'decoding', aspect: 'decoding', recoverBlack: 'recovery' } as Record<string, PlayerSub>)[g] ?? 'controls');
+export const subOfPanelGroup = (g: string): PlayerSub => (({ accent: 'appearance', fsClock: 'appearance', bar: 'layout', seekStyle: 'seekbar', doubleTapSeek: 'gestures', controlsTimeout: 'controls', resume: 'playback', chapterMarks: 'chapters', subSize: 'subtitles', audioLangs: 'sound', hwdec: 'decoding', aspect: 'decoding', recoverBlack: 'recovery' } as Record<string, PlayerSub>)[g] ?? 'controls');
 
 export interface PlayerGroups { el: HTMLElement; add(id: PlayerSub, ...nodes: (Node | null | undefined)[]): void; open(id: PlayerSub): void; refresh(): void; filled(): PlayerSub[] }
 
@@ -39,12 +41,18 @@ export function playerGroups(go?: (id: PlayerSub) => void): PlayerGroups {
   };
 }
 
-/** The rows a search finds, for the «jump to» list: the deepest rows whose words hold `q`, at most `max`. */
+/** The rows a search finds, for the «jump to» list: the deepest rows that match `q` (folded: util/arNorm.ts), the best
+ *  match first (util/fuzzy.ts: a typo or an abbreviation still finds a row), at most `max`. */
 export function foundRows(root: HTMLElement, q: string, max = 12): HTMLElement[] {
   const all = Array.from(root.querySelectorAll<HTMLElement>('.card .row, .card .switch-row, .card label.field, .card .field, .card .addon-row'));
-  // (A row's own words, and the other words it is looked for by — Harbor's search keywords: «font pair», «upload font» …)
-  const hits = all.filter((r) => `${r.textContent ?? ''} ${r.dataset.keys ?? ''}`.toLowerCase().includes(q));
-  return hits.filter((r) => !hits.some((o) => o !== r && r.contains(o))).slice(0, max);
+  // (A row's own words, and the other words it is looked for by — Harbor's search keywords: «font pair», «upload font» …
+  // — matched loosely; its hint and its control's words only as a plain piece of text, ranked below.)
+  const scored = all.map((r) => {
+    const own = fold(`${rowLabel(r)} ${r.dataset.keys ?? ''}`); const whole = fold(`${r.textContent ?? ''} ${r.dataset.keys ?? ''}`);
+    return { r, s: Math.max(fuzzyScore(q, own), whole.includes(q) ? 300 : -1) };
+  }).filter((x) => x.s > 0);
+  const hits = scored.map((x) => x.r);
+  return scored.filter((x) => !hits.some((o) => o !== x.r && x.r.contains(o))).sort((a, b) => b.s - a.s).map((x) => x.r).slice(0, max);
 }
 /** A row's own words (its label, not its hint or its control's). */
 export function rowLabel(r: HTMLElement): string {

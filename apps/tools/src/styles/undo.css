@@ -61,3 +61,11 @@ html.pc:not(.rail-off) .toast.undo-snack.in-player { left: 50%; }
 /* The line after Android ended the page (ui/restore.ts): as wide as a snackbar, never a narrow column. */
 .toast.restored-line { width: max-content; max-width: min(560px, calc(100vw - 32px)); box-sizing: border-box; line-height: 1.4; }
 .toast.behind-sheet { visibility: hidden; pointer-events: none; }
+
+/* Settings → Backup by sections (H13a, views/backupSheet.ts): a switch per section, its count, Sign-ins flagged. */
+.bk-secs { display: flex; flex-direction: column; }
+.bk-sec { min-height: 48px; }
+.bk-sec .bk-count { display: inline-block; min-width: 1.6em; padding: 0 6px; margin-inline-start: 4px; border-radius: 999px; font-size: 12px; text-align: center; background: var(--md-surface-container-high, rgb(128 128 128 / .18)); color: var(--md-on-surface-variant, inherit); }
+.bk-sec.bk-warn b, .bk-sec.bk-warn > span > svg { color: var(--md-error); }
+.bk-sec.bk-warn > span > svg { width: 18px; height: 18px; vertical-align: -3px; margin-inline-end: 4px; }
+.bk-said { font-weight: 500; }

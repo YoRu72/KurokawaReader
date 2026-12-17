@@ -39,7 +39,15 @@ public class FilesT {
     { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "a.txt", "NEW"); mk(d, "a.txt", "OLD");
       job("move", Arrays.asList(f), d, "ask:replace", null, null); ok("move + replace: replaced, the source gone, no part left", "NEW".equals(read(new File(d, "a.txt"))) && !f.exists() && !parts(d)); }
     { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "a.txt", "NEW"); mk(d, "a.txt", "OLD");
-      job("move", Arrays.asList(f), d, "ask:keep", null, null); ok("move + keep both: both there, the source gone", "OLD".equals(read(new File(d, "a.txt"))) && "NEW".equals(read(new File(d, "a (2).txt"))) && !f.exists()); }
+      JSONObject e = job("move", Arrays.asList(f), d, "ask:keep", null, null); ok("move + keep both: both there, the source gone", "OLD".equals(read(new File(d, "a.txt"))) && "NEW".equals(read(new File(d, "a (2).txt"))) && !f.exists());
+      // (The page moves the file's resume point to where it was written: the end says that name, not the plain one.)
+      JSONObject pl = e.optJSONObject("placed"); ok("move + keep both: the end names where it was written (a (2).txt)", pl != null && new File(d, "a (2).txt").getAbsolutePath().equals(pl.optString(f.getAbsolutePath()))); }
+    { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "b.txt", "B");
+      JSONObject e = job("move", Arrays.asList(f), d, "ask", null, null); JSONObject pl = e.optJSONObject("placed");
+      ok("move, nothing in the way: placed names the plain name", pl != null && new File(d, "b.txt").getAbsolutePath().equals(pl.optString(f.getAbsolutePath()))); }
+    { File s = fresh(root, "s"), d = fresh(root, "d"); File f = mk(s, "c.txt", "NEW"); mk(d, "c.txt", "OLD");
+      JSONObject e = job("move", Arrays.asList(f), d, "skip", null, null); JSONObject pl = e.optJSONObject("placed");
+      ok("move + skip: nothing placed for the file left behind", pl != null && !pl.has(f.getAbsolutePath())); }
     // the same folder: nothing ever deleted
     for (String c : new String[] { "replace", "skip", "keep", "ask:replace" }) {
       File s = fresh(root, "s"); File f = mk(s, "a.txt", "MINE"); List<JSONObject> asked = new ArrayList<>();
@@ -102,6 +110,12 @@ public class FilesT {
       try { KtFileJobs.rename(up, "a.txt"); } catch (IOException e) { err = e.getMessage(); } ok("rename by letter case onto another file (a volume that keeps case): refused", "exists".equals(err) && "lower".equals(read(new File(s, "a.txt"))) && "UPPER".equals(read(up))); }
     { File s = fresh(root, "s"); File up = mk(s, "Notes.TXT", "N"); JSONObject r = KtFileJobs.rename(up, "notes.txt");
       ok("rename by letter case alone", r.optBoolean("ok") && Arrays.asList(s.list()).equals(Arrays.asList("notes.txt")) && "N".equals(read(new File(s, "notes.txt")))); }
+    // ---- the analyzer's doubles: alike at the sampled places is not enough, only the same bytes are offered
+    { File s = fresh(root, "s"); byte[] b = new byte[1 << 20]; File da = new File(s, "a.img"), db = new File(s, "b.img"), cp = new File(s, "a copy.img");
+      Files.write(da.toPath(), b); b[300 << 10] = 1; Files.write(db.toPath(), b); Files.copy(da.toPath(), cp.toPath());
+      List<List<File>> g = KtFileJobs.sameBytes(Arrays.asList(da, db, cp), null, new long[] { 1L << 30 });
+      ok("doubles: one group, the true copy only", g.size() == 1 && g.get(0).size() == 2 && g.get(0).contains(da) && g.get(0).contains(cp));
+      ok("doubles: past the reading budget nothing is offered", KtFileJobs.sameBytes(Arrays.asList(da, cp), null, new long[] { 1 << 20 }).isEmpty()); }
     if (other != null) deleteAll(other); deleteAll(root);
     System.out.println(fails == 0 ? "all passed" : fails + " failed"); System.exit(fails == 0 ? 0 : 1);
   }

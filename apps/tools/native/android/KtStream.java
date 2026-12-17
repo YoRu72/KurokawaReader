@@ -45,6 +45,32 @@ final class KtStream {
         url("", 0); String id = java.util.UUID.randomUUID().toString().replace("-", ""); arcEntries.put(id, new String[] { archive, password == null ? "" : password, entry });
         return "http://127.0.0.1:" + port + "/arc/" + id + "/" + java.net.URLEncoder.encode(entry.replaceAll(".*/", ""), "UTF-8").replace("+", "%20");
     }
+    /** A network storage's file (KtRemote: SMB, FTP, SFTP, WebDAV) on this server, read from where the player seeks:
+     *  signed over the connection and the path, with an expiry, as /file is. */
+    synchronized String remoteUrl(String conn, String rpath) throws IOException {
+        url("", 0); long e = System.currentTimeMillis() + 12L * 3600_000; String what = conn + "\n" + rpath;
+        return "http://127.0.0.1:" + port + "/remote?c=" + java.net.URLEncoder.encode(conn, "UTF-8") + "&p=" + java.net.URLEncoder.encode(rpath, "UTF-8") + "&e=" + e + "&t=" + sign(what, e);
+    }
+    /** /remote: one request, its own connection (closed after), the bytes from the range's start. */
+    private void remote(String path, String method, String range, OutputStream out) throws Exception {
+        java.util.Map<String, String> q = query(path); String conn = q.getOrDefault("c", ""), rp = q.getOrDefault("p", "");
+        if (!signed(conn + "\n" + rp, q)) { out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush(); return; }
+        KtRemote.Client c = null;
+        try {
+            c = KtRemote.fresh(engine.context(), conn);
+            long size = -1; try { size = c.size(rp); } catch (Exception ignored) { /* a server that cannot tell: the whole stream, unseekable */ }
+            long[] plan = KtRangePlan.plan(range, size);
+            out.write(KtRangePlan.head(plan, size, mimeOf(rp)).getBytes(StandardCharsets.US_ASCII));
+            if (plan[0] == 416 || "HEAD".equals(method)) { out.flush(); return; }
+            try (InputStream in = c.read(rp, plan[1])) {
+                byte[] b = new byte[1 << 16]; long left = plan[2] >= 0 ? plan[2] - plan[1] + 1 : Long.MAX_VALUE;
+                while (left > 0) { int n = in.read(b, 0, (int) Math.min(b.length, left)); if (n <= 0) break; out.write(b, 0, n); left -= n; }
+            }
+            out.flush();
+        } catch (Exception e) {
+            try { out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush(); } catch (IOException ignored) { /* the player went away */ }
+        } finally { if (c != null) c.close(); }
+    }
     /** A local file's URL on this server. */
     /** A local file's URL: signed and expiring (twelve hours), so nothing else on the phone can read files through this server by guessing a path. */
     synchronized String fileUrl(String path) throws IOException { url("", 0); long e = System.currentTimeMillis() + 12L * 3600_000; return "http://127.0.0.1:" + port + "/file?p=" + java.net.URLEncoder.encode(path, "UTF-8") + "&e=" + e + "&t=" + sign(path, e); }
@@ -251,6 +277,7 @@ final class KtStream {
             BufferedOutputStream out = new BufferedOutputStream(rawOut, 1 << 16);
             if (path.startsWith("/proxy?")) { proxy(path, req[0], rawRange, out); return; }
             if (path.startsWith("/r/")) { relay(path, req[0], rawRange, out); return; }
+            if (path.startsWith("/remote?")) { remote(path, req[0], rawRange, out); return; }
             // /arc/<id>: a file inside an archive, read straight from it (ranges by seeking in a stored zip entry, by reading past otherwise).
             if (path.startsWith("/arc/")) {
                 String[] ent = arcEntries.get(path.substring(5).split("[?]")[0]);
@@ -418,6 +445,13 @@ final class KtStream {
         StringBuilder sb = new StringBuilder(); int c;
         while ((c = in.read()) >= 0) { if (c == '\n') break; if (c != '\r') sb.append((char) c); if (sb.length() > 8192) break; }
         return c < 0 && sb.length() == 0 ? null : sb.toString();
+    }
+    /** A line read as UTF-8 (the same cap and line ends as readLine): FTP commands, which FEAT says are UTF-8, and a
+     *  multipart part's headers, where browsers send the file's name as raw UTF-8 bytes. */
+    static String readLineUtf8(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); int c;
+        while ((c = in.read()) >= 0) { if (c == '\n') break; if (c != '\r') b.write(c); if (b.size() > 8192) break; }
+        return c < 0 && b.size() == 0 ? null : new String(b.toByteArray(), StandardCharsets.UTF_8);
     }
     static String mimeOf(String name) {
         String n = name.toLowerCase();

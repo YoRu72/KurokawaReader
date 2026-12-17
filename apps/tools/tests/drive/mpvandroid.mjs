@@ -462,7 +462,7 @@ async function main() {
   });
 
   // 5c/5d (0.27.1, not required: the emulator's sensor and SystemUI vary by image) — «Follow the device» asks for the
-  // sensor (FULL_USER) while the player is up: with Android's auto-rotate on, turning the emulator turns the player;
+  // sensor (FULL_SENSOR) while the player is up: with Android's auto-rotate on, turning the emulator turns the player;
   // a volume swipe shows the player's card only, never Android's own volume panel.
   await step('5c (0.27.1) auto-rotate on: turning the emulator (adb emu rotate) turns the player; turned back upright', async () => {
     const was = sh('settings get system accelerometer_rotation'); sh('settings put system accelerometer_rotation 1'); sh('settings put system user_rotation 0');
@@ -473,8 +473,8 @@ async function main() {
     for (let i = 0; i < 3; i++) adb('emu', 'rotate');
     const up = await until(async () => (await ev(() => innerHeight > innerWidth)) || null, 8000); await sleep(1200); cal = null;
     sh(`settings put system accelerometer_rotation ${/^[01]$/.test(was) ? was : 0}`);
-    must(side, `the player did not turn sideways (requested orientation ${before}; 13 = FULL_USER)`); must(up, 'did not come back upright');
-    return { shot: s.file, note: `requested orientation ${before} (13 = FULL_USER, the sensor as Android allows)` };
+    must(side, `the player did not turn sideways (requested orientation ${before}; 10 = FULL_SENSOR)`); must(up, 'did not come back upright');
+    return { shot: s.file, note: `requested orientation ${before} (10 = FULL_SENSOR, the sensor whatever the lock)` };
   }, false);
   await step('5d (0.27.1) a volume swipe (real, right half): the player\'s card at the LEFT edge, no Android volume panel', async () => {
     await ensureCal(); await showControls(); const st = await cssRect('.kt-stage'); must(st, 'no picture'); const r = toScreen(st);
@@ -694,7 +694,7 @@ async function fonts() {
     const how = await play('plain.mkv', 'video/x-matroska', null, /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     await subsState('8e-open'); await setPause(true); let way = 'the player\'s subtitles sheet → Type → Font (real taps)';
     try {
-      await showControls(); await tapSel('.kt-player .kt-ph-tools [data-icon="subtitles"], .kt-player .kt-ph-tools button[aria-label="Subtitles"]').catch(async () => { await ev(() => [...document.querySelectorAll('.kt-player .kt-ph-tools button')].find((b) => /subtitle/i.test(b.getAttribute('aria-label') || ''))?.click()); });
+      await showControls(); /* (The layout's capsules: the subtitles button is data-lbtn="subs", in the top bar.) */ await tapSel('.kt-player [data-lbtn="subs"]').catch(async () => { await ev(() => { const b = document.querySelector('.kt-player [data-lbtn="subs"]'); (b?.matches('button') ? b : b?.querySelector('button'))?.click(); }); });
       await page.waitForSelector('.kt-subtab[data-tab="type"]', { timeout: 8000 }); await tapSel('.kt-subtab[data-tab="type"]');
       await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400);
       const fb = await cssRect('.sub-font-btn[data-row="subfont"]'); await ensureCal(); await shot('subs-type-tab', {}, fb ? (() => { const r = toScreen(fb); return { x: 0, y: r.y - 120, w: cal.w, h: r.h + 240 }; })() : null);

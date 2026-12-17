@@ -63,3 +63,21 @@ pub async fn kt_app_icon(app: AppHandle, o: Value) -> Result<Value, String> {
 pub async fn kt_selftest_icon(app: AppHandle) -> Result<Value, String> {
     appicon::selftest_info(&app, cfg!(kt_set_icon))
 }
+
+/// playbar.rs: the window's (and taskbar button's) icon while a video plays — its cover, straight RGBA `size`×`size` —,
+/// or (None) the icon of the person's choosing, else the app's own, back.
+pub fn set_art(app: &AppHandle, art: Option<(Vec<u8>, u32)>) -> Result<(), String> {
+    let img = match art {
+        Some((rgba, size)) => {
+            if size == 0 || size > 512 || rgba.len() != (size * size * 4) as usize {
+                return Err("not a square RGBA picture".into());
+            }
+            tauri::image::Image::new_owned(rgba, size, size)
+        }
+        None => {
+            let chosen = appicon::png_path(app).and_then(|p| std::fs::read(p).ok()).and_then(|b| tauri::image::Image::from_bytes(&b).ok()).map(|i| i.to_owned());
+            chosen.or_else(|| default_icon(app)).ok_or_else(|| "no icon".to_string())?
+        }
+    };
+    set_window_icon(app, img)
+}

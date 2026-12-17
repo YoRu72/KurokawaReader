@@ -86,10 +86,18 @@ function libraryCache(ttlMs: number) {
   };
 }
 const LIBRARY = libraryCache(5 * 60_000);
-async function library(id: DebridId, key: string, list: () => Promise<DebridResult<DebridTorrent[]>>): Promise<DebridResult<DebridTorrent[]>> {
+// (The stream list's library source and its cache cross-check ask at the same moment: one request between them.)
+const listing = new Map<string, Promise<DebridResult<DebridTorrent[]>>>();
+// (Asked without the caller's signal, so one caller stopping does not fail the other; each stops waiting on its own.)
+async function library(id: DebridId, key: string, list: () => Promise<DebridResult<DebridTorrent[]>>, signal?: AbortSignal): Promise<DebridResult<DebridTorrent[]>> {
   const k = `${id}:${key}`; const hit = LIBRARY.get(k); if (hit) return { ok: true, data: hit };
-  const r = await list(); if (!r.ok) return r;
-  const data = r.data.filter((x) => x.status === 'ready'); LIBRARY.set(k, data); return { ok: true, data };
+  if (signal?.aborted) return fail('aborted');
+  let p = listing.get(k);
+  if (!p) { p = list().then((r) => { if (!r.ok) return r; const data = r.data.filter((x) => x.status === 'ready'); LIBRARY.set(k, data); return { ok: true as const, data }; }, (e) => fail('network', 0, e)).finally(() => listing.delete(k)); listing.set(k, p); }
+  if (!signal) return p;
+  let off = () => {};
+  const stop = new Promise<DebridFail>((res) => { const f = () => res(fail('aborted')); signal.addEventListener('abort', f, { once: true }); off = () => signal.removeEventListener('abort', f); });
+  return Promise.race([p, stop]).finally(off);
 }
 /** Hashes checked in batches side by side; a failed batch counts as nothing cached. */
 async function batched(hashes: string[], size: number, one: (b: string[]) => Promise<DebridResult<CacheMap>>): Promise<DebridResult<CacheMap>> {
@@ -159,7 +167,7 @@ function realDebrid(key: string): Debrid {
       const at = want ? (x.files ?? []).filter((f) => f.selected).findIndex((f) => f.id === want!.id) : 0;
       return unrestrict(links[Math.min(Math.max(at, 0), links.length - 1)], signal);
     },
-    async listLibrary(s) { return library('realdebrid', key, () => svc.torrents(s)); },
+    async listLibrary(s) { return library('realdebrid', key, () => svc.torrents(), s); },
   };
   return svc;
 }
@@ -226,7 +234,7 @@ function allDebrid(key: string): Debrid {
       }
       return chosen ? unrestrict(chosen.link, signal) : fail('no-link');
     },
-    async listLibrary(s) { return library('alldebrid', key, () => svc.torrents(s)); },
+    async listLibrary(s) { return library('alldebrid', key, () => svc.torrents(), s); },
   };
   return svc;
 }
@@ -279,7 +287,7 @@ function premiumize(key: string): Debrid {
       const f = pickFile(content, (x) => x.path ?? '', (x) => Number(x.size ?? 0), fileIdx, hint); if (!f) return fail('no-video-file');
       const l = toLink(f); return l ? { ok: true, data: l } : fail('no-link');
     },
-    async listLibrary(s) { return library('premiumize', key, () => svc.torrents(s)); },
+    async listLibrary(s) { return library('premiumize', key, () => svc.torrents(), s); },
   };
   return svc;
 }
@@ -393,7 +401,7 @@ function torbox(key: string): Debrid {
       return finish(id.data, fileIdx, hint, signal, false);
     },
     async queueCache(magnet, signal) { const have = await reuse(hashFromMagnet(magnet), signal); if (have) return { ok: true, data: { id: String(have.id) } }; return map(await create(magnet, true, signal), (id) => ({ id: String(id) })); },
-    async listLibrary(s) { return library('torbox', key, () => svc.torrents(s)); },
+    async listLibrary(s) { return library('torbox', key, () => svc.torrents(), s); },
   };
   return svc;
 }
@@ -449,7 +457,7 @@ function debridLink(key: string): Debrid {
       const f = pickFile(info.files ?? [], (x) => x.name ?? '', (x) => x.size ?? 0, fileIdx, hint); if (!f) return fail('no-video-file');
       return f.downloadUrl ? { ok: true, data: { url: f.downloadUrl, name: f.name, size: f.size } } : fail('no-link');
     },
-    async listLibrary(s) { return library('debridlink', key, () => svc.torrents(s)); },
+    async listLibrary(s) { return library('debridlink', key, () => svc.torrents(), s); },
   };
   return svc;
 }

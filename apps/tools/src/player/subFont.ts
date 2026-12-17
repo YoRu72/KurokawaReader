@@ -258,8 +258,9 @@ export function fontRows(changed: () => void): HTMLElement[] {
     // (A font of the app's that does not load: marked in red, with its remove; a WOFF one: shown as not for subtitles.)
     const mark = (fam: string, r: HTMLElement): HTMLElement => { void SP.woffFamily(fam).then((w) => (w ? SP.markWoff(r) : ensureFace(fam).then((ok) => { if (!ok) SP.markBroken(r); }))); return r; };
     const draw = async () => {
-      const lib = await F.library(); const cur = getPrefs().subFont; pv.update(cur || placeholderNow); const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
-      const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]));
+      // (The owner's rule: the Amiri family is never offered — not from the added fonts, the fonts folder or an old choice.)
+      const { isBlocked } = await import('./fontNet/normalise'); const lib = (await F.library()).filter((x) => !isBlocked(x.families[0] ?? x.file)); const cur = getPrefs().subFont; pv.update(cur && !isBlocked(cur) ? cur : placeholderNow); const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
+      const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]) && !isBlocked(x.families[0]));
       const seen = new Set<string>();
       list.replaceChildren(
         // (The default — Bahij Nassim — with a short state, its face previewed only once it is here; the app's own Uthman as
@@ -269,7 +270,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
         ...SP.SUB_PRESETS.filter((p) => hit(t(p.key)) || hit(p.fam)).map((p) => { const r = row(p.fam, t(p.key), SP.presetNote(p.fam), undefined, ''); SP.presetLook(r, p.fam); return r; }),
         ...lib.filter((x) => hit(x.families[0] ?? x.file)).map((x) => mark(x.families[0] ?? x.file, row(x.families[0] ?? x.file, x.families[0] ?? x.file, `${x.file} · ${formatBytes(x.size)}`, iconButton('trash', t('remove'), (ev) => { ev.stopPropagation(); /* (undo-redo) held, with Undo */ void F.removeFontWithUndo(x, () => void draw()); })))),
         ...folder.filter((x) => hit(x.families[0]) && !seen.has(x.families[0]) && seen.add(x.families[0])).slice(0, 200).map((x) => row(x.families[0], x.families[0], x.path.split(/[\\/]/).pop() ?? '')),
-        ...(cur && !known.has(cur) && !seen.has(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
+        ...(cur && !known.has(cur) && !seen.has(cur) && !isBlocked(cur) ? [row(cur, cur, t('subFontInstalled'))] : []),
       );
     };
     await draw();

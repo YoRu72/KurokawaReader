@@ -71,8 +71,10 @@ function guardHistory(): void {
   const doc = Math.random().toString(36).slice(2); let at = 0; const DEPTH = 4;
   const st = () => history.state as St;
   const top = () => `#${routerInternals.stack[routerInternals.stack.length - 1] ?? '/'}`;
-  const lay = () => { while (at < DEPTH) history.pushState({ ktb: doc, n: ++at }, '', top()); };
-  try { history.replaceState({ ...(st() ?? {}), ktb: doc, n: 0 }, ''); lay(); } catch { return; }
+  const lay = (url = top()) => { while (at < DEPTH) history.pushState({ ktb: doc, n: ++at }, '', url); };
+  // (Laid at the address the page is on: wired a moment after the start, an address set in between — a link, a test's
+  // goto — may not have reached the router yet, and laying the router's older place would have sent it back there.)
+  try { history.replaceState({ ...(st() ?? {}), ktb: doc, n: 0 }, ''); lay(location.hash || top()); } catch { return; }
   const seen = () => {
     const s = st(); const n = s?.ktb === doc && typeof s.n === 'number' ? s.n : -1;
     if (n === at) return;

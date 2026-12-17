@@ -83,3 +83,7 @@ pub mod sniff;
 pub mod mpvrules;
 // (A file the page writes under the download folder (kt:saveBytes, a saved frame): its path kept inside.)
 pub mod savebytes;
+// (The app's own temporary files on a computer: which are ours, their size, the start-up and Settings sweeps.)
+pub mod tempsweep;
+// (The computer's crash report for the next start: the panic hook, the running marker — the shell's main.rs.)
+pub mod crashlog;

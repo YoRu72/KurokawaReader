@@ -8,4 +8,5 @@
     <string name="kt_ow_text">Edit with Kurokawa</string>
     <string name="kt_ow_any">Open with Kurokawa Files</string>
     <string name="kt_ow_browse">Kurokawa Files</string>
+    <string name="kt_ow_mediainfo">Media info</string>
 </resources>

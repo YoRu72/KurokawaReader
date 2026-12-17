@@ -216,6 +216,12 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   const alignSeg = segmented(aligns, s.align, (v) => { updateSettings({ align: v }); rerender(); }); alignSeg.classList.add('pills');
   grid.append(section([t('textAlign'), 'align'], alignSeg), ...(s.align === 'smart' ? [h('p', { class: 'hint' }, t('alignSmartHint'))] : []));
   grid.append(toggle([t('hyphenate'), 'hyphenate'], s.hyphenate, (v) => updateSettings({ hyphenate: v })));
+  // (How far a justified line may stretch, and how close its words are set — src/settings.ts justifyGap: only where
+  // lines are justified.)
+  if (s.align !== 'start' && s.align !== 'center') {
+    const gaps: [VisualSettings['justifyGap'], string][] = [['tight', t('justifyGapTight')], ['medium', t('justifyGapMedium')], ['loose', t('justifyGapLoose')]];
+    grid.append(section([t('justifyGap'), 'justifyGap'], segmented(gaps, s.justifyGap ?? 'medium', (v) => { updateSettings({ justifyGap: v }); rerender(); })), h('p', { class: 'hint' }, t('justifyGapHint')));
+  }
   grid.append(toggle([t('bookFormat'), 'bookFormat'], s.bookFormat, (v) => { updateSettings({ bookFormat: v }); rerender(); }), h('p', { class: 'hint' }, t('bookFormatHint')));
   grid.append(stepper([t('firstLineIndent'), 'indent'], s.indent, 0, 3, 0.5, (v) => updateSettings({ indent: v }), (v) => (v ? `${v}em` : s.bookFormat ? '2em' : '—')));  // (Book formatting indents by 2em when the reader's own indent is none.)
   const titlePlaces: [VisualSettings['chapterTitles'], string][] = [['center', t('chapterTitlesCenter')], ['start', t('chapterTitlesStart')], ['book', t('chapterTitlesBook')]];

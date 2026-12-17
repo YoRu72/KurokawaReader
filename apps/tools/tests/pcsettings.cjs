@@ -38,6 +38,10 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     await p.fill('.settings-search', lang === 'ar' ? 'اللغة' : 'theme'); await p.waitForTimeout(200); v = await shown();
     const res = await p.evaluate(() => { const r = document.querySelector('.kset-rail-results'); const kids = [...(r?.querySelectorAll('.kset-rail-kid') ?? [])]; return { shown: !!r && !r.hidden, bands: !document.querySelector('.kset-rail-nav:not(.kset-rail-results):not([hidden])'), n: kids.length, where: kids.every((k) => k.querySelector('.kset-rail-where')?.textContent.trim()), heads: [...r.querySelectorAll('.kset-rail-band-title')].length }; });
     check(`${lang}: search lists its finds in the rail, the page stays`, v.length === 1 && v[0] === 'downloads' && res.shown && res.bands && res.n >= 1 &&res.where && res.heads >= 1, { v, res });
+    // (util/arNorm.ts: the same finds however the words are typed — ة as ه, a vowel mark, a pasted direction mark.)
+    if (lang === 'ar') { const kids = async () => (await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim()))).join('|');
+      const plain = await kids(); await p.fill('.settings-search', '\u200Fاللُّغه'); await p.waitForTimeout(200); const folded = await kids();
+      check(`${lang}: Arabic search folded (ة/ه, marks, direction marks): the same finds`, plain.length > 0 && folded === plain, { plain, folded }); }
     await p.fill('.settings-search', 'e'); await p.waitForTimeout(200);
     const capped = (await p.$$('.kset-rail-results .kset-rail-kid')).length;
     const nSet = await p.evaluate(() => { const h = [...document.querySelectorAll('.kset-rail-results > h2')].pop(); let n = 0; for (let e = h?.nextElementSibling; e; e = e.nextElementSibling) n++; return n; });
@@ -49,6 +53,14 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
       const miss = [];
       for (const [w, want] of words) { await p.fill('.settings-search', w); await p.waitForTimeout(200); const got = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim())); if (!want.every((n) => got.includes(n))) miss.push({ w, got }); }
       check(`${lang}: Harbor's font search words find the font rows`, miss.length === 0, miss); }
+    // (A band's summary line counts as its name: «licences» lists the Help band's page; a setting met twice listed once.)
+    { await p.fill('.settings-search', lang === 'ar' ? 'التراخيص' : 'licences'); await p.waitForTimeout(200);
+      const pgs = await p.evaluate(() => { const r = document.querySelector('.kset-rail-results'); const h2 = r.querySelector('.kset-rail-band-title'); const out = []; for (let e = h2?.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) out.push(e.querySelector('.kset-rail-where')?.textContent.trim()); return { first: h2?.textContent, out }; });
+      check(`${lang}: a band's summary is searched (the Help band's page found)`, pgs.out.some((w) => w === (lang === 'ar' ? 'المساعدة وعن التطبيق' : 'Help & about')), pgs);
+      await p.fill('.settings-search', lang === 'ar' ? 'خطوط النظام' : 'system fonts'); await p.waitForTimeout(200);
+      const labels = await p.$$eval('.kset-rail-results .kset-rail-kid .kset-rail-label', (x) => x.map((e) => e.textContent.trim()));
+      const ns = lang === 'ar' ? 'عدم استعمال خطوط النظام في الترجمة أبدًا' : 'Never use system fonts for subtitles';
+      check(`${lang}: «${ns}» listed once`, labels.filter((x) => x === ns).length === 1 && new Set(labels).size === labels.length, labels); }
     await p.fill('.settings-search', 'zzqxv'); await p.waitForTimeout(200);
     check(`${lang}: nothing found says so`, (await p.isVisible('.kset-rail-empty')) && (await p.$$('.kset-rail-results .kset-rail-kid')).length === 0);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150); v = await shown();
@@ -62,14 +74,26 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${lang}: a Player sub-group is a page of its own`, sk.subs.join() === 'skipping' && !sk.heads && sk.on === 'player/skipping' && sk.title.length > 0 && /rgba\(0, 0, 0, 0\)|transparent/.test(sk.bg), sk);
     await pick('player/decoding'); await p.waitForTimeout(200);
     check(`${lang}: the rail picks a sub-group`, /#\/settings\/player\/decoding$/.test(p.url()) && (await p.$$eval('#player .set-sub:not([hidden])', (e) => e.map((x) => x.dataset.sub).join())) === 'decoding');
+    // (Harbor's subtitle page: the sample line over the style rows, following them; the dot's and the floating
+    // window's switches; «Never auto-select tracks containing» typed, its words as chips, shared with audio.)
+    await pick('player/subtitles'); await p.waitForSelector('#player .kt-subprev', { timeout: 8000 }); await p.waitForTimeout(300);
+    const sub = await p.evaluate(async () => { const q = (s) => document.querySelector(`#player ${s}`); const line = () => q('.kt-subprev-line span'); const pv = q('.kt-subprev'); const first = q('.pp-group[data-g="subSize"] .row, .pp-group[data-g="subSize"] .vs');
+      const before = !!(pv && first && (pv.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const op = q('.kt-vs-subOpacity input[type=range]'); if (op) { op.value = '60'; op.dispatchEvent(new Event('input', { bubbles: true })); } await new Promise((r) => setTimeout(r, 60));
+      const sw = (k) => q(`[data-pref="${k}"] input[role=switch]`);
+      const bw = q('.kt-blockwords'); bw.value = 'Commentary, descriptive'; bw.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 60));
+      const kept = JSON.parse(localStorage.getItem('kt.player')); bw.value = 'commentary'; bw.dispatchEvent(new Event('input', { bubbles: true }));
+      return { before, op: line()?.style.opacity, dot: sw('subIndicator')?.checked, pip: sw('subShowInPip')?.checked, words: kept.trackBlockWords, chips: [...document.querySelectorAll('#player .kt-blockwords-chips .chip')].map((c) => c.textContent), opKept: kept.subOpacity, outlineLabel: [...document.querySelectorAll('#player .pp-group[data-g="subSize"] .row')].some((r) => r.querySelector('.pick-btn')) }; });
+    check(`${lang}: Subtitles: the live sample over the style rows, following «Text opacity»`, sub.before && sub.op === '0.6' && sub.opKept === 60, sub);
+    check(`${lang}: Subtitles: the dot and floating-window switches on by default; block words kept lower case, shown as chips`, sub.dot === true && sub.pip === true && JSON.stringify(sub.words) === '["commentary","descriptive"]' && sub.chips.length === 1, sub);
     // A row's choice: on its line, the control at the end, not a bar across the page.
     await pick('general'); await p.waitForTimeout(200);
     const r = await p.evaluate(() => { const row = [...document.querySelectorAll('#general .row')].find((x) => x.querySelector('.pick-btn')); const a = row.querySelector('span').getBoundingClientRect(), b = row.querySelector('.pick-btn').getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 12, w: b.width, rw: row.getBoundingClientRect().width }; });
     check(`${lang}: a choice sits at the row's end`, r.same && r.w < r.rw / 2, r);
-    // (The controls: a 52 × 32 switch with a 26 px knob, the controls 44 px high.)
+    // (The controls: the app's 52 × 32 switch — a 24 px knob when on —, the controls 44 px high.)
     const ctl = await p.evaluate(() => { const sw = document.querySelector('#general .switch-row input[type=checkbox]'); const s = sw.getBoundingClientRect(); const k = getComputedStyle(sw, '::before');
       const hs = [...document.querySelectorAll('#general .row > :is(.pick-btn, .btn)')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().height)); return { w: s.width, h: s.height, knob: k.width, hs }; });
-    check(`${lang}: a switch 52 × 32, the controls 44 px`, ctl.w === 52 && ctl.h === 32 && ctl.knob === '26px' && ctl.hs.length >= 2 && ctl.hs.every((x) => x === 44), ctl);
+    check(`${lang}: a switch 52 × 32, the controls 44 px`, ctl.w === 52 && ctl.h === 32 && ctl.knob === '24px' && ctl.hs.length >= 2 && ctl.hs.every((x) => x === 44), ctl);
     // (Appearance: the side menu slim or wide, at once, kept in the menu's own key.)
     await pick('appearance'); await p.waitForTimeout(200);
     const wide = await p.evaluate(async () => { const b = (v) => document.querySelector(`.rail-width-row [data-rail-width="${v}"]`); const a0 = document.documentElement.classList.contains('rail-mini') && b('slim')?.getAttribute('aria-checked') === 'true';

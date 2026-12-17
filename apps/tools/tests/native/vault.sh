@@ -17,4 +17,4 @@ printf 'import java.io.File; final class KtFiles { interface Events { void on(or
 cp "$HERE/VaultT.java" "$D/src/"
 CP=$(ls "$LIB"/*.jar | tr '\n' ':'); cd "$D"
 javac -encoding UTF-8 -nowarn -cp "$CP" -d out src/android/util/Log.java src/KtNameSafe.java src/KtArchive.java src/KtVault.java src/KtFilesStub.java src/VaultT.java
-java -cp "out:$CP" VaultT
+java -Xmx64m -cp "out:$CP" VaultT

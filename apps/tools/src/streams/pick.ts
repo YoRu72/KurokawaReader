@@ -6,7 +6,10 @@ import { getSettings } from '../settings';
 import { matchTexts } from './regexMatch';
 import { playbackId, type StreamItem } from './parse';
 import { untrusted } from './trust';
-import { rankBest } from './score';
+import { rankBest, bluRayPick, streamText, type ScoreOpts } from './score';
+import { bluRayFirst } from './bluray';
+import { byMode, type StreamMode } from './mode';
+import { isDead } from './dead';
 
 /** I choose; the first stream; the first matching a pattern; the best by score (./score.ts: cached first, never a cam by choice). */
 export type PickMode = 'MANUAL' | 'FIRST_STREAM' | 'REGEX_MATCH' | 'BEST';
@@ -27,13 +30,21 @@ export interface PickPrefs {
   preloadNextEpisodeSources: boolean;
   /** A torrent cached on a debrid service played from the service, not peer to peer. */
   streamDebridCached: boolean;
+  /** Which kind of stream: both, direct and debrid only, peer to peer only (./mode.ts). */
+  streamMode: StreamMode;
+  /** Best by score: the sources higher in the user's order first (./score.ts rankBest's byOrder). */
+  streamFollowOrder: boolean;
+  /** The connection's speed (Mbps) the best pick keeps within; 0 none. */
+  streamBandwidthMbps: number;
 }
+export const BANDWIDTH_STEPS = [0, 5, 10, 25, 50, 100, 300, 1000];
 export const PICK_DEFAULT: PickPrefs = {
   streamAutoPlayMode: 'MANUAL', streamAutoPlaySource: 'ALL_SOURCES', streamAutoPlaySelectedAddons: [], streamAutoPlaySelectedPlugins: [],
   streamAutoPlayRegex: '', streamAutoPlayTimeoutSeconds: 3, streamAutoPlayNextEpisodeEnabled: false, streamAutoPlayNextEpisodeFallbackEnabled: true,
   streamAutoPlayPreferBingeGroup: true, streamAutoPlayReuseBingeGroup: false,
   streamAutoPlayFallbackOnFailure: false, streamAutoPlayFallbackMaxSources: 3, streamAutoPlayFallbackStartupTimeoutSeconds: 15,
   streamReuseLastLinkEnabled: false, streamReuseLastLinkCacheHours: 24, preloadNextEpisodeSources: false, streamDebridCached: true,
+  streamMode: 'both', streamFollowOrder: false, streamBandwidthMbps: 0,
 };
 const nearest = (v: number, steps: number[]) => steps.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), steps[0]);
 /** Stored settings brought into their allowed values (a wait snapped to the nearest step). */
@@ -55,9 +66,13 @@ export function normalizePick(p: Partial<PickPrefs> | undefined): PickPrefs {
     streamReuseLastLinkEnabled: b(x.streamReuseLastLinkEnabled, false),
     streamReuseLastLinkCacheHours: Math.max(1, Math.min(168, Math.round(Number(x.streamReuseLastLinkCacheHours) || 24))),
     preloadNextEpisodeSources: b(x.preloadNextEpisodeSources, false), streamDebridCached: b(x.streamDebridCached, true),
+    streamMode: x.streamMode === 'addons' || x.streamMode === 'p2p' ? x.streamMode : 'both', streamFollowOrder: b(x.streamFollowOrder, false),
+    streamBandwidthMbps: BANDWIDTH_STEPS.includes(Number(x.streamBandwidthMbps)) ? Number(x.streamBandwidthMbps) : 0,
   };
 }
 export const pickPrefs = (): PickPrefs => normalizePick(getSettings().streamPick);
+/** «Blu-ray first» (Settings → Streaming; the anime settings show the same switch). */
+export const bluRayFirstSetting = (): boolean => { try { return !!getSettings().bluRayFirst; } catch { return false; } };
 
 /* ---------- the pattern ---------- */
 export const REGEX_MAX = 300;
@@ -168,17 +183,28 @@ export interface PickCtx {
   titles?: string[];
   /** Whether a direct link is a stub (./preflight.ts): asked of each stream before failing over to it. */
   stub?: (s: StreamItem) => Promise<boolean>;
+  /** What the best pick knows of the title and the user (its kind, date, length; the audio languages). */
+  score?: ScoreOpts;
+  /** «Blu-ray first» (the setting by default): a Blu-ray stream picked when one may be, the others after. */
+  bluRay?: boolean;
 }
 export interface PickResult { pick: StreamItem | null; ready: StreamItem[]; why?: 'manual' | 'none' | 'invalid' | 'slow'; binge?: boolean }
+/** Picks made out of the streams' order (the last episode's release group, wherever it is): failing over from one
+ *  looks at every stream not tried, not only those after it. */
+const outOfOrder = new WeakSet<StreamItem>();
 /** The stream to start among those gathered so far, by the settings; `pick` null when none may be (the list then). */
 export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matchTexts): Promise<PickResult> {
   const p = effectivePrefs(ctx.prefs, !!ctx.nextEpisode);
+  // («Blu-ray first»: the Blu-ray streams moved ahead of the others, each side in the order the mode gives.)
+  const bd = ctx.bluRay ?? bluRayFirstSetting(); const disc = <T extends StreamItem>(xs: T[]) => (bd ? bluRayFirst(xs, streamText) : xs);
   let pool = items;
-  // (Best by score: the order is the score's, so only what was tried is left out, not what comes before it.)
-  if (ctx.after && p.streamAutoPlayMode !== 'BEST') { const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
+  // (Best by score: the order is the score's, so only what was tried is left out, not what comes before it. Otherwise
+  // «after» the failed one in the order it was picked in: Blu-ray first, the Blu-ray streams ahead.)
+  if (ctx.after && p.streamAutoPlayMode !== 'BEST') { pool = disc(pool); const i = pool.findIndex((s) => playbackId(s) === ctx.after); if (i >= 0) pool = pool.slice(i + 1); }
   if (ctx.tried?.size) pool = pool.filter((s) => !ctx.tried!.has(playbackId(s)));
-  // (A banner, a program or archive, a trailer, a fake group or a file under 5 MiB is never picked: ./trust.ts.)
-  const cands = pool.filter((s) => inPickScope(s, p.streamAutoPlaySource) && ticked(s, p) && isPlayable(s, ctx) && !untrusted(s, ctx.titles));
+  // (A banner, a program or archive, a trailer, a fake group or a file under 5 MiB is never picked: ./trust.ts; nor
+  // one that lately did not play: ./dead.ts. The kind of stream asked for — ./mode.ts — among what is left.)
+  const cands = byMode(pool.filter((s) => inPickScope(s, p.streamAutoPlaySource) && ticked(s, p) && isPlayable(s, ctx) && !untrusted(s, ctx.titles) && !isDead(s)), p.streamMode);
   // (The last episode's release group: its file name made this episode's, then its hash, then the group alone.)
   let bingeHit: StreamItem | null = null;
   const b = p.streamAutoPlayPreferBingeGroup && p.streamAutoPlayReuseBingeGroup ? ctx.binge : undefined;
@@ -188,18 +214,18 @@ export async function pickStream(items: StreamItem[], ctx: PickCtx, match = matc
     bingeHit = (want ? same.find((s) => s.filename && normName(s.filename) === want) : undefined) ?? (b.infoHash ? same.find((s) => s.infoHash === b.infoHash) : undefined) ?? same[0] ?? null;
   }
   const bingeOnly = (p.streamAutoPlayMode === 'MANUAL' && !!b?.group) || (!!ctx.nextEpisode && p.streamAutoPlayPreferBingeGroup && (!p.streamAutoPlayNextEpisodeEnabled || !p.streamAutoPlayNextEpisodeFallbackEnabled));
-  if (bingeHit) return { pick: bingeHit, ready: [bingeHit], binge: true };
+  if (bingeHit) { outOfOrder.add(bingeHit); return { pick: bingeHit, ready: [bingeHit], binge: true }; }
   if (bingeOnly) return { pick: null, ready: [], why: 'none', binge: true };
   if (p.streamAutoPlayMode === 'MANUAL') return { pick: null, ready: [], why: 'manual' };
-  if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands); const ready = r.primary ? [r.primary, ...r.all.map((x) => x.s).filter((x) => x !== r.primary)] : []; return { pick: r.primary, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
-  if (p.streamAutoPlayMode === 'FIRST_STREAM') return { pick: cands[0] ?? null, ready: cands, ...(cands.length ? {} : { why: 'none' as const }) };
+  if (p.streamAutoPlayMode === 'BEST') { const r = rankBest(cands, { ...ctx.score, bandwidth: p.streamBandwidthMbps, byOrder: p.streamFollowOrder }); const top = bd ? bluRayPick(r) : r.primary; const ready = top ? [top, ...disc(r.all.map((x) => x.s).filter((x) => x !== top))] : []; return { pick: top, ready, ...(ready.length ? {} : { why: 'none' as const }) }; }
+  if (p.streamAutoPlayMode === 'FIRST_STREAM') { const xs = disc(cands); return { pick: xs[0] ?? null, ready: xs, ...(xs.length ? {} : { why: 'none' as const }) }; }
   if (!regexConfigured(p.streamAutoPlayRegex)) return { pick: null, ready: [], why: 'invalid' };
   let hits: boolean[];
   try { hits = await match(p.streamAutoPlayRegex.trim(), cands.map(searchText)); }
   catch (e) { return { pick: null, ready: [], why: String((e as Error)?.message) === 'slow' ? 'slow' : 'invalid' }; }
   const words = exclusionWords(p.streamAutoPlayRegex);
   const wordRe = words.length ? new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'iu') : null;
-  const ready = cands.filter((s, i) => hits[i] && !(wordRe && wordRe.test(searchText(s))));
+  const ready = disc(cands.filter((s, i) => hits[i] && !(wordRe && wordRe.test(searchText(s)))));
   return { pick: ready[0] ?? null, ready, ...(ready.length ? {} : { why: 'none' as const }) };
 }
 
@@ -247,7 +273,7 @@ export async function nextCandidate(run: FallbackRun, failed: StreamItem, ctx: O
   for (let poll = 0; ; poll++) {
     if (run.cancelled) return null;
     const all = items(); run.excludes(all, failed);
-    const r = await pickStream(all, { ...ctx, nextEpisode: false, binge: undefined, tried: run.tried, after: run.last });
+    const r = await pickStream(all, { ...ctx, nextEpisode: false, binge: undefined, tried: run.tried, after: run.used === 0 && outOfOrder.has(failed) ? undefined : run.last });
     if (r.pick && ctx.stub && (await ctx.stub(r.pick))) { run.tried.add(playbackId(r.pick)); run.last = playbackId(r.pick); continue; }
     if (r.pick && (!failed.url || r.pick.url !== failed.url)) return r.pick;
     if (r.pick) { run.tried.add(playbackId(r.pick)); continue; }

@@ -1,6 +1,7 @@
 // The file's own chapters as skip segments: each chapter's title read against a table of words in several languages
 // (the whole title, once its numbering, brackets and punctuation are taken off), a chapter running to the next one's
-// start (the last to the file's end). A bare «Intro» counts only when no chapter is called the opening plainly.
+// start (the last to the file's end). A bare «Intro» counts only when no chapter is called the opening plainly. An
+// opening or ending left untitled is guessed from the chapters' lengths and places (unnamedThemes).
 import type { Segment, SegKind } from './segments';
 
 export interface Chapter { start: number; end?: number; title: string }
@@ -81,5 +82,28 @@ export function chapterSegments(chapters: Chapter[], duration: number): Segment[
     else if (k === 'mixedOutro') out.push({ ...base, kind: 'mixed', of: 'outro' });
     else out.push({ ...base, kind: k === 'weakIntro' ? 'intro' : k });
   });
+  return few ? out : [...out, ...unnamedThemes(cs, duration, out)];
+}
+
+/** An episode's opening and ending told by shape alone, for releases that ship them as chapters titled «Chapter 2»,
+ *  blank or in a language the table lacks: an episode up to 35 min; a chapter 30–110 s long that no named part covers;
+ *  the intro starting in the first fifth (the one closest to 90 s long), the outro ending in the last fifth — only
+ *  when it is the one such chapter there (several are a music disc's tracks, not an episode's). A guess: under every
+ *  named source (segments.ts). */
+export const THEME = { episodeMax: 35 * 60, min: 30, max: 110, ideal: 90, edge: 0.2 };
+export function unnamedThemes(cs: Chapter[], duration: number, named: Segment[]): Segment[] {
+  if (!(duration > 0) || duration > THEME.episodeMax || cs.length < 2) return [];
+  const spans = cs.map((c, i) => ({ start: c.start, end: i + 1 < cs.length ? cs[i + 1].start : duration }))
+    .filter((x) => x.end - x.start >= THEME.min && x.end - x.start <= THEME.max && !named.some((s) => x.start < s.end && s.start < x.end));
+  const has = (side: 'intro' | 'outro') => named.some((s) => s.kind === side || (s.kind === 'mixed' && s.of === side));
+  const out: Segment[] = []; const guess = { source: 'heuristic' as const, confidence: 0.5 };
+  if (!has('intro')) {
+    const [intro] = spans.filter((x) => x.start <= duration * THEME.edge).sort((a, b) => Math.abs(a.end - a.start - THEME.ideal) - Math.abs(b.end - b.start - THEME.ideal));
+    if (intro) out.push({ kind: 'intro', ...intro, ...guess });
+  }
+  if (!has('outro')) {
+    const endings = spans.filter((x) => x.end >= duration * (1 - THEME.edge) && !out.some((s) => s.start === x.start));
+    if (endings.length === 1) out.push({ kind: 'outro', ...endings[0], ...guess });
+  }
   return out;
 }

@@ -13,11 +13,28 @@ public class MainActivity extends BridgeActivity {
     static volatile boolean pipAuto = false; static volatile int pipW = 16, pipH = 9;
     /** The floating window shows its buttons (back, play or pause, on) and whether the video plays now. */
     static volatile boolean pipActions = false, pipPlaying = false;
+    /** Where the picture is in the window (x, y, w, h px; null unknown): the floating window's source-rect hint. */
+    static volatile int[] pipRect = null;
     private android.content.BroadcastReceiver pipReceiver;
+    /** The player is up on screen (set by the page, KtPlugin.playerKeys): the volume keys move its own volume card, not
+     *  Android's panel (REX Player's way). Not while the picture floats. */
+    static volatile boolean playerKeys = false;
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+        Integer d = KtPlayerIn.volumeKey(e.getKeyCode(), e.getAction(), playerKeys && !(android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode()));
+        if (d == null) return super.dispatchKeyEvent(e);
+        if (d != 0) try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('ktvolkey',{detail:" + d + "}))", null); } catch (Throwable ignored) {}
+        return true;
+    }
     // (Android 12 and later enter by themselves from the params; before that, leaving the app is the cue.)
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (pipAuto && android.os.Build.VERSION.SDK_INT >= 26 && android.os.Build.VERSION.SDK_INT < 31) { try { enterPictureInPictureMode(KtPlugin.pipParamsFor(this, pipW, pipH)); } catch (Throwable ignored) {} }
+    }
+    // (The app left — another app in front, the screen off, the floating window closed —: told to the page, which pauses
+    // the video unless playing on in the background was chosen. A floating window that still shows is not «left».)
+    @Override public void onStop() {
+        super.onStop();
+        try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('ktleft'))", null); } catch (Throwable ignored) {}
     }
     @Override public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration cfg) {
         super.onPictureInPictureModeChanged(on, cfg);
@@ -46,15 +63,22 @@ public class MainActivity extends BridgeActivity {
                 @Override public boolean onRenderProcessGone(android.webkit.WebView view, android.webkit.RenderProcessGoneDetail detail) {
                     note(getApplicationContext(), "the page's renderer ended (" + (detail != null && detail.didCrash() ? "crashed" : "stopped by Android to free memory") + ")");
                     renderGoneCrash = detail != null && detail.didCrash(); renderGoneAt = System.currentTimeMillis();
+                    // (mpv stopped and its view let go: no page is left to stop it — its sound played on unseen.)
+                    try { KtMpv.get().close(); } catch (Throwable ignored) {}
                     try { recreate(); } catch (Throwable ignored) {}
                     return true;
                 }
             });
         } catch (Throwable ignored) {}
-        // (Made again after the renderer ended: the intent that started the app is not handed over a second time.)
-        if (savedInstanceState == null || renderGoneAt == 0) handOver(getIntent());
+        // (Only a fresh launch hands its intent over. Made again — after the renderer ended, or with saved state after
+        // Android ended the process — or opened from Recents, the activity gets back the intent that first started it,
+        // already handled then: a magnet's sheet, shared files or a video would otherwise come back each time.)
+        if (savedInstanceState == null && (getIntent() == null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)) handOver(getIntent());
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
+    // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); }
+    @Override public void onPause() { KtApk.front(this, false); super.onPause(); }
 
     /** A magnet or a .torrent opened with the app, or a link shared to it: handed to the page as #/open?u=… */
     private void handOver(Intent intent) {
@@ -67,19 +91,22 @@ public class MainActivity extends BridgeActivity {
             // shown in the app's installer — what it is, its parts, then installed.)
             if (isAppFile(intent, d)) { handApp(d); return; }
             // (From the floating translator's menu or its tile: its page in the app.)
-            // (A folder pinned to the home screen: the Files page at it.)
-            if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getQuery() == null ? "" : d.getQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
+            // (A folder pinned to the home screen: the Files page at it. The query is passed on still encoded: the page
+            // reads it with URLSearchParams, so a decoded «&» or «+» in a folder's name would cut or change the path.)
+            if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
             // (Another app asked for a file and chose this app — KtPickActivity —: the Files page as a picker.)
             if ("kurokawatools".equals(d.getScheme()) && "pick".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/pick?t=" + System.currentTimeMillis() + "'", null), 400); return; }
             // (A file, files or a folder handed in by another app through one of the «Open with» entries — KtOpenActivity —:
             // the page's own place for them, #/open?kind=…&id=…)
-            if ("kurokawatools".equals(d.getScheme()) && "open".equals(d.getHost())) { final String q = d.getQuery() == null ? "" : d.getQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/open?" + q + "&t=" + System.currentTimeMillis()), null), 400); return; }
+            if ("kurokawatools".equals(d.getScheme()) && "open".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/open?" + q + "&t=" + System.currentTimeMillis()), null), 400); return; }
             if ("kurokawatools".equals(d.getScheme()) && "screen".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/screen'", null), 400); return; }
             // (A video or a sound file opened with «Kurokawa Player»: straight into the player, with what the caller
             // says — where to start, the title, subtitles, headers (MX Player's extras) —, the position handed back.)
-            if (isMedia(intent, d)) { handMedia(intent, d); return; }
+            // (Announced at once — the page's own opening screen of the player, nothing else first —, kept until the page
+            // takes it: KtHanded.)
+            if (isMedia(intent, d)) { KtHanded.soon(intent.hasExtra("title") ? intent.getStringExtra("title") : nameOf(d)); tellHanded(); handMedia(intent, d); return; }
             // (A link that adds a manifest add-on: handed to the page, which asks before installing anything.)
-            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && "addon".equals(d.getHost()))) u = d.toString();
+            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost())))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
                 u = readTorrent(d);
                 // (Not a torrent after all — a file manager calls many files «octet-stream», a subtitle among them —:
@@ -145,11 +172,36 @@ public class MainActivity extends BridgeActivity {
             if (intent.hasExtra("position")) o.put("position", intent.getIntExtra("position", 0) / 1000.0);
             if (intent.hasExtra("return_result")) playingForCaller = true; if (getCallingActivity() != null) playingForCaller = true;
             String[] hs = intent.getStringArrayExtra("headers"); if (hs != null && hs.length >= 2) { org.json.JSONObject h = new org.json.JSONObject(); for (int i = 0; i + 1 < hs.length; i += 2) h.put(hs[i], hs[i + 1]); o.put("headers", h); }
+            // (LIB-12: a whole folder or episode list handed in — MX Player's «video_list» and «video_list.name», as Uris
+            // or strings —: the player's queue, starting at the one asked for.)
+            KtPlayerIn.Queue q = KtPlayerIn.queue(videoList(intent), names(intent, "video_list.name"), d.toString());
+            if (q != null) { org.json.JSONArray a = new org.json.JSONArray(); for (int i = 0; i < q.urls.length; i++) { Uri u = Uri.parse(q.urls[i]); org.json.JSONObject it = new org.json.JSONObject(); String uu = q.urls[i];
+                    if ("content".equals(u.getScheme()) && KtPlugin.engineIfAny() != null) uu = KtPlugin.engineIfAny().stream().contentUrl(q.urls[i]); else if ("file".equals(u.getScheme()) && KtPlugin.engineIfAny() != null) { it.put("path", u.getPath()); uu = KtPlugin.engineIfAny().stream().fileUrl(u.getPath()); }
+                    it.put("url", i == q.at ? url : uu); it.put("name", i == q.at ? o.optString("name", "") : q.names[i]); a.put(it); }
+                // (The one asked for not among them: it plays first, the list after it — none of the list's lost.)
+                if (q.at < 0) { org.json.JSONArray b = new org.json.JSONArray(); org.json.JSONObject cur = new org.json.JSONObject(); cur.put("url", url); cur.put("name", o.optString("name", "")); if (o.has("path")) cur.put("path", o.optString("path")); b.put(cur); for (int i = 0; i < a.length(); i++) b.put(a.get(i)); a = b; }
+                o.put("playlist", a); }
             android.os.Parcelable[] subs = intent.getParcelableArrayExtra("subs"); if (subs != null) { org.json.JSONArray a = new org.json.JSONArray(); for (android.os.Parcelable p : subs) if (p instanceof Uri) { Uri su = (Uri) p; a.put("content".equals(su.getScheme()) && KtPlugin.engineIfAny() != null ? KtPlugin.engineIfAny().stream().contentUrl(su.toString()) : su.toString()); } o.put("subs", a); }
-            final String js = "window.dispatchEvent(new CustomEvent('kt:play',{detail:" + o.toString() + "}))";
-            if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript(js, null), 600);
-        } catch (Exception e) { android.util.Log.w("KtMain", "media", e); }
+            KtHanded.ready(o.toString()); tellHanded();
+        } catch (Exception e) { android.util.Log.w("KtMain", "media", e); KtHanded.gone(); tellHanded(); }
     }
+    /** «video_list» as addresses: a list or an array of Uris, or of strings. */
+    @SuppressWarnings("deprecation") private static String[] videoList(Intent i) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try { java.util.ArrayList<android.os.Parcelable> l = i.getParcelableArrayListExtra("video_list"); if (l != null) for (android.os.Parcelable p : l) if (p instanceof Uri) out.add(p.toString()); } catch (Throwable ignored) {}
+        if (out.isEmpty()) try { android.os.Parcelable[] l = i.getParcelableArrayExtra("video_list"); if (l != null) for (android.os.Parcelable p : l) if (p instanceof Uri) out.add(p.toString()); } catch (Throwable ignored) {}
+        if (out.isEmpty()) { String[] s = names(i, "video_list"); if (s != null) return s; }
+        return out.isEmpty() ? null : out.toArray(new String[0]);
+    }
+    /** A string list extra, whichever way it was put (strings or char sequences, an array or a list). */
+    private static String[] names(Intent i, String key) {
+        try { String[] a = i.getStringArrayExtra(key); if (a != null) return a; } catch (Throwable ignored) {}
+        try { java.util.ArrayList<String> l = i.getStringArrayListExtra(key); if (l != null) return l.toArray(new String[0]); } catch (Throwable ignored) {}
+        try { CharSequence[] c = i.getCharSequenceArrayExtra(key); if (c != null) { String[] r = new String[c.length]; for (int k = 0; k < c.length; k++) r[k] = c[k] == null ? null : c[k].toString(); return r; } } catch (Throwable ignored) {}
+        return null;
+    }
+    /** The page told to take what KtHanded holds (a page not listening yet takes it at its start instead). */
+    private void tellHanded() { try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('kt:handed'))", null); } catch (Throwable ignored) {} }
     /** The player closed: the position and the length to whoever asked (MX Player's result), the activity ended. */
     void playerDone(long positionMs, long durationMs, String endBy) {
         if (!playingForCaller) return; playingForCaller = false;

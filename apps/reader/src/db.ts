@@ -13,6 +13,9 @@ export interface Locator {
   block?: number;
   /** Fraction (0–1) scrolled through that block. */
   offset?: number;
+  /** A plain text's place: 2 when its blocks are counted as now (a line of only spaces parts paragraphs too);
+   *  unset on one kept before, counted over the larger paragraphs then (formats/shared.ts oldParagraphStarts). */
+  split?: 2;
   /** Anchor id, when the position comes from a TOC entry or a search hit. */
   anchor?: string;
   /** PDF page number (1-based). */

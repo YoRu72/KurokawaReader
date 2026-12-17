@@ -21,7 +21,11 @@ async function next(): Promise<void> {
       while (made.size > 150) { const [k, u] = made.entries().next().value as [string, string]; made.delete(k); URL.revokeObjectURL(u); }
     }
     if (img.isConnected) img.src = blob;
-  } catch { failed.add(url); }
+  } catch {
+    failed.add(url);
+    // (Its own «on error» told at last — held back above —, so a card can try its next picture or show its plate.)
+    if (img.isConnected) img.dispatchEvent(new Event('error'));
+  }
   finally { busy.delete(url); running--; void next(); }
 }
 export function startImgRetry(): void {

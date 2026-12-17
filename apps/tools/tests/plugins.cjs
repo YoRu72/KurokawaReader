@@ -14,9 +14,9 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const STUBS = {
   db: `const store = globalThis.__store; const files = globalThis.__files; export const db = { getMeta: async (k) => store[k], setMeta: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); }, putFile: async (k, b) => { files[k] = await b.text(); }, getFile: async (k) => (k in files ? new Blob([files[k]]) : undefined), deleteFile: async (k) => { delete files[k]; } };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
-  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
+  settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p); export const onSettingsChange = () => () => {};`,
   native: `export const nativePlatform = () => globalThis.__platform || 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
-  anilist: `export const idsOf = () => ({}); export const titlesOf = () => [];`,
+  anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   'anime/pluginHost': `export const callPlugin = (c) => globalThis.__call(c);`,
 };
@@ -111,6 +111,13 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   ok('release: headers kept for the player, Range and blank ones dropped', eq(r0.headers, { Referer: 'https://site.test/', N: '5' }), r0.headers);
   ok('release: a magnet keeps its hash and is no direct URL; 4K is 2160p', r2.hash === '0123456789abcdef0123456789abcdef01234567' && r2.url === undefined && r2.resolution === '2160p');
 
+  const unsafe = P.parsePluginStreams(JSON.stringify([{ url: 'file:///sdcard/x.mkv' }, { url: 'content://media/1' }, { url: 'http://192.168.1.1/a' }, { url: 'http://127.0.0.1:8977/a' }, { url: 'http://localhost/a' },
+    { url: 'https://cdn.example.com/a.mkv', headers: { Referer: 'https://a.test/', 'X-Bad': 'a\r\nHost: evil' }, subtitles: [{ url: 'file:///etc/x.srt' }, { url: 'http://10.0.0.2/s.vtt' }, { url: 'https://cdn.example.com/s.vtt' }] }, { url: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' }]));
+  ok('results: files, this device and the local network dropped (streams and subtitles), a header with a line break dropped; public http(s) and magnets kept',
+    eq(unsafe.map((x) => x.url), ['https://cdn.example.com/a.mkv', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567']) && eq(unsafe[0].subtitles.map((x) => x.url), ['https://cdn.example.com/s.vtt']) && eq(unsafe[0].headers, { Referer: 'https://a.test/' }), unsafe);
+  ok('size: thousands commas, a comma decimal, a bare decimal, binary units', P.parseSize('1,234.5 MB') === 1234500000 && P.parseSize('1,536 MB') === 1536000000 && P.parseSize('1,5 GB') === 1500000000 && P.parseSize('.5 GB') === 500000000 && P.parseSize('2 GiB') === 2147483648 && P.parseSize('x264.1.4GB') === 1400000000 && P.parseSize('none') === 0,
+    ['1,234.5 MB', '1,536 MB', '1,5 GB', '.5 GB', 'x264.1.4GB'].map((x) => P.parseSize(x)));
+
   // ---------- which sources are asked ----------
   const plug = { format: 'plugin' }, add = { format: 'stremio' }, mod = { format: 'hayase' };
   ok('scope: all asks both; add-ons only skips plugins; plugins only skips the rest', P.inScope(plug, 'all') && P.inScope(add, 'all') && !P.inScope(plug, 'addons') && P.inScope(mod, 'addons') && P.inScope(plug, 'plugins') && !P.inScope(add, 'plugins'));
@@ -129,7 +136,7 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   const good = got[0];
   ok('install: the record (format, types, languages, settings, logo beside the manifest, script address)', good.format === 'plugin' && eq(good.pluginTypes, ['movie', 'series']) && eq(good.languages, ['en']) && good.hasSettings && good.icon === 'https://plugins.example.test/repo/good.png' && good.code === 'https://plugins.example.test/repo/good.js', good);
   ok('install: a script kept with its SHA-256', good.sha256 === nodeCrypto.createHash('sha256').update(scripts['good.js']).digest('hex') && globalThis.__files[`provider:${good.id}`] === scripts['good.js']);
-  ok('install: a manifest that turns a plugin off wins', got[1].enabled === false && got[1].manifestEnabled === false && !P.pluginUsable(got[1]) && P.pluginUsable(good));
+  ok('install: a manifest that turns a plugin off wins', got[1].manifestEnabled === false && !P.pluginUsable(got[1]) && P.pluginUsable(good));
   let dup = ''; try { await P.installPluginRepo(REPO); } catch (e) { dup = e.message; } ok('install: the same repository again refused', /already/.test(dup), dup);
   const repos = await P.pluginRepos(); ok('install: the repository kept (name, count, on)', repos.length === 1 && repos[0].name === 'Test plugins' && repos[0].scraperCount === 5 && repos[0].enabled);
   // A refresh with the same bytes changes nothing; with other bytes, the pinned copy stays and the new one waits.
@@ -157,6 +164,14 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {};
   const net = globalThis.__net; globalThis.__net = async () => ({ status: 500, url: '', headers: {}, body: '' });
   await P.refreshPluginRepo(REPO); ok('refresh: a failure noted on the repository, plugins kept', (await P.pluginRepos())[0].error === 'HTTP 500' && (await V.providers()).some((p) => p.id === good.id));
   globalThis.__net = net;
+  // A manifest that switches a plugin off for a while: off while it says so, back on when it allows it again — also a
+  // record an older build forced off (its switch stored false beside the manifest's false).
+  const find = async (id) => (await V.providers()).find((p) => p.id === id);
+  man = manifest(); man.scrapers[0].enabled = false; await P.refreshPluginRepo(REPO);
+  ok('manifest off for a while: the plugin not asked, the user\'s switch untouched', !P.pluginUsable(await find(good.id)) && (await find(good.id)).enabled === true);
+  await V.setEnabled(got[1].id, false);
+  man = manifest(); man.scrapers[1].enabled = true; await P.refreshPluginRepo(REPO);
+  ok('manifest on again: the plugin asked again, an older forced-off record switched back on', P.pluginUsable(await find(good.id)) && (await find(got[1].id)).enabled === true && P.pluginUsable(await find(got[1].id)), await find(got[1].id));
   await P.setPluginRepoEnabled(REPO, false); ok('repository switch: its plugins not asked while it is off', (await V.providers()).filter((p) => p.format === 'plugin').every((p) => p.repoOff && !P.pluginUsable(p)));
   await P.removePluginRepo(REPO);
   ok('remove: the repository, its plugins, scripts and settings gone', !(await P.pluginRepos()).length && !(await V.providers()).some((p) => p.format === 'plugin') && !Object.keys(globalThis.__files).length && !globalThis.__settings.addonSettings[good.id]);

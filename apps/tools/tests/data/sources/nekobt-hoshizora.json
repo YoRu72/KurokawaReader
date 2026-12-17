@@ -1,0 +1,65 @@
+{
+ "error": false,
+ "data": {
+  "results": [
+   {
+    "id": "1",
+    "uploaded_at": 1785000000000,
+    "title": "[Lumen] Hoshizora Bakery S2 - 05 (1080p)",
+    "infohash": "1111111111111111111111111111111111111111",
+    "magnet": "magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=x&tr=https%3A%2F%2Ftracker.example.test%2Fannounce",
+    "filesize": "1395864371",
+    "seeders": "41",
+    "leechers": "2",
+    "completed": "900",
+    "batch": false,
+    "deleted": null,
+    "hidden": false,
+    "sub_lang": "en,ar"
+   },
+   {
+    "id": "2",
+    "uploaded_at": 1785000000000,
+    "title": "[Odd] Hoshizora Bakery S2 (BD 1080p)",
+    "infohash": "8888888888888888888888888888888888888888",
+    "magnet": null,
+    "filesize": "9000000000",
+    "seeders": "12",
+    "leechers": "0",
+    "completed": "10",
+    "batch": true,
+    "deleted": null,
+    "hidden": false
+   },
+   {
+    "id": "3",
+    "uploaded_at": 1785000000000,
+    "title": "removed",
+    "infohash": "9999999999999999999999999999999999999999",
+    "magnet": null,
+    "filesize": "1",
+    "seeders": "0",
+    "leechers": "0",
+    "completed": "0",
+    "batch": false,
+    "deleted": true,
+    "hidden": false
+   },
+   {
+    "id": "4",
+    "uploaded_at": 1785000000000,
+    "title": "bad hash",
+    "infohash": "xyz",
+    "magnet": null,
+    "filesize": "1",
+    "seeders": "0",
+    "leechers": "0",
+    "completed": "0",
+    "batch": false,
+    "deleted": null,
+    "hidden": false
+   }
+  ],
+  "more": false
+ }
+}

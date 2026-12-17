@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (shrinkResources is on: the media session's repeat and shuffle icons are looked up by name — KtMediaSession.icon —, so kept.) -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/kt_repeat,@drawable/kt_repeat_off,@drawable/kt_repeat_one,@drawable/kt_shuffle,@drawable/kt_shuffle_off" />

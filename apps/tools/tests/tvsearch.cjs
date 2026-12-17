@@ -43,8 +43,9 @@ const card = (id) => ({ id: id + '00000', imdb_id: id + '00000', type: M[id].typ
   await p.waitForSelector('.tv-card'); await p.waitForFunction(() => document.querySelectorAll('.tv-genres .chip').length >= 3);
   check('the file name searched as «Dune»', asked.includes('Dune') && !asked.some((q) => /1080/.test(q)));
   check('says which words found them', /Dune \(2021\)/.test(await p.textContent('.tv-filters .hint')));
-  const names = async () => p.$$eval('.tv-card .anime-title', (e) => e.map((x) => x.textContent));
-  const facts = async () => p.$$eval('.tv-card .anime-facts', (e) => e.map((x) => x.textContent));
+  // (In the search's own order the first result is the «Top match» card, large above the grid; the rest are the grid's cards.)
+  const names = async () => p.$$eval('.tm-card .tm-name, .tv-card .anime-title', (e) => e.map((x) => x.textContent));
+  const facts = async () => p.$$eval('.tm-card .tm-facts, .tv-card .anime-facts', (e) => e.map((x) => x.textContent));
   check('all four, the year asked first', (await names()).length === 4 && (await facts())[0].includes('2021'));
   check('genres as tags', (await p.$$eval('.tv-genres .chip', (e) => e.map((x) => x.textContent))).includes('Sci-Fi'));
   await p.click('.tv-genres .chip:text-is("Sci-Fi")'); check('a genre tag keeps only those with it', (await names()).length === 3);

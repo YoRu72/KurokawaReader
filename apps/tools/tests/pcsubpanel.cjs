@@ -9,7 +9,7 @@
 //   · the search inside it: the show's words and episode filled in, the «no sources» state said;
 //   · the sync menu: Live sync opens the card, «Heard now» moves the delay, Cancel puts it back; Z: the sync pill;
 //   · the appearance bar: dropped at the top, a swatch (no yellow) recolours the lines, a look applied resizes them,
-//     the advanced menu's alignment moves them left, its switches are role="switch", Escape closes the menu then the bar;
+//     the advanced menu (with text opacity and box colour) aligns them left, its switches are role="switch", Escape closes the menu then the bar;
 //   · Arabic: the panel's words right to left, its columns mirrored (the languages on the right), the seek bar left to right;
 //   · the 0–9 marks while 9 is held do not sit under the A/B strip.
 // KT_MEDIA=<dir> serves placeholder.webm and the Sintel subtitles from there instead (screenshots).
@@ -69,7 +69,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await openPanel();
     const g = await p.evaluate(() => {
       const pop = document.querySelector('.pcx-subpanel'); if (!pop) return null; const r = pop.getBoundingClientRect(); const cols = ['.pcx-sp-rail', '.pcx-sp-mid', '.pcx-sp-side'].map((s) => pop.querySelector(s).getBoundingClientRect());
-      const rows = [...pop.querySelectorAll('.pcx-sp-row')].map((x) => ({ t: x.querySelector('.pcx-track-title').textContent, pct: x.querySelector('.pcx-sp-est span:last-child').textContent, on: x.classList.contains('sel') }));
+      const rows = [...pop.querySelectorAll('.pcx-sp-row')].map((x) => ({ t: x.querySelector('.pcx-track-title').dataset.raw, pct: x.querySelector('.pcx-sp-est span:last-child').textContent, on: x.classList.contains('sel') }));
       return { w: Math.round(r.width), h: Math.round(r.height), right: Math.round(innerWidth - r.right), dir: pop.getAttribute('dir'), cols: cols.map((c) => [Math.round(c.left), Math.round(c.width)]), checks: pop.querySelectorAll('input[type=checkbox]').length, switches: [...pop.querySelectorAll('[role=switch]')].length, nonSwitchToggles: [...pop.querySelectorAll('[aria-checked]')].filter((x) => x.getAttribute('role') !== 'switch').length,
         rows, langs: [...pop.querySelectorAll('.pcx-sp-lang')].map((b) => b.textContent), better: pop.querySelector('.pcx-sp-better')?.textContent ?? null };
     });
@@ -87,13 +87,28 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     await shot(p, 'panel');
     // ---- a row picked; the size stepper live
     const before = await p.evaluate(() => ({ cue: document.querySelector('.kt-subs .kt-cue')?.textContent ?? '', size: parseFloat(getComputedStyle(document.querySelector('.kt-subs .kt-cue') ?? document.body).fontSize) }));
-    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => !x.classList.contains('sel') && /\.srt$/.test(x.querySelector('.pcx-track-title').textContent)); r?.querySelector('.pcx-sp-pick').click(); });
+    await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-sp-row')].find((x) => !x.classList.contains('sel') && /\.srt$/.test(x.querySelector('.pcx-track-title').dataset.raw)); r?.querySelector('.pcx-sp-pick').click(); });
     await sleep(700);
     const picked = await p.evaluate(() => ({ cue: document.querySelector('.kt-subs .kt-cue')?.textContent ?? '', sel: document.querySelector('.pcx-sp-row.sel .pcx-track-title')?.textContent, open: !!document.querySelector('.pcx-subpanel') }));
     ok(`${T} a row picked: its dot, its lines on screen, the panel still open`, !!picked.sel && picked.open && picked.cue !== before.cue, { before: before.cue, picked });
     await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await p.evaluate(() => document.querySelectorAll('.pcx-sp-size .pcx-sp-step')[1]?.click()); await sleep(300);
     const grew = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.kt-subs .kt-cue') ?? document.body).fontSize));
     ok(`${T} the size stepper: the lines grow at once (no reopen)`, grew > before.size || grew > 0 && before.size === 0, [before.size, grew]);
+    // (Delay + pressed, then the button replaced under the finger — as a redraw does —: no step runs on by itself.)
+    const hd0 = await p.evaluate(() => { const b = document.querySelectorAll('.pcx-sp-delay .pcx-sp-step')[1]; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.replaceWith(b.cloneNode(true)); return document.querySelector('.kt-player')._kt?.subDelay ?? null; });
+    await sleep(900); const hd1 = await p.evaluate(() => document.querySelector('.kt-player')._kt?.subDelay ?? null);
+    ok(`${T} delay + held, the button replaced while pressed: the delay does not run on`, hd0 === hd1, [hd0, hd1]);
+    // ---- the second subtitle's place: top, above, or its own place with its slider (as the phone's dualRows.ts)
+    { const setSel = (sel, v) => p.evaluate(([sel, v]) => { const s = document.querySelector(sel); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
+      await setSel('.pcx-sp-two select', 'ar'); await sleep(250); await setSel('.pcx-sp-twoplace select', 'pos'); await sleep(250);
+      await p.evaluate(() => { const r = document.querySelector('.pcx-sp-twopos input[type="range"]'); if (r) { r.value = '40'; r.dispatchEvent(new Event('input', { bubbles: true })); } }); await sleep(250);
+      const tp = await p.evaluate(() => { const s = document.querySelector('.pcx-sp-twoplace select'); const r = document.querySelector('.pcx-sp-twopos input[type="range"]'); const pl = document.querySelector('.kt-player');
+        return { opts: s ? [...s.options].map((o) => o.value) : [], val: s?.value, slider: !!r, min: r?.min, max: r?.max, out: document.querySelector('.pcx-sp-twopos .pcx-am-val')?.textContent, sub2: pl?.dataset.sub2, pos: getComputedStyle(pl).getPropertyValue('--sub2-pos').trim(), kept: JSON.parse(localStorage.getItem('kt.player.subs.v1') || '{}').second }; });
+      ok(`${T} the second subtitle's place: top · above · its own place; «own place» shows as chosen with its slider (0–150), the line moved there at once`, tp.opts.join() === 'top,above,pos' && tp.val === 'pos' && tp.slider && tp.min === '0' && tp.max === '150' && nd(tp.out) === '40%' && tp.sub2 === 'pos' && Math.abs(parseFloat(tp.pos) - 0.4) < 0.001 && tp.kept?.place === 'pos' && tp.kept?.pos === 40, tp);
+      await shot(p, 'secondpos');
+      await setSel('.pcx-sp-twoplace select', 'top'); await sleep(200);
+      ok(`${T} back at the top: the slider gone`, await p.evaluate(() => !document.querySelector('.pcx-sp-twopos') && document.querySelector('.kt-player').dataset.sub2 === 'top'));
+      await setSel('.pcx-sp-two select', ''); await sleep(200); }
     // ---- the grip
     if (full) {
       await p.focus('.pcx-sp-grip'); await p.keyboard.press('ArrowRight'); await sleep(150);
@@ -115,15 +130,65 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     // ---- the sync menu → live sync
     await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(200);
     const menu = await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-mi')].map((b) => ({ t: b.textContent, d: b.disabled })));
-    ok(`${T} the sync menu: Live sync (guided), Auto sync, Manual offset`, menu.length === 3 && !menu[0].d, menu);
+    ok(`${T} the sync menu: Live sync (guided), Auto sync, Manual offset, Line up with another subtitle`, menu.length === 4 && !menu[0].d && !menu[3].d, menu);
     await shot(p, 'syncmenu');
+    // ---- (S19) Manual offset: the bar over the picture; +0.5 +0.5 → +1.00 s, Done keeps it; −0.1 then Discard → back to +1.00
+    const kd = () => p.evaluate(() => document.querySelector('.kt-player')._kt?.subDelay ?? null);
+    await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[2].click()); await p.waitForSelector('.kt-player .kt-syncbar', { timeout: 3000 }).catch(() => undefined); await sleep(200);
+    const bar0 = await p.evaluate(() => { const b = document.querySelector('.kt-syncbar'); if (!b) return null; const r = b.getBoundingClientRect(); return { dir: b.getAttribute('dir'), top: Math.round(r.top), mid: Math.round(r.left + r.width / 2), panel: !!document.querySelector('.pcx-subpanel'), steps: b.querySelectorAll('.kt-sb-step').length, live: !!b.querySelector('.kt-sb-live') }; });
+    ok(`${T} Manual offset: the bar at the top middle, left to right even in Arabic, four steps and Live sync, the panel closed`, !!bar0 && bar0.dir === 'ltr' && bar0.top >= 60 && bar0.top <= 80 && Math.abs(bar0.mid - W / 2) < 4 && bar0.steps === 4 && bar0.live && !bar0.panel, bar0);
+    const d0 = await kd(); await p.click('.kt-syncbar .kt-sb-step:nth-of-type(4)'); await p.click('.kt-syncbar .kt-sb-step:nth-of-type(4)'); await sleep(350);
+    const bar1 = await p.evaluate(() => ({ v: document.querySelector('.kt-sb-v').textContent, discard: !document.querySelector('.kt-sb-discard').hidden }));
+    ok(`${T} +0.5 twice: one second later, said on the bar, Discard offered`, Math.abs((await kd()) - d0 - 1) < 1e-9 && /1[.,٫]00|١[.,٫]٠٠/.test(bar1.v) && bar1.discard, { d0, bar1 });
+    await shot(p, 'syncbar');
+    await p.click('.kt-syncbar .kt-sb-done'); await sleep(150); const d1 = await kd();
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150); await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[2].click()); await sleep(250);
+    await p.click('.kt-syncbar .kt-sb-step:nth-of-type(2)'); await sleep(100); await p.click('.kt-syncbar .kt-sb-discard'); await sleep(200);
+    ok(`${T} Done keeps it; Discard puts back where the bar opened (the bar gone)`, Math.abs(d1 - d0 - 1) < 1e-9 && Math.abs((await kd()) - d1) < 1e-9 && !(await p.$('.kt-syncbar')), { d0, d1 });
+    // ---- (S12) Line up with another subtitle: several → chosen from the menu; lined up by structure (no sound), the verdict over the player (S23)
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150);
+    await p.evaluate(() => document.querySelectorAll('.pcx-sp-mi')[3].click()); await sleep(200);
+    const cands = await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-menu .pcx-sp-mi')].map((b) => b.textContent));
+    ok(`${T} several subtitles to line up with: listed in the menu`, cands.length >= 2, cands);
+    await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-menu .pcx-sp-mi')].find((b) => /\.srt/.test(b.textContent))?.click());
+    await p.waitForSelector('.kt-player .kt-sv[data-phase="synced"]', { timeout: 4000 }).catch(() => undefined); await sleep(300);
+    const sv = await p.evaluate(() => { const e = document.querySelector('.kt-sv'); return e ? { phase: e.dataset.phase, chip: e.querySelector('.kt-sv-chip').textContent, card: !e.querySelector('.kt-sv-card').hidden, thumbs: e.querySelectorAll('.kt-sv-thumb').length, dir: e.querySelector('.kt-sv-card').getAttribute('dir') } : null; });
+    ok(`${T} lined up: the verdict over the player — «Lined up with …», the move, Looks right / Still off; the delay back to the file's own (0)`, !!sv && sv.phase === 'synced' && sv.card && sv.thumbs === 2 && Math.abs(await kd()) < 0.06 && sv.dir === (lang === 'ar' ? 'rtl' : 'ltr'), { sv, d: await kd() });
+    await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-tools .pcx-pop-close')].pop()?.click()); await sleep(200); await shot(p, 'verdict');
+    await p.evaluate(() => document.querySelector('.kt-sv-thumb.bad').click()); await sleep(150);
+    const acts = await p.evaluate(() => [...document.querySelectorAll('.kt-sv-btn')].map((b) => b.textContent));
+    await p.evaluate(() => [...document.querySelectorAll('.kt-sv-btn')].pop().click()); await sleep(200);
+    ok(`${T} «Still off»: Try again, Sync manually, Undo — Undo puts the delay back`, acts.length === 3 && Math.abs((await kd()) - d1) < 1e-9 && !(await p.$('.kt-sv')), { acts, d: await kd() });
+
+    await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-syncbtn').click()); await sleep(150);
     await p.evaluate(() => document.querySelector('.pcx-sp-mi').click()); await p.waitForSelector('.pcx-ls', { timeout: 3000 }).catch(() => undefined); await sleep(400);
     const ls = await p.evaluate(() => ({ rows: document.querySelectorAll('.pcx-ls-row').length, now: !!document.querySelector('.pcx-ls-row.now') }));
     await p.evaluate(() => { const r = [...document.querySelectorAll('.pcx-ls-row')].pop(); r?.querySelector('.pcx-sp-use').click(); }); await sleep(300);
     const lsv = await p.evaluate(() => document.querySelector('.pcx-ls-head .pcx-delay-v')?.textContent ?? '');
     ok(`${T} live sync: the lines around now listed, one marked; «Heard now» moves the delay`, ls.rows >= 3 && ls.now && /[1-9]/.test(nd(lsv)), { ls, lsv });
     await shot(p, 'livesync');
-    await p.keyboard.press('Escape'); await sleep(250);
+    // ---- (S6b) a line found by its words, «Jump to now», «Jump here», «Fix one section», «Save as a new subtitle»
+    if (!MEDIA) {
+      await p.fill('.pcx-ls-q', '12'); await sleep(350);
+      const q = await p.evaluate(() => ({ rows: [...document.querySelectorAll('.pcx-ls-row')].map((r) => r.querySelector('.pcx-ls-text').textContent), marks: document.querySelectorAll('.pcx-ls-text mark').length, now: !document.querySelector('.pcx-ls-now').hidden }));
+      ok(`${T} live sync search: only the lines with those words, marked, «Jump to now» offered`, q.rows.length >= 1 && q.rows.every((x) => /12/.test(x)) && q.marks >= 1 && q.now, q);
+      await shot(p, 'livesync-search');
+      const dl = await p.evaluate(() => document.querySelector('.kt-player')._kt.subDelay);
+      await p.evaluate(() => document.querySelector('.pcx-ls-row .pcx-ls-jump').click()); await sleep(300);
+      const jt = await p.evaluate(() => document.querySelector('.kt-player video').currentTime);
+      ok(`${T} «Jump here»: the video where that line shows (line 12 at 22.1 s with the delay), the lines around now again`, Math.abs(jt - (22.1 + dl - 0.2)) < 0.3 && !(await p.$eval('.pcx-ls-q', (i) => i.value)), { jt, dl });
+      await p.evaluate(() => document.querySelector('.pcx-ls-sec').click()); await sleep(100);
+      const rowsIdx = await p.evaluate(() => [...document.querySelectorAll('.pcx-ls-row')].map((r) => Number(r.dataset.i)));
+      const st0 = await p.evaluate(() => document.querySelector('.pcx-ls-state').textContent);
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-ls-text`).click(), rowsIdx[0]); await sleep(80);
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-ls-text`).click(), rowsIdx[2]); await sleep(300);
+      const rng = await p.evaluate(() => document.querySelectorAll('.pcx-ls-row.range').length);
+      await shot(p, 'livesync-section');
+      await p.evaluate((i) => document.querySelector(`.pcx-ls-row[data-i="${i}"] .pcx-sp-use`).click(), rowsIdx[1]); await sleep(350);
+      const sec = await p.evaluate(() => ({ reset: document.querySelector('.pcx-ls-reset').textContent, fixed: document.querySelectorAll('.pcx-ls-row.fixed').length, delay: document.querySelector('.kt-player')._kt?.subDelay }));
+      ok(`${T} «Fix one section»: first and last line tapped (three lines marked), «Heard now» inside it fixes only those (the count said), previewed with no delay`, /[a-z\u0600-\u06ff]/i.test(st0) && rng === 3 && sec.fixed === 3 && /[1١]/.test(sec.reset) && sec.delay === 0, { rng, sec, st0 });
+    }
+    if (await p.$('.pcx-ls')) { await p.keyboard.press('Escape'); await sleep(250); }
     const lsGone = await p.evaluate(() => !document.querySelector('.pcx-ls'));
     ok(`${T} live sync: Escape cancels (the card gone)`, lsGone);
     // ---- the pill
@@ -150,11 +215,16 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     const lk = await p.evaluate(() => ({ size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim(), pressed: [...document.querySelectorAll('.pcx-sb-look[aria-pressed="true"]')].map((b) => b.textContent) }));
     ok(`${T} a look applied: its size, and it shows as the one in use`, lk.size === '125' && lk.pressed.length === 1, lk);
     await shot(p, 'looks');
+    // (The size value's arrows size the lines only: the player's → (seek) and ↑ (volume) do not run too.)
+    const ar0 = await p.evaluate(() => { document.querySelector('.pcx-sb-sizev').focus(); const v = document.querySelector('.kt-player video'); return { t: v.currentTime, vol: v.volume, size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim() }; });
+    await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowUp'); await sleep(200);
+    const ar1 = await p.evaluate(() => { const v = document.querySelector('.kt-player video'); return { t: v.currentTime, vol: v.volume, size: getComputedStyle(document.querySelector('.kt-player')).getPropertyValue('--sub-size').trim() }; });
+    ok(`${T} the size value's arrows: the lines 10 % larger, no seek, the volume as it was`, Number(ar1.size) === Number(ar0.size) + 10 && Math.abs(ar1.t - ar0.t) < 3 && ar1.vol === ar0.vol, { ar0, ar1 });
     await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(250);
-    const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length }));
+    const adv = await p.evaluate(() => ({ switches: [...document.querySelectorAll('.pcx-sb-advmenu [role=switch]')].length, rows: document.querySelectorAll('.pcx-sb-advmenu .pcx-sb-row').length, opacity: !!document.querySelector('.pcx-sb-advmenu .pcx-sb-opacity'), boxColor: !!document.querySelector('.pcx-sb-advmenu input[type=color].pcx-sb-boxcol') }));
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[0].click()); await sleep(250);
     const al = await p.evaluate(() => ({ a: document.querySelector('.kt-player').dataset.subAlign, ai: getComputedStyle(document.querySelector('.kt-subs')).alignItems }));
-    ok(`${T} the advanced menu: edge, thickness, position, align, spacing; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows === 5 && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
+    ok(`${T} the advanced menu: edge, thickness, position, align, spacing, justification, text and outline opacity, shadow offset; switches role="switch"; align left moves the lines`, adv.switches >= 3 && adv.rows >= 8 && adv.opacity && adv.boxColor && al.a === 'left' && (lang === 'ar' ? /end/ : /start/).test(al.ai), { adv, al });
     await shot(p, 'advanced');
     await p.evaluate(() => document.querySelectorAll('.pcx-sb-align button')[1].click()); await sleep(150);
     await p.keyboard.press('Escape'); await sleep(150); const menuGone = await p.evaluate(() => !document.querySelector('.pcx-sb-menu') && !!document.querySelector('.pcx-sb'));
@@ -163,7 +233,7 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
     // ---- a styled subtitle: the bar's colour reaches it with «Override with my style»
     if (full) {
       await openPanel(); await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-lang')].find((b) => /English|الإنجليزية/.test(b.textContent))?.click()); await sleep(200);
-      await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-row')].find((x) => /\.ass$/.test(x.querySelector('.pcx-track-title').textContent))?.querySelector('.pcx-sp-pick').click()); await sleep(2500);
+      await p.evaluate(() => [...document.querySelectorAll('.pcx-sp-row')].find((x) => /\.ass$/.test(x.querySelector('.pcx-track-title').dataset.raw))?.querySelector('.pcx-sp-pick').click()); await sleep(2500);
       await p.keyboard.press('Escape'); await sleep(200); await openPanel(); await p.evaluate(() => document.querySelector('.pcx-sp-tools .pcx-pop-close').click()); await sleep(300);
       await p.evaluate(() => document.querySelector('.pcx-sb-adv').click()); await sleep(200);
       await p.evaluate(() => { const s = document.querySelector('.pcx-sb-override'); if (s?.getAttribute('aria-checked') === 'false') s.click(); }); await sleep(200);
@@ -185,6 +255,15 @@ const META = MEDIA ? { title: 'Sintel', season: 1, episode: 9 } : { title: 'Harb
       const ov = await p.evaluate(() => { const m = document.querySelectorAll('.pcx-jump-m')[9]?.getBoundingClientRect(); const s = document.querySelector('.kt-abpill')?.getBoundingClientRect(); if (!m || !s || !m.width || !s.width) return { m: !!m, s: !!s }; const hit = m.left < s.right && m.right > s.left && m.top < s.bottom && m.bottom > s.top; return { hit, m: [m.left, m.top, m.right, m.bottom].map(Math.round), s: [s.left, s.top, s.right, s.bottom].map(Math.round) }; });
       await shot(p, 'jump-ab'); await p.keyboard.up('Digit9');
       ok(`${T} the 0–9 marks and the A/B strip both seen (the 9 not under the strip)`, ov.hit === false, ov);
+    }
+    // ---- (S6b) «Save as a new subtitle» (last: the new track changes which one is on): «Synced (…) · name», chosen, no delay
+    if (full && !MEDIA) {
+      await wake(); await p.keyboard.press('Shift+KeyJ'); await p.waitForSelector('.pcx-ls', { timeout: 3000 }).catch(() => undefined); await sleep(300);
+      await p.evaluate(() => document.querySelector('.pcx-ls-save').click()); await sleep(1500);
+      const saved = await p.evaluate(() => ({ card: !!document.querySelector('.pcx-ls'), toast: [...document.querySelectorAll('.toast')].map((x) => x.textContent).join(' | '), delay: document.querySelector('.kt-player')._kt?.subDelay }));
+      await openPanel(); const row = await p.evaluate(() => { const x = document.querySelector('.pcx-sp-row.sel .pcx-track-title'); return { raw: x?.dataset.raw ?? '', shown: x?.textContent ?? '' }; });
+      ok(`${T} «Save as a new subtitle»: «Synced (…) · …» made, chosen (its row still says «Synced»), no delay; the card closed`, !saved.card && /\((SRT|ASS)\) · /.test(saved.toast) && /\((SRT|ASS)\) · .*\.(srt|ass)$/.test(row.raw) && /\((SRT|ASS)\) · /.test(row.shown) && saved.delay === 0, { saved, row });
+      await shot(p, 'synced-track'); await p.keyboard.press('Escape'); await sleep(200);
     }
     ok(`${T} no page errors`, !errs.length, errs);
     await ctx.close();

@@ -25,6 +25,9 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('rows at the defaults: sub-pos 100, centred, auto encoding (the second subtitle\'s rows are secondSub.ts\'s)', rows['sub-pos'] === '100' && !('secondary-sub-pos' in rows) && rows['sub-align-x'] === 'center' && rows['sub-codepage'] === 'auto' && rows['sub-vsfilter-bidi-compat'] === 'no', rows);
   const r2 = Object.fromEntries(S.phoneRows({ ...base, subPos: 140, subForceLtr: true, subCodepage: 'windows-1256', align: 'left', spacing: 30 }));
   ok('place up to 150 kept; LTR, encoding, alignment, room clamped to mpv\'s −10…10', r2['sub-pos'] === '140' && r2['sub-vsfilter-bidi-compat'] === 'yes' && r2['sub-codepage'] === 'windows-1256' && r2['sub-align-x'] === 'left' && r2['sub-spacing'] === '10', r2);
+  // (0.27.3) an upright phone: a plain line a little larger than the picture's share, never the screen's fourfold
+  { const u = S.uprightBoost(412, 860, 1920, 1080), side = S.uprightBoost(860, 412, 1920, 1080), tall = S.uprightBoost(412, 860, 1080, 2400);
+    ok('upright size: a wide video on an upright phone ×1.6 at most, sideways ×1, a tall video filling the screen ×1, no size known ×1', u === 1.6 && side === 1 && tall === 1 && S.uprightBoost(412, 860, 0, 0) === 1 && S.uprightBoost(412, 700, 4, 3) > 1 && S.uprightBoost(412, 700, 4, 3) < 1.6, [u, side, tall]); }
   const D2 = await load('player/secondSub.ts'); const sr = (o, pos, size) => Object.fromEntries(D2.secondRows({ lang: 'en', place: 'top', scale: 0.85, ...o }, pos, size));
   { const a = sr({}, 100, 100), b = sr({ place: 'above', scale: 0.5 }, 90, 200);
     ok('the second (S9): at the top → secondary-sub-pos 0, 85 % of the main size, shown; above the main line → its place − 8, the scale relative', a['secondary-sub-pos'] === '0' && a['secondary-sub-scale'] === '0.85' && a['secondary-sub-visibility'] === 'yes' && b['secondary-sub-pos'] === '82' && b['secondary-sub-scale'] === '1', [a, b]); }
@@ -36,6 +39,8 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
   ok('a change: only the changed row', JSON.stringify(w.writes) === JSON.stringify([['sub-scale', '1.5']]) && !w.reload, w);
   w = S.styleWrites([['sub-scale', 1.5], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'yes']], sent);
   ok('force LTR changed: written and the track read again (sub-reload)', w.writes.length === 1 && w.reload, w);
+  { const cs = new Map(); S.styleWrites([['sub-codepage', 'auto']], cs); const cw = S.styleWrites([['sub-codepage', 'windows-1256']], cs);
+    ok('encoding changed: written and the track read again (sub-reload), so the line on screen takes it', cw.writes.length === 1 && cw.reload, cw); }
   const conf = S.confStyleRows('# mine\nsub-scale=2\n--sub-color=#FF00FF00\nsub-fonts-dir=/x\nsub-font-provider=auto\ncache-secs=9\nsecondary-sub-pos=20\nsub-bold');
   ok('mpv.conf: «sub-*» and «secondary-sub-*» lines taken (in order, «--» dropped, bare name = yes); fonts folder, provider and other names not', JSON.stringify(conf) === JSON.stringify([['sub-scale', '2'], ['sub-color', '#FF00FF00'], ['secondary-sub-pos', '20'], ['sub-bold', 'yes']]), conf);
   w = S.styleWrites([['sub-scale', 1.5], ['sub-bold', false], ['sub-vsfilter-bidi-compat', 'yes'], ...conf], sent);
@@ -134,13 +139,13 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     const one = (st, k, v) => st.some((x) => x[1] === k && (v === undefined || x[2] === v));
     await tab('misc'); s = await slide('kt-vs-subpos', 130); ok(`${LANG}: place 130 → sub-pos 130 at once`, one(s, 'sub-pos', '130'), s);
     await tab('type'); s = await slide('kt-vs-suboutlinewidth', 6); ok(`${LANG}: outline 6 → sub-border-size 6, nothing else`, one(s, 'sub-border-size', '6') && s.length === 1, s);
-    s = await slide('kt-vs-subsize', 150); ok(`${LANG}: size 150 % → sub-scale 1.5 (and the second follows)`, one(s, 'sub-scale', '1.5') && s.some((x) => x[1] === 'secondary-sub-scale' && /^1\.2[78]$/.test(x[2])), s);
+    s = await slide('kt-vs-subsize', 150); ok(`${LANG}: size 150 % → sub-scale 1.5, ×1.6 on the upright phone = 2.4 (and the second follows)`, one(s, 'sub-scale', '2.4') && s.some((x) => x[1] === 'secondary-sub-scale' && /^2\.0[34]\d?$/.test(x[2])), s);
     await tab('misc'); await p.click('.sheet.kt-subprefs .kt-dual-lang .pick-btn'); await p.waitForTimeout(250);
     await p.evaluate(() => { const ss = [...document.querySelectorAll('.sheet')]; [...ss[ss.length - 1].querySelectorAll('.dest-row')].find((r) => /English/.test(r.querySelector('.name')?.textContent ?? '')).querySelector('input').click(); }); await p.waitForTimeout(250);
     ok(`${LANG}: a second language set → where it shows and its size appear`, !!(await p.$('.sheet.kt-subprefs .kt-dual-place')) && !!(await p.$('.sheet.kt-subprefs .kt-vs-dualsize')));
     if (SHOTS) { await p.locator('.sheet.kt-subprefs .kt-dual').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(SHOTS, `${LANG}-dual-rows.png`) }); }
     n = await mark(); await p.click('.sheet.kt-subprefs .kt-dual-place [data-place="above"]'); await p.waitForTimeout(80); s = await setsSince(n); ok(`${LANG}: «Above the main line» → secondary-sub-pos = the main place − 8`, one(s, 'secondary-sub-pos', '122') || one(s, 'secondary-sub-pos', '100'), s);
-    s = await slide('kt-vs-dualsize', 60); ok(`${LANG}: second size 60 % → secondary-sub-scale (main 150 % × 0.6)`, one(s, 'secondary-sub-scale', '0.9'), s);
+    s = await slide('kt-vs-dualsize', 60); ok(`${LANG}: second size 60 % → secondary-sub-scale (main 150 % × 0.6, ×1.6 upright)`, one(s, 'secondary-sub-scale', '1.44'), s);
     await tab('colours'); n = await mark(); await slide('kt-vs-subcolor-r', 0); await slide('kt-vs-subcolor-g', 229);
     s = await setsSince(n); ok(`${LANG}: colour → sub-color #FF00E5FF`, one(s, 'sub-color', '#FF00E5FF'), s);
     const sw = async (re) => { const m = await mark(); await p.evaluate((re) => { const x = [...document.querySelectorAll('.sheet.kt-subprefs .switch-row')].find((r) => new RegExp(re).test(r.querySelector('span')?.textContent ?? '')); x.querySelector('input').click(); }, re); await p.waitForTimeout(30); return (await calls()).slice(m); };

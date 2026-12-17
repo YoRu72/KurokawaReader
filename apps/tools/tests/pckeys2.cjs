@@ -5,7 +5,7 @@
 //     wins over a new default (that action left unbound and flagged);
 //   · the player (a computer): + and - change the volume; Ctrl + drag up/down changes the speed with an indicator and
 //     snaps to 1×, a plain drag changes nothing; the «?» list shows the table's groups;
-//   · Settings: «Shortcuts» its own section right after «General» on a computer, none on a phone; rebind (press a key),
+//   · Settings: «Shortcuts» its own section right after «General» on a computer, the player's keys only on a phone; rebind (press a key),
 //     the conflict said with Swap / Cancel, Reset, kept after a reload; typing in its search field types; RTL in Arabic.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esb = require('esbuild');
 const DIST = path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
@@ -70,7 +70,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     // (Ctrl + drag up: faster, with an indicator; down past the middle snaps to 1×; down: slower.)
     await p.keyboard.down('Control'); await p.mouse.move(box.x, box.y); await p.mouse.down(); await p.mouse.move(box.x, box.y - 60, { steps: 6 }); await p.mouse.move(box.x, box.y - 150, { steps: 6 });
     // (A computer shows the speed on its card at the top: pc/hud.ts.)
-    const ind = await p.evaluate(() => { const c = document.querySelector('.pcx-hud-speed.on .pcx-hud-val'); if (c) return c.textContent; const f = document.querySelector('.kt-flash'); return f?.classList.contains('on') ? f.textContent : ''; }); const r1 = await rate();
+    const ind = await p.evaluate(() => { const c = document.querySelector('.pcx-hud-speed.on .pcx-hud-val'); if (c) return c.textContent; const f = document.querySelector('.kt-hpill.kt-say'); return f && !f.hidden ? f.textContent : ''; }); const r1 = await rate();
     await shot(p, 'ctrl-drag-speed');
     await p.mouse.move(box.x, box.y + 4, { steps: 8 }); const r2 = await rate();
     await p.mouse.move(box.x, box.y + 150, { steps: 8 }); const r3 = await rate(); await p.mouse.up(); await p.keyboard.up('Control'); await p.waitForTimeout(300); const r4 = await rate();
@@ -96,7 +96,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(`${L} «Shortcuts» a page of its own in the rail`, secs.includes('shortcuts') && !!(await p.$('[data-band="devices"] [data-sec="shortcuts"]')), secs);
     await p.evaluate(() => document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]')?.click()); await p.waitForSelector('#shortcuts .kt-key-row', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
     const tbl = await p.evaluate(() => ({ rows: document.querySelectorAll('#shortcuts .kt-key-row').length, groups: [...document.querySelectorAll('#shortcuts .kt-keys-group')].map((x) => x.textContent), inPlayer: !!document.querySelector('#player .kt-keys'), dir: document.documentElement.dir }));
-    ok(`${L} the table there (every action, the seven groups), not under Player`, tbl.rows >= 50 && tbl.groups.length === 7 && !tbl.inPlayer, tbl);
+    ok(`${L} the table there (every action, the seven groups), not under Player`, tbl.rows >= 50 && tbl.groups.length === 8 && !tbl.inPlayer, tbl);
     await shot(p, `settings-shortcuts-${lang}`);
     if (lang === 'en') {
       // (Rebind «Mute» to U; a reload keeps it.)
@@ -117,6 +117,14 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       // (Typing in the search field types; no key is captured.)
       await p.click('#shortcuts .kt-keys-box input[type="search"]'); await p.keyboard.type('tf'); await p.waitForTimeout(300);
       ok(`${L} typing in the search field types (no capture, filtered)`, await p.evaluate(() => document.querySelector('#shortcuts input[type="search"]').value === 'tf' && !document.querySelector('.kt-key-chip.capturing')));
+      // (Settings left with the mouse while a chip waits for a key: the next key types where it is meant to, no shortcut changed.)
+      await p.fill('#shortcuts input[type="search"]', ''); await p.waitForSelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)');
+      const keysWas = await p.evaluate(() => localStorage.getItem('kt.player.keys'));
+      await p.evaluate(() => document.querySelector('#shortcuts .kt-key-row[data-action="mute"] .kt-key-chip:not(.add)')?.click()); await p.waitForSelector('#shortcuts .kt-key-chip.capturing');
+      await p.evaluate(() => { location.hash = '#/'; }); await p.waitForFunction(() => !document.querySelector('#shortcuts'), null, { timeout: 5000 }).catch(() => undefined);
+      await p.evaluate(() => { const i = document.createElement('input'); i.id = 'kt-test-type'; document.body.append(i); i.focus(); }); await p.keyboard.type('zq'); await p.waitForFunction(() => document.querySelector('#kt-test-type')?.value === 'zq', null, { timeout: 1500 }).catch(() => undefined);
+      const left = await p.evaluate(() => ({ gone: !document.querySelector('#shortcuts'), typed: document.querySelector('#kt-test-type')?.value, keys: localStorage.getItem('kt.player.keys') }));
+      ok(`${L} Settings left while a chip waits: the next keys type, no shortcut changed`, left.gone && left.typed === 'zq' && left.keys === keysWas, left);
     } else {
       const rtl = await p.evaluate(() => { const rows = [...document.querySelectorAll('#shortcuts .kt-key-row')]; const ends = new Set(rows.map((r) => Math.round(r.querySelector('.kt-key-chips').getBoundingClientRect().left))); const starts = new Set(rows.map((r) => Math.round(r.querySelector('.grow').getBoundingClientRect().right))); return { rtl: document.documentElement.dir === 'rtl', ends: ends.size, starts: starts.size }; });
       ok(`${L} RTL: names on the right in one column, keys in one column`, rtl.rtl && rtl.ends === 1 && rtl.starts === 1, rtl);
@@ -125,7 +133,10 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
   }
   { const { ctx, p } = await ctxOf('en', 'pc', 'light'); await p.goto(`http://127.0.0.1:${port}/#/settings/shortcuts`); await p.waitForSelector('#shortcuts', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(600); await shot(p, 'settings-shortcuts-en-light'); await ctx.close(); }
   { const { ctx, p } = await ctxOf('en', 'phone'); await p.goto(`http://127.0.0.1:${port}/#/settings`); await p.waitForSelector('.settings-view', { timeout: 15000 }); await p.waitForTimeout(800);
-    ok('phone: no Shortcuts section, no shortcuts table anywhere', await p.evaluate(() => !document.querySelector('#shortcuts') && !document.querySelector('.kt-keys'))); await ctx.close(); }
+    // (keys-android: a keyboard, a TV box's remote or a controller drives the phone's player, so its Shortcuts section is
+    // there — the player's keys only: none of the app's computer keys, none of Windows' RTX/HDR — androidplay.cjs.)
+    const ph = await p.evaluate(() => { const r = [...document.querySelectorAll('#shortcuts .kt-key-row')]; return { tables: [...new Set(r.map((x) => x.dataset.table))], acts: r.map((x) => x.dataset.action) }; });
+    ok('phone: the Shortcuts section has the player\'s keys only (no app table, no Windows-only rows)', ph.tables.join() === 'player' && ph.acts.includes('playPause') && !ph.acts.some((x) => /^(rtxHdr|rtxVsr|hdrToSdr)$/.test(x)), ph); await ctx.close(); }
   await br.close(); web.close();
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })();

@@ -11,6 +11,11 @@ html.pc .view > :is(.topbar, .filter-chips) { padding-inline: max(var(--gut), ca
 html.pc .view > .filter-chips { padding-block: 4px 6px; }
 /* A mouse cannot swipe: on a computer the chip rows that scroll sideways on a phone wrap onto more lines. */
 html.pc :is(.chip-row.files-kinds, .filter-chips) { flex-wrap: wrap; overflow: visible; -webkit-mask: none; mask: none; }
+/* (Files' chip rows start at the title bar's edge, as every page's first row — their own 16 px put them 20 px before it.) */
+html.pc .files-view .chip-row:is(.files-kinds, .files-roots) { padding-inline: max(var(--gut), calc((100% - var(--col)) / 2 + var(--gut))); }
+/* (The first row under the title bar 18 px below it on every page — it was 6, 18, 26 or 22 px, the row jumping between pages.) */
+html.pc .view > .filter-chips { padding-block-start: 18px; }
+html.pc .view:not(.downloads-view) > .body > :is(.filter-chips, .cap-tabs):first-child { margin-block-start: 0; padding-block-start: 0; } /* (Downloads': already 18, its sticky row's own) */
 .topbar .title .count { margin-inline-start: 8px; font-size: 13px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); font-weight: 500; }
 
 /* Bottom navigation (phones) */
@@ -36,6 +41,8 @@ html.pc .bottom-nav { display: none; }
 .nav-split-head:first-child { margin-top: 0; }
 .nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
 .nav-custom .dest-row[data-in] .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A phone: the switch left a place's name 110 px — «Torrent s…», «أفلام ومسلس…» —: the name whole, on two lines if need be.) */
+.nav-custom .dest-row[data-in] .grow { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .nav-custom .dest-row[data-in] .icon-btn { width: 36px; height: 36px; }
 .nav-custom .dest-row[data-in] .icon-btn:disabled { opacity: .38; }
 .fab { position: fixed; inset-inline-end: 16px; bottom: calc(var(--nav-h, 68px) + 16px + var(--safe-bottom, 0px)); z-index: 31; } /* (UIHUNT2: above the bar as tall as it is — main.ts --nav-h) */
@@ -50,6 +57,9 @@ html.pc .fab { display: none; }
 .task-kind svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .task-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .task-name { font-weight: 600; font-size: 15px; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (A name keeps its own direction — dir from the name — but lines up with the page, as its status line does under it.) */
+html[dir='rtl'] .task-name { text-align: right; } html:not([dir='rtl']) .task-name { text-align: left; }
+html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Arabic name's flex row is right-to-left: its end is the left) */
 .task-line { font-size: 12.5px; color: color-mix(in srgb, var(--md-on-surface-dim) 70%, var(--md-on-surface)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
@@ -202,7 +212,7 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 
 .task-log { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .log-row { display: flex; gap: 10px; }
-.chip-sep { width: 1px; height: 24px; background: var(--md-outline-variant); margin: 0 4px; flex: none; }
+.chip-sep { width: 1px; height: 24px; background: var(--md-outline-variant); margin: 0 4px; flex: none; align-self: center; }
 @keyframes pulse { 50% { opacity: .55; } }
 
 /* The Add sheet's video panel (yt-dlp) */
@@ -288,9 +298,17 @@ input.good { outline: 2px solid var(--md-primary); } input.bad { outline: 2px so
 .fab-menu-wrap { position: fixed; inset: 0; z-index: 60; }
 .fab-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--md-scrim, #000) 32%, transparent); animation: fade-in var(--dur-short, .15s) ease-out; }
 .fab-menu { position: absolute; inset-inline-end: 16px; bottom: calc(156px + var(--safe-bottom, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-html.pc .fab-menu { bottom: auto; top: 92px; inset-inline-end: auto; inset-inline-start: 92px; align-items: flex-start; }
+/* (Beside the sidebar however wide it is; one solid panel, so the page's chips and rows do not read between the entries.) */
+html.pc .fab-menu { bottom: auto; top: 92px; inset-inline-end: auto; inset-inline-start: calc(var(--rail-w, 80px) + 12px); align-items: stretch; gap: 2px; padding: 8px; border-radius: 24px; background: var(--md-surface-container); box-shadow: var(--el-3); }
+html.pc .fab-item { border-radius: 16px; padding-inline-end: 8px; }
+html.pc .fab-item:hover, html.pc .fab-item:focus-visible { background: var(--md-surface-container-highest); }
+html.pc :is(.fab-item-label, .fab-item-ic) { box-shadow: none; }
+html.pc .fab-item-label { background: transparent; padding-inline: 4px; flex: 1 1 auto; }
 .fab-item { all: unset; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 48px; /* (UIHUNT2: a one-line row is a 48 px target too) */ animation: fab-in var(--dur-med, .25s) var(--ease-spring, ease-out) both; }
 html.pc .fab-item { flex-direction: row-reverse; }
+/* («Edit this menu» is built icon first: laid out as the entries above it, its label in their weight.) */
+.fab-item.fab-edit { flex-direction: row-reverse; } html.pc .fab-item.fab-edit { flex-direction: row; }
+.fab-edit .fab-item-label { font-weight: 600; font-size: 14px; }
 .fab-item:nth-child(2) { animation-delay: 30ms; } .fab-item:nth-child(3) { animation-delay: 60ms; } .fab-item:nth-child(4) { animation-delay: 90ms; } .fab-item:nth-child(5) { animation-delay: 120ms; }
 .fab-item-label { display: grid; gap: 1px; padding: 8px 14px; border-radius: 14px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-2); text-align: start; max-width: min(70vw, 300px); }
 .fab-item-label b { font-weight: 600; font-size: 14px; }
@@ -350,6 +368,19 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .lib-opt.on .lib-opt-check { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
 .lib-opt.on .lib-opt-check svg { width: 14px; height: 14px; stroke-width: 3; }
 .lib-opt small { color: var(--md-on-surface-variant); font-weight: 400; font-variant-numeric: tabular-nums; }
+/* (One of a list: only a tick when chosen, no box. On or off: the app's switch at the row's end. Filters: chips in a wrapping row.) */
+.lib-opt-check.tick, .lib-opt.on .lib-opt-check.tick { border: 0; background: none; color: var(--md-primary); }
+.lib-opt.on .lib-opt-check.tick svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.lib-opt > .switch { pointer-events: none; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lib-opt.lib-chip { width: auto; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: var(--sh-sm, 8px); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 14px; font-weight: 500; }
+.lib-opt.lib-chip:hover { background: var(--md-surface-container-highest); }
+.lib-opt.lib-chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
+.lib-opt.lib-chip > svg { width: 18px; height: 18px; flex-basis: 18px; }
+.lib-opt.lib-chip.on small { color: inherit; opacity: .85; }
+html:not(.pc) .lib-opt.lib-chip { min-height: 48px; }
+/* («Clear filters» touched the last row of chips.) */
+.lib-sheet-panel > .lib-chips + .btn { margin-block-start: 14px; }
 /* Looks, groups, search, selection */
 .task-list.look-compact .task-card .task-main { padding-block: 6px; }
 .task-list.look-compact .task-card .task-kind { width: 32px; height: 32px; }
@@ -401,7 +432,9 @@ html.pc .settings-view .ext-settings .row:not([hidden]):not(.ext-args-row) { fle
 .selecting .task-card .task-actions { display: none; }
 .task-card.picked { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .select-bar { position: fixed; inset-inline: 12px; bottom: calc(84px + var(--safe-bottom, 0px)); z-index: 32; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 8px; border-radius: 20px; background: var(--md-surface-container-highest); box-shadow: var(--el-3); }
-html.pc .select-bar { bottom: 20px; inset-inline-start: 104px; }
+html.pc .select-bar { bottom: 20px; inset-inline-start: calc(var(--rail-w, 80px) + 24px); }
+/* (The bar takes the status strip's place while choosing, not half over it.) */
+html.pc .downloads-view.selecting .dl-status { visibility: hidden; }
 .select-bar .grow { font-weight: 600; padding-inline: 6px; }
 .selecting ~ .fab, .downloads-view.selecting .fab { display: none; }
 
@@ -518,6 +551,7 @@ html.pc .get-card { animation-name: get-in-up; }
 .dl-status .sb b { color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
 .dl-status .sb.down svg { color: var(--md-primary); }
 .dl-status svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+html.pc .dl-status { font-size: 13px; } html.pc .dl-status svg { width: 15px; height: 15px; }
 .dl-status .grow { flex: 1; }
 .dl-status .sb-btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 10px; }
 .dl-status .sb-btn:hover { background: var(--md-surface-container-highest); }
@@ -529,6 +563,14 @@ html.pc .get-card { animation-name: get-in-up; }
 .downloads-view .body > .chips { order: 1; } .downloads-view .body > .dl-search { order: 0; } .downloads-view .body > .engine-note { order: 0; } .downloads-view .body > .empty, .downloads-view .body > .task-list { order: 3; }
 /* On a computer it sits at the bottom, as Prism's does. */
 html.pc .dl-status { order: 9; position: sticky; bottom: 0; z-index: 5; margin: auto 0 0; border-radius: 0; border-top: 1px solid var(--md-outline-variant); padding: 7px 16px; }
+/* (The strip on the window's bottom edge: a sticky element stops at the padding, and rows scrolled on under it.) */
+html.pc .downloads-view .body { padding-bottom: 0; }
+html.pc .downloads-view .body > .task-list { margin-bottom: 16px; }
+/* (The count beside the title on one line: the title no longer jumps up when the first download comes.) */
+html.pc .downloads-view > .topbar .title > span:first-child { display: inline; }
+html.pc .downloads-view > .topbar .title > small.count { display: inline; margin-inline-start: 12px; font-size: 14px; }
+/* (Room for three buttons in every row: a failed row's name and bar no longer start or end apart from the others'.) */
+html.pc .downloads-view .task-actions { min-inline-size: 148px; justify-content: flex-end; }
 /* A phone's card: the figures on the first line, then the folder and the limiter (48 px targets) on one line — not the
    figures, the limiter and the folder on three loose rows with a gap as tall as a button between them. */
 html:not(.pc) .dl-status { row-gap: 0; padding: 10px 6px 0 12px; }
@@ -600,6 +642,16 @@ html.mini .bottom-nav, html.mini .nav-rail { display: none !important; }
 :root { --cat-0: #6aa9ff; --cat-1: #f59f6b; --cat-2: #7bd88f; --cat-3: #c792ea; --cat-4: #ffd166; --cat-5: #ef6f8b; }
 .usage-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--md-surface-container-highest); margin: 4px 0 8px; } .usage-bar i { background: var(--c); }
 .usage-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13.5px; } .usage-row .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; } .usage-row.total { border-top: 1px solid var(--md-outline-variant); margin-top: 4px; padding-top: 6px; }
+/* Settings → Storage: each cache a row with its size and «Clear» (armed by the first tap) — views/storageCaches.ts */
+.st-cache-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; border-bottom: 1px solid var(--md-outline-variant); } .st-cache-row:last-of-type { border-bottom: 0; }
+.st-cache-row > svg { width: 20px; height: 20px; flex: none; color: var(--md-on-surface-variant); }
+.st-cache-row .grow { display: flex; flex-direction: column; min-width: 0; } .st-cache-row .grow small { margin-top: 2px; }
+.st-clear { min-height: 40px; flex: none; } html:not(.pc) .st-clear { min-height: 48px; min-width: 48px; }
+.btn.st-clear.armed, .btn.st-clear.armed:hover { background: var(--md-error-container, #93000a) !important; color: var(--md-on-error-container, #ffdad6) !important; border-color: transparent !important; } /* (above the settings pages' own button look: the armed state must stand out) */
+.st-appdata { margin: 4px 0 12px; } .st-appdata .usage-bar { height: 8px; }
+.st-keys { margin-top: 12px; } .st-keys summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; font-weight: 500; } .st-keys summary::-webkit-details-marker { display: none; } .st-keys summary::before { content: '▸'; color: var(--md-on-surface-variant); } .st-keys[open] summary::before { content: '▾'; } [dir='rtl'] .st-keys summary::before { content: '◂'; }
+.st-keys code { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; } [dir='rtl'] .st-keys code { text-align: right; }
+.st-temp { margin-top: 12px; }
 .bottom-nav[data-count="6"] .nav-label { font-size: 12px; } .bottom-nav[data-count="6"] .nav-item { min-width: 0; padding-inline: 2px; }
 /* Download details: long values (a magnet, an address, a path) kept inside the screen */
 .task-view, .task-detail { overflow-x: hidden; } .task-detail .card { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -715,15 +767,149 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
 .video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+/* (REX library port) The Videos library: grid and columns, chosen facts, NEW and pins, the last played lit, the selection
+   and its bar, Play, the fast scroller, the tree's steps, the options' chips, Shorts, the player's queue. */
+.vl-tools-row .videos-tools { flex: 1; margin-bottom: 6px; }
+.vl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.vl-chips:empty { display: none; }
+.video-row { position: relative; cursor: pointer; }
+.video-row > .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.vl-full .video-row b, .vl-full .video-folder b { -webkit-line-clamp: unset; display: block; overflow-wrap: anywhere; }
+.vl-badges { display: flex; gap: 6px; align-items: center; }
+.vl-new { font: 700 11px/1 var(--font-ui); letter-spacing: .04em; padding: 3px 6px; border-radius: 6px; background: var(--md-primary); color: var(--md-on-primary); font-style: normal; }
+.vl-pin svg { width: 16px; height: 16px; color: var(--md-primary); }
+.video-folder .vl-pin { display: grid; }
+.video-row .src > span:not(:empty) ~ span:not(:empty)::before { content: ' · '; }
+.vl-selecting .vl-fab { display: none; }
+.vl-subs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vl-subs:empty { display: none; }
+.vl-chip { font: 600 11px/1 var(--font-ui); font-style: normal; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--md-outline-variant); direction: ltr; }
+.vl-chip.in { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
+.video-row.vl-last { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.video-row.sel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.vl-selecting .video-row::before { content: ''; flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--md-outline); box-sizing: border-box; }
+.vl-selecting .video-row.sel::before { background: var(--md-primary); border-color: var(--md-primary); box-shadow: inset 0 0 0 3px var(--md-secondary-container); }
+.vl-list.vl-grid { display: grid; grid-template-columns: repeat(var(--vl-cols-p, 2), minmax(0, 1fr)); gap: 10px; }
+@media (orientation: landscape) { .vl-list.vl-grid { grid-template-columns: repeat(var(--vl-cols-l, 4), minmax(0, 1fr)); } }
+.vl-grid .video-row, .vl-grid .video-folder { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
+.vl-grid .video-thumb, .vl-grid .video-folder .video-thumb { width: 100%; }
+.vl-grid .video-row > .icon-btn { position: absolute; top: 6px; inset-inline-end: 6px; background: rgb(0 0 0 / .45); color: #fff; border-radius: 50%; }
+.vl-grid .video-folder > svg:last-child { display: none; }
+.vl-grid .videos-more { grid-column: 1 / -1; }
+.vl-selbar { position: sticky; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 6px; margin-top: 10px; border-radius: 28px; background: var(--md-surface-container-highest); box-shadow: 0 6px 20px rgb(0 0 0 / .25); overflow-x: auto; scrollbar-width: none; }
+.vl-selcount { flex: none; padding: 0 10px; font-weight: 600; white-space: nowrap; }
+.vl-selbtn { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 64px; min-height: 52px; padding: 4px 6px; border: 0; border-radius: 20px; background: none; color: inherit; font: 500 11px var(--font-ui); cursor: pointer; }
+.vl-selbtn:hover, .vl-selbtn:focus-visible { background: var(--md-surface-container-high); }
+.vl-selbtn svg { width: 22px; height: 22px; }
+.vl-fab { position: sticky; bottom: 16px; z-index: 5; margin: 12px 0 0 auto; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 18px; background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: 0 4px 14px rgb(0 0 0 / .3); cursor: pointer; }
+[dir='rtl'] .vl-fab { margin: 12px auto 0 0; }
+.vl-fab svg { width: 26px; height: 26px; }
+.vl-fab[hidden], .vl-selbar[hidden] { display: none; }
+.vl-fast { position: fixed; top: 140px; bottom: calc(var(--nav-h, 64px) + 24px + var(--safe-bottom, 0px)); inset-inline-end: 0; width: 28px; z-index: 7; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.vl-fast.on { opacity: 1; pointer-events: auto; }
+.vl-fast-thumb { position: absolute; inset-inline-end: 2px; width: 24px; height: 48px; margin-top: -24px; border-radius: 12px; background: var(--md-primary); touch-action: none; cursor: grab; }
+.vl-fast.drag .vl-fast-thumb { cursor: grabbing; }
+html.pc .vl-fast { display: none; }
+.vl-pull { height: 0; overflow: hidden; display: grid; place-items: center; transition: height .15s; }
+.vl-pull svg { width: 24px; height: 24px; opacity: .6; transition: transform .2s; }
+.vl-pull.ready svg { transform: rotate(180deg); opacity: 1; color: var(--md-primary); }
+.vl-crumb-name { display: flex; flex-direction: column; min-width: 0; }
+.vl-path { overflow-wrap: anywhere; }
+.vl-tree-crumb { flex-wrap: wrap; }
+.vl-steps { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.vl-steps .chip { flex: none; }
+.vl-opts .vl-opt { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.vl-opt-label { font-size: 13px; color: var(--md-on-surface-variant); }
+.vl-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.vl-seg .chip, .vl-chips .chip { min-height: 40px; }
+.vl-dir svg { width: 18px; height: 18px; }
+.vl-progress { width: 100%; height: 8px; }
+.vl-ask { margin-top: 10px; }
+.vl-info-body h4 { margin: 14px 0 4px; }
+.vl-h { margin: 6px 0; }
+.vl-recent-folders { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 10px; scrollbar-width: none; }
+.vl-recent-folders .chip { flex: none; max-width: 60vw; }
+.vl-recent-folders .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-job { display: flex; align-items: center; gap: 8px; padding: 6px 12px; margin-bottom: 8px; border-radius: 16px; background: var(--md-surface-container-high); }
+.vl-shorts-head { align-items: center; gap: 4px; margin-bottom: 6px; }
+.vl-shorts { height: calc(100dvh - 330px); min-height: 280px; overflow-y: auto; scroll-snap-type: y mandatory; border-radius: 20px; background: #000; overscroll-behavior: contain; }
+.vl-short { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; color: #fff; }
+.vl-short-play { all: unset; position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; }
+.vl-short-pic.video-thumb { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background: #000; }
+.vl-short-pic img { object-fit: contain; }
+.vl-short-icon { position: absolute; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgb(0 0 0 / .45); }
+.vl-short-icon svg { width: 32px; height: 32px; }
+.vl-short-side { position: absolute; inset-inline-end: 8px; bottom: 8px; display: flex; gap: 8px; }
+.vl-short-side .icon-btn { min-width: 48px; min-height: 48px; border-radius: 50%; background: rgb(0 0 0 / .45); color: #fff; }
+.vl-short-side .icon-btn.on { color: var(--md-primary); background: rgb(255 255 255 / .9); }
+.vl-short-text { position: absolute; inset-inline: 12px; bottom: 66px; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 3px rgb(0 0 0 / .8); pointer-events: none; }
+.vl-short-text .src { color: rgb(255 255 255 / .85); }
+.kt-pl-bar { align-items: center; gap: 6px; margin-bottom: 6px; min-height: 48px; }
+/* (A flex row, not .dest-row's grid: the handles stand at the row's end, one under the other; a name stays beside its
+   picture whichever way its own letters run.) */
+.kt-plrow { display: flex; gap: 6px; padding-inline-end: 4px; } .kt-plrow .kt-pl-main .name { flex: 0 1 auto; }
+.kt-plrow .kt-pl-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 48px; }
+.kt-pl-thumb.video-thumb { width: 72px; }
+.kt-plrow.sel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 14px; }
+.kt-plrow.dragging { position: relative; z-index: 2; box-shadow: 0 6px 18px rgb(0 0 0 / .35); background: var(--md-surface-container-highest); border-radius: 14px; }
+.kt-pl-drag { flex: none; display: grid; place-items: center; width: 48px; height: 48px; cursor: grab; touch-action: none; opacity: .7; }
+.kt-pl-drag svg { width: 22px; height: 22px; }
+/* A media server: whether it answers (a dot and a word), its quality beside its name, a video's watched mark. */
+.srv-line { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.srv-line .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.srv-state { display: inline-flex; align-items: center; gap: 5px; flex: none; font: 600 12px var(--font-ui); color: var(--md-on-surface-variant); }
+.srv-state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--md-outline); }
+.srv-state.online { color: var(--md-primary); } .srv-state.online::before { background: var(--md-primary); }
+.srv-state.offline { color: var(--md-error); } .srv-state.offline::before { background: var(--md-error); }
+.videos-crumb > .srv-quality { flex: 0 1 auto; width: auto; max-width: 52%; min-height: 48px; }
+.video-row .srv-seen { flex: none; min-width: 48px; min-height: 48px; }
+.video-row .srv-seen[aria-pressed="true"] { color: var(--md-primary); }
+/* The Videos page's playlists (views/videoPlaylists.ts), «Play a link», network connections (views/videoNetwork.ts). */
+.pl-head { margin: 14px 4px 4px; font: 650 13px var(--font-ui); letter-spacing: .02em; color: var(--md-on-surface-variant); }
+.pl-head:first-child { margin-top: 2px; }
+.pl-row > .icon-btn, .net-row > .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.pl-actions, .pl-play-bar { flex-wrap: wrap; gap: 8px; }
+.pl-play-bar { justify-content: flex-start; margin: 4px 0 10px; }
+.pl-detail-head { display: flex; align-items: center; gap: 14px; margin: 2px 0 10px; }
+.pl-detail-head .video-thumb { width: 128px; }
+.pl-detail-head .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pl-detail-head b { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+.pl-groups { margin-bottom: 8px; }
+/* (Each line as wide as its words, at the page's start: a Latin name in an Arabic page lines up with the line under it.) */
+.pl-item .pl-play { all: unset; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; }
+.pl-item .q-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.pl-link-box { display: flex; align-items: center; gap: 8px; }
+.pl-link-box input { flex: 1 1 auto; min-width: 0; min-height: 48px; }
+.pl-link-mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.pl-link-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.pl-link-mark.ok { color: var(--md-primary); } .pl-link-mark.bad { color: var(--md-error); }
+.pl-link-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0 8px; }
+.sheet-body > .row.pl-link-tools { margin-block: 8px; } /* (Paste never sits closer than 8 px under the link field: a sheet's own row margins win over the line above) */
+.pl-link-tools .pl-link-note { color: var(--md-error); }
+.pl-link-tools .pl-paste { min-height: 48px; margin-inline-start: auto; }
+.pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pl-recent-head .btn { min-height: 48px; }
+/* («Add to playlist»: a list's name takes the row, its count at the end.) */
+.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.pl-recent-row { display: flex; align-items: center; gap: 10px; }
+/* (Above anime.css's «.dest-row .plain», a row: the link's name over its address.) */
+.dest-row.pl-recent-row .plain { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; text-align: left; }
+.dest-row.pl-recent-row .plain .src, .dest-row.pl-recent-row .plain .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-recent-row .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.net-section { margin-top: 18px; }
+.jf-remote-row { margin-top: 10px; }
+.material-you-row { display: contents; }
 /* A torrent's files, as a file manager: folders, progress, a box for each. */
 .kt-files summary { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .kt-files summary h3 { margin: 0; }
 .kt-files-tools { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 6px; }
 .kt-files-search { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 16px; border-radius: 999px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high); color: var(--md-on-surface); }
-.kt-files-tools .chip-row { flex-wrap: wrap; gap: 6px; }
+.kt-files-tools .chip-row { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
 .kt-files-tools .chip svg { width: 16px; height: 16px; }
 .kt-files-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
-.kt-files-crumbs .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kt-files-crumbs .chip { max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; justify-content: flex-start; }
+/* (A long name ends in «…»; its folder icon stays — a centred chip clipped both ends.) */
+.kt-files-crumbs .crumb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .kt-crumb-sep { color: var(--md-on-surface-variant); }
 .kt-file { gap: 12px; padding: 10px 4px; }
 .kt-file-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
@@ -738,7 +924,20 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .kt-file.off .kt-file-name, .kt-file.off small { opacity: .6; }
 .kt-file.off .kt-file-bar > span { background: var(--md-outline); }
 .kt-file.high .kt-file-ic { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-.kt-file-box { flex: none; width: 22px; height: 22px; accent-color: var(--md-primary); }
+/* A file's box: the app's round tick (the episodes' and chapters'), not the system's square; 48 px to tap. */
+input[type=checkbox].kt-file-box { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 48px; height: 48px; margin: 0; border-radius: 50%; cursor: pointer; background: none; }
+.kt-file-box::before { content: ''; position: absolute; inset: 12px; border-radius: 50%; border: 2px solid var(--md-outline); box-sizing: border-box; transition: background var(--dur-short, .15s) ease, border-color var(--dur-short, .15s) ease; }
+.kt-file-box:is(:checked, :indeterminate)::before { background: var(--md-primary); border-color: var(--md-primary); }
+.kt-file-box:checked::after { content: ''; position: absolute; left: 20px; top: 16px; width: 6px; height: 11px; border: solid var(--md-on-primary); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.kt-file-box:indeterminate::after { content: ''; position: absolute; left: 17px; top: 23px; width: 14px; height: 2.5px; border-radius: 2px; background: var(--md-on-primary); }
+.kt-file-box:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -4px; }
+.kt-file-box:disabled { opacity: .45; cursor: default; }
+/* (A phone: the name keeps the width — its play, delete and star go under it, the box stays beside it.) */
+@media (max-width: 480px) {
+  .kt-file { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
+  .kt-file > .kt-file-main { flex: 1 1 calc(100% - 116px); }
+  .kt-file > .icon-btn { order: 1; }
+}
 .kt-file .icon-btn { flex: none; }
 /* (DL1-A) A finished video's row plays at a tap; the strip of what can be watched now, at the top of a download's page. */
 .kt-file.plays { cursor: pointer; border-radius: 12px; }
@@ -774,10 +973,14 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
    more than the height holds — large text, a short phone, landscape — and the hints go on a short screen. */
 .fab-menu { max-height: calc(100dvh - 156px - var(--safe-bottom, 0px) - var(--safe-top, 0px) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 6px 4px; box-sizing: border-box; }
 .fab-menu::-webkit-scrollbar { display: none; }
-html.pc .fab-menu { max-height: calc(100dvh - 116px); }
+html.pc .fab-menu { max-height: calc(100dvh - 92px - 64px); } /* (clear of the status strip at the bottom) */
 .fab-item { flex: none; max-width: 100%; }
 .fab-item-label { min-width: 0; overflow-wrap: anywhere; }
 @media (max-height: 760px) { .fab-menu { gap: 8px; } .fab-item-label small { display: none; } .fab-item-label { padding: 10px 14px; } .fab-item-ic { width: 44px; height: 44px; } }
+/* (More ways than the height holds on a taller phone too: the same tight menu (fabMenu.ts), and a fade at the top
+   while some are above.) */
+.fab-menu.tight { gap: 8px; } .fab-menu.tight .fab-item-label small:not(.fab-state) { display: none; } .fab-menu.tight .fab-item-label { padding: 10px 14px; } .fab-menu.tight .fab-item-ic { width: 44px; height: 44px; }
+.fab-menu.more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); mask-image: linear-gradient(to bottom, transparent, #000 20px); }
 .fab-item:nth-child(6) { animation-delay: 150ms; } .fab-item:nth-child(7) { animation-delay: 180ms; } .fab-item:nth-child(8) { animation-delay: 210ms; }
 /* A scrolling chip row runs to the screen's edges, its first chip resting in line with the page. */
 html:not(.pc) .body > .filter-chips { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
@@ -1093,6 +1296,9 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 /* The filters stay in sight above the list as it scrolls, instead of being cut in half under the bar. */
 .downloads-view .body > .chips { position: sticky; top: -8px; z-index: 6; margin-top: -8px; padding-top: 8px; padding-bottom: 8px; background: var(--md-surface); }
 html.pc .downloads-view .body > .chips { top: -18px; margin-top: -18px; padding-top: 18px; }
+/* (The pull-up only covers the body's top padding when the chips come first: with the search field open it covered the field.) */
+.downloads-view .body > .dl-search:not([hidden]) + .chips { margin-top: 0; } /* (the field stands right before the chips: a sibling rule, because :has() on the body made every row update re-check the list) */
+.downloads-view .body > .dl-search:not([hidden]) { margin-bottom: 0; }
 .view .body > :is(.filter-chips, .chip-row, .folder-chips, .chips, .tabs, .seg-tabs) { flex-shrink: 0; }
 
 /* The file picker's «select all»: one row above the files, partly ticked when some are. */
@@ -1773,6 +1979,11 @@ html[data-density='compact'] .chip { height: 34px; padding: 0 13px; }
 html[data-density='compact'] .btn { height: 38px; padding: 0 18px; }
 html[data-density='compact'] .settings-view .card .row { min-height: 40px; }
 html[data-density='compact'] .te-row { min-height: 38px; }
+/* Corners chosen over the theme's (Settings → Appearance → Corners, settings.ts uiCorners): the shape scale replaced. */
+html[data-corners='square'] { --sh-xs: 2px !important; --sh-sm: 3px !important; --sh-md: 4px !important; --sh-lg: 6px !important; --sh-xl: 8px !important; --sh-xxl: 10px !important; }
+html[data-corners='subtle'] { --sh-xs: 4px !important; --sh-sm: 6px !important; --sh-md: 8px !important; --sh-lg: 11px !important; --sh-xl: 16px !important; --sh-xxl: 20px !important; }
+html[data-corners='round'] { --sh-xs: 10px !important; --sh-sm: 14px !important; --sh-md: 18px !important; --sh-lg: 24px !important; --sh-xl: 32px !important; --sh-xxl: 40px !important; }
+html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; --sh-md: 24px !important; --sh-lg: 30px !important; --sh-xl: 38px !important; --sh-xxl: 46px !important; }
 
 /* Files: a folder that has not answered yet, is gone, or could not be shown — a calm card, never a blank page. */
 .files-state { display: grid; justify-items: center; gap: 8px; padding: 32px 20px; text-align: center; color: var(--md-on-surface-variant); }
@@ -2066,3 +2277,153 @@ html:not(.pc) .accent-swatches .swatch { width: 48px; height: 48px; }
 .theme-preview .tp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .theme-preview .tp-switch { display: inline-flex; padding: 0; margin: 0; min-height: 0; border: 0; background: none; }
 .theme-preview .tp-bar { margin-top: 4px; }
+/* Settings → Connection → «Check the network» (views/netCheck.ts): a mark and two lines a step; warnings an outlined
+   neutral mark. */
+.nc-list { display: grid; gap: 8px; margin-top: 8px; }
+.nc-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: var(--sh-md); background: var(--md-surface-container-high); }
+.nc-row .grow { display: grid; gap: 2px; min-width: 0; }
+.nc-mark { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.nc-mark svg { width: 18px; height: 18px; }
+.nc-row.k-ok .nc-mark { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+.nc-row.k-warn .nc-mark { background: transparent; box-shadow: inset 0 0 0 2px var(--md-outline); color: var(--md-on-surface); }
+.nc-row.k-fail .nc-mark { background: var(--md-error-container); color: var(--md-on-error-container); }
+
+/* The phone remote and «Play on another device» (src/remote/). */
+.lan-code { font: 600 40px/1.2 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing: .12em; text-align: center; padding: 18px 8px; margin: 8px auto; border-radius: 20px; background: var(--md-surface-container-high, #2b2930); font-variant-numeric: tabular-nums; }
+.lan-list { display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+.lan-list .lan-row { min-height: 56px; width: 100%; text-align: start; display: flex; align-items: center; gap: 12px; }
+.lan-list .lan-row .grow { flex: 1; min-width: 0; }
+.lan-list .lan-row b { display: block; }
+.lan-wait { gap: 12px; padding: 12px 4px; }
+.lan-pair { display: flex; flex-direction: column; gap: 8px; padding: 6px 4px 12px; }
+.lan-pair .row { gap: 8px; }
+.lan-pair .err { color: var(--danger, #f2b8b5); }
+.lan-code-in { flex: 1; min-width: 0; min-height: 48px; font: 600 22px/1 ui-monospace, Menlo, monospace; letter-spacing: .2em; text-align: center; border-radius: 14px; }
+.lan-paired .dest-row { min-height: 56px; }
+.remote-slot { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+.remote-slot.center { align-items: center; }
+
+/* ---------- The first start's setup in steps (ui/onboard.ts): a card over the page on a computer, the whole screen on
+   a phone; under the sheets (the subtitle list's «Add a language» opens one over it). ---------- */
+.onboard { position: fixed; inset: 0; z-index: 66; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--md-surface) 84%, transparent); backdrop-filter: blur(14px); animation: fr-in var(--dur-med) var(--ease-emph); font-family: var(--font-ui); }
+.onboard.leaving { opacity: 0; transform: scale(.985); transition: opacity .2s, transform .2s var(--ease-emph); }
+.ob-card { position: relative; width: min(620px, 100%); max-height: min(780px, 100%); display: flex; flex-direction: column; background: var(--md-surface-container-low); color: var(--md-on-surface); border-radius: var(--sh-xxl); box-shadow: var(--el-2); overflow: hidden; }
+.ob-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 16px; padding: 32px 32px 20px; }
+.ob-body.ob-in { animation: ob-step .26s var(--ease-emph); }
+@keyframes ob-step { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+html[dir='rtl'] .ob-body.ob-in { animation-name: ob-step-rtl; }
+@keyframes ob-step-rtl { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.ob-close { position: absolute; top: 12px; inset-inline-end: 12px; z-index: 1; width: 48px; height: 48px; }
+.ob-kicker { font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--md-primary); }
+html[dir='rtl'] .ob-kicker, html[lang='ja'] .ob-kicker, html[lang='zh'] .ob-kicker, html[lang='ko'] .ob-kicker { text-transform: none; letter-spacing: 0; }
+.ob-body h1 { margin: 0; font-size: 26px; font-weight: 680; letter-spacing: -.02em; line-height: 1.15; padding-inline-end: 40px; }
+html[dir='rtl'] .ob-body h1 { letter-spacing: 0; }
+.ob-lead { margin: -6px 0 0; color: var(--md-on-surface-variant); font-size: 14.5px; line-height: 1.5; }
+.ob-hero { display: flex; align-items: center; gap: 18px; }
+.ob-hero .ob-lead { margin-top: 4px; }
+.ob-field { display: grid; gap: 8px; }
+.ob-label { font-size: 12.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--md-on-surface-variant); }
+html[dir='rtl'] .ob-label, html[lang='ja'] .ob-label, html[lang='zh'] .ob-label, html[lang='ko'] .ob-label { text-transform: none; letter-spacing: 0; }
+.ob-hint { color: var(--md-on-surface-variant); font-size: 12.5px; margin-top: -4px; }
+/* (Chips: the languages, the look, the audio languages, the genres.) */
+.ob-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ob-chips .ob-radio, .ob-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: var(--sh-full); border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface); font: inherit; font-size: 14px; cursor: pointer; transition: background .15s, border-color .15s; }
+.ob-chips .ob-radio .ob-dot { display: none; }
+.ob-chips .ob-radio b { font-weight: 550; }
+.ob-chips .ob-radio[aria-checked='true'], .ob-chip[aria-pressed='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
+.ob-chips .ob-radio[aria-checked='true'] b { font-weight: 650; }
+.ob-chip:disabled { opacity: .42; cursor: default; }
+.ob-chip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; }
+.ob-count { margin: -4px 0 0; font-size: 13px; font-weight: 600; color: var(--md-primary); }
+/* (The two homes: radio cards with a small drawing each.) */
+.ob-layouts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ob-layouts .ob-radio { display: grid; gap: 10px; align-content: start; padding: 10px 10px 14px; border-radius: var(--sh-xl); border: 2px solid var(--md-outline-variant); background: var(--md-surface-container); color: var(--md-on-surface); font: inherit; text-align: start; cursor: pointer; transition: border-color .15s, background .15s; }
+.ob-layouts .ob-radio[aria-checked='true'] { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container)); }
+.ob-radio-text { display: grid; gap: 4px; padding-inline: 4px; }
+.ob-layouts .ob-radio-text { grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; }
+.ob-layouts .ob-radio-text small { grid-column: 1 / -1; color: var(--md-on-surface-variant); font-size: 12.5px; line-height: 1.4; }
+.ob-layouts .ob-radio-text b { font-size: 15px; font-weight: 650; }
+.ob-layouts .ob-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--md-outline); background: var(--md-surface-container-low); }
+.ob-layouts .ob-radio[aria-checked='true'] .ob-dot { border-color: var(--md-primary); box-shadow: inset 0 0 0 4px var(--md-surface-container-low); background: var(--md-primary); }
+.ob-sketch { display: flex; flex-direction: column; gap: 7%; aspect-ratio: 16 / 10; padding: 8%; border-radius: var(--sh-lg); background: var(--md-surface-container-highest); overflow: hidden; }
+.ob-sketch i { display: block; flex: none; border-radius: 4px; }
+.ob-sk-hero { height: 42%; background: linear-gradient(160deg, color-mix(in srgb, var(--md-primary) 70%, transparent), color-mix(in srgb, var(--md-tertiary, var(--md-primary)) 35%, transparent)); border-radius: 8px !important; }
+.ob-sk-row { height: 18%; background: repeating-linear-gradient(90deg, var(--md-outline-variant) 0 21%, transparent 21% 26.5%); }
+.ob-sketch-simple .ob-sk-row { height: 15%; }
+/* (The last step: what was chosen.) */
+.ob-done-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--md-primary); color: var(--md-on-primary); }
+.ob-done-badge svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ob-sum { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ob-sum li { display: grid; grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); font-size: 14px; }
+.ob-sum-ic { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ob-sum-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ob-sum-k { font-weight: 600; }
+.ob-sum-v { color: var(--md-on-surface-variant); text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-orig { padding-inline: 0; margin-top: 8px; }
+/* The phone's videos (Android only): the access asked with why, its answer said in place (ui/onboard.ts). */
+.ob-access-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.ob-access-badge.ok { background: var(--md-primary); color: var(--md-on-primary); }
+.ob-access-badge svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-access-box { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px 14px; padding: 16px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); }
+/* (A card: what is asked and why beside its icon, the state under it, the button across the bottom.) */
+.ob-access-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-primary); }
+.ob-access-ic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob-access-what { margin: 0; font-size: 14px; line-height: 1.45; }
+.ob-access-what b { display: block; font-size: 15px; font-weight: 600; }
+.ob-access-what small { display: block; color: var(--md-on-surface-variant); font-size: 13px; }
+.ob-access-state { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.45; }
+.ob-access-box .ob-grant { grid-column: 1 / -1; justify-self: start; min-height: 48px; }
+/* (The foot: where you are, and the buttons.) */
+/* (Logical sides, so Arabic needs no rule of its own — one with a higher weight kept the short screen's 8 px from it.) */
+.ob-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 14px 16px; padding-inline: 28px 20px; border-top: 1px solid var(--md-outline-variant); background: color-mix(in srgb, var(--md-surface-container) 60%, transparent); }
+.ob-dots { display: flex; gap: 0; align-items: center; }
+.ob-pipb { display: grid; place-items: center; min-width: 20px; height: 32px; padding: 0 3px; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.ob-pipb:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 0; }
+.ob-pipb:hover .ob-pip:not(.on) { background: var(--md-outline); }
+.ob-pip { width: 8px; height: 8px; border-radius: 4px; background: var(--md-outline-variant); transition: width .2s var(--ease-emph), background .2s; }
+.ob-pip.past { background: color-mix(in srgb, var(--md-primary) 45%, var(--md-outline-variant)); }
+.ob-pip.on { width: 24px; background: var(--md-primary); }
+.ob-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ob-btns .btn { min-height: 44px; }
+.ob-next svg { width: 18px; height: 18px; }
+html[dir='rtl'] .ob-next svg { transform: scaleX(-1); }
+/* (A touch screen of any width — a phone turned on its side among them —: every tap target 48 px; a short one keeps
+   its room for the step.) */
+@media (pointer: coarse) {
+  .ob-chips .ob-radio, .ob-chip, .ob-btns .btn, .onboard .kt-sublang-add { min-height: 48px; }
+  .ob-pipb { min-width: 48px; height: 48px; }
+}
+@media (max-height: 520px) {
+  /* (The card's height from the screen's own: a share of the grid's auto row would let it grow past it, the foot cut off.) */
+  .onboard { padding: 8px; }
+  .ob-card { max-height: calc(100dvh - 16px); }
+  .ob-body { padding: 22px 24px 14px; gap: 12px; }
+  .ob-foot { padding-block: 8px; }
+}
+/* (A phone: the whole screen, the foot at the bottom above the system bar; every tap target 48 px.) */
+@media (max-width: 640px) {
+  .onboard { padding: 0; place-items: stretch; }
+  .ob-card { width: 100%; max-height: none; height: 100%; border-radius: 0; box-shadow: none; }
+  /* (The close button on a strip of its own: the steps' text scrolls under the strip, never under the button.) */
+  .ob-body { margin-top: calc(60px + env(safe-area-inset-top, 0px)); padding: 0 20px 20px; }
+  .ob-close { top: calc(8px + env(safe-area-inset-top, 0px)); inset-inline-end: 8px; }
+  .ob-body h1 { font-size: 24px; }
+  .ob-chips .ob-radio, .ob-chip, .ob-btns .btn, .onboard .kt-sublang-add { min-height: 48px; }
+  /* (The foot: where you are above, the buttons on one row under it, «Continue» taking the room left.) */
+  .ob-foot { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ob-dots { justify-content: center; margin-block: -8px; }
+  .ob-pipb { min-width: 48px; height: 48px; }
+  .ob-btns { flex-wrap: nowrap; gap: 4px; }
+  .ob-btns .btn { padding-inline: 14px; white-space: nowrap; }
+  .ob-btns .ob-next { flex: 1 1 auto; justify-content: center; }
+  .ob-layouts { gap: 10px; }
+  .ob-layouts .ob-radio { padding: 8px 8px 12px; }
+  .ob-sum li { grid-template-columns: auto 1fr; }
+  .ob-sum-v { grid-column: 2; text-align: start; white-space: normal; margin-top: -10px; }
+}
+/* (The home chosen as «Simple» on a phone: compact cards, as the computer has them — library.css.) */
+html:not(.pc) .body.dc-page.dc-compact { --card-base: clamp(100px, 27vw, 128px); --card-gap: 10px; }
+/* (The card widths are worked out from --card-base where it is set — :root, cards.css —: worked out again here, or the
+   compact base would change nothing, on a computer as on a phone.) */
+.body.dc-page.dc-compact { --card-poster-w: var(--card-base); --card-square-w: var(--card-base); --card-landscape-w: calc(var(--card-base) * 1.9); --card-wide-w: calc(var(--card-base) * 2.2); --card-grid-min: calc(var(--card-base) * 1.05); }

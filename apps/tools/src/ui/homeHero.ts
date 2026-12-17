@@ -13,11 +13,12 @@ import { layout } from '../library/homeLayout';
 import { h, icon } from './dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
+import { chainImg } from './artChain';
 
 export type HeroChip = string | { text: string; kind?: 'rating' | 'status' | 'score' | 'plain' };
 export interface HeroItem {
   /** The title's key (the same `data-key` its card carries in the rows, so the hero can follow that card). */ key?: string;
-  image?: string; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string;
+  image?: string; /** tried in turn when `image` fails (ui/artChain.ts) */ fallbacks?: (string | undefined)[]; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string;
   /** The whole hero clicked (the phone), and «Details». */ onClick: () => void;
   /** The primary button: «Play» when it can start at once, else «Open». */ play?: { label?: string; run: () => void };
   /** «Add to list»: `on` once it is there; `run` adds it and answers whether it is there now. */ list?: { on: boolean; run: () => boolean | Promise<boolean> };
@@ -104,7 +105,7 @@ export function heroSource(): HeroSource { return (getSettings().homeHeroSource 
  *  artwork first, then those without; not-yet-released titles left out when «Hide unreleased» is on; at most `limit`. */
 export function pickHeroItems<T>(rows: { key: string; items: T[] }[], o: { id: (x: T) => string; art: (x: T) => boolean; unreleased?: (x: T) => boolean; limit?: number; source?: HeroSource }): T[] {
   const src = o.source ?? heroSource(); if (src === 'off') return [];
-  const from = (Array.isArray(src) ? rows.filter((r) => src.includes(r.key)) : rows).filter((r) => r.items.length).slice(0, 2);
+  const from = (Array.isArray(src) ? rows.filter((r) => src.includes(r.key)) : rows).filter((r) => r.items.length).slice(0, Array.isArray(src) ? 4 : 2); // (rows the profile chose: up to four; else the first two)
   const hide = hideUnreleased() && o.unreleased; const seen = new Set<string>(); const withArt: T[] = []; const without: T[] = [];
   const longest = Math.max(0, ...from.map((r) => r.items.length));
   for (let i = 0; i < longest; i++) for (const r of from) { const x = r.items[i]; if (x === undefined) continue; const k = o.id(x); if (seen.has(k) || (hide && o.unreleased!(x))) continue; seen.add(k); (o.art(x) ? withArt : without).push(x); }
@@ -156,7 +157,7 @@ export function hero(items: HeroItem[], o: { itemFor?: (key: string) => HeroItem
   let at = 0; let timer = 0; let dwell = 0; const why = new Set<string>(); let extra: HTMLElement | null = null; let extraKey = '';
   const slides: HTMLElement[] = [];
   const slideOf = (it: HeroItem, i: number) => {
-    const im = it.image ? h('img', { class: 'dc-hero-img', alt: '', decoding: 'async', 'data-src': it.image, onerror: (e: Event) => { (e.target as HTMLElement).remove(); } }) : null;
+    const im = chainImg([it.image, ...(it.fallbacks ?? [])], 'hero', { class: 'dc-hero-img', defer: true });
     const s = h('div', { class: 'dc-hero-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': it.title, 'data-i': String(i), 'data-key': it.key ?? '', style: it.color ? { '--dc-tint': it.color } : undefined, onclick: () => { if (!isPc()) it.onClick(); } },
       im, h('div', { class: 'dc-hero-shade' }), textOf(it));
     return s;

@@ -7,7 +7,8 @@ export interface HttpResult { status: number; url: string; headers: Record<strin
 export interface HttpInit { method?: string; headers?: Record<string, string>; body?: string; bodyBase64?: boolean; binary?: boolean; /** Given up after this long (the shells stop the request too; the page stops waiting either way). */ timeoutMs?: number;
   /** A redirect handed back as it is (3xx with its Location) instead of followed — the caller checks each hop. Where a
    *  layer cannot read a redirect (the web's fetch), the request fails rather than follow it unchecked. */ noRedirect?: boolean;
-  /** The body read only this far (bytes); the rest is never downloaded and `truncated` is set. */ maxBytes?: number }
+  /** The body read only this far (bytes); the rest is never downloaded and `truncated` is set. */ maxBytes?: number;
+  /** Third-party code's request: no cookie of the app's sent with it, none it sets kept. */ isolated?: boolean }
 /** A redirect the layer could not hand back readable (the web's fetch hides it): never followed. */
 export const REDIRECT_HIDDEN = 'redirect not readable here';
 
@@ -53,7 +54,7 @@ const viaWeb = (host: string): boolean => { const at = webHosts()[host]; return 
 const rememberWeb = (host: string): void => { const w = webHosts(); w[host] = Date.now(); try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 const forgetWeb = (host: string): void => { const w = webHosts(); delete w[host]; try { localStorage.setItem(WEB_KEY, JSON.stringify(w)); } catch { /* full */ } };
 async function webFetch(url: string, init: HttpInit): Promise<HttpResult> {
-  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, redirect: init.noRedirect ? 'manual' : 'follow', signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
+  const r = await fetch(url, { method: init.method ?? 'GET', headers: init.headers, redirect: init.noRedirect ? 'manual' : 'follow', ...(init.isolated ? { credentials: 'omit' as const } : {}), signal: init.timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(init.timeoutMs) : undefined, body: init.body ? (init.bodyBase64 ? Uint8Array.from(atob(init.body), (c) => c.charCodeAt(0)) : init.body) : undefined });
   // (The browser hides a redirect's address from the page: it is refused, never followed blind.)
   if (init.noRedirect && (r.type === 'opaqueredirect' || (r.redirected && r.url !== url))) throw new Error(REDIRECT_HIDDEN);
   const headers: Record<string, string> = {}; r.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
@@ -72,7 +73,21 @@ export function addonFetch(): (input: string, init?: RequestInit) => Promise<Res
   return async (input, init) => {
     const headers: Record<string, string> = {};
     if (init?.headers) { if (init.headers instanceof Headers) init.headers.forEach((v, k) => { headers[k] = v; }); else if (Array.isArray(init.headers)) for (const [k, v] of init.headers) headers[k] = v; else Object.assign(headers, init.headers as Record<string, string>); }
-    const r = await request(String(input), { method: init?.method, headers, body: typeof init?.body === 'string' ? init.body : undefined, binary: false });
-    return new Response(r.body, { status: r.status || 200, headers: r.headers });
+    // (Any other body — form fields, FormData, bytes, a Blob — is turned into its bytes and type the way fetch would.)
+    let body: string | undefined; let bodyBase64 = false; const b = init?.body;
+    if (typeof b === 'string') body = b;
+    else if (b != null) {
+      const asked = new Response(b); const ct = asked.headers.get('content-type');
+      if (ct && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-type')) headers['Content-Type'] = ct;
+      const u8 = new Uint8Array(await asked.arrayBuffer()); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+      body = btoa(bin); bodyBase64 = true;
+    }
+    const sig = init?.signal; const abort = () => new DOMException('The operation was aborted.', 'AbortError');
+    if (sig?.aborted) throw abort();
+    const asking = request(String(input), { method: init?.method, headers, body, bodyBase64, binary: false }); let off = (): void => undefined;
+    const r = await (sig ? Promise.race([asking, new Promise<never>((_, rej) => { const f = () => rej(abort()); sig.addEventListener('abort', f); off = () => sig.removeEventListener('abort', f); })]).finally(() => off()) : asking);
+    // (A Response cannot carry a body with 204/205/304, nor a status outside 200-599.)
+    const status = r.status >= 200 && r.status <= 599 ? r.status : r.status ? 502 : 200;
+    return new Response(status === 204 || status === 205 || status === 304 ? null : r.body, { status, headers: r.headers });
   };
 }

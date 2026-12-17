@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KurokawaPlugin.class);
         asView(getIntent());
+        // (Not when the activity is made again — after its renderer was gone, say —: that intent was opened before.)
+        if (savedInstanceState == null) keepOpened(getIntent());
         super.onCreate(savedInstanceState);
         // The page's renderer ended under the app (the system took its memory back, or it crashed): unhandled, Android
         // ends the whole app with it. The activity is made again instead — the app starts afresh and opens again the
@@ -109,6 +111,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         asView(intent);
+        keepOpened(intent);
         super.onNewIntent(intent);
         kick();
     }
@@ -166,6 +169,18 @@ public class MainActivity extends BridgeActivity {
         }
         intent.setAction(Intent.ACTION_VIEW);
         intent.setData(uri);
+    }
+
+    /** A document handed over (VIEW of a content:// or file:// address) kept for the page until it asks for it
+     *  (KurokawaPlugin.takeOpened). Not one the app is brought back with from the recent apps: that is the old intent. */
+    private static void keepOpened(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        Uri uri = intent.getData();
+        if (uri == null) return;
+        String scheme = uri.getScheme();
+        if (!"content".equalsIgnoreCase(scheme) && !"file".equalsIgnoreCase(scheme)) return;
+        KurokawaPlugin.pendingOpen = uri.toString();
     }
 
     /**

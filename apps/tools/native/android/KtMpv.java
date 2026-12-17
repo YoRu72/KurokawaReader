@@ -80,14 +80,16 @@ final class KtMpv {
     }
 
     /** mpv made once for the app's life (its native side allows one), with phone-minded options. */
-    private void ensure(Activity a) {
+    /** `opt`: the first open's options — the reader's profile («kt-profile») and Vulkan («kt-vulkan») are taken here, once
+     *  (mpv is made once for the app's life: a change applies from the app's next start; KtMpvPure checks both). */
+    private void ensure(Activity a, JSONObject opt) {
         if (created) return;
         String no = why(a); if (no != null) throw new IllegalStateException("mpv: " + no);
         MPVLib.create(a.getApplicationContext());
         MPVLib.setOptionString("config", "no");
-        MPVLib.setOptionString("profile", "fast");
+        MPVLib.setOptionString("profile", KtMpvPure.profile(opt.optString("kt-profile", "fast")));
         MPVLib.setOptionString("vo", voInUse);
-        MPVLib.setOptionString("gpu-context", "android");
+        MPVLib.setOptionString("gpu-context", KtMpvPure.gpuContext(opt.optBoolean("kt-vulkan", false), Build.VERSION.SDK_INT, Build.VERSION.SDK_INT >= 24 && a.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x403000)));
         MPVLib.setOptionString("opengl-es", "yes");
         // (Direct MediaCodec output needs the «mediacodec_embed» vo; with the GPU vo it leaves the picture black on many phones while the sound plays. The copying path draws through the GPU — subtitles, filters and all.)
         MPVLib.setOptionString("hwdec", "mediacodec-copy");
@@ -106,6 +108,9 @@ final class KtMpv {
         MPVLib.setOptionString("sub-ass-shaper", "complex");
         // (PLY2) Plain subtitles inside the picture, never in the black bars (the bottom of an upright phone's screen).
         MPVLib.setOptionString("sub-use-margins", "no"); MPVLib.setOptionString("sub-ass-force-margins", "no");
+        // (A plain line sized by the picture, not the screen: with the default an upright phone — a screen four times as
+        // tall as the picture — draws the text four times too big.)
+        MPVLib.setOptionString("sub-scale-with-window", "no");
         // (Fonts and sizes: the system's fonts for a font a styled subtitle names that neither the fonts
         // folder nor the video has; a plain line's base size 32 of 720 — the reader's size is sub-scale — and margin 12.)
         MPVLib.setOptionString("sub-font-provider", "auto"); MPVLib.setOptionString("sub-font-size", "32"); MPVLib.setOptionString("sub-margin-y", "12");
@@ -158,6 +163,7 @@ final class KtMpv {
     private final java.util.HashMap<String, Long> sentAt = new java.util.HashMap<>();
     void timeRate(int ms) { everyMs = Math.max(100, Math.min(2000, ms)); }
     private void tell(String property, Object value) {
+        if ("pause".equals(property) && value instanceof Boolean) { boolean pz = (Boolean) value; playing = !pz; if (!pz) { resumeOnGain = false; ui.post(this::takeFocus); } }
         Events e = events; if (e == null) return;
         if ("time-pos".equals(property) || "demuxer-cache-time".equals(property)) {
             long now = android.os.SystemClock.uptimeMillis();
@@ -183,10 +189,13 @@ final class KtMpv {
 
     /** Plays `url` (a local path or this app's own stream address), its surface put behind the page. */
     void open(Activity a, WebView webView, String url, JSONObject opt, Events ev) {
-        events = ev;
         ui.post(() -> {
+            // (Set here, not before the post: a close() posted just before — the last file's, then its second — ends by
+            // clearing it, and would clear the new file's on the UI thread: no «loaded», no length, no pause, no end.)
+            events = ev;
             try {
-                ensure(a);
+                ensure(a, opt);
+                app = a.getApplicationContext();
                 // (Per file: where it starts, the tracks and languages wanted, the decoding — each set before it loads.)
                 MPVLib.setOptionString("start", opt.has("start") ? opt.optString("start") : "none");
                 // (Every option the page may send (OPEN_OPTIONS): the value asked for, else the one it goes back to, so one
@@ -200,6 +209,10 @@ final class KtMpv {
                 { String vo = opt.optString("vo", ""); if (!vo.isEmpty() && !vo.equals(voInUse)) { voInUse = vo; if (surface != null && !voOff) MPVLib.setPropertyString("vo", vo); else voOff = true; } }
                 if (opt.optBoolean("paused", false)) MPVLib.setPropertyBoolean("pause", true); else MPVLib.setPropertyBoolean("pause", false);
                 boolean box = opt.optBoolean("box", false);
+                // (An activity gone — the page's renderer ended and the activity was made again —: its view's surface went with
+                // that window, and it is no longer in this one; a new view for this window, the background saved from this web view.)
+                if (view != null && view.getContext() != a) { ViewGroup op = (ViewGroup) view.getParent(); if (op != null) op.removeView(view); view = null; }
+                if (web != webView) bgSaved = false;
                 web = webView; if (!box && !bgSaved) { webBg = webView.getBackground(); bgSaved = true; }
                 // (A TextureView, drawn in the window like any view — under the see-through page —: a SurfaceView's «hole»
                 // stayed black under the web view on some phones, the sound playing with no picture.)
@@ -228,6 +241,9 @@ final class KtMpv {
                 if (!box) webView.setBackgroundColor(Color.TRANSPARENT);
                 if (view.isAvailable() && surface != null) { voOn(); MPVLib.command(new String[] { "loadfile", url }); }
                 else pendingUrl = url;
+                listenNoisy();
+                // (Focus asked here too: mpv says nothing when the last file already played — its pause was already off.)
+                if (!opt.optBoolean("paused", false)) { playing = true; takeFocus(); }
                 // (A box shows once the page has said where it is — box() —; never touched: the page under it takes the fingers.)
                 view.setClickable(false); view.setFocusable(false);
                 view.setVisibility(box ? View.INVISIBLE : View.VISIBLE);
@@ -244,7 +260,61 @@ final class KtMpv {
             if (view != null) { ViewGroup p = (ViewGroup) view.getParent(); if (p != null) p.removeView(view); }
             if (web != null && bgSaved) { web.setBackground(webBg); bgSaved = false; }
             pendingUrl = null; events = null;
+            quietNoisy(); dropFocus();
         });
+    }
+    /** The application's context (receivers and audio focus outlive an activity made again). */
+    private android.content.Context app;
+    /** (Headphones pulled out, a Bluetooth set gone) paused, as every player does — mpv's own pause, so the page follows
+     *  it as it follows the reader's. */
+    private android.content.BroadcastReceiver noisy;
+    private void listenNoisy() {
+        if (noisy != null || app == null) return;
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+                try { if (created && i != null && android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction())) MPVLib.setPropertyBoolean("pause", true); } catch (Throwable ignored) {}
+            }
+        };
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, android.content.Context.RECEIVER_NOT_EXPORTED); else app.registerReceiver(r, f);
+            noisy = r;
+        } catch (Throwable e) { Log.w(TAG, "noisy", e); }
+    }
+    private void quietNoisy() { android.content.BroadcastReceiver r = noisy; noisy = null; if (r != null && app != null) try { app.unregisterReceiver(r); } catch (Throwable ignored) {} }
+    /** (Audio focus) asked when playing starts, given back when the player closes: another app's sound (music, a call)
+     *  pauses the video — mpv's own pause, the page following —; a short one (a call, a voice note) plays it on after. */
+    private volatile boolean playing = false; private volatile boolean resumeOnGain = false; private boolean focusHeld = false; private Object focusReq;
+    private final android.media.AudioManager.OnAudioFocusChangeListener focusL = (change) -> {
+        try {
+            if (!created) return;
+            if (change == android.media.AudioManager.AUDIOFOCUS_LOSS) { resumeOnGain = false; dropFocus(); MPVLib.setPropertyBoolean("pause", true); }
+            else if (change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { if (playing) { MPVLib.setPropertyBoolean("pause", true); resumeOnGain = true; } }
+            else if (change == android.media.AudioManager.AUDIOFOCUS_GAIN) { if (resumeOnGain) { resumeOnGain = false; MPVLib.setPropertyBoolean("pause", false); } }
+        } catch (Throwable ignored) {}
+    };
+    private android.media.AudioManager audioManager() { return app == null ? null : (android.media.AudioManager) app.getSystemService(android.content.Context.AUDIO_SERVICE); }
+    private void takeFocus() {
+        if (focusHeld || events == null) return;
+        try {
+            android.media.AudioManager am = audioManager(); if (am == null) return;
+            int r;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (focusReq == null) focusReq = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    .setOnAudioFocusChangeListener(focusL, ui).build();
+                r = am.requestAudioFocus((android.media.AudioFocusRequest) focusReq);
+            } else r = am.requestAudioFocus(focusL, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN);
+            focusHeld = r == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        } catch (Throwable e) { Log.w(TAG, "focus", e); }
+    }
+    private void dropFocus() {
+        resumeOnGain = false; if (!focusHeld) return; focusHeld = false;
+        try {
+            android.media.AudioManager am = audioManager(); if (am == null) return;
+            if (Build.VERSION.SDK_INT >= 26) { if (focusReq != null) am.abandonAudioFocusRequest((android.media.AudioFocusRequest) focusReq); }
+            else am.abandonAudioFocus(focusL);
+        } catch (Throwable ignored) {}
     }
     /** (A box) where the picture goes: the box in the page's CSS pixels (`dpr` device pixels each), the part of it to
      *  show (`c*`, the rest scrolled away or under the page's own bars), its corners' radius, and whether it shows at all
@@ -322,7 +392,12 @@ final class KtMpv {
     /** A property set while playing (any name: af, audio-delay, volume, sub-delay…). Before mpv is made (the page sets
      *  the sound right after asking to open, while the open still waits on the UI thread) it is kept and set once mpv
      *  is there, never dropped. */
-    void set(String name, String value) { synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value); }
+    void set(String name, String value) {
+        // (The output changed mid-file — the decoder sheet, the picture tools leaving «direct» —: kept as the one in use,
+        // so the next surface brings this one back, not the one the file opened with (KtVoPick).)
+        if ("vo".equals(name)) { String d = KtVoPick.decide(value, voInUse, surface != null, voOff); if (KtVoPick.SAME.equals(d)) return; voInUse = value; if (KtVoPick.LATER.equals(d)) { voOff = true; return; } }
+        synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value);
+    }
     String getString(String name) { return created ? MPVLib.getPropertyString(name) : null; }
     /** The subtitle faces the APK carries (assets/fonts/: Fredoka, Vazirmatn, Noto Sans JP — scripts/fetch-fonts.mjs) put in
      *  mpv's fonts folder as «kt-<name>» (kept by fontsForget), each only when missing or of another size. */

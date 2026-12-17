@@ -353,6 +353,15 @@ export function markChapterTitles(section: HTMLElement, toc: string[] = []): voi
 const STRIP = new RegExp(`^\\s*(?:${LABEL})(?:${SEP}+|${CJK_NEXT})(?=\\S)`, 'iu');
 /** A chapter's name without its leading label («Chapter 1: The Holy Country» → «The Holy Country»); a name that is a
  *  label alone is kept as it is. Only for showing: stored names, matching and search use the name as it is. */
+const LABEL_LINE = new RegExp(`^(?:${LABEL})${SEP}*$`, 'iu');
+/** A line of a plain text that names a chapter (its contents, formats/text.ts): «第一章 桥边的约定», «Chapter 3: The
+ *  Road», «Prologue» — short, and not a sentence; a bare number is not enough there. */
+export function isChapterLine(line: string): boolean {
+  const t = line.trim();
+  if (!t || t.length > 50) return false;
+  return LABEL_LINE.test(t) || (LABEL_PLUS.test(t) && !endsSentence(t));
+}
+
 export function stripChapterLabel(name: string): string {
   const m = STRIP.exec(name); if (!m) return name;
   const rest = name.slice(m[0].length).trim();

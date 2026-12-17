@@ -106,7 +106,10 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   const took = Date.now() - t0;
   const groups = await p.$$eval('.stream-group', (es) => es.map((e) => e.className + ' ' + e.innerText.replace(/\s+/g, ' ')));
   ok('the failing plugins\' groups say why', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin/.test(g) && /boom from plugin/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin/.test(g) && /timed out/.test(g)), groups);
-  const list = await p.$$eval('.torrent-list .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
+  // (The «Recommended» group on top repeats the best rows of the others; the sources' own groups are counted here.)
+  const list = await p.$$eval('.torrent-list .stream-group:not(.stream-rec) .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
+  const recList = await p.$$eval('.torrent-list .stream-rec .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
+  ok('«Recommended» picks only from the good plugin\'s streams', recList.length > 0 && recList.every((x) => /Good Plugin/.test(x)), recList);
   console.log('stream list:', list, `(${took} ms)`);
   ok('the stream list shows the good plugin\'s two streams, labelled with its name', list.length === 2 && list.every((x) => /Good Plugin/.test(x)) && list.some((x) => /Good 1080p/.test(x)) && list.some((x) => /1080p/.test(x)), list);
   ok('nothing from the other three (no forged or leaked result)', !list.some((x) => /LEAK|forged|evil/.test(x)));

@@ -12,31 +12,37 @@ import { parseFilename } from './anitomy';
 
 /* ---------- the show: its titles, its count, where a second season's numbers start ---------- */
 const SKEY = 'kt.anime.epseason'; const STTL = 14 * 86400000;
-type SeasonInfo = { at: number; off: number; season: number };
+type SeasonInfo = { at: number; off: number; season: number; part?: number };
 const seasons = (): Record<string, SeasonInfo> => { try { return JSON.parse(localStorage.getItem(SKEY) ?? '{}') as Record<string, SeasonInfo>; } catch { return {}; } };
 /** Where the show's numbers start (episodes of the seasons before it) and which season it is: from the episode
  *  host's absolute numbers when it has them, else by walking the prequels (TV seasons only, four at most). */
-export async function seasonInfo(a: Anime, art?: Map<number, EpisodeArt>): Promise<{ off: number; season: number }> {
-  const k = seasons()[String(a.id)]; if (k && Date.now() - k.at < STTL) return k;
+export async function seasonInfo(a: Anime, art?: Map<number, EpisodeArt>): Promise<{ off: number; season: number; part?: number }> {
+  // (Kept before `part` was: walked again — their season may have counted a split cour's halves as two seasons.)
+  const k = seasons()[String(a.id)]; if (k && 'part' in k && Date.now() - k.at < STTL) return k;
   let off = 0, season = 1;
   const abs = art?.get(1)?.absolute; if (abs && abs > 1) off = abs - 1;
   const AL = await import('../anilist');
-  let cur: Anime | null = a; let hops = 0; let sum = 0;
+  // (The season the titles name wins over the count of prequels: a split cour — «Part 1», «Part 2» — is two entries of one
+  // season. The earlier parts of that same season give `part`: «S2 - 13» of a second part is its episode 1.)
+  const seasonOf = (x: Anime): number | undefined => AL.titlesOf(x).map((y) => parseFilename(y).season).find((y) => y && y > 1);
+  const named = seasonOf(a);
+  let cur: Anime | null = a; let hops = 0; let sum = 0; let part = 0; let same = !!named;
   try {
     while (cur && hops < 4) {
       const pre = cur.relations?.find((r) => r.relation === 'PREQUEL' && (r.format === 'TV' || r.format === 'TV_SHORT' || r.format === 'ONA'));
       if (!pre) break; const p = await AL.media(pre.id); hops++; sum += p.episodes ?? 0; cur = p;
+      if (same && seasonOf(p) === named) part += p.episodes ?? 0; else same = false;
     }
   } catch { /* what was walked */ }
-  if (hops) { season = hops + 1; if (!off) off = sum; }
-  else { const t = AL.titlesOf(a).map((x) => parseFilename(x).season).find((x) => x && x > 1); if (t) season = t; }
-  const all = seasons(); all[String(a.id)] = { at: Date.now(), off, season }; try { localStorage.setItem(SKEY, JSON.stringify(all)); } catch { /* full */ }
-  return { off, season };
+  if (hops) { season = named ?? hops + 1; if (!off) off = sum; }
+  else if (named) season = named;
+  const all = seasons(); all[String(a.id)] = { at: Date.now(), off, season, part }; try { localStorage.setItem(SKEY, JSON.stringify(all)); } catch { /* full */ }
+  return { off, season, part };
 }
 /** The show as the index matches files to it; the season known so far (sync — the walk comes later). */
 export function showRefOf(a: Anime, titles: string[]): ShowRef {
   const k = seasons()[String(a.id)];
-  return { id: a.id, titles: [...new Set([a.title, ...titles])].filter(Boolean), episodes: a.episodes ?? null, offset: k?.off ?? 0, season: k?.season ?? 1, movie: a.format === 'MOVIE' };
+  return { id: a.id, titles: [...new Set([a.title, ...titles])].filter(Boolean), episodes: a.episodes ?? null, offset: k?.off ?? 0, season: k?.season ?? 1, ...(k?.part ? { part: k.part } : {}), movie: a.format === 'MOVIE' };
 }
 
 /* ---------- the episode map of downloads added before it was kept with them ---------- */
@@ -53,6 +59,8 @@ export function derivedFileEps(show: ShowRef): (t: Task) => FileEps | undefined 
     return fe;
   };
 }
+/** An older download's map as derived and kept by the index (none derived yet: undefined). */
+export const keptFileEps = (t: Task): FileEps | undefined => (t.files.length ? fstore()[`${t.id}:${t.files.length}`] : undefined);
 /** The map to keep with a new download, when its file list was already read (the picker, a batch's smart pick). */
 export async function fileEpsForAdd(source: import('../engine/types').TaskSource, a: Anime): Promise<FileEps | undefined> {
   if (!source.magnet && !source.torrent) return undefined;

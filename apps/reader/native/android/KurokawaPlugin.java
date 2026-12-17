@@ -1292,6 +1292,18 @@ public class KurokawaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** A document handed over by another app (open with / share), kept by MainActivity until the page takes it at its
+     *  start (src/native.ts launchUrl) — the page may not be listening yet when it comes — and taken once. */
+    public static volatile String pendingOpen = null;
+    @PluginMethod
+    public void takeOpened(PluginCall call) {
+        String u = pendingOpen;
+        pendingOpen = null;
+        JSObject ret = new JSObject();
+        if (u != null) ret.put("url", u);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void setVolumeKeys(PluginCall call) {
         volumeKeys = Boolean.TRUE.equals(call.getBoolean("on", false));
@@ -1432,6 +1444,14 @@ public class KurokawaPlugin extends Plugin {
             View decor = window.getDecorView();
             WindowInsetsControllerCompat c = WindowCompat.getInsetsController(window, decor);
             WindowCompat.setDecorFitsSystemWindows(window, !on);
+            // (Immersive, the window is laid into the camera cutout too: left to the default, a portrait window was moved
+            // down out of it while the bars were hidden and back when they showed — the page's top jumped each time.)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                android.view.WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode = on ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                window.setAttributes(lp);
+            }
+            watchSafeInsets();
             if (on) {
                 c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 c.hide(WindowInsetsCompat.Type.systemBars());
@@ -1440,6 +1460,52 @@ public class KurokawaPlugin extends Plugin {
             }
             call.resolve();
         });
+    }
+
+    /*
+     * The system bars the page lies under (src/native.ts watchSafeInsets): immersive, the window is no longer fitted
+     * between the bars, and some systems (ColorOS) show the bars again over it — the WebView's env(safe-area-inset-*)
+     * then knows only the camera cutout, and the reading bar was drawn under the navigation buttons. So the part of
+     * the WebView covered by visible bars or the cutout, in CSS px, is told as the event "safeInsets" (kept for a
+     * listener that comes later) whenever it changes, looked at after each layout of the window.
+     */
+    private String lastSafe = "";
+    private android.view.ViewTreeObserver.OnGlobalLayoutListener safeWatch = null;
+
+    private void watchSafeInsets() {
+        View v = getBridge() != null ? getBridge().getWebView() : null;
+        if (v == null) return;
+        if (safeWatch == null) {
+            safeWatch = () -> checkSafeInsets();
+            try { v.getViewTreeObserver().addOnGlobalLayoutListener(safeWatch); } catch (Exception e) { safeWatch = null; }
+        }
+        v.postDelayed(() -> checkSafeInsets(), 250);
+    }
+
+    private void checkSafeInsets() {
+        View v = getBridge() != null ? getBridge().getWebView() : null;
+        if (v == null || getActivity() == null) return;
+        View root = getActivity().getWindow().getDecorView();
+        WindowInsetsCompat wi = androidx.core.view.ViewCompat.getRootWindowInsets(root);
+        if (wi == null || v.getWidth() == 0) return;
+        androidx.core.graphics.Insets i = wi.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        int rw = root.getWidth(), rh = root.getHeight();
+        float d = v.getResources().getDisplayMetrics().density;
+        if (d <= 0) return;
+        // (What of each bar overlaps the WebView: nothing when the window is fitted between the bars.)
+        double top = Math.max(0, i.top - at[1]) / d, bottom = Math.max(0, at[1] + v.getHeight() - (rh - i.bottom)) / d;
+        double left = Math.max(0, i.left - at[0]) / d, right = Math.max(0, at[0] + v.getWidth() - (rw - i.right)) / d;
+        JSObject r = new JSObject();
+        r.put("top", Math.round(top * 10) / 10.0);
+        r.put("bottom", Math.round(bottom * 10) / 10.0);
+        r.put("left", Math.round(left * 10) / 10.0);
+        r.put("right", Math.round(right * 10) / 10.0);
+        String now = r.toString();
+        if (now.equals(lastSafe)) return;
+        lastSafe = now;
+        notifyListeners("safeInsets", r, true);
     }
 
     /* ---------- app lock (Mihon's): the device's fingerprint, face or screen lock; contents kept out of screenshots ---------- */

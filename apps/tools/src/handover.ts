@@ -21,6 +21,7 @@
 // sign-ins and keys: it never leaves this computer and its user's own data folder.
 
 import { safeStored } from './settingsSafe';
+import { setItemWithRecovery } from './storage/recovery';
 
 /* ---------- the shells' halves (tests/support/electron-preload.cjs (frozen), desktop-tauri/handover-bridge.js) ---------- */
 export interface MarkerFile { rel: string; size: number; sha256: string }
@@ -351,7 +352,8 @@ export async function restoreHandover(f: Found, onProgress?: (p: RestoreProgress
     if (localSkipped(k)) continue;
     // (Never a program to run nor its arguments: settingsSafe.ts.)
     const val = safeStored(k, k === 'kt.screen' ? movedPaths(val0, fromFonts, toFonts) : val0);
-    try { if (copy || localStorage.getItem(k) === null) { localStorage.setItem(k, val); localN++; } } catch { /* full: the rest still tried */ }
+    // (Full: refetchable caches freed and tried again — storage/recovery.ts —; still full, the rest still tried.)
+    try { if ((copy || localStorage.getItem(k) === null) && setItemWithRecovery(k, val)) localN++; } catch { /* unreadable: the rest still tried */ }
   }
   // The Electron shell's own: its icon (also kept by the page, as app.icon).
   const desk = window.kurokawaTools as unknown as { appIcon?(o: { set?: string | null }): Promise<unknown> } | undefined;

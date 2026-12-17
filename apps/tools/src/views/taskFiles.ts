@@ -9,6 +9,7 @@ import { isVideo } from '../engine';
 import type { Engine, Task, TaskFile } from '../engine/types';
 import { localPathOf } from '../engine/localPath';
 import { rowPlays } from '../downloads/readyFiles';
+import { fold } from '../util/arNorm';
 
 export type FileKind = 'video' | 'audio' | 'ebook' | 'image' | 'sub' | 'archive' | 'doc' | 'other';
 const KINDS: [FileKind, RegExp][] = [
@@ -56,7 +57,7 @@ export function filesCard(task: Task, eng: Engine, opts: { open: boolean; onTogg
   };
   const setMany = (fs: TaskFile[], v: (f: TaskFile) => Prio) => { for (const f of fs) mine.set(f.index, v(f)); draw(); send(); };
 
-  const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('filesSearch'), oninput: (e: Event) => { query = (e.target as HTMLInputElement).value.trim().toLowerCase(); draw(); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', class: 'kt-files-search', placeholder: t('filesSearch'), oninput: (e: Event) => { query = fold((e.target as HTMLInputElement).value); draw(); } }) as HTMLInputElement;
   const states = h('div', { class: 'chip-row kt-files-states' });
   const kinds = h('div', { class: 'chip-row kt-files-kinds' });
   const bulk = h('div', { class: 'chip-row kt-files-bulk' });
@@ -125,7 +126,7 @@ export function filesCard(task: Task, eng: Engine, opts: { open: boolean; onTogg
     const { root, strip } = treeOf(x.files);
     let here = root; if (at) for (const p of at.split('/')) { const d = here.dirs.get(p); if (!d) { at = ''; here = root; break; } here = d; }
     const flat = !!query || state !== 'all' || !!kind; // (a search or a filter: every match, wherever it is)
-    const pass = (f: TaskFile) => (!query || f.path.toLowerCase().includes(query)) && (state === 'all' || (state === 'done') === finished(f)) && (!kind || kindOfFile(f.path) === kind);
+    const pass = (f: TaskFile) => (!query || fold(f.path).includes(query)) && (state === 'all' || (state === 'done') === finished(f)) && (!kind || kindOfFile(f.path) === kind);
     const shown = flat ? x.files.filter(pass) : allIn(here);
     // The filters
     const present = [...new Set(x.files.map((f) => kindOfFile(f.path)))];
@@ -137,8 +138,8 @@ export function filesCard(task: Task, eng: Engine, opts: { open: boolean; onTogg
     crumbs.hidden = flat || !root.dirs.size;
     if (!crumbs.hidden) {
       const parts = at ? at.split('/') : [];
-      crumbs.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { at = ''; draw(); } }, icon('folder'), x.name || t('filesTitle')),
-        ...parts.map((p, i) => [h('span', { class: 'kt-crumb-sep' }, '›'), h('button', { type: 'button', class: 'chip small', onclick: () => { at = parts.slice(0, i + 1).join('/'); draw(); } }, p)]).flat());
+      crumbs.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { at = ''; draw(); } }, icon('folder'), h('span', { class: 'crumb-name', dir: 'auto' }, x.name || t('filesTitle'))),
+        ...parts.map((p, i) => [h('span', { class: 'kt-crumb-sep' }, '›'), h('button', { type: 'button', class: 'chip small', onclick: () => { at = parts.slice(0, i + 1).join('/'); draw(); } }, h('span', { class: 'crumb-name', dir: 'auto' }, p))]).flat());
     }
     const rows: HTMLElement[] = [];
     if (flat) rows.push(...shown.map((f) => fileRow(f, strip, true)));

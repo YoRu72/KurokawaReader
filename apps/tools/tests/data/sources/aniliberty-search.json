@@ -1,0 +1,38 @@
+[
+ {
+  "id": 101,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2026,
+  "name": {
+   "main": "Звёздная пекарня 2",
+   "english": "Hoshizora Bakery 2nd Season",
+   "alternative": null
+  },
+  "alias": "hoshizora-bakery-2nd-season",
+  "mal": {
+   "id": 90002
+  },
+  "is_ongoing": true
+ },
+ {
+  "id": 100,
+  "type": {
+   "value": "TV",
+   "description": "ТВ"
+  },
+  "year": 2026,
+  "name": {
+   "main": "Звёздная пекарня",
+   "english": "Hoshizora Bakery",
+   "alternative": null
+  },
+  "alias": "hoshizora-bakery",
+  "mal": {
+   "id": 90001
+  },
+  "is_ongoing": true
+ }
+]

@@ -32,7 +32,9 @@ const MEASURE = `(() => {
   return { base, pc: document.documentElement.classList.contains('pc'), poster: { w: pb.width, h: pb.height }, posterPic: { w: ppb.width, h: ppb.height }, land: box('.dc-land'), landPic: box('.dc-land .kc-pic'), tile: box('.dc-tile:not(.square)'), cont: box('.dc-cont'), vw: innerWidth };
 })()`;
 // The phone's base: clamp(120px, 32vw, 152px); the computer's: clamp(160px, 13.5vw, 208px).
-const expectBase = (pc, vw) => (pc ? Math.min(208, Math.max(160, 0.135 * vw)) : Math.min(152, Math.max(120, 0.32 * vw)));
+// (A computer's window over 1440 px wide — the interface grown with it, src/styles/pcwide.css — keeps its cards about 200 px
+// on screen whatever the automatic zoom: max(168 px, 200 px / zoom) in CSS px, 200 on screen up to zoom 1.19.)
+const expectBase = (pc, vw) => (pc ? (vw > 1440 ? 200 : Math.min(208, Math.max(160, 0.135 * vw))) : Math.min(152, Math.max(120, 0.32 * vw)));
 
 async function open(br, lang, vw, vh, pc, hold) {
   const ctx = await br.newContext(pc ? { viewport: { width: vw, height: vh } } : { viewport: { width: vw, height: vh }, hasTouch: true, isMobile: true });
@@ -101,8 +103,8 @@ async function open(br, lang, vw, vh, pc, hold) {
     // ---- skeletons are the real geometry (the catalogue held back; then answered)
     for (const [pc, vw, vh] of [[false, 412, 860], [true, 1280, 900]]) {
       const tag = `${lang} ${pc ? 'pc 1280' : 'phone 412'}`; const { ctx, p } = await open(br, lang, vw, vh, pc, true);
-      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-rail .kc-skel', { timeout: 20000 });
-      const skels = await p.evaluate(() => [...document.querySelectorAll('.dc-rail')].filter((r) => r.querySelector('.kc-skel')).map((r) => { const c = r.querySelector('.kc-skel'); const b = c.getBoundingClientRect(); return { kind: r.querySelector('.kc-row').className.match(/dc-k-\w+/)[0], w: b.width, h: b.height, spin: !!r.querySelector('.spinner, progress, [role=progressbar]'), shimmer: getComputedStyle(c.classList.contains('kc-pic') ? c : c.querySelector('.kc-pic'), '::after').animationName }; }));
+      await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-rail:not([hidden]) .kc-skel', { timeout: 20000 }); // (a rail hidden until it has a card — «New episodes», views/newEpisodes.ts — holds its skeleton out of sight: not a row shown)
+      const skels = await p.evaluate(() => [...document.querySelectorAll('.dc-rail:not([hidden])')].filter((r) => r.querySelector('.kc-skel')).map((r) => { const c = r.querySelector('.kc-skel'); const b = c.getBoundingClientRect(); return { kind: r.querySelector('.kc-row').className.match(/dc-k-\w+/)[0], w: b.width, h: b.height, spin: !!r.querySelector('.spinner, progress, [role=progressbar]'), shimmer: getComputedStyle(c.classList.contains('kc-pic') ? c : c.querySelector('.kc-pic'), '::after').animationName }; }));
       ok(`${tag}: the held rows show skeletons (${skels.length} rows), none with a spinner or progress element`, skels.length >= 6 && skels.every((s) => !s.spin), skels);
       ok(`${tag}: skeletons shimmer (no spinner), and are hidden from a screen reader`, skels.every((s) => /shimmer/.test(s.shimmer)) && (await p.$$eval('.kc-skel', (xs) => xs.every((x) => x.getAttribute('aria-hidden') === 'true'))));
       await p.evaluate(() => document.querySelectorAll('.dc-rail')[2].scrollIntoView({ block: 'start' })); await p.waitForTimeout(250);

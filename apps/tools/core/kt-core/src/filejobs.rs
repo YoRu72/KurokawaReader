@@ -47,6 +47,9 @@ pub struct Event {
     pub skipped: Option<u64>,
     pub left: Option<u64>,
     pub remaining: Option<Vec<String>>,
+    /// Each file or folder that arrived (its path where it was) and the path it was written as — a «keep both» names
+    /// it anew; the page moves its resume point there.
+    pub placed: Option<Vec<(String, String)>>,
     pub message: Option<String>,
 }
 
@@ -112,6 +115,10 @@ impl Event {
         };
         list("failed", &self.failed, &mut parts);
         list("remaining", &self.remaining, &mut parts);
+        if let Some(p) = &self.placed {
+            let items: Vec<String> = p.iter().map(|(a, b)| format!("{}:{}", json_str(a), json_str(b))).collect();
+            parts.push(format!("\"placed\":{{{}}}", items.join(",")));
+        }
         format!("{{{}}}", parts.join(","))
     }
 }
@@ -454,6 +461,8 @@ struct Run<'a> {
     failed: Vec<String>,
     skipped: u64,
     left: u64,
+    /// Where the file or folder copied last arrived, under the name it was written as.
+    arrived: Option<PathBuf>,
 }
 
 impl<'a> Run<'a> {
@@ -578,7 +587,7 @@ fn run_job(j: Arc<Job>, op: &str, paths: &[PathBuf], dest: Option<&Path>, on: &d
             return e;
         }
     };
-    let mut r = Run { j: j.clone(), on, mv: op == "move", same_vol: false, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0 };
+    let mut r = Run { j: j.clone(), on, mv: op == "move", same_vol: false, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None };
     if !delete {
         for f in paths {
             count(f, &mut r.total, Some(&j));
@@ -596,6 +605,7 @@ fn run_job(j: Arc<Job>, op: &str, paths: &[PathBuf], dest: Option<&Path>, on: &d
         }
     }
     let mut remaining: Vec<String> = Vec::new();
+    let mut placed: Vec<(String, String)> = Vec::new();
     for f in paths {
         if j.cancelled() {
             if r.mv && there(f) {
@@ -640,7 +650,12 @@ fn run_job(j: Arc<Job>, op: &str, paths: &[PathBuf], dest: Option<&Path>, on: &d
             to = keep_both(&to, is_dir(f));
         }
         r.same_vol = r.mv && same_storage(f, &dest);
-        transfer(f, to, &mut r);
+        r.arrived = None;
+        if transfer(f, to, &mut r) {
+            if let Some(a) = r.arrived.take() {
+                placed.push((text_of(f), text_of(&a)));
+            }
+        }
         if r.mv && there(f) {
             remaining.push(text_of(f));
         }
@@ -651,6 +666,9 @@ fn run_job(j: Arc<Job>, op: &str, paths: &[PathBuf], dest: Option<&Path>, on: &d
     end.files = Some(r.done[1]);
     end.failed = Some(r.failed.clone());
     end.skipped = Some(r.skipped);
+    if !delete {
+        end.placed = Some(placed);
+    }
     if r.mv {
         end.left = Some(r.left);
         end.remaining = Some(remaining);
@@ -674,6 +692,7 @@ fn transfer(from: &Path, to: PathBuf, r: &mut Run) -> bool {
         r.done[0] += t[0];
         r.done[1] += t[1];
         r.progress(&name_of(&to), true);
+        r.arrived = Some(to);
         return true;
     }
     if is_dir(from) && is_link {
@@ -732,11 +751,15 @@ fn transfer(from: &Path, to: PathBuf, r: &mut Run) -> bool {
             r.fail(from, &format!("cannot replace {}", name_of(&to)));
             return false;
         }
+        if all {
+            r.arrived = Some(to.clone());
+        }
         if !all || !r.mv {
             return all;
         }
         let empty = fs::read_dir(from).map(|mut rd| rd.next().is_none()).unwrap_or(false);
         if empty && fs::remove_dir(from).is_ok() {
+            r.arrived = Some(to);
             return true;
         }
         r.fail(from, "cannot remove the folder");
@@ -823,6 +846,7 @@ fn transfer(from: &Path, to: PathBuf, r: &mut Run) -> bool {
         r.leave(from);
         return false;
     }
+    r.arrived = Some(to);
     true
 }
 
@@ -892,7 +916,7 @@ pub fn move_whole(from: &Path, to: &Path) -> Result<(), String> {
     let id = format!("x-{}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
     let j = Arc::new(Job::new(&id, "keep"));
     let quiet = |_: &Event| {};
-    let mut r = Run { j, on: &quiet, mv: true, same_vol: true, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0 };
+    let mut r = Run { j, on: &quiet, mv: true, same_vol: true, done: [0, 0], total: [0, 0], told: None, failed: Vec::new(), skipped: 0, left: 0, arrived: None };
     if transfer(from, to.to_path_buf(), &mut r) {
         Ok(())
     } else {
@@ -1094,8 +1118,17 @@ mod tests {
             let d = fresh(&root, "d");
             let f = mk(&s, "a.txt", "NEW");
             mk(&d, "a.txt", "OLD");
-            job("move", &[&f], Some(&d), "ask:keep", None, &none());
+            let e = job("move", &[&f], Some(&d), "ask:keep", None, &none());
             assert!(read(&d.join("a.txt")).as_deref() == Some("OLD") && read(&d.join("a (2).txt")).as_deref() == Some("NEW") && !f.exists(), "move + keep both");
+            // (The page moves the file's resume point to where it was written: the end names that, not the plain name.)
+            let want = (text_of(&f), text_of(&d.join("a (2).txt")));
+            assert_eq!(e.placed.as_deref(), Some(&[want.clone()][..]), "move + keep both: placed names a (2).txt");
+            assert!(e.to_json().contains(&format!("\"placed\":{{{}:{}}}", json_str(&want.0), json_str(&want.1))), "placed in the page's JSON: {}", e.to_json());
+            let s2 = fresh(&root, "s");
+            let g = mk(&s2, "c.txt", "NEW");
+            mk(&d, "c.txt", "OLD");
+            let e = job("move", &[&g], Some(&d), "skip", None, &none());
+            assert_eq!(e.placed.as_deref(), Some(&[][..]), "move + skip: nothing placed for the file left behind");
         }
         // apply to all: asked once, the rest follow
         {

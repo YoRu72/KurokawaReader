@@ -17,6 +17,13 @@
 //     screen, which lists what was tried.
 
 export const REC = { stallMs: 20_000, capMs: 30_000, firstFrameMs: 12_000, retries: 2, stableMs: 5_000, blackMs: 6_000, stuckMs: 18_000, autoMax: 5 };
+/** The stall wait the reader may choose (Settings → Player → Recovery & stats), in seconds; 0 is the app's own (20 s
+ *  here, 10 s in the stream guard). Another player's choices, kept within 5–120 s. */
+export const STALL_WAIT_OPTIONS = [0, 10, 20, 30, 45, 60] as const;
+export function stallWaitMs(v: number | undefined): number | undefined {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return undefined;
+  return Math.min(120, Math.max(5, Math.round(v))) * 1000;
+}
 
 export type FailKind = 'stall' | 'cap' | 'frame' | 'error' | 'startup';
 export interface Fail { kind: FailKind; why: string; startup: boolean }
@@ -42,12 +49,20 @@ export interface RecoveryOpts {
   startAt?: number;
   /** The black-screen and stuck-on-load checks (Settings → Player → Recovery & stats; both on unless false). */
   black?: boolean; stuck?: boolean;
+  /** The reader's own stall wait (stallWaitMs); else REC.stallMs. */
+  stallMs?: number;
+  /** Opened paused on purpose («Play when opened» off): a start whose data is there waits for the play button —
+   *  no «kick» into playback, no start failure counted while it waits. */
+  openedPaused?: boolean;
 }
 
 export class Recovery {
   private active = 0; private lastTick: number; private lastMove = 0; private sig = ''; private readyAt = -1; private kickedAt = -1;
   private stableFrom = -1; private blackFrom = -1; private stuckFrom = 0; private seen = false; started = false; done = false; retries: number; lastGood: number;
   /** The black-screen and stuck-on-load checks' own count (REC.autoMax). */ autos = 0;
+  get stallMs(): number { return this.o.stallMs ?? REC.stallMs; }
+  /** (A longer stall wait chosen: the start's time cap waits past it, or the cap would always come first.) */
+  get capMs(): number { return Math.max(REC.capMs, this.stallMs + 10_000); }
   constructor(private o: RecoveryOpts) { this.lastTick = o.now(); this.retries = o.retriesUsed ?? 0; this.lastGood = o.startAt ?? 0; }
 
   /** The first frame was shown (the web view's «playing», mpv's first «playing»). */
@@ -60,7 +75,7 @@ export class Recovery {
     if (sig !== this.sig) { this.sig = sig; this.lastMove = this.active; }
     // (Held: hidden, offline, or paused once it has started — or paused at the start with its data there: the play
     // button is the answer, not a spinner. Held time is not counted, and nothing has stalled.)
-    const readyPaused = !this.started && s.paused && s.readyState >= 2 && this.kickedAt >= 0;
+    const readyPaused = !this.started && s.paused && s.readyState >= 2 && (this.kickedAt >= 0 || !!this.o.openedPaused);
     if (s.hidden || s.offline || (this.started && s.paused && !s.waiting) || readyPaused) { this.lastMove = this.active; if (this.stableFrom >= 0) this.stableFrom = this.active; return null; }
     this.active += dt;
     if ((s.w ?? 0) > 0 && (s.h ?? 0) > 0) this.seen = true;
@@ -74,7 +89,7 @@ export class Recovery {
     if (!s.waiting && !s.paused && s.readyState >= 3) { if (s.pos > 0) this.lastGood = s.pos; if (this.stableFrom < 0) this.stableFrom = this.active; if (this.active - this.stableFrom >= REC.stableMs) this.retries = 0; }
     else this.stableFrom = -1;
     if (this.o.guarded) return null;
-    if (this.active - this.lastMove >= REC.stallMs) { this.lastMove = this.active; return this.again('stall', 'stall'); }
+    if (this.active - this.lastMove >= this.stallMs) { this.lastMove = this.active; return this.again('stall', 'stall'); }
     return null;
   }
   /** Nothing known 18 s after the open (no length, nothing played): asked again from the start. */
@@ -87,8 +102,8 @@ export class Recovery {
     const a = this.active;
     if (this.o.startupMs && a >= this.o.startupMs) return this.fail('startup', 'startup', true);
     if (this.o.network && !this.o.torrent) {
-      if (a >= REC.capMs) return this.fail('cap', 'cap', true);
-      if (a - this.lastMove >= REC.stallMs) return this.fail('stall', 'stall', true);
+      if (a >= this.capMs) return this.fail('cap', 'cap', true);
+      if (a - this.lastMove >= this.stallMs) return this.fail('stall', 'stall', true);
     }
     if (s.readyState >= 2) {
       if (this.readyAt < 0) this.readyAt = a;

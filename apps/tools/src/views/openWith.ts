@@ -100,6 +100,12 @@ export function openWithView(route: { kind: string; id: string }): HTMLElement &
         const it = step.item; if (it.path) await showPane(parentOf(it.path)); else host.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'body' }, banner())));
         await openText(it, r, () => leave(true)); return;
       }
+      case 'mediainfo': {
+        // (Media info from another app's Open with: the file's streams; done when the sheet closes.)
+        const it = step.item; host.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'body' }, banner())));
+        const local = it.path ?? await fetchLocal(it); if (gone) return; if (!local) { calm(t('owUnreadable')); return; }
+        const m = await import('./videosLocal'); await m.mediaInfoSheet(local, it.name, it.size, () => leave(true)); return;
+      }
       case 'any': {
         const it = step.item; if (it.path) await showPane(parentOf(it.path)); else host.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'body' }, banner())));
         anyFileSheet(it, r, { leave, showFolder: () => { /* the pane behind is that folder already */ }, openArchive: async () => { const l = await fetchLocal(it); if (!l) return; const { arcPath } = await import('./filesArc'); await showPane(arcPath(l)); } });
@@ -159,8 +165,8 @@ function propertiesSheet(it: OpenItem, req: OpenRequest): void {
 }
 
 /* ---------- Settings → Files → «Show Kurokawa in other apps» (phones only) ---------- */
-const HINT: Record<string, string> = { archive: 'owHintArchive', archiveShare: 'owHintArchiveShare', folder: 'owHintFolder', image: 'owHintImage', text: 'owHintText', any: 'owHintAny', browse: 'owHintBrowse', save: 'owHintSave', pick: 'owHintPick', installer: 'owHintInstaller', player: 'owHintPlayer' };
-const LABEL: Record<string, string> = { archive: 'owLabelArchive', archiveShare: 'owLabelArchiveShare', folder: 'owLabelFolder', image: 'owLabelImage', text: 'owLabelText', any: 'owLabelAny', browse: 'owLabelBrowse', save: 'owLabelSave', pick: 'owLabelPick', installer: 'owLabelInstaller', player: 'owLabelPlayer' };
+const HINT: Record<string, string> = { archive: 'owHintArchive', archiveShare: 'owHintArchiveShare', folder: 'owHintFolder', image: 'owHintImage', text: 'owHintText', any: 'owHintAny', browse: 'owHintBrowse', mediaInfo: 'owHintMediaInfo', save: 'owHintSave', pick: 'owHintPick', installer: 'owHintInstaller', player: 'owHintPlayer' };
+const LABEL: Record<string, string> = { archive: 'owLabelArchive', archiveShare: 'owLabelArchiveShare', folder: 'owLabelFolder', image: 'owLabelImage', text: 'owLabelText', any: 'owLabelAny', browse: 'owLabelBrowse', mediaInfo: 'owLabelMediaInfo', save: 'owLabelSave', pick: 'owLabelPick', installer: 'owLabelInstaller', player: 'owLabelPlayer' };
 export const entryLabel = (e: OwEntry): string => t(LABEL[e.id] as 'owLabelArchive');
 /** Whether this device can show the switches: Android only (a computer has no such lists). */
 export const canSwitchEntries = (): boolean => !!plug()?.openWithSet && !!plug()?.openWithStates;

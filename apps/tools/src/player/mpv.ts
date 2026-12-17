@@ -7,10 +7,11 @@
 import { ktPlugin } from '../native';
 import { t } from '../i18n';
 import { refreshModeFor, type DisplayMode } from './mpvOptions';
+import { fmtTime } from './source';
 import { deskPlug, trackRect, type MpvRect } from './mpvDesk';
 
-export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
-type Ev = { prop?: string; value?: unknown; event?: string; error?: string; log?: string; level?: string; on?: boolean; closed?: boolean };
+export interface MpvTrack { id: number; type: 'video' | 'audio' | 'sub'; title?: string; lang?: string; codec?: string; selected: boolean; external?: boolean; default?: boolean; /** The container's forced flag (signs only). */ forced?: boolean; channels?: number; /** An added file's address (mpv's external-filename). */ file?: string; /** Its stream in the file (mpv's ff-index). */ ffIndex?: number }
+type Ev = { prop?: string; value?: unknown; event?: string; reason?: string; error?: string; log?: string; level?: string; on?: boolean; closed?: boolean };
 type Plug = {
   mpvAvailable?(): Promise<{ available: boolean; bundled?: boolean }>;
   /** (A computer's shell also takes the source's headers as they are — the user agent apart — and the reader's own
@@ -107,6 +108,11 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   const command = (...args: string[]) => { void p.mpvCommand({ args }).catch(() => undefined); };
   const playingNow = () => { if (!paused && !waiting && !seeking) fire('playing'); };
   let busyWas = false; const busyNow = () => { const b = waiting || seeking; if (b !== busyWas) { busyWas = b; fire('kt-busy'); } };
+  // (A seek mpv refused or never finished — no playback-restart comes for it —: ended here, or the ring stayed for good.)
+  const seekDone = () => { if (seekTo === null && !seeking) return; seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); };
+  // (Android sends no end-file reason: a file mpv gave up on before it loaded is its «start» then «end» with no «loaded»;
+  // told as an error after a moment — a playlist's redirect starts the next entry at once —, with mpv's last error line.)
+  let started = false; let endTimer = 0; let lastErr = '';
   let sub: { remove(): void } | null = null;
   /** (A computer) the sound output followed (mpvAudioOut.ts), and mpv's device list until it is there. */
   /** Run tracks (runAss.ts): their id → the plain track they stand for; one being added; the override before force. */
@@ -116,6 +122,8 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   let audioOut: { devicesChanged(json: string): void; stop(): void } | null = null; let devList: string | null = null;
   /** (A computer) mpv's window kept on this element's place. */
   let rects: { force(): void; stop(): void } | null = null; let closed = false;
+  /** (mpv.close() and then removeAttribute('src') both close: mpv told once — a second close reached the next file's open on Android.) */
+  let closing: Promise<void> | null = null;
   /** (Windows) mpv's picture in the floating window (the shell says so: { event: 'pip', on }). */
   let pipOn = false;
   /** (Windows) mpv in a window of its own: the page stays opaque and sends no rectangle. */
@@ -132,12 +140,13 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
     } catch { /* the screen keeps its rate */ }
   };
   const onEv = (e: Ev) => {
-    if (e.log) { keepLog(e.log);
+    if (e.log) { keepLog(e.log); { const pre = e.log.split(': ')[0]; if (started && !loaded && !pre.includes('ass')) lastErr = e.log.slice(pre.length + 2).trim(); }
       // (SVP's filter could not start: taken off, the video plays on without smoothing, and the reader told once.)
       if (opts.pc?.svp && !svpGone) void import('./svpRule').then((R) => { if (svpGone || !R.svpFailed(e.log!, e.level)) return; svpGone = true; command('vf', 'remove', `@${R.SVP_LABEL}`); window.dispatchEvent(new CustomEvent('kt-svp-failed')); });
       return; }
     if (e.error) { error = { code: 4, message: e.error === 'persistent-event-errors' ? t('mpvNoResponse') : e.error }; fire('error'); return; }
-    if (e.event === 'loaded') { rects?.force(); if (!loaded && opts.pc) void import('./mpvAudioOut').then((a) => { if (closed || audioOut) return; audioOut = a.watchAudioOut(control, { device: opts.pc?.audioDevice ?? '', windows: !!opts.pc?.windows, live: () => loaded && !closed }); if (devList !== null) audioOut.devicesChanged(devList); }).catch(() => undefined);
+    if (e.event === 'start') { started = true; lastErr = ''; window.clearTimeout(endTimer); return; }
+    if (e.event === 'loaded') { window.clearTimeout(endTimer); rects?.force(); if (!loaded && opts.pc) void import('./mpvAudioOut').then((a) => { if (closed || audioOut) return; audioOut = a.watchAudioOut(control, { device: opts.pc?.audioDevice ?? '', windows: !!opts.pc?.windows, live: () => loaded && !closed }); if (devList !== null) audioOut.devicesChanged(devList); }).catch(() => undefined);
       // (SDR made brighter toward HDR: never an HDR source — its PQ / HLG read once the decoder says it.)
       if (!loaded && opts.pc?.sdrBoost) { const gate = () => void control.get('video-dec-params/gamma').then((g) => { if (g === 'pq' || g === 'hlg') set('inverse-tone-mapping', 'no'); }); gate(); window.setTimeout(gate, 1500); }
       if (!loaded && (opts.pc?.rtxHdr || opts.pc?.rtxVsr)) void import('./rtxVideo').then((r) => r.applyRtxVideo(control, { hdr: !!opts.pc?.rtxHdr, vsr: !!opts.pc?.rtxVsr })).catch(() => undefined); if (opts.matchRefresh && !refreshAsked) { refreshAsked = true; void matchRate(); } loaded = true; window.setTimeout(() => void resync('loaded'), 0); if (!watch) watch = window.setInterval(() => void watchdog(), 1000); ready = 4; if (isFinite(duration)) fire('loadedmetadata'); fire('loadeddata'); fire('canplay'); return; }
@@ -148,6 +157,7 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
     if (e.event === 'window' && e.closed) { if (!closed) window.dispatchEvent(new CustomEvent('kt-mpv-window-closed')); return; }
     if (e.event === 'pip') { const on = e.on === true; if (on === pipOn || closed) return; pipOn = on; document.documentElement.classList.toggle('kt-mpv-away', on); window.dispatchEvent(new CustomEvent('ktpip', { detail: on })); if (!on) rects?.force(); return; }
     if (e.event === 'restart') { seekTo = null; if (seeking) { seeking = false; fire('seeked'); } busyNow(); playingNow(); return; }
+    if (e.event === 'end' && e.reason === undefined && started && !loaded && !closed && !error) { const why = lastErr; window.clearTimeout(endTimer); endTimer = window.setTimeout(() => { if (!loaded && !closed && !error) onEv({ error: why || t('stateFailed') }); }, 1500); return; }
     if (e.event === 'end' && loaded && !ended) { /* (keep-open: eof-reached says it) */ return; }
     const v = e.value;
     switch (e.prop) {
@@ -163,7 +173,10 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
       case 'speed': if (typeof v === 'number') { speed = v; fire('ratechange'); } break;
       case 'volume': if (typeof v === 'number') { volume = Math.max(0, v / 100); fire('volumechange'); } break;
       case 'mute': if (typeof v === 'boolean') { muted = v; fire('volumechange'); } break;
-      case 'eof-reached': if (v === true && !ended) { ended = true; paused = true; fire('ended'); } else if (v === false) ended = false; break;
+      // (A network stream that stopped short — the connection dropped, the address expired —: mpv plays what it holds and
+      // says eof; an error then — recovery asks again at the last good place —, never the episode's end.)
+      case 'eof-reached': if (v === true && !ended && /^https?:/i.test(url) && mpvEarlyEnd(time, duration)) { if (!error) { error = { code: 2, message: t('streamEndedEarly', { t: fmtTime(time) }) }; fire('error'); } break; }
+        if (v === true && !ended) { ended = true; paused = true; fire('ended'); } else if (v === false) ended = false; break;
       case 'sub-text': subTextNow = typeof v === 'string' ? v : ''; break;
       case 'demuxer-cache-time': if (typeof v === 'number') { cache = v; fire('progress'); } break;
       // (PLY2) mpv's own word on which subtitles are on: the sheet mirrors it.
@@ -171,7 +184,7 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
       case 'audio-device-list': if (typeof v === 'string') { devList = v; audioOut?.devicesChanged(v); } break;
       case 'video-params/w': if (typeof v === 'number') { w = v; fire('resize'); } break;
       case 'video-params/h': if (typeof v === 'number') { h = v; fire('resize'); } break;
-      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string; 'ff-index'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, channels: t['demux-channel-count'], file: t['external-filename'], ffIndex: t['ff-index'] })); if (runPending) { const nt = tracks.find((x) => x.type === 'sub' && x.file === runPending!.file); if (nt) { runOf.set(nt.id, runPending.orig); runPending = null; runOverride(); } } } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
+      case 'track-list': if (typeof v === 'string') { tracksKnown = true; try { tracks = (JSON.parse(v) as { id: number; type: string; title?: string; lang?: string; codec?: string; selected?: boolean; external?: boolean; default?: boolean; forced?: boolean; 'demux-channel-count'?: number; 'external-filename'?: string; 'ff-index'?: number }[]).filter((t) => t.type === 'video' || t.type === 'audio' || t.type === 'sub').map((t) => ({ id: t.id, type: t.type as MpvTrack['type'], title: t.title, lang: t.lang, codec: t.codec, selected: !!t.selected, external: t.external, default: t.default, forced: t.forced, channels: t['demux-channel-count'], file: t['external-filename'], ffIndex: t['ff-index'] })); if (runPending) { const nt = tracks.find((x) => x.type === 'sub' && x.file === runPending!.file); if (nt) { runOf.set(nt.id, runPending.orig); runPending = null; runOverride(); } } } catch { /* left */ } for (const f of trackFns) f(); fire('tracks'); } break;
     }
   };
   void Promise.resolve(p.addListener('mpv', onEv)).then((s) => { sub = s; });
@@ -201,6 +214,7 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   };
   const watchdog = async () => {
     if (!loaded || !p.mpvGet) return;
+    if (seekTo !== null && performance.now() - seekAt > 15000) seekDone();
     const v = num((await p.mpvGet({ name: 'time-pos' }).catch(() => ({ value: null }))).value);
     if (!isFinite(duration) || !tracksKnown) { void resync('missing'); return; }
     if (v !== null && Math.abs(v - time) > 0.75) void resync(paused ? 'paused-but-moving' : 'time');
@@ -235,10 +249,10 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
     canPip: () => !!(opts.pc?.windows && !sep && p.mpvPipEnter && p.mpvPipExit), inPip: () => pipOn,
     separate: () => sep, front: () => (p.mpvWindowFront ? p.mpvWindowFront() : Promise.resolve()),
     pip: async (on) => { if (!p.mpvPipEnter || !p.mpvPipExit || on === pipOn) return; if (on) await p.mpvPipEnter({ w: w || 16, h: h || 9 }); else await p.mpvPipExit({ show: false }); },
-    close: () => { closed = true; if (pipOn) { pipOn = false; document.documentElement.classList.remove('kt-mpv-away'); } sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return p.mpvClose().catch(() => undefined); },
+    close: () => { if (closing) return closing; closed = true; window.clearTimeout(endTimer); if (pipOn) { pipOn = false; document.documentElement.classList.remove('kt-mpv-away'); } sub?.remove(); audioOut?.stop(); audioOut = null; rects?.stop(); rects = null; window.clearInterval(watch); watch = 0; if (refreshSet) { refreshSet = false; void p.setDisplayMode?.({ id: 0 }).catch(() => undefined); } return (closing = p.mpvClose().catch(() => undefined)); },
   };
   Object.defineProperties(el, {
-    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); command('seek', time.toFixed(3), 'absolute'); fire('timeupdate'); } },
+    currentTime: { get: () => time, set: (v: number) => { if (!isFinite(v)) return; time = Math.max(0, v); ended = false; seeking = true; seekTo = time; seekAt = performance.now(); fire('seeking'); busyNow(); const mine = seekAt; void p.mpvCommand({ args: ['seek', time.toFixed(3), 'absolute'] }).catch(() => { if (seekAt === mine) seekDone(); }); fire('timeupdate'); } },
     duration: { get: () => duration }, paused: { get: () => paused }, ended: { get: () => ended }, seeking: { get: () => seeking },
     playbackRate: { get: () => speed, set: (v: number) => { speed = v; set('speed', v); fire('ratechange'); } },
     defaultPlaybackRate: { get: () => 1, set: () => undefined },
@@ -281,6 +295,8 @@ export function mpvVideo(url: string, opts: { /** In a box of the page (Capture'
   }
   const planned = pc?.shaderPlan ? pc.shaderPlan().catch(() => null) : Promise.resolve(null);
   void (opts.before ? opts.before().catch(() => ({})) : Promise.resolve({})).then(async (fonts) => p.mpvOpen({ url, options: { ...o, ...fonts }, ...moreOf(await planned) })).then(async () => {
+    // (The place's rate is mpv's own setting, kept from the last file — the last player hid its controls at 500 ms —: this element's sent.)
+    void p.mpvTimeRate?.({ ms: rateNow }).catch(() => undefined);
     // (A box first: a Capacitor plugin answers every name, so «has mpvRect» says nothing on a phone.)
     if (opts.box) { if (p.mpvBox && !closed && !rects) { const B = await import('./mpvBox'); if (!closed && !rects) rects = B.trackBox(el, (r) => p.mpvBox!(r), () => { if (!paused) set('pause', true); }); } }
     else if (p.mpvRect && !closed && !rects && !sep) rects = trackRect(el, (r) => p.mpvRect!(r)); }).catch((e) => { error = { code: 4, message: String((e as Error).message ?? e) }; fire('error'); });
@@ -295,5 +311,7 @@ export function mpvChapters(json: string | null, duration: number): { start: num
     .filter((x) => Number.isFinite(x.start) && x.start >= 0).sort((a, b) => a.start - b.start);
   return c.map((x, i) => ({ ...x, end: i + 1 < c.length ? c[i + 1].start : duration })).filter((x) => x.end > x.start);
 }
+/** Whether mpv's end at `pos` of `dur` came too soon to be the video's end (a stream that stopped short). */
+export function mpvEarlyEnd(pos: number, dur: number): boolean { return isFinite(dur) && dur > 0 && isFinite(pos) && dur - pos > 8; }
 /** The page made opaque again once mpv is let go. */
 export function mpvDone(): void { document.documentElement.classList.remove('kt-mpv-on', 'kt-mpv-away'); }

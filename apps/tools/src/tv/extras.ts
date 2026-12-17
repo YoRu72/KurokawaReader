@@ -68,10 +68,27 @@ export function randomEpisode(eps: TvEpisode[], isSeen: (v: TvEpisode) => boolea
 }
 
 /* ---------- release alerts ---------- */
-export interface AlertEp { key: string; label: string }
+/** `at`: when it aired (ms), when the data says. */
+export interface AlertEp { key: string; label: string; at?: number }
 /** The aired episodes of a series as keys («s:e») with their labels («S2E5»), specials left out, in order. */
 export function airedKeys(eps: TvEpisode[] | undefined, isAired: (v: TvEpisode) => boolean): AlertEp[] {
-  return (eps ?? []).filter((v) => v.season > 0 && v.episode > 0 && isAired(v)).map((v) => ({ key: `${v.season}:${v.episode}`, label: `S${v.season}E${v.episode}` }));
+  return (eps ?? []).filter((v) => v.season > 0 && v.episode > 0 && isAired(v)).map((v) => { const at = v.released ? Date.parse(v.released) : NaN; return { key: `${v.season}:${v.episode}`, label: `S${v.season}E${v.episode}`, ...(Number.isFinite(at) ? { at } : {}) }; });
+}
+/** How long after it aired an episode is still told (a device long offline does not announce last month's). */
+export const ALERT_FRESH_MS = 36 * 3600_000;
+const seasonOf = (key: string): number => Number(key.split(':')[0]) || 0;
+/** What one check of an alert says: the episodes newly aired and still fresh (aired within ALERT_FRESH_MS, and after
+ *  the alert was turned on — `since`; an episode with no date counts as fresh), the list to keep, and what to tell —
+ *  «season N has started» when seasons are wanted and a fresh one opens a season above every known one, else the
+ *  episodes when episodes are wanted, else nothing. */
+export function alertNotice(known: string[] | null | undefined, now: AlertEp[], want: { episodes?: boolean; seasons?: boolean; since?: number }, clock = Date.now()): { fresh: AlertEp[]; keep: string[]; tell: 'season' | 'episodes' | null; season?: number } {
+  const d = diffEpisodes(known, now);
+  const fresh = d.fresh.filter((x) => x.at === undefined || (clock - x.at <= ALERT_FRESH_MS && (!want.since || x.at > want.since)));
+  if (!fresh.length) return { fresh, keep: d.keep, tell: null };
+  const top = Math.max(0, ...(known ?? []).map(seasonOf));
+  const premiere = fresh.find((x) => seasonOf(x.key) > top);
+  if (want.seasons !== false && premiere) return { fresh, keep: d.keep, tell: 'season', season: seasonOf(premiere.key) };
+  return { fresh, keep: d.keep, tell: want.episodes !== false ? 'episodes' : null };
 }
 /** What a check finds: the episodes aired that the stored list did not hold (to tell the viewer of), and the list to
  *  store now. With nothing stored yet (the first look) nothing is told — the list is only kept, so turning an alert on
@@ -94,9 +111,12 @@ export const PICK_MIN_HISTORY = 3;
 /** The titles to show: those not seen or listed already, best first by the share of their genres the profile watches
  *  (a title with none of them is left out), then by rating, then by the order they came in. Empty (the row stays hidden)
  *  until the history holds PICK_MIN_HISTORY titles. */
-export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Set<string>, limit = 20): TvMeta[] {
-  if (watched.filter((w) => w.genres.length).length < PICK_MIN_HISTORY) return [];
-  const taste = tasteOf(watched); const top = Math.max(1, ...taste.values());
+/** How much each genre picked at the first start (tv/tastePicks.ts) counts: as two watched titles of it. */
+export const SEED_WEIGHT = 2;
+/** `seeds`: the genres the profile picked; with any, the row does not wait for a history. */
+export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Set<string>, limit = 20, seeds: string[] = []): TvMeta[] {
+  if (watched.filter((w) => w.genres.length).length < PICK_MIN_HISTORY && !seeds.length) return [];
+  const taste = tasteOf(seeds.length ? [...watched, { genres: seeds, weight: SEED_WEIGHT }] : watched); const top = Math.max(1, ...taste.values());
   const scored = candidates.filter((m) => !exclude.has(m.id) && m.genres.length).map((m, i) => {
     const g = [...new Set(m.genres)]; const s = g.reduce((a, x) => a + (taste.get(x) ?? 0) / top, 0) / g.length;
     return { m, s, r: Number(ratingValue(m.imdbRating) ?? 0), i };
@@ -107,3 +127,6 @@ export function pickedForYou(watched: Taste[], candidates: TvMeta[], exclude: Se
 
 /** Add-on names joined for «Where to watch» (each once, in the order given). */
 export const uniqueNames = (names: string[]): string[] => { const seen = new Set<string>(); return names.map((n) => n.trim()).filter((n) => n && !seen.has(n) && !!seen.add(n)); };
+
+/** Trakt's or Simkl's own application values entered in Settings → Sync (sync/store.ts creds). */
+export const hasTrackers = (): boolean => { try { return ['trakt', 'simkl'].some((s) => /"id":"[^"]/.test(localStorage.getItem(`kt.sync.secret.${s}`) ?? '')); } catch { return false; } };

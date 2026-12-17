@@ -36,7 +36,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
   const labels = [...n.querySelectorAll('.rail-label, .rail-name, .rail-fab-label')].some((x) => getComputedStyle(x).display !== 'none');
   const items = n.querySelector('.rail-items').getBoundingClientRect();
   const act = n.querySelector('.rail-item.active'); const idle = n.querySelector('.rail-item:not(.active)');
-  return { menu: document.documentElement.dataset.menu, left: r.left, right: vw - r.right, top: r.top, bottom: vh - r.bottom, w: r.width, h: r.height, radius: parseFloat(cs.borderTopLeftRadius), btns, labels, itemsMid: (items.top + items.bottom) / 2, mid: (r.top + r.bottom) / 2, fold: getComputedStyle(n.querySelector('.rail-fold')).display,
+  return { z: parseFloat(getComputedStyle(document.documentElement).zoom) || 1, menu: document.documentElement.dataset.menu, left: r.left, right: vw - r.right, top: r.top, bottom: vh - r.bottom, w: r.width, h: r.height, radius: parseFloat(cs.borderTopLeftRadius), btns, labels, itemsMid: (items.top + items.bottom) / 2, mid: (r.top + r.bottom) / 2, fold: getComputedStyle(n.querySelector('.rail-fold')).display,
     first: btns[n.querySelector('.rail-brand img:not([hidden])') && getComputedStyle(n.querySelector('.rail-brand')).display !== 'none' ? 0 : 0]?.cls, fab: getComputedStyle(n.querySelector('.rail-fab')).backgroundColor, last: btns[btns.length - 1]?.l,
     act: act && { cur: act.getAttribute('aria-current'), bg: getComputedStyle(act).backgroundColor }, idleBg: idle && getComputedStyle(idle).backgroundColor, scroll: n.scrollHeight - n.clientHeight };
 };
@@ -68,7 +68,7 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
       const tag = `${lang} rail ${w}`; const { ctx, p } = await open(br, { lang, menu: 'rail', w, h: hh });
       await p.goto(base + '#/'); await p.waitForSelector('.nav-rail .rail-item.active'); await wait(400);
       const g = await p.evaluate(RAIL);
-      ok(`${tag}: a slim pill 68 px wide, 12 px from the window's ${rtl ? 'right' : 'left'}, top and bottom, rounded`, Math.abs(g.w - 68) < 1.5 && Math.abs((rtl ? g.right : g.left) - 12) < 1.5 && Math.abs(g.top - 12) < 1.5 && Math.abs(g.bottom - 12) < 1.5 && g.radius >= 30, g);
+      ok(`${tag}: a slim pill 68 px wide, 12 px from the window's ${rtl ? 'right' : 'left'}, top and bottom, rounded`, Math.abs(g.w - 68 * g.z) < 1.5 && Math.abs((rtl ? g.right : g.left) - 12 * g.z) < 1.5 && Math.abs(g.top - 12 * g.z) < 1.5 && Math.abs(g.bottom - 12 * g.z) < 1.5 && g.radius >= 30, g); // (× the zoom a big window gets by itself — styles/pcwide.css)
       const small = g.btns.filter((b) => b.w < 40 || b.h < 40); let touch = 0; for (let i = 1; i < g.btns.length; i++) if (g.btns[i].top - g.btns[i - 1].bottom < 4) touch++;
       ok(`${tag}: every button at least 40 px and none touching`, !small.length && !touch, { small, touch });
       ok(`${tag}: no names shown, every button named`, !g.labels && g.btns.every((b) => b.l.length > 1), g.btns.map((b) => b.l));
@@ -174,9 +174,11 @@ const RAIL = () => { const n = document.querySelector('.nav-rail'); const r = n.
       const edges = [];
       for (const hsh of ['#/', '#/tv?tab=discover', '#/anime?tab=discover', '#/files', '#/settings/general', '#/search']) {
         await p.evaluate((x) => { location.hash = x; }, hsh); await wait(1300);
-        edges.push(await p.evaluate((x) => { const v = [...document.querySelectorAll('#app .view')].pop(); const bars = v.querySelectorAll(':scope > .topbar').length; const t = v.querySelector(':scope > .topbar .title'); const tabs = v.querySelector(':scope > .filter-chips > *'); const rtl = document.documentElement.dir === 'rtl'; const e = (el) => el && Math.round(rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left); return { h: x, bars, title: e(t), tabs: e(tabs) }; }, hsh));
+        edges.push(await p.evaluate((x) => { const v = [...document.querySelectorAll('#app .view')].pop(); const bars = v.querySelectorAll(':scope > .topbar').length; const t = v.querySelector(':scope > .topbar .title'); const tabs = v.querySelector(':scope > .filter-chips > *'); const rtl = document.documentElement.dir === 'rtl'; const e = (el) => el && Math.round(rtl ? el.getBoundingClientRect().right : el.getBoundingClientRect().left); const mid = (el) => el && Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2); return { h: x, bars, title: e(t), tabs: e(tabs), titleMid: mid(t), tabsMid: mid(tabs) }; }, hsh));
       }
-      ok(`${tag}: one title bar per view; a view's tabs on its title's edge`, edges.every((e) => e.bars === 1 && (e.tabs == null || Math.abs(e.tabs - e.title) <= 2)), edges);
+      // (A view's tabs: under the title on its edge, or — the media pages on a computer, styles/desk.css — in the title bar
+      // itself, on the title's line after it.)
+      ok(`${tag}: one title bar per view; a view's tabs on its title's edge or on its line`, edges.every((e) => e.bars === 1 && (e.tabs == null || Math.abs(e.tabs - e.title) <= 2 || (Math.abs(e.tabsMid - e.titleMid) <= 6 && (lang === 'ar' ? e.tabs < e.title : e.tabs > e.title)))), edges);
       const one = [];
       for (const hsh of ['#/tv?tab=discover', '#/anime?tab=discover', '#/tv?tab=search&q=gla', '#/anime?tab=search&q=gla']) {
         await p.evaluate((x) => { location.hash = x; }, hsh); await wait(1300);

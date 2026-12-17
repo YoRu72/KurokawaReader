@@ -396,15 +396,16 @@ export async function leftovers(season: Season, year: number, adult = false, net
 }
 export interface AiringItem { airingAt: number; episode: number; media: Anime }
 /** Episodes airing between two moments (seconds), in order — the day's schedule. */
-export async function airing(start: number, end: number, net?: HybridNet, adult = false): Promise<AiringItem[]> {
-  return hybrid({ al: (n) => airingAl(start, end, n), mi: (sig) => mirror.airing(start, end, { adult, signal: sig }), net });
+export async function airing(start: number, end: number, net?: HybridNet, adult = false, pages = 6): Promise<AiringItem[]> {
+  return hybrid({ al: (n) => airingAl(start, end, n, pages), mi: (sig) => mirror.airing(start, end, { adult, signal: sig }), net });
 }
 /** The week's schedule in one request: three pages of fifty asked together (aliases); a busier week asks for the next
  *  three the same way. */
-async function airingAl(start: number, end: number, net?: Net): Promise<AiringItem[]> {
+async function airingAl(start: number, end: number, net?: Net, maxPages = 6): Promise<AiringItem[]> {
   type P = { pageInfo: { hasNextPage: boolean }; airingSchedules: { airingAt: number; episode: number; media: Raw }[] } | null;
   const out: AiringItem[] = [];
-  for (let first = 1; first <= 6; first += 3) {
+  // (A month, for the calendar, may ask up to fifteen pages.)
+  for (let first = 1; first <= maxPages; first += 3) {
     const pages = [first, first + 1, first + 2];
     const d = await gql<Record<string, P>>(`query ($start: Int, $end: Int) { ${pages.map((p) => `p${p}: Page(page: ${p}, perPage: 50) { pageInfo { hasNextPage } airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) { airingAt episode media { ${CARD} } } }`).join(' ')} }`, { start, end }, true, false, net);
     let more = false;

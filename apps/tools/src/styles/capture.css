@@ -403,3 +403,9 @@ html:not(.pc) .cap-save-card .toast-act { min-height: 48px; min-width: 48px; }
 .cap-save-card .cap-sc-bar > i { display: block; height: 100%; inline-size: 0; background: var(--md-inverse-primary, currentColor); transition: inline-size var(--dur-med, .25s) linear; }
 .cap-save-card .cap-sc-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .toast.cap-save-card, .cap-save-card .cap-sc-bar > i { animation: none; transition: none; } }
+/* (A computer: the three ways to add on one line — the 520 px cap left the third alone under the first two in a wide
+   window —; «Run by itself» and its switch together after the recipe, not 660 px apart at the window's edge; the tabs
+   at the 18 px every page's first row has under the title bar.) */
+html.pc .cap-adds { max-width: 720px; }
+html.pc .cap-auto { flex: 0 1 auto; justify-content: flex-start; gap: 16px; }
+html.pc .cap-section > .cap-tabs:first-child { margin-block-start: 0; }

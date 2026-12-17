@@ -516,7 +516,10 @@ fn apply_pre_init(mpv: &Mpv, args: &OpenArgs, host: &Host) -> Result<(), String>
     set("osd-level", "0");
     set("cursor-autohide", "200");
     set("volume-max", "600");
-    set("sub-codepage", "utf-8");
+    // (mpv's own auto-detection: a file that reads as UTF-8 stays UTF-8, any other is guessed — a fixed utf-8 made
+    // an Arabic Windows-1256 file garbage. The page's «Encoding» choice comes after this as an open option and live,
+    // as on the phone; without a «+» it still leaves a UTF-8 file as it is.)
+    set("sub-codepage", "auto");
     let _ = mpv.set_option("background-color", "#000000");
     let _ = mpv.set_option("background", "color");
     let _ = mpv.set_option("media-controls", "no");
@@ -754,6 +757,8 @@ pub async fn open(app: AppHandle, o: Value) -> Result<(), String> {
     let _ = mpv.set_property("sub-font-provider", "auto");
     let _ = mpv.set_property("sub-font-size", "32");
     let _ = mpv.set_property("sub-margin-y", "12");
+    // (A plain line sized by the picture, not the window: a tall narrow window would draw it several times too big.)
+    let _ = mpv.set_property("sub-scale-with-window", "no");
     // (mpv 0.41 renamed «sub-ass-shaper» «sub-shaper»; an older libmpv takes only the old name.)
     if mpv.set_property("sub-shaper", "complex").is_err() {
         let _ = mpv.set_property("sub-ass-shaper", "complex");

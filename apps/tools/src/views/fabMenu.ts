@@ -24,7 +24,7 @@ export function fabMenu(anchor: HTMLElement): void {
   if (open) { closeOpen?.(); return; }
   const eng = getEngine(); const installer = canInstallApps() ? { installSheet } : null;
   const item = (ic: string, label: string, sub: string | null, run: () => void) => h('button', { type: 'button', class: 'fab-item', role: 'menuitem', 'data-act': ic, onclick: () => { close(); run(); } }, h('span', { class: 'fab-item-label' }, h('b', null, label), sub ? h('small', null, sub) : null), h('span', { class: 'fab-item-ic' }, icon(ic)));
-  const ytdlp = h('small', null, videoEnabled() ? t('videoYtdlpChecking') : videoSupported() ? t('videoYtdlpMissing') : t('videoYtdlpNotHere'));
+  const ytdlp = h('small', { class: 'fab-state' }, videoEnabled() ? t('videoYtdlpChecking') : videoSupported() ? t('videoYtdlpMissing') : t('videoYtdlpNotHere'));
   const videoItem = item('film', t('fabVideo'), null, () => void videoEntry());
   videoItem.querySelector('.fab-item-label')!.append(ytdlp);
   const menu = h('div', { class: 'fab-menu', role: 'menu', 'aria-label': t('addDownload') },
@@ -53,7 +53,13 @@ export function fabMenu(anchor: HTMLElement): void {
   window.addEventListener('keydown', onKey); closeOpen = close;
   // (Back closes the menu, as Escape and a tap outside do.)
   const unBack = pushLayer({ kind: 'menu', name: 'add menu', back: () => { close(); return true; } });
-  menu.scrollTop = menu.scrollHeight; (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
+  // (Too tall: the hints go, as on a short screen; still too tall, the top item is a whole one, never cut in half.)
+  const over = () => menu.scrollHeight > menu.clientHeight + 1;
+  if (over()) menu.classList.add('tight');
+  menu.scrollTop = menu.scrollHeight;
+  if (over()) { const st = menu.scrollTop; const cut = ([...menu.children] as HTMLElement[]).find((c) => c.offsetTop + c.offsetHeight > st); if (cut && cut.offsetTop < st) menu.scrollTop = cut.offsetTop - 6; }
+  const fade = () => menu.classList.toggle('more-up', menu.scrollTop > 1); fade(); menu.addEventListener('scroll', fade, { passive: true });
+  (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
   if (videoEnabled()) void videoVersion().then((v) => { ytdlp.textContent = v ? t('videoYtdlpReady', { v }) : t('videoYtdlpFirstUse'); });
   function close() { unBack(); open?.remove(); open = null; closeOpen = null; anchor.classList.remove('open'); anchor.setAttribute('aria-expanded', 'false'); window.removeEventListener('keydown', onKey); }
 }

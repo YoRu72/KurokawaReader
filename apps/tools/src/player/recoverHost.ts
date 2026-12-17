@@ -5,19 +5,22 @@ import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
 import { nativePlatform } from '../native';
-import { Recovery, REC, nextStep, decodeFailure, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
+import { Recovery, stallWaitMs, nextStep, decodeFailure, noteTried, triedFor, forgetTried, detailsText, type Fail, type Step } from './recovery';
 import { showFailure } from './failScreen';
 import { fmtTime, type PlayerSource } from './source';
 import type { MpvControl } from './mpv';
 import { getPrefs } from './prefs';
 import { hwdecFor } from './mpvOptions';
 import { clearDecodingChanged, decodingSuspect, resetDecoding } from './decodingState';
+import { returnStreamStarted, takeStreamStarted } from '../streams/hooks';
 
 export interface RecoverHost {
   src: PlayerSource; video: HTMLVideoElement; mpv: MpvControl | null; key: string;
   gone(): boolean;
   /** A web-view stream's guard (streamGuard.ts) runs: its network rules first. */
   guarded: boolean;
+  /** Opened paused on purpose (recovery.ts openedPaused). */
+  openedPaused?: boolean;
   /** The guard's own «ask again» (Retry on the failure screen), when there is a guard. */
   guardRetry(): boolean;
   /** This player closed to open `next` (no return to the page). */
@@ -41,14 +44,21 @@ export function attachRecovery(o: RecoverHost): Recover {
   const { src, video, mpv, key } = o; const plat = nativePlatform(); const engine: 'mpv' | 'web' = mpv ? 'mpv' : 'web';
   const torrent = src.task?.kind === 'torrent' && src.task.state !== 'done';
   const network = !src.localPath && /^https?:/i.test(src.url) && !(isLoopback(src.url) && src.task?.state === 'done');
-  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck });
+  const R = new Recovery({ now: () => Date.now(), startupMs: src.startup?.ms, network, torrent, guarded: o.guarded, retriesUsed: src.retries, startAt: src.startAt, black: getPrefs().recoverBlack, stuck: getPrefs().recoverStuck, stallMs: stallWaitMs(getPrefs().stallWait), openedPaused: o.openedPaused });
   let stopped = false; let screen: { close(): void } | null = null;
+  // (A stream chosen to play: kept as the last link once its picture shows — streams/autoplay.ts.)
+  let started = takeStreamStarted();
   let waiting = false;
   // (A computer's mpv says «playing» before any picture: its first frame is the picture's size known — mpv's
   // video-params —, or a file with no picture. None: the start's «no frame» failure, then software, then the failure screen.)
   const deskMpv = plat === 'desktop' && !!mpv;
   const pictured = () => !deskMpv || video.videoWidth > 0 || SOUND_EXT.test(src.localPath ?? src.name ?? '') || (mpv!.tracksKnown() && !mpv!.tracks().some((x) => x.type === 'video'));
-  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); } };
+  const onWaiting = () => { waiting = true; }; const onPlaying = () => { waiting = false; if (!R.started && pictured()) { R.frame(); if (engine === 'mpv') clearDecodingChanged(); stubCheck(); if (!R.done) started?.(); started = null; } };
+  // (A stream picked by itself that turns out only a few minutes long — an add-on's «not available» clip — gives way
+  // to the next, as a start that failed does.)
+  let stubChecked = false;
+  const stubCheck = () => { const d = video.duration; if (stubChecked || !src.startup?.stub || !R.started || !(d > 0) || !isFinite(d) || R.done) return; stubChecked = true; if (!src.startup.stub(d)) return; R.done = true; chain({ kind: 'error', why: t('streamStubShort'), startup: false }); };
+  if (src.startup?.stub) video.addEventListener('durationchange', stubCheck);
   const onCanPlay = () => { waiting = false; };
   const onPicture = () => { if (!R.started && !video.paused && pictured()) onPlaying(); };
   video.addEventListener('waiting', onWaiting); video.addEventListener('playing', onPlaying); video.addEventListener('canplay', onCanPlay);
@@ -73,7 +83,7 @@ export function attachRecovery(o: RecoverHost): Recover {
     o.setBusy(true); const u = video.currentSrc || src.url; video.src = u; video.load();
     video.addEventListener('loadedmetadata', () => { if (at > 0.5) video.currentTime = at; void video.play().catch(() => undefined); }, { once: true });
   }
-  const whyOf = (f: Fail): string => f.kind === 'stall' ? t('recoverWhyStall', { n: REC.stallMs / 1000 }) : f.kind === 'cap' ? t('recoverWhyCap', { n: REC.capMs / 1000 }) : f.kind === 'frame' ? t('recoverWhyFrame') : f.kind === 'startup' ? t('streamNoStart') : f.why || t('stateFailed');
+  const whyOf = (f: Fail): string => f.kind === 'stall' ? t('recoverWhyStall', { n: R.stallMs / 1000 }) : f.kind === 'cap' ? t('recoverWhyCap', { n: R.capMs / 1000 }) : f.kind === 'frame' ? t('recoverWhyFrame') : f.kind === 'startup' ? t('streamNoStart') : f.why || t('stateFailed');
   function chain(f: Fail): void {
     if (stopped || o.gone()) return;
     const why = whyOf(f); const at = R.lastGood;
@@ -119,9 +129,12 @@ export function attachRecovery(o: RecoverHost): Recover {
     lastGood: () => R.lastGood,
     stop(leaving: boolean): void {
       stopped = true; window.clearInterval(timer); screen?.close(); screen = null;
-      video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('waiting', onWaiting); video.removeEventListener('playing', onPlaying); video.removeEventListener('canplay', onCanPlay); video.removeEventListener('durationchange', stubCheck);
       video.removeEventListener('resize', onPicture); video.removeEventListener('tracks', onPicture);
       if (leaving) forgetTried(key);
+      // (Reopened — another engine, a retry — before its picture: the next player keeps it if that one starts.)
+      else if (started && !R.done) returnStreamStarted(started);
+      started = null;
     },
   };
 }

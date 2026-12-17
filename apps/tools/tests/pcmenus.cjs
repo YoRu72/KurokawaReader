@@ -62,7 +62,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).un
     // (The volume and speed cards.)
     await p.evaluate(() => { const v = document.querySelector('.kt-player video'); v.muted = false; v.volume = 0.5; });
     await p.keyboard.press('Equal'); await p.waitForTimeout(120);
-    const vc = await p.evaluate(() => ({ on: document.querySelector('.pcx-hud-vol')?.classList.contains('on'), val: document.querySelector('.pcx-hud-vol .pcx-hud-val')?.textContent, flash: document.querySelector('.kt-flash')?.classList.contains('on'), level: !document.querySelector('.kt-level')?.hidden, top: document.querySelector('.pcx-hud-vol')?.getBoundingClientRect().top }));
+    const vc = await p.evaluate(() => ({ on: document.querySelector('.pcx-hud-vol')?.classList.contains('on'), val: document.querySelector('.pcx-hud-vol .pcx-hud-val')?.textContent, flash: !!document.querySelector('.kt-hpill.kt-say:not([hidden])'), level: !document.querySelector('.kt-level')?.hidden, top: document.querySelector('.pcx-hud-vol')?.getBoundingClientRect().top }));
     ok('volume key: the card at the top with «55%», no flash, no side level', vc.on && vc.val === '55%' && !vc.flash && !vc.level && vc.top < 60, vc);
     await shot(p, 'hud-volume');
     await p.waitForTimeout(1250); ok('the card gone after 1.2 s', !(await p.evaluate(() => document.querySelector('.pcx-hud-vol').classList.contains('on'))));

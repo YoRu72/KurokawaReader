@@ -320,7 +320,8 @@ input[type='color']::-webkit-color-swatch { border-radius: 50%; border: 2px soli
 /* M3 expressive slider: thick track, thin tall handle */
 /* (The fill ends at the thumb's centre: --f, the value's place 0…1, is kept by ui/slider.ts for every slider; the thumb's
    centre runs from half its width to the track's end less half its width, so the fill stop does the same.) */
-input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; --f: 0; --thumb-w: 6px; --fill-at: calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--f)); }
+/* (Its touch target: 48 px on a phone (--tap), 44 on a computer.) */
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: max(44px, var(--tap, 44px)); background: transparent; cursor: pointer; --f: 0; --thumb-w: 6px; --fill-at: calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--f)); }
 input[type='range']::-webkit-slider-runnable-track { height: 16px; border-radius: var(--sh-full); background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 html[dir='rtl'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 36px; margin-top: -10px; border-radius: 3px; background: var(--md-on-surface); box-shadow: 0 0 0 5px var(--md-surface-container-low); transition: transform var(--dur-short) var(--ease-spring); }
@@ -774,6 +775,14 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 .row-actions { display: inline-flex; gap: 2px; justify-self: end; }
 .row-actions .icon-btn { width: 32px; height: 32px; }
 .dest-row { grid-template-columns: auto auto 1fr auto; }
+/* (A row to reorder — a switch, its icon, its name, then up, down and maybe a third button — «Bottom bar» / «Sidebar» and
+   «Edit this menu»: one line whatever the count of buttons; the grid's four columns wrapped the fifth under the rest.) */
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) { display: flex; }
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > .grow { flex: 1 1 auto; min-width: 0; }
+/* (Its buttons side by side, their own 48 px the space between them: room for the name beside the switch on a phone.) */
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) { gap: 8px; }
+.dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > .icon-btn + .icon-btn { margin-inline-start: -8px; }
+.nav-custom .dest-row > .src { flex: none; }
 
 
 
@@ -1042,6 +1051,11 @@ html[dir='rtl'] .upd-arrow svg { transform: scaleX(-1); }
 .update-sheet .sheet-head h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .update-sheet .sheet-head { position: absolute; top: 10px; inset-inline-end: 10px; padding: 0; z-index: 1; }
 .update-sheet .sheet-body { padding-top: 22px; }
+/* (The close button sits at the head's inline end: the version chip there kept clear of it, either direction.) */
+.update-sheet .upd-head { padding-inline-end: 40px; }
+/* An earlier version (H13b): the warning's sign at the text's size, not the sheet's width. */
+.upd-rollback-warn { display: flex; gap: 8px; align-items: flex-start; }
+.upd-rollback-warn > svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--md-error); }
 a.btn { text-decoration: none; }
 
 
@@ -1098,6 +1112,12 @@ a.btn { text-decoration: none; }
     --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.077, 1.121 24.6%, 1.149 27.6%, 1.159 31%, 1.153 34%, 1.107 40.8%, 1.035 50.1%, .996 55.8%, .985 61.4%, .993 72.9%, 1.002 84.6%, 1);
     --spring-soft: linear(0, .042 2.4%, .182 5.4%, .608 12.6%, .826 17.1%, .936 21.5%, .99 25.9%, 1.013 30.8%, 1.016 36.6%, 1.004 52.6%, 1);
   }
+}
+/* (The computer's one scale, read by styles/desk.css and the other computer rules: an 8 px grid, one control height — a
+   pointer's 40 px target —, two corners — a control's and a panel's —, one type scale.) */
+html.pc {
+  --g: 8px; --ctl-h: 40px; --r-ctl: 8px; --r-panel: 12px;
+  --t-title: 650 22px/28px var(--font-ui); --t-section: 650 16px/24px var(--font-ui); --t-body: 400 14px/20px var(--font-ui); --t-label: 600 13px/18px var(--font-ui); --t-caption: 400 12.5px/18px var(--font-ui);
 }
 .nav-rail { display: none; }
 html.rail-mini { --rail-w: 80px; }
@@ -1821,17 +1841,17 @@ html[dir='rtl'] :not(.kr-content, .kr-content *, kbd, .key-cap) { letter-spacing
 
 /* Switches, the same everywhere (a Material 3 switch drawn on the checkbox): in sheets' switch rows and in
    Settings' rows — a long label wrapping no longer shrinks the box beside it. */
-.switch-row input[type=checkbox], .settings-view .row > input[type=checkbox], .settings-view label.row input[type=checkbox], .check-row > input[type=checkbox] {
+.switch-row input[type=checkbox], .settings-view .row > input[type=checkbox], .settings-view label.row input[type=checkbox], .check-row > input[type=checkbox], .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child, .nav-custom .dest-row > input[type=checkbox]:first-child {
   -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; cursor: pointer;
   background: var(--md-surface-container-highest); border: 2px solid var(--md-outline); transition: background var(--dur-short, .15s) ease, border-color var(--dur-short, .15s) ease;
 }
-.switch-row input[type=checkbox]::before, .settings-view .row > input[type=checkbox]::before, .settings-view label.row input[type=checkbox]::before, .check-row > input[type=checkbox]::before {
+.switch-row input[type=checkbox]::before, .settings-view .row > input[type=checkbox]::before, .settings-view label.row input[type=checkbox]::before, .check-row > input[type=checkbox]::before, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child::before, .nav-custom .dest-row > input[type=checkbox]:first-child::before {
   content: ''; position: absolute; top: 50%; inset-inline-start: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--md-outline); transform: translateY(-50%); transition: all var(--dur-short, .15s) ease;
 }
-.switch-row input[type=checkbox]:checked, .settings-view .row > input[type=checkbox]:checked, .settings-view label.row input[type=checkbox]:checked, .check-row > input[type=checkbox]:checked { background: var(--md-primary); border-color: var(--md-primary); }
-.switch-row input[type=checkbox]:checked::before, .settings-view .row > input[type=checkbox]:checked::before, .settings-view label.row input[type=checkbox]:checked::before, .check-row > input[type=checkbox]:checked::before { inset-inline-start: 24px; width: 24px; height: 24px; background: var(--md-on-primary); }
+.switch-row input[type=checkbox]:checked, .settings-view .row > input[type=checkbox]:checked, .settings-view label.row input[type=checkbox]:checked, .check-row > input[type=checkbox]:checked, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:checked, .nav-custom .dest-row > input[type=checkbox]:first-child:checked { background: var(--md-primary); border-color: var(--md-primary); }
+.switch-row input[type=checkbox]:checked::before, .settings-view .row > input[type=checkbox]:checked::before, .settings-view label.row input[type=checkbox]:checked::before, .check-row > input[type=checkbox]:checked::before, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:checked::before, .nav-custom .dest-row > input[type=checkbox]:first-child:checked::before { inset-inline-start: 24px; width: 24px; height: 24px; background: var(--md-on-primary); }
 .switch-row input[type=checkbox]:focus-visible, .settings-view .row > input[type=checkbox]:focus-visible, .check-row > input[type=checkbox]:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-.switch-row input[type=checkbox]:disabled , .check-row > input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+.switch-row input[type=checkbox]:disabled , .check-row > input[type=checkbox]:disabled, .dest-row:has(> input[type=checkbox]:first-child + svg + .grow + .icon-btn) > input[type=checkbox]:first-child:disabled, .nav-custom .dest-row > input[type=checkbox]:first-child:disabled { opacity: .45; cursor: default; }
 
 /* The What's new sheet: the state, then what is new (each row opened or marked seen), the failures with their
    reason, the settings folded. */
@@ -1973,7 +1993,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]), pre, code, .s
 .save-as.many .field, .save-as.many .add-size { display: none; }
 .save-as-row { display: flex; align-items: center; gap: 4px; }
 .save-as-row .dot { opacity: .6; font-weight: 600; }
-.save-as-row .ext-in { width: 6em; flex: none; text-align: start; }
+.save-as-row .ext-in { width: 8.5em; flex: none; text-align: start; padding-inline: 14px; } /* (room for its placeholder «Extension» in each language beside the pill's padding) */
 /* (The name takes what is left and may shrink: the extension never pushed off a narrow screen.) */
 .save-as-row > input.grow { flex: 1 1 auto; min-width: 0; width: auto; }
 .add-size, .add-storage { display: flex; align-items: center; gap: 6px; font-size: 13px; min-height: 20px; }
@@ -2176,8 +2196,8 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 /* Settings → Player → Skipping / Next episode (src/player/skipRows.ts). */
 .kt-skip-rows > .switch-row, .kt-next-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
 .kt-seg-field { margin-block: 8px; } .kt-seg-field > span > small { display: block; margin-top: 2px; }
-.kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
-html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
+.kt-seg-addr, .kt-seg-key-in { min-height: 48px; box-sizing: border-box; width: 100%; }
+html.pc .kt-seg-addr, html.pc .kt-seg-key-in { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
 .kt-skip-keys { margin: 4px 0 8px; }
 .settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; }
 .kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }
