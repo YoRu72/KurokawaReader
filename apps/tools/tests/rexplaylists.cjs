@@ -68,10 +68,10 @@ function phoneInit(o) {
     await p.click('.pl-actions .btn.primary'); await p.fill('.sheet input[type=text]', 'Weekend'); await p.click('.sheet .btn.primary');
     await p.waitForFunction(() => [...document.querySelectorAll('.pl-row b')].some((b) => b.textContent === 'Weekend'));
     check('playlists: a new one made and listed', true);
-    // (A video added from its menu in the phone's folders.)
+    // (A video added from its ⋯ menu in the phone's folders; a long press there now starts a selection — views/videosLocal.ts.)
     await p.click('.chip:has-text("Phone")'); await p.waitForSelector('.video-folder'); await p.click('.video-folder >> nth=1'); await p.waitForSelector('.video-row');
     for (const i of [0, 1]) {
-      const row = p.locator('.video-row').nth(i); const b = await row.boundingBox(); await p.mouse.move(b.x + 40, b.y + 20); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up();
+      await p.locator('.video-row').nth(i).locator('button[data-icon="more"]').click();
       await p.waitForSelector('.sheet .dest-row:has-text("Add to playlist")'); await p.click('.sheet .dest-row:has-text("Add to playlist")');
       await p.waitForSelector('.sheet .dest-row:has-text("Weekend")'); await shot(p, 'add-to-playlist-en-390x844'); await p.click('.sheet .dest-row:has-text("Weekend")'); await p.waitForTimeout(300);
     }
