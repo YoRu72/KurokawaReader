@@ -694,7 +694,7 @@ async function fonts() {
     const how = await play('plain.mkv', 'video/x-matroska', null, /Hamburgefonstiv/); must(how !== 'not shown', 'the plain subtitle is not shown: ' + JSON.stringify(await get('sub-text')));
     await subsState('8e-open'); await setPause(true); let way = 'the player\'s subtitles sheet → Type → Font (real taps)';
     try {
-      await showControls(); await tapSel('.kt-player .kt-ph-tools [data-icon="subtitles"], .kt-player .kt-ph-tools button[aria-label="Subtitles"]').catch(async () => { await ev(() => [...document.querySelectorAll('.kt-player .kt-ph-tools button')].find((b) => /subtitle/i.test(b.getAttribute('aria-label') || ''))?.click()); });
+      await showControls(); /* (The layout's capsules: the subtitles button is data-lbtn="subs", in the top bar.) */ await tapSel('.kt-player [data-lbtn="subs"]').catch(async () => { await ev(() => { const b = document.querySelector('.kt-player [data-lbtn="subs"]'); (b?.matches('button') ? b : b?.querySelector('button'))?.click(); }); });
       await page.waitForSelector('.kt-subtab[data-tab="type"]', { timeout: 8000 }); await tapSel('.kt-subtab[data-tab="type"]');
       await page.waitForSelector('.sub-font-btn[data-row="subfont"]', { timeout: 8000 }); await ev(() => document.querySelector('.sub-font-btn[data-row="subfont"]').scrollIntoView({ block: 'center' })); await sleep(400);
       const fb = await cssRect('.sub-font-btn[data-row="subfont"]'); await ensureCal(); await shot('subs-type-tab', {}, fb ? (() => { const r = toScreen(fb); return { x: 0, y: r.y - 120, w: cal.w, h: r.h + 240 }; })() : null);

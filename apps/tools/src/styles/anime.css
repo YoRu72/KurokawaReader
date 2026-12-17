@@ -1124,10 +1124,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-ph-head { flex: 0 1 auto; }
 .kt-ph-head .kt-title { flex: 0 1 auto; padding-inline: 10px 14px; font: 500 15px/1.5 var(--font-ui); }
 .kt-ph-pos { flex: none; margin-inline-start: -8px; padding-inline-end: 14px; font: 500 13px var(--font-ui); opacity: .72; }
-.kt-ph-tools { flex: none; margin-inline-start: auto; }
-.kt-ph-tools .kt-top-tools { gap: 0; }
 .kt-top.kt-phc .kt-clock { flex: none; font: 500 14px var(--font-ui); font-variant-numeric: tabular-nums; }
-@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-ph-tools, .kt-top.kt-phc .kt-rg.tr { order: 3; } }
+@media (orientation: portrait) { .kt-top.kt-phc::after { content: ''; order: 2; flex-basis: 100%; } .kt-top.kt-phc .kt-rg.tr { order: 3; } }
 /* (Sideways the name and the tools share one line: a long name is cut short, it never pushes the tools under it.) */
 @media (orientation: landscape) { .kt-top.kt-phc { flex-wrap: nowrap; } }
 .kt-ctr { display: flex; align-items: center; gap: 18px; pointer-events: none; transition: opacity .25s; }
