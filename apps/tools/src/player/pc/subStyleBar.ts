@@ -99,6 +99,9 @@ export function openStyleBar(api: PlayerApi, host: StyleBarHost): void {
     const redraw = () => { body.replaceWith(advBody()); };
     body.append(
       row(t('psEdge'), seg<'shadow' | 'none' | 'box'>([['shadow', t('subBgShadow')], ['none', t('psOutline')], ['box', t('subBgBox')]], p.subBackground, (v) => set({ subBackground: v }), 'pcx-sb-edge')),
+      // (Harbor's «Text opacity» — the whole line, 20–100 % — and the box's colour.)
+      row(t('subOpacity'), step(`${localDigits(String(p.subOpacity ?? 100))}%`, () => set({ subOpacity: clamp((getPrefs().subOpacity ?? 100) - 10, 20, 100) }), () => set({ subOpacity: clamp((getPrefs().subOpacity ?? 100) + 10, 20, 100) }), 'pcx-sb-opacity')),
+      row(t('subBoxColor'), h('input', { type: 'color', class: 'pcx-sb-boxcol', 'aria-label': t('subBoxColor'), value: /^#[0-9a-f]{6}$/i.test(p.subBoxColor) ? p.subBoxColor : '#000000', oninput: (e: Event) => set({ subBoxColor: (e.target as HTMLInputElement).value }) })),
       row(t('psThickness'), step(localDigits(String(p.subOutlineWidth)), () => set({ subOutlineWidth: stepOutline(p.subOutlineWidth, -0.5) }), () => set({ subOutlineWidth: stepOutline(p.subOutlineWidth, 0.5) }), 'pcx-sb-thick')),
       row(t('subPosition'), h('div', { class: 'pcx-sb-updown' }, h('button', { type: 'button', 'aria-label': t('psRaise'), onclick: () => { set({ subPos: clamp(getPrefs().subPos - 2, 0, 100) }); } }, pcIcon('chevronUp', 15, 2)), h('button', { type: 'button', 'aria-label': t('psLower'), onclick: () => { set({ subPos: clamp(getPrefs().subPos + 2, 0, 100) }); } }, pcIcon('chevronDown', 15, 2)))),
       row(t('psAlign'), seg<'left' | 'center' | 'right'>([['left', t('psLeft')], ['center', t('psCenter')], ['right', t('psRight')]], s.align, (v) => { setSubPrefs({ align: v }); apply(); }, 'pcx-sb-align')),

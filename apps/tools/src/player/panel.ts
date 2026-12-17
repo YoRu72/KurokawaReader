@@ -16,6 +16,7 @@ import { nativePlatform } from '../native';
 import { subPrefs, setSubPrefs, type SubPrefs, type OffsetPos } from './subPrefs';
 import { addableSpeed, CURATED_SLEEP } from './pc/speedMenu';
 import { iconRows } from './iconRows';
+import { parseBlockWords } from './subLook';
 
 type K = keyof PlayerPrefs;
 export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined): HTMLElement {
@@ -25,7 +26,10 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
   const confWarn = h('small', { class: 'src kt-conf-warn', role: 'status', hidden: true });
   const confCheck = (raw: string) => { const c = validateMpvConf(raw); const parts = [...(c.risky.length ? [t('ppMpvConfRisky', { keys: c.risky.join(', ') })] : []), ...(c.skipped ? [t('ppMpvConfSkipped', { n: localDigits(c.skipped) })] : [])]; confWarn.textContent = parts.join(' '); confWarn.hidden = !parts.length; };
   confCheck(p.mpvConf ?? '');
-  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); };
+  // (S16: the sample line over the subtitle style rows, drawn again at every change — subFontPick.ts previewBox.)
+  let preview: (() => void) | null = null;
+  const set = (o: Partial<PlayerPrefs>) => { updatePrefs(o); if (Object.keys(o).some((k) => (DECODING_KEYS as string[]).includes(k))) markDecodingChanged(); onChange(Object.keys(o) as K[]); preview?.(); };
+  const previewSlot = (): HTMLElement => { const box = h('div', { class: 'kt-subprev-slot' }); void Promise.all([import('./subFontPick'), import('./subFont')]).then(([SP, SF]) => { const b = SP.previewBox(); preview = () => b.update(getPrefs().subFont || SF.placeholderFont()); preview(); box.replaceWith(b.el); }); return box; };
   const num = (label: string, key: K, min: number, max: number, step = 1, hint?: string) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'number', min: String(min), max: String(max), step: String(step), value: String(p[key]), style: { width: '6em' }, onchange: (e: Event) => { const v = Math.max(min, Math.min(max, Number((e.target as HTMLInputElement).value) || 0)); set({ [key]: v } as Partial<PlayerPrefs>); } }));
   // (0.26.7) A slider with its value beside its label (ui/slider.ts): a tap on the value types it, reset when changed.
   const vnum = (label: string, key: K, min: number, max: number, step: number, format: (v: number) => string, hint?: string) => valueSlider({ label, hint, min, max, step, value: Number(p[key]), def: Number(DEFAULT_PREFS[key]), format, typed: true, cls: `kt-vs-${String(key)}`, onInput: (v) => set({ [key]: v } as Partial<PlayerPrefs>) }).el;
@@ -137,11 +141,13 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       // (Phones only: a computer has no turn to follow.)
       ...(isPhone() ? [sw(t('ppAutoRotateFull'), 'autoRotateFull', t('ppAutoRotateFullHint'))] : [])),
     group(t('setChapters'), ['chapterMarks'], sw(t('ppChapterMarks'), 'chapterMarks')),
-    group(t('ppSubtitles'), ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subFont', 'subBold', 'subItalic', 'subPos', 'subSpeed', 'subFps', 'subForceLtr', 'subCodepage'],
+    group(t('ppSubtitles'), ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subOpacity', 'subBoxColor', 'subFont', 'subBold', 'subItalic', 'subPos', 'subSpeed', 'subFps', 'subForceLtr', 'subCodepage'],
       // (A7: a phone sets the look in the player's Subtitles menu — its tabs —; here only on a computer.)
-      ...pcRows(vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
-        pick(t('subBackground'), 'subBackground', [['none', t('subBgNone')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct)),
-      ...subFontRows(() => undefined),
+      previewSlot(),
+      ...pcRows(vnum(t('subSize'), 'subSize', 40, 250, 5, sliderFmt.pct), colour(t('subColor'), 'subColor'), vnum(t('subOpacity'), 'subOpacity', 20, 100, 5, sliderFmt.pct), colour(t('subOutlineColor'), 'subOutline'), vnum(t('subOutlineWidth'), 'subOutlineWidth', 0, 8, 0.5, sliderFmt.px),
+        // (The stored «none» is the outline edge — a ring round the letters, nothing at width 0.)
+        pick(t('subBackground'), 'subBackground', [['none', t('psOutline')], ['shadow', t('subBgShadow')], ['box', t('subBgBox')]]), colour(t('subBoxColor'), 'subBoxColor'), vnum(t('subBgOpacity'), 'subBgOpacity', 0, 100, 5, sliderFmt.pct)),
+      ...subFontRows(() => preview?.()),
       ...pcRows(sw(t('subBold'), 'subBold'), sw(t('subItalic'), 'subItalic'), vnum(t('subPosition'), 'subPos', 0, 100, 1, sliderFmt.pct)),
       num(t('subSpeed'), 'subSpeed', 0.5, 2, 0.001, t('subSpeedHint')), pick(t('subFps'), 'subFps', subFpsOptions({ none: t('subFpsNone'), auto: t('subFpsAuto') }, null)), ...pcRows(sw(t('subForceLtr'), 'subForceLtr')),
       ),
@@ -172,9 +178,15 @@ export function subtitleSections(): HTMLElement {
   const POS: OffsetPos[] = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
   const lazy = (cls: string, mk: () => Promise<HTMLElement>) => { const box = h('div', { class: cls }); void mk().then((el) => box.replaceWith(el)); return box; };
   const section = (key: string, title: string, hint: string | null, ...rows: Node[]) => h('section', { class: 'kt-subsec', 'data-sec': key }, h('h4', { class: 'kt-subsec-head' }, title), ...(hint ? [h('p', { class: 'hint' }, hint)] : []), ...rows);
+  // (S14, Harbor's «Never auto-select tracks containing»: words, commas between; shared with the audio track's own pick.)
+  const blockRow = (): HTMLElement => {
+    const chips = h('div', { class: 'chips kt-blockwords-chips', dir: 'auto' }); const draw = () => chips.replaceChildren(...getPrefs().trackBlockWords.map((w) => h('span', { class: 'chip', dir: 'auto' }, w)));
+    const inp = h('input', { type: 'text', class: 'kt-blockwords', dir: 'auto', 'aria-label': t('subBlockWords'), placeholder: t('subBlockWordsPh'), value: getPrefs().trackBlockWords.join(', '), oninput: () => { updatePrefs({ trackBlockWords: parseBlockWords(inp.value) }); draw(); } }) as HTMLInputElement;
+    draw(); return h('label', { class: 'field kt-blockwords-row', 'data-pref': 'trackBlockWords' }, h('span', null, t('subBlockWords'), h('small', { class: 'src' }, t('subBlockWordsHint'))), inp, chips);
+  };
   // («Reset subtitle style»: the look back to the defaults — never the font choice, which is the reader's own.)
   const reset = h('button', { type: 'button', class: 'btn tonal small kt-subreset', 'data-act': 'sub-reset', onclick: () => {
-    const keys: (keyof PlayerPrefs)[] = ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subBold', 'subItalic', 'subPos'];
+    const keys: (keyof PlayerPrefs)[] = ['subSize', 'subColor', 'subOutline', 'subOutlineWidth', 'subBackground', 'subBgOpacity', 'subOpacity', 'subBoxColor', 'subBold', 'subItalic', 'subPos'];
     const was = { p: Object.fromEntries(keys.map((k) => [k, getPrefs()[k]])) as Partial<PlayerPrefs>, s: { align: subPrefs().align, spacing: subPrefs().spacing, assMode: subPrefs().assMode, assNormalize: subPrefs().assNormalize } };
     const put = (p: Partial<PlayerPrefs>, s: Partial<SubPrefs>) => { updatePrefs(p); setSubPrefs(s); window.dispatchEvent(new Event('kt-subsprefs')); };
     resetPrefs(keys); setSubPrefs({ align: 'center', spacing: 0, assMode: 'no', assNormalize: false }); window.dispatchEvent(new Event('kt-subsprefs'));
@@ -185,9 +197,11 @@ export function subtitleSections(): HTMLElement {
     section('choosing', t('subChoosing'), t('subChoosingHint'),
       sw(t('subPreferEmbedded'), t('subPreferEmbeddedHint'), sp.preferEmbedded, (v) => setSubPrefs({ preferEmbedded: v }), 'preferEmbedded'),
       sw(t('subForcedNative'), t('subForcedNativeHint'), sp.forcedWhenNativeAudio, (v) => setSubPrefs({ forcedWhenNativeAudio: v }), 'forcedWhenNativeAudio'),
-      sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade')),
+      sw(t('subAutoUpgrade'), t('subAutoUpgradeHint'), sp.autoUpgrade, (v) => setSubPrefs({ autoUpgrade: v }), 'autoUpgrade'), blockRow()),
     section('turning', t('subTurningOn'), t('subTurningOnHint'),
-      sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff')),
+      sw(t('subStartOff'), t('subStartOffHint'), sp.startOff, (v) => setSubPrefs({ startOff: v }), 'startOff'),
+      sw(t('subIndicator'), t('subIndicatorHint'), getPrefs().subIndicator !== false, (v) => { updatePrefs({ subIndicator: v }); window.dispatchEvent(new Event('kt-subsprefs')); }, 'subIndicator'),
+      sw(t('subShowInPip'), t('subShowInPipHint'), getPrefs().subShowInPip !== false, (v) => updatePrefs({ subShowInPip: v }), 'subShowInPip')),
     section('sdh', t('subSdhTitle'), null, sw(t('subHideSdh'), t('subHideSdhHint'), sp.hideSdh, (v) => { setSubPrefs({ hideSdh: v }); window.dispatchEvent(new Event('kt-subsprefs')); }, 'hideSdh')),
     lazy('kt-assmode-slot', async () => (await import('./assModeRows')).assModeRows({ normalize: true })),
     section('pill', t('psPill'), null,

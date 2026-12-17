@@ -66,6 +66,18 @@ const serve = () => http.createServer((req, res) => { let p = decodeURIComponent
     check(`${lang}: a Player sub-group is a page of its own`, sk.subs.join() === 'skipping' && !sk.heads && sk.on === 'player/skipping' && sk.title.length > 0 && /rgba\(0, 0, 0, 0\)|transparent/.test(sk.bg), sk);
     await pick('player/decoding'); await p.waitForTimeout(200);
     check(`${lang}: the rail picks a sub-group`, /#\/settings\/player\/decoding$/.test(p.url()) && (await p.$$eval('#player .set-sub:not([hidden])', (e) => e.map((x) => x.dataset.sub).join())) === 'decoding');
+    // (Harbor's subtitle page: the sample line over the style rows, following them; the dot's and the floating
+    // window's switches; «Never auto-select tracks containing» typed, its words as chips, shared with audio.)
+    await pick('player/subtitles'); await p.waitForSelector('#player .kt-subprev', { timeout: 8000 }); await p.waitForTimeout(300);
+    const sub = await p.evaluate(async () => { const q = (s) => document.querySelector(`#player ${s}`); const line = () => q('.kt-subprev-line span'); const pv = q('.kt-subprev'); const first = q('.pp-group[data-g="subSize"] .row, .pp-group[data-g="subSize"] .vs');
+      const before = !!(pv && first && (pv.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING));
+      const op = q('.kt-vs-subOpacity input[type=range]'); if (op) { op.value = '60'; op.dispatchEvent(new Event('input', { bubbles: true })); } await new Promise((r) => setTimeout(r, 60));
+      const sw = (k) => q(`[data-pref="${k}"] input[role=switch]`);
+      const bw = q('.kt-blockwords'); bw.value = 'Commentary, descriptive'; bw.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 60));
+      const kept = JSON.parse(localStorage.getItem('kt.player')); bw.value = 'commentary'; bw.dispatchEvent(new Event('input', { bubbles: true }));
+      return { before, op: line()?.style.opacity, dot: sw('subIndicator')?.checked, pip: sw('subShowInPip')?.checked, words: kept.trackBlockWords, chips: [...document.querySelectorAll('#player .kt-blockwords-chips .chip')].map((c) => c.textContent), opKept: kept.subOpacity, outlineLabel: [...document.querySelectorAll('#player .pp-group[data-g="subSize"] .row')].some((r) => r.querySelector('.pick-btn')) }; });
+    check(`${lang}: Subtitles: the live sample over the style rows, following «Text opacity»`, sub.before && sub.op === '0.6' && sub.opKept === 60, sub);
+    check(`${lang}: Subtitles: the dot and floating-window switches on by default; block words kept lower case, shown as chips`, sub.dot === true && sub.pip === true && JSON.stringify(sub.words) === '["commentary","descriptive"]' && sub.chips.length === 1, sub);
     // A row's choice: on its line, the control at the end, not a bar across the page.
     await pick('general'); await p.waitForTimeout(200);
     const r = await p.evaluate(() => { const row = [...document.querySelectorAll('#general .row')].find((x) => x.querySelector('.pick-btn')); const a = row.querySelector('span').getBoundingClientRect(), b = row.querySelector('.pick-btn').getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 12, w: b.width, rw: row.getBoundingClientRect().width }; });

@@ -77,7 +77,9 @@ export interface PlayerPrefs {
   sysFontsOnce?: boolean; bgOnce?: boolean;
   /** Subtitles (other players'): italic, outline colour and width, background opacity, the second track's
    *  position and size, timing stretched (a 25 fps file on a 23.976 video), the line direction kept left-to-right. */
-  subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; subSpeed: number; /** The subtitle file's frame rate (subFps.ts): 'default', 'auto' or a rate. */ subFps: string; subForceLtr: boolean;
+  subItalic: boolean; subOutline: string; subOutlineWidth: number; subBgOpacity: number; subSpeed: number;
+  /** The whole line's opacity, 20–100 % (Harbor's «Text opacity»), the box's colour, the green dot on the subtitles button while one is on, and the words that keep a subtitle or audio track from being chosen by itself. */
+  subOpacity: number; subBoxColor: string; subIndicator: boolean; trackBlockWords: string[]; /** (S17) The subtitle on screen copied into the browser's picture-in-picture window. */ subShowInPip: boolean; /** The subtitle file's frame rate (subFps.ts): 'default', 'auto' or a rate. */ subFps: string; subForceLtr: boolean;
   /** Audio (another player's): a 10-band equaliser and its preamp, a preset's name, loudness evened out (night mode), mono,
    *  left/right balance, the sound delayed against the picture. */
   eqOn: boolean; eq: EqBands; eqPreamp: number; eqPreset: string; /** The sound preset (audioPreset.ts). */ audioPreset: import('./audioPreset').AudioPreset; normalize: boolean; mono: boolean; balance: number; audioDelay: number;
@@ -130,7 +132,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   bar: ['skip', 'speed', 'frames', 'cut', 'aspect', 'shot', 'pip'], accent: '', seekStyle: 'thin', controlsDim: 55, showTitle: true, chapterMarks: true, controlSize: 'normal', hwdec: 'hw', deband: false, gpuNext: false, decodeRetrySw: true, mpvAssRes: 'screen', mpvAssScale: false, yuv420p: false, matchRefresh: false, hdrToSdr: true, displayPanel: 'auto', rtxHdr: false, rtxVsr: false, d3d11Flip: true, hdrDisplay: false, mpvSeparate: false, mpvMonitor: '', audioDevice: '', mpvCacheDir: '', pcRenderer: 'gpu-next', motionInterp: false, mpvQuality: 'balanced', toneMapping: '', sdrBoost: false, svp: false, svpVpy: '', svpScope: 'all', svpTarget: 'double', anime4k: false, anime4kMode: 'A', anime4kTier: 'hq', anime4kAnimeOnly: true, shaders: {}, audioLangs: [], audioOriginal: false, audioChannels: 'auto', autoSubs: false, frameSubs: false, frameFormat: 'png',
   repeat: 'off', closeAtEnd: false, rememberBrightness: false, brightness: 1, backgroundPlay: false, pipOnLeave: true,
   topTools: ['chapters'], shotOpens: 'sheet', portraitTools: [], seekBelowButtons: false, singleTap: 'controls', pcClick: 'playpause', recoverBlack: true, recoverStuck: true, statsAtOpen: false, stallWait: 0, streamCheck: false, stubCheck: true, confirmLeave: false, panZoomed: true, subtitleSwipe: true, rememberAspect: true, autoQueueFolder: true, immersive: 'both', reduceMotion: false, glassControls: false, alwaysDark: true, mpvConf: '',
-  subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subFps: 'default', subForceLtr: false,
+  subItalic: false, subOutline: '#000000', subOutlineWidth: 2, subBgOpacity: 60, subSpeed: 1, subOpacity: 100, subBoxColor: '#000000', subIndicator: true, trackBlockWords: ['commentary'], subShowInPip: true, subFps: 'default', subForceLtr: false,
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customButtons: [],
@@ -155,7 +157,7 @@ function load(): PlayerPrefs {
     // turned off once, the reader may turn it back on.)
     if (!p.bgOnce) { p.backgroundPlay = false; p.bgOnce = true; }
     // (A1: the subtitle place and outline kept in mpv's ranges, subStyle.ts SUB_RANGES.)
-    for (const [k, hi] of [['subPos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number));
+    for (const [k, hi] of [['subPos', 150], ['subOutlineWidth', 20]] as const) if (typeof p[k] === 'number') p[k] = Math.max(0, Math.min(hi, p[k] as number)); if (typeof p.subOpacity === 'number') p.subOpacity = Math.max(20, Math.min(100, p.subOpacity));
     // (S9: the second track's place and size folded into the dual subtitles' prefs, subPrefs.ts; written back at once.)
     if (foldLegacy(p as Record<string, unknown>)) try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* full */ }
     return { ...DEFAULT_PREFS, ...p, filters: { ...DEFAULT_FILTERS, ...(p.filters ?? {}) } };

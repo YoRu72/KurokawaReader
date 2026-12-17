@@ -6055,4 +6055,13 @@ export const ko: Partial<Strings> = {
   iconSeekFwd: "앞으로 이동",
   iconTooBig: "그림이 너무 큽니다(최대 2MB)",
   iconBad: "그림을 읽을 수 없습니다",
+  subOpacity: "글자 불투명도",
+  subBoxColor: "상자 색",
+  subIndicator: "자막 켜짐 표시 점",
+  subIndicatorHint: "자막이 켜져 있는 동안 플레이어의 자막 버튼에 작은 초록 점을 표시합니다.",
+  subBlockWords: "다음을 포함한 트랙은 자동 선택 안 함",
+  subBlockWordsHint: "이름에 이 단어 중 하나가 들어간 자막·오디오 트랙은 자동 선택에서 건너뜁니다. 직접 고를 수는 있습니다.",
+  subBlockWordsPh: "commentary, 해설",
+  subShowInPip: "PIP 화면에 자막",
+  subShowInPipHint: "화면의 자막을 떠 있는 창에도 표시합니다.",
 };

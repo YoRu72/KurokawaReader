@@ -7111,4 +7111,13 @@ export const ar: Partial<Strings> = {
   iconSeekFwd: "تقدّم",
   iconTooBig: "الصورة كبيرة جدًّا (2 ميغابايت على الأكثر)",
   iconBad: "تعذّرت قراءة الصورة",
+  subOpacity: "عتمة النص",
+  subBoxColor: "لون الصندوق",
+  subIndicator: "نقطة تشغيل الترجمة",
+  subIndicatorHint: "نقطة خضراء صغيرة على زر الترجمة في المشغّل ما دامت ترجمة مشغّلة.",
+  subBlockWords: "لا تختر تلقائيًا المسارات التي تحوي",
+  subBlockWordsHint: "تُتخطّى مسارات الترجمة والصوت التي يحوي اسمها إحدى هذه الكلمات عند الاختيار التلقائي. ويمكنك اختيارها بنفسك.",
+  subBlockWordsPh: "commentary، تعليق",
+  subShowInPip: "الترجمة في النافذة العائمة",
+  subShowInPipHint: "تظهر الترجمة المعروضة في النافذة العائمة أيضًا.",
 };

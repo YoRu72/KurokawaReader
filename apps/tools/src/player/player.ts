@@ -41,6 +41,7 @@ import type { Task } from '../engine/types';
 import * as Q from '../library/queue';
 import { getPrefs, updatePrefs, isPhone, memoryOf, remember, history, DEFAULT_FILTERS, type PlayerPrefs, type Bookmark, type TapAction } from './prefs';
 import { subPrefs, setSubPrefs } from './subPrefs';
+import { rgbA, textOpacity, avoidBlockedAudio, blockWords } from './subLook';
 import { parseCues, cuesAt, sniffFormat, decodeSubtitle, createAssRenderer, langOfTrack, cuesToSrt, type Cue, type AssRenderer } from './subs';
 import { request } from '../http';
 import { ktPlugin } from '../native';
@@ -769,7 +770,11 @@ export function openPlayer(src: PlayerSource): void {
   type ATL = { length: number; [i: number]: { enabled: boolean; label: string; language: string } };
   const trackList = (a: ATL) => Array.from({ length: a.length }, (_x, i) => ({ lang: a[i].language || '', label: a[i].label || '' }));
   let trackRestored = false;
-  const restoreTrack = () => { if (trackRestored || !tAudio?.track) return; const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || a.length < 2) return; trackRestored = true; const i = matchTrack(tAudio.track, trackList(a)); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
+  // (S14) None remembered: a track chosen by itself whose name holds a «Never auto-select» word (a commentary) is
+  // swapped for another of its language, else the best of the reader's (subLook.ts avoidBlockedAudio).
+  const avoidBlocked = (a: ATL) => { trackRestored = true; const words = getPrefs().trackBlockWords; if (!words?.length) return;
+    let cur = -1; for (let k = 0; k < a.length; k++) if (a[k].enabled) cur = k; const i = avoidBlockedAudio(trackList(a), cur, blockWords(words), getPrefs().audioLangs ?? []); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
+  const restoreTrack = () => { if (trackRestored) return; const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || a.length < 2) return; if (!tAudio?.track) { avoidBlocked(a); return; } trackRestored = true; const i = matchTrack(tAudio.track, trackList(a)); if (i >= 0 && !a[i].enabled) for (let k = 0; k < a.length; k++) a[k].enabled = k === i; };
   const keepTrack = (i: number) => { const a = (video as HTMLVideoElement & { audioTracks?: ATL }).audioTracks; if (!a || i < 0 || i >= a.length) return; trackRestored = true; rememberTitleAudio(titleKey, { track: { lang: a[i].language || '', label: a[i].label || '', i } }); };
   if (mpv) mpv.onTracks(restoreTrack); else video.addEventListener('loadedmetadata', restoreTrack);
 
@@ -975,7 +980,7 @@ export function openPlayer(src: PlayerSource): void {
     let cell: number | undefined;
     try { const [C, FR] = await Promise.all([import('./clipArgs'), import('./fontResolve')]); const b = fam === FR.UTHMAN_SUB_FONT ? await (await import('./fontSources')).bundledFileBytes() : (await (await import('./fonts')).fontFiles([fam]))[fam]; cell = (b && C.fontCell(b)) || undefined; } catch { /* Inter's, then */ }
     const viewH = parseFloat(getComputedStyle(root).getPropertyValue('--vr-h')) || undefined;
-    const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
+    const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
     const two = by === 'page' ? S.secondary : null;
     return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place, scale: sp.second.scale } } : {}) };
   }
@@ -1083,22 +1088,24 @@ export function openPlayer(src: PlayerSource): void {
     const em = (sc = 1) => (viewH > 0 ? Math.min(sc === 1 ? 84 : 96, Math.max(sc === 1 ? 15 : 11, viewH * 0.058 * k * sc)) * px : hh * 0.058 * k * sc);
     const al = !pc ? 'center' : document.documentElement.dir === 'rtl' && sp.align !== 'center' ? (sp.align === 'left' ? 'right' : 'left') : sp.align;
     const x = al === 'left' ? w * 0.04 : al === 'right' ? w * 0.96 : w / 2; const ow = Math.max(0, P.subOutlineWidth) * px;
-    g.save(); g.direction = 'inherit'; g.textAlign = al; g.textBaseline = 'bottom'; g.lineJoin = 'round';
+    g.save(); g.direction = 'inherit'; g.textAlign = al; g.textBaseline = 'bottom'; g.lineJoin = 'round'; g.globalAlpha = textOpacity(P.subOpacity);
     const line = (ln: string, y: number, size: number) => {
       g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '800' : '600'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', 'Inter', sans-serif`;
-      if (P.subBackground === 'box') { const m = g.measureText(ln).width; const l0 = al === 'left' ? x : al === 'right' ? x - m : x - m / 2; g.fillStyle = `rgba(0,0,0,${P.subBgOpacity / 100})`; g.fillRect(l0 - 8 * px, y - size * 1.3 - px, m + 16 * px, size * 1.3 + 2 * px); }
-      if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 0.6; g.strokeStyle = P.subOutline; g.strokeText(ln, x, y - size * 0.15); }
+      // (The page's edges — anime.css .kt-cue —: the box in its colour, padded .18 / .5 em and rounded .25 em; the
+      // outline's ring as a stroke twice its width under the fill; Harbor's three shadows.)
+      if (P.subBackground === 'box') { const m = g.measureText(ln).width; const l0 = al === 'left' ? x : al === 'right' ? x - m : x - m / 2; const py = size * 0.18, pxx = size * 0.5; g.fillStyle = rgbA(P.subBoxColor, P.subBgOpacity / 100); g.beginPath(); g.roundRect(l0 - pxx, y - size * 1.2 - py, m + 2 * pxx, size * 1.2 + 2 * py, size * 0.25); g.fill(); }
+      if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 2; g.strokeStyle = P.subOutline; g.strokeText(ln, x, y - size * 0.12); }
       g.fillStyle = P.subColor;
-      if (P.subBackground === 'shadow') { for (const [c, b0, dy] of [[P.subOutline, ow, 0], [P.subOutline, ow * 1.5, 0], ['rgba(0,0,0,.8)', 3 * px, 2 * px]] as [string, number, number][]) { g.shadowColor = c; g.shadowBlur = b0; g.shadowOffsetY = dy; g.fillText(ln, x, y - size * 0.15); } g.shadowColor = 'transparent'; }
-      else g.fillText(ln, x, y - size * 0.15);
+      if (P.subBackground === 'shadow') { for (const [a0, b0, dy] of [[0.95, 2, 1], [0.85, 6, 2], [0.55, 18, 0]] as [number, number, number][]) { g.shadowColor = `rgba(0,0,0,${a0})`; g.shadowBlur = b0 * px; g.shadowOffsetY = dy * px; g.fillText(ln, x, y - size * 0.12); } g.shadowColor = 'transparent'; }
+      else g.fillText(ln, x, y - size * 0.12);
     };
-    // (Each line 1.3 em tall, its text's foot 0.15 em above the line's; the lines of a cue upward from the foot of the box.)
-    const block = (ls: [string, number][], foot: number) => { let y = foot; for (const [ln, size] of [...ls].reverse()) { line(ln, y, size); y -= size * 1.3 + (pc ? sp.spacing * px : 0) + 2 * px; } };
+    // (Each line 1.2 em tall, its text's foot 0.12 em above the line's; the lines of a cue upward from the foot of the box.)
+    const block = (ls: [string, number][], foot: number) => { let y = foot; for (const [ln, size] of [...ls].reverse()) { line(ln, y, size); y -= size * 1.2 + (pc ? sp.spacing * px : 0) + 2 * px; } };
     const split = (cs: typeof now, size: number): [string, number][] => cs.flatMap((c) => S.plain(c.text).split('\n').map((l) => [l, size] as [string, number]));
     const main = split(two ? now : now.filter((c) => !c.top), em()); const topOnes = two ? split(now2, em(sp.second.scale)) : split(now.filter((c) => c.top), em());
     const foot = hh - hh * (0.05 + Math.max(0, 100 - P.subPos) / 100);
     if (two && sp.second.place === 'above') block([...topOnes, ...main], foot);
-    else { block(main, foot); if (topOnes.length) { const tall = topOnes.reduce((a2, [, sz]) => a2 + sz * 1.3 + 2 * px, 0); block(topOnes, hh * 0.05 + tall); } }
+    else { block(main, foot); if (topOnes.length) { const tall = topOnes.reduce((a2, [, sz]) => a2 + sz * 1.2 + 2 * px, 0); block(topOnes, hh * 0.05 + tall); } }
     g.restore();
   }
   // (The floating window: on a phone the whole app shrinks around the player — the web view has none of its own —;
@@ -1113,6 +1120,11 @@ export function openPlayer(src: PlayerSource): void {
     if (mpv?.canPip()) { try { await mpv.pip(!mpv.inPip()); } catch { toast(t('pipFailed'), 'error'); } return; }
     try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await video.requestPictureInPicture(); } catch { toast(t('pipFailed'), 'error'); }
   }
+  // (S17) The browser's floating window: the line on screen copied in while it is open, when asked (pipSubs.ts).
+  if (!mpv) { let stopPip: (() => void) | null = null;
+    const pipText = (): string => { const page = [subTop, subBox].map((b) => (b.innerText || '').trim()).filter(Boolean).join('\n'); if (page || !S.current?.ass) return page; return cuesAt(S.current.cues, (video.currentTime - S.subDelay) / S.speedNow()).map((c) => S.plain(c.text)).join('\n'); };
+    listen(video, 'enterpictureinpicture', () => { if (getPrefs().subShowInPip !== false) void import('./pipSubs').then((m) => { stopPip?.(); stopPip = m.startPipSubs(video, pipText); }); });
+    listen(video, 'leavepictureinpicture', () => { stopPip?.(); stopPip = null; }); }
   const pipArm = (on: boolean) => { if (nativePip()) void pipPlug()!.pipAuto?.({ on: on && getPrefs().pipOnLeave !== false, ...dims(), actions: true, playing: !video.paused }).catch(() => undefined); };
   // (A11) The floating window's buttons (KtPlugin pipParams): back 10 s, play or pause, on 10 s.
   listen(window, 'ktpipaction', (e: CustomEvent<string>) => { if (!root.classList.contains('kt-pip')) return; if (e.detail === 'toggle') toggle(); else if (e.detail === 'back') seekBy(-10, true); else if (e.detail === 'fwd') seekBy(10, true); });

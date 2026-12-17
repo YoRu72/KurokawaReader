@@ -14,13 +14,13 @@ export interface SecondCand extends SubCand { codec?: string }
 export const canBeSecond = (c: SecondCand | null | undefined): boolean => !!c && !isPictureCodec(c.codec);
 
 /** The track the second line should show now (its id), or null. `primaryId`: the main subtitle's. */
-export function wantedSecond<T extends SecondCand>(cands: T[], choice: SecondChoice, lang: string, primaryId: string | null): string | null {
+export function wantedSecond<T extends SecondCand>(cands: T[], choice: SecondChoice, lang: string, primaryId: string | null, block?: string[]): string | null {
   if (!primaryId) return null;
   let want: string | null;
   if (choice === 'auto') {
     if (!lang.trim()) return null;
     const pool = cands.filter((c) => c.id !== primaryId && canBeSecond(c) && !isForcedTrack(c) && langScore(c.lang, [lang]) >= 0);
-    want = pickSubtitle(pool, [lang])?.id ?? null;
+    want = pickSubtitle(pool, [lang], { block })?.id ?? null;
   } else want = choice;
   const tr = cands.find((c) => c.id === want) ?? null;
   return tr && tr.id !== primaryId && canBeSecond(tr) ? tr.id : null;

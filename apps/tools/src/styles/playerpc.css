@@ -672,7 +672,7 @@ html.pc .kt-player.pcx .pcx-sb-colours { gap: 8px; padding: 0 8px; }
 html.pc .kt-player.pcx .pcx-sb .pcx-sb-sw { width: 24px; height: 24px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); transition: transform .12s; }
 html.pc .kt-player.pcx .pcx-sb .pcx-sb-sw:hover { transform: scale(1.1); }
 html.pc .kt-player.pcx .pcx-sb .pcx-sb-sw.on { box-shadow: 0 0 0 2px #fff; }
-html.pc .kt-player.pcx .pcx-sb-any { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; }
+html.pc .kt-player.pcx :is(.pcx-sb-any, .pcx-sb-boxcol) { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; }
 html.pc .kt-player.pcx .pcx-sb-looks { gap: 8px; padding: 0 4px; }
 html.pc .kt-player.pcx .pcx-sb .pcx-sb-look { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; font-weight: 600; color: rgb(255 255 255 / .65); }
 html.pc .kt-player.pcx .pcx-sb .pcx-sb-look.on { background: #1f2024; color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); }
@@ -750,7 +750,7 @@ html.pc .kt-player.pcx .pcx-ls-foot { display: flex; align-items: center; gap: 8
 /* ---- plain lines: across the picture and the room between lines (the appearance bar) */
 html.pc .kt-player[data-sub-align='left'] .kt-subs { align-items: flex-start; text-align: left; }
 html.pc .kt-player[data-sub-align='right'] .kt-subs { align-items: flex-end; text-align: right; }
-html.pc .kt-player .kt-cue { line-height: calc(1.3em + var(--sub-spacing, 0px)); }
+html.pc .kt-player .kt-cue { line-height: calc(1.2em + var(--sub-spacing, 0px)); }
 html.pc[dir='rtl'] .kt-player[data-sub-align='left'] .kt-subs { align-items: flex-end; }
 html.pc[dir='rtl'] .kt-player[data-sub-align='right'] .kt-subs { align-items: flex-start; }
 /* (each column fades at its foot while more is below) */
@@ -785,3 +785,5 @@ html.pc .kt-player.pcx .pcx-zoom-row { display: flex; align-items: center; gap: 
 html.pc .kt-player.pcx .pcx-zoom-l { flex: 1; font-size: 13.5px; color: rgb(255 255 255 / .8); }
 html.pc .kt-player.pcx .pcx-zoom-v { min-width: 4.5em; text-align: center; font: 600 13px var(--font-ui); font-variant-numeric: tabular-nums; }
 html.pc .kt-player.pcx .pcx-pop .pcx-zoom-b { width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }
+/* (S13) The subtitles button holds its on-dot. */
+html.pc .kt-player.pcx .pcx-top-r > button[data-icon="subtitles"], html.pc .kt-player.pcx button[data-icon="subtitles"][data-ctl] { position: relative; }

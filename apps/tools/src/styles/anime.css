@@ -116,11 +116,8 @@
 .kt-player.skip-on .kt-subs:not(.top) { bottom: max(calc(var(--vr-b, 0px) + var(--vr-h, 100%) * (.05 + var(--sub-lift))), calc(40px + 48px + 16px + var(--safe-bottom, 0px))); }
 /* (Inside the picture, above the controls only where the picture reaches under them.) */
 /* (Sized from the picture, as players do — about a nineteenth of its height —, not from the screen.) */
-.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.3 var(--sub-font) 'KT Uthman', 'Inter'; color: var(--sub-color); padding: 1px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kt-cue { font: 600 clamp(15px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100), 84px) / 1.2 var(--sub-font) 'KT Uthman', 'Inter'; color: var(--sub-color); letter-spacing: -.005em; padding: 1px 8px; border-radius: .25em; max-width: 80%; opacity: var(--sub-op, 1); white-space: pre-wrap; overflow-wrap: anywhere; }
 .kt-player.sub-bold .kt-cue { font-weight: 800; }
-.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 10px rgb(0 0 0 / .8); }
-.kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / .6); }
-.kt-player[data-sub-bg='none'] .kt-cue { text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
 .kt-top, .kt-bottom { position: absolute; inset-inline: 0; display: flex; flex-direction: column; gap: 6px; padding: calc(10px + var(--safe-top, 0px)) 12px 10px; transition: opacity .25s, transform .25s; z-index: 2; }
 .kt-top { top: 0; flex-direction: row; align-items: center; gap: 8px; background: linear-gradient(rgb(0 0 0 / .65), transparent); }
 .kt-bottom { bottom: 0; padding-bottom: calc(14px + var(--safe-bottom, 0px)); background: linear-gradient(transparent, rgb(0 0 0 / .7)); }
@@ -331,13 +328,17 @@ html.pc .tf-cat > summary { min-height: 40px; }
 /* The player, round 3 (other players'): subtitle outline and opacity, a second track on top, the seek
    ripple, previews over the bar, bookmarks on it, a clock, the equaliser, «sound only». */
 .kt-player { --sub-outline: #000; --sub-outline-w: 2px; --sub-bg-a: .6; --sub2-scale: .85; }
-.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 0 var(--sub-outline-w) var(--sub-outline), 0 0 calc(var(--sub-outline-w) * 1.5) var(--sub-outline), 0 2px 3px rgb(0 0 0 / .8); }
-.kt-player[data-sub-bg='none'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
-.kt-player[data-sub-bg='box'] .kt-cue { background: rgb(0 0 0 / var(--sub-bg-a)); }
+/* (Harbor's edges: a soft three-layer shadow; an outline as a ring of hard shadows round the letters — subLook.ts
+   outlineRing —, a stroke only past 6 px; a box in its colour at its opacity, padded in ems, rounded, the picture
+   blurred a little behind it.) */
+.kt-player[data-sub-bg='shadow'] .kt-cue { text-shadow: 0 1px 2px rgb(0 0 0 / .95), 0 2px 6px rgb(0 0 0 / .85), 0 0 18px rgb(0 0 0 / .55); }
+.kt-player[data-sub-bg='none'] .kt-cue { text-shadow: var(--sub-ring, none); }
+.kt-player[data-sub-bg='none'][data-sub-ring='wide'] .kt-cue { text-shadow: none; -webkit-text-stroke: calc(var(--sub-outline-w) * .6) var(--sub-outline); paint-order: stroke fill; }
+.kt-player[data-sub-bg='box'] .kt-cue { background: var(--sub-box-bg, rgb(0 0 0 / var(--sub-bg-a))); padding: .18em .5em; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .kt-player.sub-italic .kt-cue { font-style: italic; }
 /* (S9) The second subtitle: at the top of the picture, or just above the main line (drawn in the main box, first),
    at its own size against the main one. */
-.kt-player .kt-cue.kt-cue2 { font-size: clamp(11px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-scale)), 96px); opacity: .92; }
+.kt-player .kt-cue.kt-cue2 { font-size: clamp(11px, calc(var(--vr-h, 540px) * .058 * var(--sub-size) / 100 * var(--sub2-scale)), 96px); opacity: calc(.92 * var(--sub-op, 1)); }
 .kt-subs .kt-cue { pointer-events: auto; }
 .kt-cue .kt-lat { font-family: var(--sub-font-lat, 'Inter'); }
 .kt-clock { font: 600 14px var(--font-ui); opacity: .85; padding: 0 6px; }
@@ -1236,7 +1237,9 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .sub-lang-row > .icon-btn { flex: none; min-width: 40px; min-height: 40px; }
 .sub-auto-box { margin-top: 16px; display: flex; flex-direction: column; gap: 4px; }
 .sub-auto-box .switch-row > span { display: flex; flex-direction: column; gap: 2px; }
-.kt-top button[data-icon="subtitles"] { position: relative; }
+.kt-top button[data-icon="subtitles"], .kt-player button[data-icon="subtitles"] { position: relative; }
+/* (S13, Harbor's) A small green dot while a subtitle is on — not over the count of the ones found. */
+.kt-player.kt-sub-on:not(.no-subdot) button[data-icon="subtitles"]:not(:has(.kt-dot))::after { content: ''; position: absolute; top: 9px; inset-inline-end: 9px; width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .45); pointer-events: none; }
 .kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/16px var(--font-ui); text-align: center; pointer-events: none; }
 .kt-auto-row { gap: 12px; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; } .kt-auto-row .name { overflow-wrap: anywhere; }
 .kt-auto-wait { display: flex; align-items: center; gap: 8px; }
@@ -2119,3 +2122,10 @@ html:not(.pc) .kt-advisory .kt-adv-ignore { min-height: 48px; }
 html:not(.pc) .kt-icon-acts > :is(.btn, .chip) { min-height: 48px; }
 /* (A phone: the advisory above the bottom bar, the width of the screen, clear of the clock and the top tools.) */
 html:not(.pc) .kt-advisory, html:not(.pc) .kt-player.hide-ui .kt-advisory { top: auto; bottom: calc(var(--kt-bottom-h, 140px) + 12px); left: 12px; right: 12px; width: auto; }
+/* (S14) «Never auto-select tracks containing»: the words typed, shown as chips under the box. */
+.kt-blockwords-row { padding: 8px 0; }
+.kt-blockwords { box-sizing: border-box; width: 100%; max-width: 520px; min-height: 48px; }
+html.pc .kt-blockwords { min-height: 40px; }
+.kt-blockwords-chips { max-width: 520px; } .kt-blockwords-chips:empty { display: none; }
+.kt-blockwords-chips .chip { pointer-events: none; }
+.kt-blockwords-row > span { display: flex; flex-direction: column; gap: 4px; }

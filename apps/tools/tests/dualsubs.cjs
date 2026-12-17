@@ -25,6 +25,7 @@ ok('«2nd» chosen: that track', D.wantedSecond(tr, 'page:fr.srt:9', 'en', 'mpv:
 ok('«2nd» chosen: a picture subtitle refused', D.wantedSecond(tr, 'mpv:4', 'en', 'mpv:1') === null);
 ok('«2nd» chosen: the main one refused', D.wantedSecond(tr, 'mpv:1', 'en', 'mpv:1') === null);
 ok('«2nd» cleared: none, whatever the language', D.wantedSecond(tr, null, 'en', 'mpv:1') === null);
+ok('auto: the reader\'s «Never auto-select» words skip a track', D.wantedSecond(tr, 'auto', 'en', 'mpv:1', ['full']) === null && D.wantedSecond([...tr, { id: 'mpv:5', lang: 'eng', title: 'Dialogue', codec: 'ass' }], 'auto', 'en', 'mpv:1', ['full']) === 'mpv:5');
 const rows = (o, pos, size, vis) => Object.fromEntries(D.secondRows({ lang: 'en', place: 'top', scale: 0.85, ...o }, pos, size, vis));
 ok('mpv: top → secondary-sub-pos 0', rows({}, 100, 100)['secondary-sub-pos'] === '0');
 ok('mpv: above the main line → main place − 8 (kept in 0–100)', rows({ place: 'above' }, 95, 100)['secondary-sub-pos'] === '87' && rows({ place: 'above' }, 140, 100)['secondary-sub-pos'] === '100');

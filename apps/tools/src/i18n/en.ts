@@ -7116,6 +7116,15 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   iconSeekFwd: "Seek forward",
   iconTooBig: "That picture is too large (2 MB at most)",
   iconBad: "That picture could not be read",
+  subOpacity: "Text opacity",
+  subBoxColor: "Box colour",
+  subIndicator: "Subtitle indicator dot",
+  subIndicatorHint: "A small green dot on the player's subtitles button while a subtitle is on.",
+  subBlockWords: "Never auto-select tracks containing",
+  subBlockWordsHint: "Subtitle and audio tracks whose name holds one of these words are skipped when a track is chosen by itself. You can still pick them by hand.",
+  subBlockWordsPh: "commentary, descriptive",
+  subShowInPip: "Subtitles in picture-in-picture",
+  subShowInPipHint: "The subtitle on screen is shown in the floating window too.",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

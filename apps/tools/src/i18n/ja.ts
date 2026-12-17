@@ -6055,4 +6055,13 @@ export const ja: Partial<Strings> = {
   iconSeekFwd: "進む",
   iconTooBig: "画像が大きすぎます（最大 2 MB）",
   iconBad: "画像を読み込めませんでした",
+  subOpacity: "文字の不透明度",
+  subBoxColor: "ボックスの色",
+  subIndicator: "字幕オンの表示ドット",
+  subIndicatorHint: "字幕がオンの間、プレーヤーの字幕ボタンに小さな緑のドットを表示します。",
+  subBlockWords: "次を含むトラックは自動選択しない",
+  subBlockWordsHint: "名前にこれらの語を含む字幕・音声トラックは自動選択で飛ばされます。手動では選べます。",
+  subBlockWordsPh: "commentary, 解説",
+  subShowInPip: "ピクチャーインピクチャーで字幕",
+  subShowInPipHint: "表示中の字幕をフローティングウィンドウにも表示します。",
 };

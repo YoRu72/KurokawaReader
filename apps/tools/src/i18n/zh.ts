@@ -6055,4 +6055,13 @@ export const zh: Partial<Strings> = {
   iconSeekFwd: "前进",
   iconTooBig: "图片太大（最多 2 MB）",
   iconBad: "无法读取该图片",
+  subOpacity: "文字不透明度",
+  subBoxColor: "背景框颜色",
+  subIndicator: "字幕开启指示点",
+  subIndicatorHint: "字幕开启时，在播放器的字幕按钮上显示一个绿色小点。",
+  subBlockWords: "不自动选择包含以下内容的轨道",
+  subBlockWordsHint: "名称含有这些词的字幕和音频轨道在自动选择时会被跳过，仍可手动选择。",
+  subBlockWordsPh: "commentary, 解说",
+  subShowInPip: "画中画中显示字幕",
+  subShowInPipHint: "屏幕上的字幕也会显示在浮动窗口中。",
 };

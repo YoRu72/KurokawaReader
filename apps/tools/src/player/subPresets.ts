@@ -4,9 +4,10 @@
 export interface LookValues {
   background: 'none' | 'shadow' | 'box'; font: string; size: number; color: string; outline: string; outlineWidth: number;
   pos: number; align: 'left' | 'center' | 'right'; assMode: import('./subPrefs').AssMode; bgOpacity: number; spacing: number;
+  /** Text opacity (20–100 %) and the box's colour, as Harbor's presets keep them; a look saved before them has none. */ opacity?: number; boxColor?: string;
 }
 export interface SubLook { id: string; name: string; /** A seed's name is said in the reader's language. */ seed?: 'english' | 'foreign' | 'arabic'; values: LookValues }
-const base: LookValues = { background: 'shadow', font: '', size: 90, color: '#ffffff', outline: '#000000', outlineWidth: 2, pos: 100, align: 'center', assMode: 'no', bgOpacity: 60, spacing: 0 };
+const base: LookValues = { background: 'shadow', font: '', size: 90, color: '#ffffff', outline: '#000000', outlineWidth: 2, pos: 100, align: 'center', assMode: 'no', bgOpacity: 60, spacing: 0, opacity: 100, boxColor: '#000000' };
 export const SEED_LOOKS: SubLook[] = [
   { id: 'english', name: 'English', seed: 'english', values: { ...base } },
   { id: 'foreign', name: 'Foreign', seed: 'foreign', values: { ...base, background: 'none', size: 125, pos: 98 } },
@@ -14,14 +15,16 @@ export const SEED_LOOKS: SubLook[] = [
 ];
 export const MAX_LOOKS = 12;
 /** What the prefs hold now, as a look's values. */
-export interface StyleNow { subBackground: LookValues['background']; subFont: string; subSize: number; subColor: string; subOutline: string; subOutlineWidth: number; subPos: number; subBgOpacity: number }
+export interface StyleNow { subBackground: LookValues['background']; subFont: string; subSize: number; subColor: string; subOutline: string; subOutlineWidth: number; subPos: number; subBgOpacity: number; subOpacity?: number; subBoxColor?: string }
 export function snapshot(p: StyleNow, s: { align: LookValues['align']; assMode: LookValues['assMode']; spacing: number }): LookValues {
-  return { background: p.subBackground, font: p.subFont, size: p.subSize, color: p.subColor.toLowerCase(), outline: p.subOutline.toLowerCase(), outlineWidth: p.subOutlineWidth, pos: p.subPos, align: s.align, assMode: s.assMode, bgOpacity: p.subBgOpacity, spacing: s.spacing };
+  return { background: p.subBackground, font: p.subFont, size: p.subSize, color: p.subColor.toLowerCase(), outline: p.subOutline.toLowerCase(), outlineWidth: p.subOutlineWidth, pos: p.subPos, align: s.align, assMode: s.assMode, bgOpacity: p.subBgOpacity, spacing: s.spacing, opacity: p.subOpacity ?? 100, boxColor: (p.subBoxColor ?? '#000000').toLowerCase() };
 }
-export function matches(look: SubLook, now: LookValues): boolean { return (Object.keys(look.values) as (keyof LookValues)[]).every((k) => String(look.values[k]).toLowerCase() === String(now[k]).toLowerCase()); }
+/** (A look saved before opacity and box colour counts as opaque on black.) */
+const OLDER: Partial<LookValues> = { opacity: 100, boxColor: '#000000' };
+export function matches(look: SubLook, now: LookValues): boolean { const v = { ...OLDER, ...look.values }; return (Object.keys(v) as (keyof LookValues)[]).every((k) => String(v[k]).toLowerCase() === String(now[k]).toLowerCase()); }
 /** A look split into what the player's prefs and the subtitle prefs keep. */
 export function patchOf(v: LookValues): { prefs: Partial<StyleNow>; sub: { align: LookValues['align']; assMode: LookValues['assMode']; spacing: number } } {
-  return { prefs: { subBackground: v.background, subFont: v.font, subSize: v.size, subColor: v.color, subOutline: v.outline, subOutlineWidth: v.outlineWidth, subPos: v.pos, subBgOpacity: v.bgOpacity }, sub: { align: v.align, assMode: v.assMode, spacing: v.spacing } };
+  return { prefs: { subBackground: v.background, subFont: v.font, subSize: v.size, subColor: v.color, subOutline: v.outline, subOutlineWidth: v.outlineWidth, subPos: v.pos, subBgOpacity: v.bgOpacity, subOpacity: v.opacity ?? 100, subBoxColor: v.boxColor ?? '#000000' }, sub: { align: v.align, assMode: v.assMode, spacing: v.spacing } };
 }
 /** A new look named by the reader, kept after the others (the oldest past twelve let go). */
 export function addLook(list: SubLook[], name: string, v: LookValues): { list: SubLook[]; id: string } {
