@@ -46,6 +46,18 @@ const iMain = ass.indexOf(',Default,,0,0,0,,Main'), iSec = ass.indexOf(',Second,
 ok('second «above»: half size, the main line\'s place, written after the main lines (libass stacks it above); a top cue joins the main box', /Style: Second,Inter,29.9,.*,2,51,51,36,-1/.test(ass) && iMain > 0 && iSec > iMain && ass.includes(',Default,,0,0,0,,Sign'), ass);
 ass = C.cuesToStyledAss(cues, base, 720, { second: { cues: [{ start: 1, end: 2, text: 'Second' }], place: 'top', scale: 1 } });
 ok('second «top»: the top row, 5 % down', /Style: Second,Inter,59.7,.*,8,51,51,36,-1/.test(ass), ass);
+ass = C.cuesToStyledAss(cues, base, 720, { second: { cues: [{ start: 1, end: 2, text: 'Second' }], place: 'pos', pos: 40, scale: 1 } });
+ok('second at its own place (40): the top row, its top edge 40 % down (288 of 720), not at the top', /Style: Second,Inter,59.7,.*,8,51,51,288,-1/.test(ass), ass.split('\n').filter((l) => l.startsWith('Style: Second')));
+ok('second at its own place past the bottom (150): kept on the picture (95 %)', /Style: Second,[^\n]*,8,51,51,684,-1/.test(C.cuesToStyledAss(cues, base, 720, { second: { cues: [{ start: 1, end: 2, text: 'S' }], place: 'pos', pos: 150, scale: 1 } })));
+ok('second: drawn at .92 of the line\'s opacity, as the page\'s .kt-cue2 (alpha 14)', /Style: Second,Inter,59.7,&H1400CCFF&/.test(ass), ass.split('\n').filter((l) => l.startsWith('Style: Second')));
+L = C.plainLook({ ...base, colorAlpha: 0.5, outlineAlpha: 0.25 }, 720);
+ok('the text colour\'s and the outline colour\'s own opacity: 50 % → alpha 80, 25 % → BF', L.primary === '&H8000CCFF&' && L.outlineColour === '&HBF302010&', L);
+L = C.plainLook({ ...base, colorAlpha: 0.5, opacity: 0.5 }, 720);
+ok('the whole line\'s opacity times the colour\'s: 50 % × 50 % → alpha BF', L.primary === '&HBF00CCFF&', L);
+L = C.plainLook({ ...base, background: 'box', boxColor: '#204060', bgOpacity: 1, opacity: 0.5 }, 720);
+ok('the box in its own colour at the box and line opacity (#204060, 100 % × 50 % → &H80604020&)', L.outlineColour === '&H80604020&', L);
+const fo2 = C.assInStyle('[Script Info]\nScriptType: v4.00+\nPlayResY: 720\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi\n', { ...base, assMode: 'force', colorAlpha: 0.5 });
+ok('a styled track in the viewer\'s look takes the text colour\'s opacity too', /^Style: Default,[^,]*,[^,]*,&H80/m.test(fo2), fo2.split('\n').filter((l) => l.startsWith('Style')));
 ok('forceStyle: the same look as libass options', /FontSize=59.7,.*BorderStyle=1,Bold=0,.*Alignment=2,MarginL=51,MarginR=51,MarginV=36/.test(C.forceStyle(base, 720)), C.forceStyle(base, 720));
 
 // A styled ASS as the mode takes it.

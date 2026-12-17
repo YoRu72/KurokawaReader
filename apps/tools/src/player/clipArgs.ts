@@ -322,6 +322,7 @@ export const shiftCues = (cues: Cue[], by: number): Cue[] => cues.map((c) => ({ 
 export interface SubStyle { font: string; size: number; color: string; outline: string; outlineWidth: number; bold: boolean; italic: boolean; pos: number; background: string;
   /** The box's opacity, 0–1 (the player's «Background opacity»). */ bgOpacity?: number;
   /** The whole line's opacity 0.2–1 («Text opacity») and the box's colour; left out, opaque and black. */ opacity?: number; boxColor?: string;
+  /** (REX) The text colour's and the outline colour's own opacity, 0–1 (times `opacity`); left out, solid. */ colorAlpha?: number; outlineAlpha?: number;
   /** Where the lines sit across, as seen on the picture (the page's right-to-left mirror already resolved). */ align?: 'left' | 'center' | 'right';
   /** mpv's sub-spacing (letter spacing, in its 720-line units); the page's line spacing has no ASS field. */ spacing?: number;
   /** Who draws the track in the player: the page's own lines (CSS; a loaded SRT/VTT) or mpv (the file's own text track). */ by?: 'page' | 'mpv';
@@ -330,7 +331,7 @@ export interface SubStyle { font: string; size: number; color: string; outline: 
   /** How a styled (ASS) track takes the style (subPrefs assMode): kept, resized, or in the viewer's look. */ assMode?: AssMode;
 }
 /** A second subtitle drawn with the main one (S9: the page's second line): its cues, its place, its size against the main. */
-export interface SecondLook { cues: Cue[]; place: 'top' | 'above'; scale: number }
+export interface SecondLook { cues: Cue[]; place: 'top' | 'above' | 'pos'; scale: number; /** Its own place ('pos'): 0 the top to 150, the page's top edge at that share of the picture (anime.css --sub2-pos, at most 95 %). */ pos?: number }
 const bgr = (hex: string, alpha = '00') => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex); return m ? `&H${alpha}${m[3]}${m[2]}${m[1]}&`.toUpperCase() : `&H${alpha}FFFFFF&`; };
 const alphaOf = (opacity: number) => Math.round((1 - Math.max(0, Math.min(1, opacity))) * 255).toString(16).padStart(2, '0').toUpperCase();
 /** Inter's (the app's Latin face) win box per em — measured: libass at 143 draws Inter's 100-unit em. */
@@ -352,12 +353,14 @@ export function fontCell(b: Uint8Array): number | null {
 export function plainLook(st: SubStyle, h0: number, w0 = Math.round((h0 * 16) / 9)) {
   const box = st.background === 'box'; const shadow = st.background === 'shadow'; const ow = Math.max(0, st.outlineWidth);
   const ax = st.align === 'left' ? 1 : st.align === 'right' ? 3 : 2; const r1 = (x: number) => Math.round(x * 10) / 10;
-  const op = st.opacity ?? 1; const boxColour = bgr(st.boxColor || '#000000', alphaOf((st.bgOpacity ?? 0.6) * op)); const primary = bgr(st.color, alphaOf(op)); const edge = bgr(st.outline, alphaOf(op));
+  const op = st.opacity ?? 1; const a01 = (v: number | undefined) => (v == null ? 1 : Math.max(0, Math.min(1, v)));
+  const boxColour = bgr(st.boxColor || '#000000', alphaOf((st.bgOpacity ?? 0.6) * op)); const primary = bgr(st.color, alphaOf(op * a01(st.colorAlpha))); const edge = bgr(st.outline, alphaOf(op * a01(st.outlineAlpha)));
+  /** The second line's text: the page draws it at .92 of the line's opacity (anime.css .kt-cue2). */ const primary2 = bgr(st.color, alphaOf(0.92 * op * a01(st.colorAlpha)));
   if (st.by === 'mpv') {
     const u = h0 / 720; const pos = Math.max(0, Math.min(150, st.pos));
     return { size: r1(32 * u * Math.min(4, Math.max(0.4, st.size / 100))), bold: st.bold ? -1 : 0, outline: r1(ow * u), shadow: shadow ? r1(1.4 * u) : 0, blur: 0,
       borderStyle: box ? 3 : 1, primary, outlineColour: box ? boxColour : edge, back: '&H80000000&', alignment: ax, marginX: Math.round(25 * u),
-      marginV: Math.max(0, Math.round(h0 - (h0 - 12 * u) * (pos / 100))), topMarginV: Math.round(12 * u), spacing: r1(Math.max(-10, Math.min(10, st.spacing ?? 0)) * u), second: (sc: number) => r1(32 * u * Math.min(4, Math.max(0.4, st.size / 100)) * sc) };
+      marginV: Math.max(0, Math.round(h0 - (h0 - 12 * u) * (pos / 100))), topMarginV: Math.round(12 * u), spacing: r1(Math.max(-10, Math.min(10, st.spacing ?? 0)) * u), primary2, second: (sc: number) => r1(32 * u * Math.min(4, Math.max(0.4, st.size / 100)) * sc) };
   }
   // (Screen pixels to the picture's: by the picture's height on screen when known, else as if it were 720 tall.)
   const px = st.viewH && st.viewH > 0 ? h0 / st.viewH : h0 / 720; const k = st.size / 100;
@@ -366,7 +369,7 @@ export function plainLook(st: SubStyle, h0: number, w0 = Math.round((h0 * 16) / 
   const cell = st.cell && st.cell > 0.5 && st.cell < 4 ? st.cell : INTER_CELL;
   return { size: r1(em * cell), bold: st.bold ? -1 : 0, outline: r1(box ? 4 * px : shadow ? ow * px * 0.5 : ow * px * 0.3), shadow: shadow ? r1(2 * px) : 0, blur: shadow ? r1(ow * px * 0.5) : 0,
     borderStyle: box ? 3 : 1, primary, outlineColour: box ? boxColour : edge, back: '&H33000000&', alignment: ax, marginX: Math.round(w0 * 0.04),
-    marginV: Math.round(h0 * (0.05 + Math.max(0, 100 - st.pos) / 100)), topMarginV: Math.round(h0 * 0.05), spacing: 0, second: (sc: number) => r1(em2(sc) * cell) };
+    marginV: Math.round(h0 * (0.05 + Math.max(0, 100 - st.pos) / 100)), topMarginV: Math.round(h0 * 0.05), spacing: 0, primary2, second: (sc: number) => r1(em2(sc) * cell) };
 }
 /** The player's look as libass's force_style (a burnt SRT/VTT). */
 export function forceStyle(st: SubStyle, h0: number, w0?: number): string {
@@ -378,10 +381,12 @@ export function forceStyle(st: SubStyle, h0: number, w0?: number): string {
 export function cuesToStyledAss(cues: Cue[], st: SubStyle, h0: number, o: { w0?: number; second?: SecondLook } = {}): string {
   const f = (s: number) => { s = Math.max(0, s); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60; return `${hh}:${String(m).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}`; };
   const w0 = o.w0 && o.w0 > 0 ? o.w0 : Math.round((h0 * 16) / 9); const L = plainLook(st, h0, w0); const font = (st.font || 'sans-serif').replace(/,/g, ' ');
-  const row = (name: string, size: number, align: number, mv: number) => `Style: ${name},${font},${size},${L.primary},&H000000FF&,${L.outlineColour},${L.back},${L.bold},${st.italic ? -1 : 0},0,0,100,100,${L.spacing},0,${L.borderStyle},${L.outline},${L.shadow},${align},${L.marginX},${L.marginX},${mv},-1`;
+  const row = (name: string, size: number, align: number, mv: number, primary = L.primary) => `Style: ${name},${font},${size},${primary},&H000000FF&,${L.outlineColour},${L.back},${L.bold},${st.italic ? -1 : 0},0,0,100,100,${L.spacing},0,${L.borderStyle},${L.outline},${L.shadow},${align},${L.marginX},${L.marginX},${mv},-1`;
   const sec = o.second?.cues.length ? o.second : null;
   const styles = [row('Default', L.size, L.alignment, L.marginV), row('Top', L.size, L.alignment + 6, L.topMarginV)];
-  if (sec) styles.push(row('Second', L.second(sec.scale), sec.place === 'top' ? L.alignment + 6 : L.alignment, sec.place === 'top' ? L.topMarginV : L.marginV));
+  // (Its own place: the top row with its top edge that share down the picture, as the page puts .kt-subs.top.)
+  if (sec) { const high = sec.place !== 'above'; const mv = sec.place === 'pos' ? Math.round(h0 * Math.min(0.95, Math.max(0, (sec.pos ?? 10) / 100))) : high ? L.topMarginV : L.marginV;
+    styles.push(row('Second', L.second(sec.scale), high ? L.alignment + 6 : L.alignment, mv, L.primary2)); }
   const pre = L.blur ? `{\\blur${L.blur}}` : '';
   const text = (s: string) => s.replace(/\r/g, '').replace(/<\/?(b|i|u)>/gi, (m0) => ({ '<b>': '{\\b1}', '</b>': '{\\b0}', '<i>': '{\\i1}', '</i>': '{\\i0}', '<u>': '{\\u1}', '</u>': '{\\u0}' } as Record<string, string>)[m0.toLowerCase()] ?? '').replace(/<[^>]+>/g, '').replace(/\n/g, '\\N');
   // (With a second line the page puts all the main lines in the bottom box. Its lines come after the main ones: libass
@@ -397,7 +402,7 @@ export function cuesToStyledAss(cues: Cue[], st: SubStyle, h0: number, o: { w0?:
  *  the viewer's size, colours, outline or box, bold, italic and alignment. Signs and typesetting are never touched. */
 export function assInStyle(text: string, st: SubStyle): string {
   const mode = st.assMode ?? 'no'; if (mode === 'no') return text;
-  const rs: ReaderStyle = { size: st.size, pos: st.pos, color: st.color, outline: st.outline, outlineWidth: st.outlineWidth, background: st.background === 'box' || st.background === 'shadow' ? st.background : 'none', bgOpacity: st.bgOpacity ?? 0.6, bold: st.bold, italic: st.italic, font: '', align: st.align, opacity: st.opacity, boxColor: st.boxColor };
+  const rs: ReaderStyle = { size: st.size, pos: st.pos, color: st.color, outline: st.outline, outlineWidth: st.outlineWidth, background: st.background === 'box' || st.background === 'shadow' ? st.background : 'none', bgOpacity: st.bgOpacity ?? 0.6, bold: st.bold, italic: st.italic, font: '', align: st.align, opacity: st.opacity, boxColor: st.boxColor, colorAlpha: st.colorAlpha, outlineAlpha: st.outlineAlpha };
   const patches = stylePatches(readAssHead(text), rs, mode); if (!Object.keys(patches).length) return text;
   // (libass holds a colour as 0xRRGGBBAA; a style line as &HAABBGGRR.)
   const colour = (n: number) => { const x = (n >>> 0).toString(16).padStart(8, '0').toUpperCase(); return `&H${x.slice(6, 8)}${x.slice(4, 6)}${x.slice(2, 4)}${x.slice(0, 2)}`; };

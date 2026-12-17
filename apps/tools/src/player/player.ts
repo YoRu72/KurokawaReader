@@ -1287,9 +1287,9 @@ export function openPlayer(src: PlayerSource): void {
     let cell: number | undefined;
     try { const [C, FR] = await Promise.all([import('./clipArgs'), import('./fontResolve')]); const b = fam === FR.UTHMAN_SUB_FONT ? await (await import('./fontSources')).bundledFileBytes() : (await (await import('./fonts')).fontFiles([fam]))[fam]; cell = (b && C.fontCell(b)) || undefined; } catch { /* Inter's, then */ }
     const viewH = parseFloat(getComputedStyle(root).getPropertyValue('--vr-h')) || undefined;
-    const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
+    const style = { font: fam, size: P.subSize, color: P.subColor, outline: P.subOutline, outlineWidth: P.subOutlineWidth, bold: P.subBold, italic: P.subItalic, pos: P.subPos, background: P.subBackground, bgOpacity: P.subBgOpacity / 100, opacity: (P.subOpacity ?? 100) / 100, boxColor: P.subBoxColor, colorAlpha: (P.subColorAlpha ?? 255) / 255, outlineAlpha: (P.subOutlineAlpha ?? 255) / 255, align, spacing: sp.spacing, by, viewH, cell, assMode: sp.assMode };
     const two = by === 'page' ? S.secondary : null;
-    return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place === 'above' ? 'above' : 'top', scale: sp.second.scale } } : {}) };
+    return { style, ...(two?.cues.length ? { second: { cues: two.cues, place: sp.second.place, scale: sp.second.scale, ...(sp.second.place === 'pos' ? { pos: sp.second.pos ?? 10 } : {}) } } : {}) };
   }
   async function saveFrame(o: { subs?: boolean; quiet?: () => void } = {}): Promise<void> {
     if (shotBusy) return; const subs = o.subs ?? getPrefs().frameSubs === true; const ext = shotExt(); const name = shotName(ext);
@@ -1395,24 +1395,32 @@ export function openPlayer(src: PlayerSource): void {
     const em = (sc = 1) => (viewH > 0 ? Math.min(sc === 1 ? 84 : 96, Math.max(sc === 1 ? 15 : 11, viewH * 0.058 * k * sc)) * px : hh * 0.058 * k * sc);
     const al = !pc ? 'center' : document.documentElement.dir === 'rtl' && sp.align !== 'center' ? (sp.align === 'left' ? 'right' : 'left') : sp.align;
     const x = al === 'left' ? w * 0.04 : al === 'right' ? w * 0.96 : w / 2; const ow = Math.max(0, P.subOutlineWidth) * px;
-    g.save(); g.direction = 'inherit'; g.textAlign = al; g.textBaseline = 'bottom'; g.lineJoin = 'round'; g.globalAlpha = textOpacity(P.subOpacity);
-    const line = (ln: string, y: number, size: number) => {
+    g.save(); g.direction = 'inherit'; g.textAlign = al; g.textBaseline = 'bottom'; g.lineJoin = 'round';
+    // (The text's and the outline's own opacity — the colour cards' alpha, as subtitles.ts's --sub-color and --sub-outline.)
+    const fill = rgbA(P.subColor, (P.subColorAlpha ?? 255) / 255); const edge = rgbA(P.subOutline, (P.subOutlineAlpha ?? 255) / 255); const a0 = textOpacity(P.subOpacity);
+    const line = (ln: string, y: number, size: number, two2: boolean) => {
+      g.globalAlpha = two2 ? 0.92 * a0 : a0; // (anime.css .kt-cue2: the second line at .92 of the line's opacity)
       g.font = `${P.subItalic ? 'italic ' : ''}${P.subBold ? '800' : '600'} ${size}px "${P.subFont || DEFAULT_SUB_FONT}", 'KT Uthman', 'Inter', sans-serif`;
       // (The page's edges — anime.css .kt-cue —: the box in its colour, padded .18 / .5 em and rounded .25 em; the
-      // outline's ring as a stroke twice its width under the fill; Harbor's three shadows.)
+      // outline's ring as a stroke twice its width under the fill; the shadow background's glow in the outline's colour
+      // (its width, 1.5 × its width) and the drop shadow of «Shadow offset».)
       if (P.subBackground === 'box') { const m = g.measureText(ln).width; const l0 = al === 'left' ? x : al === 'right' ? x - m : x - m / 2; const py = size * 0.18, pxx = size * 0.5; g.fillStyle = rgbA(P.subBoxColor, P.subBgOpacity / 100); g.beginPath(); g.roundRect(l0 - pxx, y - size * 1.2 - py, m + 2 * pxx, size * 1.2 + 2 * py, size * 0.25); g.fill(); }
-      if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 2; g.strokeStyle = P.subOutline; g.strokeText(ln, x, y - size * 0.12); }
-      g.fillStyle = P.subColor;
-      if (P.subBackground === 'shadow') { for (const [a0, b0, dy] of [[0.95, 2, 1], [0.85, 6, 2], [0.55, 18, 0]] as [number, number, number][]) { g.shadowColor = `rgba(0,0,0,${a0})`; g.shadowBlur = b0 * px; g.shadowOffsetY = dy * px; g.fillText(ln, x, y - size * 0.12); } g.shadowColor = 'transparent'; }
+      if (P.subBackground === 'none' && ow > 0) { g.lineWidth = ow * 2; g.strokeStyle = edge; g.strokeText(ln, x, y - size * 0.12); }
+      g.fillStyle = fill;
+      if (P.subBackground === 'shadow') { const dy = (P.subShadow ?? 1.4) * 1.43 * px; for (const [c0, b0, oy] of [[edge, ow, 0], [edge, ow * 1.5, 0], ['rgb(0 0 0 / .8)', 3 * px, dy]] as [string, number, number][]) { g.shadowColor = c0; g.shadowBlur = b0; g.shadowOffsetY = oy; g.fillText(ln, x, y - size * 0.12); } g.shadowColor = 'transparent'; g.shadowOffsetY = 0; }
       else g.fillText(ln, x, y - size * 0.12);
     };
     // (Each line 1.2 em tall, its text's foot 0.12 em above the line's; the lines of a cue upward from the foot of the box.)
-    const block = (ls: [string, number][], foot: number) => { let y = foot; for (const [ln, size] of [...ls].reverse()) { line(ln, y, size); y -= size * 1.2 + (pc ? sp.spacing * px : 0) + 2 * px; } };
-    const split = (cs: typeof now, size: number): [string, number][] => cs.flatMap((c) => S.plain(c.text).split('\n').map((l) => [l, size] as [string, number]));
-    const main = split(two ? now : now.filter((c) => !c.top), em()); const topOnes = two ? split(now2, em(sp.second.scale)) : split(now.filter((c) => c.top), em());
+    const block = (ls: [string, number, boolean][], foot: number) => { let y = foot; for (const [ln, size, two2] of [...ls].reverse()) { line(ln, y, size, two2); y -= size * 1.2 + (pc ? sp.spacing * px : 0) + 2 * px; } };
+    const split = (cs: typeof now, size: number, two2 = false): [string, number, boolean][] => cs.flatMap((c) => S.plain(c.text).split('\n').map((l) => [l, size, two2] as [string, number, boolean]));
+    const main = split(two ? now : now.filter((c) => !c.top), em()); const topOnes = two ? split(now2, em(sp.second.scale), true) : split(now.filter((c) => c.top), em());
     const foot = hh - hh * (0.05 + Math.max(0, 100 - P.subPos) / 100);
     if (two && sp.second.place === 'above') block([...topOnes, ...main], foot);
-    else { block(main, foot); if (topOnes.length) { const tall = topOnes.reduce((a2, [, sz]) => a2 + sz * 1.2 + 2 * px, 0); block(topOnes, hh * 0.05 + tall); } }
+    else {
+      block(main, foot);
+      // (The top row 5 % down; the second line at its own place with its top edge that share down — anime.css [data-sub2='pos'].)
+      if (topOnes.length) { const tall = topOnes.reduce((a2, [, sz]) => a2 + sz * 1.2 + 2 * px, 0); const top0 = two && sp.second.place === 'pos' ? hh * Math.min(0.95, Math.max(0, (sp.second.pos ?? 10) / 100)) : hh * 0.05; block(topOnes, top0 + tall); }
+    }
     g.restore();
   }
   // (The floating window: on a phone the whole app shrinks around the player — the web view has none of its own —;
