@@ -124,29 +124,33 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
     // (Removing: the whole video, re-encoded, with those stretches left out — clipArgs `remove`.)
     const cutOut: [number, number][] = kind === 'video' && outcome !== 'keep' ? (outcome === 'both' && oe.op && oe.ed ? [oe.op, oe.ed] : [[a, b]]) : [];
     const outName = cutOut.length ? ` cut ${cutOut.map(([x, y]) => `${fmt(x)}-${fmt(y)}`.replace(/[:.]/g, '')).join(' ')}` : '';
-    if (cutOut.length) { a = 0; b = D; }
     if (!(await (await import('../packs')).ensurePacks(['ffmpeg'], t('packWhyClip')))) return;
+    // (Only now: a declined pack prompt leaves the sheet with the range the user marked.)
+    if (cutOut.length) { a = 0; b = D; }
     go.disabled = true; const bar = h('div', { class: 'task-bar big' }, h('i', { style: { width: '0%' } })); const line = h('p', { class: 'src', dir: 'ltr' }, t('cutPreparing'));
     sh.body.replaceChildren(h('div', { class: 'extract-progress' }, h('span', null, t('cutExporting')), bar, line));
-    const id = `cut-${Date.now()}`; sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => void (desk() ? desk()!.ffmpegCancel(id) : plug()!.ffmpegCancel({ id })) }, t('cancel')));
+    // (Cancel while preparing stops the step in flight — each has its own id — and nothing after it starts.)
+    const id = `cut-${Date.now()}`; let cancelled = false; let step = id;
+    const live = () => { if (cancelled) throw new Error('cancelled'); };
+    sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { cancelled = true; for (const x of new Set([step, id])) void (desk() ? desk()!.ffmpegCancel(x) : plug()!.ffmpegCancel({ id: x })).catch(() => undefined); } }, t('cancel')));
     try {
       const d = desk(); const p = plug(); const android = !d;
       const outDir = d ? `${(getSettings().downloadDir || (await window.kurokawaTools!.defaultDir())).replace(/[\\/]$/, '')}` : (await p!.clipsDir()).dir;
       const base = job.src.name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]+/g, ' ').trim();
-      const ff = (args: string[], sub: string) => (d ? d.ffmpeg({ id: `${id}-${sub}`, args }) : p!.ffmpeg({ id: `${id}-${sub}`, args }));
+      const ff = async (args: string[], sub: string) => { live(); step = `${id}-${sub}`; const r = await (d ? d.ffmpeg({ id: step, args }) : p!.ffmpeg({ id: step, args })); live(); return r; };
       const writeText = async (name: string, text: string) => (d ? await d.writeTemp(name, text) : (await p!.writeTemp({ name, text })).path);
       // The source's streams (a stream with headers cannot be probed: its choices are then tried in turn).
       let probe: unknown = (isLocal || !job.src.headers) ? await (d ? d.ffprobe(input).catch(() => null) : p!.ffprobe({ path: input }).then((r) => JSON.parse(r.json) as unknown).catch(() => null)) : null;
       // (No ffprobe — the computer's pack has none — or a stream with headers: ffmpeg's own words on the source.)
       if (!(probe as { streams?: unknown[] } | null)?.streams?.length) { const hd: string[] = []; if (job.src.headers) for (const [k, v] of Object.entries(job.src.headers)) hd.push('-headers', `${k}: ${v}\r\n`); probe = probeFromFfmpegLog((await ff(['-hide_banner', '-nostdin', ...hd, '-i', input], 'probe').catch(() => ({ code: -1, log: '' }))).log); }
-      const streams = probe ? clipStreams(probe) : undefined; const start0 = Number((probe as { format?: { start_time?: string } } | null)?.format?.start_time) || 0;
+      live(); const streams = probe ? clipStreams(probe) : undefined; const start0 = Number((probe as { format?: { start_time?: string } } | null)?.format?.start_time) || 0;
       if (kind === 'audio' && streams && !streams.some((s) => s.type === 'audio')) throw new Error(t('cutNoAudio'));
       const sub0 = burn ? (job.subtitle ? null : job.embeddedSub ?? null) : null;
       const soft = kind === 'video' && !burn && target === 'original' && keepTrack && hasSubs && !cutOut.length;
       // (A fast cut begins on the keyframe at or before A; the planner decides the rest — exact when that keyframe is
       // unknown or far, or the picture does not play everywhere; MKV when MP4 cannot hold the original streams.)
       let kf: { pts: number; dts: number } | null = null;
-      if (kind === 'video' && mode === 'fast' && !burn && !cutOut.length) kf = await keyframeAt(input, a, job.src.headers, start0).catch(() => null);
+      if (kind === 'video' && mode === 'fast' && !burn && !cutOut.length) { step = `kf-${id}`; kf = await keyframeAt(input, a, job.src.headers, start0, step).catch(() => null); live(); }
       const audioTrack = job.audioIndex ?? 0;
       const dd = decideClip({ kind, mode: (burn && kind === 'video') || cutOut.length ? 'exact' : mode, box, a, b, keyframe: kf?.pts ?? null, streams, mute, picSub: soft && picOnly, target, audioTrack, keepAll, res });
       const from = dd.from; const len = b - from;
@@ -192,7 +196,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
         const used = assFontsUsed(assText); const fileFams: { index: number; filename?: string; families?: string[] }[] = [];
         if (atts.length && isLocal) {
           const dumpArgs = ['-y', '-hide_banner', '-nostdin']; atts.forEach((s, i) => dumpArgs.push(`-dump_attachment:${s.index}`, `${fontsDir}/${s.filename!.replace(/[\\/]/g, '_') || `font${i}`}`)); dumpArgs.push('-i', input);
-          line.textContent = t('cutDumpingFonts'); await ff(dumpArgs, 'fonts').catch(() => undefined);
+          line.textContent = t('cutDumpingFonts'); await ff(dumpArgs, 'fonts').catch(() => undefined); live();
           for (const s of atts) fileFams.push({ index: s.index, filename: s.filename, families: F.familyNames((await readLocal(`${fontsDir}/${s.filename!.replace(/[\\/]/g, '_')}`).catch(() => null)) ?? new Uint8Array(0)) });
         }
         const keep = pickFonts(used, fileFams); const have = new Set(fileFams.filter((f) => keep.includes(f.index)).flatMap((f) => f.families ?? []).map((x) => x.toLowerCase()));
@@ -238,7 +242,7 @@ export async function cutClipSheet(job: CutJob): Promise<void> {
       const mime = kind === 'audio' ? 'audio/*' : kind === 'gif' ? 'image/gif' : 'video/*';
       const why = dd.why.includes('shareConvert') ? t('clipWhyShare') : dd.why.some((x) => x === 'keyUnknown' || x === 'keyFar') ? t('clipWhyKey') : dd.why.includes('mkvStreams') ? t('clipWhyMkv') : undefined;
       const { runClip } = await import('./clipJob');
-      sh.close();
+      live(); sh.close();
       void runClip({ id, title: out.split(/[\\/]/).pop()!, out, mime, total: cutOut.length ? keptLength(b, cutOut) : len, attempts, from: dd.mode === 'fast' && from < a - 0.05 ? from : undefined, srcName: job.src.name, gif: ownGif, why, verify: { kind, len: cutOut.length ? keptLength(b, cutOut) : kind === 'video' ? len : b - a }, stream: !isLocal || /^https?:/i.test(input) });
       return;
     } catch (e) { const m = String((e as Error).message ?? e); sh.body.replaceChildren(h('p', { class: 'empty small' }, /cancel|stopped|255/i.test(m) ? t('cancelled') : m)); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', onclick: () => { sh.close(); void cutClipSheet(job); } }, t('back'))); }
@@ -251,12 +255,12 @@ const ffmpegReasonOf = (log: string) => log.split(/\r?\n/).map((x) => x.trim()).
  *  before it and listing its packets (framecrc: a packet with no «F=» flags is a keyframe). Null when unknown. */
 export async function keyframeBefore(input: string, t: number, headers?: Record<string, string>, start0 = 0): Promise<number | null> { return (await keyframeAt(input, t, headers, start0))?.pts ?? null; }
 /** …with its decoding time (the output-side start of a copy). */
-export async function keyframeAt(input: string, t: number, headers?: Record<string, string>, start0 = 0): Promise<{ pts: number; dts: number } | null> {
+export async function keyframeAt(input: string, t: number, headers?: Record<string, string>, start0 = 0, jobId = `kf-${Date.now()}`): Promise<{ pts: number; dts: number } | null> {
   const d = desk(); const p = plug(); if (!d && !p) return null;
   const name = `kf-${Date.now()}.txt`;
   const tmp = d ? await d.writeTemp(name, '') : (await p!.writeTemp({ name, text: '' })).path;
   const args = keyframeArgs(input, t, tmp, headers, start0);
-  const r = d ? await d.ffmpeg({ id: `kf-${Date.now()}`, args }) : await p!.ffmpeg({ id: `kf-${Date.now()}`, args });
+  const r = d ? await d.ffmpeg({ id: jobId, args }) : await p!.ffmpeg({ id: jobId, args });
   if (r.code !== 0) return null;
   const { readLocal } = await import('./files'); const b = await readLocal(tmp); if (!b) return null;
   return keyframeAtCrc(new TextDecoder().decode(b), t, start0);
