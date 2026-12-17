@@ -13,7 +13,8 @@ const FRAME = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2
 const ffmpegs = () => { const out = ['ffmpeg']; const dir = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
   try { for (const d of fs.readdirSync(dir).filter((x) => /^ffmpeg-\d+$/.test(x)).sort().reverse()) for (const f of ['ffmpeg-linux', 'ffmpeg-mac', 'ffmpeg-win64.exe']) if (fs.existsSync(path.join(dir, d, f))) out.push(path.join(dir, d, f)); } catch { /* none there */ }
   return out; };
-const made = ffmpegs().some((ff) => { try { execFileSync(ff, ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', '2', '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx', '-b:v', '20k', '-an', CLIP], { input: Buffer.concat(Array(320).fill(FRAME)), stdio: ['pipe', 'ignore', 'pipe'] }); return fs.statSync(CLIP).size > 0; } catch { return false; } });
+// (Playwright's ffmpeg writes VP8 in its older builds and VP9 in its newer: both are tried.)
+const made = ffmpegs().some((ff) => ['libvpx', 'libvpx-vp9'].some((enc) => { try { execFileSync(ff, ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', '2', '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', enc, '-b:v', '20k', '-an', CLIP], { input: Buffer.concat(Array(320).fill(FRAME)), stdio: ['pipe', 'ignore', 'pipe'] }); return fs.statSync(CLIP).size > 0; } catch { return false; } }));
 if (!made) { console.log('FAIL no ffmpeg to make the test clip with (neither the system\'s nor Playwright\'s)'); process.exit(1); }
 const DIST = path.join(__dirname, '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ogg': 'audio/ogg' };
