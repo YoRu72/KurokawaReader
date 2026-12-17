@@ -95,7 +95,7 @@ function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): 
         rows.sort((a, b) => a.at - b.at);
       }
       if (!rows.length && got.every((x) => !x.length)) throw new Error('TVmaze: nothing came back');
-      await paint();
+      await paint(); if (!live()) return;
       timer = window.setInterval(() => void paint(), 60_000);
     } catch (e) { if (live()) list.replaceChildren(h('p', { class: 'empty small', dir: 'auto' }, netReason(e))); }
   })();
