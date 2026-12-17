@@ -1,7 +1,7 @@
 // node tests/p14walk.cjs [en|ar] [--shots <dir>] : the title page extras and the computer's home extras walked in the app
 // (dist/), with made-up titles and fakes only:
 //   title page (computer 1280, phone 412 and 360) — the neutral «Rating 7.4» chip (no site's name anywhere on the page), the
-//   advisory line, the episodes' ratings, the tools row (equal-width buttons, targets 40/48 px): the rating grid sheet
+//   advisory line, the episodes' ratings, the tools row (three equal-width buttons on one line, targets 40/48 px): the rating grid sheet
 //   (opaque, contrast, nothing through it, teal cells) and the random episode (unwatched first); the alert switch (kept per
 //   profile, the permission asked when it is first turned on; what it tells: episodes / a new season); Settings →
 //   Notifications: «Send a test notification», the list of alerts (badge, picture, remove, open) and Discord / Telegram
@@ -31,7 +31,7 @@ async function openPage(br, o) {
   await ctx.addInitScript(NOTE); p.dialogs = 0; p.on('dialog', (d) => { p.dialogs++; void d.dismiss(); });
   return { ctx, p };
 }
-const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-tools .btn')].filter((b) => b.offsetParent); const w = bs.map((b) => Math.round(b.getBoundingClientRect().width)); const h = bs.map((b) => Math.round(b.getBoundingClientRect().height)); const r = bs.map((b) => b.getBoundingClientRect()); const touching = r.some((a, i) => r.some((c, j) => j > i && Math.abs(a.top - c.top) < 4 && (Math.abs(a.right - c.left) < 6 || Math.abs(c.right - a.left) < 6))); return { n: bs.length, w, h, touching }; })()`;
+const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-tools .btn')].filter((b) => b.offsetParent); const w = bs.map((b) => Math.round(b.getBoundingClientRect().width)); const h = bs.map((b) => Math.round(b.getBoundingClientRect().height)); const r = bs.map((b) => b.getBoundingClientRect()); const touching = r.some((a, i) => r.some((c, j) => j > i && Math.abs(a.top - c.top) < 4 && (Math.abs(a.right - c.left) < 6 || Math.abs(c.right - a.left) < 6))); return { n: bs.length, w, h, touching, oneLine: r.every((a) => Math.abs(a.top - r[0].top) < 2) }; })()`;
 
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
@@ -46,8 +46,10 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
       ok(`${tag}: the advisory line is plain text`, await p.$eval('.p14-advisory', (e) => /TV-14/.test(e.textContent)).catch(() => false));
       ok(`${tag}: each episode with a rating shows it small`, (await p.$$eval('.ep-row .ep-rate', (e) => e.length)) >= 4);
       const eq = await p.evaluate(equalWidths);
-      ok(`${tag}: the tools row: two buttons of equal width, ${min}px tall at least, not touching`, eq.n === 2 && Math.abs(eq.w[0] - eq.w[1]) <= 1 && eq.h.every((x) => x >= min) && !eq.touching, eq);
+      // (Three tools — rating grid, random episode, AI «Find an episode» — in one row of equal columns at every width: none left alone on a line.)
+      ok(`${tag}: the tools row: three buttons of equal width on one line, ${min}px tall at least, not touching`, eq.n === 3 && Math.max(...eq.w) - Math.min(...eq.w) <= 1 && eq.oneLine && eq.h.every((x) => x >= min) && !eq.touching, eq);
       ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (SHOTS) await p.$eval('.p14-tools', (e) => e.scrollIntoView({ block: 'center' }));
       await shot(p, `title-${vp.pc ? 'pc' : vp.n}-${lang}`);
       // the rating grid
       await p.click('.p14-grid-btn'); await p.waitForSelector('.p14-grid-sheet');

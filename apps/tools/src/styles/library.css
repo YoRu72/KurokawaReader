@@ -164,9 +164,14 @@ html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
 .p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .p14-alert { min-height: 48px; padding-block: 6px; }
 html.pc .p14-alert { min-height: 40px; }
-.p14-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
-.p14-tools .btn { flex: 1 1 0; min-width: 132px; min-height: 48px; justify-content: center; }
+/* The episodes' tools — two or three (grid, random, AI find) — always one row of equal columns: where three would be cramped
+   (a phone), each puts its icon over its name instead of wrapping and leaving one alone on a second line. */
+.p14-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0; container: p14tools / inline-size; }
+.p14-tools .btn { min-width: 0; min-height: 48px; justify-content: center; }
 html.pc .p14-tools .btn { min-height: 40px; }
+@container p14tools (max-width: 460px) {
+  .p14-tools .btn:first-child:nth-last-child(3), .p14-tools .btn:first-child:nth-last-child(3) ~ .btn { flex-direction: column; gap: 2px; height: auto; min-height: 56px; padding: 6px 4px; font-size: 12.5px; line-height: 1.25; text-align: center; white-space: normal; border-radius: var(--sh-lg); }
+}
 .p14-grid { display: grid; gap: 4px; max-height: 60vh; overflow: auto; padding: 2px; }
 .p14-grid-row { display: grid; grid-template-columns: 40px repeat(var(--cols), minmax(44px, 1fr)); gap: 4px; align-items: center; }
 .p14-grid-col, .p14-grid-ep { font-size: 12px; text-align: center; color: var(--md-on-surface-variant); }
