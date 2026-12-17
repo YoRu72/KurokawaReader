@@ -5,7 +5,9 @@
 // the free side, clamping to the file, the minimum and maximum lengths, parts that touch joined —; the active part
 // and the grace; where a skip lands (the scene after the credits, else their end and the next episode offered); the
 // timestamp service with a fake server — never asked with an empty address, its address built, both answer shapes,
-// a 4 s limit, a failure as nothing — and the cache per title and episode.
+// a 4 s limit, a failure as nothing — and the cache per title and episode; the sources' consensus (self-contradicting
+// and outvoted parts dropped); untitled openings and endings told by the chapters' shape; the TV and film services
+// (by IMDb id) on a stand-in server.
 const path = require('node:path'); const fs = require('node:fs'); const os = require('node:os'); const http = require('node:http'); const { execFileSync } = require('node:child_process'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
@@ -167,6 +169,82 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   await P.findSegments(chapterQ, [P.chaptersProvider, prov, P.fingerprintProvider()], base + '/other');
   ok('…another address → asked again', asked.length === n0 + 2);
   P.clearSegmentCache(); await P.findSegments(chapterQ, [P.chaptersProvider, prov], base); ok('…cleared → asked again', asked.length === n0 + 3);
+
+  // ---- consensus between the sources (segConsensus.ts)
+  const sv = (kind, start, end, service, o = {}) => seg(kind, start, end, 'timestamps', { service, ...o });
+  { const s = G.merge([[sv('intro', 60, 150, 'a'), sv('recap', 100, 160, 'a'), sv('outro', 1300, 1390, 'a')]], D);
+    ok('consensus: one source\'s intro and recap overlapping more than 2 s → both dropped (its outro kept)', JSON.stringify(brief(s)) === JSON.stringify(['outro@1300-1390:timestamps']), brief(s)); }
+  { const s = G.merge([[sv('recap', 0, 61.5, 'a'), sv('intro', 60, 150, 'a')]], D);
+    ok('…touching by 1.5 s: both kept (the later cut to the earlier\'s end)', JSON.stringify(brief(s)) === JSON.stringify(['recap@0-61.5:timestamps', 'intro@61.5-150:timestamps']), brief(s)); }
+  { const s = G.merge([[sv('intro', 0, 90, 'a')], [sv('intro', 300, 390, 'b')], [sv('intro', 302, 393, 'c')]], D);
+    ok('consensus: an unbacked intro that does not overlap the one two services agree on is not outvoted (the first service\'s kept)', s[0].start === 0, brief(s)); }
+  { const s = G.merge([[sv('intro', 280, 370, 'a')], [sv('intro', 300, 390, 'b')], [sv('intro', 302, 393, 'c')]], D);
+    ok('consensus: an unbacked intro overlapping one two services agree on → outvoted; the backed one wins', JSON.stringify(brief(s)) === JSON.stringify(['intro@300-390:timestamps']) && s[0].service === 'b', s); }
+  { const s = G.merge([[seg('intro', 280, 370, 'chapters')], [sv('intro', 300, 390, 'b')], [sv('intro', 302, 393, 'c')]], D);
+    ok('…even the file\'s own chapters are outvoted by two agreeing services', JSON.stringify(brief(s)) === JSON.stringify(['intro@300-390:timestamps']), brief(s)); }
+  { const s = G.merge([[sv('intro', 280, 370, 'a')], [sv('intro', 300, 390, 'b')], [sv('intro', 330, 420, 'c')]], D);
+    ok('…no two agree → no vote: the first service in order supplies the intro', JSON.stringify(brief(s)) === JSON.stringify(['intro@280-370:timestamps']) && s[0].service === 'a', s); }
+  { const s = G.merge([[sv('intro', 280, 370, 'a'), sv('outro', 1300, 1390, 'a')], [sv('intro', 300, 390, 'b'), sv('outro', 1310, 1400, 'b')], [sv('intro', 302, 393, 'c')]], D);
+    ok('…per kind: the first service keeps its unopposed credits, loses its outvoted intro', JSON.stringify(brief(s)) === JSON.stringify(['intro@300-390:timestamps', 'outro@1300-1390:timestamps']) && s[1].service === 'a', s); }
+  { const s = G.merge([[seg('sponsor', 10, 40, 'chapters')], [sv('sponsor', 12, 42, 'b')], [sv('sponsor', 12, 42, 'c')]], D);
+    ok('…sponsor stretches are never voted on', s.some((x) => x.start === 10), brief(s)); }
+
+  // ---- untitled openings and endings told by their shape (chapterKinds.ts unnamedThemes)
+  { const s = ch([[0, 'Chapter 1'], [95, 'Chapter 2'], [185, 'Chapter 3'], [1300, 'Chapter 4']], 1390);
+    ok('shape: «Chapter N» only — the 90 s chapter near the start an intro, the one 90 s chapter at the end the credits (guesses)', JSON.stringify(brief(s)) === JSON.stringify(['intro@95-185:heuristic', 'outro@1300-1390:heuristic']) && s.every((x) => x.confidence < 0.9), brief(s)); }
+  { const s = ch([[0, ''], [60, ''], [150, ''], [1320, '']], 1420);
+    ok('shape: blank titles — the intro closest to 90 s long (60–150 over 0–60); the last chapter (100 s) the credits', JSON.stringify(brief(s)) === JSON.stringify(['intro@60-150:heuristic', 'outro@1320-1420:heuristic']), brief(s)); }
+  { const s = ch([[0, 'Opening'], [90, 'A'], [1330, 'C']], 1420);
+    ok('shape: a named opening stays, only the credits guessed', JSON.stringify(brief(s)) === JSON.stringify(['intro@0-90:chapters', 'outro@1330-1420:heuristic']), brief(s)); }
+  { const s = ch([[0, 'Track 1'], [400, 'Track 2'], [1200, 'Track 3'], [1280, 'Track 4'], [1350, 'Track 5']], 1420);
+    ok('shape: several theme-length chapters at the end (a music disc) → no credits guessed', !s.some((x) => x.kind === 'outro'), brief(s)); }
+  ok('shape: a film (over 35 min) → no guess', ch([[0, 'Chapter 1'], [95, 'Chapter 2'], [185, 'Chapter 3']], 5400).length === 0);
+  ok('shape: a 20 s or a 2-minute chapter is no theme', ch([[0, 'a'], [20, 'b'], [200, 'c'], [1300, 'd']], 1420).length === 0);
+  { const s = G.merge([ch([[0, 'Chapter 1'], [95, 'Chapter 2'], [185, 'Chapter 3']], 1420), [sv('intro', 100, 190, 'a')]], D);
+    ok('shape: a guess gives way to any service\'s answer', JSON.stringify(brief(s)) === JSON.stringify(['intro@100-190:timestamps']), brief(s)); }
+
+  // ---- the TV and film services (skipServices.ts), on a stand-in server with made-up answers
+  const S = await load('player/skipServices.ts');
+  const sAsked = []; let sMode = 'ok';
+  const srv2 = http.createServer((req, res) => {
+    sAsked.push({ url: req.url, key: req.headers['x-api-key'] });
+    if (sMode === 'fail') { res.writeHead(503); res.end(); return; }
+    if (sMode === 'missing') { res.writeHead(404); res.end(); return; }
+    const u = req.url;
+    const body = u.startsWith('/skipdb') ? { segments: { intro: { start_ms: 65000, end_ms: 155000, confidence: 0.9, adjusted: true, offset_ms: 5000 }, recap: { start_ms: 0, end_ms: 30000, confidence: 0.2 }, outro: { start_ms: 1300000, end_ms: 1390000, match: 'out-of-range' }, preview: { start_ms: 1390000, end_ms: 1415000 } } }
+      : u.startsWith('/tidb') ? { intro: [{ start_ms: 61000, end_ms: 151000 }], recap: [{ start_ms: null, end_ms: 40000 }], credits: [{ start_ms: 1301000, end_ms: null }], preview: [] }
+      : { intro: { start_ms: 59000, end_ms: 149000 }, recap: null, outro: { start_ms: 1299000, end_ms: 1388000 } };
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body));
+  }).listen(0);
+  const B2 = `http://127.0.0.1:${srv2.address().port}`;
+  let key = '';
+  const fetcherH = (url, o) => new Promise((resolve, reject) => { const r = http.get(url, { headers: o.headers || {} }, (res) => { let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, body: b })); }); r.on('error', reject); setTimeout(() => { r.destroy(); reject(new Error('timeout')); }, o.timeoutMs); });
+  const provs = S.serviceProviders({ fetch: fetcherH, online: () => true, key: () => key, bases: { skipdb: B2 + '/skipdb', theintrodb: B2 + '/tidb', 'introdb-app': B2 + '/idba' } });
+  const tq = { key: 'tt:1:4', imdbId: 'tt0000001', season: 1, episode: 4, duration: 1420.4, film: false, chapters: [] };
+  const answers = await Promise.all(provs.map((p) => p.find(tq)));
+  ok('services: each asked by IMDb id, season and episode (the first with the length)', JSON.stringify(sAsked.map((x) => x.url).sort()) === JSON.stringify(['/idba?imdb_id=tt0000001&season=1&episode=4', '/skipdb?imdb_id=tt0000001&season=1&episode=4&duration=1420', '/tidb?imdb_id=tt0000001&season=1&episode=4']), sAsked);
+  ok('…no key of one\'s own → none sent', sAsked.every((x) => !x.key));
+  ok('…the first: its move to fit undone, an unsure recap and an out-of-range outro left out, its preview kept', JSON.stringify(brief(answers[0])) === JSON.stringify(['intro@60-150:timestamps', 'preview@1390-1415:timestamps']) && answers[0][0].service === 'skipdb' && answers[0][0].confidence === 0.9, answers[0]);
+  ok('…the second: an open start the file\'s start, an open end its end, credits → outro', JSON.stringify(brief(answers[1])) === JSON.stringify(['recap@0-40:timestamps', 'intro@61-151:timestamps', 'outro@1301-1420.4:timestamps']), answers[1]);
+  ok('…the third: intro and outro', JSON.stringify(brief(answers[2])) === JSON.stringify(['intro@59-149:timestamps', 'outro@1299-1388:timestamps']), answers[2]);
+  ok('…an opening moved to fit, its move undone before the file\'s start → from the start, not dropped', JSON.stringify(brief(S.readSkipDb(JSON.stringify({ segments: { intro: { start_ms: 2000, end_ms: 92000, confidence: 0.9, adjusted: true, offset_ms: 5000 } } })))) === JSON.stringify(['intro@0-87:timestamps']));
+  { const s = G.merge(answers, 1420.4);
+    ok('…merged: three intros that agree → one (the first service\'s); two credits that differ → the first in order, the preview inside them gone', JSON.stringify(brief(s)) === JSON.stringify(['recap@0-40:timestamps', 'intro@60-150:timestamps', 'outro@1301-1420.4:timestamps']), brief(s)); }
+  key = 'my-own-key'; sAsked.length = 0; await provs[1].find(tq);
+  ok('…a key of one\'s own sent to the one that takes it', sAsked[0]?.key === 'my-own-key', sAsked);
+  sAsked.length = 0;
+  ok('…a film: no season or episode; the episode-only service not asked', S.serviceUrl('skipdb', { imdbId: 'tt9', film: true, duration: 7200 }, 'x') === 'x?imdb_id=tt9&duration=7200' && S.serviceUrl('introdb-app', { imdbId: 'tt9', film: true, duration: 7200 }) === null);
+  ok('…no IMDb id, or an episode with no season → not asked', S.serviceUrl('skipdb', { imdbId: undefined, season: 1, episode: 2, duration: 1 }) === null && S.serviceUrl('theintrodb', { imdbId: 'tt9', episode: 2, film: false, duration: 1 }) === null && S.serviceUrl('skipdb', { imdbId: 'nm123', season: 1, episode: 2, duration: 1 }) === null);
+  sMode = 'missing'; ok('…not known (404) → nothing', (await provs[0].find(tq)).length === 0);
+  sMode = 'fail'; await provs[0].find(tq); sMode = 'ok'; const nCool = sAsked.length;
+  ok('…a server error → nothing, and that service left alone a while', (await provs[0].find(tq)).length === 0 && sAsked.length === nCool, sAsked.length - nCool);
+  ok('…the others still asked', (await provs[2].find(tq)).length === 2);
+  const offS = S.serviceProviders({ fetch: fetcher, online: () => false, bases: { skipdb: B2 + '/skipdb' } }); const nOff = sAsked.length;
+  ok('…offline → nothing asked', (await offS[0].find(tq)).length === 0 && sAsked.length === nOff);
+  srv2.close(); srv2.closeAllConnections?.();
+  pr.updateSettings({ playerSkip: {} }); ok('settings: the services on by default, no key', pr.skipServicesOn() === true && pr.skipServiceKey() === '');
+  pr.updateSettings({ playerSkip: { services: false, introDbKey: ' k1 ' } }); ok('…switched off; a key kept trimmed', pr.skipServicesOn() === false && pr.skipServiceKey() === 'k1');
+  pr.updateSettings({ playerSkip: {} });
   srv.close(); srv.closeAllConnections?.();
   end();
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

@@ -5,7 +5,8 @@
 // - sponsor stretches: the player's own «Sponsor segments» choice (off / button / auto), as it was;
 // - silences: «Skip silences» (on = skipped by itself), as it was;
 // - the shared skip-times source: asked by default at its built-in address (kept here only, never shown); an address
-//   of one's own replaces it; its switch alone turns it on or off (an empty address is the built-in one). Next episode: the card at 99 %, «Still watching?» off.
+//   of one's own replaces it; its switch alone turns it on or off (an empty address is the built-in one);
+// - the TV and film services (by IMDb id): on, with a key of one's own optional. Next episode: the card at 99 %, «Still watching?» off.
 import { getSettings } from '../settings';
 import { getPrefs } from './prefs';
 import { SKIP_DEFAULTS, type SkipPrefs, type SkipMode } from './skipState';
@@ -34,6 +35,9 @@ export function segmentService(): string {
   if (getSettings().playerSkip?.shared === false) return '';
   return customSkipSource() || DEFAULT_SKIP_SOURCE;
 }
+/** The TV and film skip-time services (skipServices.ts): asked unless switched off; the key of one's own ('' — none). */
+export const skipServicesOn = (): boolean => getSettings().playerSkip?.services !== false;
+export const skipServiceKey = (): string => (getSettings().playerSkip?.introDbKey ?? '').trim();
 // (PERF1: asked at every timeupdate — clamped once per stored value, not each time.)
 let nextMemo: { raw: unknown; v: NextPrefs } | null = null;
 export const nextPrefs = (): NextPrefs => { const raw = getSettings().playerNext; if (!nextMemo || nextMemo.raw !== raw) nextMemo = { raw, v: clampNext(raw) }; return nextMemo.v; };

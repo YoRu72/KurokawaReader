@@ -2195,8 +2195,8 @@ html.pc .kt-buf-num, html.pc .settings-view .card .row > input.kt-buf-num[type=n
 /* Settings → Player → Skipping / Next episode (src/player/skipRows.ts). */
 .kt-skip-rows > .switch-row, .kt-next-rows > .switch-row { min-height: 48px; box-sizing: border-box; padding-block: 6px; }
 .kt-seg-field { margin-block: 8px; } .kt-seg-field > span > small { display: block; margin-top: 2px; }
-.kt-seg-addr { min-height: 48px; box-sizing: border-box; width: 100%; }
-html.pc .kt-seg-addr { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
+.kt-seg-addr, .kt-seg-key-in { min-height: 48px; box-sizing: border-box; width: 100%; }
+html.pc .kt-seg-addr, html.pc .kt-seg-key-in { min-height: 40px; } html.pc .kt-skip-rows > .switch-row, html.pc .kt-next-rows > .switch-row { min-height: 40px; }
 .kt-skip-keys { margin: 4px 0 8px; }
 .settings-view .kt-next-rows .row > .pick-btn { min-height: 48px; }
 .kt-seg-addr-row { display: flex; gap: 8px; align-items: center; } .kt-seg-addr-row > .kt-seg-addr { flex: 1 1 auto; min-width: 0; }

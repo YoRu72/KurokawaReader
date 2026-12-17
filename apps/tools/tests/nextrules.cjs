@@ -239,17 +239,17 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   for (const [kind, lang] of [['pc', 'en'], ['pc', 'ar'], ['phone', 'en'], ['phone', 'ar']]) {
     const tag = `${kind} ${lang}`; const ar = lang === 'ar';
     const { p, ctx } = await page(kind, lang); await p.goto(`${BASE}/#/settings/player`); await p.waitForSelector('.kt-skip-rows', { state: 'attached', timeout: 15000 }).catch(() => undefined); await showGroup(p, 'skip');
-    const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
+    const g = await p.evaluate(() => { const s = document.querySelector('.kt-skip-rows'); const n = document.querySelector('.kt-next-rows'); return s && n ? { s: s.innerText, n: n.innerText, autos: [...s.querySelectorAll('[data-skip] input')].map((i) => [i.closest('[data-skip]').dataset.skip, i.checked]), addr: s.querySelector('.kt-seg-addr').value, key: s.querySelector('.kt-seg-key-in')?.value, keyType: s.querySelector('.kt-seg-key-in')?.type, ph: s.querySelector('.kt-seg-addr').placeholder } : null; });
     ok(`${tag}: both groups there`, !!g && (ar ? /التخطّي/.test(g.s) && /الحلقة التالية/.test(g.n) : /Skipping/.test(g.s) && /Next episode/.test(g.n)), g);
     if (!g) { await ctx.close(); continue; }
-    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown)`, JSON.stringify(g.autos.filter((x) => x[0] !== 'sound')) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true]]) && g.addr === '' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
+    ok(`${tag}: defaults — the buttons on, every auto-skip off, the shared skip-times source on, its address field empty (placeholder «Built-in address»; no address shown), the TV and film services on with no key`, JSON.stringify(g.autos.filter((x) => x[0] !== 'sound')) === JSON.stringify([['buttons', true], ['intro', false], ['recap', false], ['outro', false], ['preview', false], ['shared', true], ['services', true]]) && g.addr === '' && g.key === '' && g.keyType === 'password' && g.ph === (ar ? 'العنوان المدمج' : 'Built-in address') && !/https?:|\{episode\}/.test(g.s), g);
     ok(`${tag}: the key hint is the ${kind === 'pc' ? 'computer\'s (Enter)' : 'phone\'s (a gamepad only)'}`, kind === 'pc' ? /Enter/.test(g.s) : !/Enter/.test(g.s) && (ar ? /ذراع التحكّم/.test(g.s) : /gamepad/.test(g.s)), g.s);
     ok(`${tag}: «Next episode»: the share 99 %, «Still watching?» off`, /99/.test(await p.$eval('.kt-next-rows .kt-buf-num', (i) => i.value)) && !(await p.$eval('.kt-next-rows [data-skip="still"] input', (i) => i.checked)));
     // (Skipping and Up next are two pages: each read while it is shown.)
     const sizes = async (sel, boxSel) => { const hs = await p.$$eval(sel, (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
       const boxes = await p.$$eval(boxSel, (es) => es.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom]; }));
       return { hs, boxes, touch: boxes.some((a, i) => boxes.some((b, j) => j > i && !(a[1] + 4 <= b[0] || b[1] + 4 <= a[0] || a[3] + 4 <= b[2] || b[3] + 4 <= a[2]))) }; };
-    const sk = await sizes('.kt-skip-rows .switch-row, .kt-seg-addr', '.kt-skip-rows input'); await showGroup(p, 'next');
+    const sk = await sizes('.kt-skip-rows .switch-row, .kt-seg-addr, .kt-seg-key-in', '.kt-skip-rows input'); await showGroup(p, 'next');
     const nx = await sizes('.kt-next-rows .switch-row, .kt-next-rows .kt-buf-num, .kt-next-rows .pick-btn', '.kt-next-rows input, .kt-next-rows .pick-btn');
     ok(`${tag}: rows and fields ≥ ${kind === 'pc' ? 40 : 48} px`, [...sk.hs, ...nx.hs].every((x) => x >= (kind === 'pc' ? 40 : 48)), [sk.hs, nx.hs]);
     ok(`${tag}: no controls touching`, !sk.touch && !nx.touch, [sk.boxes, nx.boxes]);
@@ -268,6 +268,13 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
       ok('pc en: Reset → the field empty (the built-in address); the source still on', (await st()).base === undefined && (await st()).shared !== false && (await p.$eval('.kt-seg-addr', (i) => i.value)) === '');
       await p.locator('.kt-seg-addr').fill(''); await p.locator('.kt-seg-addr').dispatchEvent('change'); await sleep(200);
       ok('pc en: an emptied field does not switch the source off', (await st()).shared !== false && (await st()).base === undefined);
+      const keyIn = p.locator('.kt-seg-key-in'); await keyIn.fill('  my-own-key  '); await keyIn.dispatchEvent('change'); await sleep(200);
+      ok('pc en: a key of one\'s own for the TV and film services kept (trimmed), shown hidden', (await st()).introDbKey === 'my-own-key' && (await p.$eval('.kt-seg-key-in', (i) => i.type)) === 'password');
+      await p.locator('.kt-seg-key-in').fill(''); await p.locator('.kt-seg-key-in').dispatchEvent('change'); await sleep(200);
+      ok('pc en: the key emptied → none kept', (await st()).introDbKey === undefined);
+      await p.locator('.kt-skip-rows [data-skip="services"] input').click(); await sleep(300);
+      ok('pc en: the TV and film services switched off (stored; the key field gone)', (await st()).services === false && !(await p.$('.kt-seg-key-in')));
+      await p.locator('.kt-skip-rows [data-skip="services"] input').click(); await sleep(300);
       await p.locator('.kt-skip-rows [data-skip="shared"] input').click(); await sleep(300);
       ok('pc en: the shared source switched off (stored; the address greyed)', (await p.evaluate(() => JSON.parse(localStorage.getItem('kt.settings')).playerSkip?.shared)) === false && (await p.$eval('.kt-seg-addr', (i) => i.disabled)));
     }

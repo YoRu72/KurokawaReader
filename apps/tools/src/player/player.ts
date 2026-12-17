@@ -201,7 +201,7 @@ export function openPlayer(src: PlayerSource): void {
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
       // (Silences of a local file — «Skip silences» —: jumped over quietly.)
       silences: async () => { if (!src.localPath) return []; const { silenceMap, canMapSilence } = await import('./silence'); return canMapSilence() ? silenceMap(src.localPath) : []; },
-      query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath }) });
+      query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath, imdbId: m?.imdbId, season: m?.season }) });
     // (The intro and credits found by sound — introFind.ts —: drawn on the seek bar like the other parts.)
     // (Every known part — the file's chapters, the shared skip-times source, the sound prints, a silence — drawn on the
     // seek bar in one plain style per kind: seekMarks.ts.)

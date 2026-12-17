@@ -1,12 +1,12 @@
 // Settings → Player: «Skipping» (the skip buttons; auto-skip per kind, all off; the timestamp service's address,
-// empty — the built-in one, its switch alone turning it off; how to press it: a computer's Enter and a gamepad, a phone's gamepad only) and «Next episode»
+// empty — the built-in one, its switch alone turning it off; the TV and film services and a key of one's own for one; how to press it: a computer's Enter and a gamepad, a phone's gamepad only) and «Next episode»
 // (when the card shows: a share of the episode 97–100 % or minutes before the end 0–3.5; «Still watching?» and
 // after how many episodes).
 import { h, pickButton, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { clearSegmentCache } from './segSources';
-import { skipPrefs, skipButtonsOn, nextPrefs, DEFAULT_SKIP_SOURCE, customSkipSource } from './skipPrefs';
+import { skipPrefs, skipButtonsOn, nextPrefs, DEFAULT_SKIP_SOURCE, customSkipSource, skipServicesOn, skipServiceKey } from './skipPrefs';
 import { NEXT_LIMITS, type NextPrefs } from './nextRules';
 import type { SkipKind } from './segments';
 import { offerUndo } from '../ui/undo';
@@ -35,6 +35,11 @@ export function skipRows(pc: boolean, rerender: () => void): HTMLElement {
     ...kinds.map(([k, label], i) => toggle(label, p.mode[k] === 'auto', (v) => setAuto(k, v), i === kinds.length - 1 ? t('autoSkipOnceHint') : undefined, k)),
     toggle(t('skipSharedSetting'), shared, (v) => { setSkip({ shared: v }); rerender(); }, t('skipSharedHint'), 'shared'),
     h('label', { class: 'field kt-seg-field' }, h('span', null, t('skipServiceLabel'), h('small', { class: 'src' }, t('skipServiceHint'))), h('span', { class: 'kt-seg-addr-row' }, addr, reset)),
+    // (The TV and film services — skipServices.ts —, by IMDb id: on; one of them takes a key of one's own, optional.)
+    toggle(t('skipServicesSetting'), skipServicesOn(), (v) => { setSkip({ services: v }); rerender(); }, t('skipServicesHint'), 'services'),
+    ...(skipServicesOn() ? [h('label', { class: 'field kt-seg-field kt-seg-key' }, h('span', null, t('skipServiceKeyLabel'), h('small', { class: 'src' }, t('skipServiceKeyHint'))),
+      h('input', { type: 'password', class: 'kt-seg-key-in', dir: 'ltr', autocomplete: 'off', spellcheck: 'false', value: skipServiceKey(), placeholder: t('skipServiceKeyNone'), 'aria-label': t('skipServiceKeyLabel'),
+        onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setSkip({ introDbKey: v || undefined }); } }))] : []),
     // (Intros found by sound in a local series — introFind.ts —: where ffmpeg's route is; on a computer on, on a phone
     // off unless turned on. «Forget found intros» lets every kept finding go, with Undo.)
     ...(audioRoute() ? [toggle(t('findSoundSetting'), findBySoundOn(), (v) => { setSkip({ sound: v }); rerender(); }, t('findSoundHint'), 'sound'),

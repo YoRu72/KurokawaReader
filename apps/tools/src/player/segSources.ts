@@ -11,9 +11,10 @@ export interface SegQuery {
   /** The anime's list id (AniList), its episode. */ listId?: number; episode?: number;
   duration: number; film: boolean; chapters: Chapter[];
   /** A local file (for the fingerprint). */ path?: string;
+  /** The title's IMDb id (tt…) and season, for the TV and film services (skipServices.ts). */ imdbId?: string; season?: number;
 }
 export interface SegmentProvider { id: SegSource; find(q: SegQuery): Promise<Segment[]> }
-export interface Fetcher { (url: string, o: { timeoutMs: number }): Promise<{ status: number; body: string }> }
+export interface Fetcher { (url: string, o: { timeoutMs: number; headers?: Record<string, string> }): Promise<{ status: number; body: string }> }
 
 export const LOOKUP_TIMEOUT_MS = 4000;
 
