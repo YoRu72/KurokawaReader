@@ -64,7 +64,9 @@ async function makeEpub(file) {
   ok('offered, off at first; off: plain text — one face, no bold, nothing centred', !!box && !(await box.isChecked()) && fonts0.size === 1 && !d0.some((x) => /700|bold/.test(x.font)) && !d0.some((x) => x.align === 'center'), { box: !!box, fonts: [...fonts0], n: d0.length });
   await p.click('.snap-fmt-row .switch'); await p.waitForTimeout(700);
   const d1 = await drawn();
-  const mira = d1.find((x) => x.t === 'Mira'), copper = d1.find((x) => x.t.startsWith('copper')), harbour = d1.find((x) => x.t.startsWith('harbour'));
+  // (A word may be the first part of one the page hyphenates at a line's end — «cop-» where the letters come out wider.)
+  const word = (w) => d1.find((x) => x.t.startsWith(w) || (x.t.length > 2 && x.t.endsWith('-') && w.startsWith(x.t.slice(0, -1))));
+  const mira = d1.find((x) => x.t === 'Mira'), copper = word('copper'), harbour = word('harbour');
   const firstOf = (w) => d1.find((x) => x.t === w);
   const lamps = firstOf('The'), nobody = firstOf('Nobody');
   // (The left edge of the text: the smallest x of the words drawn not in the first lines of a paragraph.)
