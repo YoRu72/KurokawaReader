@@ -99,7 +99,7 @@ export function pageSnap(range: Range | undefined, text: string): PageSnap | und
 }
 
 /** A piece of text set by the page: where its box starts and its baseline (CSS px, from the copy's content box), how. */
-interface Placed { text: string; x: number; base: number; top: number; bottom: number; font: string; size: number; color: string; ls: number; rtl: boolean }
+interface Placed { text: string; x: number; r: number; anchor: 'left' | 'right' | 'center'; just: boolean; edge: number; base: number; top: number; bottom: number; font: string; size: number; color: string; ls: number; rtl: boolean }
 interface PageSet { items: Placed[]; w: number; h: number; pic?: { x: number; y: number; w: number; h: number } }
 // (A piece: one Japanese, Chinese or Korean letter — justified between letters —, or the letters between two spaces.)
 const SEG = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]|[^\s\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]+/g;
@@ -167,6 +167,14 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
     const cw = host.clientWidth - (parseFloat(hcs.paddingLeft) || 0) - (parseFloat(hcs.paddingRight) || 0);
     const meter = document.createElement('canvas').getContext('2d')!;
     const items: Placed[] = []; const rg = document.createRange();
+    // (The block a word is set in: its content box's ends, where a justified line of it reaches.)
+    const boxes = new Map<Element, { l: number; r: number }>();
+    const boxOf = (e: Element) => {
+      let b: Element = e; while (b !== host && b.parentElement && getComputedStyle(b).display.startsWith('inline')) b = b.parentElement;
+      let v = boxes.get(b);
+      if (!v) { const bs = getComputedStyle(b); const br = b.getBoundingClientRect(); v = { l: br.left + (parseFloat(bs.borderLeftWidth) || 0) + (parseFloat(bs.paddingLeft) || 0) - left, r: br.right - (parseFloat(bs.borderRightWidth) || 0) - (parseFloat(bs.paddingRight) || 0) - left }; boxes.set(b, v); }
+      return v;
+    };
     const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
       const el = n.parentElement; if (!el || el.closest('script, style') || !n.data.trim()) continue;
@@ -176,32 +184,36 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
       meter.font = font.replace('SIZE', String(size));
       const ls = cs.direction === 'rtl' ? 0 : parseFloat(cs.letterSpacing) || 0;
       const tt = cs.textTransform; const tx = (x: string) => (tt === 'uppercase' ? x.toUpperCase() : tt === 'lowercase' ? x.toLowerCase() : x).replace(/\u00AD/g, '');
+      const ta = cs.textAlign; const rtl = cs.direction === 'rtl';
+      // (Where a word alone on its line is held, should its drawn width differ from the page's: at the line's start, end or middle.)
+      const anchor: Placed['anchor'] = ta === 'center' ? 'center' : ta === 'right' || (rtl ? ta !== 'left' && ta !== 'end' : ta === 'end') ? 'right' : 'left';
+      const just = ta === 'justify' && !el.closest('[data-kr-rag]'); const box = boxOf(el); const edge = rtl ? box.l : box.r;
       const put = (text: string, r: DOMRect, right?: number) => {
         if (!text) return; const m = meter.measureText(text);
         // (A part ending a line with its hyphen: set so it ends where the page's hyphen ends.)
         const x = right === undefined ? r.left : right - m.width - ls * [...text].length;
-        items.push({ text, x: x - left, top: r.top - hr.top, bottom: r.bottom - hr.top, base: r.top - hr.top + (m.fontBoundingBoxAscent || size * 0.8), font, size, color: cs.color, ls, rtl: cs.direction === 'rtl' });
+        items.push({ text, x: x - left, r: (right ?? r.right) - left, anchor, just, edge, top: r.top - hr.top, bottom: r.bottom - hr.top, base: r.top - hr.top + (m.fontBoundingBoxAscent || size * 0.8), font, size, color: cs.color, ls, rtl });
       };
       SEG.lastIndex = 0;
       for (let m = SEG.exec(n.data); m; m = SEG.exec(n.data)) {
         rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
         const rs = [...rg.getClientRects()].filter((r) => r.width > 0 || r.height > 0); if (!rs.length) continue;
         if (rs.every((r) => Math.abs(r.top - rs[0].top) < rs[0].height / 2)) {
-          const r = rs.reduce((a, b) => (b.left < a.left ? b : a)); put(tx(m[0]), new DOMRect(r.left, r.top, 0, r.height)); continue;
+          const r = rs.reduce((a, b) => (b.left < a.left ? b : a)); const rr = Math.max(...rs.map((x) => x.right)); put(tx(m[0]), new DOMRect(r.left, r.top, rr - r.left, r.height)); continue;
         }
         // (A word broken at a line's end — hyphenation —: each part where it is, a hyphen after the first.)
-        const parts: { text: string; r: DOMRect }[] = []; let i = 0;
+        const parts: { text: string; r: DOMRect; right: number }[] = []; let i = 0;
         for (const ch of m[0]) {
           rg.setStart(n, m.index + i); rg.setEnd(n, m.index + i + ch.length); i += ch.length;
           // (The letter's own box, the last: the first letter after the break also has the box of the hyphen the page drew before it.)
           const cr = [...rg.getClientRects()].filter((x) => x.height > 0); const r = cr[cr.length - 1] ?? rg.getBoundingClientRect(); const last = parts[parts.length - 1];
-          if (!r.height || (last && Math.abs(r.top - last.r.top) < r.height / 2)) { if (last) last.text += ch; continue; }
-          parts.push({ text: ch, r });
+          if (!r.height || (last && Math.abs(r.top - last.r.top) < r.height / 2)) { if (last) { last.text += ch; if (r.height) last.right = Math.max(last.right, r.right); } continue; }
+          parts.push({ text: ch, r, right: r.right });
         }
         parts.forEach((pt, k) => {
           let t = tx(pt.text); let right: number | undefined;
           if (k < parts.length - 1 && !NO_HYPHEN_AFTER.test(pt.text) && cs.direction !== 'rtl') { t += '-'; right = Math.max(...rs.filter((r) => Math.abs(r.top - pt.r.top) < pt.r.height / 2).map((r) => r.right)); }
-          put(t, pt.r, right);
+          put(t, new DOMRect(pt.r.left, pt.r.top, pt.right - pt.r.left, pt.r.height), right);
         });
       }
     }
@@ -223,11 +235,45 @@ async function setAsPage(ps: PageSnap, bookFormat: boolean, pic: PictureNear | n
 /** Draws what setAsPage set, `sc` times its size, its top left at (x, y). */
 function drawPage(ctx: CanvasRenderingContext2D, ps: PageSet, x: number, y: number, sc: number, pic: HTMLImageElement | null): void {
   ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-  for (const it of ps.items) {
+  const style = (it: Placed) => {
     ctx.font = it.font.replace('SIZE', String(Math.round(it.size * sc)));
     ctx.fillStyle = it.color; ctx.direction = it.rtl ? 'rtl' : 'ltr';
     if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${it.ls * sc}px`;
-    ctx.fillText(it.text, x + it.x * sc, y + it.base * sc);
+  };
+  // (Drawn larger than the page, a word is not always the page's width times the scale: with hinting the page's small
+  // letters are rounded to whole pixels, some 5 % wider. A justified line's words are set between the page's ends of that
+  // line, the difference shared out among its spaces, so it still ends at the edge; any other line keeps its words'
+  // spacing, scaled as its words are, from the end it is aligned to — a ragged line is not stretched to the page's length.)
+  const lines: Placed[][] = [];
+  for (const it of [...ps.items].sort((a, b) => a.top - b.top)) {
+    const l = lines[lines.length - 1]; const h = (it.bottom - it.top) / 2;
+    if (l && Math.abs(l[0].top - it.top) < h) l.push(it); else lines.push([it]);
+  }
+  for (const l of lines) {
+    l.sort((a, b) => a.x - b.x);
+    const w = l.map((it) => { style(it); return ctx.measureText(it.text).width; });
+    const gaps = l.slice(1).map((it, k) => (it.x - l[k].r) * sc);
+    const spaces = gaps.filter((g) => g > 0.5 * sc).length;
+    const sumW = w.reduce((a, b) => a + b, 0), sumD = l.reduce((a, it) => a + (it.r - it.x) * sc, 0);
+    const first = l[0], lastIt = l[l.length - 1];
+    const justified = l.length > 1 && l.some((it) => it.just) && (first.rtl ? Math.abs(first.x - first.edge) < 1.5 : Math.abs(lastIt.r - lastIt.edge) < 1.5);
+    const xs: number[] = [];
+    if (justified) {
+      const err = sumW - sumD;
+      xs.push(first.x * sc);
+      for (let k = 1; k < l.length; k++) {
+        // (Only between words: a word whose letters differ in weight or slant is drawn in pieces that touch.)
+        const share = spaces ? (gaps[k - 1] > 0.5 * sc ? err / spaces : 0) : err / (l.length - 1);
+        xs.push(xs[k - 1] + w[k - 1] + Math.max(0, gaps[k - 1] - share));
+      }
+    } else {
+      const f = sumD > 0 ? sumW / sumD : 1;
+      let at = 0; const rel = l.map((_, k) => { const v = at; at += w[k] + (k < gaps.length ? gaps[k] * f : 0); return v; });
+      const anchor = first.anchor;
+      const start = anchor === 'right' ? lastIt.r * sc - at : anchor === 'center' ? (first.x + lastIt.r) / 2 * sc - at / 2 : first.x * sc;
+      rel.forEach((v) => xs.push(start + v));
+    }
+    l.forEach((it, k) => { style(it); ctx.fillText(it.text, x + xs[k], y + it.base * sc); });
   }
   if (ps.pic && pic) { const b = ps.pic; ctx.beginPath(); ctx.roundRect(x + b.x * sc, y + b.y * sc, b.w * sc, b.h * sc, 18); ctx.clip(); try { ctx.drawImage(pic, x + b.x * sc, y + b.y * sc, b.w * sc, b.h * sc); } catch { /* tainted: skipped */ } }
   ctx.restore();
