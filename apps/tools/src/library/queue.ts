@@ -80,8 +80,9 @@ export function randomOther(x: Pick<QueueItem, 'kind' | 'mid' | 'season' | 'epis
   const it = x ? itemOf(x) : null; const rest = read().filter((y) => y.id !== it?.id); return rest.length ? rest[Math.floor(rnd() * rest.length)] ?? null : null;
 }
 /** Whether shuffle has something to shuffle (the phone's media controls show it then): a playlist of two or more
- *  files, or a play queue of two or more items. */
-export const shuffles = (playlistLength: number): boolean => playlistLength > 1 || read().length > 1;
+ *  files, or — what plays being a known title, the only kind the play queue goes on from — a play queue of two or
+ *  more items. */
+export const shuffles = (playlistLength: number, known: boolean): boolean => playlistLength > 1 || (known && read().length > 1);
 /** What plays, as a queue item's key («tv:tt1:1:2»); null none. An item without an episode matches any episode of
  *  its show while that plays. */
 let playing: string | null = null;

@@ -631,7 +631,7 @@ export function openPlayer(src: PlayerSource): void {
     const cycleRepeat = () => { const n = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off'; api.setRepeat(n); flashText(t(n === 'off' ? 'repeatOff' : n === 'all' ? 'repeatAll' : 'repeatOne')); drawTools(); };
     const ctl = { seekBy: (dt: number) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
       next: AP.mediaOffers(P.mediaNext ?? 'track', hasNext) ? () => runMedia('next') : undefined, previous: AP.mediaOffers(P.mediaPrev ?? 'track', hasPrev) ? () => runMedia('previous') : undefined,
-      extras: { background: () => bgNow(), repeat: () => repeat, cycleRepeat, shuffle: () => !!getPrefs().shuffle, queue: Q.shuffles(list.length),
+      extras: { background: () => bgNow(), repeat: () => repeat, cycleRepeat, shuffle: () => !!getPrefs().shuffle, queue: Q.shuffles(list.length, !!qx),
         toggleShuffle: () => { updatePrefs({ shuffle: !getPrefs().shuffle }); flashText(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); drawTools(); }, frame: () => frameArt() } };
     const keys = getSettings().playerMediaKeys !== false;
     if (keys) sessionOff = mediaSessionOn(src, video, ctl);
@@ -2024,7 +2024,7 @@ export function openPlayer(src: PlayerSource): void {
       row('bookmark', t('bookmarks'), () => stopsSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
-      ...(Q.shuffles(src.playlist?.length ?? 0) ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
+      ...(Q.shuffles(src.playlist?.length ?? 0, !!qx) ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
       row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
       ...(chapters.length ? [row('toc', t('chapters'), () => stopsSheet(), localDigits(chapters.length))] : []),

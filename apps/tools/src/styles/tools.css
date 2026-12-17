@@ -845,7 +845,9 @@ html.pc .vl-fast { display: none; }
 .vl-short-text { position: absolute; inset-inline: 12px; bottom: 66px; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 3px rgb(0 0 0 / .8); pointer-events: none; }
 .vl-short-text .src { color: rgb(255 255 255 / .85); }
 .kt-pl-bar { align-items: center; gap: 6px; margin-bottom: 6px; min-height: 48px; }
-.kt-plrow { gap: 6px; padding-inline-end: 4px; }
+/* (A flex row, not .dest-row's grid: the handles stand at the row's end, one under the other; a name stays beside its
+   picture whichever way its own letters run.) */
+.kt-plrow { display: flex; gap: 6px; padding-inline-end: 4px; } .kt-plrow .kt-pl-main .name { flex: 0 1 auto; }
 .kt-plrow .kt-pl-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 48px; }
 .kt-pl-thumb.video-thumb { width: 72px; }
 .kt-plrow.sel { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-radius: 14px; }
