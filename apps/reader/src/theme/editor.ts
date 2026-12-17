@@ -47,6 +47,9 @@ export interface EditorDeps {
   /** Optional (an app with interface font pairs): the pair in use now, by its id — written into a theme passed on as a
    *  file (only its name: never a font's bytes, never a font of the reader's own). */
   uiFont?(): string;
+  /** Optional (an app that reads other programs' colour schemes): a chosen file's text made into themes, each passed to
+   *  `save` — true when the file was one of those (taken care of, its toast shown), false to read it as a theme file. */
+  importForeign?(text: string, name: string, save: (my: MyTheme) => Promise<void>): Promise<boolean>;
 }
 
 /* ---------- colours the editor makes (its extras) ---------- */
@@ -147,9 +150,11 @@ async function exportFile(d: EditorDeps, my: MyTheme): Promise<void> {
 }
 /** A theme file chosen by the reader: checked (see custom.ts), added to «My themes». */
 export async function importFile(d: EditorDeps): Promise<void> {
-  const f = await d.pickFile('.ktheme,application/octet-stream,text/plain'); if (!f) return;
+  const f = await d.pickFile(`.ktheme,${d.importForeign ? '.yaml,.yml,.json,.xml,.ini,' : ''}application/octet-stream,text/plain`); if (!f) return;
   try {
-    const { my, pictures } = await importTheme(new Uint8Array(await f.arrayBuffer()));
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (d.importForeign && bytes.length < 1_000_000 && await d.importForeign(new TextDecoder().decode(bytes), (f as File).name ?? '', (my) => saveMine(d.store, my, {}))) { d.changed(); return; }
+    const { my, pictures } = await importTheme(bytes);
     keepHues(my);
     if (!THEMES.some((x) => x.id === my.base && !x.custom)) { my.base = 'frost'; for (const m of ['dark', 'light'] as Mode[]) if (my[m]?.bg.kind === 'theme') my[m]!.bg.kind = 'mesh'; }
     await saveMine(d.store, my, pictures); d.changed(); d.toast(d.t('myImported', { name: my.name }));

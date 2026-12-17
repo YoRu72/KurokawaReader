@@ -78,6 +78,14 @@ export function editorDeps(rerender: () => void): EditorDeps {
     backgrounds: { current: () => { const b = getSettings().animBg; return pc() && b && b !== 'off' ? b : null; }, name: bgName },
     // (A theme passed on as a file carries the interface's font pair — its name only.)
     uiFont: () => getSettings().uiFontPair ?? 'default',
+    // (H20: a Base16, Kodi or Spicetify scheme — theme/importers.ts — becomes one theme of the viewer's, or one per scheme.)
+    importForeign: async (text, name, save) => {
+      const im = await import('../theme/importers'); if (!im.formatOf(text)) return false;
+      let got; try { got = im.readForeign(text, name); } catch { toast(t('myImportForeignBad'), 'error', 6000); return true; }
+      const made = got.palettes.map((p) => im.paletteTheme(p, getSettings().darkTone));
+      for (const my of made) await save(my);
+      toast(made.length === 1 ? t('myImported', { name: made[0].name }) : t('myImportedMany', { n: made.length })); return true;
+    },
   };
 }
 const RESET_KEYS = ['uiCorners', 'uiDensity', 'wallLight', 'wallTall', 'theme', 'themeChosen', 'glassBlur', 'amoled', 'accent', 'accentCustom', 'accentPrev', 'darkTone', 'uiMode', 'uiScale', 'uiScaleFixed', 'glassRail', 'menuStyle', 'glassBattery', 'themeKeepColours', 'animBg', 'animBgLevel', 'animBgWhere', 'animBgTint', 'animBgReact', 'uiFontPair', 'uiFontOwn', 'animBgLib'] as const;
@@ -302,7 +310,9 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     choose: (id) => { const n = themeById(id); useTheme(id, !(n.custom && n.followsAccent)); rerender(); },
     sheet: (title, onClose) => { const x = openSheet(title, t('close'), { onClose }); return { body: x.body, close: x.close }; },
     toast: (m, k, action, ms) => toast(m, k ?? 'info', ms ?? 4200, action),
-    mine: { customise: (id) => void editor().then((m) => { m.myThemes(myStore); m.customise(ed, id); }), menu: (id) => void editor().then((m) => { m.myThemes(myStore); m.mineMenu(ed, id); }), importTheme: () => void editor().then((m) => { m.myThemes(myStore); return m.importFile(ed); }) },
+    mine: { customise: (id) => void editor().then((m) => { m.myThemes(myStore); m.customise(ed, id); }), menu: (id) => void editor().then((m) => { m.myThemes(myStore); m.mineMenu(ed, id); }), importTheme: () => void editor().then((m) => { m.myThemes(myStore); return m.importFile(ed); }),
+      // (H20: what a file may be — the app's own themes and three other programs' colour schemes.)
+      importKinds: () => t('myImportKinds') },
     fresh: () => freshThemes,
     shown: (ids) => { const seen = new Set(getSettings().seenThemes ?? []); ids.forEach((x) => seen.add(x)); updateSettings({ seenThemes: [...seen] }); ids.forEach((x) => freshThemes.delete(x)); },
     mineLoader: async (id) => { const { minePictureUrls, loadMine } = await import('../theme/custom'); const my = loadMine(myStore).find((x) => x.id === id); return my ? minePictureUrls(myStore.io, my) : {}; },

@@ -17,7 +17,8 @@ export interface GalleryDeps {
   sheet(title: string): { body: HTMLElement; close(): void };
   toast(msg: string, kind?: 'info' | 'error', action?: { label: string; run: () => void }, ms?: number): void;
   /** The reader's own themes (theme/editor.ts): customise any theme, a saved one's menu, a file imported. */
-  mine?: { customise(id: string): void; menu(id: string): void; importTheme(): void };
+  /** `importKinds`: optional, what a theme file may be (said under «Import» when the app reads more than its own). */
+  mine?: { customise(id: string): void; menu(id: string): void; importTheme(): void; importKinds?(): string };
   /** Pictures of the reader's own themes (by asset name), for their miniatures. */
   mineLoader?(id: string): Promise<Record<string, string>>;
 }
@@ -162,7 +163,8 @@ export function themeGallery(d: GalleryDeps): HTMLElement {
         ...(mineDefs.length ? mineDefs.map((def) => card(def, pics)) : [el('p', { class: 'tg-mine-empty hint' }, d.t('myThemesEmpty'))]),
         el('div', { class: 'tg-mine-actions' },
           el('button', { type: 'button', class: 'btn tonal small', onclick: () => d.mine!.customise(d.current().theme) }, d.icon('pencil'), d.t('editorCustomiseCurrent')),
-          el('button', { type: 'button', class: 'btn text small', onclick: () => d.mine!.importTheme() }, d.icon('download'), d.t('myImport')))] : []));
+          el('button', { type: 'button', class: 'btn text small', onclick: () => d.mine!.importTheme() }, d.icon('download'), d.t('myImport'))),
+        ...(d.mine.importKinds ? [el('p', { class: 'hint tg-import-kinds' }, d.mine.importKinds())] : [])] : []));
     grid.dataset.index = indexState;
   }
   void (async () => {
