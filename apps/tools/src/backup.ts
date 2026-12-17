@@ -15,7 +15,7 @@ const SECRET_FIELD = /(?:^|[^a-z])(?:api)?key|key$|token|secret|passw|^pass$|coo
 function slots(s: Obj): [string, Obj, string][] {
   const out: [string, Obj, string][] = [];
   for (const [o, f] of [['aria2', 'secret'], ['localApi', 'token'], ['hf', 'token']]) if (isObj(s[o])) out.push([`${o}.${f}`, s[o] as Obj, f]);
-  out.push(['pluginTmdbKey', s, 'pluginTmdbKey']);
+  for (const f of ['pluginTmdbKey', 'omdbKey', 'mdblistKey', 'rpdbKey']) out.push([f, s, f]);
   if (Array.isArray(s.mediaServers)) for (const m of s.mediaServers) if (isObj(m)) for (const f of ['pass', 'token']) out.push([`ms.${String(m.id)}.${f}`, m, f]);
   if (isObj(s.addonSettings)) for (const [id, o] of Object.entries(s.addonSettings)) if (isObj(o)) for (const f of Object.keys(o)) if (SECRET_FIELD.test(f)) out.push([`ad.${id}.${f}`, o, f]);
   return out;

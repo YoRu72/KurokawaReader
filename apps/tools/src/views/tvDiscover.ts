@@ -169,6 +169,8 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
   // ---- «Surprise me» (views/surprise.ts): a title picked at random among the popular ones the profile has not got yet
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });
   rows[1].r.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === rows[1].key) + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') }); layoutNow();
+  // ---- with the reader's own database key: the discovery queue, trending, the day's moods, their genres and languages (views/tvFeed.ts)
+  if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
 
   // ---- continue watching (the profile's choices: on or off, the share watched, «Next episode up», what was taken off):
   // what the player left part-watched, the next episode after one finished, then the next episode of the series being

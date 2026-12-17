@@ -156,6 +156,11 @@ export interface Settings {
   streamFilterList?: import('./streams/customFilters').StreamFilter[]; streamFilterOn?: string;
   /** A metadata-service (TMDB) key the user gives the plugins, empty by default. */
   pluginTmdbKey?: string;
+  /** With that key (tv/tmdb.ts): titles' and episodes' text in the app's language (unset: on), the region «where to
+   *  watch» looks in (unset: the device's), and the home rows by original language (unset: the app's language's). */
+  tmdbLocalize?: boolean; tmdbRegion?: string; tvHomeLangs?: string[];
+  /** The reader's own score keys (tv/scores.ts): critics' and audience scores on title pages, posters with scores. */
+  omdbKey?: string; mdblistKey?: string; rpdbKey?: string;
   /** Auto-download rules (anime/auto.ts): a show's choices and the next episode to fetch. */
   animeAuto: unknown[];
   animeQuality: '' | '2160' | '1080' | '720' | '480';

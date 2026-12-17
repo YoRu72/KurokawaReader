@@ -10,6 +10,7 @@ import { t, localDigits } from '../i18n';
 import { updateSettings, getSettings } from '../settings';
 import { PROVIDERS, QUALITY_OUT, tvPrefs, type TvPrefs } from '../tv/torrentio';
 import { follows } from '../tv/library';
+import { tvKeysRows } from './tvKeys';
 
 const LANGS: [string, string][] = [['', '—'], ['english', 'English'], ['arabic', 'العربية'], ['japanese', '日本語'], ['korean', '한국어'], ['chinese', '中文'], ['french', 'Français'], ['german', 'Deutsch'], ['spanish', 'Español'], ['latino', 'Latino'], ['portuguese', 'Português'], ['italian', 'Italiano'], ['russian', 'Русский'], ['turkish', 'Türkçe'], ['hindi', 'हिन्दी']];
 /** The genres liked (five at most: the others wait until one is let go). */
@@ -40,5 +41,7 @@ export function tvSettingsCard(rerender: () => void): HTMLElement {
     h('label', { class: 'row switch-row tv-hide-anime' }, h('span', null, t('hlHideAnime'), h('small', { class: 'src' }, t('hlHideAnimeHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!layout().hideAnime, onchange: (e: Event) => setLayout({ hideAnime: (e.target as HTMLInputElement).checked }) })),
     row(t('tvCustom'), h('input', { type: 'text', dir: 'ltr', value: p.custom, placeholder: 'https://…/manifest.json', autocomplete: 'off', onchange: (e: Event) => { set({ custom: (e.target as HTMLInputElement).value.trim() }); toast(t('save')); } }), t('tvCustomHint')),
     // (The series followed live in one list with the anime rules: «New episodes», src/views/autoManager.ts.)
-    h('button', { type: 'button', class: 'dest-row auto-mgr-link', onclick: () => void import('./autoManager').then((m) => m.openAutoManager()) }, icon('bell'), h('span', { class: 'grow' }, t('autoMgrLink')), fl.length ? h('small', { class: 'src' }, localDigits(fl.length)) : null));
+    h('button', { type: 'button', class: 'dest-row auto-mgr-link', onclick: () => void import('./autoManager').then((m) => m.openAutoManager()) }, icon('bell'), h('span', { class: 'grow' }, t('autoMgrLink')), fl.length ? h('small', { class: 'src' }, localDigits(fl.length)) : null),
+    // (The reader's own keys for title data and scores: views/tvKeys.ts.)
+    tvKeysRows(rerender));
 }

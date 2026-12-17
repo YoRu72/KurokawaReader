@@ -27,6 +27,7 @@ import { applyChrome, onSettingsChange, getSettings, MAIN_NOTE_KEY, setUiFontMod
 import { migrate as migrateProfiles, askAtStart, activeProfile, profiles, PROFILE_COLORS, PROFILE_GLYPHS } from './library/profiles';
 import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
+import './styles/tmdb.css';
 import './styles/sync.css';
 import { navPlacesAll, phoneSplit } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
@@ -360,6 +361,8 @@ else {
   onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });
   // (F5 on a computer — ui/pcKeys.ts —: the page in front made anew, its data asked for again.)
   window.addEventListener('kt:remount', () => { currentKey = ''; mount(parseRoute()); });
+  // (A setting that changes what kept screens show — the TV keys, views/tvKeys.ts —: they are made anew when next opened.)
+  window.addEventListener('kt:forget', () => { for (const k of kept.values()) { k.el.dispose?.(); k.el.remove(); } kept.clear(); });
   // (The phone: where the page is, kept as it moves — read once, before this start could write over it, for the page that
   // comes back after Android ended its renderer; ui/restore.ts decides whether this start is such a return.)
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
