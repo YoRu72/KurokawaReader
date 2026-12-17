@@ -18,7 +18,11 @@ type Mem = Record<string, { pos: number; duration: number; watched?: boolean; at
 const memory = (): Mem => { try { return JSON.parse(localStorage.getItem(pk('kt.player.memory')) ?? '{}') as Mem; } catch { return {}; } };
 const plug = () => ktPlugin() as unknown as { mediaAccess?(o: { ask?: boolean }): Promise<{ granted: boolean; partial?: boolean }>; mediaVideos?(): Promise<{ videos: Vid[] }>; videoThumb?(o: { id: number; path?: string; mtime?: number; size?: number }): Promise<{ url: string }> } | null;
 const AUTO_RECENT = 'auto:recent'; const AUTO_MOST = 'auto:most';
-const nameOf = (k: string): string => decodeURIComponent(k.split(/[\\/]/).pop()?.split('?')[0] ?? k) || k;
+/** A key's name: an address's last part decoded (a bad «%» kept as it is); a file's path is not percent-encoded. */
+const nameOf = (k: string): string => {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(k)) return k.split(/[\\/]/).pop() || k;
+  const x = k.split('?')[0].split('/').pop() ?? ''; try { return decodeURIComponent(x) || k; } catch { return x || k; }
+};
 
 /* ---------- playing ---------- */
 async function urlOfItem(x: PlItem): Promise<string> {
