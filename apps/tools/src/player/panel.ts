@@ -3,6 +3,7 @@
 import { DECODING_KEYS, validateMpvConf } from './mpvOptions';
 import { markDecodingChanged } from './decodingState';
 import { STALL_WAIT_OPTIONS } from './recovery';
+import { ASPECT_PRESETS } from './picMath';
 import { fontRows as subFontRows } from './subFont';
 import { audioDeviceRow } from './audioDeviceRow';
 import { subFpsOptions } from './subFps';
@@ -165,7 +166,7 @@ export function playerPrefsPanel(onChange: (keys: K[]) => void = () => undefined
       pick(t('toolDecoder'), 'hwdec', [['hw', t('decoderHw')], ['direct', t('decoderDirect')], ['sw', t('decoderSoftware')]]), sw(t('decoderDeband'), 'deband', t('decoderDebandHint')), sw(t('decoderGpuNext'), 'gpuNext', t('decoderGpuNextHint')),
       h('label', { class: 'field' }, h('span', null, t('ppMpvConf'), h('small', { class: 'src' }, t('ppMpvConfHint'))), h('textarea', { rows: 4, dir: 'ltr', spellcheck: 'false', placeholder: 'cache-secs=60\nsub-ass-override=force', oninput: (e: Event) => confCheck((e.target as HTMLTextAreaElement).value), onchange: (e: Event) => set({ mpvConf: (e.target as HTMLTextAreaElement).value }) }, p.mpvConf ?? ''), confWarn))] : []),
     group(t('ppVideo'), ['aspect', 'ambient'],
-      pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', '16:9', '4:3', '21:9', '1.85:1', '2.39:1'] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
+      pick(t('defaultAspect'), 'aspect', (['fit', 'fill', 'stretch', ...ASPECT_PRESETS, ...(getPrefs().customAspects ?? [])] as PlayerPrefs['aspect'][]).map((a) => [a, a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a)] as [string, string])),
       sw(t('ambientMode'), 'ambient', t('ambientModeHint'))),
     group(t('setRecoveryStats'), ['recoverBlack', 'recoverStuck', 'statsAtOpen', 'stallWait', 'streamCheck', 'stubCheck'],
       sw(t('recoverBlackSetting'), 'recoverBlack', t('recoverBlackHint')), sw(t('recoverStuckSetting'), 'recoverStuck', t('recoverStuckHint')), sw(t('statsAtOpenSetting'), 'statsAtOpen', t('statsAtOpenHint')),

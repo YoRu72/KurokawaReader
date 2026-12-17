@@ -390,7 +390,12 @@ final class KtMpv {
     /** A property set while playing (any name: af, audio-delay, volume, sub-delay…). Before mpv is made (the page sets
      *  the sound right after asking to open, while the open still waits on the UI thread) it is kept and set once mpv
      *  is there, never dropped. */
-    void set(String name, String value) { synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value); }
+    void set(String name, String value) {
+        // (The output changed mid-file — the decoder sheet, the picture tools leaving «direct» —: kept as the one in use,
+        // so the next surface brings this one back, not the one the file opened with (KtVoPick).)
+        if ("vo".equals(name)) { String d = KtVoPick.decide(value, voInUse, surface != null, voOff); if (KtVoPick.SAME.equals(d)) return; voInUse = value; if (KtVoPick.LATER.equals(d)) { voOff = true; return; } }
+        synchronized (early) { if (!created) { early.put(name, value); return; } } MPVLib.setPropertyString(name, value);
+    }
     String getString(String name) { return created ? MPVLib.getPropertyString(name) : null; }
     /** The subtitle faces the APK carries (assets/fonts/: Fredoka, Vazirmatn, Noto Sans JP — scripts/fetch-fonts.mjs) put in
      *  mpv's fonts folder as «kt-<name>» (kept by fontsForget), each only when missing or of another size. */

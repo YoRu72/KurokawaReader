@@ -51,6 +51,8 @@ import { fileSegs, setFileSegs, onSegs, segKey, pressA, pressB, type AbState, ty
 import { SoundGraph, EQ_FREQS, EQ_PRESETS, presetValues } from './audio';
 import { AUDIO_PRESETS, BOOST_MAX, BOOST_MAX_PC_MPV, clampBoost, graphNeeded, mpvAudio, titleAudio, rememberTitleAudio, matchTrack, type AudioPreset } from './audioPreset';
 import { Picture, FILTER_PRESETS, CROPS } from './vfx';
+import * as PM from './picMath';
+import { zoomBody, aspectBlock, allAspects, type PictureHost } from './menu/picture';
 import { SeekPreview } from './thumbs';
 import { drawSegMarks, drawChapterTicks, chapterAt } from './seekMarks';
 import { labelKey, skipKindOf } from './segments';
@@ -127,7 +129,7 @@ export function openPlayer(src: PlayerSource): void {
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
   // ---- state
-  let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
+  let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; /** (REX) each axis stretched alone; the picture's size on screen at 100 % (the pan's unit on the page). */ let scaleX = 1, scaleY = 1; let picW = 0, picH = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
   let sound: SoundGraph | null = null; let preview: SeekPreview | null = null; let boost = 1; let brightness = P.rememberBrightness ? P.brightness : 1; const carry = carriedSleep(sleepCarry, Date.now()); let sleepAt = carry?.at ?? 0; let sleepMins = carry?.mins ?? 0; let sleepEnds = carry?.ends ?? 0; sleepCarry = null; let watchedSent = false; let fps = 0; let pictureOff = false;
   let graphFailed = false;
@@ -167,7 +169,7 @@ export function openPlayer(src: PlayerSource): void {
     lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
     canPip: () => nativePip() || !!mpv?.canPip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
     cycleAspect: () => cycleAspect(), aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
-    aspects: () => [...ASPECTS], aspect: () => aspect, aspectLabel: (a) => aspectName(a as PlayerPrefs['aspect']), setAspect: (a) => { aspect = a as PlayerPrefs['aspect']; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); },
+    aspects: () => allAspects(), aspect: () => aspect, aspectLabel: (a) => aspectName(a as PlayerPrefs['aspect']), setAspect: (a) => { aspect = a as PlayerPrefs['aspect']; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); },
     zoomLevel: () => zoom, zoomStep: (d) => panStep(d), clipLast: () => clipLast(), reload: () => reloadAt(),
     flip: (axis) => { if (axis === 'h') flipH = !flipH; else flipV = !flipV; applyTransform(); }, flipped: (axis) => (axis === 'h' ? flipH : flipV),
     chapters: () => chapters, addBookmark: () => addBookmark(),
@@ -261,7 +263,8 @@ export function openPlayer(src: PlayerSource): void {
     autoFull = false; armed = !landscape.matches;
     if (turnedByButton) { turnedByButton = false; void turnScreen(prefTurn()).catch(() => undefined); }
   }
-  const pic = new Picture(video, root);
+  // (Android's direct decoder draws none of mpv's picture tools: left for the copying one while any is on, said once.)
+  let swapSaid = false; const pic = new Picture(video, root, { directChosen: () => !!mpv && nativePlatformIs('android') && getPrefs().hwdec === 'direct', onSwap: (on) => { if (on && !swapSaid) { swapSaid = true; toast(t('picDirectSwap'), 'info', 7000); } } });
   const wake = navigator.wakeLock && P.keepScreenOn ? navigator.wakeLock.request('screen').catch(() => null) : null;
   // (The phone: its web view has no wake lock, so the screen slept mid-video — kept awake by the app's window while the
   // video plays, let go at pause and when the player closes.)
@@ -304,11 +307,10 @@ export function openPlayer(src: PlayerSource): void {
   // (mpv that cannot start here — the file refused —: recovery's chain; never the web view.)
   if (!mpv) video.src = src.url; video.preservesPitch = P.pitchCorrection; video.playbackRate = speed;
   video.addEventListener('loadedmetadata', () => {
-    timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(); drawMarks();
+    timeEnd.textContent = fmtTime(video.duration); applyAspect(); applyTransform(false); drawMarks();  /* (not kept: the video's own picture is read back below, not written over) */
     { const sc = startChoice({ startAt: src.startAt, mem, duration: video.duration, resume: P.resume, mpv: !!mpv }); if (sc.seek !== undefined) video.currentTime = sc.seek; else if (sc.ask !== undefined) askResume(sc.ask, (s) => { video.currentTime = s; }); }
     if (mem?.speed) setSpeed(mem.speed); S.restoreTiming();
-    // (This video's picture as it was left: zoom, turn, mirror, crop.)
-    if (mem && (mem.zoom || mem.rotate || mem.flipH || mem.flipV || mem.crop)) { zoom = mem.zoom ?? 1; rotate = (mem.rotate ?? 0) as typeof rotate; flipH = !!mem.flipH; flipV = !!mem.flipV; crop = mem.crop ?? ''; applyTransform(); }
+    restorePicture();
     void video.play().catch(() => undefined);
     // (A torrent watched while it comes, on a phone: its length told, so the download keeps ~30 s of it ahead.)
     if (src.task?.kind === 'torrent' && Number.isFinite(video.duration) && video.duration > 0) { const f = src.task.files.find((g) => g.index === (src.fileIndex ?? 0)); void import('../native').then(({ ktPlugin }) => (ktPlugin() as unknown as { streamHint?(o: { id: string; fileIndex: number; duration: number; size: number }): Promise<void> } | null)?.streamHint?.({ id: src.task!.id, fileIndex: src.fileIndex ?? 0, duration: video.duration, size: f?.size ?? 0 }).catch(() => undefined)); }
@@ -588,7 +590,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- gestures on the stage
   const EDGE = 28; const phoneUi = (): boolean => !document.documentElement.classList.contains('pc');
-  let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' | 'subdrag' | 'subpinch' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1, at: 0 }; const pts = new Map<number, { x: number; y: number }>(); let pinchPrev = 0; let pinchAt = 0; let pinchOn = false; let zoomLog = 0; let moved = false; let edgeStart = false; let track = new Track(0, 0);
+  let pressTimer = 0; let pressing = false; let heldSpeed = 0; let gesture: 'none' | 'seek' | 'volume' | 'bright' | 'pinch' | 'speed' | 'subdrag' | 'subpinch' = 'none'; let speedStart = 1; let lastCtrlTap = 0; let start = { x: 0, y: 0, t: 0, vol: 1, br: 1, at: 0 }; const pts = new Map<number, { x: number; y: number }>(); let pinchPrev = 0; let pinchMid = { x: 0, y: 0 }; let pinchAt = 0; let pinchOn = false; let zoomLog = 0; let moved = false; let edgeStart = false; let track = new Track(0, 0);
   let seekAcc = { side: 0, total: 0, timer: 0 }; let tapBase: number | null = null; let rampTimer = 0; let heldBase = 0; let subSeek: 'off' | 'armed' | 'done' = 'off';
   // (A9) The held speed locked (kept after the finger lifts); four fingers tapped together; the subtitle mpv draws under the finger.
   let speedLocked = false; let lockHintTimer = 0; let four: { at: number; from: Map<number, { x: number; y: number }> } | null = null; let subHit = false; let subG = { p0: 0, s0: 0, d0: 0 };
@@ -650,7 +652,7 @@ export function openPlayer(src: PlayerSource): void {
     if (pts.size === 4 && phoneUi() && getPrefs().fourFingerMore !== false && !document.querySelector('.sheet')) { four = { at: performance.now(), from: new Map(pts) }; window.clearTimeout(pressTimer); gesture = 'none'; return; }
     if (four) return;
     if (pts.size === 2 && subHit && phoneUi() && getPrefs().subPinch !== false) { const [a, b] = [...pts.values()]; const n2 = secondNow(); subG = { p0: subWho.second ? n2.pos : getPrefs().subPos, s0: subWho.second ? Math.round(n2.scale * 100) : getPrefs().subSize, d0: Math.hypot(a.x - b.x, a.y - b.y) }; gesture = 'subpinch'; window.clearTimeout(pressTimer); haptic('tick'); grabOn(); return; }
-    if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchPrev = Math.hypot(a.x - b.x, a.y - b.y); pinchAt = performance.now(); pinchOn = false; zoomLog = Math.log2(Math.max(1, zoom)); gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
+    if (pts.size === 2 && P.pinchZoom) { const [a, b] = [...pts.values()]; pinchPrev = Math.hypot(a.x - b.x, a.y - b.y); pinchMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; pinchAt = performance.now(); pinchOn = false; zoomLog = Math.log2(PM.clampZoom(zoom)); gesture = 'pinch'; window.clearTimeout(pressTimer); return; }
     start = { x: e.clientX, y: e.clientY, t: video.currentTime, vol: video.volume * boost, br: brightness, at: performance.now() }; gesture = 'none'; track = new Track(e.clientX, e.clientY);
     // (KEYS1, a computer: Ctrl + drag up/down = the speed — up faster, down slower, 1× held near the start; no selection, no seek, no tap.)
     if (e.ctrlKey && e.pointerType === 'mouse' && !phoneUi() && pts.size === 1) { e.preventDefault(); gesture = 'speed'; speedStart = speed; window.clearTimeout(pressTimer); return; }
@@ -672,10 +674,13 @@ export function openPlayer(src: PlayerSource): void {
       if (subWho.second) { if (pos !== secondNow().pos) { mpv?.set('secondary-sub-pos', pos); setSubPrefs({ second: { ...subPrefs().second, pos } }); } }
       else if (pos !== getPrefs().subPos) { updatePrefs({ subPos: pos }); S.applySubStyle(); }
       phHud.pill(`${t('subPosition')} ${localDigits(pos)}%`, 900); return; }
-    if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-      // (Once the fingers have settled and moved apart or together: the zoom follows the distance frame by frame.)
-      if (!pinchOn) { if (performance.now() - pinchAt < GM.PINCH_SETTLE_MS || Math.abs(d - pinchPrev) <= GM.PINCH_START_PX) return; pinchOn = true; }
-      zoomLog = GM.pinchZoom(zoomLog, d, pinchPrev); pinchPrev = d; zoom = Math.max(1, Math.min(6, 2 ** zoomLog)); applyTransform(false); phHud.pill(`${localDigits(Math.round(zoom * 100))}%`, 1000); return; }
+    if (gesture === 'pinch' && pts.size === 2) { const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // (Once the fingers have settled and moved apart or together: the zoom follows the distance frame by frame —
+      // down to 50 %, up to 800 % —, and (REX) the picture follows the fingers' midpoint, held inside the screen.)
+      if (!pinchOn) { if (performance.now() - pinchAt < GM.PINCH_SETTLE_MS || Math.abs(d - pinchPrev) <= GM.PINCH_START_PX) { pinchMid = mid; return; } pinchOn = true; }
+      zoomLog = GM.pinchZoom(zoomLog, d, pinchPrev); pinchPrev = d; zoom = PM.snapZoom(2 ** zoomLog);
+      const follow = getPrefs().panZoomed !== false; const sz = picSize(); panX = follow ? PM.panBy(panX, mid.x - pinchMid.x, sz.w, zoom) : PM.clampPan(panX, zoom); panY = follow ? PM.panBy(panY, mid.y - pinchMid.y, sz.h, zoom) : PM.clampPan(panY, zoom); pinchMid = mid;
+      applyTransform(false); phHud.pill(`${localDigits(Math.round(zoom * 100))}%`, 1000); return; }
     const dx = e.clientX - start.x, dy = e.clientY - start.y; track.add(e.clientX, e.clientY);
     if (gesture === 'speed') {
       if (Math.abs(dy) > 4) moved = true;
@@ -696,7 +701,7 @@ export function openPlayer(src: PlayerSource): void {
     // is 30 px long, flat enough and past 100 ms; a vertical one that starts on an edge or a bar is the system's.)
     if (gesture === 'none' && subHit && getPrefs().subDrag !== false && Math.abs(dy) >= GM.AXIS_PX && Math.abs(dx) * GM.SUB_CLAIM < Math.abs(dy) * 2) { gesture = 'subdrag'; subG = { p0: subWho.second ? secondNow().pos : getPrefs().subPos, s0: getPrefs().subSize, d0: 0 }; window.clearTimeout(pressTimer); haptic('long'); grabOn(); if (!getPrefs().subDragged) updatePrefs({ subDragged: true }); return; }
     if (gesture === 'none') { const axis = GM.axisOf(dx, dy); if (zoom > 1 && e.pointerType === 'touch') gesture = 'pinch'; else if (axis === 'x') { if (GM.seekStarts(dx, dy, performance.now() - start.at) && phoneUi() && getPrefs().subtitleSwipe !== false && GM.inSubSeekZone(start.y - r.top, r.height) && S.subOn()) { subSeek = 'armed'; return; } if (!P.swipeSeek) gesture = 'none'; else if (GM.seekStarts(dx, dy, performance.now() - start.at)) { gesture = 'seek'; seekBegin(); } else return; } else if (axis === 'y') { gesture = !phoneUi() || GM.nearEdge(start.x - r.left, start.y - r.top, r.width, r.height) ? 'none' : volSide ? (P.swipeVolume ? 'volume' : 'none') : (P.swipeBrightness ? 'bright' : 'none'); if (gesture === 'volume' || gesture === 'bright') levelsBegin(gesture); else if (gesture === 'none') { edgeStart = true; return; } } else return; }
-    if (gesture === 'pinch' && getPrefs().panZoomed !== false) { panX += e.movementX; panY += e.movementY; applyTransform(false); }
+    if (gesture === 'pinch' && getPrefs().panZoomed !== false) { const sz = picSize(); panX = PM.panBy(panX, e.clientX - p.x, sz.w, zoom); panY = PM.panBy(panY, e.clientY - p.y, sz.h, zoom); applyTransform(false); }
     else if (gesture === 'seek') { const to = GM.seekTarget(start.t, dx, video.duration || 0, getPrefs().swipeSensitivity); if (phoneUi()) phHud.seek(to, start.t, video.duration || 0, chapterOf(to)); else flashText(localDigits(GM.seekText(to, start.t)), true); (stage as HTMLElement & { _seekTo?: number })._seekTo = to; dragSeek.ask(to); const pic = canPreview() && pictureFor(to); if (!pic && video.duration) { showControls(); const br0 = bar.getBoundingClientRect(); const f0 = to / video.duration; preview?.hide(); hoverX = br0.left + (getComputedStyle(bar).direction === 'rtl' ? 1 - f0 : f0) * br0.width; bubbleAt(hoverX, to); } if (pic) { bubble.hidden = true; hoverX = null; showControls(); const rr = bar.parentElement!.getBoundingClientRect(); const br = bar.getBoundingClientRect(); const f = video.duration ? to / video.duration : 0; const rtl = getComputedStyle(bar).direction === 'rtl'; ensurePreview().show(to, (br.left - rr.left) + (rtl ? 1 - f : f) * br.width, rr.width); } }
     else if (gesture === 'volume' && dev && volDrag) { devMove(e.clientY); showDevVol(left); }
     else if (gesture === 'volume') { const v = Math.max(0, Math.min(volMax(), start.vol - dy / (r.height * 0.6) * 1.5)); setVolume(v); showLevel('vol', v, left); }
@@ -824,13 +829,24 @@ export function openPlayer(src: PlayerSource): void {
   };
   stage.addEventListener('pointerup', endPointer); stage.addEventListener('pointercancel', endPointer);
   // (A computer's wheel over the picture: the volume ±5 % a notch, the card at the top shown — another player's stage.)
-  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (hud && !e.ctrlKey) { if (e.metaKey || !e.deltaY) return; video.muted = false; setVolume(Math.round(Math.max(0, Math.min(volMax(), video.volume * boost + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100); volShown(); return; } if (e.ctrlKey) { zoom = Math.max(1, Math.min(6, zoom - e.deltaY / 500)); applyTransform(); } else { setVolume(Math.max(0, Math.min(volMax(), (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
+  stage.addEventListener('wheel', (e) => { if (locked) return; e.preventDefault(); if (hud && !e.ctrlKey) { if (e.metaKey || !e.deltaY) return; video.muted = false; setVolume(Math.round(Math.max(0, Math.min(volMax(), video.volume * boost + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100); volShown(); return; } if (e.ctrlKey) { zoom = PM.snapZoom(zoom - e.deltaY / 500); panX = PM.clampPan(panX, zoom); panY = PM.clampPan(panY, zoom); applyTransform(); } else { setVolume(Math.max(0, Math.min(volMax(), (video.volume * boost) - e.deltaY / 1000))); showLevel('vol', video.volume * boost); } showControls(); }, { passive: false });
 
   if (hud) stage.addEventListener('dblclick', (e) => { if (locked || (e.target as Element).closest('.kt-subs')) return; void fullscreen(); });
   // ---- picture: aspect, crop, rotation, mirroring, zoom, filters
-  function applyTransform(keep = true) { if (zoom <= 1.001) { zoom = 1; panX = 0; panY = 0; } assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop }); if (keep) keepPicture(); }
+  // (The pan is mpv's unit — a share of the zoomed picture —, so it is kept per video and as a default whatever the
+  // screen; a gesture holds it inside the screen (picMath.ts), the sliders may move the picture past an edge.)
+  function applyTransform(keep = true) { zoom = PM.snapZoom(zoom); assCanvas.style.transform = pic.transform({ rotate, flipH, flipV, zoom, panX, panY, crop, scaleX, scaleY, size: picSize(), fill: aspect === 'fill' }); if (keep) keepPicture(); }
+  /** The picture's size on screen at 100 % (its bars left out). */
+  function picSize(): { w: number; h: number } { if (picW && picH) return { w: picW, h: picH }; const r = stage.getBoundingClientRect(); return PM.fitted(r.width, r.height, (video.videoWidth || 16) / (video.videoHeight || 9)); }
+  /** This video's picture as it was left — zoom and pan, the axes' stretch, turn, mirror, crop —; with no zoom or pan of
+   *  its own, the default ones (REX's «Set as default»). */
+  function restorePicture() { const D = getPrefs(); const own = !!mem && ((mem.zoom ?? 1) !== 1 || !!mem.panX || !!mem.panY);
+    zoom = PM.snapZoom(own ? mem!.zoom ?? 1 : D.defaultZoom ?? 1); panX = own ? mem!.panX ?? 0 : D.defaultPanX ?? 0; panY = own ? mem!.panY ?? 0 : D.defaultPanY ?? 0;
+    scaleX = D.advancedZoom ? PM.clampScale(mem?.scaleX ?? D.defaultScaleX ?? 1) : 1; scaleY = D.advancedZoom ? PM.clampScale(mem?.scaleY ?? D.defaultScaleY ?? 1) : 1;
+    if (mem) { rotate = (mem.rotate ?? 0) as typeof rotate; flipH = !!mem.flipH; flipV = !!mem.flipV; crop = mem.crop ?? ''; }
+    if (zoom !== 1 || panX || panY || scaleX !== 1 || scaleY !== 1 || rotate || flipH || flipV || crop) applyTransform(false); }
   // (Kept once a pinch or a pan ends, not at each move: the whole memory is read and written each time.)
-  function keepPicture() { remember(key, { zoom, rotate, flipH, flipV, crop }); }
+  function keepPicture() { remember(key, { zoom, panX, panY, scaleX, scaleY, rotate, flipH, flipV, crop }); }
   function applyFilters() { pic.apply(getPrefs().filters, brightness, getPrefs().filterPreset); }
   applyFilters();
   // ---- sound: volume past 100%, the equaliser and the rest (the audio graph made when first needed)
@@ -921,7 +937,7 @@ export function openPlayer(src: PlayerSource): void {
       case 'toggleClipSubs': updatePrefs({ clipSubs: getPrefs().clipSubs !== true }); window.dispatchEvent(new Event('kt-subsprefs')); flashText(getPrefs().clipSubs ? t('stripClipSubsOn') : t('stripClipSubsOff')); break; case 'captureScenes': void captureSheet(); break;
       // (KEYS1) the audio delay ±50 ms, the zoom ±10 % (and back to 100 %), the chapters — mpv's keys.
       case 'audioDelayPlus': case 'audioDelayMinus': setDelay(Math.round((delayNow + (act === 'audioDelayPlus' ? 0.05 : -0.05)) * 100) / 100); flashText(`${t('audioDelay')}: ${localDigits(Math.round(delayNow * 1000))} ms`); break;
-      case 'zoomIn': case 'zoomOut': zoom = Math.max(1, Math.min(6, Math.round((zoom + (act === 'zoomIn' ? 0.1 : -0.1)) * 100) / 100)); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); break;
+      case 'zoomIn': case 'zoomOut': zoom = PM.snapZoom(Math.round((zoom + (act === 'zoomIn' ? 0.1 : -0.1)) * 100) / 100); panX = PM.clampPan(panX, zoom); panY = PM.clampPan(panY, zoom); applyTransform(); flashText(`${localDigits(Math.round(zoom * 100))}%`); break;
       case 'panUp': case 'panDown': void panStep(act === 'panUp' ? 1 : -1); break;
       case 'clipLast': clipLast(); break;
       case 'rtxHdr': case 'rtxVsr': case 'hdrToSdr': if (mpv) void import('./quick').then((q) => { if (q.rtxHere(api)) q.rtxToggle(api, act as 'rtxHdr', reloadAt); }); break;
@@ -1023,20 +1039,20 @@ export function openPlayer(src: PlayerSource): void {
   if (markerOn()) requestAnimationFrame(() => { if (!playerGone && !abStrip) toggleAbStrip(true); });
   listen(window, 'kt-abmarker', () => toggleAbStrip(markerOn()));
 
-  const ASPECTS: PlayerPrefs['aspect'][] = ['fit', 'fill', 'stretch', '16:9', '4:3', '21:9', '1.85:1', '2.39:1'];
-  function cycleAspect() { aspect = ASPECTS[(ASPECTS.indexOf(aspect) + 1) % ASPECTS.length]; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); }
+  // (REX's ratios — 16:10, 32:9, 2.35:1, 2.39:1 too — and the reader's own, each forced on the picture: menu/picture.ts.)
+  function cycleAspect() { const all = allAspects(); aspect = all[(all.indexOf(aspect) + 1) % all.length]; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); }
   const aspectName = (a: PlayerPrefs['aspect']) => (a === 'fit' ? t('aspectFit') : a === 'fill' ? t('aspectFill') : a === 'stretch' ? t('aspectStretch') : localDigits(a));
-  function applyAspectMpv(): boolean { if (!mpv) return false; mpv.set('keepaspect', aspect !== 'stretch'); mpv.set('panscan', aspect === 'fill' ? 1 : 0); mpv.set('video-aspect-override', /^\d/.test(aspect) ? aspect : 'no'); return true; }
+  function applyAspectMpv(): boolean { if (!mpv) return false; mpv.set('keepaspect', aspect !== 'stretch'); mpv.set('panscan', aspect === 'fill' ? 1 : 0); mpv.set('video-aspect-override', /^\d/.test(aspect) ? aspect : 'no'); applyTransform(false); return true; }
   // Where the picture is on the screen (its bars left out): the subtitles are placed and sized in it.
   function layoutPicture() {
     const r = stage.getBoundingClientRect(); if (!r.width || !r.height) return;
     const vw = video.videoWidth || 0, vh = video.videoHeight || 0; let w = r.width, hh = r.height;
-    if (vw && vh && aspect !== 'fill' && aspect !== 'stretch') { const k = /^([\d.]+):([\d.]+)$/.exec(aspect); const ar = k ? Number(k[1]) / Number(k[2]) : vw / vh; if (r.width / r.height > ar) w = r.height * ar; else hh = r.width / ar; }
+    if (vw && vh && aspect !== 'fill' && aspect !== 'stretch') { const ar = PM.ratioOf(aspect) || vw / vh; if (r.width / r.height > ar) w = r.height * ar; else hh = r.width / ar; }
     const l = (r.width - w) / 2, tp = (r.height - hh) / 2; const st = root.style;
-    st.setProperty('--vr-l', `${l}px`); st.setProperty('--vr-t', `${tp}px`); st.setProperty('--vr-w', `${w}px`); st.setProperty('--vr-h', `${hh}px`); st.setProperty('--vr-b', `${r.height - tp - hh}px`);
+    picW = w; picH = hh; st.setProperty('--vr-l', `${l}px`); st.setProperty('--vr-t', `${tp}px`); st.setProperty('--vr-w', `${w}px`); st.setProperty('--vr-h', `${hh}px`); st.setProperty('--vr-b', `${r.height - tp - hh}px`);
   }
   const stageRo = new ResizeObserver(() => layoutPicture()); stageRo.observe(stage); video.addEventListener('resize', () => layoutPicture()); video.addEventListener('loadedmetadata', () => layoutPicture());
-  function applyAspect() { layoutPicture(); if (applyAspectMpv()) { ctl.paint('aspect'); return; } video.style.objectFit = aspect === 'fill' ? 'cover' : aspect === 'stretch' ? 'fill' : 'contain'; video.style.aspectRatio = ''; video.style.width = video.style.height = ''; if (/^\d/.test(aspect)) { const [w, hh] = aspect.split(':').map(Number); const r = stage.getBoundingClientRect(); const stageR = r.width / r.height, want = w / hh; if (want > stageR) { video.style.width = '100%'; video.style.height = `${(stageR / want) * 100}%`; } else { video.style.height = '100%'; video.style.width = `${(want / stageR) * 100}%`; } video.style.objectFit = 'fill'; } ctl.paint('aspect'); }
+  function applyAspect() { layoutPicture(); if (applyAspectMpv()) { ctl.paint('aspect'); return; } video.style.objectFit = aspect === 'fill' ? 'cover' : aspect === 'stretch' ? 'fill' : 'contain'; video.style.aspectRatio = ''; video.style.width = video.style.height = ''; if (/^\d/.test(aspect)) { const [w, hh] = aspect.split(':').map(Number); const r = stage.getBoundingClientRect(); const stageR = r.width / r.height, want = w / hh; if (want > stageR) { video.style.width = '100%'; video.style.height = `${(stageR / want) * 100}%`; } else { video.style.height = '100%'; video.style.width = `${(want / stageR) * 100}%`; } video.style.objectFit = 'fill'; } ctl.paint('aspect'); applyTransform(false); }
   /** The fine zoom (another player's panscan steps): a fortieth of a stop at a time, for an ultrawide's black bars. */
   // (quick.ts loaded on the first step — the shapes' panel waits for it —, then used at once.)
   let quickMod: typeof import('./quick') | null = null;
@@ -1361,22 +1377,24 @@ export function openPlayer(src: PlayerSource): void {
   function videoSheet() {
     const sh = openMenu(t('videoSection'));
     const chips = <T extends string | number>(items: [T, string][], cur: () => T, set: (v: T) => void) => { const box = h('div', { class: 'chips' }); const draw = () => box.replaceChildren(...items.map(([v, l]) => h('button', { type: 'button', class: 'chip small' + (cur() === v ? ' on' : ''), onclick: () => { set(v); draw(); } }, l))); draw(); return box; };
-    const zoomS = valueSlider({ label: t('zoomLevel'), min: 100, max: 400, step: 5, value: Math.round(zoom * 100), def: 100, format: sliderFmt.pct, typed: true, onInput: (v) => { zoom = v / 100; applyTransform(); } });
+    const zoomS = valueSlider({ label: t('zoomLevel'), min: PM.ZOOM_MIN * 100, max: PM.ZOOM_MAX * 100, step: 5, value: Math.round(zoom * 100), def: 100, format: sliderFmt.pct, typed: true, onInput: (v) => { zoom = v / 100; applyTransform(); } });
     const sliders = h('div');
     const drawSliders = () => { const f = getPrefs().filters; const s = (label: string, k: keyof PlayerPrefs['filters'], min: number, max: number) => { const out = h('b', { class: 'kt-vs-val', dir: 'ltr' }, localDigits(f[k])); return h('label', { class: 'field' }, h('span', { class: 'row' }, h('span', null, label), out), h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(f[k]), oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value); updatePrefs({ filters: { ...getPrefs().filters, [k]: v } }); out.textContent = localDigits(v); applyFilters(); } })); };
-      sliders.replaceChildren(s(t('filterBrightness'), 'brightness', 30, 200), s(t('filterContrast'), 'contrast', 30, 200), s(t('filterSaturation'), 'saturation', 0, 300), s(t('filterHue'), 'hue', -180, 180), s(t('filterGamma'), 'gamma', 30, 300), s(t('filterSharpness'), 'sharpness', 0, 100), s(t('filterTemperature'), 'temperature', -100, 100)); };
+      sliders.replaceChildren(s(t('filterBrightness'), 'brightness', 30, 200), s(t('filterContrast'), 'contrast', 30, 200), s(t('filterSaturation'), 'saturation', 0, 300), s(t('filterHue'), 'hue', -180, 180), s(t('filterGamma'), 'gamma', 30, 300), s(t('filterSharpness'), 'sharpness', -100, 100), s(t('filterTemperature'), 'temperature', -100, 100)); };
     drawSliders();
     const presetItems: [string, string][] = [['', t('filterNone')], ...Object.keys(FILTER_PRESETS).map((k) => [k, t(`fx_${k}` as 'fx_vivid')] as [string, string])];
+    // (REX: each look said in a line — the one chosen, under the chips.)
+    const lookText = () => { const k = getPrefs().filterPreset; return k && k in FILTER_PRESETS ? t(`fxd_${k}` as 'fxd_vivid') : ''; }; const lookHint = h('small', { class: 'hint kt-look-hint' }, lookText());
     sh.body.append(
       h('h4', null, t('rotation')), chips<number>([[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']].map(([v, l]) => [v as number, localDigits(l as string)]), () => rotate, (v) => { rotate = v as 0; applyTransform(); }),
       h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip small' + (flipH ? ' on' : ''), onclick: (e: Event) => { flipH = !flipH; (e.currentTarget as HTMLElement).classList.toggle('on', flipH); applyTransform(); } }, t('flipH')), h('button', { type: 'button', class: 'chip small' + (flipV ? ' on' : ''), onclick: (e: Event) => { flipV = !flipV; (e.currentTarget as HTMLElement).classList.toggle('on', flipV); applyTransform(); } }, t('flipV'))),
-      h('h4', null, t('aspectRatio')), chips<PlayerPrefs['aspect']>(ASPECTS.map((a) => [a, aspectName(a)]), () => aspect, (v) => { aspect = v; applyAspect(); remember(key, { aspect }); }),
+      h('h4', null, t('aspectRatio')), aspectBlock(picHost),
       h('h4', null, t('cropTo')), chips<string>(CROPS.map((c) => [c, c ? localDigits(c) : t('cropOff')]), () => crop, (v) => { crop = v; applyTransform(); }),
       zoomS.el,
-      h('h4', null, t('filterPresets')), chips<string>(presetItems, () => getPrefs().filterPreset, (v) => { updatePrefs({ filterPreset: v }); applyFilters(); }),
+      h('h4', null, t('filterPresets')), chips<string>(presetItems, () => getPrefs().filterPreset, (v) => { updatePrefs({ filterPreset: v }); applyFilters(); lookHint.textContent = lookText(); }), lookHint,
       h('h4', null, t('videoFilters')), sliders);
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { filters: { ...p0.filters }, filterPreset: p0.filterPreset, brightness, rotate, flipH, flipV, crop, zoom, panX, panY }; const plain = () => { updatePrefs({ filters: { ...DEFAULT_FILTERS }, filterPreset: '' }); brightness = 1; rotate = 0; flipH = flipV = false; crop = ''; zoom = 1; panX = panY = 0; applyFilters(); applyTransform(); }; plain(); sh.close();
-      offerUndo(t('pictureReset'), () => { updatePrefs({ filters: { ...was.filters }, filterPreset: was.filterPreset }); ({ brightness, rotate, flipH, flipV, crop, zoom, panX, panY } = was); applyFilters(); applyTransform(); }, plain, { scope: 'player' }); } }, t('reset')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { const p0 = getPrefs(); const was = { filters: { ...p0.filters }, filterPreset: p0.filterPreset, brightness, rotate, flipH, flipV, crop, zoom, panX, panY, scaleX, scaleY }; const plain = () => { updatePrefs({ filters: { ...DEFAULT_FILTERS }, filterPreset: '' }); brightness = 1; rotate = 0; flipH = flipV = false; crop = ''; zoom = 1; panX = panY = 0; scaleX = scaleY = 1; applyFilters(); applyTransform(); }; plain(); sh.close();
+      offerUndo(t('pictureReset'), () => { updatePrefs({ filters: { ...was.filters }, filterPreset: was.filterPreset }); ({ brightness, rotate, flipH, flipV, crop, zoom, panX, panY, scaleX, scaleY } = was); applyFilters(); applyTransform(); }, plain, { scope: 'player' }); } }, t('reset')));
   }
 
   // ---- speed, bookmarks, jump, playlist, more
@@ -1539,7 +1557,7 @@ export function openPlayer(src: PlayerSource): void {
     stopRepeat(); framePad?.remove(); framePad = null; if (padPaint) video.removeEventListener('seeked', padPaint); padPaint = null; drawTools(); if (!on) { layFloats(); return; }
     padMode = mode; video.pause(); const rate = () => fps || 30;
     const info = h('button', { type: 'button', class: 'kt-fp-info', dir: 'ltr', title: t('toolFrames'), onclick: () => frameSheet() });
-    const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))}`; };
+    const paint = () => { const at = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')}`; frameInfo((f) => { info.textContent = `${at} · ${f}`; }); };
     const step = (n: number) => { video.pause(); if (mpv && Math.abs(n) === 1) { mpv.command(n > 0 ? 'frame-step' : 'frame-back-step'); window.setTimeout(paint, 250); return; } seekTo(Math.max(0, video.currentTime + n / rate())); window.setTimeout(paint, 200); };
     const btn = (ic: string, label: string, fn: () => void, text?: string) => { const b = h('button', { type: 'button', class: 'kt-fp-btn', 'aria-label': label, title: label, onclick: (e: Event) => { e.stopPropagation(); fn(); } }, text ? h('b', null, text) : icon(ic)); return b; };
     if (mode === 'shot') {
@@ -1647,9 +1665,17 @@ export function openPlayer(src: PlayerSource): void {
   }
   let stackRo: ResizeObserver | null = null;
   listen(window, 'resize', () => layFloats());
+  /** The frame's number and the count, as «frame n / total»: mpv's own estimates (REX: right on variable-rate files),
+   *  else the time × the measured rate; said at once, then again with mpv's numbers. */
+  function frameInfo(say: (s: string) => void) {
+    const base = { time: video.currentTime, duration: video.duration || 0, fps: fps || 30 };
+    const out = (n?: number | null, c?: number | null) => { const f = PM.frameCount({ ...base, number: n, count: c }); say(`${t('frameShort')} \u2066${localDigits(f.n)}${f.total ? ` / ${localDigits(f.total)}` : ''}\u2069`); }; // (the numbers isolated: «n / total» never turned round by an Arabic word beside it)
+    const num = (x: string | null) => (x === null || x === '' ? null : Number(x));
+    out(); if (mpv) void Promise.all([mpv.get('estimated-frame-number'), mpv.get('estimated-frame-count')]).then(([n, c]) => { if (!playerGone) out(num(n), num(c)); }).catch(() => undefined);
+  }
   function frameSheet() {
     video.pause(); const sh = openMenu(t('toolFrames'), { onClose: () => video.removeEventListener('seeked', paint) }); const rate = () => fps || 30;
-    const info = h('p', { class: 'kt-frame-info', dir: 'ltr' }); const paint = () => { info.textContent = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')} · ${t('frameShort')} ${localDigits(Math.round(video.currentTime * rate()))} · ${localDigits(Math.round(rate() * 100) / 100)} fps`; };
+    const info = h('p', { class: 'kt-frame-info', dir: 'ltr' }); const paint = () => { const at = `${fmtTime(video.currentTime)}.${String(Math.floor((video.currentTime % 1) * 1000)).padStart(3, '0')}`; frameInfo((f) => { info.textContent = `${at} · ${f} · ${localDigits(Math.round(rate() * 100) / 100)} fps`; }); };
     const step = (n: number) => { if (mpv && Math.abs(n) === 1) { mpv.command(n > 0 ? 'frame-step' : 'frame-back-step'); window.setTimeout(paint, 250); return; } seekTo(Math.max(0, video.currentTime + n / rate())); window.setTimeout(paint, 200); };
     const b = (label: string, fn: () => void, cls = 'chip') => h('button', { type: 'button', class: cls, onclick: fn }, label);
     sh.body.append(info, h('div', { class: 'kt-frame-row', dir: 'ltr' }, b('−10', () => step(-10)), b('−1', () => step(-1)), b('+1', () => step(1)), b('+10', () => step(10))),
@@ -1666,7 +1692,7 @@ export function openPlayer(src: PlayerSource): void {
     const sh = openMenu(t('toolDecoder'));
     if (!mpv) { sh.body.append(h('p', { class: 'hint' }, t('decoderWebOnly'))); return; }
     const now = h('small', { class: 'src' }); void mpv.get('hwdec-current').then((v) => { now.textContent = `${t('decoderNow')}: ${v && v !== 'no' ? v : t('decoderSoftware')}`; });
-    const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); };
+    const choose = (v: PlayerPrefs['hwdec']) => { updatePrefs({ hwdec: v }); const ex = mpvExtra(getPrefs()); mpv.set('vo', ex.vo); mpv.set('hwdec', ex.hwdec); pic.recheck(); sh.close(); flashText(v === 'sw' ? t('decoderSoftware') : v === 'direct' ? t('decoderDirect') : t('decoderHw')); };
     sh.body.append(now, h('div', { class: 'dest-list' }, ...([['hw', t('decoderHw'), t('decoderHwHint')], ['direct', t('decoderDirect'), t('decoderDirectHint')], ['sw', t('decoderSoftware'), t('decoderSoftwareHint')]] as [PlayerPrefs['hwdec'], string, string][]).map(([v, l, d]) => h('button', { type: 'button', class: 'dest-row' + (getPrefs().hwdec === v ? ' on' : ''), onclick: () => choose(v) }, icon('chip'), h('span', { class: 'grow' }, h('span', null, l), h('small', { class: 'src', style: { display: 'block' } }, d))))));
   }
   /** The screen's turn: as the phone is held, landscape, portrait — kept locked so. */
@@ -1685,11 +1711,13 @@ export function openPlayer(src: PlayerSource): void {
     flashText(next === 'landscape' ? t('orientationLandscape') : t('orientationPortrait'));
   }
   /** The picture's zoom (and its pan put back). */
-  function zoomSheet() {
-    const sh = openMenu(t('toolZoom')); const out = h('b', null, `${localDigits(Math.round(zoom * 100))}%`);
-    const r = h('input', { type: 'range', 'aria-label': t('toolZoom'), min: '50', max: '400', step: '5', value: String(Math.round(zoom * 100)), oninput: () => { zoom = Number(r.value) / 100; out.textContent = `${localDigits(Math.round(zoom * 100))}%`; applyTransform(); } }) as HTMLInputElement;
-    sh.body.append(h('div', { class: 'row' }, h('span', null, t('toolZoom')), out), r, h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => { zoom = 1; panX = panY = 0; r.value = '100'; out.textContent = `${localDigits(100)}%`; applyTransform(); } }, t('reset'))));
-  }
+  /** The zoom sheet (REX's): menu/picture.ts. */
+  function zoomSheet() { const sh = openMenu(t('toolZoom'), { id: 'zoom' }); zoomBody(sh, picHost); }
+  const picHost: PictureHost = {
+    framing: () => ({ zoom, panX, panY, scaleX, scaleY }),
+    setFraming: (f) => { if (f.zoom !== undefined) zoom = PM.clampZoom(f.zoom); if (f.panX !== undefined) panX = f.panX; if (f.panY !== undefined) panY = f.panY; if (f.scaleX !== undefined) scaleX = PM.clampScale(f.scaleX); if (f.scaleY !== undefined) scaleY = PM.clampScale(f.scaleY); applyTransform(); },
+    aspect: () => aspect, setAspect: (a) => { aspect = a; applyAspect(); remember(key, { aspect }); }, aspectName: (a) => aspectName(a), get phone() { return phoneUi(); },
+  };
   /** The stream's qualities (an online stream's variants, as mpv lists them), or that there is only one. */
   function qualitySheet() {
     const sh = openMenu(t('toolQuality'));

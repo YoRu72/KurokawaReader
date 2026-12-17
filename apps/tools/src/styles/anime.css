@@ -477,6 +477,21 @@ html.kt-mpv-on.kt-mpv-away .kt-player, html.kt-mpv-on.kt-mpv-away .kt-stage { ba
 .kt-tool svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .kt-tool .kt-tool-text { width: 22px; text-align: center; }
 .kt-frame-info { font-variant-numeric: tabular-nums; text-align: center; font-size: 15px; margin: 4px 0 10px; }
+/* (REX picture) the zoom with − and + at its sides; the reader's own ratios with a cross; a W:H pair to add one; a look's line. */
+.kt-zoom-row { display: flex; align-items: flex-end; gap: 6px; }
+.kt-zoom-row > .kt-vs { flex: 1; min-width: 0; }
+.kt-zoom-step { flex: none; width: 44px; height: 44px; margin-bottom: 2px; }
+@media (pointer: coarse) { .kt-zoom-step, .kt-aspect-del { width: 48px; height: 48px; } .kt-aspect-n { min-height: 48px; } }
+.kt-zoom-axes[hidden] { display: none; }
+.kt-zoom-defnote:empty, .kt-look-hint:empty, .kt-aspect-err:empty { display: none; }
+.kt-look-hint { display: block; margin: 2px 2px 8px; opacity: .8; }
+.kt-aspect-own { display: inline-flex; align-items: center; gap: 0; }
+.kt-aspect-del { width: 36px; height: 36px; }
+.kt-aspect-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.kt-aspect-addl { flex: 1 1 100%; font-size: 13px; opacity: .85; }
+.kt-aspect-wh { display: inline-flex; align-items: center; gap: 6px; }
+.kt-aspect-n { width: 76px; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border, rgba(127,127,127,.4)); background: transparent; color: inherit; font: inherit; text-align: center; font-variant-numeric: tabular-nums; }
+.kt-aspect-err { display: block; margin-top: 6px; color: var(--danger, #e5484d); }
 .kt-frame-row { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
 .kt-frame-row .chip { min-width: 56px; justify-content: center; font-variant-numeric: tabular-nums; }
 /* The playback stats (player/stats.ts): 24 px from the start, 80 px from the top, 320 px at most, one row a number. */
