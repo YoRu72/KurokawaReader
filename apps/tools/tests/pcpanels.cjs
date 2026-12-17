@@ -63,8 +63,8 @@ const nd = (x) => String(x ?? '').replace(/[٠-٩]/g, (c) => String('٠١٢٣٤�
   ];
   const RECORD = { id: 'stremio:fake', name: 'Fake Add-on', version: '1.0.0', format: 'stremio', code: 'https://addon.example.test/u', repo: 'https://addon.example.test/u/manifest.json', query: '', enabled: true, serves: ['stream'], streamRes: { types: ['series', 'movie'], idPrefixes: ['tt'] } };
   const br = await chromium.launch();
-  const ctxOf = async (lang, theme = 'dark') => {
-    const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: theme });
+  const ctxOf = async (lang, theme = 'dark', vp = { width: 1280, height: 720 }, dsf = 1) => {
+    const ctx = await br.newContext({ viewport: vp, colorScheme: theme, deviceScaleFactor: dsf });
     await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.startsWith(base)) return r.continue();
       if (u.startsWith('https://v3-cinemeta.strem.io/meta/series/')) return r.fulfill({ headers: cors, json: META });
       if (u.startsWith('https://img.example/')) return r.fulfill({ headers: cors, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#2d4a63"/><circle cx="120" cy="30" r="14" fill="#8fb3d9"/></svg>' });
@@ -140,6 +140,37 @@ const nd = (x) => String(x ?? '').replace(/[٠-٩]/g, (c) => String('٠١٢٣٤�
       await wake(p); await p.keyboard.down('Digit3'); await p.waitForTimeout(250); await shot(p, `digit-chips-${lang}-${theme}`); await p.keyboard.up('Digit3');
     }
     ok(`${T} no page errors`, !p.errs.length, p.errs); await ctx.close();
+  }
+  // ---- a folder's queue on a computer: «Playlist» opens the queue sheet (order, take out, count) — the episodes
+  // drawer stays for shows, and a playlist's drawer offers «Edit queue» —; reordered by the keyboard and the pointer.
+  for (const lang of ['en', 'ar']) {
+    const { ctx, p } = await ctxOf(lang, 'dark', { width: 1258, height: 976 }, SHOTS ? 2 : 1);
+    await p.evaluate((b) => window.dispatchEvent(new CustomEvent('kt:play', { detail: { url: `${b}/clip?f=1`, name: 'Folder 01.mkv', playlist: [1, 2, 3, 4].map((i) => ({ url: `${b}/clip?f=${i}`, name: `Folder 0${i}.mkv` })) } })), base);
+    await p.waitForSelector('.kt-player.pcx video', { timeout: 15000 }); await p.waitForTimeout(1200);
+    await p.evaluate(() => { const v = document.querySelector('.kt-player video'); v.pause(); document.activeElement?.blur?.(); });
+    await wake(p); await p.keyboard.press('Shift+KeyE'); await p.waitForSelector('.pcx-epd-queue', { timeout: 5000 }).catch(() => undefined);
+    ok(`queue ${lang}: a playlist's drawer offers «Edit queue»`, !!(await p.$('.pcx-epd-queue')));
+    await shot(p, `pc-drawer-queue-${lang}`);
+    await p.click('.pcx-epd-queue').catch(() => undefined); await p.waitForSelector('[data-menu="playlist"]', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
+    const head = () => p.$eval('[data-menu="playlist"] .sheet-head h3', (e) => e.textContent).catch(() => '');
+    ok(`queue ${lang}: the queue sheet on a computer, «1 of 4»`, /[1١].*[4٤]/.test(await head()), await head());
+    const names = () => p.$$eval('[data-menu="playlist"] .kt-plrow .name', (e) => e.map((x) => x.textContent.replace(/\D/g, '')).join(','));
+    await p.focus('[data-menu="playlist"] [data-i="3"] .kt-pl-drag'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(200);
+    ok(`queue ${lang}: moved up by the keyboard (its handle, ↑)`, (await names()) === '01,02,04,03', await names());
+    const hb = await p.$eval('[data-menu="playlist"] [data-i="3"] .kt-pl-drag', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const tb = await p.$eval('[data-menu="playlist"] [data-i="1"]', (e) => { const r = e.getBoundingClientRect(); return { y: r.y + 4 }; });
+    await p.mouse.move(hb.x, hb.y); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(hb.x, hb.y + ((tb.y - hb.y) * i) / 8); await p.mouse.up(); await p.waitForTimeout(250);
+    ok(`queue ${lang}: dragged up with the pointer`, (await names()) === '01,03,02,04', await names());
+    await shot(p, `pc-queue-sheet-${lang}`);
+    await p.locator('[data-menu="playlist"] .kt-pl-bar .btn').first().click(); await p.click('[data-menu="playlist"] [data-i="3"] .kt-pl-main');
+    await p.locator('[data-menu="playlist"] .kt-pl-bar .btn.danger').click(); await p.waitForTimeout(250);
+    ok(`queue ${lang}: one taken out, the count follows («of 3»)`, /[3٣]/.test(await head()) && (await names()) === '01,03,02', [await head(), await names()]);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // («Playlist» in ⋯ More: the same sheet, not the drawer.)
+    await wake(p); await p.evaluate(() => document.querySelector('.kt-player [data-icon="more"]')?.click()); await p.waitForTimeout(400);
+    await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .dest-row')].find((x) => /^(Playlist|قائمة التشغيل)/.test(x.textContent.trim())); r?.click(); }); await p.waitForTimeout(500);
+    ok(`queue ${lang}: ⋯ → Playlist opens the queue sheet, not the drawer`, !!(await p.$('[data-menu="playlist"]')) && !(await p.$('.pcx-epd-wrap')));
+    ok(`queue ${lang}: no page errors`, !p.errs.length, p.errs); await ctx.close();
   }
   // ---- Settings → Shortcuts: the conflict said in the row
   for (const lang of ['en', 'ar']) {

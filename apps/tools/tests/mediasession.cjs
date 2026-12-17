@@ -47,7 +47,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
       if (ex.noAudio) { window.AudioContext = undefined; window.webkitAudioContext = undefined; } else window.AudioContext = class extends AC { constructor(...a) { super(...a); window.__acs++; } };
       if (k === 'pc') { localStorage.setItem('kt.pc.starter', '1'); const http = async (o) => { const r = await fetch(o.url, { method: o.method || 'GET', headers: o.headers, body: o.body }); return { status: r.status, url: o.url, headers: {}, body: await r.text() }; }; window.kurokawaTools = new Proxy({ platform: 'desktop', available: true, os: 'linux', list: async () => [], onTasks: () => () => {}, http }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => undefined) }); }
       else { window.__nat = { calls: [], fire: null, removed: false }; const plugin = new Proxy({ addListener: (ev, fn) => { if (ev === 'mediaAction') window.__nat.fire = fn; return { remove: () => { if (ev === 'mediaAction') window.__nat.removed = true; } }; }, mediaSession: async (o) => { window.__nat.calls.push(o); }, list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }) }, { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
-      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30, ...(ex.prefs || {}) })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'tv'], playerWith: 'app', playerPauseOverlay: false, ...(ex.settings || {}) })); }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.player.hint', '1'); localStorage.setItem('kt.player', JSON.stringify({ autoSubs: false, resume: 'never', controlsTimeout: 30, ...(ex.prefs || {}) })); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'tv'], playerWith: 'app', playerPauseOverlay: false, ...(ex.settings || {}) })); if (ex.queue) localStorage.setItem('kt.queue', JSON.stringify(ex.queue)); }
     }, [kind, lang, o]);
     await p.goto(`${BASE}/#/`); await p.waitForTimeout(800);
     return { p, ctx };
@@ -86,6 +86,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     const fire = (a, d = {}) => p.evaluate(([a, d]) => window.__nat.fire?.({ action: a, ...d }), [a, d]);
     const ep = lang === 'ar' ? 'الحلقة 1' : 'Episode 1'; const n0 = await nat();
     ok(`phone ${lang}: the native session told the title, the episode line, playing, the length, next (no previous)`, n0.listening && n0.last?.on === true && n0.last.title === `Test Show · ${ep}` && n0.last.text === ep && n0.last.playing === true && Math.abs(n0.last.duration - 60) < 0.5 && n0.last.next === true && n0.last.previous === false && n0.last.background === false && n0.last.visible === true, n0);
+    ok(`phone ${lang}: one file, no play queue → no shuffle button (queue false)`, n0.last.queue === false, n0.last);
     await fire('pause'); await sleep(400); const s1 = await vt(p); const n1 = await nat(); ok(`phone ${lang}: a headset's pause → paused; told`, s1.paused && n1.last.playing === false, [s1, n1.last]);
     await fire('play'); await sleep(500); ok(`phone ${lang}: play → playing; told`, !(await vt(p)).paused && (await nat()).last.playing === true);
     await fire('seekto', { seekTime: 30 }); await sleep(900); const n3 = await nat(); ok(`phone ${lang}: the lock screen's bar to 30 s → there; the position told`, Math.abs((await vt(p)).t - 30) < 1.5 && Math.abs(n3.last.position - 30) < 1.5, n3.last);
@@ -101,6 +102,14 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   { // Background play on: told so (the notification and the foreground service are the native side's: KtMediaPlan).
     const { p, ctx } = await page('phone', 'en', { prefs: { backgroundPlay: true, bgOnce: true } }); await play(p); await sleep(600);
     const last = () => p.evaluate(() => window.__nat.calls[window.__nat.calls.length - 1]); ok('phone: background play on → told', (await last())?.background === true, await last());
+    await ctx.close();
+  }
+  { // The play queue (library/queue.ts) holding two titles, one file playing: shuffle has something to shuffle — the
+    // native session is told so (its shuffle button shown), not only for a playlist.
+    const queue = [{ id: 'q1', kind: 'tv', mid: 'tt0000801', type: 'movie', name: 'Queued One', added: 1 }, { id: 'q2', kind: 'tv', mid: 'tt0000802', type: 'movie', name: 'Queued Two', added: 2 }];
+    const { p, ctx } = await page('phone', 'en', { prefs: { backgroundPlay: false }, queue }); await play(p); await sleep(600);
+    const last = await p.evaluate(() => window.__nat.calls.filter((c) => c.on).pop());
+    ok('phone: a play queue of two → shuffle offered on the lock screen (queue true)', last?.queue === true, last);
     await ctx.close();
   }
   { // A plain file (no show, no list): no next, no previous; the file's name as the title.

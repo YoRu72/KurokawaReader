@@ -4,9 +4,8 @@
 import { h, icon, iconButton, toast } from '../../ui/dom';
 import { foldIncludes } from '../../util/arNorm';
 import { t, localDigits } from '../../i18n';
-import { memoryOf } from '../prefs';
 import { openMenu } from './host';
-import type { PlayerSource } from '../source';
+import { memoryOfSource, type PlayerSource } from '../source';
 
 export function playlistMenu(src: PlayerSource, play: (it: PlayerSource) => void): void {
   const list = src.playlist ?? []; const isCur = (it: PlayerSource) => it.url === src.url;
@@ -19,11 +18,11 @@ export function playlistMenu(src: PlayerSource, play: (it: PlayerSource) => void
   void import('../../views/videosLocal').then((x) => { thumbOf = x.thumb; draw(); }).catch(() => undefined);
   const move = (from: number, to: number) => { if (to < 0 || to >= list.length || from === to) return; const [it] = list.splice(from, 1); list.splice(to, 0, it); setTitle(); draw(); (box.querySelector(`[data-i="${to}"] .kt-pl-drag`) as HTMLElement | null)?.focus(); };
   const draw = () => box.replaceChildren(...list.map((it, i) => ({ it, i })).filter(({ it }) => foldIncludes(it.name, q)).map(({ it, i }) => {
-    const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:')); const cur = isCur(it); const on = picked.has(it);
+    const seen = memoryOfSource(it); const cur = isCur(it); const on = picked.has(it);
     const pic = it.localPath && thumbOf ? thumbOf({ id: 0, path: it.localPath, mtime: 0, size: 0, name: it.name }) : h('span', { class: 'video-thumb' }, icon('film'));
     pic.classList.add('kt-pl-thumb'); if (seen?.pos && seen.duration && !seen.watched) pic.append(h('i', { class: 'video-prog', style: { width: `${Math.min(100, (seen.pos / seen.duration) * 100)}%` } }));
     const handle = q || selecting ? null : h('span', { class: 'kt-pl-drag', role: 'button', tabindex: '0', 'aria-label': t('plDrag'), title: t('plDrag') }, icon('menu'));
-    const row = h('div', { class: 'dest-row kt-plrow' + (cur ? ' on' : '') + (on ? ' sel' : ''), 'data-i': String(i), 'aria-current': cur ? 'true' : null, 'aria-selected': selecting ? String(on) : null },
+    const row = h('div', { class: 'dest-row kt-plrow' + (cur ? ' on' : '') + (on ? ' sel' : ''), 'data-i': String(i), 'aria-current': cur ? 'true' : null, 'aria-selected': selecting ? String(on) : null, 'data-seen': seen?.watched ? 'watched' : seen?.pos && seen.duration ? 'part' : null },
       h('button', { type: 'button', class: 'grow plain kt-pl-main', onclick: () => { if (selecting) { if (cur) { toast(t('plNotCurrent')); return; } if (on) picked.delete(it); else picked.add(it); paintBar(); draw(); return; } m.close(); if (!cur) play(it); } },
         h('span', { class: 'ep-num', dir: 'ltr' }, localDigits(i + 1)), pic, h('span', { class: 'name grow', dir: 'auto' }, it.name),
         cur ? icon('play') : seen?.watched ? icon('check') : seen?.pos && seen.duration ? h('small', { class: 'src', dir: 'ltr' }, `${localDigits(Math.round((seen.pos / seen.duration) * 100))}%`) : null),

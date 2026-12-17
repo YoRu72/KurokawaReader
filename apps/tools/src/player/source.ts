@@ -2,6 +2,7 @@
 // shares: the time as shown, a typed time read back, and the key a source's place is remembered under.
 import { localDigits } from '../i18n';
 import type { Task } from '../engine/types';
+import { memoryOf, type VideoMemory } from './prefs';
 
 export interface PlayerSource { url: string; name: string; task?: Task; fileIndex?: number; localPath?: string; headers?: Record<string, string>; playlist?: PlayerSource[];
   /** Which engine plays it: mpv (the Player add-on's, on Android with its pack) or the web view's own. */
@@ -18,6 +19,9 @@ export interface PlayerSource { url: string; name: string; task?: Task; fileInde
   /** A queue's item whose address is asked for only when it plays (a server folder's video through the relay): its
    *  `url` a `kt-lazy:` stub until then (player.ts openItem). */
   resolve?: () => Promise<string>;
+  /** The file's own lasting id, when its address is not one (a WebDAV file through the relay — an address signed anew
+   *  each time —: the file's own address): its place and its watched mark are kept under it (keysOf). */
+  memKey?: string;
   /** Called when the player is left for good (not for the next episode): the chooser the stream was picked in is put back. */
   after?: () => void;
   /** Another stream to choose when this one fails (the chooser again). */
@@ -62,9 +66,15 @@ export function keysOf(src: PlayerSource): { key: string; urlKey: string; altKey
   const urlKey = src.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:');
   const sm = src.task?.meta ?? src.meta;
   const streamKey = src.task ? `stream:/${src.task.id}/${src.fileIndex ?? 0}` : undefined;
-  const key = src.localPath ?? streamKey ?? (sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : urlKey);
+  const key = src.localPath ?? streamKey ?? (sm && (sm.anilistId || sm.imdbId) ? `online:${sm.anilistId ?? sm.imdbId}:${sm.season ?? ''}:${sm.episode ?? ''}` : src.memKey ?? urlKey);
   // (A download's file whole on disk now: what was kept while it was streamed — the place, the bookmarks — is under its stream's key.)
   return { key, urlKey, ...(src.localPath && streamKey ? { altKey: streamKey } : {}) };
+}
+/** What is remembered of a source, as the player reads it (its key, then the older ones): a queue's rows — a stub not
+ *  yet resolved included — show the same watched mark and progress the player keeps. */
+export function memoryOfSource(src: PlayerSource): VideoMemory | undefined {
+  const { key, urlKey, altKey } = keysOf(src);
+  return memoryOf(key) ?? (altKey ? memoryOf(altKey) : undefined) ?? (key !== urlKey ? memoryOf(urlKey) : undefined);
 }
 /** The title a remembered engine choice belongs to (the show, not the episode); the file's key otherwise. */
 export function titleKeyOf(src: PlayerSource): string {

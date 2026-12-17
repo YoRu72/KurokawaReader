@@ -75,6 +75,13 @@ export function navOf(x: Pick<QueueItem, 'kind' | 'mid' | 'season' | 'episode'> 
   const it = x ? itemOf(x) : null; if (!it) return { prev: null, next: l[0] };
   const i = l.findIndex((y) => y.id === it.id); return { prev: l[i - 1] ?? null, next: l[i + 1] ?? null };
 }
+/** (Shuffle) A queued item other than the one playing, at random; null when there is none. */
+export function randomOther(x: Pick<QueueItem, 'kind' | 'mid' | 'season' | 'episode'> | null, rnd: () => number = Math.random): QueueItem | null {
+  const it = x ? itemOf(x) : null; const rest = read().filter((y) => y.id !== it?.id); return rest.length ? rest[Math.floor(rnd() * rest.length)] ?? null : null;
+}
+/** Whether shuffle has something to shuffle (the phone's media controls show it then): a playlist of two or more
+ *  files, or a play queue of two or more items. */
+export const shuffles = (playlistLength: number): boolean => playlistLength > 1 || read().length > 1;
 /** What plays, as a queue item's key («tv:tt1:1:2»); null none. An item without an episode matches any episode of
  *  its show while that plays. */
 let playing: string | null = null;

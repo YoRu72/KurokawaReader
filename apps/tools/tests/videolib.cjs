@@ -19,7 +19,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
     const NOW = Date.now(); const DAY = 86400000;
     if (!localStorage.getItem('kr.lang')) localStorage.setItem('kr.lang', 'en');
     localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app' }));
-    if (!localStorage.getItem('kt.player.memory')) localStorage.setItem('kt.player.memory', JSON.stringify({ '/sdcard/Anime/Show/S01/Ep 01.mkv': { pos: 600, duration: 1440, at: NOW - 1000 }, '/sdcard/Gone/old.mkv': { pos: 5, duration: 10, at: NOW - 3000 }, '/sdcard/Movies/Alpha.mkv': { pos: 50, duration: 100, at: NOW - 5000 } }));
+    if (!localStorage.getItem('kt.player.memory')) localStorage.setItem('kt.player.memory', JSON.stringify({ '/sdcard/Anime/Show/S01/Ep 01.mkv': { pos: 600, duration: 1440, at: NOW - 1000 }, '/sdcard/Gone/old.mkv': { pos: 5, duration: 10, at: NOW - 3000 }, '/sdcard/Movies/Alpha.mkv': { pos: 50, duration: 100, at: NOW - 5000 }, '/sdcard/Series/Long/E012 - A long release name that only differs at the very end v2.mkv': { pos: 1440, duration: 1440, watched: true, at: NOW - 7000 } }));
     window.__calls = []; const L = {}; window.__emit = (ev, d) => (L[ev] ?? []).forEach((f) => f(d)); let scans = 0;
     const V = (id, p, o = {}) => ({ id, path: p, name: p.split('/').pop(), folder: p.split('/').slice(-2)[0], dir: p.slice(0, p.lastIndexOf('/')), duration: 1440000, size: 3e8, width: 1920, height: 1080, mtime: NOW - id * DAY, ...o });
     const lib = () => [V(1, '/sdcard/Movies/Alpha.mkv'), V(2, '/sdcard/Movies/Beta.mkv', { mtime: NOW - 1000 }), V(3, '/sdcard/Download/Movies/Gamma.mp4'), V(4, '/sdcard/Anime/Show/S01/Ep 01.mkv'), V(5, '/sdcard/Anime/Show/S01/Ep 02.mkv'), V(6, '/sdcard/Anime/Show/S02/Ep 01.mkv'),
@@ -28,13 +28,13 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
     const api = {
       addListener: (ev, fn) => { (L[ev] ??= []).push(fn); return { remove() { L[ev] = L[ev].filter((x) => x !== fn); } }; }, list: async () => ({ tasks: [] }),
       mediaAccess: async () => ({ granted: true }), mediaVideos: async () => { scans++; window.__calls.push('scan'); return { videos: lib() }; },
-      videoThumb: async () => { throw new Error('none'); }, localUrl: async (o) => ({ url: `http://127.0.0.1:1/f?${encodeURIComponent(o.path)}` }),
+      videoThumb: async () => { throw new Error('none'); }, localUrl: async (o) => { if (window.__noUrl && o.path.includes(window.__noUrl)) throw new Error('gone'); return { url: `http://127.0.0.1:1/f?${encodeURIComponent(o.path)}` }; },
       filesList: async (o) => ({ entries: o.path === '/sdcard/Anime/Show/S01' ? [{ name: 'Ep 01.EN.srt', path: o.path + '/Ep 01.EN.srt', dir: false, size: 1, mtime: 1 }, { name: 'Ep 01.mkv', path: o.path + '/Ep 01.mkv', dir: false, size: 1, mtime: 1 }] : [] }),
       filesRoots: async () => ({ roots: [{ path: '/sdcard' }] }),
       videoProbe: async (o) => ({ container: 'matroska', duration: 1440, bitrate: 4e6, streams: [{ type: 'video', codec: 'hevc', width: 1920, height: 1080, fps: 23.976 }, { type: 'audio', codec: 'opus', channels: 2, rate: 48000, lang: 'jpn' }, ...(/Ep 01/.test(o.path) ? [{ type: 'subtitle', codec: 'ass', lang: 'eng' }] : [])] }),
       filesStat: async (o) => ({ exists: !o.path.startsWith('/sdcard/Gone') }),
       filesRename: async (o) => { window.__calls.push(['rename', o.path, o.name]); return { ok: true, path: o.path.slice(0, o.path.lastIndexOf('/') + 1) + o.name }; },
-      filesJob: async (o) => { window.__calls.push(['job', o.op, o.paths, o.dest ?? null]); setTimeout(() => { window.__emit('files', { id: o.id, status: 'progress', done: 1, total: 2, name: 'x' }); window.__emit('files', { id: o.id, status: 'done' }); }, 200); return { id: o.id }; },
+      filesJob: async (o) => { window.__calls.push(['job', o.op, o.paths, o.dest ?? null]); setTimeout(() => { window.__emit('files', { id: o.id, status: 'progress', done: 1, total: 2, name: 'x' }); window.__emit('files', { id: o.id, status: 'done', ...(o.op === 'move' ? { placed: Object.fromEntries(o.paths.map((x) => [x, `${o.dest}/${x.split('/').pop().replace(/(\.\w+)$/, ' (2)$1')}`])) } : {}) }); }, 200); return { id: o.id }; },
       filesCancel: async () => undefined, filesAnswer: async () => undefined, pickDir: async () => ({ dir: '/sdcard/Backup' }),
       shareFile: async (o) => { window.__calls.push(['share', o.path]); },
       vaultJob: async (o) => { window.__calls.push(['vault', o.paths, o.lock]); setTimeout(() => window.__emit('files', { id: o.id, status: 'done' }), 100); return { id: o.id }; }, vaultCancel: async () => undefined,
@@ -114,6 +114,11 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.waitForSelector('.video-row'); await p.dispatchEvent('.video-row[data-path$="Beta.mkv"]', 'contextmenu'); await p.waitForSelector('.vl-selbar:not([hidden])');
   await p.click('.vl-selbtn[aria-label="Copy"]'); await p.waitForTimeout(800);
   const cp = (await calls()).find((c) => c[0] === 'job' && c[1] === 'copy'); check('LIB-19: copied to the folder chosen, with progress', !!cp && cp[3] === '/sdcard/Backup', cp);
+  // (Moved where the name was taken and «keep both» chosen: the job wrote «Beta (2).mkv» — the resume point and the
+  // watched mark go there, not to the plain name.)
+  await p.waitForSelector('.video-row'); await p.dispatchEvent('.video-row[data-path$="Beta.mkv"]', 'contextmenu'); await p.waitForSelector('.vl-selbar:not([hidden])');
+  await p.click('.vl-selbtn[aria-label="Move"]'); await p.waitForTimeout(800);
+  check('LIB-19: moved; its memory follows the name the job wrote (keep both)', await p.evaluate(() => { const m = JSON.parse(localStorage.getItem('kt.player.memory')); return !!m['/sdcard/Backup/Beta (2).mkv']?.watched && !m['/sdcard/Backup/Beta.mkv'] && !m['/sdcard/Movies/Beta.mkv']; }));
   await p.waitForSelector('.video-row'); await p.dispatchEvent('.video-row[data-path$="Beta.mkv"]', 'contextmenu'); await p.waitForSelector('.vl-selbar:not([hidden])');
   await p.click('.vl-selbtn[aria-label="Share"]'); await p.waitForTimeout(200);
   check('LIB-19: shared', (await calls()).some((c) => c[0] === 'share' && c[1].endsWith('Beta.mkv')));
@@ -170,7 +175,21 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
     await p.click('[data-menu="playlist"] [data-i="0"] .kt-pl-main'); await p.click('[data-menu="playlist"] [data-i="1"] .kt-pl-main');
     await p.locator('[data-menu="playlist"] .kt-pl-bar .btn.danger').click(); await p.waitForTimeout(200);
     check('LIB-04: two taken out, the count follows', /of 148/.test(await p.$eval('[data-menu="playlist"] .sheet-head h3', (e) => e.textContent)));
+    // (A file not played yet is a kt-local: stub in the queue: its watched mark read under the key the player keeps it by.)
+    check('queue: a stub watched earlier is ticked before it plays', await p.$eval('[data-menu="playlist"] .kt-plrow:has-text("E012")', (e) => e.dataset.seen === 'watched'));
   } else check('LIB-04: the playlist sheet opened from the player', false);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  // (The next file's address cannot be had — gone from the card —: skipped for the one after it, and said.)
+  await p.evaluate(() => { window.__toasts = []; new MutationObserver(() => { for (const x of document.querySelectorAll('.toast')) if (!window.__toasts.includes(x.textContent)) window.__toasts.push(x.textContent); }).observe(document.body, { childList: true, subtree: true }); window.__noUrl = '/E011 '; document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-player button[aria-label="Next"]')?.click(); });
+  await p.waitForTimeout(1200);
+  const skipToast = await p.evaluate(() => window.__toasts.join(' | '));
+  check('queue: a file that cannot be opened is skipped, and named', /Couldn.t open «E011/.test(skipToast), skipToast);
+  check('queue: the one after it plays', await p.evaluate(() => /E012/.test(document.querySelector('.kt-player .kt-title')?.textContent ?? '')));
+  await p.evaluate(() => { window.__noUrl = 'Series/Long/'; document.querySelector('.kt-player')?.classList.remove('hide-ui'); document.querySelector('.kt-player button[aria-label="Next"]')?.click(); });
+  await p.waitForTimeout(1500);
+  const noneToast = await p.evaluate(() => window.__toasts.join(' | '));
+  check('queue: none of the rest can be opened — the player stops and says so', /None of the next videos/.test(noneToast) && !(await p.$('.kt-player')), noneToast);
+  await p.evaluate(() => { window.__noUrl = null; });
   await p.evaluate(() => document.querySelector('.kt-player')?.dispatchEvent(new Event('kt-close'))); await p.waitForTimeout(400);
 
   // LIB-22 / 20: Recent

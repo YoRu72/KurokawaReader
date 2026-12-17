@@ -61,7 +61,7 @@ import { labelKey, skipKindOf } from './segments';
 import { SpriteSheets, SPRITE, canMakePreviews, mayMakeNow } from './seekSprite';
 import { Track } from '../ui/drag';
 import { mpvDone, mpvChapters, type MpvControl } from './mpv';
-import { fmtTime, keysOf, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
+import { fmtTime, keysOf, memoryOfSource, parseTime, titleKeyOf, VIDEO_EXT, type PlayerSource } from './source';
 import { downloadLine } from './dlLine';
 import { mediaSessionOn, mediaSessionOff } from './mediaSession';
 import { subtitlesPart, type Subtitles } from './subtitles';
@@ -136,7 +136,7 @@ export function openPlayer(src: PlayerSource): void {
   // not queued — the next episode, then the queue's first item. At the natural end the item after starts.)
   const qx = ((m) => (m?.anilistId ? { kind: 'anime' as const, mid: String(m.anilistId), season: 1, episode: m.episode } : m?.imdbId ? { kind: 'tv' as const, mid: m.imdbId, season: m.season, episode: m.episode } : null))(src.task?.meta ?? src.meta);
   if (qx) Q.setPlaying(qx, history());
-  const qNav = (): { prev: Q.QueueItem | null; next: Q.QueueItem | null; inQ: boolean } => { if (!qx || (src.playlist?.length ?? 0) > 1) return { prev: null, next: null, inQ: false }; return { ...Q.navOf(qx), inQ: !!Q.itemOf(qx) }; };
+  const qNav = (): { prev: Q.QueueItem | null; next: Q.QueueItem | null; inQ: boolean } => { if (!qx || (src.playlist?.length ?? 0) > 1) return { prev: null, next: null, inQ: false }; const n = Q.navOf(qx); return { ...n, next: n.next && getPrefs().shuffle ? Q.randomOther(qx) ?? n.next : n.next, inQ: !!Q.itemOf(qx) }; };
   const playQueued = (it: Q.QueueItem) => void import('../library/queuePlay').then((P) => P.playItem(it, () => { goingOn = true; close(); }));
   const nextEpisode = () => { const n = qNav(); if (n.next && (n.inQ || !nextH?.canNext())) playQueued(n.next); else nextH?.goNext(); };
   // (src/streams/preload.ts leadMs: streaming through debrid, 90 s before the end so the next episode's links are prepared in time.)
@@ -217,7 +217,8 @@ export function openPlayer(src: PlayerSource): void {
       // (C7: the holds' shortcuts; C8: the title's playlist.)
       case 'aspect': aspectSheet(); break; case 'filters': videoSheet(true); break; case 'skipLen': skipLenSheet(); break; case 'subDelay': void S.subsSheet(at, 'delay'); break;
       case 'audioDelay': if (pcUi) pcAudio(); else phoneAudio(); window.setTimeout(() => document.querySelector('.sheet .kt-vs-audiodelay')?.scrollIntoView({ block: 'center' }), 350); break;
-      case 'playlist': if (pcUi) episodesPanel(); else playlistMenu(); break;
+      // (A folder's queue or a playlist: its queue sheet — order, take out, count — on a computer too; a show's episodes there.)
+      case 'playlist': if (!pcUi || (src.playlist?.length ?? 0) > 1) playlistMenu(); else episodesPanel(); break;
     } } };
   // (C19: the decoder in use, as mpv says it once a picture plays — the bar's decoder chip.)
   let hwNow = '';
@@ -413,8 +414,8 @@ export function openPlayer(src: PlayerSource): void {
     markWatched(true);
     const list = src.playlist ?? []; const i = list.findIndex((x) => x.url === src.url);
     if (list.length && (getPrefs().autoplayNext || repeat === 'all') && (i + 1 < list.length || repeat === 'all' || getPrefs().shuffle)) { neighbour(1, true); return; }
-    // (The play queue's item after this one starts — before the next episode's card.)
-    { const qn = qx ? Q.after(qx) : null; if (qn) { playQueued(qn); return; } }
+    // (The play queue's item after this one starts — any other one with shuffle on —, before the next episode's card.)
+    { const qn = qx ? (getPrefs().shuffle && Q.itemOf(qx) ? Q.randomOther(qx) : Q.after(qx)) : null; if (qn) { playQueued(qn); return; } }
     if (Q.stopAtEnd()) { Q.setStopAtEnd(false); toast(t('queueStopped')); close(); return; }
     // (The next episode's card counts down over the last picture, or offers the list: the end is its.)
     if (nextH?.ended()) { showControls(); return; }
@@ -572,26 +573,41 @@ export function openPlayer(src: PlayerSource): void {
     let nx = getPrefs().shuffle && dir > 0 && list.length > 1 ? list.filter((x) => x.url !== src.url)[Math.floor(Math.random() * (list.length - 1))] : list[i + dir];
     if (!nx && repeat === 'all' && list.length) nx = dir > 0 ? list[0] : list[list.length - 1];
     if (!nx) { if (!auto) toast(t(dir > 0 ? 'noNextFile' : 'noPreviousFile')); else showControls(); return; }
-    openItem(nx, list);
+    openItem(nx, list, dir > 0 ? 1 : -1);
   }
   const playAt = (item: PlayerSource) => openItem(item, src.playlist ?? []);
-  /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile). */
-  function openItem(it: PlayerSource, list: PlayerSource[]) {
+  /** A playlist's file opened; a download's file still coming asked for its stream only now (views/player.ts playTaskFile).
+   *  `dir` (the next or the previous one): a queue's file whose address cannot be had is skipped for the one after it
+   *  in that direction, and said — the player stops only when none can be had. */
+  function openItem(it: PlayerSource, list: PlayerSource[], dir: 0 | 1 | -1 = 0) {
     miniCarry = mini; goingOn = true; close();
+    const after = src.after, another = src.another; const cur = src.url;
     // (A library folder's queue — views/videosLocal.ts —, a server folder's — views/videos.ts —: each file's address
     // asked for only when it plays.)
-    const lazy = it.url.startsWith('kt-lazy:') && it.resolve ? it.resolve : it.url.startsWith('kt-local:') && it.localPath ? () => import('./files').then((F) => F.localFileUrl(it.localPath!)) : null;
-    if (lazy) {
-      void lazy().catch(() => null).then((u) => {
-        if (!u) { toast(t('playerCantPlay'), 'error'); return; }
-        const n = { ...it, url: u }; openPlayer({ ...n, playlist: list.map((x) => (x === it ? n : x)), after: src.after, another: src.another });
-      }); return;
-    }
-    if (!(it.task && !it.localPath && it.url.startsWith('stream:/'))) { openPlayer({ ...it, playlist: list, after: src.after, another: src.another }); return; }
-    void import('../engine').then((E) => E.getEngine().streamUrl?.(it.task!.id, it.fileIndex ?? 0)).catch(() => null).then((u) => {
-      if (!u) { toast(t('stateFailed'), 'error'); src.after?.(); return; }
-      const n = { ...it, url: u }; openPlayer({ ...n, playlist: list.map((x) => (x === it ? n : x)), after: src.after, another: src.another });
-    });
+    const lazyOf = (x: PlayerSource) => (x.url.startsWith('kt-lazy:') && x.resolve ? x.resolve : x.url.startsWith('kt-local:') && x.localPath ? () => import('./files').then((F) => F.localFileUrl(x.localPath!)) : null);
+    // (Those skipped are said once the next one opens — one by its name, several by their number.)
+    const skipped: string[] = [];
+    const saySkipped = () => { if (skipped.length) toast(skipped.length === 1 ? t('plSkipped', { name: skipped[0] }) : t('plSkippedN', { n: localDigits(skipped.length) }), 'info', 4000); };
+    const start = (x: PlayerSource): void => {
+      const lazy = lazyOf(x);
+      if (lazy) {
+        void lazy().catch(() => null).then((u) => {
+          if (u) { const n = { ...x, url: u }; saySkipped(); openPlayer({ ...n, playlist: list.map((y) => (y === x ? n : y)), after, another }); return; }
+          // (The one after it in the same direction — round to the other end with «Repeat all» —, never the one left.)
+          skipped.push(x.name); let k = list.indexOf(x) + dir; if (repeat === 'all' && list.length) k = (k + list.length) % list.length;
+          const nx = dir && k >= 0 && k < list.length && skipped.length < list.length && list[k].url !== cur ? list[k] : null;
+          if (!nx) { toast(t(dir ? 'plNoneOpens' : 'playerCantPlay'), 'error'); if (dir) after?.(); return; }
+          start(nx);
+        }); return;
+      }
+      saySkipped();
+      if (!(x.task && !x.localPath && x.url.startsWith('stream:/'))) { openPlayer({ ...x, playlist: list, after, another }); return; }
+      void import('../engine').then((E) => E.getEngine().streamUrl?.(x.task!.id, x.fileIndex ?? 0)).catch(() => null).then((u) => {
+        if (!u) { toast(t('stateFailed'), 'error'); after?.(); return; }
+        const n = { ...x, url: u }; openPlayer({ ...n, playlist: list.map((y) => (y === x ? n : y)), after, another });
+      });
+    };
+    start(it);
   }
 
   // ---- the system's media controls (desktop keys, a notification where the browser shows one): mediaSession.ts
@@ -615,7 +631,7 @@ export function openPlayer(src: PlayerSource): void {
     const cycleRepeat = () => { const n = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off'; api.setRepeat(n); flashText(t(n === 'off' ? 'repeatOff' : n === 'all' ? 'repeatAll' : 'repeatOne')); drawTools(); };
     const ctl = { seekBy: (dt: number) => seekBy(dt), seekTo, stop: () => close(), step: P.doubleTapSeek,
       next: AP.mediaOffers(P.mediaNext ?? 'track', hasNext) ? () => runMedia('next') : undefined, previous: AP.mediaOffers(P.mediaPrev ?? 'track', hasPrev) ? () => runMedia('previous') : undefined,
-      extras: { background: () => bgNow(), repeat: () => repeat, cycleRepeat, shuffle: () => !!getPrefs().shuffle, queue: list.length > 1,
+      extras: { background: () => bgNow(), repeat: () => repeat, cycleRepeat, shuffle: () => !!getPrefs().shuffle, queue: Q.shuffles(list.length),
         toggleShuffle: () => { updatePrefs({ shuffle: !getPrefs().shuffle }); flashText(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); drawTools(); }, frame: () => frameArt() } };
     const keys = getSettings().playerMediaKeys !== false;
     if (keys) sessionOff = mediaSessionOn(src, video, ctl);
@@ -1678,7 +1694,7 @@ export function openPlayer(src: PlayerSource): void {
   /** Rows: the playlist's files; else the torrent's videos; else this episode and the next one (a known show). */
   async function episodeRows(): Promise<import('./pc/episodes').EpRow[]> {
     const list = src.playlist ?? []; const m = metaNow();
-    if (list.length > 1) return list.map((it, i) => { const seen = memoryOf(it.localPath ?? it.url.replace(/^http:\/\/127\.0\.0\.1:\d+/, 'stream:'));
+    if (list.length > 1) return list.map((it, i) => { const seen = memoryOfSource(it);
       const pct = seen?.pos && seen.duration ? Math.round((seen.pos / seen.duration) * 100) : 0;
       return { key: it.url, label: localDigits(i + 1), title: it.name, facts: seen?.watched ? t('pcxEpWatched') : pct ? `${localDigits(pct)}%` : '', current: it.url === src.url, watched: !!seen?.watched, play: () => playAt(it) }; });
     if (batchFiles().length > 1) return (await batchList()).map((f) => ({ key: String(f.index), label: f.episode !== undefined ? localDigits(f.episode) : '–', title: f.name, facts: f.tags, current: f.cur, play: () => void switchTo(f.index) }));
@@ -1713,7 +1729,8 @@ export function openPlayer(src: PlayerSource): void {
     void seasonRows().catch(() => undefined).then((seasons) => {
       if (playerGone) return;
       const host: import('./pc/episodes').EpisodesHost = { show: m?.title || src.task?.name || src.name, now: [epLabel(m?.season, m?.episode), src.name].filter(Boolean).join(' · '),
-        rows: episodeRows, restart: () => { seekTo(0); void video.play(); }, streams: known ? () => streamsPanel() : undefined, seasons };
+        rows: episodeRows, restart: () => { seekTo(0); void video.play(); }, streams: known ? () => streamsPanel() : undefined, seasons,
+        queue: (src.playlist?.length ?? 0) > 1 ? () => playlistMenu() : undefined };
       if (pcUi) void import('./pc/episodes').then((X) => X.openEpisodes(api, host)); else void import('./phone/episodeSheet').then((X) => X.openPhoneEpisodes(host));
     });
   }
@@ -2000,14 +2017,14 @@ export function openPlayer(src: PlayerSource): void {
     return (h('div', { class: 'dest-list' },
       row('film', t('videoSection'), () => videoSheet(), [rotate ? `${localDigits(rotate)}°` : '', crop ? localDigits(crop) : '', getPrefs().filterPreset ? t(`fx_${getPrefs().filterPreset}` as 'fx_vivid') : ''].filter(Boolean).join(' · ') || undefined),
       row('music', t('audioSection'), () => (pcUi ? pcAudio() : phoneAudio()), getPrefs().eqOn ? t('equalizer') : undefined),
-      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => (pcUi ? episodesPanel() : playlistMenu()), localDigits(src.playlist.length))] : []),
+      ...(src.playlist && src.playlist.length > 1 ? [row('list', t('playlist'), () => playlistMenu(), localDigits(src.playlist.length))] : []),
       ...(batchFiles().length > 1 ? [row('folder', t('batchFiles'), () => (pcUi ? episodesPanel() : batchSheet()), localDigits(batchFiles().length))] : []),
       ...(!(src.playlist && src.playlist.length > 1) && batchFiles().length <= 1 && metaNow()?.episode && (metaNow()?.anilistId || metaNow()?.imdbId) ? [row('list', t('episodes'), () => episodesPanel())] : []),
       ...(metaNow()?.anilistId || metaNow()?.imdbId || src.another ? [row('swap', t('scStreams'), () => streamsPanel())] : []),
       row('bookmark', t('bookmarks'), () => stopsSheet(), marks.length ? localDigits(marks.length) : undefined),
       row('clock', t('jumpToTime'), () => jumpSheet()),
       row('refresh', t('repeatMode'), () => { repeat = nextRepeat(repeat); updatePrefs({ repeat }); toast(t(repeatKey(repeat))); }, t(repeatKey(repeat))),
-      ...(src.playlist && src.playlist.length > 1 ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
+      ...(Q.shuffles(src.playlist?.length ?? 0) ? [row('sort', getPrefs().shuffle ? t('shuffleOff') : t('shuffleOn'), () => { updatePrefs({ shuffle: !getPrefs().shuffle }); toast(getPrefs().shuffle ? t('shuffleOn') : t('shuffleOff')); })] : []),
       row('scroll', t('cutClip'), () => void cutSheet(), abA !== null && abB !== null ? `${fmtTime(abA)} – ${fmtTime(abB)}` : t('cutClipHint')),
       row('moon', t('sleepTimer'), () => (pcUi ? openSpeedMenu(api, anchorOf('speed')) : phoneSpeed('sleep')), sleepAt ? fmtTime((sleepAt - Date.now()) / 1000) : undefined),
       ...(chapters.length ? [row('toc', t('chapters'), () => stopsSheet(), localDigits(chapters.length))] : []),

@@ -218,12 +218,15 @@ async function playRemote(s: Server, vids: Entry[], i: number): Promise<void> {
   // (Only the one tapped goes through the relay now; the others are stubs whose relay address is asked when each plays
   // — player.ts openItem —, so a folder of hundreds opens as fast as one video.)
   const relayed = (x: Entry) => !!(x.headers && plug()?.proxyUrl);
-  const playlist = vids.map((x, k) => (k === i ? { url, name: x.name, meta: metaOf(x) } : !x.url ? null : relayed(x) ? { url: `kt-lazy:${s.id}:${k}:${x.url}`, name: x.name, meta: metaOf(x), resolve: () => resolve(x) } : { url: x.url, name: x.name, meta: metaOf(x) })).filter((x): x is NonNullable<typeof x> => !!x);
+  // (A relayed file's address is signed anew each time: its place and watched mark kept under its own address — as
+  // another app's play keeps them, views/player.ts —, the stub's row in the queue sheet reading the same.)
+  const memKey = (x: Entry) => (relayed(x) && x.url ? x.url : undefined);
+  const playlist = vids.map((x, k) => (k === i ? { url, name: x.name, meta: metaOf(x), memKey: memKey(x) } : !x.url ? null : relayed(x) ? { url: `kt-lazy:${s.id}:${k}:${x.url}`, name: x.name, meta: metaOf(x), resolve: () => resolve(x), memKey: memKey(x) } : { url: x.url, name: x.name, meta: metaOf(x) })).filter((x): x is NonNullable<typeof x> => !!x);
   if (s.type === 'webdav' && !plug()?.proxyUrl && vids[i].headers) toast(t('serversNoRelay'));
   // (Its headers kept with it: another app reads it through the relay — on a computer too, where the page has none.)
   // (Plex: the subtitle files the server keeps beside it, loaded too.)
   const subtitles = s.type === 'plex' ? await import('../media/plex').then((P) => P.plexSubtitles(s, vids[i].id)) : [];
-  await play(url, vids[i].name, { playlist, meta: metaOf(vids[i]), startAt: vids[i].startAt, ...(subtitles.length ? { subtitles } : {}), origin: vids[i].headers && vids[i].url ? { url: vids[i].url!, headers: vids[i].headers! } : undefined });
+  await play(url, vids[i].name, { playlist, meta: metaOf(vids[i]), memKey: memKey(vids[i]), startAt: vids[i].startAt, ...(subtitles.length ? { subtitles } : {}), origin: vids[i].headers && vids[i].url ? { url: vids[i].url!, headers: vids[i].headers! } : undefined });
 }
 /** A media server's video: as the chosen quality allows (the file itself, or the server's transcode), from where it was
  *  left on the server, with its subtitles, its IMDb identity (tracking, Continue watching) and the server told what

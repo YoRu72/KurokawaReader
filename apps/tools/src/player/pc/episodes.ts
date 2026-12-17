@@ -26,6 +26,7 @@ export interface EpisodesHost {
   rows(): Promise<EpRow[]>;
   restart(): void;
   /** The stream switcher, where what plays is a known title. */ streams?: () => void;
+  /** A folder's queue or a playlist: its queue sheet (order, take out — menu/playlist.ts). */ queue?: () => void;
   /** A known show's seasons (seasons.ts): a picker over the list, each season's rows asked for when picked. */
   seasons?: { list: { id: string; label: string }[]; current: string; rows(id: string): Promise<EpRow[]> };
 }
@@ -45,9 +46,10 @@ export function openEpisodes(api: PlayerApi, host: EpisodesHost): void {
   drawSeasons();
   const closeBtn = h('button', { type: 'button', class: 'pcx-epd-x', 'aria-label': t('close'), onclick: () => close() }, pcIcon('x', 18, 2.2));
   const streams = host.streams ? h('button', { type: 'button', class: 'pcx-epd-sw', onclick: () => { close(false); host.streams!(); } }, pcIcon('layers', 15, 2.2), h('span', { dir: 'auto' }, t('scStreams')), h('kbd', { class: 'pcx-kbd', dir: 'ltr' }, KT.keyHint('streams'))) : null;
+  const queue = host.queue ? h('button', { type: 'button', class: 'pcx-epd-sw pcx-epd-queue', onclick: () => { close(false); host.queue!(); } }, pcIcon('listMusic', 15, 2.2), h('span', { dir: 'auto' }, t('plEditQueue'))) : null;
   const aside = h('aside', { class: 'pcx-epd', role: 'dialog', 'aria-label': t('episodes'), dir },
     h('header', { class: 'pcx-epd-head' }, h('div', { class: 'pcx-epd-hl' }, h('p', { class: 'pcx-epd-eye', dir: 'auto' }, t('pcxEpUpNext')), h('h2', { class: 'pcx-epd-show', dir: 'auto' }, host.show)), h('div', { class: 'pcx-epd-hr' }, closeBtn)),
-    h('div', { class: 'pcx-epd-sub' }, h('p', { class: 'pcx-epd-now', dir: 'auto' }, host.now ? t('pcxEpNow', { label: host.now }) : ''), streams),
+    h('div', { class: 'pcx-epd-sub' }, h('p', { class: 'pcx-epd-now', dir: 'auto' }, host.now ? t('pcxEpNow', { label: host.now }) : ''), queue, streams),
     seasonBar, list);
   const scrim = h('button', { type: 'button', class: 'pcx-epd-scrim', 'aria-label': t('pcxEpDismiss'), tabindex: '-1', onclick: () => close() });
   const wrap = h('div', { class: 'pcx-epd-wrap' }, scrim, aside);
