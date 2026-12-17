@@ -10,7 +10,7 @@ let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' :
 class Mem { constructor() { this.m = new Map(); } get length() { return this.m.size; } key(i) { return [...this.m.keys()][i] ?? null; } getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } clear() { this.m.clear(); } }
 // (The database's «meta» store as a map, the page's other modules as small stand-ins: no DOM, no network.)
 const STUBS = {
-  '../db': 'export const uid = () => Math.random().toString(36).slice(2); export const db = { getMeta: async (k) => globalThis.__meta.get(k), setMeta: async (k, v) => { globalThis.__meta.set(k, JSON.parse(JSON.stringify(v))); }, deleteMeta: async (k) => { globalThis.__meta.delete(k); } };',
+  '../db': 'export const uid = () => Math.random().toString(36).slice(2); export const db = { getMeta: async (k) => globalThis.__meta.get(k), setMeta: async (k, v) => { globalThis.__meta.set(k, JSON.parse(JSON.stringify(v))); }, deleteMeta: async (k) => { globalThis.__meta.delete(k); } }; export const STAMPED = /(?!)/; export const openMeta = async () => { throw new Error("no IndexedDB in tests"); };',
   '../anilist': 'export const gql = async () => { throw new Error("no network in tests"); }; export const user = () => null;',
   './dom': 'export const h = () => null; export const icon = () => null;',
   '../i18n': 'export const t = (k) => k; export const localDigits = (n) => String(n);',

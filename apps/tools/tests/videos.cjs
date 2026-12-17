@@ -7,7 +7,14 @@
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os'); const { execFileSync } = require('node:child_process');
 // (A made-up clip long enough to be reported to the server — 160 s; the server reports nothing under 150 s.)
 const CLIP = path.join(os.tmpdir(), `kt-videos-srv-${process.pid}.webm`);
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=96x54:rate=2', '-t', '160', '-c:v', 'libvpx', '-b:v', '20k', CLIP]);
+// (Made by the system's ffmpeg, else by the one Playwright installs beside its Chromium — a CI runner may have no other —:
+// that one reads only JPEG frames from a pipe and writes VP8, so the clip is one small JPEG, 320 times at 2 a second.)
+const FRAME = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgUFBcUFxsbGxsbGyAeICEhISAgICAhISEkJCQqKiokJCQhISQkKCgqKi4vLisrKisvLzIyMjw8OTlGRkhWVmf/xABMAAEBAAAAAAAAAAAAAAAAAAAABgEBAQAAAAAAAAAAAAAAAAAAAAUQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAA2AGADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCZAVk0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//2Q==', 'base64');
+const ffmpegs = () => { const out = ['ffmpeg']; const dir = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), '.cache', 'ms-playwright');
+  try { for (const d of fs.readdirSync(dir).filter((x) => /^ffmpeg-\d+$/.test(x)).sort().reverse()) for (const f of ['ffmpeg-linux', 'ffmpeg-mac', 'ffmpeg-win64.exe']) if (fs.existsSync(path.join(dir, d, f))) out.push(path.join(dir, d, f)); } catch { /* none there */ }
+  return out; };
+const made = ffmpegs().some((ff) => { try { execFileSync(ff, ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', '2', '-c:v', 'mjpeg', '-i', 'pipe:0', '-c:v', 'libvpx', '-b:v', '20k', '-an', CLIP], { input: Buffer.concat(Array(320).fill(FRAME)), stdio: ['pipe', 'ignore', 'pipe'] }); return fs.statSync(CLIP).size > 0; } catch { return false; } });
+if (!made) { console.log('FAIL no ffmpeg to make the test clip with (neither the system\'s nor Playwright\'s)'); process.exit(1); }
 const DIST = path.join(__dirname, '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ogg': 'audio/ogg' };
 const serve = (root) => http.createServer((req, res) => { let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(root, p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });

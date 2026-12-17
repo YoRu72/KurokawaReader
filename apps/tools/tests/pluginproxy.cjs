@@ -27,7 +27,7 @@ const ls = {}; globalThis.localStorage = { getItem: (k) => (k in ls ? ls[k] : nu
   const H = await build(`export * from './anime/pluginHost'; export { PLUGIN_BODY_CAP } from './anime/plugins';`, {
     http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const addonFetch = () => async () => { throw new Error('no'); };`,
     'anime/pluginRuntime': `export const runtimeSource = () => '';`,
-    db: `export const db = {};`, settings: `export const getSettings = () => ({ addonSettings: {} }); export const updateSettings = () => {};`,
+    db: `export const db = {};`, settings: `export const getSettings = () => ({ addonSettings: {} }); export const updateSettings = () => {}; export const onSettingsChange = () => () => {};`,
     native: `export const nativePlatform = () => 'android'; export const ktPlugin = () => null; export const listen = () => {}; export const openExternal = () => {};`,
     anilist: `export const idsOf = () => ({}); export const titlesOf = () => []; export const episodeArt = async () => new Map();`, 'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = async (s) => s;`,
   });
