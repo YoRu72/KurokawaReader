@@ -263,12 +263,12 @@ html.pc .view.settings-view > .settings-body { padding-block: 24px 48px; }
 html.pc .settings-view > .settings-body > .card:not([hidden]) { max-inline-size: var(--kset-content-max); }
 html.pc .settings-view > .settings-body.kset-one > .card:not([hidden]) { padding: 8px 24px; border-radius: var(--r-panel); background: var(--desk-raise); box-shadow: inset 0 0 0 1px var(--desk-hair); }
 html.pc .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 12px 0 12px; font: var(--t-body); }
-html.pc :is(.settings-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child,
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { font: 500 14.5px/20px var(--font-ui); letter-spacing: 0; }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small,
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { font: var(--t-caption); margin-top: 2px; color: var(--md-on-surface-variant); }
-html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { font: var(--t-section); letter-spacing: 0; }
+html.pc :is(.settings-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child,
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > span:first-child { font: 500 14.5px/20px var(--font-ui); letter-spacing: 0; }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child > small,
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > small { font: var(--t-caption); margin-top: 2px; color: var(--md-on-surface-variant); }
+html.pc .settings-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { font: var(--t-section); letter-spacing: 0; }
 /* (Every control of a row one corner, outlined, at the settings' own 44 px; the dropdowns wide enough for their words.) */
 html.pc .settings-view .card .row :is(.pick-btn, .btn, input[type=number], input[type=text], select) { border-radius: var(--r-ctl); font: 500 14px/20px var(--font-ui); }
 html.pc .settings-view .card .row > .pick-btn, html.pc .settings-view .card .row > .row > .pick-btn { background: transparent; box-shadow: inset 0 0 0 1px var(--desk-line); min-width: 180px; }

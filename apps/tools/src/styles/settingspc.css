@@ -81,31 +81,31 @@ html .settings-view > .settings-body.kset-one > .card > h3 { display: none; }
 /* the caption: the page's first note */
 html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline-size: 72ch; margin: 0 0 24px; font-size: 16px; line-height: 24px; font-weight: 400; color: var(--md-on-surface-variant); }
 /* a section's title inside a page */
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
-[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { letter-spacing: 0; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { margin: 0 0 11px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.35px; color: var(--md-on-surface); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { letter-spacing: 0; }
 /* (Rows touch rows; anything else keeps its distance — 36 px before a section title.) */
 :is(html.pc .settings-view, .kset-view) .card > :not(h3) + :not(.row, .switch-row), :is(html.pc .settings-view, .kset-view) .card > :not(h3, .row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
 :is(html.pc .settings-view, .kset-view) .card > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the rows: text at the start, the control at the end, a hairline between ---------- */
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) {
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row):not([hidden]) {
   position: relative; display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; column-gap: 24px; row-gap: 12px;
   min-block-size: 76px; padding: 16px var(--kset-row-pad); margin-inline: calc(var(--kset-row-pad) * -1); border-radius: 10px; box-sizing: border-box;
   background: transparent; transition: background-color 120ms ease-out;
 }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row { cursor: pointer; }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover { background: var(--md-surface-container-high); }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover::before, :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
-[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) + :is(.row, .switch-row)::before { content: ''; position: absolute; inset-block-start: 0; inset-inline: var(--kset-row-pad); block-size: 1px; background: var(--kset-hairline); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > label.switch-row { cursor: pointer; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > label.switch-row:hover { background: var(--md-surface-container-high); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > label.switch-row:hover::before, :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > label.switch-row:hover + :is(.row, .switch-row)::before { background: transparent; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > span:first-child { display: block; font-size: 16.5px; line-height: 24px; font-weight: 500; color: var(--md-on-surface); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > small { display: block; margin-top: 4px; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 16.5px; line-height: 24px; font-weight: 500; letter-spacing: -0.1px; color: var(--md-on-surface); }
+[dir='rtl'] :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child { letter-spacing: 0; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child > small { display: block; max-inline-size: 66ch; margin-top: 4px; font-size: 15.5px; line-height: 22px; font-weight: 400; color: var(--md-on-surface-variant); opacity: 1; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > :not(span):last-child { flex: 0 1 auto; max-inline-size: 320px; }
 /* (A switch keeps its size beside words that wrap.) */
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > input[type=checkbox]:last-child { flex: none; }
-:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: var(--kset-ctl-h, 44px); }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > input[type=checkbox]:last-child { flex: none; }
+:is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > :is(.pick-btn, .btn, input[type=number], input[type=text]):last-child { min-block-size: var(--kset-ctl-h, 44px); }
 :is(html.pc .settings-view, .kset-view) .card .row > .pick-btn { width: auto; flex: 0 1 auto; min-width: 200px; max-width: 320px; padding: 0 12px 0 14px; border-radius: 10px; font-size: 14px; background: var(--md-surface-container-high); }
 :is(html.pc .settings-view, .kset-view) .card .row > .pick-btn:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container-high)); }
 :is(html.pc .settings-view, .kset-view) .card .row > :is(input[type=number], input[type=text]) { border-radius: 10px; }
@@ -126,7 +126,7 @@ html .settings-view > .settings-body.kset-one > .card > h3 + p.hint { max-inline
 :is(html.pc .settings-view, .kset-view) .dl-layout > .hint { margin: 4px 0 12px; max-inline-size: 66ch; font-size: 15.5px; line-height: 22px; color: var(--md-on-surface-variant); }
 :is(html.pc .settings-view, .kset-view) .dl-layout-grid { row-gap: 12px; }
 :is(html.pc .settings-view, .kset-view) .dl-layout-text > span:first-child { font-size: 15px; font-weight: 500; color: var(--md-on-surface); }
-:is(html.pc .settings-view, .kset-view) .card .dl-layout-btns .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); }
+:is(html.pc .settings-view, .kset-view) .card .dl-layout-btns .btn { height: var(--kset-ctl-h); min-height: var(--kset-ctl-h); padding-inline: 12px; }
 :is(html.pc .settings-view, .kset-view) .dl-layout .dl-tidy { margin-block-start: 8px; }
 /* (Shortcuts: the search and «Reset all shortcuts» one pair — the settings' control height and corners, the button on
    one line in every language; the keys reach the page's edge, the per-row Reset's column there only once a key is changed.) */
@@ -139,9 +139,9 @@ html.pc .kt-keys:not(:has(.kt-key-reset > *)) .kt-key-reset { display: none; }
 :is(html.pc .settings-view, .kset-view) .card .pp-group > .row-actions > .btn.text:hover:not(:disabled) { border-color: var(--md-outline-variant); background: var(--md-surface-container-highest); color: var(--md-on-surface); }
 /* (A narrower window: a row's control goes under its text; a switch stays beside it.) */
 @media (max-width: 1099px) {
-  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
-  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
-  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row:not([hidden]):not(.switch-row) { flex-wrap: wrap; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row:not(.switch-row) > span:first-child { flex-basis: 100%; }
+  :is(html.pc .settings-view, .kset-view) :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row:not(.switch-row) > :not(span):last-child { margin-inline-start: 0; }
   /* (The other app's two buttons cannot shrink: under its name and words, not squeezing them to a word a line.) */
   :is(html.pc .settings-view, .kset-view) .app-row { flex-wrap: wrap; }
   :is(html.pc .settings-view, .kset-view) .app-row > .grow { flex: 1 1 0; }
@@ -167,7 +167,7 @@ html .settings-view > .settings-body > .card.kset-cascade > :nth-child(n + 6) { 
 :is(html.pc .settings-view, .kset-view) .set-subs > .set-sub { background: none; border-radius: 0; overflow: visible; }
 :is(html.pc .settings-view, .kset-view) .set-subs > .set-sub > .set-sub-head { display: none; }
 :is(html.pc .settings-view, .kset-view) .set-subs :is(.set-sub-body, .pp-part, .pp-group, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows) { padding: 0; margin-inline: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
-:is(html.pc .settings-view, .kset-view) .set-sub-body > * + *, :is(html.pc .settings-view, .kset-view) :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
+:is(html.pc .settings-view, .kset-view) .set-sub-body > * + *, :is(html.pc .settings-view, .kset-view) :is(.kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group, .kt-subsec) > :not(.row, .switch-row) + :is(.row, .switch-row) { margin-block-start: 20px; }
 :is(html.pc .settings-view, .kset-view) :is(.set-sub-body, .kt-set-rows, .ext-settings, .kt-buffer-rows, .pp-group) > :not(h3) + h4 { margin-block-start: 36px; }
 
 /* ---------- the controls ---------- */
@@ -300,12 +300,12 @@ html:not(.pc) .kset-search > svg { inset-block-start: 15px; inset-inline-start: 
 /* the page: flat rows the width of the screen, a control too wide beside its words under them */
 html:not(.pc) .settings-view > .settings-body.kset-one { gap: 0; padding: 4px 16px calc(96px + var(--safe-bottom, 0px)); }
 html:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 0 16px; font-size: 15px; line-height: 22px; }
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; column-gap: 16px; }
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child,
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > span:first-child { font-size: 16px; line-height: 22px; }
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > :is(.row, .switch-row) > span:first-child > small,
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > .row > .grow > small { font-size: 14px; line-height: 20px; margin-top: 2px; }
-html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group) > h4 { font-size: 18px; line-height: 24px; letter-spacing: 0; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row):not([hidden]) { min-block-size: 64px; padding-block: 12px; column-gap: 16px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child,
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > span:first-child { font-size: 16px; line-height: 22px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > :is(.row, .switch-row) > span:first-child > small,
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > .row > .grow > small { font-size: 14px; line-height: 20px; margin-top: 2px; }
+html:not(.pc) .settings-view.kset-view :is(.card, .set-sub-body, .kt-set-rows, .ext-settings, .ext-pc, .kt-buffer-rows, .pp-group, .kt-subsec, .ss-set, .poster-cache, .sub-settings) > h4 { font-size: 18px; line-height: 24px; letter-spacing: 0; }
 html:not(.pc) .settings-view.kset-view .card .row > .pick-btn { min-width: 0; max-width: 100%; }
 html:not(.pc) .settings-view.kset-view .card .row > .row { justify-content: flex-start; }
 html:not(.pc) .settings-view.kset-view .card .row > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; min-inline-size: 0; }

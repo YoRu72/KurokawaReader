@@ -96,8 +96,8 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .dl-layout-grid { display: grid; grid-template-columns: minmax(0, 1fr) 232px; column-gap: 16px; row-gap: 10px; align-items: center; }
 .dl-layout-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dl-path { overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
-.dl-layout-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.dl-layout-btns .btn { width: 100%; min-height: 40px; justify-content: center; }
+.dl-layout-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } /* (two halves of one width, whatever a label asks) */
+.dl-layout-btns .btn { width: 100%; min-width: 0; min-height: 40px; justify-content: center; padding-inline: 12px; }
 .dl-layout-btns.dl-move-cell { grid-template-columns: minmax(0, 1fr); }
 .dl-move-label { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 .dl-move-cell .btn > svg { flex: none; }
@@ -114,3 +114,7 @@ html.pc .kc-row { margin-inline: -40px; padding-inline: 40px; scroll-padding-inl
 .root-gone-bar > svg { width: 20px; height: 20px; color: var(--md-error); flex: none; }
 .root-gone-bar .grow { font-size: 13.5px; }
 html.pc .root-gone-bar { top: 12px; inset-inline: auto 24px; width: 520px; margin: 0; }
+
+/* (About's actions, five since «Replay setup»: equal cells that wrap to the next line, never a label broken on three.) */
+.row-actions.about-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+.row-actions.about-acts > .btn { min-width: 0; justify-content: center; }

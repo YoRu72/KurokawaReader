@@ -17,7 +17,7 @@
 .my-rate { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--md-on-primary); background: var(--md-primary); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
 .my-rate svg { inline-size: 12px; block-size: 12px; }
 .tv-card .anime-cover, .dc-poster-pic { position: relative; }
-.lib-extras { margin-block-end: 10px; gap: 8px; }
+.lib-extras { display: flex; flex-wrap: wrap; margin-block-end: 10px; gap: 8px; } /* (a flex row: the gap holds — two buttons never kiss) */
 .lib-extras .btn { min-block-size: 40px; }
 .ratings-head { display: flex; flex-direction: column; gap: 10px; margin-block-end: 10px; }
 .ratings-list { display: flex; flex-direction: column; gap: 6px; }

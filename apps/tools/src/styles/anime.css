@@ -1858,7 +1858,7 @@ html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }
 .kt-dual-preview .kt-dual-2nd { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* (S10) «Styled (ASS) subtitles»: three choices, each a 48 px block with its line of what it does. */
 .kt-assmode-head { margin: 14px 4px 6px; }
-.kt-assmode-list { display: grid; gap: 6px; }
+.kt-assmode-list { display: grid; gap: 8px; } /* (8 px between two choices: the tap gap) */
 .kt-assmode-choice { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 10px 12px; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid transparent; cursor: pointer; }
 .kt-assmode-choice:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 .kt-assmode-choice .grow { display: grid; gap: 2px; min-width: 0; }
@@ -2382,7 +2382,7 @@ html.pc .kt-chan-chips .chip, html.pc .kt-engine-chips .chip { min-height: 36px;
 .kt-lua-run { gap: 8px; } .kt-lua-run .input { flex: 1; min-width: 0; } .kt-lua-run .btn { min-height: 48px; }
 .kt-lua-code { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
 .kt-lua-add { min-height: 48px; margin-top: 8px; }
-.kt-codecs-open { width: 100%; text-align: start; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.kt-codecs-open { margin-block-start: 4px; width: 100%; text-align: start; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
 .kt-codec .grow { display: flex; flex-direction: column; min-width: 0; } .kt-codec .grow .src { overflow-wrap: anywhere; }
 /* (Decoding's mpv rows: the first row sits under its heading as the decoding rows' first does, not a section's 20 px below.) */
 :is(html.pc .settings-view, .kset-view) .kt-engine-rows.kt-set-rows > h4 + :is(.row, .switch-row) { margin-block-start: 0; }

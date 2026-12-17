@@ -328,7 +328,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // folder, or its space freed; ui/handoversheet.ts. Nothing on a phone, the web or the Electron build.)
     const handoverBox = h('div', { class: 'handover-box' });
     if ((window as unknown as { kurokawaHandover?: { shell?: string } }).kurokawaHandover?.shell === 'tauri') void import('../ui/handoversheet').then((m) => { const r = m.handoverRows(); if (r) handoverBox.append(r); }).catch(() => undefined);
-    const about = card('about', t('about'), h('p', { class: 'hint' }, t('aboutBody')), h('p', { class: 'hint about-licence' }, t('aboutLicence')), handoverBox, h('div', { class: 'row-actions' },
+    const about = card('about', t('about'), h('p', { class: 'hint' }, t('aboutBody')), h('p', { class: 'hint about-licence' }, t('aboutLicence')), handoverBox, h('div', { class: 'row-actions about-acts' },
       h('button', { type: 'button', class: 'btn text small', onclick: () => void openExternal(`https://github.com/${REPO}`) }, icon('external'), t('sourceCode')),
       h('button', { type: 'button', class: 'btn text small', 'data-act': 'report-problem', onclick: () => void import('./bugReport').then((m) => m.bugReportSheet()) }, icon('note'), t('reportIssue')),
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./licences').then((m) => m.licencesSheet()) }, icon('info'), t('licenses')),

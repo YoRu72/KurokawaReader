@@ -371,7 +371,8 @@ html:not(.pc) .hist-eps { grid-template-columns: repeat(auto-fill, minmax(min(10
 html:not(.pc) .q-row .icon-btn, html:not(.pc) .q-row .ro-handle { width: 48px; height: 48px; flex: 0 0 auto; }
 /* (A phone: dragged by the handle; the arrows and the place number left to a computer, for room.) */
 html:not(.pc) .q-row .ro-up, html:not(.pc) .q-row .ro-down, html:not(.pc) .q-pos { display: none; }
-.lib-queue { min-height: 40px; gap: 8px; flex: 0 0 auto; margin-inline-start: auto; }
+.lib-end { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; margin-inline-start: auto; }
+.lib-queue { min-height: 40px; gap: 8px; flex: 0 0 auto; }
 html:not(.pc) .lib-queue { min-height: 48px; }
 .queue-btn.on, .tv-act-grid .queue-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 /* (A phone: the name on two lines rather than cut after a few letters.) */
