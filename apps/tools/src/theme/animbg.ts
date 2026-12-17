@@ -153,7 +153,9 @@ export function readPalette(kind: Design, host: Element = document.documentEleme
 export function sceneTheme(host: Element = document.documentElement): { light: boolean; ground: RGBA; texts: RGBA[]; panel: RGBA | null; role(name: string): RGBA; noYellow(c: RGBA): RGBA } {
   const html = document.documentElement; const light = html.dataset.ui === 'light';
   const ground = cssColour(host, 'var(--th-ground, var(--md-surface))', light ? [238, 240, 246, 1] : [18, 19, 20, 1]);
-  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))', ...(colourText ? ['var(--md-primary)', 'var(--md-tertiary, var(--md-primary))', 'var(--md-error, var(--md-primary))'] : [])].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
+  // (A scene: coloured text — a state in the accent, the second accent, the error colour — held to the rule always: the
+  //  desk look's rows (Downloads) and the settings' links lie on no surface of their own, so such text meets the scene.)
+  const texts = ['var(--md-on-surface)', 'var(--md-on-surface-variant)', 'var(--md-on-surface-dim, var(--md-on-surface-variant))', 'var(--md-primary)', 'var(--md-tertiary, var(--md-primary))', 'var(--md-error, var(--md-primary))'].map((v) => cssColour(host, v, light ? [24, 27, 35, 1] : [228, 228, 230, 1]));
   const own = html.dataset.anim && getComputedStyle(html).getPropertyValue('--th-anim-a').trim();
   const OWN: Record<string, string> = { 'primary-container': '--th-anim-a', 'tertiary-container': '--th-anim-b', 'secondary-container': '--th-anim-c' };
   const p = noYellow(cssColour(host, 'var(--md-primary)', light ? [61, 78, 153, 1] : [201, 204, 210, 1]));
