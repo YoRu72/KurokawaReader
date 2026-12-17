@@ -73,28 +73,40 @@ export function notesText(md: string): string {
   return md.split('\n').filter((l) => !/^\s*(#|\||_`latest)/.test(l) && !/^## Files/.test(l)).map((l) => l.replace(/\*\*/g, '').replace(/^- /, '• ')).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
 }
 /** The notes of several versions, each under its number (the newest open, the others folded). */
-function versionNotes(list: Release[]): HTMLElement {
+function versionNotes(list: Release[], older = false): HTMLElement {
   return h('div', { class: 'upd-versions' }, ...list.slice(0, 15).map((r, i) => {
     const items = whatsNew(r.notes);
     const body = items.length ? h('ul', { class: 'upd-notes' }, ...items.map((l) => h('li', { dir: 'auto' }, l))) : h('pre', { class: 'release-notes', dir: 'auto' }, notesText(r.notes));
-    const d = h('details', { class: 'upd-version', open: i === 0 }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.publishedAt ? h('small', { class: 'src' }, new Date(r.publishedAt).toLocaleDateString(dateLocale())) : null), body);
+    // (H13b: an earlier version installed again over this one — the computer's installer runs over the copy in place;
+    // Android cannot put a lower version over a newer one, so there only its page.)
+    const back = older && cmpVersion(r.version, APP_VERSION) < 0 ? h('div', { class: 'row-actions upd-rollback' },
+      h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'rollback', 'data-v': r.version, onclick: () => showUpdateSheet(r, { rollback: true }) }, icon('undo'), t('rollbackInstall'))) : null;
+    const d = h('details', { class: 'upd-version', open: i === 0, 'data-v': r.version }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.version === APP_VERSION ? h('span', { class: 'upd-chip' }, t('rollbackCurrent')) : null, r.publishedAt ? h('small', { class: 'src' }, new Date(r.publishedAt).toLocaleDateString(dateLocale())) : null), body, back);
     return d;
   }));
 }
-function notesSheet(title: string, list: Release[]): void { const sh = openSheet(title, t('close')); sh.body.append(list.length ? versionNotes(list) : h('p', { class: 'src' }, t('noNotes'))); }
+function notesSheet(title: string, list: Release[], older = false): void {
+  const sh = openSheet(title, t('close')); sh.body.append(list.length ? versionNotes(list, older) : h('p', { class: 'src' }, t('noNotes')));
+  if (older && list.some((r) => cmpVersion(r.version, APP_VERSION) < 0)) sh.body.prepend(h('p', { class: 'hint', dir: 'auto' }, t('rollbackHint')));
+}
 
 const shortTime = (sec: number) => (sec < 60 ? t('secShort', { n: localDigits(Math.max(1, Math.round(sec))) }) : t('minShort', { n: localDigits(Math.round(sec / 60)) }));
-export function showUpdateSheet(rel: Release): void {
-  const sh = openSheet(cmpVersion(rel.version, APP_VERSION) > 0 ? t('updateAvailable', { v: rel.version }) : t('updateLatestIs', { v: rel.version }), t('close')); sh.el.classList.add('update-sheet');
-  const list = since.length && since[0].version === rel.version ? since : [rel];
+export function showUpdateSheet(rel: Release, o: { rollback?: boolean } = {}): void {
+  const back = !!o.rollback && cmpVersion(rel.version, APP_VERSION) < 0;
+  const sh = openSheet(back ? t('rollbackTitle', { v: rel.version }) : cmpVersion(rel.version, APP_VERSION) > 0 ? t('updateAvailable', { v: rel.version }) : t('updateLatestIs', { v: rel.version }), t('close')); sh.el.classList.add('update-sheet');
+  if (back) sh.el.classList.add('rollback-sheet');
+  const list = back ? [rel] : since.length && since[0].version === rel.version ? since : [rel];
   sh.body.append(h('div', { class: 'upd-head' }, h('span', { class: 'upd-chip', dir: 'ltr' }, APP_VERSION), h('span', { class: 'upd-arrow' }, icon('arrowRight')), h('span', { class: 'upd-chip new', dir: 'ltr' }, rel.version),
     list.length > 1 ? h('small', { class: 'src' }, t('updateVersionsSince', { n: countVersions(list.length) })) : null),
     h('h4', null, t('whatsNew')), versionNotes(list));
+  // (An earlier version: the settings it does not know are left as they are, and the next check offers the newest again.)
+  const android = back && nativePlatform() === 'android';
+  if (back) sh.body.append(h('p', { class: 'hint upd-rollback-warn', role: 'note', dir: 'auto' }, icon('alert'), ' ', t(android ? 'rollbackAndroid' : 'rollbackWarn')));
   const fileLine = h('p', { class: 'src upd-file', dir: 'auto' });
   const status = h('p', { class: 'src', 'aria-live': 'polite' });
   const bar = h('div', { class: 'task-bar' }, h('i')); bar.hidden = true;
   // (Android: the app's own installer or Android's, chosen here and remembered.)
-  const viaBox = nativePlatform() === 'android' ? h('div', { class: 'row upd-via' }, h('span', null, t('updInstallWith'), h('small', { class: 'src' }, t('updInstallWithHint'))),
+  const viaBox = nativePlatform() === 'android' && !back ? h('div', { class: 'row upd-via' }, h('span', null, t('updInstallWith'), h('small', { class: 'src' }, t('updInstallWithHint'))),
     h('div', { class: 'segmented', role: 'radiogroup' }, ...(['app', 'system'] as const).map((v) => h('button', { type: 'button', role: 'radio', 'data-v': v, 'aria-checked': String(installVia() === v), 'aria-pressed': String(installVia() === v), class: installVia() === v ? 'on' : '', onclick: (e: Event) => { setInstallVia(v); (e.currentTarget as HTMLElement).parentElement!.querySelectorAll('button').forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-pressed', String(on)); }); toast(v === 'app' ? t('updViaAppSet') : t('updViaSystemSet')); } }, v === 'app' ? t('updViaApp') : t('updViaSystem'))))) : null;
   sh.body.append(...(viaBox ? [viaBox] : []), fileLine, bar, status);
   let asset: Awaited<ReturnType<typeof suitableAsset>>; let ctl: AbortController | null = null;
@@ -108,11 +120,13 @@ export function showUpdateSheet(rel: Release): void {
     const parts = [p.total ? `${localDigits(p.pct)}${getLangPct()}` : '', p.total ? `${formatBytes(p.got)} / ${formatBytes(p.total)}` : formatBytes(p.got), p.speed ? t('perSecond', { n: formatBytes(p.speed) }) : '', p.speed && p.total > p.got ? t('timeLeft', { t: shortTime((p.total - p.got) / p.speed) }) : '', p.connections && p.connections > 1 ? countConnections(p.connections) : ''];
     status.textContent = parts.filter(Boolean).map((x) => `⁨${x}⁩`).join(' · ');
   };
-  const go = h('button', { type: 'button', class: 'btn primary' }, icon('download'), cmpVersion(rel.version, APP_VERSION) > 0 ? t('downloadInstall') : t('updateReinstall')) as HTMLButtonElement;
+  const go = h('button', { type: 'button', class: 'btn primary' }, icon(back ? 'undo' : 'download'), back ? t('rollbackInstall') : cmpVersion(rel.version, APP_VERSION) > 0 ? t('downloadInstall') : t('updateReinstall')) as HTMLButtonElement;
   const cancel = h('button', { type: 'button', class: 'btn tonal', hidden: true, onclick: () => ctl?.abort() }, t('cancel')) as HTMLButtonElement;
   const later = h('button', { type: 'button', class: 'btn text', onclick: () => sh.close() }, t('later'));
   const skip = h('button', { type: 'button', class: 'btn text', onclick: () => { localStorage.setItem('kt.update.skip', rel.version); sh.close(); toast(t('versionSkipped', { v: rel.version })); } }, t('skipVersion'));
-  void suitableAsset(rel).then(async (a) => {
+  if (back) skip.hidden = true;
+  if (android) { go.hidden = true; fileLine.hidden = true; }
+  else void suitableAsset(rel).then(async (a) => {
     asset = a;
     fileLine.replaceChildren(icon('file'), h('span', { dir: 'ltr' }, a ? a.name : t('noFileForPlatform')), ...(a?.size ? [h('b', null, ` · ${formatBytes(a.size)}`)] : []), ...(a && sha256Of(a) ? [h('small', { class: 'src' }, ` · ${t('updateChecked')}`)] : []));
     if (!a) return;
@@ -136,7 +150,7 @@ export function showUpdateSheet(rel: Release): void {
       bar.hidden = true;
       status.textContent = err.name === 'AbortError' ? t('cancelled') : err.code === 'damaged' ? t('updateDamaged') : err.code === 'permission' ? t('installNotAllowed') : t('installFailed', { error: String(err.message ?? err) });
       go.hidden = false; go.replaceChildren(icon('refresh'), t('tryAgain'));
-    } finally { cancel.hidden = true; later.hidden = false; skip.hidden = false; ctl = null; }
+    } finally { cancel.hidden = true; later.hidden = false; skip.hidden = back; ctl = null; }
   });
   sh.actions.classList.add('upd-actions');
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => void openExternal(rel.url) }, icon('external'), t('openReleasePage')), skip, later, cancel, go);
@@ -167,6 +181,6 @@ export function updateRows(row: (label: string, control: Node, hint?: string) =>
     pick(t('updateEvery'), [['launch', t('everyLaunch')], ['daily', t('everyDay')], ['weekly', t('everyWeek')]], s.updateEvery ?? 'launch', (v) => updateSettings({ updateEvery: v as 'launch' })),
     ...(nativePlatform() === 'android' ? [pick(t('updInstallWith'), [['app', t('updViaApp')], ['system', t('updViaSystem')]], installVia(), (v) => setInstallVia(v as 'app' | 'system'))] : []),
     ...(nativePlatform() === 'android' ? [toggle(t('updateAutoDownload'), !!s.updateAutoDownload, (v) => updateSettings({ updateAutoDownload: v }), t('updateAutoDownloadHint'))] : []),
-    h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: async () => { try { const all = await releasesOf(TAG_PREFIX, true); notesSheet(t('releaseHistory'), all.filter((r) => cmpVersion(r.version, APP_VERSION) <= 0).slice(0, 15)); } catch { toast(t('updateFailed'), 'error'); } } }, icon('list'), t('releaseHistory'))),
+    h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: async () => { try { const all = await releasesOf(TAG_PREFIX, true); notesSheet(t('releaseHistory'), all.filter((r) => cmpVersion(r.version, APP_VERSION) <= 0).slice(0, 15), true); } catch { toast(t('updateFailed'), 'error'); } } }, icon('list'), t('releaseHistory'))),
     status];
 }

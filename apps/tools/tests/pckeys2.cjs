@@ -96,7 +96,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
     ok(`${L} «Shortcuts» a page of its own in the rail`, secs.includes('shortcuts') && !!(await p.$('[data-band="devices"] [data-sec="shortcuts"]')), secs);
     await p.evaluate(() => document.querySelector(':is(.settings-nav, .kset-rail-nav) [data-sec="shortcuts"]')?.click()); await p.waitForSelector('#shortcuts .kt-key-row', { timeout: 5000 }).catch(() => undefined); await p.waitForTimeout(400);
     const tbl = await p.evaluate(() => ({ rows: document.querySelectorAll('#shortcuts .kt-key-row').length, groups: [...document.querySelectorAll('#shortcuts .kt-keys-group')].map((x) => x.textContent), inPlayer: !!document.querySelector('#player .kt-keys'), dir: document.documentElement.dir }));
-    ok(`${L} the table there (every action, the seven groups), not under Player`, tbl.rows >= 50 && tbl.groups.length === 7 && !tbl.inPlayer, tbl);
+    ok(`${L} the table there (every action, the seven groups), not under Player`, tbl.rows >= 50 && tbl.groups.length === 8 && !tbl.inPlayer, tbl);
     await shot(p, `settings-shortcuts-${lang}`);
     if (lang === 'en') {
       // (Rebind «Mute» to U; a reload keeps it.)

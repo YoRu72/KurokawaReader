@@ -162,7 +162,9 @@ export function themeGallery(d: GalleryDeps): HTMLElement {
         ...(mineDefs.length ? mineDefs.map((def) => card(def, pics)) : [el('p', { class: 'tg-mine-empty hint' }, d.t('myThemesEmpty'))]),
         el('div', { class: 'tg-mine-actions' },
           el('button', { type: 'button', class: 'btn tonal small', onclick: () => d.mine!.customise(d.current().theme) }, d.icon('pencil'), d.t('editorCustomiseCurrent')),
-          el('button', { type: 'button', class: 'btn text small', onclick: () => d.mine!.importTheme() }, d.icon('download'), d.t('myImport')))] : []));
+          el('button', { type: 'button', class: 'btn text small', onclick: () => d.mine!.importTheme() }, d.icon('download'), d.t('myImport'))),
+        // (H20: what a file may be — the app's own themes and three other programs' colour schemes.)
+        el('p', { class: 'hint tg-import-kinds' }, d.t('myImportKinds'))] : []));
     grid.dataset.index = indexState;
   }
   void (async () => {

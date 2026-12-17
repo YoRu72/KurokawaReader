@@ -40,6 +40,33 @@ localStorage.setItem('kt.settings', JSON.stringify(S)); localStorage.setItem('kr
   localStorage.setItem('kt.settings', JSON.stringify({ theme: 'dark', aria2: { url: 'x', secret: '', use: true } }));
   B.applyRestore(old);
   ok('an older file\'s own secret, where this device has none, is restored', JSON.parse(localStorage.getItem('kt.settings')).aria2.secret === 'OLDsecret');
+  // ---------- H13a: by sections
+  localStorage.m.clear(); localStorage.setItem('kt.settings', JSON.stringify(S)); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.player', '{"subSize":120}');
+  localStorage.setItem('kt.player.keys', '{"mute":["KeyQ"]}'); localStorage.setItem('kt.app.keys', '{}'); localStorage.setItem('kt.myThemes', '[]'); localStorage.setItem('kt.tv.watchlist', '["Quiet Orbit"]');
+  localStorage.setItem('kt.searchHistory.anime', '["Glass Harbour"]'); localStorage.setItem('kt.p.p2.searchHistory.tv', '["Paper Comets"]'); localStorage.setItem('kt.files.bookmarks', '[]'); localStorage.setItem('kt.anilist.token', 'ALt0ken'); localStorage.setItem('kt.sync.secret.trakt', 'TRAKTs3cret'); localStorage.setItem('kt.cache.animeIdx', 'x'); localStorage.setItem('kt.tmp.x', 'y');
+  ok('sections: each key in its own (the longest pattern wins; a profile\'s copy as the key)', B.sectionOf('kt.player.keys') === 'shortcuts' && B.sectionOf('kt.player') === 'player' && B.sectionOf('kt.anime.search') === 'searches' && B.sectionOf('kt.anime.tracked') === 'lists' && B.sectionOf('kt.p.p2.searchHistory.tv') === 'searches' && B.sectionOf('kr.lang') === 'settings' && B.sectionOf('kt.myThemes') === 'theme' && B.sectionOf('kt.whatever') === 'other');
+  ok('sections: a token, a key, a password are sign-ins', B.sectionOf('kt.anilist.token') === 'signins' && B.sectionOf('kt.debrid.key') === 'signins' && B.sectionOf('kt.sync.secret.trakt') === 'signins' && B.sectionOf('kt.archive.passwords') === 'signins' && B.sectionOf('kt.cache.token') !== 'signins');
+  const cnt = B.sectionCounts(true);
+  ok('counts: what this device holds, the secrets inside the settings among the sign-ins', cnt.shortcuts === 2 && cnt.searches === 2 && cnt.signins === 2 + SECRETS.length && cnt.lists === 1, cnt);
+  let txt = B.sectionedBackupText('0.0.0', ['settings', 'shortcuts', 'searches']); let j = JSON.parse(txt);
+  ok('saved by sections: only those chosen, listed in the file', j.sections.join() === 'settings,shortcuts,searches' && 'kt.player.keys' in j.data && 'kt.p.p2.searchHistory.tv' in j.data && !('kt.player' in j.data) && !('kt.tv.watchlist' in j.data) && 'kr.lang' in j.data, Object.keys(j.data));
+  ok('…no sign-in unless chosen, no cache or scratch value ever', !j.signins && ![...SECRETS, 'ALt0ken', 'TRAKTs3cret'].some((x) => txt.includes(x)) && !('kt.cache.animeIdx' in j.data) && !('kt.tmp.x' in j.data));
+  txt = B.sectionedBackupText('0.0.0', B.SECTION_KEYS); j = JSON.parse(txt);
+  ok('sign-ins chosen: the tokens and the settings\' secrets in a part of their own', j.signins.keys['kt.anilist.token'] === 'ALt0ken' && j.signins.keys['kt.sync.secret.trakt'] === 'TRAKTs3cret' && j.signins.settings['aria2.secret'] === 'S3CRETaria' && j.signins.settings['ad.debrid.apiKey'] === 'DEBRIDk3y' && !JSON.parse(j.data['kt.settings']).aria2.secret, j.signins);
+  const rb = B.readAnyBackup(txt); const fsec = B.fileSections(rb);
+  ok('restore: the file\'s sections read, with their counts', fsec.shortcuts === 2 && fsec.signins === 2 + SECRETS.length && fsec.theme === 1, fsec);
+  // (A new device: nothing of its own.)
+  localStorage.m.clear(); localStorage.setItem('kt.settings', JSON.stringify({ theme: 'light' }));
+  B.applyRestore(B.pickSections(rb.data, ['settings', 'shortcuts']), rb.kr);
+  ok('restore by sections: only those chosen written', localStorage.getItem('kt.player.keys') === '{"mute":["KeyQ"]}' && localStorage.getItem('kt.tv.watchlist') === null && localStorage.getItem('kt.anilist.token') === null && JSON.parse(localStorage.getItem('kt.settings')).theme === 'dark');
+  B.applySignIns(rb.signins); const st = JSON.parse(localStorage.getItem('kt.settings'));
+  ok('restore with sign-ins asked for: the tokens and the settings\' secrets back', localStorage.getItem('kt.anilist.token') === 'ALt0ken' && st.aria2.secret === 'S3CRETaria' && st.mediaServers[0].pass === 'PASSw0rd' && st.addonSettings.debrid.apiKey === 'DEBRIDk3y' && st.addonSettings.debrid.quality === '1080p', st);
+  const und = JSON.parse(localStorage.getItem('kt.tmp.restoreUndo')); ok('…kept for «Undo restore» (the token was not there before)', und.prev['kt.anilist.token'] === null && 'kt.player.keys' in und.prev);
+  const forged = JSON.stringify({ kurokawa: 'tools-backup', data: { 'kt.anilist.token': 'STOLEN' }, signins: { keys: { 'kt.anilist.token': 'STOLEN', 'kt.settings': '{}' }, settings: {} } });
+  const fr = B.readAnyBackup(forged); ok('a file that does not list sign-ins brings none; a file\'s sign-ins hold only sign-in keys', fr.signins === null && B.restorePlan(fr.data, true).keys.length === 0);
+  const listed = B.readAnyBackup(JSON.stringify({ kurokawa: 'tools-backup', sections: ['signins'], data: {}, signins: { keys: { 'kt.anilist.token': 'T', 'kt.settings': '{}' }, settings: {} } }));
+  ok('…and never kt.settings or another key passed off as one', Object.keys(listed.signins.keys).join() === 'kt.anilist.token');
+  ok('the old settings file still read (kt.* only)', B.readAnyBackup(JSON.stringify({ app: 'kurokawa-tools', kind: 'settings', data: { 'kt.x': '1' } })).kr === false);
   console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 }
 })();

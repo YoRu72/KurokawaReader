@@ -89,6 +89,34 @@ const UNIVERSAL = RELEASES.map((r) => { const v = r.tag_name.replace(/^\D+/, '')
     check(`only universal APKs published: an arm64 ${a11y ? 'a11y' : 'ordinary'} copy is offered ${a11y ? '-universal-a11y.apk' : '-universal.apk'}`, a11y ? /KurokawaTools-99\.1\.0-universal-a11y\.apk/.test(f) : /KurokawaTools-99\.1\.0-universal\.apk/.test(f));
     await p.close();
   }
+  // ---- H13b: an earlier version from the release history. Android: its note (a lower version cannot go over a newer
+  // one), no install; a computer: its installer offered, «Install this version».
+  p = await page({});
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.locator('#updates button', { hasText: 'Earlier versions' }).click(); await p.waitForSelector('[data-act="rollback"][data-v="0.0.1"]', { timeout: 10000 });
+  check('history: an earlier version offers «Install this version», with the hint', /Install an earlier one/.test(await p.evaluate(() => document.querySelector('.sheet .hint')?.textContent || '')));
+  await p.click('[data-act="rollback"][data-v="0.0.1"]'); await p.waitForSelector('.rollback-sheet');
+  const ra = await p.evaluate(() => { const s = [...document.querySelectorAll('.rollback-sheet')].pop(); return { title: s.textContent.includes('Go back to 0.0.1'), note: /can.t install an earlier version over a newer one/.test(s.textContent), go: !!s.querySelector('.btn.primary:not([hidden])'), page: !!s.querySelector('.btn.text') }; });
+  check('Android: the rollback says why it cannot install in place, and offers the release page only', ra.title && ra.note && !ra.go && ra.page);
+  if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, 'rollback-android-phone-en.png') });
+  await p.close();
+  {
+    const DESK = [rel('99.1.0', ['Newest']), { ...rel('0.0.1', ['ancient']), assets: [{ name: 'KurokawaTools-0.0.1-x86_64.AppImage', browser_download_url: 'https://github.com/x/y/releases/download/tools-v0.0.1/KurokawaTools-0.0.1-x86_64.AppImage', size: 99000000, digest: `sha256:${SHA}` }] }];
+    const q = await br.newPage({ viewport: { width: 1258, height: 860 }, deviceScaleFactor: 2 }); q.on('pageerror', (e) => errors.push(e.message));
+    await q.route('https://api.github.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: DESK }));
+    await q.addInitScript(() => { localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.firstrun', '1');
+      const b = { platform: 'desktop', available: true, os: 'linux', list: async () => [], defaultDir: async () => '/d', onTasks: (cb) => { cb([]); return () => {}; }, on: () => () => {} };
+      window.kurokawaTools = new Proxy(b, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) }); });
+    await q.goto(`http://127.0.0.1:${port}/#/settings/updates`); await q.waitForSelector('#updates');
+    await q.locator('#updates button', { hasText: 'Earlier versions' }).click(); await q.waitForSelector('[data-act="rollback"][data-v="0.0.1"]', { timeout: 10000 });
+    if (process.env.SHOTS) await q.screenshot({ path: path.join(process.env.SHOTS, 'rollback-history-pc-en.png') });
+    await q.click('[data-act="rollback"][data-v="0.0.1"]'); await q.waitForSelector('.rollback-sheet');
+    await q.waitForFunction(() => /AppImage/.test([...document.querySelectorAll('.rollback-sheet')].pop()?.querySelector('.upd-file')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    const rd = await q.evaluate(() => { const s = [...document.querySelectorAll('.rollback-sheet')].pop(); return { file: s.querySelector('.upd-file')?.textContent || '', go: s.querySelector('.btn.primary:not([hidden])')?.textContent || '', warn: /ignores settings it doesn.t know/.test(s.textContent), skip: [...s.querySelectorAll('.btn')].some((b) => !b.hidden && /Skip/.test(b.textContent)) }; });
+    check('a computer: the earlier version\'s own file and «Install this version», the settings warned of, no «Skip»', /0\.0\.1-x86_64\.AppImage/.test(rd.file) && /Install this version/.test(rd.go) && rd.warn && !rd.skip);
+    if (process.env.SHOTS) await q.screenshot({ path: path.join(process.env.SHOTS, 'rollback-pc-en.png') });
+    await q.close();
+  }
   p = await page({ afterUpdate: true });
   await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'delete'), null, { timeout: 8000 }).catch(() => {});
   check('after an update: the APK it came from deleted, its record dropped', await p.evaluate(() => window.__calls.some((c) => c[0] === 'delete' && c[1] === '/cache/kt-files/KurokawaTools-0.0.2-universal.apk') && !localStorage.getItem('kt.update.file')));

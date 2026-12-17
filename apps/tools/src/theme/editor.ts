@@ -147,9 +147,21 @@ async function exportFile(d: EditorDeps, my: MyTheme): Promise<void> {
 }
 /** A theme file chosen by the reader: checked (see custom.ts), added to «My themes». */
 export async function importFile(d: EditorDeps): Promise<void> {
-  const f = await d.pickFile('.ktheme,application/octet-stream,text/plain'); if (!f) return;
+  const f = await d.pickFile('.ktheme,.yaml,.yml,.json,.xml,.ini,application/octet-stream,text/plain'); if (!f) return;
   try {
-    const { my, pictures } = await importTheme(new Uint8Array(await f.arrayBuffer()));
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    // (H20: a Base16, Kodi or Spicetify scheme — theme/importers.ts — becomes one theme of the reader's, or one per scheme.)
+    if (bytes.length < 1_000_000) {
+      const text = new TextDecoder().decode(bytes); const im = await import('./importers');
+      if (im.formatOf(text)) {
+        let got; try { got = im.readForeign(text, (f as File).name); } catch { d.toast(d.t('myImportForeignBad'), 'error', undefined, 6000); return; }
+        const made = got.palettes.map((p) => im.paletteTheme(p, d.darkTone()));
+        for (const my of made) await saveMine(d.store, my, {});
+        d.changed(); d.toast(made.length === 1 ? d.t('myImported', { name: made[0].name }) : d.t('myImportedMany', { n: made.length }));
+        return;
+      }
+    }
+    const { my, pictures } = await importTheme(bytes);
     keepHues(my);
     if (!THEMES.some((x) => x.id === my.base && !x.custom)) { my.base = 'frost'; for (const m of ['dark', 'light'] as Mode[]) if (my[m]?.bg.kind === 'theme') my[m]!.bg.kind = 'mesh'; }
     await saveMine(d.store, my, pictures); d.changed(); d.toast(d.t('myImported', { name: my.name }));

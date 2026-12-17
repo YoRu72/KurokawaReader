@@ -105,3 +105,101 @@ export async function offerRestoreUndo(): Promise<void> {
     localStorage.removeItem(UNDO); setTimeout(() => location.reload(), 900);
   }, undefined, { ms: 0, scope: '*', commit: () => localStorage.removeItem(UNDO) });
 }
+
+/* ---------- H13a: a backup by sections ---------- */
+// The keys in sections the reader chooses when saving and when restoring (those the file holds). The longest pattern
+// that starts a key names its section (a profile's own copy, «kt.p.<id>.x», counts as «kt.x»); none: «other». The
+// sign-ins — the tokens, keys and passwords kept apart, and the secrets inside kt.settings — travel only when asked
+// for, off by default and flagged: the file then holds what lets anyone with it sign in as the reader.
+export type SectionKey = 'settings' | 'theme' | 'player' | 'shortcuts' | 'addons' | 'lists' | 'trackers' | 'files' | 'searches' | 'other' | 'signins';
+export const SECTIONS: { key: SectionKey; patterns: string[]; warning?: boolean }[] = [
+  { key: 'settings', patterns: ['kt.settings', 'kr.', 'kt.profiles', 'kt.home.', 'kt.rail.', 'kt.pc.', 'kt.hero.', 'kt.anim.', 'kt.firstrun', 'kt.screen', 'kt.notes', 'kt.music', 'kt.lastLimit', 'kt.update.skip'] },
+  { key: 'theme', patterns: ['kt.mainTheme', 'kt.myThemes', 'kt.themeMigrated', 'kt.placeholderFont'] },
+  { key: 'player', patterns: ['kt.player', 'kt.sub', 'kt.playerPacksAsked', 'kt.clip.', 'kt.stream.', 'kt.streams.', 'kt.stillwatch', 'kt.watchPick', 'kt.silence.', 'kt.mediaSnap'] },
+  { key: 'shortcuts', patterns: ['kt.player.keys', 'kt.app.keys'] },
+  { key: 'addons', patterns: ['kt.addon', 'kt.rustSwitch', 'kt.ipaInstaller', 'kt.videoArchive', 'kt.archive.', 'kt.video.', 'kt.aria2.', 'kt.http.'] },
+  { key: 'lists', patterns: ['kt.anime.', 'kt.tv.', 'kt.al.', 'kt.cw', 'kt.collections', 'kt.follows', 'kt.courses', 'kt.lib.', 'kt.videos.', 'kt.watchedTasks', 'kt.resume.', 'kt.stats', 'kt.trails', 'kt.meta.'] },
+  { key: 'trackers', patterns: ['kt.trackers', 'kt.sync.', 'kt.anilist.', 'kt.mal.', 'kt.session'] },
+  { key: 'files', patterns: ['kt.files.', 'kt.capture.', 'kt.grab.', 'kt.dl.', 'kt.recorder', 'kt.browser.tasks', 'kt.trash', 'kt.extract.', 'kt.relink', 'kt.autoRelink'] },
+  { key: 'searches', patterns: ['kt.searchHistory.', 'kt.anime.search', 'kt.files.searches', 'kt.fsearch.', 'kt.al.recentUsers', 'kt.browser.recent'] },
+  { key: 'other', patterns: [] },
+  { key: 'signins', patterns: [], warning: true },
+];
+export const SECTION_KEYS: SectionKey[] = SECTIONS.map((x) => x.key);
+/** A sign-in kept under a key of its own (never a cache's or a scratch value's). */
+const SIGNIN = /^kt\.(?!cache|tmp)(?:.*(?:token|secret|password)|debrid\.key)/i;
+export const isSignInKey = (k: string): boolean => SIGNIN.test(k);
+export function sectionOf(k: string): SectionKey {
+  if (SIGNIN.test(k)) return 'signins';
+  const key = k.replace(/^kt\.p\.[a-z0-9]+\./, 'kt.'); let best: SectionKey = 'other'; let len = 0;
+  for (const sec of SECTIONS) for (const p of sec.patterns) if (key.startsWith(p) && p.length > len) { best = sec.key; len = p.length; }
+  return best;
+}
+/** The secrets inside a settings object, by their slot's name. */
+function secretsIn(json: string | null): Record<string, string> {
+  let s: unknown; try { s = JSON.parse(json ?? 'null'); } catch { return {}; } if (!isObj(s)) return {};
+  const out: Record<string, string> = {}; for (const [n, o, f] of slots(s)) if (typeof o[f] === 'string' && o[f]) out[n] = o[f] as string; return out;
+}
+/** A settings object with these secrets written into it. */
+export function putSecrets(json: string, sec: Record<string, string>): string {
+  let s: unknown; try { s = JSON.parse(json); } catch { return json; } if (!isObj(s)) return json;
+  const have = new Map(slots(s).map(([n, o, f]) => [n, [o, f] as const]));
+  for (const [n, v] of Object.entries(sec)) {
+    if (typeof v !== 'string') continue;
+    const at = have.get(n); if (at) { at[0][at[1]] = v; continue; }
+    // (An add-on's secret field, gone from the scrubbed settings: named again under its add-on.)
+    const m = /^ad\.([^.]+)\.(.+)$/.exec(n); if (m && SECRET_FIELD.test(m[2])) { const a = (isObj(s.addonSettings) ? s.addonSettings : (s.addonSettings = {})) as Obj; if (!isObj(a[m[1]])) a[m[1]] = {}; (a[m[1]] as Obj)[m[2]] = v; }
+  }
+  return JSON.stringify(s);
+}
+/** What this device holds, per section (sign-ins: the keys and the secrets inside the settings). */
+export function sectionCounts(kr = true): Record<SectionKey, number> {
+  const n = Object.fromEntries(SECTION_KEYS.map((k) => [k, 0])) as Record<SectionKey, number>;
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k) continue; if (backupKey(k, kr)) n[sectionOf(k)]++; else if (SIGNIN.test(k)) n.signins++; }
+  n.signins += Object.keys(secretsIn(localStorage.getItem('kt.settings'))).length;
+  return n;
+}
+export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> } }
+/** The backup of the chosen sections (the full format, its sections listed). */
+export function sectionedBackupText(version: string, chosen: SectionKey[]): string {
+  const want = new Set(chosen); const data: Record<string, string> = {}; const keys: Record<string, string> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i); if (!k) continue;
+    if (backupKey(k, true) && want.has(sectionOf(k))) data[k] = backedUp(k);
+    else if (want.has('signins') && SIGNIN.test(k)) keys[k] = localStorage.getItem(k) ?? '';
+  }
+  const out: SectionedBackup = { kurokawa: 'tools-backup', version, at: new Date().toISOString(), sections: SECTION_KEYS.filter((k) => want.has(k)), data };
+  if (want.has('signins')) out.signins = { keys, settings: secretsIn(localStorage.getItem('kt.settings')) };
+  return JSON.stringify(out, null, 1);
+}
+export async function saveSectionedBackup(version: string, chosen: SectionKey[]): Promise<string | null> { return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, sectionedBackupText(version, chosen), 'application/json'); }
+/** Either kind of file read: its keys, whether kr.* come back, its sign-ins (only a file that lists them), or an error. */
+export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null }
+export function readAnyBackup(text: string): ReadBackup {
+  const j = JSON.parse(text) as Partial<SectionedBackup> & { app?: string; kind?: string };
+  if (j.app === 'kurokawa-tools' && j.kind === 'settings' && isObj(j.data)) return { data: j.data as Record<string, string>, kr: false, signins: null };
+  if (j.kurokawa !== 'tools-backup' || !isObj(j.data)) throw new Error('not a backup');
+  const sg = Array.isArray(j.sections) && j.sections.includes('signins') && isObj(j.signins) ? j.signins : null;
+  const str = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  return { data: j.data as Record<string, string>, kr: true, signins: sg ? { keys: Object.fromEntries(Object.entries(str(sg.keys)).filter(([k]) => SIGNIN.test(k))), settings: str(sg.settings) } : null };
+}
+/** The sections a file holds, with how many of its keys each. */
+export function fileSections(b: ReadBackup): Partial<Record<SectionKey, number>> {
+  const n: Partial<Record<SectionKey, number>> = {};
+  for (const k of Object.keys(b.data)) if (backupKey(k, b.kr)) { const s = sectionOf(k); n[s] = (n[s] ?? 0) + 1; }
+  const sg = b.signins ? Object.keys(b.signins.keys).length + Object.keys(b.signins.settings).length : 0; if (sg) n.signins = sg;
+  return n;
+}
+/** The file's keys of the chosen sections only. */
+export const pickSections = (data: Record<string, string>, chosen: SectionKey[]): Record<string, string> => { const want = new Set(chosen); return Object.fromEntries(Object.entries(data).filter(([k]) => want.has(sectionOf(k)))); };
+/** The sign-ins put back (a restore that asked for them): the keys, the secrets into the settings. Kept for «Undo restore». */
+export function applySignIns(sg: NonNullable<ReadBackup['signins']>): number {
+  let undo: { at: number; n: number; prev: Record<string, string | null> } | null = null; try { undo = JSON.parse(localStorage.getItem(UNDO) ?? 'null'); } catch { undo = null; }
+  const prev = undo?.prev ?? {}; let n = 0;
+  for (const [k, v] of Object.entries(sg.keys)) { if (!(k in prev)) prev[k] = localStorage.getItem(k); try { localStorage.setItem(k, v); n++; } catch { /* full */ } }
+  if (Object.keys(sg.settings).length) { const cur = localStorage.getItem('kt.settings'); if (!('kt.settings' in prev)) prev['kt.settings'] = cur; if (cur) { localStorage.setItem('kt.settings', putSecrets(cur, sg.settings)); n += Object.keys(sg.settings).length; } }
+  localStorage.setItem(UNDO, JSON.stringify({ at: Date.now(), n: (undo?.n ?? 0) + n, prev }));
+  const after = new Map(Object.keys(sg.keys).concat(Object.keys(sg.settings).length ? ['kt.settings'] : []).map((k) => [k, localStorage.getItem(k)]));
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { for (const [k, v] of after) if (v !== null) try { localStorage.setItem(k, v); } catch { /* full */ } }, { once: true });
+  return n;
+}

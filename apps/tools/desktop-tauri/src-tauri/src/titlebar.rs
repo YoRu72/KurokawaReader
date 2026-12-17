@@ -97,7 +97,7 @@ pub fn on_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
 }
 
-/// app:titleBar's place: { own?: bool, act?: "minimize" | "maximize" | "close" | "drag" } → the state. `own` asks for
+/// app:titleBar's place: { own?: bool, act?: "minimize" | "maximize" | "fullscreen" | "close" | "drag" } → the state. `own` asks for
 /// the app's own bar or the system's frame (kept for the next start; made at once except on a Mac); `act` works the
 /// window — "maximize" maximises it, or restores it when it is maximised; "drag" moves it with the mouse (called while
 /// the button is held, from the page's mousedown).
@@ -121,6 +121,11 @@ pub async fn kt_title_bar(window: tauri::Window, o: Value) -> Result<Value, Stri
                 } else {
                     window.maximize().map_err(|e| e.to_string())?
                 }
+            }
+            // (F11, ui/pcKeys.ts: the whole window, not only the page inside it.)
+            "fullscreen" => {
+                let next = !window.is_fullscreen().unwrap_or(false);
+                window.set_fullscreen(next).map_err(|e| e.to_string())?
             }
             "close" => window.close().map_err(|e| e.to_string())?,
             "drag" => window.start_dragging().map_err(|e| e.to_string())?,

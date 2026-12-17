@@ -1050,6 +1050,11 @@ html[dir='rtl'] .upd-arrow svg { transform: scaleX(-1); }
 .update-sheet .sheet-head h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .update-sheet .sheet-head { position: absolute; top: 10px; inset-inline-end: 10px; padding: 0; z-index: 1; }
 .update-sheet .sheet-body { padding-top: 22px; }
+/* (The close button sits at the head's inline end: the version chip there kept clear of it, either direction.) */
+.update-sheet .upd-head { padding-inline-end: 40px; }
+/* An earlier version (H13b): the warning's sign at the text's size, not the sheet's width. */
+.upd-rollback-warn { display: flex; gap: 8px; align-items: flex-start; }
+.upd-rollback-warn > svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--md-error); }
 a.btn { text-decoration: none; }
 
 

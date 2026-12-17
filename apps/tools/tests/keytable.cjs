@@ -56,4 +56,18 @@ store.set('kt.player.strip.ab.p', JSON.stringify({ x: 0.1, y: 0.5 }));
 ok('then its own, per orientation', S.savedPos('ab', true, A.LEGACY_AB_POS).x === 0.1 && S.savedPos('ab', false, A.LEGACY_AB_POS).x === 0.7);
 const cp = S.clampPos(-50, 2000, 200, 56, { width: 412, height: 915 }, { top: 32, bottom: 24, left: 8, right: 8 });
 ok('kept inside the safe area', cp.x === 8 && cp.y === 915 - 56 - 24, cp);
+// ---- the app's own keys (ui/appKeyTable.ts, H15a/H15b)
+const AK = load('src/ui/appKeyTable.ts');
+ok('app: / the search field, Ctrl+K Search, Ctrl+, Settings, F11 full screen', AK.appActionFor('Slash').id === 'focusSearch' && AK.appActionFor('Ctrl+KeyK').id === 'openSearch' && AK.appActionFor('Ctrl+Comma').id === 'openSettings' && AK.appActionFor('F11').id === 'fullscreen');
+ok('app: Ctrl+Tab next place, Ctrl+Shift+Tab the one before', AK.appActionFor(K.comboOf(ev({ key: 'Tab', code: 'Tab', ctrlKey: true }))).id === 'nextPlace' && AK.appActionFor(K.comboOf(ev({ key: 'Tab', code: 'Tab', ctrlKey: true, shiftKey: true }))).id === 'prevPlace');
+const g3 = AK.appActionFor(K.comboOf(ev({ key: '3', code: 'Digit3', ctrlKey: true }))); ok('app: Ctrl+3 the third place; Ctrl+0 the size back', g3.id === 'goPlace' && g3.n === 3 && AK.appActionFor('Ctrl+Digit0').id === 'scaleReset', g3);
+ok('app: Ctrl+= and Ctrl+- the size (the numpad too)', AK.appActionFor('Ctrl+Equal').id === 'scaleUp' && AK.appActionFor('Ctrl+NumpadSubtract').id === 'scaleDown');
+let ac = AK.appRebind({}, 'goPlace', 'Alt+Digit5').custom; ok('app: the places moved to Alt+digit', AK.appActionFor('Alt+Digit7', ac).n === 7 && AK.appActionFor('Ctrl+Digit7', ac) === null && AK.appComboLabel(ac.goPlace[0]) === 'Alt+1–9', ac);
+ok('app: a plain letter refused, a digit only for the places', AK.appRebind({}, 'openSearch', 'KeyQ').reserved === 'akNeedsMod' && AK.appRebind({}, 'goPlace', 'Ctrl+KeyJ').reserved === 'akNeedsDigit');
+const conf = AK.appRebind({}, 'openSearch', 'Ctrl+Comma'); ok('app: a conflict said, then swapped', conf.conflict === 'openSettings' && AK.appKeysOf(AK.appSwap({}, 'openSearch', 'Ctrl+Comma', 0, 'openSettings')).openSettings[0] === 'Ctrl+KeyK');
+AK.saveAppKeys(ac); ok('app: kept on this device, apart from the player\'s', /Alt\+Digit/.test(store.get('kt.app.keys')) && AK.loadAppKeys().goPlace[0] === 'Alt+Digit'); AK.saveAppKeys({}); ok('app: none kept when all are back', !store.has('kt.app.keys'));
+ok('app: sizes step through the list and back to 100', AK.scaleStep(100, 1) === 110 && AK.scaleStep(100, -1) === 90 && AK.scaleStep(125, 1) === 125 && AK.scaleStep(75, -1) === 75 && AK.scaleStep(95, 1) === 100 && AK.scaleStep(110, 0) === 100);
+ok('app: a single Ctrl+digit is the places\' key (said as a conflict, both ways)', AK.appRebind({}, 'openSearch', 'Ctrl+Digit5').conflict === 'goPlace' && AK.appRebind({ openSearch: ['Alt+Digit3'] }, 'goPlace', 'Alt+Digit7').conflict === 'openSearch');
+ok('app: swapped with the places, no single key left to them', JSON.stringify(AK.appSwap({ openSearch: ['Alt+Digit3'] }, 'goPlace', 'Alt+Digit', 0, 'openSearch')) === '{"openSearch":[],"goPlace":["Alt+Digit"]}');
+const ad = Object.values(AK.appKeysOf({})).flat(); ok('app: no default key twice', new Set(ad).size === ad.length);
 console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
