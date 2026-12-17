@@ -1831,6 +1831,15 @@ public class KtPlugin extends Plugin {
         } catch (Throwable ignored) { /* a result that cannot be read: nothing told */ }
         r.put("extras", ex); call.resolve(r);
     }
+    /** A network storage's video as a local address mpv reads with seeking (KtStream /remote) — not copied first. */
+    @PluginMethod public void remoteStreamUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); r.put("url", engine().stream().remoteUrl(call.getString("id", ""), call.getString("path", "/"))); call.resolve(r); }); }
+    /** Material You: the system's accent (drawn from the wallpaper) as #rrggbb, Android 12+; null before. */
+    @PluginMethod public void systemAccent(PluginCall call) {
+        JSObject r = new JSObject();
+        if (android.os.Build.VERSION.SDK_INT >= 31) { try { int c = getContext().getColor(android.R.color.system_accent1_500); r.put("color", String.format(java.util.Locale.ROOT, "#%06x", c & 0xffffff)); } catch (Exception e) { r.put("color", JSObject.NULL); } }
+        else r.put("color", JSObject.NULL);
+        call.resolve(r);
+    }
     @PluginMethod public void proxyUrl(PluginCall call) { run(call, () -> { JSObject r = new JSObject(); JSObject hd = call.getObject("headers", new JSObject()); r.put("url", engine().stream().proxyUrl(call.getString("url", ""), hd.toString())); call.resolve(r); }); }
     /* ---------- the Player add-on's engine: mpv (KtMpv), shipped in the APK; the mpv pack repairs it ---------- */
     // («bundled»: this APK ships mpv, so it is the only player — the page never falls back to the web view's.)

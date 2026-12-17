@@ -10,15 +10,17 @@ import { applyCommand, cleanOpen, nearest, snapshot, type Handle } from './comma
 import type { PageText } from './page';
 
 type Kt = { setVolume(v: number): void; toggle(): void; seekTo(s: number): void; setSpeed(v: number): void; runAct(a: string): void; close(): void;
-  readonly speed: number; readonly boost: number; readonly volMax: number; readonly subsOn: boolean; readonly hasList: boolean; readonly video: HTMLVideoElement; readonly title: string; readonly detail: string };
+  readonly speed: number; readonly boost: number; readonly volMax: number; readonly subsOn: boolean; readonly hasList: boolean; readonly video: HTMLVideoElement; readonly title: string; readonly detail: string;
+  audioTo?(i: number): boolean; subTo?(w: { lang?: string; titles?: string[] } | null): Promise<boolean> };
 
-/** The open player as the remote drives it; null when none is open. */
+/** The open player as the remote drives it; null when none is open. (Also the Jellyfin cast target's: video/jellyfinRemote.ts.) */
+export function playerHandle(): Handle | null { return handle(); }
 function handle(): Handle | null {
   const root = document.querySelector<HTMLElement & { _kt?: Kt }>('.player-view.kt-player:not(.kt-start)'); const k = root?._kt; if (!k?.video) return null;
   const v = k.video;
   return { title: k.title, detail: k.detail, paused: v.paused, time: v.currentTime, duration: v.duration, volume: v.volume * (k.boost || 1), volMax: k.volMax, muted: v.muted, speed: k.speed, subsOn: k.subsOn, hasList: k.hasList,
     toggle: () => k.toggle(), play: () => { void v.play(); }, pause: () => v.pause(), seekTo: (s) => k.seekTo(s), setVolume: (x) => k.setVolume(x), setMuted: (m) => { v.muted = m; },
-    setSpeed: (x) => k.setSpeed(x), key: (a) => k.runAct(a), close: () => k.close() };
+    setSpeed: (x) => k.setSpeed(x), key: (a) => k.runAct(a), close: () => k.close(), audioTo: k.audioTo, subTo: k.subTo };
 }
 
 const typing = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|file|color|hidden)$/i.test((el as HTMLInputElement).type)));

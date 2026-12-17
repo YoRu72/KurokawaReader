@@ -862,6 +862,48 @@ html.pc .vl-fast { display: none; }
 .videos-crumb > .srv-quality { flex: 0 1 auto; width: auto; max-width: 52%; min-height: 48px; }
 .video-row .srv-seen { flex: none; min-width: 48px; min-height: 48px; }
 .video-row .srv-seen[aria-pressed="true"] { color: var(--md-primary); }
+/* The Videos page's playlists (views/videoPlaylists.ts), «Play a link», network connections (views/videoNetwork.ts). */
+.pl-head { margin: 14px 4px 4px; font: 650 13px var(--font-ui); letter-spacing: .02em; color: var(--md-on-surface-variant); }
+.pl-head:first-child { margin-top: 2px; }
+.pl-row > .icon-btn, .net-row > .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.pl-actions, .pl-play-bar { flex-wrap: wrap; gap: 8px; }
+.pl-play-bar { justify-content: flex-start; margin: 4px 0 10px; }
+.pl-detail-head { display: flex; align-items: center; gap: 14px; margin: 2px 0 10px; }
+.pl-detail-head .video-thumb { width: 128px; }
+.pl-detail-head .grow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pl-detail-head b { font-size: 18px; font-weight: 650; overflow-wrap: anywhere; }
+.pl-groups { margin-bottom: 8px; }
+/* (Each line as wide as its words, at the page's start: a Latin name in an Arabic page lines up with the line under it.) */
+.pl-item .pl-play { all: unset; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; }
+.pl-item .q-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.pl-link-box { display: flex; align-items: center; gap: 8px; }
+.pl-link-box input { flex: 1 1 auto; min-width: 0; min-height: 48px; }
+.pl-link-mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; }
+.pl-link-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.pl-link-mark.ok { color: var(--md-primary); } .pl-link-mark.bad { color: var(--md-error); }
+.pl-link-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0 8px; }
+.pl-link-tools .pl-link-note { color: var(--md-error); }
+.pl-link-tools .pl-paste { min-height: 48px; margin-inline-start: auto; }
+.pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pl-recent-head .btn { min-height: 48px; }
+/* («Add to playlist»: a list's name takes the row, its count at the end.) */
+.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.pl-recent-row { display: flex; align-items: center; gap: 10px; }
+/* (Above anime.css's «.dest-row .plain», a row: the link's name over its address.) */
+.dest-row.pl-recent-row .plain { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; text-align: left; }
+.dest-row.pl-recent-row .plain .src, .dest-row.pl-recent-row .plain .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-recent-row .icon-btn { flex: none; min-width: 48px; min-height: 48px; }
+.net-section { margin-top: 18px; }
+.jf-remote-row { margin-top: 10px; }
+.material-you-row { display: contents; }
+/* The phone's first-run welcome (ui/phoneWelcome.ts): the languages as large choices, two to a row. */
+.welcome-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.welcome-lang { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 12px; border-radius: var(--sh-lg, 16px); border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 600 15px var(--font-ui); cursor: pointer; }
+.welcome-lang.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
+.welcome-lang svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.welcome-actions { gap: 8px; flex-wrap: wrap; align-items: center; }
+.welcome-actions .btn { min-height: 48px; }
+.phone-welcome .fr-start { min-width: 160px; }
 /* A torrent's files, as a file manager: folders, progress, a box for each. */
 .kt-files summary { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .kt-files summary h3 { margin: 0; }

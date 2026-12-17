@@ -59,6 +59,8 @@ await fs.copyFile(path.join(root, 'native/android', 'KtGifPackPlan.java'), path.
 await fs.copyFile(path.join(root, 'native/android', 'KtMpvPure.java'), path.join(pkgDir, 'KtMpvPure.java'));
 // (0.27.5: the player in the phone's media controls — headset buttons, the lock screen, the background-play notification.)
 for (const f of ['KtMediaSession.java', 'KtMediaPlan.java', /* (the volume keys while the player is up; another app's playlist) */ 'KtPlayerIn.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
+// (A network storage's video streamed with seeking: KtStream /remote's answer to a Range — tests/native/rangeplan.sh.)
+await fs.copyFile(path.join(root, 'native/android', 'KtRangePlan.java'), path.join(pkgDir, 'KtRangePlan.java'));
 for (const f of ['KtPickActivity.java', /* (others' «Open with» / «Share»: the same, for files handed in) */ 'KtOpenActivity.java', /* (D5: the browser's address rule) */ 'KtWebRules.java', /* (PLY2: the phone's font-folder walk, KtPlugin.fontsSync) */ 'KtFontWalk.java', /* (a video handed in by another app, kept until the page takes it) */ 'KtHanded.java']) await fs.copyFile(path.join(root, 'native/android', f), path.join(pkgDir, f));
 
 // mpv's Java side (its native libraries ship in the APK — scripts/mpvpack.py --bundle —, the mpv pack repairs them): the class name its JNI code binds to.

@@ -26,6 +26,8 @@ export interface Settings {
   accentCustom: string;
   /** The accent before a theme's own colours were taken (given back when a theme that follows the accent is chosen). */
   accentPrev?: Accent;
+  /** Android 12+: the accent taken from the phone's wallpaper colours (theme/materialYou.ts), kept up to date at each start. */
+  materialYou?: boolean;
   /** The theme (theme/themes.ts): 'classic' = «Expressive 3», the main theme (the app's own look); the others glass. */
   theme?: string;
   /** The reader chose the theme (the gallery, the editor), so no move to a new default ever touches it (from 0.21). */

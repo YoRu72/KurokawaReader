@@ -2252,5 +2252,7 @@ export function openPlayer(src: PlayerSource): void {
   (root as HTMLElement & { _kt?: unknown })._kt = { setVolume, applySound, get soundState() { return sound ? sound.state : graphFailed ? "failed" : null; }, get delayNow() { return delayNow; }, subLine: (d: number) => S.subLine(d), liveKey: (w: 'heard' | 'open') => S.liveKey(w), get subDelay() { return S.subDelay; }, get subScale() { return S.subScale; }, get boost() { return boost; }, get subText() { const c = S.current; return c ? c.ass ?? c.cues.map((x) => x.text).join('\n') : ''; }, addBookmark, cycleCrop,
     // (The phone remote — src/remote/host.ts — drives the player through these.)
     video, toggle, seekTo, setSpeed, close, runAct: (a: string) => { runKey(a, new KeyboardEvent('keydown')); }, get speed() { return speed; }, get volMax() { return volMax(); }, get subsOn() { return !!S.current; },
+    // (The Jellyfin cast target — video/jellyfinRemote.ts —: an audio track by its place among the audio tracks, a subtitle like the one asked.)
+    audioTo: (i: number) => { const a = audioTracks(); if (!a || i < 0 || i >= a.length) return false; pickTrack(i); return true; }, subTo: (w: { lang?: string; titles?: string[] } | null) => S.pickLike(w),
     get hasList() { return (src.playlist?.length ?? 0) > 1 || !!nextH?.canNext() || !!metaNow()?.episode; }, get title() { return src.name; }, get detail() { const m = metaNow(); return m?.title && m.title !== src.name ? m.title : ''; } };
 }

@@ -5,7 +5,7 @@ import { t, formatBytes, localDigits, getLang } from '../i18n';
 import { getSettings, updateSettings, glassNow, reloadThemePictures, setThemePreview, type Accent, type UiMode, type DarkTone, type Settings } from '../settings';
 import { onBack } from '../ui/backstack';
 import { undoScope } from '../ui/undo';
-import { saveText } from '../native';
+import { saveText, nativePlatform } from '../native';
 import { myStore } from '../myStore';
 import type { EditorDeps } from '../theme/editor';
 import { themeById, DEFAULT_THEME, type BlurPref } from '../theme/themes';
@@ -270,6 +270,18 @@ function themePreviewRow(): HTMLElement {
       h('div', { class: 'tp-row' }, h('span', { class: 'btn primary small tp-btn' }, icon('play'), t('play')), h('span', { class: 'chip small on tp-chip' }, t('themePreviewChip')), h('label', { class: 'tp-switch switch-row' }, sw)),
       h('div', { class: 'task-bar tp-bar' }, h('i', { style: { width: '62%' } }))));
 }
+/** «Colours from the wallpaper» (Material You): the phone's own accent, Android 12+ only — the row stays hidden where
+ *  the phone gives none. */
+function materialYouRow(rerender: () => void): HTMLElement | null {
+  if (nativePlatform() !== 'android') return null;
+  const box = h('div', { class: 'material-you-row', hidden: true });
+  void import('../theme/materialYou').then(async (m) => {
+    if (!(await m.materialYouAvailable())) return;
+    box.replaceChildren(toggle(t('matYouRow'), !!getSettings().materialYou, (v) => { void m.setMaterialYou(v).then((ok) => { if (!ok) toast(t('materialYouNone'), 'error'); rerender(); }); }, t('materialYouHint')));
+    box.hidden = false;
+  });
+  return box;
+}
 /** «Interface font»: the font pairs and the reader's own fonts (views/uiFontGrid.ts, loaded when opened). */
 function uiFontRow(): HTMLElement {
   const label = h('span', { class: 'pick-label', dir: 'auto' }); const grid = () => import('./uiFontGrid');
@@ -300,7 +312,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
   const glassHint = def.classic ? t('glassClassicHint') : (s.glassBlur ?? 'auto') === 'auto' ? t('glassAutoNow', { what: blurNow, why }) : t('glassBlurHint');
   const swatches = h('div', { class: 'accent-swatches' },
     ownColours ? h('button', { type: 'button', class: 'swatch theme' + (s.accent === 'theme' ? ' on' : ''), 'data-accent': 'theme', 'aria-label': t('accentTheme'), title: t('accentTheme'), style: { '--sw': (def.dark ?? def.light)!.roles!.primary } }) : null,
-    ...[...ACCENTS, ...RETIRED.filter((a) => s.accent === a)].map((a) => h('button', { type: 'button', class: 'swatch' + (s.accent === a ? ' on' : ''), 'data-accent': a, 'aria-label': a, onclick: () => { updateSettings({ accent: a }); rerender(); } })),
+    ...[...ACCENTS, ...RETIRED.filter((a) => s.accent === a)].map((a) => h('button', { type: 'button', class: 'swatch' + (s.accent === a ? ' on' : ''), 'data-accent': a, 'aria-label': a, onclick: () => { updateSettings({ accent: a, materialYou: false }); rerender(); } })),
     // (P15: only the cool and neutral accents above — no free-form colour. One chosen before stays shown, as it is,
     // while it is in use, so it can be seen and changed.)
     s.accent === 'custom' ? h('span', { class: 'swatch custom-kept on', 'data-accent': 'custom', role: 'img', 'aria-label': s.accentCustom, title: s.accentCustom, style: { '--sw': s.accentCustom } }) : null);
@@ -328,6 +340,7 @@ export function appearanceCard(rerender: () => void): HTMLElement {
     def.force === 'light' ? null : h('label', { class: 'row switch-row amoled-row' }, h('span', null, t('amoledBlack'), h('small', { class: 'src' }, t('amoledBlackHint'))), h('input', { type: 'checkbox', role: 'switch', class: 'amoled-switch', checked: !!s.amoled, onchange: (e: Event) => { updateSettings({ amoled: (e.target as HTMLInputElement).checked || undefined }); rerender(); } })),
     followsTone && !s.amoled ? row(t('darkTone'), pickButton(t('darkTone'), [['default', t('darkToneDefault')], ['grey', t('darkToneGrey')], ['black', t('darkToneBlack')]], s.darkTone, (v) => { updateSettings({ darkTone: v as DarkTone }); rerender(); }, t('close'))) : null,
     row(t('accent'), swatches, ownColours ? t('accentThemeHint') : undefined),
+    materialYouRow(rerender),
     uiFontRow(),
     themePreviewRow(),
     h('div', { class: 'row' }, h('span', null, t('appearanceReset'), h('small', { class: 'src' }, t('appearanceResetHint'))), h('button', { type: 'button', class: 'btn text small', onclick: () => {

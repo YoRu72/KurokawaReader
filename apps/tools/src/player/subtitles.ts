@@ -901,6 +901,18 @@ export function subtitlesPart(c: SubsCtx) {
     if (mpv && r.delay2 !== undefined && slotsNow()[1]?.k === 'mpv') mpv.set('secondary-sub-delay', r.delay2);
     if (r.say === 'on') sayOn(r.apply); else if (r.say === 'waiting' || descsWanted) flashText(t('subsOnNow'), true);
   }
+  /** A subtitle chosen from elsewhere (the Jellyfin cast target: its stream's language and titles) — the track here
+   *  most like it, as the menu would choose it; null: off. → whether one was found. */
+  async function pickLike(want: { lang?: string; titles?: string[] } | null): Promise<boolean> {
+    const now = slotsNow();
+    if (!want) { await applySlots(now, [], 'menu'); return true; }
+    const lang = want.lang ? normLang(want.lang) : ''; const titles = (want.titles ?? []).map((x) => x.toLowerCase());
+    let best: Slot | null = null, top = 0;
+    for (const x of allSlots()) { const d = descOf(x); if (!d) continue; const s = (lang && d.lang === lang ? 2 : 0) + (d.title && titles.includes(d.title.toLowerCase()) ? 3 : 0); if (s > top) { top = s; best = x; } }
+    if (!best) return false;
+    if (!sameSlot(now[0], best)) await applySlots(now, [best], 'menu');
+    return true;
+  }
   /** T was pressed to bring back the tracks of the episode before: those not loaded yet come on as they arrive. */
   let descsWanted = false;
   /** The slots changed from `was` to `next` only where they differ; this video's memory told (what is on, or off);
@@ -1536,7 +1548,7 @@ export function subtitlesPart(c: SubsCtx) {
     restoreTiming() { if (saved && (saved.on === undefined || saved.on.startsWith('mpv:') || sameSubTrack(saved.on, current))) { timingFor(current); applyTiming(); } },
     /** A subtitle is on (the page's lines, or mpv's own track). */
     subOn: (): boolean => !!(current ?? secondary)?.cues.length || (mpv?.sid() ?? 0) > 0,
-    drawSubs, applySubStyle, nudgeSub, subLine, plain, cycleSub, prevSub, liveKey, toggleSubs, subsSheet, autoSubs, dropFontUrls,
+    drawSubs, applySubStyle, nudgeSub, subLine, plain, cycleSub, prevSub, liveKey, toggleSubs, subsSheet, autoSubs, dropFontUrls, pickLike,
     /** Everything the subtitles hold let go (the player's close). */
     free() { ass?.free(); dropFontUrls(); if (packInfo || packTracks.size) void import('./subPacks').then((m) => m.forgetZips()).catch(() => undefined); for (const u of packFonts) URL.revokeObjectURL(u); packFonts = []; for (const x of torrentFonts ?? []) URL.revokeObjectURL(x.ref.slice(4)); torrentFonts = null; if (src.localPath) void import('./embedded').then((E) => E.dropAttached(src.localPath!)); },
   };

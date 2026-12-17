@@ -80,7 +80,13 @@ final class KtRemote {
 
     static synchronized Client client(Context ctx, String id) throws Exception {
         Client c = OPEN.get(id); if (c != null) return c;
-        JSONObject o = get(ctx, id); String kind = o.optString("kind", "ftp");
+        c = fresh(ctx, id);
+        OPEN.put(id, c); return c;
+    }
+    /** A connection of its own, not shared (the caller closes it): a stream read alongside browsing (KtStream /remote) —
+     *  an FTP control connection carries one transfer at a time. */
+    static Client fresh(Context ctx, String id) throws Exception {
+        Client c; JSONObject o = get(ctx, id); String kind = o.optString("kind", "ftp");
         switch (kind) {
             case "ftp": case "ftps": c = new Ftp(o, kind.equals("ftps")); break;
             case "sftp": c = new Sftp(o); break;
@@ -91,7 +97,7 @@ final class KtRemote {
             case "onedrive": c = new KtCloud.OneDrive(ctx, o); break;
             default: throw new IOException("unknownKind");
         }
-        OPEN.put(id, c); return c;
+        return c;
     }
     static void drop(String id) { Client c = OPEN.remove(id); if (c != null) c.close(); }
     /** Runs `w` once; a dropped connection (the first failure) is opened again and `w` retried. */

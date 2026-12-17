@@ -9,6 +9,8 @@ export interface Handle {
   volume: number; volMax: number; muted: boolean; speed: number; subsOn: boolean; hasList: boolean;
   toggle(): void; play(): void; pause(): void; seekTo(s: number): void; setVolume(v: number): void; setMuted(m: boolean): void;
   setSpeed(v: number): void; key(act: 'next' | 'prev' | 'toggleSubs'): void; close(): void;
+  /** (The Jellyfin cast target's: an audio track by its place; a subtitle like the one asked, null off.) */
+  audioTo?(i: number): boolean; subTo?(w: { lang?: string; titles?: string[] } | null): Promise<boolean>;
 }
 
 /** What the phone shows (the page polls it; remote.rs keeps the last one pushed). */

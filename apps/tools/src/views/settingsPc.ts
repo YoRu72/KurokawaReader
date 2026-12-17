@@ -10,6 +10,7 @@ import type { Strings } from '../i18n/en';
 import { activeProfile, profiles } from '../library/profiles';
 import { avatar } from './profilesUi';
 import { fold } from '../util/arNorm';
+import { fuzzyScore } from '../util/fuzzy';
 
 /** The bands, in order: their label, their glyph, their cards. An add-on's own page (src-<id>) goes with the add-ons;
  *  a card in no band goes to System, so every card is reachable once. */
@@ -115,7 +116,9 @@ export function settingsRail(search: HTMLInputElement, pick: (id: string) => voi
     nav.hidden = !!q; results.hidden = !q; firstHit = null;
     if (!q) { results.replaceChildren(); return; }
     const band = (id: string) => CATEGORIES.find((c) => c.id === bandOf(id));
-    const pg = pages.filter((p) => fold(p.label).includes(q) || fold(t(band(p.id)?.label ?? 'settings')).includes(q));
+    // (Ranked as the settings are — util/fuzzy.ts —: a page named so first, one found by its band's name after.)
+    const pg = pages.map((p) => ({ p, s: Math.max(fold(p.label).includes(q) ? Math.max(1, fuzzyScore(q, fold(p.label))) : -1, fold(t(band(p.id)?.label ?? 'settings')).includes(q) ? 0 : -1) }))
+      .filter((x) => x.s >= 0).sort((a, b) => b.s - a.s).map((x) => x.p);
     const kid = (label: string, where: string, sec: string, go: () => void) => h('button', { type: 'button', role: 'listitem', class: 'kset-rail-kid' + (sec === cur ? ' is-on' : ''), onclick: go },
       h('span', { class: 'kset-category-icon', 'aria-hidden': 'true' }, glyph(band(sec)?.glyph ?? 'sliders')),
       h('span', { class: 'kset-rail-stack' }, h('span', { class: 'kset-rail-label', dir: 'auto' }, label), h('span', { class: 'kset-rail-where', dir: 'auto' }, where)));

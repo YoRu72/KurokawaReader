@@ -290,6 +290,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     sh.body.append(h('div', { class: 'dest-list' },
       row('play', t('play'), () => void playList(inList, inList.indexOf(v))),
       ...(mem[v.path]?.pos ? [row('refresh', t('videosFromStart'), () => { const m = readMem(); if (m[v.path]) { m[v.path] = { ...m[v.path], pos: 0 }; writeMem(m); } void playList(inList, inList.indexOf(v)); })] : []),
+      row('list', t('plAddTo'), () => void import('./videoPlaylists').then((m) => m.addToPlaylistSheet([{ path: v.path, name: v.name, duration: v.duration / 1000, added: v.mtime }]))),
       row('check', t('vlMarkAs'), () => markSheet([v], draw)),
       row('pin', pinOn ? t('vlUnpin') : t('vlPin'), () => { L.togglePin(v.path, viewKey, pr.pinsIsolate); draw(); }),
       row('grid', t('vlSelect'), () => { selOn = true; sel.clear(); toggleSel(v.path); }),

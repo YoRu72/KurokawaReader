@@ -72,6 +72,9 @@ let started = false; let timer = 0;
 /** Starts the checks (main.ts, after the first paint). Returns the way to stop them (the tests). */
 export function startLiveChecks(): () => void {
   if (started) return () => undefined; started = true;
+  // (The Videos page's start-up work — the Jellyfin cast target, connections chosen to connect, Material You —: here
+  // with the rest of the idle work, so the start's own code stays as it is: video/atStart.ts.)
+  void import('./video/atStart').then((m) => m.videoAtStart()).catch(() => undefined);
   // (The next one 6 hours after the last check, whatever started it — never sooner.)
   const arm = (): void => { window.clearTimeout(timer); if (!started) return; const last = lastLiveCheck(); timer = window.setTimeout(onTimer, Math.max(60_000, (last ? last + EVERY_MS : Date.now() + EVERY_MS) - Date.now())); };
   const auto = (): void => {
