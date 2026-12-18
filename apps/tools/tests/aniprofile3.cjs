@@ -17,7 +17,15 @@ const warm = (rgb) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(rgb); if (!m
       await p.goto(web.base + '#/anime?tab=user&q=~favourites'); await p.waitForSelector('.apf-group');
       ok('four groups', (await p.$$('.apf-group')).length === 4);
       ok('own: «Drag to reorder»', (await p.$$('.apf-group .hint')).length === 4);
-      ok('characters round, staff with a role, studios as name tiles', !!(await p.$('.apf-character .apf-round')) && /Director|Composer/.test(await p.$eval('.apf-staff', (e) => e.innerText)) && (await p.$$('.apf-stile')).length === 3);
+      ok('characters round, staff with a role, studios as cards', !!(await p.$('.apf-character .apf-round')) && /Director|Composer/.test(await p.$eval('.apf-staff', (e) => e.innerText)) && (await p.$$('.apf-stile')).length === 3);
+      // (studios: a picture — their best known show's, asked with the favourites — and the whole name over it; none: the name on a plain surface, never initials)
+      const st = await p.$$eval('.apf-studio .apf-stile', (x) => x.map((e) => ({ pic: !!e.querySelector('img') && e.classList.contains('has-pic'), name: e.querySelector('.apf-sname')?.innerText.replace(/\s+/g, ' ') })));
+      ok('studios: two with a picture, the third without; each with its whole name', st.length === 3 && st[0].pic && st[1].pic && !st[2].pic && st[0].name === 'Studio Kawase' && /^Blue Heron Works/.test(st[1].name) && st[2].name === 'Atelier Nine', st);
+      const sn = await p.$eval('.apf-studio .apf-item >> nth=1', (e) => { const n = e.querySelector('.apf-sname'); const c = e.querySelector('.apf-stile').getBoundingClientRect(); const r = n.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(n).lineHeight); return { lines: Math.round(r.height / lh), inside: r.bottom <= c.bottom + 0.5 && r.top >= c.top }; });
+      const es = await p.$eval('.apf-studio .apf-item >> nth=0', (e) => { const c = e.querySelector('.apf-stile').getBoundingClientRect(); const r = e.querySelector('.apf-sname').getBoundingClientRect(); return document.documentElement.dir === 'rtl' ? r.left - c.left < c.right - r.right : c.right - r.right < r.left - c.left; });
+      ok('a long studio name: two lines at most, inside its card; a short one at the foot toward the end', sn.lines <= 2 && sn.inside && es, [sn, es]);
+      await p.focus('.apf-studio .apf-tile >> nth=0'); mock.state.order.length = 0; await p.keyboard.press('Alt+ArrowDown'); await sleep(800);
+      ok('studios: Alt+↓ moves one, the order sent', mock.state.order.length === 1 && (await p.$eval('.apf-studio .apf-sname', (e) => e.innerText)) !== 'Studio Kawase', mock.state.order);
       const names = () => p.$$eval('.apf-anime .apf-name', (x) => x.map((n) => n.innerText));
       const n0 = await names(); mock.state.order.length = 0;
       await p.focus('.apf-anime .apf-tile >> nth=0'); await p.keyboard.press('Alt+ArrowDown'); await sleep(800);
@@ -44,6 +52,12 @@ const warm = (rgb) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(rgb); if (!m
     { const { ctx, p } = await M.page(br, mock, web.base, { lang });
       await p.goto(web.base + '#/anime?tab=user&q=tama_river~favourites'); await p.waitForSelector('.apf-group');
       ok('someone else\'s favourites: no reorder hint', !(await p.$('.apf-group .hint')));
+      ok('phone: studios as cards with pictures', (await p.$$('.apf-studio .apf-stile.has-pic')).length === 2);
+      await p.evaluate(() => { document.querySelector('.ap-view > .body').scrollTop = 1e6; }); await sleep(300);
+      const sb = await p.evaluate(() => [document.querySelector('.apf-studio').getBoundingClientRect().bottom, document.querySelector('.bottom-nav').getBoundingClientRect().top]);
+      ok('phone: the studios scroll clear of the bottom bar', sb[0] <= sb[1], sb);
+      await p.click('.apf-studio .apf-tile >> nth=0'); await p.waitForFunction(() => /\/anime\/studio\/50\d/.test(location.hash)); ok('a studio tapped: its page', true);
+      await p.goBack(); await p.waitForSelector('.ap-tab[data-sec=stats]');
       await p.click('.ap-tab[data-sec=stats]'); await p.waitForSelector('.aps-totals'); ok('phone stats: no release years', !(await p.$('.aps-svg')));
       ok(`${lang}: digits 0-9`, !/[٠-٩]/.test(await p.$eval('.ap-view', (e) => e.innerText)));
       ok('phone: no page errors', !p.errors.length, p.errors); await ctx.close(); }

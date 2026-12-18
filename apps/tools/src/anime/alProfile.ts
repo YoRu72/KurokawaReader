@@ -93,11 +93,11 @@ const USER_Q = `query ($name: String, $id: Int) { User(name: $name, id: $id) { i
     genres(sort: COUNT_DESC) { genre count meanScore minutesWatched } formats(sort: COUNT_DESC) { format count }
     scores(sort: MEAN_SCORE) { score count } statuses { status count } releaseYears(sort: ID_DESC) { releaseYear count } } }
   favourites { anime(perPage: 25) { nodes { ${MEDIA} } } characters(perPage: 25) { nodes { id name { userPreferred } image { large } } }
-    staff(perPage: 25) { nodes { id name { userPreferred } image { large } primaryOccupations } } studios(perPage: 25) { nodes { id name } } } } }`;
+    staff(perPage: 25) { nodes { id name { userPreferred } image { large } primaryOccupations } } studios(perPage: 25) { nodes { id name media(sort: [POPULARITY_DESC], isMain: true, perPage: 1) { nodes { bannerImage coverImage { large color } } } } } } } }`;
 type RawUser = { id: number; name: string; about?: string; avatar?: { large?: string }; bannerImage?: string; siteUrl?: string; donatorTier?: number; donatorBadge?: string; isFollowing?: boolean; isFollower?: boolean;
   mediaListOptions?: { scoreFormat?: ScoreFormat; animeList?: { customLists?: string[] } };
   statistics?: { anime?: { count: number; meanScore: number; standardDeviation: number; minutesWatched: number; episodesWatched: number; genres?: { genre: string; count: number; meanScore: number; minutesWatched: number }[]; formats?: { format: string; count: number }[]; scores?: { score: number; count: number }[]; statuses?: { status: string; count: number }[]; releaseYears?: { releaseYear: number; count: number }[] } };
-  favourites?: { anime?: { nodes: RawMedia[] }; characters?: { nodes: { id: number; name?: { userPreferred?: string }; image?: { large?: string } }[] }; staff?: { nodes: { id: number; name?: { userPreferred?: string }; image?: { large?: string }; primaryOccupations?: string[] }[] }; studios?: { nodes: { id: number; name: string }[] } } };
+  favourites?: { anime?: { nodes: RawMedia[] }; characters?: { nodes: { id: number; name?: { userPreferred?: string }; image?: { large?: string } }[] }; staff?: { nodes: { id: number; name?: { userPreferred?: string }; image?: { large?: string }; primaryOccupations?: string[] }[] }; studios?: { nodes: { id: number; name: string; media?: { nodes?: ({ bannerImage?: string | null; coverImage?: { large?: string; color?: string } } | null)[] } }[] } } };
 function toUser(u: RawUser): PUser {
   const S = u.statistics?.anime; const F = u.favourites ?? {};
   return {
@@ -111,7 +111,8 @@ function toUser(u: RawUser): PUser {
       anime: (F.anime?.nodes ?? []).filter((m) => m && (!m.type || m.type === 'ANIME')).map((m) => { const x = toMedia(m); return { id: x.id, name: x.title, image: x.cover, color: x.color }; }),
       characters: (F.characters?.nodes ?? []).filter(Boolean).map((c) => ({ id: c.id, name: c.name?.userPreferred ?? '', image: c.image?.large })),
       staff: (F.staff?.nodes ?? []).filter(Boolean).map((c) => ({ id: c.id, name: c.name?.userPreferred ?? '', image: c.image?.large, role: c.primaryOccupations?.[0] })),
-      studios: (F.studios?.nodes ?? []).filter(Boolean).map((s) => ({ id: s.id, name: s.name })),
+      // (A studio has no picture of its own: its best known show's banner — or cover —, as on the studio's page.)
+      studios: (F.studios?.nodes ?? []).filter(Boolean).map((s) => { const m = s.media?.nodes?.[0]; return { id: s.id, name: s.name, image: m?.bannerImage || m?.coverImage?.large || undefined, color: al.calmTint(m?.coverImage?.color) }; }),
     },
   };
 }

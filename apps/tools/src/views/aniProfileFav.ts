@@ -1,7 +1,7 @@
 // A profile's favourites (anime, characters, staff, studios — one's own put in order by dragging, by Alt+↑ / Alt+↓ on a
 // focused tile, or from its menu, and taken out) and its statistics: totals, the score distribution, the formats, the
 // release years and the genres — charts in plain CSS and SVG.
-import { h, icon, openSheet, toast } from '../ui/dom';
+import { h, icon, openSheet, toast, fadeIn } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import { navigate } from '../router';
 import { openExternal } from '../native';
@@ -35,8 +35,10 @@ export function favSection(c: Ctx, host: HTMLElement): void {
     };
     const openIt = (x: P.Img) => (kind === 'anime' ? navigate(`/anime/${x.id}`) : kind === 'studio' ? navigate(`/anime/studio/${x.id}?name=${encodeURIComponent(x.name)}`) : void openExternal(`https://anilist.co/${SITE[kind]}/${x.id}`));
     const tile = (x: P.Img, i: number) => {
-      const pic = kind === 'anime' ? cover(x) : kind === 'studio' ? h('span', { class: 'apf-stile', 'aria-hidden': 'true' }, x.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()) : ava({ name: x.name, avatar: x.image }, 'apf-round');
-      const b = h('button', { type: 'button', class: 'apf-tile', 'aria-label': x.role ? `${x.name}, ${x.role}` : x.name, onclick: () => openIt(x) }, pic, h('span', { class: 'apf-name' }, bidi(x.name)), x.role ? h('small', null, x.role) : null);
+      const pic = kind === 'anime' ? cover(x) : kind === 'studio' ? studioPic(x) : ava({ name: x.name, avatar: x.image }, 'apf-round');
+      // (Names in their own direction on the element that cuts them: a Latin name in an Arabic page loses its end, not its start.)
+    // (A studio: its name over its picture, as the studio's own page has it — not a second name under it.)
+      const b = h('button', { type: 'button', class: 'apf-tile', 'aria-label': x.role ? `${x.name}, ${x.role}` : x.name, onclick: () => openIt(x) }, pic, kind === 'studio' ? null : h('span', { class: 'apf-name', dir: 'auto' }, x.name), x.role ? h('small', { dir: 'auto' }, x.role) : null);
       if (own) {
         b.setAttribute('aria-roledescription', t('apDragReorder'));
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(i, e); });
@@ -53,6 +55,13 @@ export function favSection(c: Ctx, host: HTMLElement): void {
     return h('section', { class: 'apf-group ap-block' }, h('div', { class: 'ap-block-h' }, h('h2', null, title), own && items.length > 1 ? h('span', { class: 'hint' }, t('apDragReorder')) : null), none ? empty : grid);
   };
   draw();
+}
+/** A studio's card: its best known show's picture under a shade, its name at the foot toward the end; no picture — the name on a plain surface. */
+function studioPic(x: P.Img): HTMLElement {
+  const card = h('span', { class: 'apf-stile' + (x.image ? ' has-pic' : ''), 'aria-hidden': 'true', style: x.color ? { '--cover-color': x.color } : undefined },
+    x.image ? h('img', { class: 'fade', src: x.image, alt: '', loading: 'lazy', decoding: 'async', onload: fadeIn, onerror: (e: Event) => { (e.target as HTMLElement).remove(); card.classList.remove('has-pic'); } }) : null,
+    h('span', { class: 'apf-sname', dir: 'auto' }, x.name));
+  return card;
 }
 /** A tile dragged to another place: a mouse at once, a finger after a short hold (held and let go without moving: its menu). */
 function dragTile(b: HTMLElement, grid: HTMLElement, i: number, to: (j: number) => void, menu: (e: Event) => void): void {
