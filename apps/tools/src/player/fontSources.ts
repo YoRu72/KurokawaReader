@@ -132,8 +132,8 @@ export async function resolveFor(ass: string, ctx: FontContext): Promise<{ repor
 export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; faces: Record<string, string> }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
   for (const pick of picksOf(report)) for (const ref of pick.refs) {
-    if (ref === BUNDLED_REF) continue; const d = await drawnBytes(ref, pick.asked).catch(() => null); let u: string | null;
-    if (d?.renamed) { u = URL.createObjectURL(new Blob([d.bytes as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); } else u = await fontUrl(ref, made);
+    if (ref === BUNDLED_REF) continue; const d = await drawnBytes(ref, pick.asked).catch(() => null); let u: string | null = null;
+    if (d && !d.renamed && ref.startsWith('url:')) u = ref.slice(4); else if (d) { u = URL.createObjectURL(new Blob([d.bytes as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); }
     if (u && !urls.includes(u)) urls.push(u);
   }
   // (The Latin companion loaded too, for the default's missing Latin letters.)

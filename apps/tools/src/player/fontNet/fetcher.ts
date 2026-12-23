@@ -59,6 +59,8 @@ const OFFLINE = /offline|network|unreach|timeout|resolve|ENOTFOUND|ECONNREFUSED|
 const FONT_NAME = /\.(ttf|otf|ttc|otc)$/i; const WOFF_NAME = /\.woff2?$/i;
 const NESTED = /\.(zip|rar|7z|tar|gz|tgz|xz|bz2|cab|z\d\d|\d{3})$/i;
 const MAX_ENTRIES = 4000; const MAX_FONTS = 16;
+/** Unpacked bytes read from one archive at most. */
+const MAX_UNPACKED = 512 << 20;
 
 type Hop<T> = { ok: true; r: T & { status: number }; url: string } | { ok: false; out: FetchOutcome };
 /** One GET, redirects followed by hand (at most 5), each hop's host checked before it is asked. */
@@ -124,14 +126,15 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
   let entries: Awaited<ReturnType<typeof Z.zipEntries>>; try { entries = await Z.zipEntries(blob); } catch { return { result: 'failed', why: 'archive' }; }
   if (entries.length > MAX_ENTRIES) return { result: 'failed', why: 'archive' };
   for (const e of entries) { const n = e.name.replace(/\\/g, '/'); if (n.startsWith('/') || /^[a-z]:/i.test(n) || n.split('/').includes('..') || n.includes('\0')) return { result: 'failed', why: 'archivePath' }; }
-  const files: FetchFile[] = []; let big = false, woff = false, other = false; let top = 0;
+  const files: FetchFile[] = []; let big = false, woff = false, other = false; let top = 0; let unpacked = 0;
   const more = new Map<string, FetchFile[]>(); const others = (o.others?.() ?? []).filter((x) => !isBlocked(x) && normFamily(x) !== normFamily(family));
   for (const e of entries) {
     if (e.name.endsWith('/') || NESTED.test(e.name)) continue;
     if (WOFF_NAME.test(e.name)) { woff = true; continue; }
     if (!FONT_NAME.test(e.name)) continue;
     if (e.usize > o.maxBytes) { big = true; continue; }
-    let b: Uint8Array; try { b = await Z.zipRead(blob, e, o.maxBytes + 1); } catch { continue; }
+    if (unpacked > MAX_UNPACKED) break;
+    let b: Uint8Array; try { b = await Z.zipRead(blob, e, o.maxBytes + 1); } catch { continue; } unpacked += b.length;
     if (b.length > o.maxBytes) { big = true; continue; }
     const k = fileKind(b); if (k !== 'ttf' && k !== 'otf' && k !== 'ttc') continue;
     const file = { name: (e.name.split('/').pop() ?? 'font.ttf').replace(/[^\w.-]+/g, '_'), bytes: b }; const g = gradeOf(b, family, o);

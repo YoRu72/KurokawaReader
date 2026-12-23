@@ -9,7 +9,7 @@ const path = require('node:path'); const zlib = require('node:zlib'); const esb 
 const SRC = process.env.KT_SRC || path.join(__dirname, '..', 'src');
 let fails = 0, passes = 0; const ok = (n, c, x) => { if (c) passes++; else fails++; console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 700))); };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 120000).unref();
-/** A made-up font: its name table (IDs 1, 4, 6) and OS/2 weight. */
+/** A made-up font: its name table (IDs 1, 4, 6) and OS/2 weight; `latin`: a letter map of A–z alone. */
 function makeFont(family, o = {}) {
   const names = [[1, o.own || family], [2, 'Regular'], [4, o.own || family], [6, (o.own || family).replace(/\s+/g, '')], ...(o.own ? [[16, family]] : [])]; const strs = names.map(([, s]) => Buffer.from(s, 'utf16le').swap16());
   const name = Buffer.alloc(6 + names.length * 12 + strs.reduce((a, b) => a + b.length, 0)); name.writeUInt16BE(names.length, 2); name.writeUInt16BE(6 + names.length * 12, 4); let off = 0;
@@ -17,7 +17,8 @@ function makeFont(family, o = {}) {
   let p = 6 + names.length * 12; for (const s of strs) { s.copy(name, p); p += s.length; }
   const os2 = Buffer.alloc(96); os2.writeUInt16BE(4, 0); os2.writeUInt16BE(o.weight || 400, 4); os2.writeUInt16BE(0x40, 62); os2.writeUInt16BE(800, 74); os2.writeUInt16BE(200, 76);
   const head = Buffer.alloc(54); head.writeUInt32BE(0x00010000, 0); head.writeUInt32BE(0x5f0f3cf5, 12);
-  const tables = [['OS/2', os2], ['head', head], ['name', name]];
+  const cmap = Buffer.alloc(44); [[2, 1], [4, 3], [6, 1], [10, 12], [12, 4], [14, 32], [18, 4], [26, 0x7a], [28, 0xffff], [32, 0x41], [34, 0xffff], [36, 1], [38, 1]].forEach(([at, v]) => cmap.writeUInt16BE(v, at));
+  const tables = [['OS/2', os2], ...(o.latin ? [['cmap', cmap]] : []), ['head', head], ['name', name]];
   const dir = Buffer.alloc(12 + tables.length * 16); dir.writeUInt32BE(0x00010000, 0); dir.writeUInt16BE(tables.length, 4);
   let at = dir.length; const bodies = [];
   tables.forEach(([tag, data], i) => { const r = 12 + i * 16; dir.write(tag, r, 'latin1'); dir.writeUInt32BE(at, r + 8); dir.writeUInt32BE(data.length, r + 12); const padded = Buffer.alloc((data.length + 3) & ~3); data.copy(padded); bodies.push(padded); at += padded.length; });
@@ -52,7 +53,7 @@ function zip(files) {
     ['A-OTF Morin Pro-En B', 'MorinPro-Bold', 'same'], ['A-OTF Morin Pro-En B', 'Morin Pro', 'same'], ['A-OTF Morin Pro-En B', 'A-OTF Morin Pr6N H', 'same'], ['A-OTF Morin Pro-En B', 'Morin', 'maybe'], ['A-OTF Morin Pro-En B', 'A-OTF Shin Morin Pro B', 'no'],
     ['@FOT-Serrat ProN B', 'FOT-Serrat Pro B', 'same'], ['FOT-Rodan Pro DB', 'FOT-RodanTLG Pro DB', 'no'], ['DFPKoin-W5', 'DF Koin W5', 'same'],
     ['Zephyr Pro', 'Zephyr', 'no'], ['Zephyr Sans', 'Zephyr Sans Condensed', 'no'], ['Zephyr Sans', 'ZephyrSans-Regular', 'same'], ['Zephyr', 'Zephyr 2', 'no'], ['Zephyr Sans', 'Zephyr Serif', 'no'], ['Zephyr Sans JP', 'Zephyr Sans KR', 'no'],
-    ['Zephyr Typesetting v1.02', 'Zephyr Typesetting', 'same'], ['خط المربط', 'المربط', 'no'], ['المَرْبَط', 'المربط', 'same'], ['زفير ٢', 'زفير 2', 'same'],
+    ['Zephyr Typesetting v1.02', 'Zephyr Typesetting', 'same'], ['خط المربط', 'المربط', 'same'], ['QX_El Marbat', 'خط المربط', 'maybe'], ['Bahir Nadim', 'باهر نديم', 'same'], ['Mirsa Kolle', 'Mirsa Kooli', 'maybe'], ['Zephyr Hand CO', 'Zephyr Hand CU', 'maybe'], ['Free', 'Freed', 'no'], ['المَرْبَط', 'المربط', 'same'], ['زفير ٢', 'زفير 2', 'same'],
     ['Zephyr Long Family Name Extra C', 'Zephyr Long Family Name Extra Condensed', 'same'], ['Zephyr Long Family Name', 'Zephyr Long Family Name Extra Condensed', 'no'],
     ['PZ Sans', 'Sans', 'no'], ['XY Gothic', 'Gothic', 'no'], ['B Zefira', 'Zefira', 'same'], ['Zefira', 'Zafira', 'no'],
   ];
@@ -70,7 +71,7 @@ function zip(files) {
   const src = (id, o = {}) => { const host = `${id}.made-up.invalid`; sites[host] = { fonts: {}, ...o }; return { kind: 'index', id, label: id, origin: `https://${host}`, hosts: [host], scripts: o.scripts, copyOf: o.copyOf, first: (f) => `/find?q=${encodeURIComponent(f)}`, steps: 1, step: (a) => { if (a.status !== 200) return null; const j = JSON.parse(a.body); return j.at ? { files: [j.at] } : null; } }; };
   const answer = async (u, part) => {
     const x = new URL(u); const s = sites[x.host]; asked.push(`${x.host.split('.')[0]} ${x.searchParams.get('q') ?? x.pathname}${part ? ` ${part.from}` : ''}`);
-    if (s.delay) await new Promise((r) => setTimeout(r, s.delay)); if (s.check) return { status: 403, body: Buffer.from('<title>Just a moment...</title>') };
+    if (s.mute) throw new Error('timeout'); if (s.delay) await new Promise((r) => setTimeout(r, s.delay)); if (s.check) return { status: 403, body: Buffer.from('<title>Just a moment...</title>') };
     if (x.pathname === '/find') { const k = s.fonts[x.searchParams.get('q')]; return { status: k ? 200 : 404, body: Buffer.from(JSON.stringify(k ? { at: `/f/${encodeURIComponent(x.searchParams.get('q'))}.${k.zip ? 'zip' : 'ttf'}` } : {})) }; }
     const k = s.fonts[decodeURIComponent(x.pathname.slice(3).replace(/\.(ttf|zip)$/, ''))]; return s.serve ? s.serve(k, part) : { status: 200, body: k.zip ?? k };
   };
@@ -88,6 +89,10 @@ function zip(files) {
   const n1 = readies.length; await M.ensureFonts(['ACS Velorr']); await M.ensureFonts(['ACS Velorr']); ok('…and then no more', readies.length === n1);
   setup([src('a')]); put(makeFont('ACS  Velorr')); r = await M.ensureFonts(['ACS Velorr', 'ACS Velorr Extra Bold']);
   ok('two names of one family are two rows: a weight not here is looked for, else drawn in the family\'s own face', asked.some((x) => /Extra Bold/.test(x)) && drawn('ACS Velorr Extra Bold') && M.stateOf('ACS Velorr Extra Bold').state === 'present', [r, asked]);
+  // (A collection cannot be renamed: never «here», nor the player told of it again and again.)
+  const ttc = (b) => { const h = Buffer.alloc(16); h.write('ttcf', 0, 'latin1'); h.writeUInt32BE(0x00010000, 4); h.writeUInt32BE(1, 8); h.writeUInt32BE(16, 12); const c = Buffer.from(b); for (let i = 0; i < c.readUInt16BE(4); i++) c.writeUInt32BE(c.readUInt32BE(20 + i * 16) + 16, 20 + i * 16); return Buffer.concat([h, c]); };
+  setup([src('a')]); put(ttc(makeFont('ACS  Velorr Extra Bold'))); await M.ensureFonts(['ACS Velorr']); r = await M.ensureFonts(['ACS Velorr']);
+  ok('a collection here under another name: not called here, not stored again, the player not told', r['ACS Velorr'] !== 'present' && !readies.length && mem.files.size === 1, [r, readies.length, mem.files.size]);
   setup([src('a')]); put(makeFont('AZ Velor')); r = await M.ensureFonts(['ACS Velorr']); ok('another foundry\'s font of a like name: not taken', !drawn('ACS Velorr') && r['ACS Velorr'] !== 'present', r);
 
   // (Found by its typographic family alone — a name libass does not look at: a copy under the name asked; else as it is.)
@@ -102,14 +107,26 @@ function zip(files) {
   setup([src('wall', { check: true, scripts: ['latin'] }), src('next', { scripts: ['arabic'] })]);
   r = await M.ensureFonts(['QX_El Marbat'], { text: ass('QX_El Marbat', 'مرحبا') }); ok('a check on a site of Latin fonts is not the user\'s to pass for an Arabic one', r['QX_El Marbat'] !== 'needsUser', r);
 
+  // (A source that gives no answer in time: the others go on; none answering at all is «offline».)
+  setup([src('mute', { mute: true }), src('next', { fonts: { 'Late Made Up': makeFont('Late Made Up') } })]);
+  r = await M.ensureFonts(['Late Made Up', 'Lost Made Up']); ok('a source that does not answer in time: the next still has the font; one found nowhere is «not found», not «offline», and is asked again', r['Late Made Up'] === 'saved' && !['offline', 'failed'].includes(r['Lost Made Up']) && !M._queue().missOf(M.Nm.normFamily('Lost Made Up')), [r, asked]);
+  setup([src('mute', { mute: true }), src('mute2', { mute: true })]); r = await M.ensureFonts(['Lost Made Up']); ok('…no source answering: offline', r['Lost Made Up'] === 'offline', r);
+
   // ---- 4. told as they come
   setup([src('a', { fonts: { 'Quick Made Up': makeFont('Quick Made Up') } }), src('slow', { delay: 6000 })]);
-  const s0 = t0(); await M.ensureFonts(['Quick Made Up', 'Never Made Up']); ok(`a font told while another is still looked for (${readies.map((x) => x - s0)} of ${t0() - s0} ms)`, readies.length === 1 && t0() - readies[0] > 1000, [readies.length]);
+  let s0 = t0(); r = await M.ensureFonts(['Quick Made Up']); ok(`a font found is done with at once, a slow source asked beside it not waited for (${t0() - s0} ms)`, r['Quick Made Up'] === 'saved' && readies.length === 1 && t0() - s0 < 4000, r);
+  setup([src('a', { fonts: { 'Quick Made Up': makeFont('Quick Made Up') } }), src('slow', { delay: 6000 })]);
+  s0 = t0(); await M.ensureFonts(['Quick Made Up', 'Never Made Up']); ok(`a font told while another is still looked for (${readies.map((x) => x - s0)} of ${t0() - s0} ms)`, readies.length === 1 && t0() - readies[0] > 1000, [readies.length]);
 
   // ---- 5. one archive, several of the subtitle's fonts
   const both = { zip: zip([['one.ttf', makeFont('Una Made Up')], ['two.ttf', makeFont('Duo Made Up')], ['three.ttf', makeFont('Tre Made Up')]]) };
   setup([src('a', { fonts: { 'Una Made Up': both } }), src('b', { delay: 300 })]); r = await M.ensureFonts(['Una Made Up', 'Duo Made Up']);
   ok('an archive with two of the fonts asked gives both, and not the third', r['Una Made Up'] === 'saved' && r['Duo Made Up'] === 'saved' && drawn('Duo Made Up') && mem.files.size === 2, [r, mem.files.size]);
+
+  const half = { zip: zip([['one.ttf', makeFont('Una Made Up')], ['two.ttf', makeFont('Duo Made Up', { latin: true })]]) };
+  setup([src('a', { fonts: { 'Una Made Up': half } }), src('b', { delay: 300, fonts: { 'Duo Made Up': makeFont('Duo Made Up') } })]);
+  r = await M.ensureFonts(['Una Made Up', 'Duo Made Up'], { text: '[V4+ Styles]\nFormat: Name, Fontname\nStyle: D,Una Made Up\nStyle: E,Duo Made Up\n[Events]\nFormat: Style, Text\nDialogue: D,one\nDialogue: E,مرحبا\n' });
+  ok('…one without the letters its lines need is left to its own search', r['Una Made Up'] === 'saved' && r['Duo Made Up'] === 'saved' && M.stateOf('Duo Made Up').source === 'b', [r, M.stateOf('Duo Made Up')]);
 
   // ---- 6. a bad link: pieces, each kept
   const big = Buffer.concat([makeFont('Vast Made Up'), Buffer.alloc((M.Sd.PIECE * 5) >> 1)]); let drops = 0;
