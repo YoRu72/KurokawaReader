@@ -10,7 +10,8 @@ import { coverOf, isAdult, mayShow, onPolicyChange } from '../../manga/policy';
 import type { Work } from '../../manga/types';
 import { updatesView } from '../../manga/updateRows';
 import { freshCount, notices, updatePrefs, updatesLog, type Found, type LogRow } from '../../manga/updates';
-import { gone, teller, tell, unseen, type Note } from '../../notify/notify';
+import { activeId } from '../../library/profiles';
+import { gone, teller, tell, type Note } from '../../notify/notify';
 import { textOf } from '../../notify/words';
 import { fadeEdges, h } from '../../ui/dom';
 import { counted, num, nWorks, titleHow } from './libraryUi';
@@ -37,9 +38,10 @@ let following = false;
 export function followRead(): void {
   if (following) return; following = true; let timer = 0;
   const look = async (): Promise<void> => {
-    for (const r of unseen('chapters')) {
+    // (Also those looked at already: they stand in the list with their name and cover.)
+    for (const r of teller().book.of(activeId())) { if (r.n.kind !== 'chapters') continue;
       const e = libraryPort.get(r.n.key), work = e?.work ?? (r.n.items ?? []).map((i) => (i.d as LogRow | undefined)?.c).find(Boolean);
-      if (!work || !mayKeep(work, 'notify')) { await teller().forget((x) => x.id === r.id); continue; } if (!e) continue;
+      if (!work || !mayKeep(work, 'notify')) { await teller().forget((x) => x.id === r.id); continue; } if (!e || r.st === 'seen') continue;
       const marks = marksIn(e.readKeys), read = new Set((r.n.items ?? []).filter((i) => isRead({ k: i.k, ...(i.n !== undefined ? { n: i.n } : {}), l: [], f: 0 }, marks)).map((i) => i.k)); if (read.size) await gone('chapters', r.n.key, read);
     }
   };

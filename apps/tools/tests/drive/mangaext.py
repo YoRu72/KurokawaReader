@@ -13,7 +13,7 @@ PKG = "one.example.shelf."
 # «homeUrl» is no local address: the app calls a repository of those a server of the reader's own.
 SHELVES = [
     ("Paper Shelf", "paper", ["Shelves", "Named", "Shelf"], "Shelves", [(11, "Paper Shelf", "https://paper.example")], ""),
-    ("Guarded Shelf", "guarded", ["Guarded", "Shelf"], "Guarded", [(21, "Guarded Shelf", "https://guarded.example")], ""),
+    ("Guarded Shelf", "guarded", ["Guarded", "Named", "Shelf"], "Guarded", [(21, "Guarded Shelf", "https://guarded.example")], ""),
     ("Stranger Shelf", "stranger", ["Stranger", "Shelf"], "Stranger", [(31, "Stranger Shelf", "https://stranger.example")], "other key"),
     ("Bent Shelf", "bent", ["Shelves", "Named", "Shelf"], "Shelves", [(32, "Bent Shelf", "https://bent.example")], "changed after signing"),
     ("Solving Shelf", "solving", ["Solving", "Shelf"], "Solving", [(41, "Solving Shelf", "https://solving.example")], ""),

@@ -96,7 +96,7 @@ export function videoSheet(host: SheetHost): VideoSheet {
   const label = (): string => {
     const z = total(); const size = z ? (z.about ? t('vcApprox', { size: formatBytes(z.bytes) }) : formatBytes(z.bytes)) : '';
     if (s.list) { const n = s.list.picked().length; return [n ? t('vpGoN', { n: videosPlus(n, s.list.unread()) }) : t('vpTickOne'), n && !s.list.unread() ? size : ''].filter(Boolean).join(' · '); }
-    const n = splitAll(s) ? 0 : partsOf(s).length; return [n > 1 ? t('vpGoParts', { n: localDigits(n) }) : got && !n ? t('vpAgain') : t('addStart'), size].filter(Boolean).join(' · ');
+    const n = splitAll(s) ? 0 : partsOf(s).length; return [n > 1 ? t('vpGoParts', { n: localDigits(n) }) : got && !n ? t('vpAgain') : t('vpGo'), size].filter(Boolean).join(' · ');
   };
 
   /* ---- drawing ---- */

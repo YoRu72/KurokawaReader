@@ -296,7 +296,7 @@ html.pc .kt-player.pcx .pcx-am-row { display: flex; align-items: center; justify
 html.pc .kt-player.pcx .pcx-am-label { display: flex; flex-direction: column; gap: 2px; font: 500 12.5px/1.3 var(--font-ui); }
 html.pc .kt-player.pcx .pcx-am-label small { font: 400 11px/1.3 var(--font-ui); color: rgb(255 255 255 / .5); }
 html.pc .kt-player.pcx .pcx-am-val { font: 600 12px var(--font-ui); font-variant-numeric: tabular-nums; color: rgb(255 255 255 / .65); }
-html.pc .kt-player.pcx .pcx-am-slider .pcx-range { margin: 0 12px; width: calc(100% - 24px); }
+html.pc .kt-player.pcx .pcx-pop .pcx-am-slider .pcx-range { margin: 0 12px; width: calc(100% - 24px); }
 html.pc .kt-player.pcx .pcx-pop input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; margin: 0; background: transparent; cursor: pointer; }
 html.pc .kt-player.pcx .pcx-pop input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: rgb(255 255 255 / .18); }
 html.pc .kt-player.pcx .pcx-pop input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--kt-accent, var(--md-primary)); box-shadow: 0 1px 3px rgb(0 0 0 / .5); }

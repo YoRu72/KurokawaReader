@@ -5,8 +5,8 @@
 //                pages, all drawn here; the same under /guarded behind a page that wants a tap first
 //   http  48070  the engine's pack, as a release has it
 // `site.bend` sends the pack with one bit changed, `site.down` answers nothing,
-// `site.log` holds every request (the drive counts with it), `site.slow` is what a page's picture takes, in ms, and
-// `site.gate` keeps pictures back until it is let go. `site.falls` lists the extension that ends the engine: a work that is
+// `site.log` holds every request (the drive counts with it), `site.slow`: one page's picture every so many ms, however many are asked for at once,
+// and `site.gate` keeps pictures back until it is let go. `site.falls` lists the extension that ends the engine: a work that is
 // opened asks every extension there is, so it is not in the repository before its own turn.
 import fs from 'node:fs';
 import http from 'node:http';
@@ -47,6 +47,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
   const site = { log: [], slow: 0, gate: null, down: false, bend: false, falls: false, hits: (re, since = 0) => site.log.filter((x) => x.at >= since && re.test(x.path)) };
+  let turn = 0;
   const note = (q, where) => { const at = { at: Date.now(), path: where + q.url, method: q.method, cookie: q.headers.cookie ?? '', agent: q.headers['user-agent'] ?? '' }; site.log.push(at); return at; };
   const send = (r, code, type, body, more = {}) => { const b = Buffer.isBuffer(body) ? body : Buffer.from(body); r.writeHead(code, { 'content-type': type, 'content-length': b.length, ...more }); r.end(b); };
   const json = (r, v) => send(r, 200, 'application/json; charset=utf-8', JSON.stringify(v));
@@ -75,7 +76,7 @@ export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
     m = /^\/ask\/(\w+-\d+-\d+)$/.exec(p); if (m) return send(r, 200, 'text/plain', `/page/${m[1]}.png`);
     m = /^\/cover\/(\w+)\.png$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]); if (w) return send(r, 200, 'image/png', draw(460, 654, String(WORKS.indexOf(w) + 1), [w.ink, 0xf4efe4, 0xc9d6df]), { 'cache-control': 'max-age=60' });
     m = /^\/page\/(\w+)-(\d+)-(\d+)\.png$/.exec(p); w = m && WORKS.find((x) => x.slug === m[1]);
-    if (w) { if (site.gate) await site.gate; if (site.slow) await wait(site.slow); return send(r, 200, 'image/png', draw(1080, 1536, `${m[2]}-${m[3]}`, [0xffffff, 0x101418, 0x8a949e], 3)); }
+    if (w) { if (site.gate) await site.gate; if (site.slow) { turn = Math.max(turn, Date.now()) + site.slow; await wait(turn - Date.now()); } return send(r, 200, 'image/png', draw(1080, 1536, `${m[2]}-${m[3]}`, [0xffffff, 0x101418, 0x8a949e], 3)); }
     if (p.startsWith('/read/')) return send(r, 200, 'text/html; charset=utf-8', '<!doctype html><title>Paper Shelf</title><h1>Paper Shelf</h1>');
     if (p === '/favicon.ico') return send(r, 204, 'image/x-icon', '');
     send(r, 404, 'text/plain', 'nothing here');

@@ -54,9 +54,9 @@ function print(b: Big, o: VideoOptions, sheet: VideoState): string {
   if (b.key === 'audio') return sheet.pick?.key === 'audio' ? '' : soundName(o.audio);
   const phone = nativePlatform() === 'android'; const known = !!b.picked.video; const big = b.std > 1080 || Number.parseInt(b.label, 10) > 1080;
   const plays = !known ? '' : !b.plays ? t(phone ? 'vpHeavyPhone' : 'vpHeavyPc') : big ? t(phone ? 'vpPlaysPhone' : 'vpPlaysPc') : b.codec === 'H.264' && o.container === 'mp4' ? t('vcEverywhere') : '';
-  // («1080p» is said once: its small print has only what the name leaves out.)
+  // («1080p» is said once: its small print has only what the name leaves out. Each piece keeps its own direction in Arabic: «60 fps» came apart.)
   const same = b.key === 'h' && b.std < 2160 && b.label.startsWith(`${b.std}p`); const fps = same ? b.label.slice(`${b.std}p`.length) : '';
-  return [same ? (fps ? `${localDigits(fps)} fps` : '') : localDigits(b.label), b.hdr ? 'HDR' : '', b.codec, plays].filter(Boolean).join(' · ');
+  return [same ? (fps ? `${localDigits(fps)} fps` : '') : localDigits(b.label), b.hdr ? 'HDR' : '', b.codec, plays].filter(Boolean).map((x) => (getLang() === 'ar' ? `\u2068${x}\u2069` : x)).join(' · ');
 }
 let others = false;
 /** The rows themselves: one of them chosen, the sound's formats folded open under «Sound only». */

@@ -64,7 +64,7 @@ export function startJobs(): Promise<boolean> {
     // (What changes while the list is on its way is kept and applied to it.)
     let early: JobEvent[] | null = []; off?.(); off = n.onMangaJob((e) => { if (early) early.push(e); else take(e); });
     await again(); const e = early; early = null; for (const x of e) take(x);
-    offPolicy ??= onPolicyChange(() => { void sendOptions(); changed(); }); await sendOptions(); return true;
+    offPolicy ??= onPolicyChange(() => { void sendOptions(); changed(); }); await sendOptions(); void import('./jobNotes').then((m) => m.watchJobs()).catch(() => undefined); return true;
   })().catch((e: unknown) => { started = null; throw e; }));
 }
 /** Forgets the copy (tests, a profile's page closed for good); the queue itself goes on. */

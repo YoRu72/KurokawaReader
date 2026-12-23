@@ -96,6 +96,20 @@ export async function download(x: { id: string; name: string; ok: boolean; why?:
   await tell({ kind: x.ok ? 'done' : 'failed', key: x.id, title: x.ok ? t('ntDoneOne') : t('ntFailOne'), text: x.why ? `${iso(x.name)} · ${x.why}` : iso(x.name), open: x.ok ? `/task/${x.id}` : '/', acts: x.ok ? [{ id: 'folder', arg: x.id }] : [{ id: 'again', arg: x.id }] });
 }
 
+/** Chapters of the manga queue ended, a queue at a time (manga/jobNotes.ts). (On a phone its own side says it while the
+ *  app is not in front; a finished one is in sight here already.) */
+export const MANGA_DOWNLOADS = '/manga/downloads';
+export async function chaptersEnded(x: { ok: boolean; title: string; text: string }): Promise<void> {
+  if (front() ? x.ok : phone()) return; const kind = x.ok ? 'done' : 'failed';
+  await tell({ kind, key: 'manga:chapters', title: x.title, text: x.text, open: MANGA_DOWNLOADS, ...(x.ok ? {} : { acts: [{ id: 'again' as const }] }) });
+}
+/** Sites that must see the person before the chapters asked for can come: one notice for all of them, told again only when
+ *  another one joins; with none left it goes. */
+export async function sitesWait(sources: readonly string[]): Promise<void> {
+  if (!sources.length) { if (teller().book.of(activeId()).some((r) => r.n.kind === 'site')) await teller().forget((r) => r.n.kind === 'site' && r.p === activeId()); if (phone()) await out().gone(['site.manga']); return; }
+  if (!front() && phone()) return; await tell({ kind: 'site', key: 'manga', title: t('ntSites'), open: MANGA_DOWNLOADS, items: sources.map((k) => ({ k })) });
+}
+
 /** A file made by the app (a clip cut out of a video) is ready, or was not made. (In front its own card says so.) */
 export async function fileDone(x: { path: string; title: string; text: string; ok: boolean }): Promise<void> {
   if (!front()) await tell({ kind: x.ok ? 'done' : 'failed', key: `file:${x.path}`, title: x.title, text: x.text, open: '/', ...(x.ok ? { acts: [{ id: 'folder' }] } : {}) });
@@ -113,7 +127,7 @@ function send(): void {
     const p = notePrefs(), name = (k: Kind): string => t(NAME[k]);
     const s: Sent = { names: { chapters: name('chapters'), episodes: name('episodes'), done: name('done'), failed: name('failed'), site: name('site'), lists: name('lists'), app: name('app'), test: name('app'), running: t('ntRunning') }, groups: { library: t('ntGroupLibrary'), downloads: t('ntGroupDownloads'), app: t('ntGroupApp') },
       // (With their places left open: the numbers are put in there.)
-      words: { doneOne: t('ntDoneOne'), doneN: t('ntDoneN', { n: '{n}' }), failOne: t('ntFailOne'), failN: t('ntFailN', { n: '{n}' }), open: labelOf('open'), folder: labelOf('folder'), again: labelOf('again'), later: labelOf('later'), read: labelOf('read'), markRead: labelOf('markRead'), play: labelOf('play'), download: labelOf('download'), chapter: t('mgdChapter', { n: '{n}' }), chapters: t('mgdChapters', { n: '{n}' }), episode: t('alertNewOne', { ep: '{ep}' }), episodes: t('alertNewMany', { n: '{n}', ep: '{ep}' }), new1: t('mlNewCh1'), newN: t('mlNewChN', { n: '{n}' }), hidden: t('ntHiddenNew', { n: '{n}' }), sum: t('ntSum', { c: '{c}', m: '{m}' }), sumEp: t('ntSumEp', { c: '{c}', m: '{m}' }), app: t('ntAppFound', { v: '{v}' }), more: t('ntMore', { n: '{n}' }), comma: getLang() === 'ar' ? '، ' : ', ', digits: localDigits('0123456789') },
+      words: { doneOne: t('ntDoneOne'), doneN: t('ntDoneN', { n: '{n}' }), failOne: t('ntFailOne'), failN: t('ntFailN', { n: '{n}' }), open: labelOf('open'), folder: labelOf('folder'), again: labelOf('again'), later: labelOf('later'), read: labelOf('read'), markRead: labelOf('markRead'), play: labelOf('play'), download: labelOf('download'), chapter: t('mgdChapter', { n: '{n}' }), chapters: t('mgdChapters', { n: '{n}' }), episode: t('alertNewOne', { ep: '{ep}' }), episodes: t('alertNewMany', { n: '{n}', ep: '{ep}' }), new1: t('mlNewCh1'), newN: t('mlNewChN', { n: '{n}' }), hidden: t('ntHiddenNew', { n: '{n}' }), sum: t('ntSum', { c: '{c}', m: '{m}' }), sumEp: t('ntSumEp', { c: '{c}', m: '{m}' }), app: t('ntAppFound', { v: '{v}' }), chaptersDone: t('ntChDoneN', { n: '{n}' }), chaptersFailed: t('ntChFailN', { n: '{n}' }), site: t('ntSiteText'), more: t('ntMore', { n: '{n}' }), comma: getLang() === 'ar' ? '، ' : ', ', digits: localDigits('0123456789') },
       lock: p.lock, hide: p.hide, off: p.off, quiet: p.quiet, digest: p.digest, rtl: document.documentElement.dir === 'rtl', tz: -new Date().getTimezoneOffset() };
     return o.send!(s);
   }).catch(() => undefined);
@@ -128,7 +142,7 @@ export function startNotify(): void {
   if (begun) return; begun = true; const o = out(), me = activeId(), T = teller();
   // (A computer had a switch of its own for finished downloads: what it said is kept.)
   const pw = getSettings().power; if (pw && pw.notifyDone !== undefined) { const { notifyDone, ...rest } = pw; updateSettings({ power: rest, ...(notifyDone ? {} : { notifyDone: false }) }); }
-  onRoute(() => { void T.visited(path()); if (o.downloads && path() === '/') void o.gone(['task.*']); }); const found = (): Promise<void> => (phone() ? import('./look').then((m) => m.found()).catch((e) => console.warn('notices', e)) : Promise.resolve());
+  onRoute(() => { void T.visited(path()); if (o.downloads && path() === '/') void o.gone(['task.*']); if (phone() && path() === MANGA_DOWNLOADS) void o.gone(['task.manga-done', 'task.manga-failed', 'site.manga']); }); const found = (): Promise<void> => (phone() ? import('./look').then((m) => m.found()).catch((e) => console.warn('notices', e)) : Promise.resolve());
   o.onTap((l) => void found().then(() => pressed(l)), (ids) => void T.swiped(ids)); if (phone()) void import('./look').then((m) => m.startLook()).catch(() => undefined); send(); onLangChange(send);
   // (Those of the person before are not for this one's eyes: their buttons would do nothing here either.)
   const others = T.book.drop((r) => r.p !== me && (r.sys === 1 || r.st === 'due')).filter((r) => r.sys).map((r) => r.id);
@@ -136,7 +150,7 @@ export function startNotify(): void {
   let adult = !!getSettings().animeAdult; onSettingsChange(() => { const now = !!getSettings().animeAdult; if (adult && !now) void T.forget((x) => !!x.n.adult && x.n.kind === 'episodes'); adult = now; });
   void import('../views/noticesBadge').then((m) => m.noticesBadge()).catch(() => undefined);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { acc = null; void found().then(() => T.flush()); old(); } });
-  // (Chapters told and not read: watched, so that a read one leaves its notice.)
-  if (unseen('chapters').length) void import('../views/manga/updateNotice').then((m) => m.followRead()).catch(() => undefined);
+  // (Chapters told: watched, so that a read one leaves its notice, and one of a work hidden since leaves the list.)
+  if (T.book.of(me).some((r) => r.n.kind === 'chapters')) void import('../views/manga/updateNotice').then((m) => m.followRead()).catch(() => undefined);
 }
 export type { Rec } from './book';

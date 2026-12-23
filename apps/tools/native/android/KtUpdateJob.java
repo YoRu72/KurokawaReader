@@ -67,11 +67,11 @@ public class KtUpdateJob extends JobService {
 
     /* ---------- run ---------- */
     @Override public boolean onStartJob(JobParameters p) {
-        final Context c = getApplicationContext(); final boolean later = p.getJobId() == LATER; stop = false; if (KtNotify.front) return false;   // (The app is open: its own clock looks.)
+        final Context c = getApplicationContext(); final boolean later = p.getJobId() == LATER; if (!later) stop = false; if (KtNotify.front) return false;   // (The app is open: its own clock looks.)
         new Thread(() -> { try { if (later) KtNotify.showDue(c); else look(c); } catch (Throwable e) { android.util.Log.w("KtUpdateJob", "run", e); } finally { jobFinished(p, false); } }, "kt-look").start(); return true;
     }
     /** Android takes its time back (the network is gone, a call came): what is found is kept, the rest is for the next time. */
-    @Override public boolean onStopJob(JobParameters p) { stop = true; return false; }
+    @Override public boolean onStopJob(JobParameters p) { if (p.getJobId() != LATER) stop = true; return false; }
 
     static synchronized String read(File f) { try (InputStream in = new java.io.FileInputStream(f)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); return new String(o.toByteArray(), StandardCharsets.UTF_8); } catch (IOException e) { return null; } }
     /** (Whole or not at all: written beside it, then put in its place.) */

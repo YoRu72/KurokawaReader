@@ -28,9 +28,9 @@ export async function watchOf(): Promise<Watch | null> {
   const p = notePrefs(), me = activeId(), on = (x: string): boolean => getSettings().addons.includes(x); if (!p.closed || activeProfile()?.pin) return null; const anime: Show[] = [], series: Show[] = []; let manga: Watch['manga'];
   if (!p.off.includes('episodes') && (on('anime') || on('tv'))) {
     const [A, E] = await Promise.all([import('../tv/alerts'), import('../check/episodes')]), b = E.book(), adult = !!getSettings().animeAdult;
-    // (One told only once its subtitles are out is for the app: the phone cannot look for those. And a first look only learns what is there.)
+    // (One told only once its subtitles are out is for the app: the phone cannot look for those. And a first look only learns what is there. One not checked here yet may be for adults.)
     for (const a of A.alerts()) {
-      const k = b[`${me}/${a.kind === 'anime' ? 'a' : 's'}:${a.id}`]; if (a.ready || !a.known || !on(a.kind === 'anime' ? 'anime' : 'tv') || (k?.a && !adult)) continue; if (a.kind === 'anime' ? !/^\d+$/.test(a.id) : !/^tt\d+$/.test(a.id)) continue;
+      const k = b[`${me}/${a.kind === 'anime' ? 'a' : 's'}:${a.id}`]; if (a.ready || !a.known || !on(a.kind === 'anime' ? 'anime' : 'tv') || (!adult && (k ? k.a : a.kind === 'anime'))) continue; if (a.kind === 'anime' ? !/^\d+$/.test(a.id) : !/^tt\d+$/.test(a.id)) continue;
       const [s, e] = newest(a.known), key = `${a.kind}:${a.id}`; (a.kind === 'anime' ? anime : series).push({ id: idOf('episodes', me, key), key, no: a.kind === 'anime' ? Number(a.id) : a.id, title: a.name, open: A.pageOf(a), ...(a.poster?.startsWith('https://') ? { pic: a.poster } : {}), s: a.kind === 'anime' ? 1 : s, e, since: a.at ?? 0, eps: a.episodes !== false, seasons: a.seasons !== false, ...(k?.next ? { next: k.next } : {}), ...(k ? { asked: k.at } : {}) });
     }
   }

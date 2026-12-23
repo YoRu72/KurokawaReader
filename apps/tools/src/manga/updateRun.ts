@@ -70,10 +70,13 @@ export const mangaCheck = (): Check => ({
   id: 'manga', own: true, every: () => (mangaEngine() && libraryPort.all().length ? updatePrefs.get().every * HOUR : 0), last: () => mangaUpdates().state?.at ?? 0,
   needs: () => { const p = updatePrefs.get(); return { wifi: p.wifi, free: p.unmetered, charging: p.charging, battery: p.battery }; },
   async run({ by, signal }) {
-    const u = mangaUpdates(), end = (): void => u.stop(signal.reason === 'stopped' ? 'user' : 'closed'); signal.addEventListener('abort', end);
+    const u = mangaUpdates(); if (u.few) await u.few; if (signal.aborted) return { ended: 'stopped' }; const end = (): void => u.stop(signal.reason === 'stopped' ? 'user' : 'closed'); signal.addEventListener('abort', end);
     try { const last = await u.last(); await engineReady(); if (u.canResume() && (last?.stopped !== 'user' || by === 'tap')) await u.resume(); else await u.start({ by: by === 'tap' ? 'user' : 'auto' }); return ran(u); } finally { signal.removeEventListener('abort', end); }
   },
 });
+/** The lists of the repositories, once a day: what is newer of an extension there is used from then on. (The engine does the
+ *  same when it starts; this is for an app that stays open.) One that cannot be had keeps the list of the day before. */
+const reposCheck = (): Check => ({ id: 'repos', every: () => (mangaEngine() ? 24 * HOUR : 0), needs: () => ({ free: true }), async run() { const l = await (await engineReady()).repos(true), on = l.filter((r) => r.on); return on.length && on.every((r) => r.error) ? { ended: 'failed', why: 'source' } : { ended: 'ok' }; } });
 let on = false;
 /** From now on, as long as the app is open. (Nothing wakes the app for it when it is closed.) */
-export function checkByItself(): void { if (on) { poke(); return; } on = true; void mangaUpdates().last().catch(() => undefined).then(() => { register(mangaCheck()); void tellDue(); }); }
+export function checkByItself(): void { if (on) { poke(); return; } on = true; void mangaUpdates().last().catch(() => undefined).then(() => { register(mangaCheck()); register(reposCheck()); void tellDue(); }); }

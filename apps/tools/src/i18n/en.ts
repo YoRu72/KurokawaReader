@@ -10581,7 +10581,7 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   alThemes: "Openings and endings", thOp: "Opening {n}", thOp0: "Opening", thEd: "Ending {n}",
   thEd0: "Ending", thEps: "Episodes {r}", thEp1: "Episode {r}", thDub: "English version",
   thTv: "TV version", thSpoil: "Show spoilers ({n})", relPick: "Recommended", relPickAlt: "Good alternative",
-  infoCard: "Information", infoCardHint: "Extra details on a show’s page.", infoBest: "Mark recommended releases", infoLocal: "Titles and texts in the app’s language",
+  infoCard: "Information", infoCardHint: "Extra details on an anime’s page.", infoBest: "Mark recommended releases", infoLocal: "Titles and texts in the app’s language",
   infoLocalHint: "A second title under the name, and episode titles. Summaries too, with your own TMDB key.", infoScore: "A second score in the statistics", scAvg: "Average {n}%", scElse: "On another site {n}%",
   mgdNoneYet: "Nothing new yet",
   vpLeast: "Small file", vpOther: "Other sizes ({n})", vpPlaysPhone: "plays well on this phone", vpPlaysPc: "plays well on this computer",
@@ -10612,6 +10612,10 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   vpEmpty: "No videos here.", vpGone: "Not available", vpGoN: "Download {n}", vpGoParts: "Download the parts: {n}",
   vpTickOne: "Select a video", vpAgain: "Download again", vpHad: "Downloaded", vpManySure: "The list is longer: {n}, about {size}. Tap Download again to add them all.",
   vpAdding: "Adding {n} of {all}", vpAddedN: "Added to downloads: {n}", vpListFailed: "The list could not be read.",
+  ckRepos: "Manga extensions", ntChDoneN: "Chapters downloaded: {n}", ntChFailN: "Chapters that failed: {n}",
+  vpGo: "Download",
+  thFrom: "From episode {n}",
+  sleepLength: "Timer length", sleepStart: "Start timer",
 } as const;
 
 export type Strings = { -readonly [K in keyof typeof en]: string };

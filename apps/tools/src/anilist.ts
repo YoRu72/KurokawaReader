@@ -411,23 +411,25 @@ const withEntry = (a: Anime, asked: number): Anime => { const e = entryMem.get(a
 const withKept = (a: Anime): Anime => { const p = pendingNow()[a.id]; return p ? { ...a, entry: mergeQueued(a.entry, p.entry, p.was) } : a; };
 /* A show's further facts (views/animeMore.ts): asked for in the same request as its page, kept beside it. In memory for
  * the last few pages only — they are six times the size of the page itself —, on the device with the page. */
-const moreMem = new Map<number, RawDetail>(); const MORE_MAX = 12; const wholeRuns = new Map<number, Promise<unknown>>();
+type KeptMore = RawDetail & { at?: number }; const moreMem = new Map<number, KeptMore>(); const MORE_MAX = 12; const MORE_TTL = 24 * 3600e3; const wholeRuns = new Map<number, Promise<unknown>>();
 function keepMore(id: number, m: RawDetail): void {
-  const v: RawDetail = { title: m.title, synonyms: m.synonyms, tags: m.tags, stats: m.stats, relations: m.relations, characters: m.characters, recommendations: m.recommendations, staff: m.staff, crew: m.crew, rankings: m.rankings };
+  const v: KeptMore = { at: Date.now(), title: m.title, synonyms: m.synonyms, tags: m.tags, stats: m.stats, relations: m.relations, characters: m.characters, recommendations: m.recommendations, staff: m.staff, crew: m.crew, rankings: m.rankings };
   moreMem.delete(id); moreMem.set(id, v); if (moreMem.size > MORE_MAX) moreMem.delete(moreMem.keys().next().value!);
   void db.setMeta(`alm:${id}:more`, v).catch(() => undefined);
 }
-async function keptMore(id: number): Promise<RawDetail | undefined> {
+async function keptMore(id: number): Promise<KeptMore | undefined> {
   const m = moreMem.get(id); if (m) return m;
-  try { const d = await Promise.race([db.getMeta<RawDetail>(`alm:${id}:more`), new Promise<undefined>((r) => setTimeout(r, 300))]); if (d) { moreMem.set(id, d); return d; } } catch { /* none */ }
+  try { const d = await Promise.race([db.getMeta<KeptMore>(`alm:${id}:more`), new Promise<undefined>((r) => setTimeout(r, 300))]); if (d) { moreMem.set(id, d); return d; } } catch { /* none */ }
   return undefined;
 }
-/** A show's further facts: kept with its page, else brought by the page's own request on its way, else asked for alone. */
-export async function moreOf(id: number, net?: Net): Promise<RawDetail> {
-  const had = await keptMore(id); if (had) return had;
-  const run = wholeRuns.get(id); if (run) { await Promise.race([run, new Promise<void>((r) => net?.signal?.addEventListener('abort', () => r(), { once: true }))]); const m = moreMem.get(id); if (m) return m; }
-  const d = await gql<{ Media: RawDetail | null }>(`query ($id: Int) { Media(id: $id, type: ANIME) { id title { romaji english native userPreferred } synonyms ${MORE_FIELDS} } }`, { id }, true, false, net);
-  if (!d.Media) throw fault('bad', 'AniList: no show'); keepMore(id, d.Media); return d.Media;
+/** A show's further facts: kept with its page, else brought by the page's own request on its way, else asked for alone.
+ *  Older than a day (a page only fetched ahead brings none): given to `old` at once and asked for again, and still the
+ *  answer when AniList has none to give; without `old` they are taken as they are. */
+export async function moreOf(id: number, net?: Net, old?: (m: RawDetail) => void): Promise<RawDetail> {
+  const had = await keptMore(id); if (had && (!old || Math.abs(Date.now() - (had.at ?? 0)) < MORE_TTL)) return had; if (had) old!(had);
+  const run = wholeRuns.get(id); if (run) { await Promise.race([run, new Promise<void>((r) => net?.signal?.addEventListener('abort', () => r(), { once: true }))]); const m = moreMem.get(id) ?? had; if (m) return m; }
+  const d = await gql<{ Media: RawDetail | null }>(`query ($id: Int) { Media(id: $id, type: ANIME) { id title { romaji english native userPreferred } synonyms ${MORE_FIELDS} } }`, { id }, true, false, net).catch((e) => { if (had && faultKind(e) !== 'cancelled') return { Media: null }; throw e; });
+  if (!d.Media) { if (had) return had; throw fault('bad', 'AniList: no show'); } keepMore(id, d.Media); return d.Media;
 }
 // (One show alone: the single-show query; two or more at once: one page of them.)
 const ONE_SHOW = `query ($id: Int) { Media(id: $id, type: ANIME) { ${FULL} } }`;
@@ -618,10 +620,13 @@ export function mergeQueued(now: AlEntry | undefined, want: AlEntry, was: AlEntr
 }
 let flushing = false;
 export async function flushPending(): Promise<void> {
-  if (flushing || !linked()) return; const p = pendingNow(); if (!Object.keys(p).length) return;
+  if (flushing || !linked()) return; if (!Object.keys(pendingNow()).length) return;
   flushing = true;
-  try { for (const [id, q] of Object.entries(p)) { try { const now = (await media(Number(id), undefined, true)).entry; await save(Number(id), mergeQueued(now, q.entry, q.was)); delete p[id]; } catch (err) { /* (held by AniList is not a try) */ if (isAuth(err) || faultKind(err) === 'busy') break; if (!isLater(err) || ++q.tries >= 8) delete p[id]; } } keepPending(p); } finally { flushing = false; }
-  if (Object.keys(p).length && (alQueue.paused() > 0 || alQueue.heldFor(0) > 0)) flushLater();
+  // (The user may change the same show while its older change is on its way: only the one that was sent is let go, and the
+  // newer one is from now on a change of what was just written. One already sent by his page is not written over.)
+  const mine = (id: string, q: Pending[string]) => pendingNow()[id] === q; const drop = (id: string, q: Pending[string]) => { if (mine(id, q)) { const p = pendingNow(); delete p[id]; keepPending(p); } };
+  try { for (const [id, q] of Object.entries(pendingNow())) { try { const now = (await media(Number(id), undefined, true)).entry; if (!mine(id, q)) continue; const e = await save(Number(id), mergeQueued(now, q.entry, q.was)); const p = pendingNow(); if (p[id] && !mine(id, q)) { p[id].was = e; keepPending(p); } else drop(id, q); } catch (err) { /* (held by AniList is not a try) */ if (isAuth(err) || faultKind(err) === 'busy') break; if (!isLater(err) || ++q.tries >= 8) drop(id, q); } } keepPending(pendingNow()); } finally { flushing = false; }
+  if (Object.keys(pendingNow()).length && (alQueue.paused() > 0 || alQueue.heldFor(0) > 0)) flushLater();
 }
 window.addEventListener('online', () => void flushPending());
 

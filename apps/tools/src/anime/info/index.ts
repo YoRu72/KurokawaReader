@@ -64,7 +64,10 @@ export async function infoOf(id: number, h?: Hint, whole = false): Promise<Info>
  *  own key), and the stand-in's episodes where the episode host has none or cannot be reached. */
 function more(id: number, h?: Hint): void {
   const r = peek(id); const old = (src: Source): boolean => { const p = r?.by[src.id]; return !p || !src.fresh(p, Date.now(), h); };
-  if (h?.kind && infoOn('local') && tmdb.url(id) && old(tmdb)) refresh(tmdb, id, h);
+  // (Its episodes are matched by the days of others: an answer without any is asked for again once those days are newer.)
+  const T = r?.by.tmdb; const days = Math.max(...(['anizip', 'kitsu'] as const).map((k) => (Object.values(r?.by[k]?.eps ?? {}).some((e) => e.air) ? r!.by[k]!.at : 0)));
+  const bare = !!T && !T.none && h?.kind === 'tv' && !Object.keys(T.eps ?? {}).length && days > T.at;
+  if (h?.kind && infoOn('local') && tmdb.url(id) && (old(tmdb) || bare)) refresh(tmdb, id, h);
   // (Nothing of it is out yet: no episodes to stand in for.)
   if (Object.keys(r?.by.anizip?.eps ?? {}).length || !h || (h.airing && !h.aired) || !old(kitsu)) return;
   void idsFor(id).then(() => { if (kitsu.url(id)) refresh(kitsu, id, h); }, () => undefined);
@@ -79,8 +82,6 @@ async function extra(src: Source, id: number, h: Hint | undefined, ms: number): 
 export const themesOf = async (id: number, h?: Hint): Promise<Theme[] | null> => (infoOn('themes') ? (await extra(animethemes, id, h, 12000))?.themes ?? null : null);
 /** The releases recommended for it, by hash. */
 export const picksOf = async (id: number, h?: Hint): Promise<Record<string, Pick> | null> => (infoOn('best') ? (await extra(seadex, id, h, 8000))?.picks ?? null : null);
-/** What is held of those now, without asking or waiting. */
-export const heldPicks = (id: number): Record<string, Pick> | null => (infoOn('best') ? peek(id)?.by.seadex?.picks ?? null : null);
 /** The second catalogue's viewers' mark, of a hundred. */
 export async function scoreOf(id: number, h?: Hint): Promise<number | null> { if (!infoOn('score')) return null; await idsFor(id).catch(() => undefined); return (await extra(kscore, id, h, 8000))?.score ?? null; }
 /** What is held of the show now, without asking anyone or waiting. */

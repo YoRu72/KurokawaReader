@@ -120,6 +120,7 @@ export interface PlayerPrefs {
   phoneLayout?: import('./layout').PhoneLayout; /** The late buttons (layout.ts LATE) the saved layout already knew. */ phoneLayoutKnows?: string[]; ctlStyle?: import('./layout').CtlStyle;
   /** (C6) The speeds a tap on the speed button steps through. (C16) Where play, previous and next sit (the centre, the
    *  bottom row, hidden), previous and next shown. (G16) A double tap on the chapter pill goes to the next chapter. */
+  /** (A phone) The sleep timer's length used last and the last one of the viewer's own, in minutes (sleepRules.ts; 0: none yet). */ sleepLast: number; sleepOwn: number;
   speedCycle: number[]; playControls: 'center' | 'bottom' | 'hidden'; showPrevNext: boolean; chapterDoubleTap: boolean;
   /** another player's layout groups: the tools on the top bar's end (besides the bottom bar's `bar`), and the extra ones shown only upright (portrait). */
   topTools: string[]; portraitTools: string[]; seekBelowButtons: boolean;
@@ -194,7 +195,7 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', audioPreset: 'normal', normalize: false, mono: false, balance: 0, audioDelay: 0,
   rotate: 0, flipH: false, flipV: false, crop: '', filterPreset: '',
   customAspects: [], defaultZoom: 1, defaultPanX: 0, defaultPanY: 0, advancedZoom: false, defaultScaleX: 1, defaultScaleY: 1,
-  customButtons: [], speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
+  customButtons: [], sleepLast: 30, sleepOwn: 0, speedCycle: [1, 1.25, 1.5, 1.75, 2], playControls: 'center', showPrevNext: true, chapterDoubleTap: false,
   fsClock: false, fsClockStyle: 'glass', fsClockSize: 13, fsClockFormat: 'system', fsClockSeconds: false, fsClockEnds: true, fsClockWindowed: false,
   seekHeight: 0, seekDot: 0, seekDotShape: 'circle', seekDotHover: true, seekColor: '', seekBuffered: true, seekBufOpacity: 35,
   titleScale: 1, titleSeriesFirst: true, hdrBadge: true, clipLastSecs: 30, advisoryToast: false,

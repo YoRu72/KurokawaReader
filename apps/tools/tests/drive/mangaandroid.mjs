@@ -160,7 +160,7 @@ const pictures = (since) => site.hits(/^site:\/page\/harbour-/, since).length;
 async function downloads() {
   const job = async (n) => (await jobs()).find((j) => j.info?.number === n && /harbour/i.test(JSON.stringify(j)));
   await R.step('5', 'chapters are downloaded, with a note that says so', async () => {
-    site.slow = 1500; await openWork('Qoppa Harbour', 11); await sleep(800); await hand.tap('.mw-row .mw-dl', { n: 0 }); await sleep(900); await hand.tap('.mw-row .mw-dl:not(.busy):not(.ready)', { n: 0 });
+    site.slow = 1800; await openWork('Qoppa Harbour', 11); await sleep(800); await hand.tap('.mw-row .mw-dl', { n: 0 }); await sleep(900); await hand.tap('.mw-row .mw-dl:not(.busy):not(.ready)', { n: 0 });
     const run = must(await until(async () => { const l = await jobs(); return l.some((j) => j.stage === 'downloading' && j.done > 1) ? l : null; }, 60000), `nothing comes: ${JSON.stringify((await jobs()).map((j) => [j.stage, j.pause, j.error])).slice(0, 300)}`);
     const n = await until(() => notes().find((x) => x.id === NOTE), 15000, 1500), hold = locks('kurokawa:manga'); sh('cmd statusbar expand-notifications'); await sleep(1500); const s = R.shot('download-note'); sh('cmd statusbar collapse'); await sleep(900);
     return { ok: !!n && hold.length === 1, note: `${run.length} in the queue; the note: «${n?.title}» «${n?.text}»; kept awake by ${hold.length} lock(s)`, shot: s };
@@ -177,7 +177,7 @@ async function downloads() {
     return { ok: n >= 4 && dark !== 'Awake', note: `${n} pictures in 15 s, the screen ${dark}` };
   });
   await R.step('5', 'goes on when the app’s own process is ended, and is there when it is opened again', async () => {
-    const app = pidOf(PKG), engine = pidOf(MANGA); kill(app); await sleep(2500); const gone = pidOf(PKG) !== app; const t = Date.now(); await sleep(8000); const n = pictures(t), stays = pidOf(MANGA) === engine;
+    const app = pidOf(PKG), engine = pidOf(MANGA); kill(app); await sleep(2500); const gone = pidOf(PKG) !== app; const t = Date.now(); await sleep(8000); const n = pictures(t), stays = pidOf(MANGA) === engine; site.slow = 4000; /* (Some are to be left for the next step, however long the app takes to open.) */
     await open('after its process was ended'); await go('#/manga/downloads'); await page.seen('.stg-tabs [data-stage]', 40000); const l = await jobs(); const s = R.shot('after-app-ended');
     return { ok: gone && l.length >= 2 && (n >= 2 || !stays), note: `app process ended: ${gone}; the engine’s ${stays ? 'stayed' : 'went with it'}, ${n} pictures in the 8 s after; in the list again: ${l.map((j) => `${j.stage} ${j.done}/${j.total}`).join(', ')}`, shot: s };
   });
@@ -270,8 +270,8 @@ async function falls() {
   await R.step('8', 'an extension that ends the engine twice is left alone, and the rest goes on', async () => {
     site.falls = true; must(await until(async () => { await ask('repos', true); return (await ask('sources')).ok?.some((x) => x.id === '51'); }, 60000, 3000), 'the repository read again does not have it');
     const seen = []; let left = null; for (let i = 0; i < 4 && !left; i++) { const was = pidOf(MANGA); const r = await ask('popular', '51', 1); seen.push(`${r.kind ?? 'ANSWERED'} (process ${was} → ${pidOf(MANGA) || 'none'})`); if (r.kind === 'unsupported' || r.kind === 'own-solver') left = r; await sleep(2500); }
-    const ours = await ask('search', '11', 'Qoppa', 1, []); await go('#/manga/extensions'); await page.seen('.mx-q', 30000); await ev(() => { const i = document.querySelector('.mx-q'); i.value = 'Falling'; i.dispatchEvent(new Event('input', { bubbles: true })); }); let said = ''; const row = '.mx-extension[data-pkg="one.example.shelf.falling"] .mx-open';
-    if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); await sleep(700); said = (await page.text('.mx-ext .mx-note, .mx-ext .mx-fault p')) ?? ''; } const s = R.shot('left-alone'); key(BACK); await sleep(500);
+    const ours = await ask('search', '11', 'Qoppa', 1, []); await again(); /* (The list was read again behind the page's back.) */ await go('#/manga/extensions'); await page.seen('.mx-q', 30000); await ev(() => { const i = document.querySelector('.mx-q'); i.value = 'Falling'; i.dispatchEvent(new Event('input', { bubbles: true })); }); let said = ''; const row = '.mx-extension[data-pkg="one.example.shelf.falling"] .mx-open';
+    if (await until(() => page.has(row), 10000)) { await hand.tap(row); said = (await until(() => page.text('.mx-ext .mx-note, .mx-ext .mx-fault p'), 10000, 400)) || ''; await sleep(500); } const s = R.shot('left-alone'); key(BACK); await sleep(500);
     return { ok: !!left && ours.ok?.items?.length === 3 && /stopped everything/.test(said), note: `${seen.join('; ')}; its sheet says «${said}»; our other extension: ${ours.ok ? 'answers' : ours.kind}`, shot: s };
   });
 }
@@ -285,7 +285,7 @@ async function limits() {
   await R.step('9', 'short of storage, a download waits and says why', async () => {
     const free = () => { const m = sh('df -k /data | tail -1').split(/\s+/); return +m[3] / 1024; }; const had = free(); must(had > 300, `${had} MB free before`); const leave = 120;
     try {
-      sh(`fallocate -l ${Math.round(had - leave)}M /data/local/tmp/kt-fill`, 60000); const left = free(); await openWork('Qoppa Harbour', 11); await hand.tap('.mw-row .mw-dl:not(.busy):not(.ready)', { n: 0 }); await sleep(6000); await go('#/manga/downloads'); await sleep(1500); await hand.tap('.stg-tabs [data-stage="waiting"]').catch(() => undefined); await sleep(900);
+      sh(`fallocate -l ${Math.round(had - leave)}M /data/local/tmp/kt-fill`, 60000); const left = free(); /* (The one of which nothing is here yet.) */ await openWork('Qoppa Orchard', 11); await hand.tap('.mw-row .mw-dl:not(.busy):not(.ready)', { n: 0 }); await sleep(6000); await go('#/manga/downloads'); await sleep(1500); await hand.tap('.stg-tabs [data-stage="waiting"]').catch(() => undefined); await sleep(900);
       const l = (await jobs()).filter((j) => j.stage !== 'ready'), text = (await page.text('.task-card')) ?? ''; const n = notes().find((x) => x.id === NOTE); const s = R.shot('storage-full'); for (const j of l) await plugin('mangaJobRemove', { ids: [j.id] });
       return { ok: l.length === 1 && l[0].stage === 'waiting' && /space/.test(JSON.stringify([l[0].pause, l[0].error, l[0].waits])), note: `${Math.round(left)} MB free; ${JSON.stringify(l.map((j) => [j.stage, j.pause, j.error?.kind]))}; «${text}»${n ? `; the note: «${n.title}»` : ''}`, shot: s };
     } finally { sh('rm -f /data/local/tmp/kt-fill'); }

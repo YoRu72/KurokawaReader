@@ -85,8 +85,9 @@ export function toDetail(m: RawDetail, primary: string, selfId: number, adult = 
   return { titles: titleRows(m.title, m.synonyms, primary), tags, status, scores, related, adaptations, characters, recs: weighRecs([m], new Set([selfId]), adult), crew: toCrew(m), ranks: toRanks(m) };
 }
 
-/** The show's further facts: those that came with its page, or asked for now. */
-export const detailOf = async (id: number, primary: string, adult = false, net?: Net): Promise<Detail> => toDetail(await moreOf(id, net), primary, id, adult);
+/** The show's further facts: those that came with its page, or asked for now. `old`: given the kept ones that are past
+ *  their day while they are asked for again. */
+export const detailOf = async (id: number, primary: string, adult = false, net?: Net, old?: (d: Detail) => void): Promise<Detail> => { const read = (m: RawDetail) => toDetail(m, primary, id, adult); return read(await moreOf(id, net, old && ((m) => old(read(m))))); };
 
 /* ---------- discussion threads (read-only) ---------- */
 export interface Thread { id: number; title: string; body: string; replies: number; views: number; sticky: boolean; locked: boolean; at: number; by: string; url: string }

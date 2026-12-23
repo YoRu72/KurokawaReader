@@ -9554,7 +9554,7 @@ export const zh: Partial<Strings> = {
   alThemes: "片头曲和片尾曲", thOp: "片头曲 {n}", thOp0: "片头曲", thEd: "片尾曲 {n}",
   thEd0: "片尾曲", thEps: "第 {r} 集", thEp1: "第 {r} 集", thDub: "英语版",
   thTv: "电视版", thSpoil: "显示剧透（{n}）", relPick: "推荐", relPickAlt: "不错的替代",
-  infoCard: "作品信息", infoCardHint: "作品页面上的额外信息。", infoBest: "标出推荐的版本", infoLocal: "用应用语言显示标题和文字",
+  infoCard: "作品信息", infoCardHint: "动画页面上的更多信息。", infoBest: "标出推荐的版本", infoLocal: "用应用语言显示标题和文字",
   infoLocalHint: "名称下方的第二标题和各集标题。填写自己的 TMDB 密钥后，还会显示简介。", infoScore: "在统计中显示第二个评分", scAvg: "平均 {n}%", scElse: "另一网站 {n}%",
   mgdNoneYet: "暂时没有新话",
   vpLeast: "小文件", vpOther: "其他画质（{n}）", vpPlaysPhone: "本手机可流畅播放", vpPlaysPc: "本电脑可流畅播放",
@@ -9585,4 +9585,8 @@ export const zh: Partial<Strings> = {
   vpEmpty: "这里没有视频。", vpGone: "不可用", vpGoN: "下载 {n}", vpGoParts: "下载片段：{n}",
   vpTickOne: "请选择视频", vpAgain: "重新下载", vpHad: "已下载", vpManySure: "列表更长：{n}，约 {size}。再次点按下载即可全部添加。",
   vpAdding: "正在添加 {n} / {all}", vpAddedN: "已加入下载：{n}", vpListFailed: "无法读取该列表。",
+  ckRepos: "漫画扩展", ntChDoneN: "已下载章节：{n}", ntChFailN: "下载失败的章节：{n}",
+  vpGo: "下载",
+  thFrom: "第 {n} 集起",
+  sleepLength: "定时时长", sleepStart: "开始定时",
 };

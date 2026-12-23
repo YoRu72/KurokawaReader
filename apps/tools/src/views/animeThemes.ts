@@ -31,7 +31,9 @@ const version = (x: Theme): string => (!x.g ? '' : /^EN$/i.test(x.g) ? t('thDub'
 /** «Episodes 1–14, 16–27», each span read from left to right in every language. */
 function episodes(rs: string[]): string {
   const ss = joined(rs); if (!ss.length) return ''; const n = (x: number) => localDigits(x, 'prose');
-  const text = ss.map(([a, b]) => (a === b ? n(a) : `\u2066${n(a)}–${b === Infinity ? '' : n(b)}\u2069`)).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ');
+  // (Still going on: «From episode 14»; from the first one on it needs no saying.)
+  if (ss.length === 1 && ss[0][1] === Infinity) return ss[0][0] <= 1 ? '' : t('thFrom', { n: n(ss[0][0]) });
+  const text = ss.map(([a, b]) => (a === b ? n(a) : b === Infinity ? `\u2066${n(a)}+\u2069` : `\u2066${n(a)}–${n(b)}\u2069`)).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ');
   return t(ss.length === 1 && ss[0][0] === ss[0][1] ? 'thEp1' : 'thEps', { r: text });
 }
 const facts = (xs: string[]): HTMLElement => h('small', { class: 'src' }, ...xs.filter(Boolean).flatMap((x, i) => [...(i ? [' · '] : []), h('bdi', null, x)]));

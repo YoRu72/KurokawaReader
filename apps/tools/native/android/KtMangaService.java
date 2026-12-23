@@ -157,6 +157,7 @@ public class KtMangaService extends Service {
     private static void jobs(Context app, Bundle b) {
         last = b; KtMangaService s = up;
         if (b.getInt("active") > 0) {
+            KtMangaJobs.goes();
             // (Something goes on again that the app's side did not start: a site let its reader through, a pause is over.)
             if (s == null && android.os.SystemClock.elapsedRealtime() - tried > 30_000) { tried = android.os.SystemClock.elapsedRealtime(); try { androidx.core.content.ContextCompat.startForegroundService(app, new Intent(app, KtMangaService.class).setAction(JOBS)); } catch (RuntimeException e) { /* not while the app is not seen: it goes on for as long as the app lives */ } }
             if (s != null) { if (b.getBoolean("idle")) let(); else hold(s); KtMangaJobs.tell(s, b); }

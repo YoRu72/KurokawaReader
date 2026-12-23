@@ -27,8 +27,9 @@ export const kitsu: Source = {
     const first = await page(0); if (!first) return { none: true }; const eps = first.eps; const n = Math.ceil(first.count / PAGE);
     // (A very long show: its first forty and its newest eighty. It is a stand-in, not the list itself.)
     const rest = Array.from({ length: Math.max(0, n - 1) }, (_, i) => i + 1).filter((i) => n <= 6 || i < 2 || i >= n - 4);
-    for (const p of await Promise.all(rest.map((i) => page(i).catch(() => null)))) Object.assign(eps, p?.eps);
-    return { eps };
+    // (A page that did not come leaves a gap: shown with it, and asked for again the next time.)
+    let gap = false; for (const p of await Promise.all(rest.map((i) => page(i).catch(() => { gap = true; return null; })))) Object.assign(eps, p?.eps);
+    return { eps, ...(gap ? { stale: true } : {}) };
   },
   fresh: (p, now, h) => { const age = now - p.at; return !p.stale && age >= 0 && age < (h?.airing ? 1 : 30) * DAY; },
 };

@@ -19,7 +19,8 @@ export function readThemes(body: string): Theme[] {
     const by = [...new Set((x.song?.staff ?? []).filter((s) => !!s && (!s.role || /perform|sing|vocal/i.test(s.role))).map((s) => (s!.as || s!.artist?.name?.main || '').trim()).filter(Boolean))];
     out.push({ k: x.type, ...(x.sequence ? { n: x.sequence } : {}), ...(x.group?.slug ? { g: x.group.slug, gn: x.group.name || x.group.slug } : {}), song, by, e });
   }
-  return out;
+  // (By their number: the service gives them as they were added. The stable order keeps the versions of one together.)
+  return out.sort((a, b) => (a.n ?? 1e4) - (b.n ?? 1e4));
 }
 export const animethemes: Source = {
   id: 'themes', host: 'rs.animethemes.moe',

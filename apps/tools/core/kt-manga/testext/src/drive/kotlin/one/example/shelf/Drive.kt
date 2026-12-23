@@ -6,15 +6,26 @@ import android.app.Application
 import android.webkit.WebView
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class Shelves : SourceFactory { override fun createSources(): List<Source> = listOf(Named(11, "Paper Shelf")) }
-open class Named(id: Long, override val name: String) : Shelf(id, "en")
+open class Named(id: Long, override val name: String) : Shelf(id, "en") {
+    // (The app joins what has one number at AniList, and asks for it there: each work has its own, and AniList has none of them.)
+    override suspend fun getMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean): SMangaUpdate {
+        val told = super.getMangaUpdate(manga, chapters, fetchDetails, fetchChapters)
+        return SMangaUpdate(
+            manga = suspend { told.manga().apply { trackers = mapOf(SManga.Tracker.AniList to "${2_000_000_000 + ("$id${manga.url}".hashCode() and 0xffffff)}") } },
+            chapters = told.chapters,
+        )
+    }
+}
 
 /** Its site wants to see its reader first. (Another name of the same machine: a site of its own to the engine.) */
-class Guarded : Shelf(21, "en") {
-    override val name = "Guarded Shelf"
+class Guarded : Named(21, "Guarded Shelf") {
     override val baseUrl get() = "http://localhost:48080/guarded"
 }
 

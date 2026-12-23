@@ -4,6 +4,7 @@
 .as-video .add-field .add-input { display: block; height: 44px; min-height: 0; padding-block: 11px; white-space: nowrap; overflow: hidden; resize: none; font-size: 13px; color: var(--md-on-surface-variant); }
 .as-video :is(.add-tools, .add-size, .save-as > .field) { display: none; }
 .as-video .add-field .add-clear { top: 0; height: 100%; min-height: 0; width: 48px; inset-inline-end: 0; border-radius: 14px; background: var(--md-surface-container-highest); } .as-video .add-clear::after { content: ''; position: absolute; inset: -2px 0; }
+html:not(.pc) .as-video .add-field .add-input { height: 48px; padding-block: 14px; }
 .add-sheet:has(.vp-reading.sure) :is(.add-tools, .add-size, .save-as > .field) { display: none; }
 .as-video .save-as .label { text-transform: none; letter-spacing: 0; font: 500 13px/1.3 var(--font-ui); } .as-video .save-as .dest-row { font: 500 14px/1.35 var(--font-ui); }
 .as-video .save-as { margin-top: 12px; }
@@ -52,7 +53,7 @@ html[dir='rtl'] .vp-had { padding: 3px 7px 3px 10px; }
 .vp-note > svg, .vp-foot > svg { width: 16px; height: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 2; }
 .vp-switch.switch-row { min-height: 48px; padding: 4px 0; font: 500 14.5px/1.35 var(--font-ui); box-sizing: border-box; } .vp-fold-body > .vp-switch + .vp-switch { margin-top: -14px; } .vp-switch small.src { margin: 2px 0 0; font-size: 12.5px; }
 :is(.vp, .vp-subs-sheet, .vp-range) :is(input, select).field { display: block; flex-direction: row; }
-.vp select.field, .vp-subs-sheet select.field { width: 100%; height: 48px; padding: 0 0 0 14px; border-inline-end: 12px solid transparent; box-sizing: border-box; border-radius: var(--sh-md); font: 500 14.5px/1.3 var(--font-ui); }
+.vp select.field, .vp-subs-sheet select.field { width: 100%; height: 48px; padding-block: 0; padding-inline: 14px 0; border-inline-end: 12px solid transparent; box-sizing: border-box; border-radius: var(--sh-md); font: 500 14.5px/1.3 var(--font-ui); }
 .vp input.field { min-height: 48px; box-sizing: border-box; width: 100%; }
 .vp .segmented button { min-height: 48px; }
 
@@ -98,7 +99,7 @@ html[dir='rtl'] .vp-had { padding: 3px 7px 3px 10px; }
 .vp-hand summary { min-height: 48px; display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; font: 600 13.5px/1.3 var(--font-ui); color: var(--md-primary); } .vp-hand summary svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; transition: transform .2s; } .vp-hand[open] summary svg { transform: rotate(180deg); } .vp-hand .field { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 
 /* The videos of a list. */
-.vp-listhead { display: flex; flex-direction: column; gap: 12px; } .vp-listhead .segmented button { flex-direction: column; gap: 1px; padding: 4px 6px; line-height: 1.15; } .vp-listhead .segmented small { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
+.vp-listhead { display: flex; flex-direction: column; gap: 12px; } .vp-listhead .segmented button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 6px; line-height: 1.15; } .vp-listhead .segmented small { font-size: 12px; opacity: .85; font-variant-numeric: tabular-nums; }
 .vp-pic.stack { box-shadow: 0 -4px 0 -1px var(--md-surface-container-low), 0 -6px 0 -1px var(--md-outline); margin-top: 6px; overflow: visible; } .vp-pic.stack > img { border-radius: inherit; }
 .vp-list { min-width: 0; } .vp-listbar { position: sticky; top: 0; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 8px 0; background: var(--md-surface-container-low); }
 .vp-find { display: flex; align-items: center; gap: 4px; } .vp-find > .icon-btn { flex: none; width: 48px; height: 48px; } .vp-find > .icon-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
@@ -120,6 +121,8 @@ html:not(.pc) .vp-item > .vp-had > span { display: none; } html:not(.pc) .vp-ite
 /* (On a phone the videos come first: what they are fetched as stands in four small tiles above them.) */
 html:not(.pc) .is-list .vp-folds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; } html:not(.pc) .is-list .vp-fold { border-radius: var(--sh-md); } html:not(.pc) .is-list .vp-fold.open { grid-column: 1 / -1; }
 html:not(.pc) .is-list .vp-fold:not(.open) .vp-fold-head { gap: 10px; padding-inline: 12px; } html:not(.pc) .is-list .vp-fold:not(.open) .vp-fold-head > svg:last-child { display: none; }
+
+html:not(.pc) .vp-tools { gap: 6px; } html:not(.pc) .vp-tools .vp-chip { padding-inline: 10px; } html:not(.pc) .vp-tools .vp-chip > svg { display: none; } html:not(.pc) .vp-all { gap: 8px; padding-inline: 8px 0; }
 
 /* While the page is read. */
 .vp-reading .video-text { gap: 9px; } .vp-bone { height: 10px; width: 80%; border-radius: 5px; background: var(--md-surface-container-highest); animation: vp-breathe 1.4s ease-in-out infinite alternate; } .vp-bone.short { width: 45%; } @keyframes vp-breathe { to { opacity: .4; } } @media (prefers-reduced-motion: reduce) { .vp-bone { animation: none; } }

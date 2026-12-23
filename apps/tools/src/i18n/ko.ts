@@ -9554,7 +9554,7 @@ export const ko: Partial<Strings> = {
   alThemes: "오프닝과 엔딩", thOp: "오프닝 {n}", thOp0: "오프닝", thEd: "엔딩 {n}",
   thEd0: "엔딩", thEps: "{r}화", thEp1: "{r}화", thDub: "영어판",
   thTv: "TV판", thSpoil: "스포일러 표시({n})", relPick: "추천", relPickAlt: "괜찮은 대안",
-  infoCard: "작품 정보", infoCardHint: "작품 페이지에 표시되는 추가 정보입니다.", infoBest: "추천 릴리스 표시", infoLocal: "앱 언어로 제목과 글 표시",
+  infoCard: "작품 정보", infoCardHint: "애니메이션 페이지에 표시할 추가 정보입니다.", infoBest: "추천 릴리스 표시", infoLocal: "앱 언어로 제목과 글 표시",
   infoLocalHint: "이름 아래의 두 번째 제목과 회차 제목. 내 TMDB 키가 있으면 줄거리도 표시합니다.", infoScore: "통계에 두 번째 평점 표시", scAvg: "평균 {n}%", scElse: "다른 사이트 {n}%",
   mgdNoneYet: "아직 새 화가 없음",
   vpLeast: "작은 파일", vpOther: "다른 화질 ({n})", vpPlaysPhone: "이 휴대폰에서 잘 재생됨", vpPlaysPc: "이 컴퓨터에서 잘 재생됨",
@@ -9585,4 +9585,8 @@ export const ko: Partial<Strings> = {
   vpEmpty: "영상이 없습니다.", vpGone: "사용할 수 없음", vpGoN: "{n} 다운로드", vpGoParts: "구간 다운로드: {n}",
   vpTickOne: "영상을 선택하세요", vpAgain: "다시 다운로드", vpHad: "다운로드함", vpManySure: "목록이 더 깁니다: {n}, 약 {size}. 모두 추가하려면 다운로드를 다시 누르세요.",
   vpAdding: "추가 중 {n} / {all}", vpAddedN: "다운로드에 추가됨: {n}", vpListFailed: "목록을 읽을 수 없었습니다.",
+  ckRepos: "만화 확장 프로그램", ntChDoneN: "다운로드한 챕터: {n}", ntChFailN: "실패한 챕터: {n}",
+  vpGo: "다운로드",
+  thFrom: "{n}화부터",
+  sleepLength: "타이머 시간", sleepStart: "타이머 시작",
 };

@@ -247,9 +247,10 @@ export class Updates {
     for (const [key, w] of wishes) if (!here.has(key)) out.push({ key, work: w.work, info: infos.get(key) ?? {}, wishes: w.wishes }); return out;
   }
   /** A check of the library, or of some works whatever the rules say. One runs at a time: asked again, it is the one
-   *  that runs. The check of a few works answers for itself, and mends what the last whole one says of them. */
-  start(o: Start = {}): Promise<RunState> { return (this.current ??= this.begin(o).finally(() => { this.current = null; })); }
-  private current: Promise<RunState> | null = null;
+   *  that runs — but one of the library waits for one of a few works, and is not taken for it. The check of a few works
+   *  answers for itself, and mends what the last whole one says of them. */
+  async start(o: Start = {}): Promise<RunState> { if (!o.only && this.few) await this.few; if (this.current) return this.current; const run = (this.current = this.begin(o).finally(() => { this.current = null; this.few = null; })); if (o.only) this.few = run.then(() => undefined, () => undefined); return run; }
+  private current: Promise<RunState> | null = null; /** A check of a few works that runs. */ few: Promise<void> | null = null;
   private async begin(o: Start): Promise<RunState> {
     this.running = true; const whole = await this.last().catch(() => null);
     try {
@@ -382,6 +383,8 @@ export class Updates {
   }
   private quiet = false; private todo = new Set<string>();
   private trouble(sourceId: string, why: Why, work: string, e: { url?: string; said?: string } = {}, until?: number): void {
+    // (Left alone before it was asked here: no address came with it. Its own page is the one to open.)
+    if (why === 'needs-page' && !e.url) { const home = this.sources.get(sourceId)?.home; if (home) e = { ...e, url: home }; }
     const t = this.state!.troubles.find((x) => x.sourceId === sourceId && x.why === why); if (t) { if (!t.works.includes(work)) t.works.push(work); if (!t.url && e.url) t.url = e.url; if (!until) delete t.until; return; }
     this.state!.troubles.push({ sourceId, why, works: [work], ...(until ? { until } : {}), ...(e.url ? { url: e.url } : {}), ...(e.said && !until ? { said: e.said.slice(0, 300) } : {}) });
   }

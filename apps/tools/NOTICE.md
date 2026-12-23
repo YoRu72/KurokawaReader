@@ -419,6 +419,14 @@ faster by a speed of its own over the viewer's, which it never writes to; the so
 by ffmpeg in pieces, so the speed goes back before the voice; a held and a chosen speed win; quiet parts can also be cut
 out; what was read is kept — `src/player/silenceRules.ts`, `src/player/silence.ts`.
 
+## A sleep timer of any length — after REX Player
+
+The phone's sleep timer (Tools 0.28) follows **REX Player**, Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>),
+read at commit `069dac674357ce2e6aaa4dd77969b8e8a51e17e4` (23 Dec 2026): `ui/player/controls/components/sheets/SleepTimerSheet.kt`.
+Ported as our own TypeScript, no file copied: the slider from 5 to 180 minutes with a step of five either side, which
+changes a running timer at once. Changed: a length can be typed (1 to 600 minutes), the last one used is kept, and one
+of the viewer's own stays beside the ready ones — `src/player/sleepRules.ts`, `src/player/menu/sleep.ts`.
+
 ## Subtitles lined up with the speech of a stream — after Harbor
 
 `src/player/streamSound.ts` (Tools 0.28) reads short stretches of a stream's sound with ffmpeg as **Harbor** does —

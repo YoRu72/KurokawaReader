@@ -709,13 +709,15 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     // (By seeders or size: «Blu-ray first» kept over that order too.)
     const bdFirst = (x: TorrentResult[]) => (bluRayFirstOn() ? BD.bluRayFirst(x, (r) => r.title) : x);
     // (`any`: the batches' own group, chosen already: only the quality and Blu-ray choices apply.)
-    const order = (rs: TorrentResult[], any = false) => { const x = rank(rs.filter(any ? (r) => quality(r) && (!bd || BD.isBluRay(r.title)) : keep), want); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
+    // (Another season's episode of this number — «2nd Season - 05» for the first season's fifth — after those of this one.)
+    const ours = (x: TorrentResult[]) => { const fit = new Set(x.filter((r) => r.accuracy === 'high' || seasonFits(parseFilename(r.title), season))); return fit.size === x.length ? x : [...x.filter((r) => fit.has(r)), ...x.filter((r) => !fit.has(r))]; };
+    const order = (rs: TorrentResult[], any = false) => { const x = ours(rank(rs.filter(any ? (r) => quality(r) && (!bd || BD.isBluRay(r.title)) : keep), want)); return sort === 'seeds' ? bdFirst([...x].sort((p, q) => q.seeders - p.seeders)) : sort === 'size' ? bdFirst([...x].sort((p, q) => q.size - p.size)) : x; };
     status.querySelectorAll<HTMLElement>('.chip[data-id]').forEach((c) => c.classList.toggle('on', c.dataset.id === onlySrc));
     const shownPs = provs.filter((p) => !onlySrc || p.id === onlySrc);
     // (Counted, and «none» said, over the sources shown: one source picked with no Blu-ray says so too.)
     const pool = shownPs.flatMap((p) => states.get(p.id)?.items ?? []); const bdN = pool.filter((r) => keepBut(r) && BD.isBluRay(r.title)).length;
     bdBox.replaceChildren(...(all.length ? [bdChip(bd, bdN, () => { bd = !bd; BD.setBdOnly('anime', bd); redraw(); })] : []));
-    const best = rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want)[0];
+    const best = ours(rank(shownPs.flatMap((p) => states.get(p.id)?.items ?? []).filter(keep), want))[0];
     const groups = shownPs.map((p) => { const st = states.get(p.id) ?? { state: 'loading' as const, items: [] }; const rs = order(st.items); return streamGroup({ id: p.id, name: p.name, state: st.state, error: st.error, site: st.site, onSite: () => void run(nameIn.value.trim(), true), count: rs.length, rows: rs.slice(0, 60).map(row) }); });
     const had = new Set<string>(); const top = mode === 'stream' && episode ? order(shownPs.flatMap((p) => [...(states.get(p.id)?.items ?? []), ...(packs.get(p.id) ?? [])]).filter((r) => { const k = r.hash || r.url || r.link; return holdsIt(r) && !had.has(k) && !!had.add(k); }), true) : [];
     list.replaceChildren(...(top.length ? [batchGroup(top.map(row), allPacks, () => { allPacks = true; redraw(); })] : []), ...(best ? [streamGroup({ id: 'best', name: t('animeBest'), state: 'done', count: 1, rows: [row(best)], cls: 'stream-best' })] : []), ...groups);
@@ -850,24 +852,24 @@ function ruleSheet(a: Anime, next: number, changed: () => void): void {
 function episodeSheet(a: Anime, n: number, title: string, thumb: string | undefined, changed: () => void, noted = false, note?: () => void, about?: () => HTMLElement | null): void {
   const sh = openSheet(`${titleOf(a)} · ${t('episodeN', { n })}`, t('close')); sh.el.classList.add('ep-sheet');
   sh.body.append(h('div', { class: 'ep-sheet-head' }, thumb ? h('img', { src: thumb, alt: '' }) : h('span', { class: 'ep-num big' }, localDigits(n, 'prose')), h('b', { dir: 'auto' }, title)), about?.() ?? '');
-  const row = (ic: string, label: string, hint: string, fn: () => void, primary = false) => sh.body.append(h('button', { type: 'button', class: 'dest-row' + (primary ? ' primary' : ''), onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, h('span', null, label), hint ? h('small', { class: 'src' }, hint) : null)));
+  // (What opens and closes it stands last, under every row: coming late, it moves nothing.)
+  const foot = h('div', null); sh.body.append(foot); if (INF.infoOn('themes')) void import('./animeThemes').then((T) => { if (sh.el.isConnected) foot.append(T.themesHere(a, n)); }).catch(() => undefined);
+  const row = (ic: string, label: string, hint: string, fn: () => void, primary = false) => foot.before(h('button', { type: 'button', class: 'dest-row' + (primary ? ' primary' : ''), onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, h('span', null, label), hint ? h('small', { class: 'src' }, hint) : null)));
   const show = titleOf(a);
   // (The sheet put back when the player is left.)
   const back = () => episodeSheet(a, n, title, thumb, changed, noted, note, about);
-  // (What opens and closes it, at the sheet's foot: what comes late moves nothing above it.)
-  if (INF.infoOn('themes')) void import('./animeThemes').then((T) => { if (sh.el.isConnected) sh.body.append(T.themesHere(a, n)); }).catch(() => undefined);
   void (async () => {
     const got = await import('../anime/watch').then((m) => m.taskFor(a.id, n));
     if (got) {
       const pct = got.total > 0 ? Math.round((got.done / got.total) * 100) : 0;
-      sh.body.append(h('div', { class: 'ep-sheet-prog' }, h('div', { class: 'task-bar' }, h('i', { style: { width: `${got.state === 'done' ? 100 : pct}%` } })), h('small', { class: 'src' }, got.state === 'done' ? t('downloaded') : t('downloading', { p: localDigits(pct) }))));
+      foot.before(h('div', { class: 'ep-sheet-prog' }, h('div', { class: 'task-bar' }, h('i', { style: { width: `${got.state === 'done' ? 100 : pct}%` } })), h('small', { class: 'src' }, got.state === 'done' ? t('downloaded') : t('downloading', { p: localDigits(pct) }))));
       row('play', got.state === 'done' ? t('play') : t('stream'), got.state === 'done' ? (got.meta as { episode?: number } | undefined)?.episode === n ? '' : t('epWatchContinue', { name: got.name }) : t('epStreamHint'), () => void import('../anime/watch').then((m) => m.watchEpisode(a, n, `${show} · ${t('episodeN', { n })}`, undefined, back)), true);
       row('info', t('details'), '', () => navigate(`/task/${encodeURIComponent(got.id)}`));
     } else {
       // (Watch now says what it will play: the batch picked before, gone on in — or the best release found.)
       const same = sameBatch(`anime:${a.id}`, 1, n);
       const watchRow = h('button', { type: 'button', class: 'dest-row primary', onclick: () => { sh.close(); void import('../anime/watch').then((m) => m.watchEpisode(a, n, `${show} · ${t('episodeN', { n })}`, undefined, back)); } }, icon('play'), h('span', { class: 'grow' }, h('span', null, t(same ? 'watchSameBatch' : 'epWatchNow')), h('small', { class: 'src watch-hint', dir: 'auto' }, same ? same.title : t(getSettings().animeWatchAuto ? 'epWatchNowHint' : 'epWatchPickHint'))));
-      sh.body.append(watchRow);
+      foot.before(watchRow);
       void import('../anime/watch').then((m) => m.watchPlan(a, n)).then((plan) => { const hint = watchRow.querySelector('.watch-hint'); if (hint && plan.picked && !same) hint.textContent = t('epWatchContinue', { name: plan.picked.title }); });
       void import('../anime/stream').then((st) => st.streamProviders()).then((ps) => { if (ps.length && sh.el.isConnected) row('globe', t('streamWatch'), t('epOnlineHint'), () => void import('./animeStream').then((m) => m.streamSheet(a, n))); });
       row('download', t('epDownloadBest'), t('epDownloadBestHint'), () => void (async () => {
@@ -881,7 +883,7 @@ function episodeSheet(a: Anime, n: number, title: string, thumb: string | undefi
     }
     row('magnet', t('epChoose'), t('epChooseHint'), () => void torrentSheet(a, n, 'stream'));
     if (note) row('note', noted ? t('noteEditEp') : t('noteWriteEp'), t('noteEpHint'), note);
-    void packSubRow(sh, `al:${a.id}`, undefined, n);
+    void packSubRow(sh, `al:${a.id}`, undefined, n).finally(() => sh.body.append(foot));
   })();
 }
 /** Another player is the default: the subtitle the show's pack gives this episode, shown before it plays, with

@@ -12,7 +12,9 @@ type K = keyof PlayerPrefs;
 export interface SilenceRowsHost { changed(keys: K[]): void; /** Seconds saved in this video, and whether it cannot be done here. */ now?(): { saved: number; none: boolean } }
 
 const num = (v: number) => localDigits(Number(v.toFixed(2)));
-const speedText = (v: number) => `${num(v)}×`; const dbText = (v: number) => `${v < 0 ? '−' : ''}${num(Math.abs(v))} dB`; const secText = (v: number) => t('pcxNs', { n: num(v) });
+const speedText = (v: number) => `${num(v)}×`; const dbText = (v: number) => `${v < 0 ? '−' : ''}${num(Math.abs(v))} dB`;
+// (Isolated: in Arabic «1.5 ث» reads from the right in the value's left-to-right place.)
+const secText = (v: number) => `\u2068${t('pcxNs', { n: num(v) })}\u2069`;
 /** «Saved 3 min in this video» (seconds under a minute); '' when nothing was saved yet. */
 export const savedText = (s: number): string => (s >= 60 ? t('silenceSaved', { n: localDigits(Math.round(s / 60)) }) : s >= 1 ? t('silenceSavedS', { n: localDigits(Math.round(s)) }) : '');
 const lineOf = (o: SilenceRowsHost): string => { const n = o.now?.(); return !n ? '' : n.none ? t('silenceNone') : savedText(n.saved); };

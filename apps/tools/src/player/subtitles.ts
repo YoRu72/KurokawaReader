@@ -823,7 +823,8 @@ export function subtitlesPart(c: SubsCtx) {
       line.hidden = !line.textContent; undoBtn.hidden = st.kind !== 'moved'; offerBtn.hidden = st.kind !== 'offer'; delayBox.value = subDelay.toFixed(2);
     };
     syncPaint = paint; void import('./subsync').then((m) => { subsyncSigned = m.signed; paint(); });
-    void canSync().then((yes) => { row.hidden = !yes; paint(); });
+    // (A refusal said once stands for as long as that server is not asked again — streamSoundRun.ts —, then the button is free.)
+    void canSync().then(async (yes) => { row.hidden = !yes; paint(); if (syncState.kind === 'refused' && !(await import('./streamSoundRun')).linkRefused(linkHost())) { syncState = { kind: 'idle' }; paint(); } });
     return [row];
   }
   let subsyncSigned: ((v: number) => string) | null = null;

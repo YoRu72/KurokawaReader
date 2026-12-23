@@ -7,7 +7,7 @@ import { getSettings } from '../settings';
 import { h, icon, iconButton } from '../ui/dom';
 
 type Key = keyof Strings;
-const NAME: Partial<Record<CheckId, [Key]>> = { manga: ['ckManga'], episodes: ['neTitle'], lists: ['ckLists'], live: ['ckLive'], app: ['updates'] };
+const NAME: Partial<Record<CheckId, [Key]>> = { manga: ['ckManga'], episodes: ['neTitle'], lists: ['ckLists'], live: ['ckLive'], repos: ['ckRepos'], app: ['updates'] };
 const WAITS: Record<Waits, Key> = { offline: 'ckWaitsNet', free: 'ckWaitsFree', wifi: 'ckWaitsWifi', charging: 'ckWaitsCharge', battery: 'ckWaitsBattery' };
 const HOUR = 36e5, DAY = 864e5;
 /** «in 3 hours», «5 minutes ago». */

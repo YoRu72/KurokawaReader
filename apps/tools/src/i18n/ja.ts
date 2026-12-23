@@ -9554,7 +9554,7 @@ export const ja: Partial<Strings> = {
   alThemes: "オープニングとエンディング", thOp: "オープニング{n}", thOp0: "オープニング", thEd: "エンディング{n}",
   thEd0: "エンディング", thEps: "第{r}話", thEp1: "第{r}話", thDub: "英語版",
   thTv: "テレビ版", thSpoil: "ネタバレを表示（{n}）", relPick: "おすすめ", relPickAlt: "次点",
-  infoCard: "作品情報", infoCardHint: "作品ページに表示する追加情報です。", infoBest: "おすすめのリリースに印を付ける", infoLocal: "タイトルと文章をアプリの言語で表示",
+  infoCard: "作品情報", infoCardHint: "アニメのページに表示する追加情報です。", infoBest: "おすすめのリリースに印を付ける", infoLocal: "タイトルと文章をアプリの言語で表示",
   infoLocalHint: "名前の下の2つ目のタイトルと、エピソード名。自分のTMDBキーがあれば、あらすじも表示します。", infoScore: "統計に別サイトのスコアも表示", scAvg: "平均 {n}%", scElse: "別サイト {n}%",
   mgdNoneYet: "新着はまだありません",
   vpLeast: "小さいファイル", vpOther: "ほかの画質（{n}）", vpPlaysPhone: "この端末でなめらかに再生", vpPlaysPc: "このパソコンでなめらかに再生",
@@ -9585,4 +9585,8 @@ export const ja: Partial<Strings> = {
   vpEmpty: "動画はありません。", vpGone: "利用できません", vpGoN: "{n}をダウンロード", vpGoParts: "区間をダウンロード: {n}",
   vpTickOne: "動画を選んでください", vpAgain: "もう一度ダウンロード", vpHad: "ダウンロード済み", vpManySure: "リストはもっと長く、{n}、約 {size} あります。すべて追加するには、もう一度ダウンロードをタップしてください。",
   vpAdding: "追加中 {n} / {all}", vpAddedN: "ダウンロードに追加: {n}", vpListFailed: "リストを読み込めませんでした。",
+  ckRepos: "マンガの拡張機能", ntChDoneN: "ダウンロードしたチャプター: {n}", ntChFailN: "失敗したチャプター: {n}",
+  vpGo: "ダウンロード",
+  thFrom: "第{n}話から",
+  sleepLength: "タイマーの時間", sleepStart: "タイマーを開始",
 };

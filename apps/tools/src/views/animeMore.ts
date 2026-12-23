@@ -55,7 +55,7 @@ export function animeMore(a: Anime, signal: AbortSignal, redraw: () => void): Mo
   const threads = threadsCard(a, signal); const themes = themesCard(a, signal); const adult = !!getSettings().animeAdult;
   const wait = () => { const r = rail(t('alCharacters'), undefined, { count: 6 }); r.el.classList.add('al-chars-wait'); return r.el; };
   const host = h('div', { class: 'al-more-host' }); parts.bottom = [['themes', themes], ['more', host], ['threads', threads]]; let drawn = '';
-  const load = () => netLoad<Detail>({ host, signal, key: `more:${a.id}`, empty: () => true, ask: (net) => detailOf(a.id, titleOf(a), adult, net),
+  const load = () => netLoad<Detail>({ host, signal, key: `more:${a.id}`, empty: () => true, ask: (net, part) => detailOf(a.id, titleOf(a), adult, net, part),
     look: { wait, fail: (e, retry) => partsCard(['chars', 'stats', 'recs'], 'net-fail', partFail(e, retry)) },
     show: (d, box) => {
       const sig = JSON.stringify(d); if (sig === drawn) return; drawn = sig;
@@ -149,7 +149,7 @@ function statsCard(d: Detail, a: Anime, signal: AbortSignal): HTMLElement | null
     for (const x of arcs) ring(STATUS_COLOR[x.status] ?? 'hsl(220 10% 60%)', x.dash, x.offset);
     const name = (s: string) => (STATUS_COLOR[s] ? statusName(s as AlStatus) : s);
     sec.append(h('div', { class: 'al-donut' },
-      h('div', { class: 'al-donut-pic' }, svg, h('span', { class: 'al-donut-mid' }, h('b', null, compact(total)), h('small', null, t('alOnLists')))),
+      h('div', { class: 'al-donut-pic' }, svg, h('span', { class: 'al-donut-mid' }, h('b', { class: compact(total).length > 6 ? 'long' : null }, compact(total)), h('small', null, t('alOnLists')))),
       h('ul', { class: 'al-legend' }, ...arcs.map((x) => h('li', { dataset: { status: x.status } }, h('i', { class: 'al-dot', style: { background: STATUS_COLOR[x.status] ?? 'hsl(220 10% 60%)' } }), h('span', { class: 'grow' }, name(x.status)), h('b', null, compact(x.amount)), h('small', { class: 'src' }, `${localDigits(x.pct.toFixed(1))}%`))))));
   }
   if (scores.length) {

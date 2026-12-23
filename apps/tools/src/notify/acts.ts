@@ -11,7 +11,7 @@ export async function act(a: Act, n: Note): Promise<void> {
   switch (n.kind) {
     case 'chapters': return chapters(a, n);
     case 'episodes': return episodes(a, n);
-    case 'done': case 'failed': return n.key.startsWith('file:') ? onFile(n.key.slice(5), n.kind === 'done') : onTask(n.key, a.id);
+    case 'done': case 'failed': return n.key === 'manga:chapters' ? onChapters(a.id) : n.key.startsWith('file:') ? onFile(n.key.slice(5), n.kind === 'done') : onTask(n.key, a.id);
     case 'app': return void (await import('../updates')).openOffer(n.key);
     case 'lists': return navigate(n.open);
     default: return openPage(n.open);
@@ -29,10 +29,16 @@ async function episodes(a: Act, n: Note): Promise<void> {
 }
 /** A download, by its own name in the engine: one that is no more does nothing but show the list. */
 export async function onTask(id: string, a: ActId): Promise<void> {
+  if (id === 'manga-done' || id === 'manga-failed') return onChapters(a);
   const e = getEngine(), x = (await e.list().catch(() => [])).find((y) => y.id === id); if (!x) { navigate('/'); return; }
   if (a === 'again') { await e.resume(id).catch((er: unknown) => toast(String((er as Error).message ?? er), 'error')); return openPage(`/task/${id}`); }
   if (a === 'folder' && e.open) { await Promise.resolve(e.open(id, -1)).catch((er: unknown) => toast(String((er as Error).message ?? er), 'error')); return; }
   openPage(`/task/${id}`);
+}
+/** The queue of chapters; `again`: those that failed are tried once more (one that waits for its site is not among them). */
+async function onChapters(a: ActId): Promise<void> {
+  openPage('/manga/downloads'); if (a !== 'again') return; const J = await import('../manga/jobs'); if (!(await J.startJobs())) return;
+  await J.resumeJobs(J.mangaJobs().filter((j) => j.error && j.error !== 'needs-page' && j.pause !== 'user' && J.jobShown(j)).map((j) => j.id)).catch((er: unknown) => toast(String((er as Error).message ?? er), 'error'));
 }
 async function onFile(path: string, there: boolean): Promise<void> {
   if (!there) return navigate('/'); const N = await import('../native'), p = N.ktPlugin() as unknown as { openWith?(o: { path: string }): Promise<unknown> } | null;

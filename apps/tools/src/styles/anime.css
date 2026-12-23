@@ -48,6 +48,8 @@ html.pc .anime-banner { height: 400px; }
 }
 @media (min-width: 700px) and (max-height: 480px) { .anime-head .anime-cover.big { width: 132px; } }
 .anime-head-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+/* (Over the wide picture: the words keep their edge on a pale part of it.) */
+.anime-head-text { text-shadow: 0 0 2px var(--md-surface), 0 0 6px var(--md-surface), 0 0 14px var(--md-surface); } .anime-head-text .src { color: var(--md-on-surface); }
 .anime-head-text h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; } [dir='rtl'] .anime-head-text h2 { letter-spacing: 0; line-height: 1.4; }
 @media (min-width: 700px) { .anime-head-text h2 { font-size: 34px; line-height: 1.15; } }
 .anime-head-text p { margin: 0; }
@@ -1810,6 +1812,8 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-sleep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .kt-sleep-left { font-variant-numeric: tabular-nums; color: var(--md-primary); }
 .kt-sleep-cancel[hidden] { display: none; }
+.kt-sleep-track { display: flex; align-items: center; gap: 4px; } .kt-sleep-track > input { flex: 1 1 0; min-width: 0; } .kt-sleep-track > .icon-btn { flex: none; width: 48px; height: 48px; }
+.kt-vs-sleep .kt-vs-val { min-width: 5.6em; }
 .kt-audio-search, .kt-pl-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
 .kt-audiolist { display: grid; gap: 6px; margin-bottom: 8px; }
 /* (The delay's value as wide as «−100.0 s» from the start: its hint never rewraps under a moving thumb.) */
@@ -1988,6 +1992,8 @@ html:not(.pc) .kt-player .kt-sb-done { background: var(--md-primary); color: var
 html:not(.pc) .kt-player .kt-sb-icon { width: 48px; border-radius: 999px; background: rgb(255 255 255 / .08); } html:not(.pc) .kt-player .kt-sb-icon[hidden] { display: none; }
 html:not(.pc) .kt-player .kt-sv { position: absolute; z-index: 45; top: calc(var(--safe-top, 0px) + 56px); inset-inline: 10px; display: flex; flex-direction: column; align-items: center; color: #fff; font: 400 14px var(--font-ui); pointer-events: none; }
 html:not(.pc) .kt-player .kt-sv > * { pointer-events: auto; }
+/* (Upright, the tools stand in a second row under the title: the verdict below them, no button covered.) */
+@media (max-width: 600px) and (orientation: portrait) { html:not(.pc) .kt-player .kt-sv { top: calc(var(--safe-top, 0px) + 128px); } }
 html:not(.pc) .kt-player .kt-sv :where(button) { all: unset; box-sizing: border-box; cursor: pointer; }
 html:not(.pc) .kt-player .kt-sv-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 999px; background: rgb(24 25 28 / .95); font-weight: 600; box-shadow: 0 10px 30px -12px rgb(0 0 0 / .7); }
 html:not(.pc) .kt-player .kt-sv-chip[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
@@ -2038,6 +2044,8 @@ html:not(.pc) .kt-player .kt-sv-ack { display: flex; align-items: center; gap: 6
 .kt-subsheet .pcx-sp-qwrap { position: relative; flex: 1 1 200px; min-width: 0; display: flex; }
 .kt-subsheet .pcx-sp-qwrap .pcx-pop-search { flex: 1; min-width: 0; padding-inline-end: 0; }
 .pcx-sp-qwrap .pcx-pop-search-in::-webkit-search-cancel-button { display: none; }
+/* (A Latin title in the Arabic search field stands at its left: a margin there too.) */
+html[dir='rtl'] .kt-subsheet .pcx-sp-qwrap .pcx-pop-search-in { padding-left: 12px; }
 .kt-subsheet .pcx-sp-search .pcx-sp-back { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 999px; color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-search .pcx-sp-back[hidden] { display: none; }
 .kt-subsheet .pcx-sp-suggest { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 6; max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 16px; background: var(--md-surface-container-highest); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); }

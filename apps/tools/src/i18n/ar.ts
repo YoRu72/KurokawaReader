@@ -10576,7 +10576,7 @@ export const ar: Partial<Strings> = {
   alThemes: "شارات البداية والنهاية", thOp: "شارة البداية {n}", thOp0: "شارة البداية", thEd: "شارة النهاية {n}",
   thEd0: "شارة النهاية", thEps: "الحلقات {r}", thEp1: "الحلقة {r}", thDub: "النسخة الإنجليزية",
   thTv: "نسخة التلفاز", thSpoil: "إظهار ما فيه حرق ({n})", relPick: "موصى به", relPickAlt: "بديل جيد",
-  infoCard: "المعلومات", infoCardHint: "تفاصيل إضافية في صفحة العمل.", infoBest: "تمييز الإصدارات الموصى بها", infoLocal: "العناوين والنصوص بلغة التطبيق",
+  infoCard: "المعلومات", infoCardHint: "تفاصيل إضافية في صفحة الأنمي.", infoBest: "تمييز الإصدارات الموصى بها", infoLocal: "العناوين والنصوص بلغة التطبيق",
   infoLocalHint: "عنوان ثانٍ تحت الاسم، وعناوين الحلقات. والملخصات أيضًا بمفتاح TMDB الخاص بك.", infoScore: "تقييم ثانٍ في الإحصاءات", scAvg: "المتوسط {n}٪", scElse: "في موقع آخر {n}٪",
   mgdNoneYet: "لا جديد حتى الآن",
   vpLeast: "ملف صغير", vpOther: "أحجام أخرى ({n})", vpPlaysPhone: "يعمل جيدًا على هذا الهاتف", vpPlaysPc: "يعمل جيدًا على هذا الحاسوب",
@@ -10607,4 +10607,8 @@ export const ar: Partial<Strings> = {
   vpEmpty: "لا توجد مقاطع هنا.", vpGone: "غير متاح", vpGoN: "تنزيل {n}", vpGoParts: "تنزيل الأجزاء: {n}",
   vpTickOne: "تحديد مقطع", vpAgain: "إعادة التنزيل", vpHad: "تم التنزيل", vpManySure: "القائمة أطول: {n}، نحو {size}. اضغط زر التنزيل مرةً أخرى لإضافتها كلها.",
   vpAdding: "جارٍ إضافة {n} من {all}", vpAddedN: "تمت الإضافة إلى التنزيلات: {n}", vpListFailed: "تعذرت قراءة القائمة.",
+  ckRepos: "إضافات المانجا", ntChDoneN: "الفصول المنزّلة: {n}", ntChFailN: "الفصول التي تعذّر تنزيلها: {n}",
+  vpGo: "تنزيل",
+  thFrom: "من الحلقة {n}",
+  sleepLength: "مدة المؤقت", sleepStart: "بدء المؤقت",
 };

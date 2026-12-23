@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.core.app.NotificationCompat;
-import androidx.core.app.NotificationManagerCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
@@ -145,10 +144,17 @@ final class KtMangaJobs {
         String s = b.getInt("active") + "|" + b.getString("waits") + "|" + b.getString("title") + "|" + b.getLong("speed") / 100_000; if (s.equals(shown)) return; shown = s;
         try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(KtMangaService.NOTE, note(c, b)); } catch (RuntimeException ignored) {}
     }
-    /** Nothing goes on any more: how it went, once. */
+    /** Since when the queue has been going, to tell the sites that ask for the reader now from those that did before. */
+    private static volatile long begun = 0;
+    static void goes() { if (begun == 0) begun = System.currentTimeMillis(); }
+    /** Nothing goes on any more: how it went, once. Said by the app's own process, as everything else is (KtNotify): there
+     *  is known whether the app is in front, and what of all this the reader wants to hear. */
     static void ended(Context c, Bundle b) {
-        shown = ""; int ready = b.getInt("ready"), failed = b.getInt("failed"); if (ready + failed == 0) return; KtService.channels(c);
-        String first = ready > 0 ? word(c, 6, ready) : word(c, 7, failed), more = ready > 0 && failed > 0 ? word(c, 7, failed) : "";
-        try { NotificationManagerCompat.from(c).notify(KtMangaService.NOTE + 1, new NotificationCompat.Builder(c, KtService.CH_DONE).setSmallIcon(failed > 0 ? android.R.drawable.stat_notify_error : android.R.drawable.stat_sys_download_done).setContentTitle(first).setContentText(more).setAutoCancel(true).setContentIntent(KtService.openApp(c)).build()); } catch (SecurityException ignored) { /* the reader wants no notifications */ }
+        shown = ""; int ready = b.getInt("ready"), failed = b.getInt("failed"); final long from = begun; begun = 0; if (ready + failed == 0) return; int site = 0;
+        // (One that waits for its site counts as failed there.)
+        if (failed > 0) { File[] fs = dir(c).listFiles(); if (fs != null) for (File f : fs) if (f.getName().matches("[0-9a-f]{20}\\.json") && f.lastModified() >= from - 2000) { JSONObject j = file(f); if (j != null && "needs-page".equals(j.optString("error")) && !"user".equals(j.optString("pause"))) site++; } }
+        site = Math.min(site, failed); c.sendBroadcast(new Intent(c, KtNotify.Press.class).setAction(KtNotify.CHAPTERS).putExtra("ready", ready).putExtra("failed", failed - site).putExtra("site", site));
     }
+    /** «Chapters downloaded: 5», in the phone's language, for as long as the page has not said it in its own. */
+    static String said(Context c, boolean ok, int n) { return word(c, ok ? 6 : 7, n); }
 }

@@ -28,7 +28,7 @@ export function numbersOf(items: readonly Item[], count = items.length): string 
 /** «New episode: S2 E4», «3 new episodes, up to E12». */
 export function episodesOf(items: readonly Item[], count = items.length): string { const last = items[items.length - 1]; return count === 1 ? t('alertNewOne', { ep: last?.t ?? '' }) : t('alertNewMany', { n: num(count), ep: last?.t ?? '' }); }
 export const countOf = (n: Note): number => Math.max(n.count ?? 0, n.items?.length ?? 0, 1);
-export function textOf(n: Note): string { return n.text ?? (n.kind === 'chapters' ? numbersOf(n.items ?? [], countOf(n)) : n.kind === 'episodes' ? episodesOf(n.items ?? [], countOf(n)) : ''); }
+export function textOf(n: Note): string { return n.text ?? (n.kind === 'chapters' ? numbersOf(n.items ?? [], countOf(n)) : n.kind === 'episodes' ? episodesOf(n.items ?? [], countOf(n)) : n.kind === 'site' ? t('ntSiteText') : ''); }
 /** «New in your library: 7», or the kind's name where nothing is counted. */
 export const hidden = (kind: Kind, count: number): string => (DAILY.includes(kind) ? t('ntHiddenNew', { n: num(count) }) : t(NAME[kind]));
 
