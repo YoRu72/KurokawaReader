@@ -9,7 +9,7 @@ import { fileFault } from './filecheck';
 import { setBusy, clearBusy } from './busy';
 import { db, stampAfter } from './db';
 import { importFiles } from './library';
-import { t, formatBytes, localDigits, countConnections } from './i18n';
+import { t, formatBytes, formatPercent, countConnections } from './i18n';
 import { toast } from './ui/dom';
 import { runJob } from './jobs';
 import { readContentUri, nativePlatform } from './native';
@@ -41,7 +41,7 @@ function persist(): void {
 /** A line for the chip and the notification: "42% · 3.1 MB / 12 MB · 1.8 MB/s". */
 export function describeProgress(d: Progress): string {
   const parts: string[] = [];
-  if (d.total) parts.push(`${localDigits(d.pct)}%`, `${formatBytes(d.got)} / ${formatBytes(d.total)}`); else if (d.got) parts.push(formatBytes(d.got));
+  if (d.total) parts.push(formatPercent(d.pct), `${formatBytes(d.got)} / ${formatBytes(d.total)}`); else if (d.got) parts.push(formatBytes(d.got));
   if (d.speed && d.speed > 0) parts.push(t('perSecond', { n: formatBytes(d.speed) }));
   // (Over how many connections at once: a file the server serves in ranges comes in several pieces together.)
   if ((d.connections ?? 1) > 1) parts.push(countConnections(d.connections!));

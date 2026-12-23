@@ -5,11 +5,11 @@
 // details, its tags, the files to fetch — or, for Shamela and the novels, its chapters, read from the site
 // or fetched whole for offline. A bell tells what came: new chapters for the novels of the library, newer
 // versions of the extensions.
-import { h, icon, iconButton, toast, openSheet, coverColors, pickButton, debounce } from '../ui/dom';
+import { h, icon, iconButton, nameAsked, toast, openSheet, coverColors, pickButton, debounce, confirmSheet, type IconName } from '../ui/dom';
 import { fits } from '../platform';
-import { t, localDigits, getLang, countChapters, countSeconds, countHours, countBooks, countVolumes, formatBytes } from '../i18n';
+import { t, localDigits, getLang, countChapters, countSeconds, countHours, countBooks, countVolumes, formatBytes, formatPercent, dateLocale, listSep, formatDate, iso, signed } from '../i18n';
 import { navigate, back } from '../router';
-import { db, uid, FAV_TAG, chapterRead, type Book, type TagDef } from '../db';
+import { db, uid, FAV_TAG, TOREAD_TAG, chapterRead, type Book, type TagDef } from '../db';
 import { importFiles, coverUrl } from '../library';
 import { setJump } from './reader';
 import { SourceError, type Source, type SourceBook, type SourceDetails, type SourceFilter, type FilterValues, type SourceTag, type SourceFile } from '../sources/types';
@@ -26,6 +26,7 @@ import { readStore } from '../sources/ext/sandbox';
 import { timeAgo, checkedLine, isTime, checkAll, lastReport, pendingCounts, folderNews, onUpdatesChanged, isChecking, askNotifyPermission, updatePrefs, setUpdatePref, checkEvery, setCheckEvery, retryFailed, dismissChapters, dismissVolumes, followedWorks, onFollowedChanged } from '../sources/updates';
 import { parseName } from '../sources/folder';
 import { onHoldOrContext } from '../ui/tags';
+import { langNameOf } from '../booklang';
 
 export const SOURCES: Source[] = [archiveSource, shamelaSource];
 const sourceById = (id: string) => SOURCES.find((s) => s.id === id);
@@ -270,9 +271,10 @@ function discoverBox(): HTMLElement {
       h('div', { class: 'migrate-hits' }, ...got[k].map((x) => {
         const [c1, c2] = coverColors(x.title);
         return h('button', { type: 'button', class: 'migrate-hit', title: x.alt ?? x.title, onclick: () => navigate(path(ALL, { q: x.title })) },
-          h('span', { class: 'migrate-cover', style: { background: `linear-gradient(160deg, ${c1}, ${c2})` } }, x.cover ? h('img', { src: x.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, x.score ? h('small', { class: 'discover-score' }, `${localDigits(x.score)}%`) : null),
+          h('span', { class: 'migrate-cover', style: { background: `linear-gradient(160deg, ${c1}, ${c2})` } }, x.cover ? h('img', { src: x.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null, x.score ? h('small', { class: 'discover-score' }, formatPercent(x.score)) : null),
           h('span', { class: 'migrate-name', dir: 'auto' }, x.title));
       })))));
+    if (!rows.childElementCount) rows.append(h('p', { class: 'hint' }, t('discoverOffline')));   // (no heading over nothing)
   }).catch(() => { rows.replaceChildren(h('p', { class: 'hint' }, t('discoverOffline'))); });
   return box;
 }
@@ -290,7 +292,7 @@ function shamelaStatus(): HTMLElement {
         : h('button', { type: 'button', class: 'btn small primary', onclick: () => void link.connect().catch((e) => toast(describe(e), 'error')) }, icon('user'), t('signIn'))));
     const st = await catalogueState();
     const row = h('div', { class: 'source-row' });
-    const status = h('small', null, st ? t('catalogueState', { n: localDigits(st.books), when: new Date(st.at).toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined) }) : t('catalogueNone'));
+    const status = h('small', null, st ? t('catalogueState', { n: localDigits(st.books), when: formatDate(st.at) }) : t('catalogueNone'));
     const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: true }, bar);
     const btn = h('button', { type: 'button', class: 'btn small' + (st ? '' : ' tonal'), onclick: async () => {
       btn.disabled = true; track.hidden = false; let live = true; const off = () => { live = false; }; window.addEventListener('hashchange', off, { once: true });
@@ -397,9 +399,9 @@ function extMenu(r: Repo, i: ExtItem, changed: () => void): void {
   const sh = openSheet(i.name, t('close'));
   sh.body.append(h('p', { class: 'hint', dir: 'ltr' }, i.site || i.url));
   const rows = h('div', { class: 'dest-list' });
-  void cachedVersion(r, i).then((v) => { if (v && v !== i.version) rows.prepend(h('button', { type: 'button', class: 'dest-row', onclick: async () => { sh.close(); try { await pluginCode(r, i, true); forgetHandle(sourceIdOf(r, i)); toast(t('extUpdated', { name: i.name })); changed(); } catch (e) { toast(describe(e), 'error'); } } }, icon('download'), h('span', { class: 'name' }, t('update'), ' ', h('small', null, `\u2066${v} → ${i.version}\u2069`)))); });
+  void cachedVersion(r, i).then((v) => { if (v && v !== i.version) rows.prepend(h('button', { type: 'button', class: 'dest-row', onclick: async () => { sh.close(); try { await pluginCode(r, i, true); forgetHandle(sourceIdOf(r, i)); toast(t('extUpdated', { name: i.name })); changed(); } catch (e) { toast(describe(e), 'error'); } } }, icon('download'), h('span', { class: 'name' }, t('update'), ' ', h('small', null, fromTo(v, i.version))))); });
   rows.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); navigate(path(sourceIdOf(r, i))); } }, icon('play'), h('span', { class: 'name' }, t('open'))));
-  rows.append(h('button', { type: 'button', class: 'dest-row danger', onclick: async () => { if (!confirm(t('removeExtConfirm', { name: i.name }))) return; sh.close(); await uninstallExtension(r, i); forgetHandle(sourceIdOf(r, i)); toast(t('extRemoved')); changed(); } }, icon('trash'), h('span', { class: 'name' }, t('removeExt'))));
+  rows.append(h('button', { type: 'button', class: 'dest-row danger', onclick: async () => { if (!await confirmSheet({ title: t('removeExt'), lines: [t('removeExtConfirm', { name: i.name })], ok: t('removeExt') })) return; sh.close(); await uninstallExtension(r, i); forgetHandle(sourceIdOf(r, i)); toast(t('extRemoved')); changed(); } }, icon('trash'), h('span', { class: 'name' }, t('removeExt'))));
   sh.body.append(rows);
 }
 /** Why an extension does not run here, in words. */
@@ -428,8 +430,8 @@ function extSearch(repos: Repo[], redraw: () => void, tree: HTMLElement): HTMLEl
     const i = e.item; const r = repos.find((x) => x.key === e.repoKey)!; const [c1, c2] = coverColors(i.name);
     const ic = h('span', { class: 'ext-icon', style: { background: `linear-gradient(160deg, ${c1}, ${c2})` } }, i.icon ? h('img', { src: i.icon, alt: '', loading: 'lazy', onerror: (ev: Event) => (ev.target as HTMLElement).remove() }) : icon('puzzle'));
     const row = h('div', { class: `ext-hit ${e.state}`, 'data-state': e.state }, ic,
-      h('span', { class: 'ext-text grow' }, h('b', { dir: 'auto' }, i.name), h('small', { dir: 'auto' }, `${e.lang} · ${i.version}${i.nsfw ? ' · 18+' : ''} · ${t('extFromRepo', { repo: e.repoName })}`), h('small', { class: 'ext-state' }, stateText[e.state])));
-    const act = (label: string, ic2: string, cls: string, go: (b: HTMLButtonElement) => Promise<void> | void) => { const b = h('button', { type: 'button', class: `btn small ${cls}` }, icon(ic2), label) as HTMLButtonElement; b.addEventListener('click', () => void go(b)); return b; };
+      h('span', { class: 'ext-text grow' }, h('b', { dir: 'auto' }, i.name), h('small', null, `${iso(e.lang)} · ${iso(i.version)}${i.nsfw ? ' · 18+' : ''} · ${t('extFromRepo', { repo: e.repoName })}`), h('small', { class: 'ext-state' }, stateText[e.state])));
+    const act = (label: string, ic2: IconName, cls: string, go: (b: HTMLButtonElement) => Promise<void> | void) => { const b = h('button', { type: 'button', class: `btn small ${cls}` }, icon(ic2), label) as HTMLButtonElement; b.addEventListener('click', () => void go(b)); return b; };
     if (e.state === 'not') row.append(act(t('add'), 'plus', 'primary', async (b) => { b.disabled = true; b.replaceChildren(h('span', { class: 'spinner small' })); try { await installExtension(r, i); toast(t('extAdded', { name: `⁨${i.name}⁩` }), 'info', 3000); settle(); } catch (er) { b.disabled = false; b.replaceChildren(icon('plus'), t('add')); toast(describe(er), 'error'); } }));
     else if (e.state === 'update') row.append(act(t('update'), 'download', 'primary', async (b) => { b.disabled = true; b.replaceChildren(h('span', { class: 'spinner small' })); try { await pluginCode(r, i, true); forgetHandle(sourceIdOf(r, i)); toast(t('extUpdated', { name: i.name })); settle(); } catch (er) { b.disabled = false; b.replaceChildren(icon('download'), t('update')); toast(describe(er), 'error'); } }));
     else if (e.state === 'installed') row.append(act(t('open'), 'play', 'tonal', () => navigate(path(sourceIdOf(r, i)))));
@@ -488,11 +490,11 @@ function extCard(r: Repo, i: ExtItem, redraw?: () => void): HTMLElement {
 function repoMenu(r: Repo, redraw: () => void): void {
   const sh = openSheet(r.name, t('close'));
   sh.body.append(h('p', { class: 'hint', dir: 'ltr' }, r.url));
-  sh.body.append(h('button', { type: 'button', class: 'btn tonal', onclick: async () => { sh.close(); try { const { updated } = await refreshRepo(r.key); toast(updated.length ? t('repoRefreshedUpdates', { n: localDigits(updated.length) }) : t('repoRefreshed')); } catch (e) { toast(describe(e), 'error'); } redraw(); } }, icon('refresh'), t('repoRefresh')));
+  sh.body.append(h('div', { class: 'actions-row' }, h('button', { type: 'button', class: 'btn tonal', onclick: async () => { sh.close(); try { const { updated } = await refreshRepo(r.key); toast(updated.length ? t('repoRefreshedUpdates', { n: localDigits(updated.length) }) : t('repoRefreshed')); } catch (e) { toast(describe(e), 'error'); } redraw(); } }, icon('refresh'), t('repoRefresh'))));
   const name = h('input', { type: 'text', value: r.name, dir: 'auto' }) as HTMLInputElement;
   sh.body.append(h('label', { class: 'field' }, h('span', null, t('repoName')), name));
   sh.actions.append(
-    h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (!confirm(t('removeRepoConfirm', { name: r.name }))) return; await removeRepo(r.key); sh.close(); redraw(); toast(t('repoRemoved')); } }, icon('trash'), t('removeRepo')),
+    h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (!await confirmSheet({ title: t('removeRepo'), lines: [t('removeRepoConfirm', { name: r.name })], ok: t('removeRepo') })) return; await removeRepo(r.key); sh.close(); redraw(); toast(t('repoRemoved')); } }, icon('trash'), t('removeRepo')),
     h('button', { type: 'button', class: 'btn primary', onclick: async () => { const n = name.value.trim(); if (n && n !== r.name) await renameRepo(r.key, n); sh.close(); redraw(); } }, icon('check'), t('done')));
 }
 /** The "+" sheet: an address — a repository's (read as an index of whichever app it comes from), one
@@ -576,7 +578,7 @@ function updatesSheet(after: () => void): void {
     const dismiss = (fn: () => Promise<void>) => iconButton('check', t('markSeen'), async () => { await fn(); void draw(); after(); });
     // New chapters, a row per novel: a tap reads them, the tick marks them seen.
     if (novels.length) {
-      body.append(h('div', { class: 'upd-head' }, h('h3', { class: 'section-title' }, t('newChapters')),
+      body.append(h('div', { class: 'list-head' }, h('h3', { class: 'section-title' }, t('newChapters')),
         h('button', { type: 'button', class: 'btn small text', onclick: async () => { for (const b of novels) await dismissChapters(b.id); void draw(); after(); } }, t('markAllSeen'))));
       const list = h('ul', { class: 'plain-list upd-list' });
       for (const b of novels) {
@@ -584,17 +586,17 @@ function updatesSheet(after: () => void): void {
         list.append(h('li', { class: 'upd-row' }, h('button', { type: 'button', class: 'upd-open', onclick: () => { sh.close(); navigate(`/read/${b.id}`); } },
           url ? h('img', { class: 'upd-cover', src: url, alt: '' }) : h('span', { class: 'upd-cover gen' }, icon('books')),
           h('span', { class: 'catalog-name' }, h('b', { dir: 'auto' }, b.title), h('small', null, countChapters(b.remote!.newChapters!), isTime(b.remote?.checkedAt) ? ` · ${ago(b.remote!.checkedAt!)}` : '')),
-          h('span', { class: 'badge new' }, `+${localDigits(String(b.remote!.newChapters))}`)), dismiss(() => dismissChapters(b.id))));
+          h('span', { class: 'badge new' }, signed(b.remote!.newChapters!))), dismiss(() => dismissChapters(b.id))));
       }
       body.append(list);
     }
     // New volumes of the series followed in the web folders: a row per series, opening its page.
     if (vols.length) {
-      body.append(h('div', { class: 'upd-head' }, h('h3', { class: 'section-title' }, t('notifyTitleVolumes')),
+      body.append(h('div', { class: 'list-head' }, h('h3', { class: 'section-title' }, t('notifyTitleVolumes')),
         h('button', { type: 'button', class: 'btn small text', onclick: async () => { for (const v of vols) await dismissVolumes(v.repoKey, v.series); void draw(); after(); } }, t('markAllSeen'))));
       const list = h('ul', { class: 'plain-list upd-list' });
       for (const v of vols) list.append(h('li', { class: 'upd-row' }, h('button', { type: 'button', class: 'upd-open', onclick: () => { sh.close(); navigate(path(`dir:${v.repoKey}`, { shelf: v.series })); } }, h('span', { class: 'upd-cover gen' }, icon('books')),
-        h('span', { class: 'catalog-name' }, h('b', { dir: 'auto' }, v.name), h('small', { dir: 'auto' }, `${v.repoName} · ${countVolumes(v.n)}${isTime(v.at) ? ` · ${ago(v.at)}` : ''}`)), h('span', { class: 'badge new' }, `+${localDigits(String(v.n))}`)), dismiss(() => dismissVolumes(v.repoKey, v.series))));
+        h('span', { class: 'catalog-name' }, h('b', { dir: 'auto' }, v.name), h('small', null, `${iso(v.repoName)} · ${countVolumes(v.n)}${isTime(v.at) ? ` · ${ago(v.at)}` : ''}`)), h('span', { class: 'badge new' }, signed(v.n))), dismiss(() => dismissVolumes(v.repoKey, v.series))));
       body.append(list);
     }
     // Extensions with a newer version: each updated with a tap, or all at once.
@@ -603,18 +605,18 @@ function updatesSheet(after: () => void): void {
       const updateOne = async (u: (typeof exts)[number]) => { const repo = (await listRepos()).find((r) => r.key === u.repoKey); const item = repo?.items.find((i) => i.id === u.pluginId); if (!repo || !item) throw new Error(t('extGone')); await pluginCode(repo, item, true); forgetHandle(sourceIdOf(repo, item)); u.done = true; };
       const all = h('button', { type: 'button', class: 'btn small text' }, t('updateAll')) as HTMLButtonElement;
       all.addEventListener('click', async () => { all.disabled = true; let n = 0; for (const u of exts) { try { await updateOne(u); n++; } catch { /* told in its row */ } } toast(t('extUpdatedN', { n: localDigits(n) })); void draw(); after(); });
-      body.append(h('div', { class: 'upd-head' }, h('h3', { class: 'section-title' }, t('extensionUpdates')), exts.length > 1 ? all : null));
+      body.append(h('div', { class: 'list-head' }, h('h3', { class: 'section-title' }, t('extensionUpdates')), exts.length > 1 ? all : null));
       for (const u of exts) {
         const row = h('li', { class: 'upd-row' });
         const upd = h('button', { type: 'button', class: 'btn small primary' }, icon('download'), t('update')) as HTMLButtonElement;
         upd.addEventListener('click', async () => { upd.disabled = true; try { await updateOne(u); row.remove(); toast(t('extUpdated', { name: u.name })); after(); } catch (e) { upd.disabled = false; toast(describe(e), 'error'); } });
-        row.append(h('span', { class: 'catalog-name grow' }, h('b', { dir: 'auto' }, u.name), h('small', null, `${u.repoName} · \u2066${u.from} → ${u.to}\u2069`)), upd);
+        row.append(h('span', { class: 'catalog-name grow' }, h('b', { dir: 'auto' }, u.name), h('small', null, `\u2068${u.repoName}\u2069 · ${fromTo(u.from, u.to)}`)), upd);
         list.append(row);
       }
       body.append(list);
     }
     const autoDone = (rep?.extensions ?? []).filter((u) => u.done);
-    if (autoDone.length) body.append(h('p', { class: 'hint' }, icon('check'), ' ', t('extUpdatedAutoN', { n: localDigits(autoDone.length), names: autoDone.slice(0, 3).map((u) => u.name).join(getLang() === 'ar' ? '، ' : ', ') })));
+    if (autoDone.length) body.append(h('p', { class: 'hint' }, icon('check'), ' ', t('extUpdatedAutoN', { n: localDigits(autoDone.length), names: autoDone.slice(0, 3).map((u) => u.name).join(listSep()) })));
     // What could not be checked: each with its reason, asked again on its own.
     if (rep?.failed.length) {
       body.append(h('h3', { class: 'section-title warn' }, t('checkFailedTitle')));
@@ -628,7 +630,7 @@ function updatesSheet(after: () => void): void {
     }
     if (!novels.length && !exts.length && !vols.length && !rep?.failed.length) body.append(h('div', { class: 'empty small' }, h('div', { class: 'glyph' }, icon('check')), h('p', null, t('nothingNew'))));
     // How the checks go: folded under «Settings», the same switches as everywhere.
-    const opts = h('details', { class: 'upd-settings' }, h('summary', null, icon('settings'), t('settings')));
+    const opts = h('details', { class: 'fold upd-settings' }, h('summary', null, icon('settings'), t('settings')));
     opts.append(h('div', { class: 'field' }, h('span', null, t('checkEvery')), pickButton(t('checkEvery'), [0, 1, 3, 6, 12, 24].map((n): [string, string] => [String(n), n ? (n === 24 ? t('everyDay') : n === 1 ? t('everyHour') : t('everyHours', { n: countHours(n) })) : t('neverAuto')]), String(every), (v) => { setCheckEvery(Number(v)); if (Number(v)) void askNotifyPermission().catch(() => false); void draw(); }, t('close'))));
     const sw = (label: string, on: boolean, set: (v: boolean) => void) => h('label', { class: 'switch-row' }, h('span', null, label), h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
     const pref = updatePrefs();
@@ -662,7 +664,7 @@ async function askPlacement(seriesKey: string, seriesName: string): Promise<Plac
   const had = placements.get(seriesKey); if (had) return had;
   if (localStorage.getItem('kr.addTagsAsk') === 'off') return {};
   const defs = (await db.getMeta<TagDef[]>('tags')) ?? [];
-  const names = [...new Set([...defs.map((d) => d.name), ...(await db.allBooks()).flatMap((b) => b.tags ?? [])])].filter((n) => n !== FAV_TAG);
+  const names = [...new Set([...defs.map((d) => d.name), ...(await db.allBooks()).flatMap((b) => b.tags ?? [])])].filter((n) => n !== FAV_TAG && n !== TOREAD_TAG);
   return new Promise<Placement>((resolve) => {
     const sh = openSheet(t('addToTags', { name: `\u2068${seriesName}\u2069` }), t('close'));
     const chosen = new Set<string>();
@@ -759,7 +761,7 @@ function volumeRow(src: Source, b: SourceBook, lib: Map<string, string>, observe
   const download = () => {
     const a = cur;
     const dl = h('button', { type: 'button', class: 'btn tonal small' }, icon('download'), h('span', null, t('download'))) as HTMLButtonElement;
-    const show = (p: { pct: number; got: number; total: number; speed?: number }) => dl.replaceChildren(icon('download'), h('span', null, p.total ? `${localDigits(p.pct)}%${p.speed ? ` · ${t('perSecond', { n: formatBytes(p.speed) })}` : ''}` : p.got ? formatBytes(p.got) : '…'));
+    const show = (p: { pct: number; got: number; total: number; speed?: number }) => dl.replaceChildren(icon('download'), h('span', null, p.total ? `${formatPercent(p.pct)}${p.speed ? ` · ${t('perSecond', { n: formatBytes(p.speed) })}` : ''}` : p.got ? formatBytes(p.got) : '…'));
     const go = async () => {
       dl.disabled = true;
       try {
@@ -778,7 +780,7 @@ function volumeRow(src: Source, b: SourceBook, lib: Map<string, string>, observe
   let token = 0;
   const draw = () => {
     const f = cur.file;
-    sub.textContent = [b.author, !chips && b.description ? b.description : '', f.size !== undefined ? formatBytes(f.size) : '', (b.year ?? '').replace(/[ T]\d{1,2}:\d{2}.*$/, '')].filter(Boolean).join(' · ');
+    sub.textContent = [b.author && iso(b.author), !chips && b.description ? iso(b.description) : '', f.size !== undefined ? formatBytes(f.size) : '', (b.year ?? '').replace(/[ T]\d{1,2}:\d{2}.*$/, '')].filter(Boolean).join(' · ');
     const have = lib.get(cur.id);
     actions.replaceChildren(have ? openBtn(have) : download());
     if (chips) chips.querySelectorAll('.chip').forEach((c, i) => { c.classList.toggle('on', alts[i] === cur); c.setAttribute('aria-selected', String(alts[i] === cur)); if (lib.has(alts[i].id)) c.classList.add('have'); });
@@ -843,7 +845,7 @@ function tagsBlock(src: Source, b: SourceBook): HTMLElement {
   if (!tags.length && !spoilers.length) return box;
   const kindOf = (c?: string) => { const k = (c ?? '').split('-')[0]; return ['Theme', 'Cast', 'Setting', 'Demographic', 'Technical', 'Sexual Content'].includes(k) ? k : 'Other'; };
   const ORDER = ['Theme', 'Cast', 'Setting', 'Demographic', 'Technical', 'Sexual Content', 'Other'];
-  const pct = (r: number) => `${localDigits(r)}%`;
+  const pct = (r: number) => formatPercent(r);
   const all = h('div', { class: 'tag-groups', hidden: true });
   const byKind = new Map<string, typeof tags>();
   for (const x of tags) { const k = kindOf(x.category); (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(x); }
@@ -897,7 +899,7 @@ function seriesHead(src: Source, b: SourceBook, lib: Map<string, string>, observ
     try {
       const id = `f:${f.id}`;
       const place = b.id !== 'a:' ? await askPlacement(`${src.id}|${b.title}`, b.title) : {};
-      const book = await fetchVolume(src, id, (f.name ?? f.id).replace(/\.[a-z0-9]{1,5}$/i, ''), f, (p) => { next.replaceChildren(icon('download'), h('span', null, p.total ? `${localDigits(p.pct)}%` : '…')); }, b.id !== 'a:' ? { name: b.title, index: parseName(f.name ?? f.id).num, source: src.id, shelf: b.id.slice(2) } : undefined, place.tags, place.deviceOnly);
+      const book = await fetchVolume(src, id, (f.name ?? f.id).replace(/\.[a-z0-9]{1,5}$/i, ''), f, (p) => { next.replaceChildren(icon('download'), h('span', null, p.total ? formatPercent(p.pct) : '…')); }, b.id !== 'a:' ? { name: b.title, index: parseName(f.name ?? f.id).num, source: src.id, shelf: b.id.slice(2) } : undefined, place.tags, place.deviceOnly);
       lib.set(id, book.id); rows.get(id)?.(book.id); toast(t('addedToLibrary'));
     } catch (e) { toast(describe(e), 'error'); }
     finally { next.disabled = false; label(); labelNext(); }
@@ -913,7 +915,7 @@ function seriesHead(src: Source, b: SourceBook, lib: Map<string, string>, observ
     const pct = new Map<string, number>();
     const say = () => {
       const got = [...pct.values()].reduce((a, x) => a + x, 0) / Math.max(1, todo.length);
-      run.text = `${t('fetchingVolume', { n: localDigits(Math.min(todo.length, done + failed.length + 1)), total: localDigits(todo.length) })} · ${localDigits(Math.round(got))}%${failed.length ? ` · ${t('volumesFailedN', { n: countVolumes(failed.length) })}` : ''}`;
+      run.text = `${t('fetchingVolume', { n: localDigits(Math.min(todo.length, done + failed.length + 1)), total: localDigits(todo.length) })} · ${formatPercent(Math.round(got))}${failed.length ? ` · ${t('volumesFailedN', { n: countVolumes(failed.length) })}` : ''}`;
       run.on?.(run.text);
     };
     try {
@@ -935,7 +937,7 @@ function seriesHead(src: Source, b: SourceBook, lib: Map<string, string>, observ
       }));
       seriesRuns.delete(runKey); run.done?.();
       if (done) toast(place.deviceOnly ? t('savedToDevice', { name: countVolumes(done) }) : t('volumesAdded', { n: countVolumes(done), folder: `\u2068${b.title}\u2069` }), 'info', 4000);
-      if (failed.length) { status.hidden = false; status.textContent = `${t('volumesFailed', { n: countVolumes(failed.length) })}: ${failed.join(getLang() === 'ar' ? '، ' : ', ')} — ${describe(lastErr)}`; toast(t('volumesFailed', { n: countVolumes(failed.length) }), 'error', 6000); }
+      if (failed.length) { status.hidden = false; status.textContent = `${t('volumesFailed', { n: countVolumes(failed.length) })}: ${failed.join(listSep())} — ${describe(lastErr)}`; toast(t('volumesFailed', { n: countVolumes(failed.length) }), 'error', 6000); }
     } catch (e) { seriesRuns.delete(runKey); toast(describe(e), 'error'); run.done?.(); status.hidden = false; status.textContent = describe(e); }
   });
   const byline = h('p', { class: 'src-author-line', dir: 'auto', hidden: true });
@@ -1144,7 +1146,7 @@ function browseView(src: Source, q: string, shelf: string | undefined, tags: str
     const el = h('button', { type: 'button', class: 'src-card' + (b.look ? ` ${b.look}` : ''), title: b.title, onclick: () => navigate(b.openShelf !== undefined ? path(src.id, { shelf: b.openShelf }) : bookPath(src.id, b.id)) },
       cover,
       b.badge ? h('span', { class: 'src-badge left' }, b.badge) : null,
-      b.lang ? h('span', { class: 'src-badge right' }, b.lang.length > 3 ? b.lang.slice(0, 3) : b.lang.toUpperCase()) : null,
+      b.lang ? h('span', { class: 'src-badge right' }, langNameOf(b.lang, getLang())) : null,
       h('span', { class: 'src-title', dir: 'auto' }, b.title),
       b.author ? h('span', { class: 'src-author', dir: 'auto' }, b.author) : null,
       formatMarks(b.formats),
@@ -1159,7 +1161,7 @@ function browseView(src: Source, q: string, shelf: string | undefined, tags: str
       const mine = inShelf(lib, b.openShelf);
       // (New volumes as they are now: a series seen since the shelf was drawn has none any more.)
       const fresh = src.freshNow?.(b.openShelf) ?? b.fresh ?? 0;
-      const freshMark = () => (fresh ? h('span', { class: 'fresh-mark', title: t('notifyTitleVolumes') }, `+${localDigits(fresh)}`) : null);
+      const freshMark = () => (fresh ? h('span', { class: 'fresh-mark', title: t('notifyTitleVolumes') }, signed(fresh)) : null);
       if (fresh) cover.append(freshMark()!);
       let badged = false;
       const fill = (p: { cover?: string; count?: number } | null) => {
@@ -1366,7 +1368,7 @@ function filterSheet(src: Source, current: FilterValues, apply: (v: FilterValues
   };
   const row = (f: SourceFilter): HTMLElement => {
     if (f.kind === 'toggle') return h('label', { class: 'switch-row' }, h('span', { dir: 'auto' }, f.label), h('input', { type: 'checkbox', checked: vals[f.id] !== false && vals[f.id] !== undefined ? !!vals[f.id] : f.value, onchange: (e: Event) => { vals[f.id] = (e.target as HTMLInputElement).checked; } }));
-    if (f.kind === 'text') return h('label', { class: 'field' }, h('span', { dir: 'auto' }, f.label), h('input', { type: 'text', value: String(vals[f.id] ?? ''), placeholder: f.placeholder ?? '', dir: 'auto', oninput: (e: Event) => { vals[f.id] = (e.target as HTMLInputElement).value; } }));
+    if (f.kind === 'text') return h('label', { class: 'field' }, h('span', { dir: 'auto' }, f.label), nameAsked(h('input', { type: 'text', value: String(vals[f.id] ?? ''), dir: 'auto', oninput: (e: Event) => { vals[f.id] = (e.target as HTMLInputElement).value; } }), f.placeholder ?? ''));
     if (f.kind === 'sort') {
       const cur = () => String(vals[f.id] ?? f.value);
       let sec: HTMLElement & { refresh?: () => void };
@@ -1407,7 +1409,7 @@ function filterSheet(src: Source, current: FilterValues, apply: (v: FilterValues
           const by = new Map<string, HTMLElement[]>();
           f.options.forEach((o, i) => { const c = o.label.trim()[0]?.toUpperCase() ?? '#'; const k = /[0-9]/.test(c) ? '0–9' : /[A-Z]/.test(c) ? c : '#'; (by.get(k) ?? by.set(k, []).get(k)!).push(rows[i]); });
           groups = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, rs]) => {
-            const g = h('details', { class: 'fs-letter' }, h('summary', null, k), ...rs);
+            const g = h('details', { class: 'fold fs-letter' }, h('summary', null, k), ...rs);
             return g;
           });
         }
@@ -1507,8 +1509,8 @@ function detailsView(src: Source, id: string, hnd?: Handle): HTMLElement & { dis
       h('div', { class: 'src-head-text' },
         copyOnHold(h('h2', { dir: 'auto' }, d.title)),
         d.author ? h('p', { class: 'src-author-line', dir: 'auto' }, d.author) : null,
-        h('div', { class: 'src-chips' }, ...[d.year, d.lang, d.pages ? (hnd ? countChapters(d.pages) : t('pagesN', { n: localDigits(d.pages) })) : '', d.volumes?.length ? t('volumesN', { n: localDigits(d.volumes.length) }) : '', d.badge].filter(Boolean).map((x) => h('span', { class: 'src-chip' }, x!))),
-        d.url ? h('a', { class: 'src-site', href: d.url, target: '_blank', rel: 'noopener' }, icon('external'), ' ', src.site.replace(/^https?:\/\//, '')) : null));
+        h('div', { class: 'src-chips' }, ...[d.year, d.lang ? langNameOf(d.lang, getLang()) : '', d.pages ? (hnd ? countChapters(d.pages) : t('pagesN', { n: localDigits(d.pages) })) : '', d.volumes?.length ? t('volumesN', { n: localDigits(d.volumes.length) }) : '', stateWord(d.badge)].filter(Boolean).map((x) => h('span', { class: 'src-chip' }, x!))),
+        d.url ? h('a', { class: 'src-site', href: d.url, target: '_blank', rel: 'noopener' }, icon('external'), ' ', h('bdi', { dir: 'ltr' }, src.site.replace(/^https?:\/\/|\/$/g, ''))) : null));
     body.append(head);
     const actions = h('div', { class: 'src-actions' }); body.append(actions);
     if (hnd) await novelActions(actions, d, hnd, () => gone);
@@ -1569,8 +1571,8 @@ async function duplicatesFirst(title: string): Promise<boolean> {
   const dup = (await db.allBooks()).filter((x) => similar(x.title, title)).slice(0, 6); if (!dup.length) return true;
   return new Promise<boolean>((resolve) => {
     const sh = openSheet(t('possibleDuplicates'), t('close')); let done = false; const end = (v: boolean) => { if (done) return; done = true; resolve(v); };
-    sh.body.append(h('p', { class: 'hint' }, t('possibleDuplicatesHint')), h('div', { class: 'dest-list' }, ...dup.map((x) => h('button', { type: 'button', class: 'dest-row', onclick: () => { end(false); sh.close(); navigate(x.format === 'series' && x.remote?.link ? x.remote.link : `/read/${x.id}`); } }, icon('book'), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, x.title), x.author ? h('small', { class: 'src', dir: 'auto' }, x.author) : null)))));
-    sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => { end(false); sh.close(); } }, t('cancel')), h('button', { type: 'button', class: 'btn primary', onclick: () => { end(true); sh.close(); } }, icon('plus'), t('addAnyway')));
+    sh.body.append(h('p', { class: 'hint' }, t('possibleDuplicatesHint')), h('div', { class: 'dest-list' }, ...dup.map((x) => h('button', { type: 'button', class: 'dest-row', onclick: () => { end(false); sh.close(); navigate(x.format === 'series' && x.remote?.link ? x.remote.link : `/read/${x.id}`); } }, icon('books'), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, x.title), x.author ? h('small', { class: 'src', dir: 'auto' }, x.author) : null)))));
+    sh.actions.append(h('button', { type: 'button', class: 'btn', onclick: () => { end(false); sh.close(); } }, t('cancel')), h('button', { type: 'button', class: 'btn primary', onclick: () => { end(true); sh.close(); } }, icon('plus'), t('addAnyway')));
     void import('../ui/pdftools').then((m) => m.onSheetClosed(sh.el, () => end(false)));
   });
 }
@@ -1602,7 +1604,7 @@ async function quickAdd(src: Source, b: SourceBook, lib: Map<string, string>, hn
   sh.body.style.fontFamily = 'var(--font-ui)';
   if (b.author) sh.body.append(h('p', { class: 'hint', dir: 'auto' }, b.author));
   const list = h('div', { class: 'dest-list' }); sh.body.append(list);
-  const row = (ic: string, label: string, fn: () => void | Promise<void>, cls = '') => list.append(h('button', { type: 'button', class: `dest-row ${cls}`, onclick: () => { sh.close(); void Promise.resolve(fn()).catch((e) => { if (!/^(cancelled|deviceOnly)$/.test((e as Error)?.message ?? '')) toast(describe(e), 'error'); }); } }, icon(ic), h('span', { class: 'name', dir: 'auto' }, label)));
+  const row = (ic: IconName, label: string, fn: () => void | Promise<void>, cls = '') => list.append(h('button', { type: 'button', class: `dest-row ${cls}`, onclick: () => { sh.close(); void Promise.resolve(fn()).catch((e) => { if (!/^(cancelled|deviceOnly)$/.test((e as Error)?.message ?? '')) toast(describe(e), 'error'); }); } }, icon(ic), h('span', { class: 'name', dir: 'auto' }, label)));
   const inLib = lib.get(b.id) ?? (b.alts ?? []).map((a) => lib.get(a.id)).find(Boolean);
   if (inLib) row('play', `${t('inLibrary')} · ${t('open')}`, () => navigate(`/read/${inLib}`));
   // (The card's cover, on its own: Mihon's cover view, from the shelf.)
@@ -1669,7 +1671,7 @@ function fileActions(box: HTMLElement, src: Source, d: SourceDetails): void {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
-        const progress = (p: { pct: number; got: number; total: number; speed?: number }) => { btn.replaceChildren(icon('download'), h('span', { class: 'grow' }, p.total ? `${localDigits(p.pct)}% · ${formatBytes(p.got)} / ${formatBytes(p.total)}${p.speed ? ` · ${t('perSecond', { n: formatBytes(p.speed) })}` : ''}` : p.got ? formatBytes(p.got) : `${label}…`)); };
+        const progress = (p: { pct: number; got: number; total: number; speed?: number }) => { btn.replaceChildren(icon('download'), h('span', { class: 'grow' }, p.total ? `${formatPercent(p.pct)} · ${formatBytes(p.got)} / ${formatBytes(p.total)}${p.speed ? ` · ${t('perSecond', { n: formatBytes(p.speed) })}` : ''}` : p.got ? formatBytes(p.got) : `${label}…`)); };
         // (A web folder's file is remembered as coming from there, so its row and page say "Open" after.)
         const added = folder ? [await fetchVolume(src, d.id, d.title, f, progress)] : await importFiles([await fetchOne(f, progress, name)]);
         if (!added.length) throw new Error(t('convertFailed'));
@@ -1761,7 +1763,7 @@ async function novelActions(box: HTMLElement, d: SourceDetails, hnd: Handle, gon
     const at = book?.progress ? file?.chapters[book.progress.toc ?? -1]?.name : undefined;
     row.append(h('button', { type: 'button', class: 'btn primary src-file', onclick: () => void open().catch((e) => toast(describe(e), 'error')) }, icon('play'), h('span', { class: 'grow', dir: 'auto' }, at ? `${t('resume')} · ${at}` : book ? t('open') : t('readOnline'))));
     if (!book && twin) box.append(h('div', { class: 'dup-note' }, icon('books'), h('span', { class: 'grow', dir: 'auto' }, twinFrom ? t('dupInLibraryFrom', { source: twinFrom }) : t('dupInLibrary')), h('button', { type: 'button', class: 'btn text small', onclick: () => navigate(`/read/${twin.id}`) }, t('openIt'))));
-    if (!book) row.append(h('button', { type: 'button', class: 'btn tonal src-file', onclick: async () => { if (twin && !confirm(twinFrom ? t('dupAddConfirmFrom', { source: twinFrom }) : t('dupAddConfirm'))) return; try { book = await addNovelToLibrary(novel, await coverBlob(d.cover, hnd)); toast(t('addedToLibrary')); void draw(); } catch (e) { toast(describe(e), 'error'); } } }, icon('plus'), h('span', { class: 'grow' }, t('addToLibrary'))));
+    if (!book) row.append(h('button', { type: 'button', class: 'btn tonal src-file', onclick: async () => { if (twin && !await confirmSheet({ title: t('addToLibrary'), lines: [twinFrom ? t('dupAddConfirmFrom', { source: twinFrom }) : t('dupAddConfirm')], ok: t('addToLibrary'), plain: true, icon: 'plus' })) return; try { book = await addNovelToLibrary(novel, await coverBlob(d.cover, hnd)); toast(t('addedToLibrary')); void draw(); } catch (e) { toast(describe(e), 'error'); } } }, icon('plus'), h('span', { class: 'grow' }, t('addToLibrary'))));
     const have = file?.content ? Object.keys(file.content).length : 0;
     const total = file?.chapters.length ?? novel.chapters.length;
     const offline = book && !book.remote?.online;
@@ -1769,7 +1771,7 @@ async function novelActions(box: HTMLElement, d: SourceDetails, hnd: Handle, gon
     const dl = downloads.get(dkey);
     if (offline) row.append(h('span', { class: 'hint src-offline' }, icon('check'), ` ${t('offlineReady')}`));
     else {
-      const bar = h('span'); const track = h('div', { class: 'progress-bar' }, bar);
+      const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: !dl }, bar);
       const label = h('span', { class: 'grow' }, dl ? t('fetchingChapters', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchChaptersRest', { n: localDigits(have), total: countChapters(total) }) : t('fetchChapters', { n: countChapters(total) }));
       const btn = h('button', { type: 'button', class: 'btn tonal src-file' }, icon(dl ? 'stop' : 'download'), label) as HTMLButtonElement;
       if (dl) bar.style.width = `${(dl.done / dl.total) * 100}%`;
@@ -1952,9 +1954,17 @@ function novelChapters(d: SourceDetails, hnd: Handle): HTMLElement {
   void refreshHave().then(() => draw(find.value));
   return box;
 }
+/** What a source says of a work in its own code words — its publishing stands («Ongoing»), or that it is only lent —
+ *  in the interface's words; anything else as it came. */
+function stateWord(badge?: string): string {
+  const key = ({ ongoing: 'alm_RELEASING', completed: 'alm_FINISHED', 'publishing finished': 'alm_FINISHED', 'on hiatus': 'alm_HIATUS', cancelled: 'alm_CANCELLED', 'borrow only': 'borrowOnlyMark' } as Record<string, 'alm_RELEASING' | 'alm_FINISHED' | 'alm_HIATUS' | 'alm_CANCELLED' | 'borrowOnlyMark' | undefined>)[(badge ?? '').trim().toLowerCase()];
+  return key ? t(key) : /^unknown$/i.test(badge ?? '') ? '' : badge ?? '';
+}
+/** Two versions, the old one first and the arrow pointing at the new one, in a right-to-left line too. */
+const fromTo = (a: string, b: string): string => `\u2066${a} → ${b}\u2069`;
 function shortDate(s: string): string {
   const d = new Date(s); if (isNaN(d.getTime())) return s.length > 16 ? '' : s;
-  return d.toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined, { year: '2-digit', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(dateLocale(), { year: '2-digit', month: 'short', day: 'numeric' });
 }
 
 /** Shamela: read from the site, keep in the library, fetch whole for offline — and search inside the book. */
@@ -1979,7 +1989,7 @@ async function shamelaActions(box: HTMLElement, d: SourceDetails, id: string, go
     const dl = downloads.get(bookId);
     if (offline) row.append(h('span', { class: 'hint src-offline' }, icon('check'), ` ${t('offlineReady')}`));
     else {
-      const bar = h('span'); const track = h('div', { class: 'progress-bar' }, bar); const label = h('span', { class: 'grow' }, dl ? t('fetchingPages', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchOfflineRest', { n: localDigits(have), total: localDigits(info!.pages) }) : t('fetchOffline', { n: localDigits(info!.pages) }));
+      const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: !dl }, bar); const label = h('span', { class: 'grow' }, dl ? t('fetchingPages', { n: localDigits(dl.done), total: localDigits(dl.total) }) : have ? t('fetchOfflineRest', { n: localDigits(have), total: localDigits(info!.pages) }) : t('fetchOffline', { n: localDigits(info!.pages) }));
       const btn = h('button', { type: 'button', class: 'btn tonal src-file' }, icon(dl ? 'stop' : 'download'), label) as HTMLButtonElement;
       if (dl) { bar.style.width = `${(dl.done / dl.total) * 100}%`; }
       btn.addEventListener('click', async () => {

@@ -1,0 +1,10 @@
+# chapter numbers	how many there are	in words
+12	1	Chapter 12
+12,13,14	3	Chapters 12–14
+8,10,12,13	4	Chapters 8, 10, 12–13
+10.5	1	Chapter 10.5
+13,12,10.5	3	Chapters 10.5, 12–13
+1,3,5,7,9	5	5 new chapters
+1	40	40 new chapters
+	1	1 new chapter
+	2	2 new chapters

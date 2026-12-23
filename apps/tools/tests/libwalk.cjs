@@ -80,7 +80,8 @@ const small = (sel, min) => `[...document.querySelectorAll(${JSON.stringify(sel)
       await surface(p, tag, '.hl-sheet', 'home layout editor'); await shot(p, `home-layout-pc-${lang}`);
       const target = hl.k[3];
       await p.focus(`.hl-row[data-k="${target}"] .hl-handle`); await p.keyboard.press('Alt+ArrowUp'); await p.waitForTimeout(200);
-      const moved = await p.evaluate((k) => ({ list: [...document.querySelectorAll('.hl-row')].map((r) => r.dataset.k).indexOf(k), page: [...document.querySelectorAll('.dc-page > [data-row]')].map((r) => r.dataset.row).indexOf(k), focus: document.activeElement.closest('.hl-row')?.dataset.k }), target);
+      // (A row that came to the page after the list was opened — «How long do you have?» — is not in the list yet: not counted.)
+      const moved = await p.evaluate((k) => ({ list: [...document.querySelectorAll('.hl-row')].map((r) => r.dataset.k).indexOf(k), page: [...document.querySelectorAll('.dc-page > [data-row]')].map((r) => r.dataset.row).filter((x) => document.querySelector(`.hl-row[data-k="${x}"]`)).indexOf(k), focus: document.activeElement.closest('.hl-row')?.dataset.k }), target);
       ok(`${tag}: Alt+↑ moves a row up — the list and the page follow, the focus stays on it`, moved.list === 2 && moved.page === 2 && moved.focus === target, moved);
       await p.focus(`.hl-row[data-k="${hl.k[1]}"] .hl-handle`); await p.keyboard.press('Alt+ArrowUp'); await p.waitForTimeout(150);
       ok(`${tag}: nothing goes above the locked row`, await p.evaluate(() => document.querySelectorAll('.hl-row')[0].dataset.k === 'cont'));

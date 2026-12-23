@@ -10,7 +10,7 @@ import type { EngineSource } from '../../manga/engine';
 import type { LibraryChange } from '../../manga/keep';
 import { NOTE_MAX, setNote, setOwnInterval } from '../../manga/known';
 import { addCategory, categories, libraryPort, orderCategories, removeCategory, renameCategory, setCategories } from '../../manga/library';
-import { mayShow } from '../../manga/policy';
+import { mayShow, rowsShown } from '../../manga/policy';
 import { recategorised, sharedCategories, shelfPrefs, type Three } from '../../manga/shelf';
 import type { LibraryEntry, Work } from '../../manga/types';
 import { mangaUpdates } from '../../manga/updateRun';
@@ -67,14 +67,15 @@ export function intervalSheet(key: string, now: number | undefined, done: () => 
 
 /* ---------- what is checked, and when ---------- */
 /** (Asked for when he turns it on, never before.) */
-const allowed = async (): Promise<void> => { const { askNotify } = await import('../../tv/alerts'); if (!await askNotify().catch(() => false)) toast(t('alertDenied'), 'error', 5000); };
+const allowed = async (): Promise<void> => { await (await import('../../notify/notify')).wantAccess().catch(() => false); };
 export function updateSettings(): void {
   const sh = openSheet(t('mlUpdSet'), t('close')); sh.el.classList.add('ml-sheet'); const body = h('div', { class: 'ml-set' }); sh.body.append(body); const edit = (patch: Partial<UpdatePrefs>): void => { updatePrefs.edit((p) => ({ ...p, ...patch })); };
+  const when = h('small', null, t('mlUpdOpen')); void import('../checksCard').then((m) => m.whenSaid()).then((x) => { when.textContent = x; }).catch(() => undefined);
   const draw = (): void => {
-    const p = updatePrefs.get(), cats = [...categories(), { id: '', name: t('mlNoCat') }]; const sw = (k: 'wifi' | 'unmetered' | 'charging' | 'unread' | 'finished' | 'unstarted' | 'early' | 'facts' | 'notify', label: Key, note?: Key): HTMLElement => switchRow(t(label), p[k], (on) => { edit({ [k]: on }); if (k === 'notify' && on) void allowed(); }, note ? t(note) : undefined, k); const sec = (title: Key, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'ml-sec' }, h('h4', null, t(title)), ...kids);
+    const p = updatePrefs.get(), cats = [...categories(), { id: '', name: t('mlNoCat') }]; const sw = (k: 'wifi' | 'unmetered' | 'charging' | 'battery' | 'unread' | 'finished' | 'unstarted' | 'early' | 'facts' | 'notify', label: Key, note?: Key): HTMLElement => switchRow(t(label), p[k], (on) => { edit({ [k]: on }); if (k === 'notify' && on) void allowed(); }, note ? t(note) : undefined, k); const sec = (title: Key, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'ml-sec' }, h('h4', null, t(title)), ...kids);
     const turned = (id: string, out: boolean): void => { const has = (l: readonly string[]): boolean => l.includes(id), rid = (l: readonly string[]): string[] => l.filter((x) => x !== id), c = updatePrefs.get().cats; edit({ cats: out ? { in: rid(c.in), out: has(c.out) ? rid(c.out) : [...c.out, id] } : has(c.in) ? { in: rid(c.in), out: [...c.out, id] } : has(c.out) ? { in: c.in, out: rid(c.out) } : { in: [...c.in, id], out: c.out } }); draw(); };
-    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery'), p.every ? h('small', null, t('mlUpdOpen')) : null), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
-      ...(p.every ? [sw('wifi', 'wifiOnly'), sw('unmetered', 'mlUnmetered'), sw('charging', 'mlCharging'), sw('notify', 'mlNotify')] : []), ...(categories().length ? [sec('mlUpdCats', h('div', { class: 'mf-row' }, ...cats.map((c) => triChip(`cat:${c.id || 'none'}`, c.name, p.cats.in.includes(c.id) ? 1 : p.cats.out.includes(c.id) ? -1 : undefined, { tap: () => turned(c.id, false), out: () => turned(c.id, true) }))))] : []),
+    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery'), p.every ? when : null), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
+      ...(p.every ? [sw('wifi', 'wifiOnly'), sw('unmetered', 'mlUnmetered'), sw('charging', 'mlCharging'), sw('battery', 'mlBattery'), sw('notify', 'mlNotify')] : []), ...(categories().length ? [sec('mlUpdCats', h('div', { class: 'mf-row' }, ...cats.map((c) => triChip(`cat:${c.id || 'none'}`, c.name, p.cats.in.includes(c.id) ? 1 : p.cats.out.includes(c.id) ? -1 : undefined, { tap: () => turned(c.id, false), out: () => turned(c.id, true) }))))] : []),
       sec('mlSkip', sw('finished', 'mlSkip_finished'), sw('early', 'mlSkip_early', 'mlSkipEarlyNote'), sw('unread', 'mlSkip_unread'), sw('unstarted', 'mlSkip_unstarted')), sec('mlAlso', sw('facts', 'mlFacts')));
   }; draw();
 }
@@ -88,7 +89,7 @@ export function resultsSheet(o: Results): void {
   const row = (w: Work, title: string, sub: string, run?: () => void): HTMLElement => h('button', { type: 'button', class: 'ml-mi ml-res', onclick: () => { if (run) { sh.close(); run(); } } }, cover({ key: w.key, work: w, title }), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, title), h('small', { dir: 'auto' }, sub)));
   const here = (w: Work | undefined): w is Work => !!w && mayShow({ ...w, mine: true }, 'library'); const bad = s.troubles.map((x) => ({ ...x, works: x.works.filter((k) => here(o.entry(k)?.work)) })).filter((x) => x.works.length); const left = s.skipped.filter((x) => here(o.entry(x.key)?.work)); let tab: Tab = s.chapters ? 'new' : bad.length ? 'bad' : 'left';
   const more = <T>(list: readonly T[], make: (x: T) => HTMLElement, step = 40): HTMLElement => { const el = h('div', { class: 'ml-rows' }); let n = 0; const next = (): void => { el.querySelector('.ml-morebtn')?.remove(); el.append(...list.slice(n, n + step).map(make)); n += step; if (n < list.length) el.append(h('button', { type: 'button', class: 'btn text ml-morebtn', onclick: next }, t('mlMoreOf', { n: num(list.length - n) }))); }; next(); return el; };
-  const found = async (): Promise<{ w: Work; l: LogRow[] }[]> => { const log = await updatesLog().catch((): LogRow[] => []); const by = new Map<string, LogRow[]>(); for (const r of log) if (r.f >= s.at) { const l = by.get(r.w); if (l) l.push(r); else by.set(r.w, [r]); } return [...by].map(([k, l]) => ({ w: o.entry(k)?.work ?? l[0].c, l })).filter((x): x is { w: Work; l: LogRow[] } => here(x.w)); };
+  const found = async (): Promise<{ w: Work; l: LogRow[] }[]> => { const log = rowsShown(await updatesLog().catch((): LogRow[] => []), (r) => o.entry(r.w)?.work ?? r.c, (r) => r.t); const by = new Map<string, LogRow[]>(); for (const r of log) if (r.f >= s.at) { const l = by.get(r.w); if (l) l.push(r); else by.set(r.w, [r]); } return [...by].map(([k, l]) => ({ w: o.entry(k)?.work ?? l[0].c, l })).filter((x): x is { w: Work; l: LogRow[] } => here(x.w)); };
   const draw = async (): Promise<void> => {
     const at = tab; if (at === 'new') {
       const list = await found(); if (tab !== at) return;

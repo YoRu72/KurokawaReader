@@ -6,12 +6,13 @@ import { slimNow } from '../slim';
 import { aiTtsSupported } from '../ai';
 import { h, clear, icon, pickButton, pickSheet, askText } from './dom';
 import { colorField } from './colorpicker';
-import { t, countMinutes, localDigits, dateLocale, formatBytes } from '../i18n';
+import { t, countMinutes, localDigits, dateLocale, formatBytes, formatPercent } from '../i18n';
 import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
 import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type LatinFont, type ArabicFont, type CjkFont, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
-import { fontsSync } from '../fonts';
+import { fontsSync, wearFont, type FontScript } from '../fonts';
+import { lackCount, onOpenBook } from '../fontfind/open';
 import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, type ExtraFont } from '../fontextras';
 import { placedItemsEditor } from './placeditems';
 import { buttonsField } from './buttonsheet';
@@ -57,10 +58,10 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   // A night theme between two hours.
   grid.append(toggle([t('nightSchedule'), 'nightSchedule'], s.nightSchedule, (v) => { updateSettings({ nightSchedule: v }); rerender(); }));
   if (s.nightSchedule) {
-    const timeIn = (v: string, on: (v: string) => void) => { const i = h('input', { type: 'time', value: v, class: 'tool-range', style: { width: '110px' } }) as HTMLInputElement; i.addEventListener('change', () => { if (i.value) on(i.value); }); return i; };
+    const timeIn = (v: string, on: (v: string) => void) => { const i = h('input', { type: 'time', value: v, class: 'tool-range night-time' }) as HTMLInputElement; i.addEventListener('change', () => { if (i.value) on(i.value); }); return i; };
     grid.append(h('div', { class: 'row' }, labelEl([t('nightFrom'), 'nightFrom']), timeIn(s.nightFrom, (v) => updateSettings({ nightFrom: v })), labelEl([t('nightTo'), 'nightTo']), timeIn(s.nightTo, (v) => updateSettings({ nightTo: v }))));
     const dark = themes.filter(([id]) => !['sepia', 'paper', 'light', 'mintpaper', 'rosepaper', 'sand', 'lavender', 'sky', 'solarlight', 'cream', 'peach'].includes(id));
-    grid.append(h('div', { class: 'row' }, labelEl([t('nightTheme'), 'nightTheme']), h('div', { class: 'theme-swatches small' }, ...dark.map(([id, label, bg, fg]) => h('button', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(s.nightTheme === id), style: { background: bg, color: fg }, onclick: () => { updateSettings({ nightTheme: id }); rerender(); } }, 'A')))));
+    grid.append(h('div', { class: 'field' }, labelEl([t('nightTheme'), 'nightTheme']), h('div', { class: 'theme-swatches small' }, ...dark.map(([id, label, bg, fg]) => h('button', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(s.nightTheme === id), style: { background: bg, color: fg }, onclick: () => { updateSettings({ nightTheme: id }); rerender(); } }, 'A')))));
   }
   // (Colours set while one of the saved themes is in force are kept in it.)
   const keepMine = (patch: Partial<{ bg: string; fg: string; link: string; sel: string }>) => { const cur = getSettings(); if (cur.theme === 'custom' && cur.myTheme) updateSettings({ myThemes: cur.myThemes.map((m) => (m.id === cur.myTheme ? { ...m, ...patch } : m)) }); };
@@ -87,7 +88,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       h('div', { class: 'row' }, labelEl([t('selectionColor'), 'selOverride']), h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, s.selOverride ? h('button', { class: 'btn small outlined', type: 'button', onclick: () => { updateSettings({ selOverride: '' }); rerender(); } }, t('useThemeColor')) : null, colorInput(toHex(selNow), (v) => { updateSettings({ selOverride: v }); keepMine({ sel: v }); }))));
   }
   // Highlight colours (also used by notes and PDF pins)
-  grid.append(section([t('highlightColors'), 'highlightPalette'], h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, ...(Object.keys(s.highlightPalette) as (keyof typeof s.highlightPalette)[]).map((k) => colorField(s.highlightPalette[k], (v) => updateSettings({ highlightPalette: { ...getSettings().highlightPalette, [k]: v } }), k)))));
+  grid.append(section([t('highlightColors'), 'highlightPalette'], h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, ...(Object.keys(s.highlightPalette) as (keyof typeof s.highlightPalette)[]).map((k, i) => colorField(s.highlightPalette[k], (v) => updateSettings({ highlightPalette: { ...getSettings().highlightPalette, [k]: v } }), `${t('highlight')} ${localDigits(i + 1)}`)))));
 
   // Presets: one-tap comfortable combinations.
   const presets: [string, Partial<VisualSettings>][] = [
@@ -104,7 +105,18 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   ];
   grid.append(section(t('presets'), h('div', { class: 'segmented' }, ...presets.map(([label, patch]) => h('button', { type: 'button', onclick: () => { const n = stepCount(); updateSettings(patch); rerender(); offerOptionsUndo(t('presetApplied', { name: label }), historyAfter, n); } }, label)))));
 
+  // A font found by name, the reader's own, and the ones the open book lacks: src/fontfind, fetched when opened.
+  const openFonts = (tab: 'find' | 'mine' | 'book') => void import('../fontfind/sheet').then((m) => m.fontSheet(tab, { onClose: () => { if (container.isConnected) rerender(); } }));
+  const findFonts = (): HTMLElement => {
+    const el = h('div', { class: 'field ff-entry' }); const draw = (): void => { const lack = lackCount(); el.replaceChildren(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      opts.pdf ? null : h('button', { type: 'button', class: 'btn', 'data-act': 'find-font', onclick: () => openFonts('find') }, icon('search'), t('ffFindFont')),
+      opts.pdf || lack ? h('button', { type: 'button', class: 'btn', 'data-act': 'book-fonts', onclick: () => openFonts('book') }, icon('type'), lack ? t('ffMissingLine', { n: localDigits(lack) }) : t('ffFindMissing')) : null)); };
+    // (The book's fonts are counted a moment after it opens: said here then, the options being open already.)
+    const off = onOpenBook(() => { if (el.isConnected) draw(); else off(); }); draw(); return el;
+  };
+
   if (opts.pdf) {
+    grid.append(findFonts());
     grid.append(toggle([t('invertColors'), 'pdfInvert'], s.pdfInvert, (v) => updateSettings({ pdfInvert: v })));
     grid.append(head('comfort', t('comfort')));
     grid.append(stepper([t('warmth'), 'warmth'], s.warmth, 0, 0.6, 0.05, (v) => updateSettings({ warmth: round2(v) }), pct));
@@ -121,8 +133,9 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   grid.append(section([t('texture'), 'texture'], segmented(textures, s.texture, (v) => { updateSettings({ texture: v }); rerender(); })));
   if (s.texture !== 'none') grid.append(stepper([t('textureStrength'), 'textureOpacity'], s.textureOpacity, 0.1, 1, 0.05, (v) => updateSettings({ textureOpacity: round2(v) }), pct));
 
-  const preview = h('div', { class: 'bg-preview' }, s.bgImage ? '' : t('backgroundImage'));
-  if (s.bgImage) void loadBgImage().then((u) => { if (u) preview.style.backgroundImage = `url("${u}")`; });
+  // (The picture as it is kept: nothing to show, no empty frame, while there is none.)
+  const preview = s.bgImage ? h('div', { class: 'bg-preview' }) : null;
+  if (preview) void loadBgImage().then((u) => { if (u) preview.style.backgroundImage = `url("${u}")`; });
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const f = file.files?.[0];
     if (!f) return;
@@ -156,13 +169,21 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   grid.append(toggle([t('invertLineArt'), 'invertLineArt'], s.invertLineArt, (v) => updateSettings({ invertLineArt: v })));
 
   /* ----- Type ----- */
-  grid.append(head('type', t('typeSection')));
-  const customLatin = fontsSync().filter((f) => f.script === 'latin').map((f): [LatinFont, string] => [`custom:${f.id}`, f.name]);
-  const customArabic = fontsSync().filter((f) => f.script === 'arabic').map((f): [ArabicFont, string] => [`custom:${f.id}`, f.name]);
+  grid.append(head('type', t('typeSection')), findFonts());
+  // (A font of the reader's own in the list of the script it was made for, and in another where it was chosen: src/fontfind.)
+  // (The one in force and the newest few: each name here is drawn in its font, and a folder taken over brings hundreds —
+  // all of them are in the font sheet.)
+  const FEW = 12; let more = false;
+  const mine = (script: FontScript, now: string) => {
+    const l = fontsSync().filter((f) => !f.damaged && (f.script === script || now === `custom:${f.id}`)); if (l.length <= FEW) return l; more = true;
+    const few = new Set([...l].sort((a, b) => Number(now === `custom:${b.id}`) - Number(now === `custom:${a.id}`) || (b.at ?? 0) - (a.at ?? 0)).slice(0, FEW)); return l.filter((f) => few.has(f));
+  };
+  const customLatin = mine('latin', s.latinFont).map((f): [LatinFont, string] => [`custom:${f.id}`, f.name]);
+  const customArabic = mine('arabic', s.arabicFont).map((f): [ArabicFont, string] => [`custom:${f.id}`, f.name]);
   const sys = s.systemFonts.map((f): [string, string] => [`system:${f}`, f]);
   const latin: [LatinFont, string][] = [['merriweather', 'Merriweather'], ['termes', 'TeX Gyre Termes'], ['literata', 'Literata'], ['lora', 'Lora'], ['garamond', 'EB Garamond'], ['crimson', 'Crimson Pro'], ['sourceserif', 'Source Serif'], ['gelasio', 'Gelasio'], ['vollkorn', 'Vollkorn'], ['bitter', 'Bitter'], ['atkinson', 'Atkinson'], ['inter', 'Inter'], ['classic', t('fontClassic')], ['serif', t('fontSystemSerif')], ['sans', t('fontSystemSans')], ...customLatin, ...sys, ['publisher', t('fontPublisher')]];
   const arabic: [ArabicFont, string][] = [['uthman', 'عثمان طه'], ['sultan', 'سلطان'], ['naskh', 'نسخ'], ...customArabic, ...sys, ['publisher', t('fontPublisher')]];
-  const customCjk = fontsSync().filter((f) => f.script === 'cjk').map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
+  const customCjk = mine('cjk', s.cjkFont).map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
   const cjkBook = !!document.querySelector('.cjk-book');
   const cjk: [CjkFont, string][] = [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')], ...customCjk, ...sys, ['publisher', t('fontPublisher')]];
   // The optional fonts (src/fontextras.ts): after the app's own, those not on the device yet marked to be downloaded —
@@ -195,6 +216,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       if (now.arabicFont === `extra:${f.id}`) resetSetting('arabicFont');
       await removeExtra(f.id); rerender(); bump();
     } }, icon('trash'), t('remove')))))));
+  if (more) grid.append(h('div', { class: 'field' }, h('button', { type: 'button', class: 'btn', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fontsSync().length)}`)));
   if (cjkBook || customCjk.length) grid.append(section([t('cjkFont'), 'cjkFont'], segmented(cjk, s.cjkFont, (v) => { updateSettings({ cjkFont: v }); rerender(); })));
   grid.append(toggle([t('headingsFont'), 'headingsFont'], s.headingsFont, (v) => updateSettings({ headingsFont: v })));
   grid.append(toggle([t('bookSizes'), 'bookSizes'], s.bookSizes, (v) => updateSettings({ bookSizes: v })), h('p', { class: 'hint' }, t('bookSizesHint')));
@@ -223,7 +245,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
     grid.append(section([t('justifyGap'), 'justifyGap'], segmented(gaps, s.justifyGap ?? 'medium', (v) => { updateSettings({ justifyGap: v }); rerender(); })), h('p', { class: 'hint' }, t('justifyGapHint')));
   }
   grid.append(toggle([t('bookFormat'), 'bookFormat'], s.bookFormat, (v) => { updateSettings({ bookFormat: v }); rerender(); }), h('p', { class: 'hint' }, t('bookFormatHint')));
-  grid.append(stepper([t('firstLineIndent'), 'indent'], s.indent, 0, 3, 0.5, (v) => updateSettings({ indent: v }), (v) => (v ? `${v}em` : s.bookFormat ? '2em' : '—')));  // (Book formatting indents by 2em when the reader's own indent is none.)
+  grid.append(stepper([t('firstLineIndent'), 'indent'], s.indent || (s.bookFormat ? 2 : 0), s.bookFormat ? 0.5 : 0, 3, 0.5, (v) => updateSettings({ indent: v }), (v) => (v ? `${v}em` : '—')));  // (Book formatting indents by 2em when the reader's own indent is none.)
   const titlePlaces: [VisualSettings['chapterTitles'], string][] = [['center', t('chapterTitlesCenter')], ['start', t('chapterTitlesStart')], ['book', t('chapterTitlesBook')]];
   grid.append(section([t('chapterTitles'), 'chapterTitles'], segmented(titlePlaces, s.chapterTitles, (v) => { updateSettings({ chapterTitles: v }); rerender(); })));
   grid.append(toggle([t('hideChapterWord'), 'hideChapterWord'], s.hideChapterWord, (v) => updateSettings({ hideChapterWord: v })), h('p', { class: 'hint' }, t('hideChapterWordHint')));
@@ -237,7 +259,8 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
     let tmr = 0; ta.addEventListener('input', () => { window.clearTimeout(tmr); tmr = window.setTimeout(() => updateSettings({ customCss: ta.value }), 400); });
     grid.append(section([t('customCss'), 'customCss'], ta), h('p', { class: 'hint' }, t('customCssHint')));
   }
-  grid.append(toggle([t('smartTypography'), 'smartTypography'], s.smartTypography || s.bookFormat, (v) => updateSettings({ smartTypography: v })), h('p', { class: 'hint' }, t('smartTypographyHint')));
+  // (Part of book formatting: a switch of its own only while that is off, or it would be on and do nothing.)
+  if (!s.bookFormat) grid.append(toggle([t('smartTypography'), 'smartTypography'], s.smartTypography, (v) => updateSettings({ smartTypography: v })), h('p', { class: 'hint' }, t('smartTypographyHint')));
   grid.append(toggle([t('focusMode'), 'focusMode'], s.focusMode, (v) => updateSettings({ focusMode: v })), h('p', { class: 'hint' }, t('focusModeHint')));
   grid.append(toggle([t('readingRuler'), 'readingRuler'], s.readingRuler, (v) => updateSettings({ readingRuler: v })), h('p', { class: 'hint' }, t('readingRulerHint')));
 
@@ -407,7 +430,7 @@ function paintArrow(span: HTMLElement, key: keyof VisualSettings): void {
 }
 onHistory(() => { for (const sp of arrows) { if (!sp.isConnected) { arrows.delete(sp); continue; } const k = sp.dataset.key as keyof VisualSettings; if (k) paintArrow(sp, k); } });
 function section(label: Label, control: HTMLElement): HTMLElement { return h('div', { class: 'field' }, labelEl(label), control); }
-function pct(v: number): string { return `${Math.round(v * 100)}%`; }
+function pct(v: number): string { return formatPercent(Math.round(v * 100)); }
 function toHex(c: string): string {
   if (/^#[0-9a-f]{6}$/i.test(c)) return c;
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c);
@@ -420,7 +443,7 @@ function colorInput(value: string, onChange: (v: string) => void): HTMLElement {
 
 function segmented<T extends string>(items: [T, string][], value: T, onPick: (v: T) => void, arabicFont = false): HTMLElement {
   const fam = (id: string): string | undefined => {
-    if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); return f ? `'${f.family}'` : undefined; }
+    if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); if (f) void wearFont(f.id); return f ? `'${f.family}'` : undefined; }
     if (id.startsWith('extra:')) return extraFamily(id.slice(6));
     if (arabicFont) return id === 'uthman' ? "'Uthman TN1'" : id === 'sultan' ? "'Sultan'" : id === 'naskh' ? "'Noto Naskh Arabic'" : undefined;
     const named: Record<string, string> = { merriweather: "'Merriweather'", termes: "'TeX Gyre Termes'", lora: "'Lora'", literata: "'Literata'", garamond: "'EB Garamond'", crimson: "'Crimson Pro'", sourceserif: "'Source Serif'", gelasio: "'Gelasio'", vollkorn: "'Vollkorn'", bitter: "'Bitter'", atkinson: "'Atkinson Hyperlegible'", inter: "'Inter'", classic: CLASSIC };
@@ -440,10 +463,10 @@ function segmented<T extends string>(items: [T, string][], value: T, onPick: (v:
 }
 
 function stepper(label: Label, value: number, min: number, max: number, step: number, onChange: (v: number) => void, fmt: (v: number) => string): HTMLElement {
-  const out = h('output', null, fmt(value));
+  const out = h('output', null, localDigits(fmt(value)));
   let v = value;
   const paint = () => range.style.setProperty('--p', `${((v - min) / (max - min)) * 100}%`);
-  const set = (nv: number) => { v = Math.min(max, Math.max(min, nv)); out.textContent = fmt(v); range.value = String(v); paint(); onChange(v); };
+  const set = (nv: number) => { v = Math.min(max, Math.max(min, nv)); out.textContent = localDigits(fmt(v)); range.value = String(v); paint(); onChange(v); };
   const range = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': typeof label === 'string' ? label : label[0], oninput: () => set(Number(range.value)) }) as HTMLInputElement;
   paint();
   return h('div', { class: 'field' },

@@ -94,10 +94,10 @@ async function suite(browser, port, z, lang, pc) {
   ok(L('no red message'), !(await p.$('.toast.error')));
   // ---- the same again: the name is taken — asked once, «apply to all», keep both → «name (2)»
   b = await bar(); ok(L('a copy stays on the clipboard for another paste'), !!b && !b.disabled, b);
-  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet .check-row input', { timeout: 5000 });
+  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet .switch-row input', { timeout: 5000 });
   ok(L('the name-taken question: replace, keep both, skip, and «apply to all»'), (await p.$$('.sheet .btn')).length >= 3 && (await p.textContent('.sheet')).includes(S.filesSameForRest));
   await shot('clash');
-  await p.check('.sheet .check-row input'); await p.click(`.sheet .btn:has-text("${S.keepBoth}")`); await settle(1000);
+  await p.check('.sheet .switch-row input'); await p.click(`.sheet .btn:has-text("${S.keepBoth}")`); await settle(1000);
   ok(L('keep both, for all: «notes (2).txt», asked once'), (await has(`${K}/notes (2).txt`)) && (await has(`${K}/Fonts (2)/Arial (Bold).ttf`)) && (await calls()).filter((c) => c.startsWith('answer:')).length === 1 && (await calls()).includes('answer:keepAll'), (await calls()).filter((c) => c.startsWith('answer')));
   await p.click('.files-view .files-clipbar .icon-btn[data-icon="close"]'); await p.waitForTimeout(250);
   ok(L('Cancel on the bar empties the clipboard'), !(await bar()));
@@ -129,9 +129,9 @@ async function suite(browser, port, z, lang, pc) {
   await p.click('.files-view .files-clipbar .icon-btn[data-icon="close"]'); await p.waitForTimeout(200);
   // two names taken, «apply to all» + skip: asked once, nothing replaced
   await goTo(K); await pick('notes.txt', 'undated.bin'); await sel('copy'); await goTo(`${K}/Sub`); await p.evaluate(() => { window.__calls.length = 0; });
-  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet .check-row input', { timeout: 5000 });
-  await p.check('.sheet .check-row input'); await p.click(`.sheet .btn:has-text("${S.skip}")`); await settle();
-  ok(L('skip, for all: asked once, nothing replaced'), (await calls()).filter((c) => c.startsWith('answer:')).join() === 'answer:skipAll' && !(await p.$('.sheet')), await calls());
+  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet.fx-clash .fx-answer', { timeout: 5000 }); ok(L('the names taken are told before anything is copied, all in one question'), /[2٢]/.test(await p.textContent('.fx-clash .fx-line')) && !(await calls()).some((c) => c.startsWith('copy:')), await calls());
+  await p.locator('.fx-answer').last().click(); await settle();
+  ok(L('skip, for all: asked once, nothing replaced'), !(await calls()).some((c) => c.startsWith('answer:')) && (await calls()).some((c) => c.startsWith('copy:')) && !(await has(`${K}/Sub/undated (2).bin`)) && !(await p.$('.sheet')), await calls());
   await p.click('.files-view .files-clipbar .icon-btn[data-icon="close"]'); await p.waitForTimeout(200);
   // Cancel mid-way: what was done stays, the rest is not done
   await goTo(`${K}/Many`); await hold('file 000.txt'); await sel('check'); await sel('copy'); await goTo(`${K}/Sub/Deeper`);

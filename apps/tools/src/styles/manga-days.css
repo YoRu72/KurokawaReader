@@ -24,7 +24,7 @@ html.pc .mgd > .body { padding-top: 0; border-top: 1px solid transparent; } /* (
 [dir='rtl'] .mgd-find input.mgd-q { text-align: right; }
 .mgd-q::placeholder { color: var(--md-on-surface-variant); }
 .mgd-q::-webkit-search-cancel-button { display: none; }
-.mgd-x { all: unset; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
+.mgd-x { all: unset; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; }
 .mgd-x[hidden] { display: none; }
 .mgd-x svg { width: 18px; height: 18px; }
 .mgd-x:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -4px; }
@@ -165,7 +165,11 @@ html.pc .mgd-menu .dest-row:hover { background: color-mix(in srgb, var(--md-on-s
 .mgd-crow span + small::before { content: ' · '; }
 .mgd-check .btn { min-height: 48px; flex: none; }
 .mgd-check > .mgd-bar { margin: 8px 8px 0 0; height: 4px; } [dir='rtl'] .mgd-check > .mgd-bar { margin: 8px 0 0 8px; } .mgd-check > .mgd-bar i { transition: width .3s ease; }
+/* (While a check runs. Nothing counted yet: a piece of the bar goes along it.) */
+.mgd-crow.mgd-run .btn { margin-block: -4px; } .mgd-crow b, .mgd-crow small { font-variant-numeric: tabular-nums; }
+.mgd-check > .mgd-bar.whole i { width: 32%; animation: mgd-along 1.4s ease-in-out infinite alternate; } @keyframes mgd-along { to { margin-inline-start: 68%; } } @media (prefers-reduced-motion: reduce) { .mgd-check > .mgd-bar.whole i { width: 100%; opacity: .5; animation: none; } }
 .mgd-warn { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; cursor: pointer; font: 500 14px/1.4 var(--font-ui); color: var(--md-on-surface); border-radius: 12px; }
+.mgd-warn small { display: block; margin-top: 2px; font-weight: 400; color: var(--md-on-surface-variant); }
 .mgd-warn svg { width: 19px; height: 19px; flex: none; color: var(--md-error); } .mgd-warn svg:last-child { color: var(--md-on-surface-variant); } [dir='rtl'] .mgd-warn svg:last-child { transform: scaleX(-1); }
 .mgd-warn:focus-visible, .mgd-many:focus-visible, .mgd-lgo:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 .mgd-tl { display: flex; align-items: baseline; gap: 8px; min-width: 0; } .mgd-tl .mgd-title { flex: 0 1 auto; min-width: 0; }

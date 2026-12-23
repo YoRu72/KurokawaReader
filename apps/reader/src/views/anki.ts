@@ -1,19 +1,24 @@
 // Anki deck view: an overview with today's counts, a study screen (front → answer →
 // Again / Hard / Good / Easy), and a card browser. Cards render inside a shadow root
 // so each note type's own CSS applies without touching the app.
-import { h, icon, iconButton, toast, clear, openSheet, pickSheet } from '../ui/dom';
+import { h, icon, iconButton, toast, clear, openSheet, pickSheet, confirmSheet, type IconName } from '../ui/dom';
 import { t, localDigits, countCards } from '../i18n';
 import { db, stampAfter, type Book } from '../db';
 import { navigate, back } from '../router';
+import { fits } from '../platform';
 import { getSettings, pageIsLight } from '../settings';
 import { scheduleSync } from '../sync';
 import { ReadingTracker } from '../stats';
 import { openDeck, loadProgress, saveProgress, buildQueue, nextCard, schedule, dueLabel, renderCard, attachMedia, soundUrl, noteSummary, today, type Deck, type Card, type Grade, type Progress } from '../anki';
 
+/** A deck's name as people read it: Anki writes «Parent::Child». */
+const deckTitle = (name: string): string => name.split('::').join(' › ');
+
 export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: () => void) => void): Promise<void> {
   const title = h('div', { class: 'title', dir: 'auto' }, book.title, h('small', null, t('ankiDeck')));
-  const topbar = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), title,
-    iconButton('search', t('ankiBrowse'), () => browse()),
+  const find = iconButton('search', t('ankiBrowse'), () => browse());
+  find.classList.add('top-end-first'); // (On a computer the title takes only its own width: the tools stand at the bar's end.)
+  const topbar = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), title, find,
     iconButton('settings', t('ankiOptions'), () => options()));
   const main = h('div', { class: 'anki-main' });
   root.append(topbar, main);
@@ -21,7 +26,7 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
   const file = await db.getFile(book.id);
   if (!file) { toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
   let deck: Deck;
-  try { deck = await openDeck(book.id, file); } catch (err) { clear(main); main.append(h('p', { class: 'center' }, t('openError', { error: String((err as Error).message ?? err) }))); return; }
+  try { deck = await openDeck(book.id, file); } catch (err) { console.error(err); clear(main); main.append(h('div', { class: 'center' }, h('p', null, t('fileDamaged')))); return; }
   let p = await loadProgress(book.id);
   // Study time counts in the reading statistics while the study screen is up.
   let studying = false;
@@ -65,11 +70,11 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
     const count = (n: number, label: string, cls: string) => h('div', { class: `anki-count ${cls}` }, h('b', null, localDigits(n)), h('span', null, label));
     const nothing = !q.fresh.length && !q.review.length && !q.learning.length;
     main.append(h('section', { class: 'anki-overview' },
-      h('h2', { dir: 'auto' }, p.deckFilter != null ? (deck.decks.get(p.deckFilter) ?? deck.name) : deck.name),
+      h('h2', { dir: 'auto' }, deckTitle(p.deckFilter != null ? (deck.decks.get(p.deckFilter) ?? deck.name) : deck.name)),
       h('div', { class: 'anki-counts' }, count(q.fresh.length, t('ankiNew'), 'new'), count(learnNow || q.learning.length, t('ankiLearning'), 'learn'), count(q.review.length, t('ankiReview'), 'rev')),
       nothing ? h('p', { class: 'src' }, t('ankiDoneToday')) : null,
       h('button', { class: 'btn primary anki-study', type: 'button', disabled: nothing, onclick: () => study() }, icon('play'), t('ankiStudy')),
-      subdecks.length > 1 ? h('button', { class: 'btn small', type: 'button', onclick: () => pickSheet(t('ankiSubdeck'), [['all', deck.name, 'library'], ...subdecks.map((id): [string, string, string] => [String(id), deck.decks.get(id)!.split('::').slice(1).join(' › ') || deck.decks.get(id)!, 'books'])], p.deckFilter == null ? 'all' : String(p.deckFilter), (v) => { p.deckFilter = v === 'all' ? null : Number(v); void saveProgress(book.id, p); overview(); }, t('close')) }, icon('folder'), t('ankiSubdeck')) : null,
+      subdecks.length > 1 ? h('button', { class: 'btn small', type: 'button', onclick: () => pickSheet(t('ankiSubdeck'), [['all', deckTitle(deck.name), 'library'], ...subdecks.map((id): [string, string, IconName] => [String(id), deckTitle(deck.decks.get(id)!.replace(/^.*?::/, '')), 'books'])], p.deckFilter == null ? 'all' : String(p.deckFilter), (v) => { p.deckFilter = v === 'all' ? null : Number(v); void saveProgress(book.id, p); overview(); }, t('close')) }, icon('folder'), t('ankiSubdeck')) : null,
       h('div', { class: 'anki-stats' },
         h('span', null, countCards(deck.cards.length)),
         h('span', null, t('ankiStudied', { n: studied })),
@@ -157,10 +162,11 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
       clear(list);
       const q = input.value.trim().toLowerCase();
       const hits = (q ? notes.filter((x) => x.all.includes(q)) : notes).slice(0, 300);
+      if (!hits.length) list.append(h('li', null, h('p', { class: 'src' }, t('noResults'))));
       for (const x of hits) {
         const c = deck.cards.find((cd) => cd.nid === x.n.id);
         const st = c ? p.cards[c.id] : undefined;
-        list.append(h('li', null, h('button', { type: 'button', onclick: () => { if (c) preview(c); } }, h('span', { dir: 'auto', style: { flex: '1' } }, x.s || '—'), h('small', { style: { color: 'var(--md-on-surface-dim)' } }, st ? (st.s === 2 ? `${st.ivl}d` : t('ankiLearning')) : t('ankiNew')))));
+        list.append(h('li', null, h('button', { type: 'button', onclick: () => { if (c) preview(c); } }, h('span', { dir: 'auto', style: { flex: '1' } }, x.s || '—'), h('small', { style: { color: 'var(--md-on-surface-dim)' } }, st ? (st.s === 2 ? dueLabel(st) : t('ankiLearning')) : t('ankiNew')))));
       }
     };
     input.addEventListener('input', draw); draw();
@@ -188,9 +194,10 @@ export async function mountAnki(root: HTMLElement, book: Book, onDispose: (fn: (
       h('div', { class: 'field' }, h('span', { class: 'label' }, t('ankiNewPerDay')), perDay),
       h('label', { class: 'row' }, h('span', { class: 'label' }, t('ankiAutoplay')), h('span', { class: 'switch' }, auto, h('i'))),
       h('p', { class: 'hint' }, t('ankiOptionsHint')),
+      fits('computer') ? h('p', { class: 'hint' }, t('ankiKeysHint')) : '',
     );
     sh.actions.append(
-      h('button', { class: 'btn small danger', type: 'button', onclick: async () => { if (!confirm(t('ankiResetConfirm'))) return; p = { ...p, cards: {}, newToday: 0, reviewsToday: 0, day: today() }; await persist(); sh.close(); overview(); } }, icon('trash'), t('ankiResetAll')),
+      h('button', { class: 'btn small danger', type: 'button', onclick: async () => { if (!await confirmSheet({ title: t('ankiResetAll'), lines: [t('ankiResetConfirm')], ok: t('ankiResetAll') })) return; p = { ...p, cards: {}, newToday: 0, reviewsToday: 0, day: today() }; await persist(); sh.close(); overview(); } }, icon('trash'), t('ankiResetAll')),
       h('button', { class: 'btn small primary', type: 'button', onclick: async () => { p.newPerDay = Math.max(0, Number(perDay.value) || 0); p.autoplay = auto.checked; await saveProgress(book.id, p); sh.close(); overview(); } }, icon('check'), t('done')),
     );
   }

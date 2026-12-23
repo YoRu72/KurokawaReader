@@ -14,7 +14,7 @@ const ts = (s) => `0:00:${String(s).padStart(2, '0')}.00`;
 const ass = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 640', 'PlayResY: 360', '', '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, Bold, Alignment, MarginV', 'Style: Default,Made Up Sans,28,&H00FFFFFF,&H00000000,0,2,20', '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
 for (let s = 0; s < 38; s += 2) ass.push(`Dialogue: 0,${ts(s)},${ts(s + 3)},Default,,0,0,0,,{\\fad(200,200)}A made-up line ${s}`, `Dialogue: 0,${ts(s + 1)},${ts(s + 2)},Default,,0,0,0,,{\\move(10,10,300,200)}سطر ${s}`);
 fs.writeFileSync(path.join(MEDIA, 'clip.ass'), ass.join('\n') + '\n');
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webm': 'video/webm', '.ass': 'text/plain' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.webm': 'video/webm', '.wasm': 'application/wasm', '.ass': 'text/plain' };
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 600))); if (!c) fails++; };
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 180000).unref();
 const web = http.createServer((req, res) => {
@@ -61,13 +61,13 @@ const web = http.createServer((req, res) => {
     ok(`${L} no timer or frame callback of the app fires more than 5 times a second`, !worst || worst[1] <= 5, r.per);
     ok(`${L} the time and the seek bar untouched while hidden`, r.touched === 0, r.touched);
     ok(`${L} the media session not told the position while it simply plays`, r.pos === 0, r.pos);
-    // (The controls called back as a reader does: a tap on a phone, a key on a computer.)
-    if (pc) await p.keyboard.press('Shift+O'); else await p.tap('.kt-stage', { position: { x: 200, y: 150 } }); await p.waitForTimeout(600);
+    // (The controls called back as a reader does: a tap on a phone, the mouse moved on a computer; Shift+O only says the time now.)
+    if (pc) { await p.mouse.move(400, 300); await p.mouse.move(420, 320); } else await p.tap('.kt-stage', { position: { x: 200, y: 150 } }); await p.waitForTimeout(600);
     ok(`${L} the controls are back`, await p.evaluate(() => !document.querySelector('.kt-player').classList.contains('hide-ui')));
     const back = await p.evaluate(() => { const v = document.querySelector('.kt-video'); const s = Math.floor(v.currentTime); const txt = document.querySelector('.kt-time').textContent; const m = /(\d+):(\d\d)/.exec(txt); const shown = m ? Number(m[1]) * 60 + Number(m[2]) : -1; const w = parseFloat(document.querySelector('.kt-played').style.width); return { s, shown, w, want: (v.currentTime / v.duration) * 100, now: document.querySelector('.kt-seek').getAttribute('aria-valuenow') }; });
     ok(`${L} controls back: the time, the bar and its value right at once`, Math.abs(back.shown - back.s) <= 1 && Math.abs(back.w - back.want) < 3 && Math.abs(Number(back.now) - back.s) <= 1, back);
     const L0 = await p.evaluate(() => window.__pp.longs.length);
-    await p.evaluate(() => document.querySelector('.kt-top [data-icon="subtitles"]').click()); await p.waitForSelector('.sheet', { timeout: 5000 }); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('.kt-top [data-icon="subtitles"]').click()); await p.waitForSelector('.sheet, .pcx-pop', { timeout: 5000 }); await p.waitForTimeout(400);
     const longest = await p.evaluate((n) => Math.max(0, ...window.__pp.longs.slice(n)), L0);
     ok(`${L} the subtitle sheet opens with no task over 200 ms (${Math.round(longest)} ms)`, longest <= 200, longest);
     ok(`${L} no page errors`, !errors.length, errors);

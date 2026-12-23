@@ -14,6 +14,8 @@ import { choice, keep, obj, strings, type Keep, type Op, type LibraryChange, typ
 import { counted, editInfo, infoKey, infoOf, knownKey, knownOf, marksIn, tidy, toKnown, type WorkInfo } from './known';
 import { isQuotaError } from '../storage/recovery';
 import { langMatch } from './lang';
+import { inParts, partSaid, partsKnown } from './partPlace';
+import { asAsked, mayShow, never, wouldGo } from './policy';
 import { normTitle, partOf, readTitle, sameAuthors, splitNames } from './titles';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
 import { keysOf } from './works';
@@ -48,6 +50,8 @@ const MIN = 0.4;
 /* ---------- looking for a work ---------- */
 export interface Match { ref: SourceRef; manga: EngineManga; /** 0–1. */ alike: number; /** The same name, and nobody else's. */ sure: boolean; /** Chapters there in the languages he reads, and the highest number. */ chapters: number; top?: number }
 export interface Looked { best: Match | null; others: Match[]; failed: { sourceId: string; why: string; url?: string }[] }
+/** Why nothing is known of a work: not one of the sources asked answered. (That is not «no match».) */
+export const unheard = (l: Looked | undefined, asked: number): string | undefined => (l && !l.best && l.failed.length && l.failed.length >= asked ? l.failed[0].why : undefined);
 export interface LookIn { engine: Pick<MangaEngine, 'search' | 'chapters'>; /** The sources to look in, in order. */ sources: readonly EngineSource[]; langs: readonly Lang[]; deep?: boolean; furthest?: boolean; /** Words added to every search. */ extra?: string; signal?: AbortSignal; sideBySide?: number }
 
 /** The names to search for in a source: in its language or in Latin letters first. */
@@ -63,15 +67,19 @@ export function compare(w: Pick<Work, 'titles' | 'authors' | 'format'>, m: Engin
   for (const t of w.titles) { const p = partOf(t.text); if ((p?.n ?? 1) !== (part?.n ?? 1)) continue; for (const n of names) best = Math.max(best, alike(fold(bareName(t.text)), fold(bareName(n)))); }
   return best >= MIN ? { alike: best, sure: false } : null;
 }
+/** Whether an entry may be put beside this work: not one that is never shown, nor one whose name would make the two that. */
+export const mayJoin = (w: Work, m: EngineManga, s: Pick<EngineSource, 'warning'>): boolean => mayShow({ ...asAsked(m, s), mine: true }, 'library') && !never({ ...w, titles: [...w.titles, ...[m.title, ...(m.altTitles ?? [])].map((text) => ({ text }))], genres: [...(w.genres ?? []), ...(m.genres ?? [])] });
 async function lookInOne(e: Pick<LibraryEntry, 'work' | 'lang'>, s: EngineSource, d: LookIn): Promise<Match | null> {
   const w = e.work, have = new Set(w.sourceRefs.map((r) => `${r.sourceId}|${r.url}`)); const found = new Map<string, { m: EngineManga; alike: number; sure: boolean }>(); const names = namesFor(w, s, d.deep ? 3 : 2); const ask = async (q: string): Promise<void> => {
-    d.signal?.throwIfAborted(); for (const m of (await d.engine.search(s.id, [q, d.extra?.trim()].filter(Boolean).join(' '), 1, undefined, d.signal)).items.slice(0, 40)) { if (have.has(`${s.id}|${m.url}`) || found.has(m.url)) continue; const c = compare(w, m); if (c) found.set(m.url, { m, ...c }); }
+    d.signal?.throwIfAborted(); for (const m of (await d.engine.search(s.id, [q, d.extra?.trim()].filter(Boolean).join(' '), 1, undefined, d.signal)).items.slice(0, 40)) { if (have.has(`${s.id}|${m.url}`) || found.has(m.url)) continue; const c = compare(w, m); if (c && mayJoin(w, m, s)) found.set(m.url, { m, ...c }); }
   };
   for (const n of names) { await ask(n); if ([...found.values()].some((f) => f.sure)) break; }
   if (d.deep && ![...found.values()].some((f) => f.sure)) for (const q of [...new Set(names.flatMap(shorter))].slice(0, 6)) { await ask(q); if ([...found.values()].some((f) => f.sure)) break; }
   const best = [...found.values()].sort((a, b) => Number(b.sure) - Number(a.sure) || b.alike - a.alike)[0]; if (!best) return null;
-  const list = await d.engine.chapters(s.id, best.m.url, d.signal); const t = buildChapters({ lists: [{ sourceId: s.id, chapters: list, title: best.m.title, ...(s.lang && s.lang !== 'all' ? { lang: s.lang } : {}) }] }); const known = toKnown(t.rows, t.volumes, 0).filter((k) => { const want = e.lang ? [e.lang] : d.langs; return !want.length || k.l.some((l) => want.some((x) => langMatch(l, x) > 0)); }); const c = counted(known, marksIn([]), undefined);
-  return { ref: { sourceId: s.id, url: best.m.url, title: best.m.title, edition: readTitle(best.m.title).edition ?? 'main', linkedBy: 'title', ...(s.warning === 'adult' ? { adult: true } : {}) }, manga: best.m, alike: best.alike, sure: best.sure, chapters: c.total ?? 0, ...(c.top !== undefined ? { top: c.top } : {}) };
+  const list = await d.engine.chapters(s.id, best.m.url, d.signal); if (wouldGo(w, list.map((c) => c.name))) return null; const t = buildChapters({ lists: [{ sourceId: s.id, chapters: list, title: best.m.title, ...(s.lang && s.lang !== 'all' ? { lang: s.lang } : {}) }] }); const known = toKnown(t.rows, t.volumes, 0).filter((k) => { const want = e.lang ? [e.lang] : d.langs; return !want.length || k.l.some((l) => want.some((x) => langMatch(l, x) > 0)); }); const c = counted(known, marksIn([]), undefined);
+  // (Of a work in parts: which of them that entry is; its other parts are found on the work's page.)
+  const of = inParts(w) ? partsKnown(w) : undefined, said = of ? partSaid(best.m.title, of) : null;
+  return { ref: { sourceId: s.id, url: best.m.url, title: best.m.title, ...(typeof said === 'number' ? { part: said } : {}), edition: readTitle(best.m.title).edition ?? 'main', linkedBy: 'title', ...(s.warning === 'adult' ? { adult: true } : {}) }, manga: best.m, alike: best.alike, sure: best.sure, chapters: c.total ?? 0, ...(c.top !== undefined ? { top: c.top } : {}) };
 }
 const better = (a: Match, b: Match): number => Number(b.sure) - Number(a.sure) || (b.top ?? -1) - (a.top ?? -1) || b.chapters - a.chapters || b.alike - a.alike;
 /** The work looked for in these sources. A source that has it without a chapter in his languages is no help. */
@@ -83,25 +91,27 @@ export async function lookFor(e: Pick<LibraryEntry, 'work' | 'lang'>, d: LookIn)
 /** The one the reader picked himself, from a source's own search. */
 export const byHand = (m: EngineManga, x: { chapters?: number; top?: number; edition?: SourceRef['edition']; adult?: boolean } = {}): Match => ({ ref: { sourceId: m.sourceId, url: m.url, title: m.title, edition: x.edition ?? readTitle(m.title).edition ?? 'main', linkedBy: 'user', ...(x.adult ? { adult: true } : {}) }, manga: m, alike: 1, sure: true, chapters: x.chapters ?? 0, ...(x.top !== undefined ? { top: x.top } : {}) });
 
-export interface MoveItem { key: string; entry: LibraryEntry; /** Highest chapter known now. */ top?: number; state: 'waiting' | 'looking' | 'found' | 'none' | 'left'; looked?: Looked; pick?: Match; /** To be moved: sure ones by themselves, the others when he says so. */ on: boolean }
+export interface MoveItem { key: string; entry: LibraryEntry; /** Highest chapter known now. */ top?: number; state: 'waiting' | 'looking' | 'found' | 'none' | 'left'; looked?: Looked; /** None of the sources answered, and why. */ why?: string; pick?: Match; /** To be moved: sure ones by themselves, the others when he says so. */ on: boolean }
 /** Many works looked for one after another; each can be picked by hand, left out, or looked for again. */
 export class MoveList {
   items: MoveItem[]; busy = false; private stopper: AbortController | null = null; private heard = new Set<() => void>();
   constructor(entries: readonly LibraryEntry[], infos: ReadonlyMap<string, WorkInfo>) { this.items = entries.map((entry) => ({ key: entry.workKey, entry, ...(infos.get(entry.workKey)?.top !== undefined ? { top: infos.get(entry.workKey)!.top } : {}), state: 'waiting', on: false })); }
   on(f: () => void): () => void { this.heard.add(f); return () => { this.heard.delete(f); }; }
+  /** (Always the first that waits: one asked for again comes before those further down.) */
+  private next(): MoveItem | undefined { return this.items.find((x) => x.state === 'waiting'); }
   private tell(): void { for (const f of [...this.heard]) f(); }
   async look(d: Omit<LookIn, 'signal'>): Promise<void> {
     if (this.busy) return; this.busy = true; const c = (this.stopper = new AbortController());
-    try { for (const it of this.items) { if (c.signal.aborted) break; if (it.state !== 'waiting') continue; it.state = 'looking'; this.tell(); try { const l = await lookFor(it.entry, { ...d, signal: c.signal }); if ((it.state as MoveItem['state']) !== 'looking') continue; it.looked = l; if (l.best) { it.pick = l.best; it.on = l.best.sure; it.state = 'found'; } else it.state = 'none'; } catch { if (it.state === 'looking') it.state = c.signal.aborted ? 'waiting' : 'none'; } this.tell(); } }
+    try { for (let it = this.next(); it && !c.signal.aborted; it = this.next()) { it.state = 'looking'; this.tell(); try { const l = await lookFor(it.entry, { ...d, signal: c.signal }); if ((it.state as MoveItem['state']) !== 'looking') continue; it.looked = l; if (l.best) { it.pick = l.best; it.on = l.best.sure; it.state = 'found'; } else { it.state = 'none'; it.why = unheard(l, d.sources.length); } } catch { if (it.state === 'looking') it.state = c.signal.aborted ? 'waiting' : 'none'; } this.tell(); } }
     finally { this.busy = false; this.stopper = null; this.tell(); }
   }
   stop(): void { this.stopper?.abort(); }
   choose(key: string, m: Match): void { const it = this.items.find((x) => x.key === key); if (it) { it.pick = m; it.on = true; it.state = 'found'; this.tell(); } }
   leaveOut(key: string): void { const it = this.items.find((x) => x.key === key); if (it) { it.state = 'left'; it.on = false; this.tell(); } }
-  again(key: string): void { const it = this.items.find((x) => x.key === key); if (it) { it.state = 'waiting'; delete it.pick; delete it.looked; it.on = false; this.tell(); } }
+  again(key: string): void { const it = this.items.find((x) => x.key === key); if (it) { it.state = 'waiting'; delete it.pick; delete it.looked; delete it.why; it.on = false; this.tell(); } }
   turn(key: string, on: boolean): void { const it = this.items.find((x) => x.key === key); if (it?.pick) { it.on = on; this.tell(); } }
   get done(): number { return this.items.filter((x) => x.state !== 'waiting' && x.state !== 'looking').length; }
-  shown(p: Pick<MovePrefs, 'hideNone' | 'hideNoNewer'>): MoveItem[] { return this.items.filter((x) => x.state !== 'left' && !(p.hideNone && x.state === 'none') && !(p.hideNoNewer && x.state === 'found' && x.pick!.ref.linkedBy !== 'user' && (x.pick!.top ?? 0) <= (x.top ?? 0))); }
+  shown(p: Pick<MovePrefs, 'hideNone' | 'hideNoNewer'>): MoveItem[] { return this.items.filter((x) => x.state !== 'left' && !(p.hideNone && x.state === 'none' && !x.why) && !(p.hideNoNewer && x.state === 'found' && x.pick!.ref.linkedBy !== 'user' && (x.pick!.top ?? 0) <= (x.top ?? 0))); }
 }
 
 /* ---------- taking it over ---------- */

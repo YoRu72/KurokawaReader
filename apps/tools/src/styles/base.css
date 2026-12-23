@@ -201,6 +201,13 @@ button { cursor: pointer; background: none; border: 0; padding: 0; -webkit-tap-h
 a { color: var(--md-primary); }
 ::selection { background: color-mix(in srgb, var(--md-primary) 35%, transparent); }
 [hidden] { display: none !important; }
+/* Facts with a dot between them (ui/cards.ts dotted()): each kept whole, its dot in the room before it, which the line
+   hides at its start — so none is left where the line breaks. (A computer's Downloads row is columns.) */
+:root .dots:not(html.pc .task-line) { margin-inline-start: -.9em; clip-path: inset(var(--dots-y, -3px) 0 var(--dots-y, -3px) .64em); }
+:root[dir='rtl'] .dots:not(html.pc .task-line) { clip-path: inset(var(--dots-y, -3px) .64em var(--dots-y, -3px) 0); }
+.dots:not(html.pc .task-line) > .sep { font-size: 0; word-spacing: 0; letter-spacing: 0; }
+.dots:not(html.pc .task-line) > .lp.lp { position: relative; display: inline-block; max-width: 100%; padding-inline-start: .9em; box-sizing: border-box; vertical-align: top; }
+.dots:not(html.pc .task-line) > .sep + .lp::before { content: '·'; content: '·' / ''; position: absolute; inset-inline-start: 0; inline-size: .9em; text-align: center; color: var(--md-on-surface-variant); font-weight: 400; }
 
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--md-primary) 70%, transparent); outline-offset: 2px; }
 
@@ -266,7 +273,7 @@ html[dir='rtl'] .brand { font-size: 19px; word-spacing: .12em; letter-spacing: 0
 }
 .btn:hover { background: color-mix(in srgb, var(--md-secondary-container) 85%, var(--md-on-secondary-container)); }
 .btn:active { transform: scale(.96); border-radius: var(--sh-md); }
-.btn.primary { background: var(--md-primary); color: var(--md-on-primary); }
+.btn:is(.primary, .filled) { background: var(--md-primary); color: var(--md-on-primary); }
 .btn.primary:hover { background: color-mix(in srgb, var(--md-primary) 90%, #fff); box-shadow: var(--el-1); }
 .btn.tonal { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 
@@ -324,6 +331,8 @@ input[type='color']::-webkit-color-swatch { border-radius: 50%; border: 2px soli
 input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: max(44px, var(--tap, 44px)); background: transparent; cursor: pointer; --f: 0; --thumb-w: 6px; --fill-at: calc(var(--thumb-w) / 2 + (100% - var(--thumb-w)) * var(--f)); }
 input[type='range']::-webkit-slider-runnable-track { height: 16px; border-radius: var(--sh-full); background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 html[dir='rtl'] input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
+/* (One that keeps left and right as seen — a picture's shift — in an Arabic page: filled from the left, as its thumb goes.) */
+html[dir='rtl'] input[type='range']:where([dir='ltr'])::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 36px; margin-top: -10px; border-radius: 3px; background: var(--md-on-surface); box-shadow: 0 0 0 5px var(--md-surface-container-low); transition: transform var(--dur-short) var(--ease-spring); }
 input[type='range']:active::-webkit-slider-thumb { transform: scaleX(.6); }
 input[type='range']::-moz-range-track { height: 16px; border-radius: var(--sh-full); background: var(--md-secondary-container); }
@@ -352,8 +361,10 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 .segmented button { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 13.5px; font-weight: 500; white-space: normal; text-wrap: balance; line-height: 1.2; transition: border-radius var(--dur-med) var(--ease-spring), background var(--dur-short), color var(--dur-short), transform var(--dur-short) var(--ease-spring); }
 /* (UIHUNT2: a choice too long for its segment wraps inside it — never past its edge.) */
 .segmented button { height: auto; min-height: 44px; padding-block: 4px; }
-.segmented button:first-child { border-start-start-radius: var(--sh-full); border-end-start-radius: var(--sh-full); }
-.segmented button:last-child { border-start-end-radius: var(--sh-full); border-end-end-radius: var(--sh-full); }
+/* (Half a button's height, not --sh-full: a radius larger than the button shrinks all four corners alike, the inner ones to nothing.) */
+/* (Not --sh-full itself: a browser shrinks all four corners by one factor, and 999 px made the inner ones square.) */
+.segmented button:first-child { border-start-start-radius: min(var(--sh-full), 24px); border-end-start-radius: min(var(--sh-full), 24px); }
+.segmented button:last-child { border-start-end-radius: min(var(--sh-full), 24px); border-end-end-radius: min(var(--sh-full), 24px); }
 .segmented button:hover { background: var(--md-surface-container-highest); }
 .segmented button:active { transform: scale(.95); }
 .segmented button[aria-pressed='true'] { background: var(--md-primary); color: var(--md-on-primary); border-radius: var(--sh-full); font-weight: 600; }
@@ -584,7 +595,7 @@ html[dir='rtl'] .panel-head { padding: 12px 22px 8px 10px; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 .sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 22px; }
 /* (UIHUNT2: a header with its scroller moved under it shows the app's divider — ui/scrollEdge.ts sets .scrolled.) */
-:is(.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
+:is(.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under, .ml-phead).scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 :is(.sheet-head, .af-summary).scrolled { position: relative; z-index: 1; }
 html[dir='rtl'] .sheet-head { padding: 6px 22px 6px 12px; }
 .sheet-head h3 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
@@ -617,9 +628,14 @@ html:not(.pc) .sheet-body .row > input[type='color'] { width: 48px; height: 48px
   box-shadow: var(--el-3); z-index: 100; font-size: 14px; font-weight: 500; animation: rise var(--dur-med) var(--ease-emph-decel); max-width: 90vw;
 }
 .toast.error { background: var(--md-error-container); color: var(--md-on-error-container); }
-.toast.with-action { display: flex; align-items: center; gap: 12px; padding-inline-end: 8px; }
+.toast.with-action { display: flex; align-items: center; gap: 12px; padding-inline-end: 8px; box-sizing: border-box; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
 .toast-act { background: none; border: 0; color: var(--md-inverse-primary, #c6c0ff); font: inherit; font-weight: 700; padding: 6px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .toast-act:hover { background: rgba(255,255,255,.12); }
+/* (An error with a way on: its button in the error's own colour, a whole finger high, the text not squeezed beside it.) */
+.toast.error.with-action { width: max-content; max-width: min(520px, calc(100vw - 32px)); box-sizing: border-box; padding-block: 6px; }
+.toast.error.with-action > span { flex: 1; min-width: 0; }
+.toast.error.with-action .toast-act { color: inherit; background: color-mix(in srgb, currentColor 12%, transparent); min-height: 40px; padding: 8px 16px; }
+html:not(.pc) .toast.error.with-action .toast-act { min-height: 48px; }
 
 /* ---------- Settings ---------- */
 .settings-body { flex: 1; overflow: auto; padding: 8px 20px; max-width: 760px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-bottom: calc(32px + var(--safe-bottom)); }
@@ -735,7 +751,7 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 
 .chip.small { height: 32px; padding: 0 12px; font-size: 13px; gap: 6px; }
 .chip.small svg { width: 15px; height: 15px; }
-.chip-row.wrap { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
+.chip-row, .chip-row.wrap { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
 
 
 
@@ -749,6 +765,8 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 /* Destination picker */
 .dest-list { display: flex; flex-direction: column; gap: 4px; }
 .dest-row { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer; font-size: 15px; }
+.sheet-body > button.dest-row { width: 100%; } /* (a row of a sheet is touched from side to side) */
+.dest-list .name > small { display: block; font-size: 12.5px; line-height: 1.4; }
 .dest-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .dest-row.on .src { color: inherit; opacity: .9; } /* (UIHUNT2: a chosen row's second line readable on its tone, ≥ 4.5:1) */
 .dest-row svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1138,7 +1156,7 @@ html.pc .nav-rail {
 
 html.pc:not(.rail-off) #app { padding-inline-start: var(--rail-w); }
 /* The sidebar: the app's name, «New download», the places in rows (icon and name), Settings at its foot. */
-.rail-brand { display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 6px; min-height: 44px; }
+.rail-brand { display: flex; flex: none; align-items: center; gap: 10px; padding: 2px 4px 2px 6px; min-height: 44px; }
 .rail-brand img { width: 32px; height: 32px; border-radius: 10px; display: block; flex: none; }
 .rail-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail-fold { flex: none; width: 36px; height: 36px; color: var(--md-on-surface-variant); }
@@ -2226,3 +2244,5 @@ small { font-size: max(12px, .833em); }
    capture section's three «add» buttons are left to their own equal grid in capture.css — a group of three is never 1+1+2.) */
 :is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .courses-body .row-actions) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); }
 :is(.btn-grid2, .kt-fontdir-grid, .sheet .row-actions.kt-sync-ear, .courses-body .row-actions) > :is(.btn, .pick-btn) { flex: 1 1 calc(50% - var(--tap-gap, 8px)); min-width: auto; width: auto; }
+/* (No single word left alone on a sentence's last line; a heading in lines of one length.) */
+:where(p, small, li, dd, .hint, .src, .name, .label, .grow) { text-wrap: pretty; } :where(h1, h2, h3, h4) { text-wrap: balance; }

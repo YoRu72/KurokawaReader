@@ -36,7 +36,7 @@ export function openDownloadsMore(tasks: () => Task[], at: Event | undefined, o:
   const tools = m.card(t('dlmTools'), 'tools');
   if (eng.can.limits) tools.toggle('clock', t('slowModeOn'), () => !!getSettings().slowMode, setSlowMode, { sub: t('dlmSlowHint') });
   if (getSettings().addons.some((a) => a === 'anime' || a === 'tv')) tools.row('bell', t('autoMgrTitle'), () => void import('./autoManager').then((x) => x.openAutoManager()));
-  if (getSettings().addons.some((a) => a === 'anime' || a === 'tv')) tools.row('storage', t('spcTitle'), () => navigate('/space'));
+  if (getSettings().addons.some((a) => a === 'anime' || a === 'tv' || a === 'manga')) tools.row('storage', t('spcTitle'), () => navigate('/space'));
   tools.row('chart', t('dlStats'), () => D.statsSheet(tasks()));
   tools.row('history', t('trashTitle'), () => void import('./trash').then((x) => x.trashSheet()));
   if (o.screen) tools.row('translate', t('scrTitle'), () => navigate('/screen'));

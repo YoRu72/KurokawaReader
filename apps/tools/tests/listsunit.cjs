@@ -28,6 +28,13 @@ const load = async (code) => { const out = await esb.build({ stdin: { contents: 
   await B.createList('Lost', many, 'x.m3u').then((q) => { globalThis.__db.clear(); return B.replaceItems(q, []).catch(() => 0).then(() => 0); }); const lost = await B.createList('Lost 2', many, 'x.m3u'); await B.createList('Other', many, 'y.m3u'); globalThis.__db.clear();
   eq('a long list whose items are not on this device is told apart from an empty one', await (await load(`export * as B from './video/bigLists';`)).B.itemsHere(P.playlistOf(lost.id)), null);
 
+  // (A backup: a list read from a file is nowhere else, one read from an address can be read again.)
+  const K = await load(`export * from './backupKept';`); await B.createList('From a file', many, 'box.m3u'); const recs = JSON.parse(store.get('kt.playlists:me')); const mine = recs.find((x) => x.name === 'From a file').id; const net = await B.createList('From an address', many, 'https://lists.example/a.m3u'); globalThis.__db.set('tv.disk.hand', { titles: { 'a|2020': 'out' }, files: {} });
+  const data = { 'kt.p.ab12.playlists': store.get('kt.playlists:me'), 'kt.settings': '{}' }; const kept = JSON.parse(JSON.stringify(await K.keptFor(data, true)));
+  eq('a backup takes along the channels of a list read from a file, and the titles put right by hand', [kept.lists[mine]?.length, net.id in kept.lists, kept.hand.titles, (await K.keptFor({ 'kt.settings': '{}' }, false))], [12000, false, { 'a|2020': 'out' }, null]);
+  globalThis.__db.clear(); globalThis.__db.set('tv.disk.hand', { titles: { 'a|2020': { id: 'tt1' } }, files: {} }); await K.putKept(kept, data, true); eq('put back; what is here already stays', [globalThis.__db.get(`m3u.items:${mine}`)?.length, globalThis.__db.get('tv.disk.hand').titles], [12000, { 'a|2020': { id: 'tt1' } }]);
+  await K.putKept({ lists: { [mine]: 'x', other: [{ url: 'a', name: 'b' }] }, hand: 5 }, data, true); eq('nothing the backup does not name is written', globalThis.__db.has('m3u.items:other'), false);
+
   const S = await load(`export * from './subs/before';`); const sub = (title, language, score, o = {}) => ({ r: { title, language, site: 's', ...o }, score, pack: !!o.pack, otherLang: false, applied: false });
   const xs = [sub('en pack', 'en', 90, { pack: true }), sub('en ep', 'en', 130), sub('ar partial', 'ar', 135, { partial: true }), sub('ar ep', 'ar', 128), sub('fr ep', 'fr', 100), sub('fr ep 2', 'fr', 99), sub('de', 'de', 98), sub('none', '', 60)];
   const g = S.byLanguage(xs, ['ar', 'en']);

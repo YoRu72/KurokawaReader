@@ -57,7 +57,7 @@ const SITE = 'http://localhost:5403';
     ok('… and it runs (its page opens)', /Other Site/.test(await page.$eval('.topbar .title', (e) => e.textContent)));
     await page.goto(base + '#/sources'); await page.waitForSelector('.repo-section'); await page.waitForTimeout(300);
     await page.$eval('.repo-section >> nth=3 >> .ext-card', (el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))); await page.waitForSelector('.sheet .dest-row.danger');
-    page.once('dialog', (d) => d.accept()); await page.click('.sheet .dest-row.danger'); await page.waitForTimeout(600);
+    await page.click('.sheet .dest-row.danger'); await page.click('.confirm-sheet .confirm-ok'); await page.waitForTimeout(600);
     ok('… removed from its menu, the repo of one with it', (await page.$$('.repo-section')).length === 3);
     await page.screenshot({ path: path.join(SHOTDIR, 'hub.png') });
     // Discover: AniList's trending light novels on the hub; a tap searches every source.
@@ -226,7 +226,7 @@ const SITE = 'http://localhost:5403';
       await page.goto(base + '#/book/' + before.id); await page.waitForSelector('.book-tiles');
       await page.click('.book-tiles .book-tile:has-text("Migrate")'); await page.waitForSelector('.migrate-sheet .migrate-hit', { timeout: 30000 });
       const srcs = await page.$$eval('.migrate-sheet .migrate-src h4', (es) => es.map((e) => e.textContent));
-      page.once('dialog', (d) => void d.accept()); await page.click('.migrate-sheet .migrate-src:has-text("Mangayomi") .migrate-hit:has-text("Alpha")');
+      await page.click('.migrate-sheet .migrate-src:has-text("Mangayomi") .migrate-hit:has-text("Alpha")'); await page.click('.confirm-sheet .confirm-ok');
       await page.waitForFunction(() => !document.querySelector('.migrate-sheet'), null, { timeout: 30000 }); await page.waitForTimeout(800);
       const after = await idb('() => {}');
       ok('a library novel moved to another source: the Mangayomi one, its place carried over (chapter 4), still the same book', srcs.some((x) => /Mangayomi/.test(x)) && after.id === before.id && after.src !== before.src && /^ext:/.test(after.src) && after.toc === 4 && after.ch === 3, { before, after, srcs });
@@ -289,8 +289,7 @@ const SITE = 'http://localhost:5403';
     ok('browser check named, with the way through', /make sure you’re a person/.test(await page.$eval('.src-details', (e) => e.textContent)) && /Confirm I’m human/.test(await page.$eval('.src-details .btn.primary', (e) => e.textContent)));
     // Removing a repo.
     await page.goto(base + '#/sources'); await page.waitForSelector('.repo-section');
-    page.once('dialog', (d) => d.accept());
-    await page.click('.repo-section >> nth=2 >> .repo-head button[data-icon="more"]'); await page.waitForSelector('.sheet'); await page.click('.sheet .btn.danger'); await page.waitForTimeout(600);
+    await page.click('.repo-section >> nth=2 >> .repo-head button[data-icon="more"]'); await page.waitForSelector('.sheet'); await page.click('.sheet .btn.danger'); await page.click('.confirm-sheet .confirm-ok'); await page.waitForTimeout(600);
     ok('repo removed', (await page.$$('.repo-section')).length === 2);
   } finally { console.log(`\n${fails ? fails + " failed" : "all passed"}; errors`, errors); await browser.close(); server.close(); mock.kill(); process.exitCode = fails || errors.length ? 1 : 0; }
 })();

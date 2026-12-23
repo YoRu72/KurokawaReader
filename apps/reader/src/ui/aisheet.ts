@@ -2,7 +2,7 @@
 // «Glossary» (the open book's glossary as a folder of files), «Names found» (the names the model proposes, each
 // accepted, changed or rejected) and «Saved translations» (what is kept for this book). Every way in lands on its
 // tab of this same sheet; the tabs switch without closing it, each keeping its state and its scroll.
-import { h, icon, openSheet } from './dom';
+import { h, icon, openSheet, type IconName } from './dom';
 import { t, localDigits } from '../i18n';
 import type { Found } from '../ai';
 import { db } from '../db';
@@ -47,7 +47,7 @@ export function aiSheet(o: AiSheetOpts = {}): void {
   sh.body.style.fontFamily = 'var(--font-ui)';
   const rtl = () => document.documentElement.dir === 'rtl';
   const names: Record<AiTab, string> = { translation: t('aiTabTranslation'), glossary: t('aiTabGlossary'), names: t('aiTabNames'), saved: t('aiTabSaved') };
-  const ICONS: Record<AiTab, string> = { translation: 'translate', glossary: 'define', names: 'user', saved: 'download' };
+  const ICONS: Record<AiTab, IconName> = { translation: 'translate', glossary: 'define', names: 'user', saved: 'download' };
   const uid = Math.random().toString(36).slice(2, 7);
   const tabs = new Map<AiTab, HTMLButtonElement>(); const panels = new Map<AiTab, HTMLElement>(); const scrolls = new Map<AiTab, number>();
   const acts = new Map<AiTab, HTMLElement[]>(); const built = new Set<AiTab>();

@@ -1,8 +1,8 @@
 // node tests/epdlbutton.cjs en|ar [--shots dir] (EPDL): the episode download ring on a series' rows and a film's button
 // (TV & Movies, the catalogue stubbed, the desktop bridge faked with a task in each state): six rows — idle, waiting,
-// downloading 42%, paused, downloaded, failed — each with its state and its label (digits through the interface's,
+// downloading 42%, paused, downloaded (Play in the ring's place), failed — each with its state and its label (digits through the interface's,
 // eastern in this Arabic run), the ring drawn from the inline start (mirrored in RTL), the cross on focus, the badges;
-// a tap on each does its thing (start, the delete sheet, resume, its options); a phone shows the idle ring with a
+// a tap on each does its thing (start, the delete sheet, resume; a downloaded one's options in its menu); a phone shows the idle ring with a
 // 40 px target; the film's button labelled. Screenshots of a computer's and a phone's page when --shots is given.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -47,11 +47,13 @@ const L = LANG === 'ar'
   let p = await page({ width: 1280, height: 720 });
   await p.goto(series); await p.waitForSelector('.ep-row .ep-dl'); await p.waitForTimeout(300);
   const rows = await p.$$eval('.ep-row', (r) => r.map((x) => { const b = x.querySelector('.ep-dl'); return { st: b?.dataset.st, label: b?.getAttribute('aria-label'), pct: b?.querySelector('.ep-dl-pct')?.textContent, badge: x.querySelector('.ep-badge.dl')?.className ?? '', badgeText: x.querySelector('.ep-badge.dl')?.textContent ?? '' }; }));
-  check('six rows, one per state', JSON.stringify(rows.map((r) => r.st)) === JSON.stringify(['none', 'queued', 'downloading', 'paused', 'done', 'failed']), rows.map((r) => r.st));
+  // (The downloaded one: Play in the ring's place — what is here is played —, and its badge still says it is here.)
+  const first = await p.$$eval('.ep-row', (r) => r.map((x) => { const b = x.querySelector('.ep-actions > button'); return b.classList.contains('ep-dl') ? b.dataset.st : b.dataset.icon; }));
+  check('six rows, one per state', JSON.stringify(first) === JSON.stringify(['none', 'queued', 'downloading', 'paused', 'play', 'failed']) && rows.filter((r) => r.st).length === 5 && !!rows[4].badgeText, { first, rows: rows.map((r) => r.st), badge: rows[4].badgeText });
   check('labels', rows[0].label === L.start && rows[2].label === L.cancel && rows[3].label === L.paused && rows[5].label === L.retry, rows.map((r) => r.label));
   check('the percentage in the ring, through the interface\'s digits', rows[2].pct === L.pct, rows[2].pct);
   check('badges: failed and paused read so', /fail/.test(rows[5].badge) && rows[5].badgeText === L.fail && /paused/.test(rows[3].badge) && !/%|٪/.test(rows[3].badgeText), [rows[3], rows[5]]);
-  check('the ring before the play button', await p.$$eval('.ep-row', (r) => r.every((x) => { const b = x.querySelector('.ep-dl'); return b && b.nextElementSibling && b.nextElementSibling.matches('button'); })));
+  check('the ring before the play button', await p.$$eval('.ep-row', (r) => r.filter((x) => x.dataset.se !== '1:5').every((x) => { const b = x.querySelector('.ep-dl'); return b && b.nextElementSibling && b.nextElementSibling.matches('button[data-icon=play]'); })));
   const tf = await p.$eval('.ep-row[data-se="1:3"] .ep-dl-ring', (e) => getComputedStyle(e).transform);
   const c = Number(tf.match(/matrix\(([^)]+)\)/)[1].split(',')[2]);
   check(`the ring fills from the inline start (${LANG === 'ar' ? 'mirrored' : 'clockwise'})`, LANG === 'ar' ? c < 0 : c > 0, tf);
@@ -67,16 +69,16 @@ const L = LANG === 'ar'
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   await p.click('.ep-dl[data-st=paused]'); await p.click('.ep-dl[data-st=failed]'); await p.waitForTimeout(200);
   check('paused and failed: a tap resumes', JSON.stringify(await p.evaluate(() => window.__resumed)) === '["t4","t6"]', await p.evaluate(() => window.__resumed));
-  await p.click('.ep-dl[data-st=done]'); await p.waitForSelector('.ep-menu .dest-row', { timeout: 4000 }).catch(() => undefined);
+  await p.click('.ep-row[data-se="1:5"] .ep-actions > [data-icon=more]'); await p.waitForSelector('.ep-menu .dest-row', { timeout: 4000 }).catch(() => undefined);
   const held = await p.$$eval('.ep-menu .dest-row', (r) => r.map((x) => x.innerText.trim()));
-  check('done: a tap opens its options (no «Download the best release» there)', held.length > 0 && !held.some((x) => /best release|أفضل/.test(x)), held);
+  check('done: its menu holds its options, Play and Delete among them (no «Download the best release» there)', held.length > 0 && (await p.$$eval('.ep-menu .dest-row', (r) => ['play', 'trash'].every((a) => r.some((x) => x.dataset.act === a)))) && !held.some((x) => /best release|أفضل/.test(x)), held);
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   await p.hover('.ep-row[data-se="1:1"]'); await p.click('.ep-dl[data-st=none]'); await p.waitForTimeout(400);
   check('idle: a tap starts finding the best release', await p.$$eval('.toast', (t) => t.length > 0));
   // The film.
   await p.goto(movie); await p.waitForSelector('.tv-movie .ep-dl'); await p.waitForTimeout(300);
-  const mv = await p.$eval('.tv-movie .ep-dl', (b) => ({ st: b.dataset.st, l: b.querySelector('.ep-dl-l')?.textContent, prev: b.previousElementSibling?.classList.contains('primary'), h: b.getBoundingClientRect().height }));
-  check('the film\'s button beside Play, labelled', mv.st === 'downloading' && mv.l === L.cancel && mv.prev && mv.h >= 40, mv);
+  const mv = await p.$eval('.tv-movie .ep-dl', (b) => ({ st: b.dataset.st, l: b.querySelector('.ep-dl-l')?.textContent, prev: !!b.closest('.tv-actions')?.querySelector(':scope > .btn.primary'), h: b.getBoundingClientRect().height }));
+  check('the film\'s button under Play, labelled', mv.st === 'downloading' && mv.l === L.cancel && mv.prev && mv.h >= 40, mv);
   check('the film\'s old «Download the best» button gone', !(await p.$$eval('.tv-movie .btn.tonal', (b) => b.some((x) => x.querySelector('svg') && /best/i.test(x.textContent)))));
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `tv-movie-pc-${LANG}.png`) });
   await p.context().close();
@@ -86,7 +88,7 @@ const L = LANG === 'ar'
   const ph = await p.$$eval('.ep-row .ep-dl', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { o: getComputedStyle(x).opacity, w: r.width, h: r.height, right: r.right, vw: innerWidth }; }));
   check('phone: every ring shown, idle too', ph.every((x) => x.o === '1'), ph);
   const tx = await p.$$eval('.ep-row', (r) => r.map((x) => ({ w: x.querySelector('.ep-title').getBoundingClientRect().width, pic: x.querySelector('.ep-pic').getBoundingClientRect().width, badge: x.querySelector('.ep-badge.dl')?.textContent ?? null })));
-  check('phone: a narrow number tile, the title given the room', tx.every((x) => x.pic <= 48 && x.w >= 130), tx);
+  check('phone: the same picture as an anime\'s row, the title given the room', tx.every((x) => x.pic >= 70 && x.pic <= 96 && x.w >= 130), tx);
   check('phone: the badge kept for screen readers', tx.slice(1).every((x) => !!x.badge), tx);
   check('phone: a 40 px target, inside the screen', ph.every((x) => x.w >= 40 && x.h >= 40 && x.right <= x.vw), ph);
   if (SHOTS) { await shots(p, 'phone'); await p.goto(movie); await p.waitForSelector('.tv-movie .ep-dl'); await p.waitForTimeout(300); await p.$eval('.tv-movie', (e) => e.scrollIntoView()); await p.screenshot({ path: path.join(SHOTS, `tv-movie-phone-${LANG}.png`) }); }

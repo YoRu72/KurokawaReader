@@ -16,7 +16,7 @@ import { keep, type Keep } from './keep';
 import { marksIn, type KnownChapter, type Tracked, type WorkInfo } from './known';
 import type { AnyLibrary } from './library';
 import { OURS, type RawStore } from './mihonBackup';
-import { never } from './policy';
+import { isNever as never } from './policy';
 import { ReadMarks, type MarksData } from './readMarks';
 import { addressesOf, isSeen, type Addresses, type Seen, type SeenAt } from './seen';
 import { shelfPrefs } from './shelf';

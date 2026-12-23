@@ -11,6 +11,7 @@
 // made whole for the bars and the editor: src/readbuttonlists.ts — not needed before a book opens.)
 
 import type { Need } from './platform';
+import type { IconName } from './ui/dom';
 
 export type ButtonPlace = 'topStart' | 'topEnd' | 'bar' | 'more' | 'hidden';
 export interface PlacedButton { id: string; at: ButtonPlace }
@@ -23,7 +24,7 @@ export type BarLook = 'pill' | 'docked';
 /** One action: its id, icon (src/ui/dom.ts PATHS) and name (an i18n key). `only`: the places it may take (the
  *  PDF's page slider is a part of its bar). `need`: where it can be done at all (src/platform.ts) — elsewhere the
  *  editor leaves it out and the reader does not draw it, its place kept. */
-export interface ActionInfo { id: string; icon: string; label: string; only?: ButtonPlace[]; need?: Need }
+export interface ActionInfo { id: string; icon: IconName; label: string; only?: ButtonPlace[]; need?: Need }
 
 /** A flowing book's actions. */
 export const FLOW_ACTIONS: readonly ActionInfo[] = [

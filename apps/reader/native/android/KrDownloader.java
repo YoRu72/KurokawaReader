@@ -430,6 +430,11 @@ final class KrDownloader {
             if (cancelled.get()) return null;
         }
     }
+    /** Whether a given header is sent at `now`, given for `own`: a sign-in or its cookies to that host alone, and never from https down to http. */
+    static boolean sendsOn(URL own, URL now, String key) {
+        if (!key.equalsIgnoreCase("Authorization") && !key.equalsIgnoreCase("Proxy-Authorization") && !key.equalsIgnoreCase("Cookie")) return true;
+        return own.getHost().equalsIgnoreCase(now.getHost()) && !("https".equalsIgnoreCase(own.getProtocol()) && !"https".equalsIgnoreCase(now.getProtocol()));
+    }
     /** Requests made to wait while the phone has no network at all (a lift, Wi-Fi changing to mobile data), up to
      *  `longest` ms: before, the tries ran out within seconds and the file was begun again from nothing. */
     static Opener patient(Opener op, java.util.function.BooleanSupplier online, AtomicBoolean cancelled, long longest) {

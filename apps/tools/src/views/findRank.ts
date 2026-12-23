@@ -3,10 +3,13 @@
 import { fold } from '../util/arNorm';
 
 export interface Findable { label: string; /** Other words it is found by (its place, its hint). */ more?: string }
+/** (A library's thousands are looked through on every letter: each name folded once.) */
+const folded = new WeakMap<Findable, { name: string; all: string }>();
+const foldOf = (x: Findable): { name: string; all: string } => { let f = folded.get(x); if (!f) { const name = fold(x.label); folded.set(x, f = { name, all: `${name} ${fold(x.more ?? '')}` }); } return f; };
 /** 0 when it does not match; the higher, the closer. */
 export function rank(q: string, x: Findable): number {
   const words = fold(q).split(/\s+/).filter(Boolean); if (!words.length) return 0;
-  const name = fold(x.label); const all = `${name} ${fold(x.more ?? '')}`; const whole = words.join(' ');
+  const { name, all } = foldOf(x); const whole = words.join(' ');
   if (!words.every((w) => all.includes(w))) return 0;
   if (name === whole) return 100;
   if (name.startsWith(whole)) return 80 - Math.min(20, name.length / 10);

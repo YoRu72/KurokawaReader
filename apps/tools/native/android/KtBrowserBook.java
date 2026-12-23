@@ -62,6 +62,11 @@ final class KtBrowserBook {
             case "forget": { List<JSONObject> l = rows(b, "history"); for (int i = l.size() - 1; i >= 0; i--) if (l.get(i).optString("url").equals(url)) l.remove(i); put(b, "history", l); return; }
             case "forgetSite": { String s = KtWebRules.siteOf(site); if (s.isEmpty()) return; List<JSONObject> l = rows(b, "history"); for (int i = l.size() - 1; i >= 0; i--) if (KtWebRules.siteOfUrl(l.get(i).optString("url")).equals(s)) l.remove(i); put(b, "history", l); return; }
             case "clearHistory": put(b, "history", new ArrayList<>()); return;
+            // (Put back: what is there by now stays, the rest among it by its time.)
+            case "putHistory": {
+                List<JSONObject> l = rows(b, "history"); java.util.Set<String> had = new java.util.HashSet<>(); for (JSONObject x : l) had.add(x.optString("url")); JSONArray a = o.optJSONArray("list"); for (int i = 0; a != null && i < a.length(); i++) { JSONObject x = a.optJSONObject(i); if (x != null && !x.optString("url").isEmpty() && had.add(x.optString("url"))) l.add(x); }
+                l.sort((x, y) -> Long.compare(y.optLong("at"), x.optLong("at"))); while (l.size() > HISTORY) l.remove(l.size() - 1); put(b, "history", l); return;
+            }
             case "closed": { JSONObject x = o.optJSONObject("tab"); if (x == null || x.optString("url").isEmpty()) return; List<JSONObject> l = rows(b, "closed"); l.add(0, x); while (l.size() > CLOSED) l.remove(l.size() - 1); put(b, "closed", l); return; }
             case "reopened": { List<JSONObject> l = rows(b, "closed"); int i = o.optInt("i", 0); if (i >= 0 && i < l.size()) l.remove(i); put(b, "closed", l); return; }
             case "clearClosed": put(b, "closed", new ArrayList<>()); return;

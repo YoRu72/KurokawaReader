@@ -115,16 +115,17 @@ export function taskFileEps(t: Task, show: ShowRef, derived?: (t: Task) => FileE
   }
   return map();
 }
+/** The episode a file's own name says (the last of a multi-episode file). */
+export function episodeInName(path: string): number | undefined {
+  const p = parseFilename(baseName(path)); if (p.extra || p.episode === undefined || !Number.isInteger(p.episode)) return undefined;
+  return p.episodeEnd === undefined ? p.episode : p.episodeEnd - p.episode <= 3 ? p.episodeEnd : undefined;
+}
 /** The episode a download's file holds, for marking it watched: a single episode's download its own (its chosen file,
  *  else its largest video, as taskFileEps), else the file's episodes by the kept map (the last of a multi-episode file),
  *  else its name; undefined for an extra or a file with no number. */
 export function episodeOfFile(t: Task, fileIndex: number, kept?: FileEps): number | undefined {
   const m = t.meta as EpMeta; const fe = m?.fileEps ?? kept;
-  const named = (i: number): number | undefined => {
-    const f = t.files.find((g) => g.index === i); if (!f) return undefined;
-    const p = parseFilename(baseName(f.path)); if (p.extra || p.episode === undefined || !Number.isInteger(p.episode)) return undefined;
-    return p.episodeEnd === undefined ? p.episode : p.episodeEnd - p.episode <= 3 ? p.episodeEnd : undefined;
-  };
+  const named = (i: number): number | undefined => { const f = t.files.find((g) => g.index === i); return f && episodeInName(f.path); };
   if (m?.episode && !m.batch) {
     const vids = t.files.filter((f) => VIDEO.test(f.path)); if (vids.length <= 1) return m.episode;
     // (Never the first episode's number for another file only because that file is the largest: the next episode, played

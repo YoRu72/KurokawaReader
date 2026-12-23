@@ -5,6 +5,8 @@ import { h, icon } from '../ui/dom';
 import { titleMenu, animeItem } from '../ui/titleMenu';
 import { inLibrary } from '../anime/myLibrary';
 import { t, localDigits } from '../i18n';
+import { yearsOf } from '../ui/cards';
+import { oneLine } from '../ui/phoneHeader';
 import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta } from '../tv/cinemeta';
@@ -33,7 +35,7 @@ function topCard(o: { key: string; backdrop?: string; poster?: string; name: str
 
 /** TV & Movies: the first result large. */
 export function tvTopMatch(m: TvMeta): HTMLElement {
-  const year = (m.releaseInfo ?? m.year ?? '').replace(/\d+/g, (d) => localDigits(d));
+  const year = yearsOf(m);
   const card = topCard({ key: m.id, backdrop: m.background, poster: m.poster, name: m.name, facts: [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), year], rating: m.imdbRating, text: story(m.description), open: () => navigate(cm.titleHref(m)),
     list: { on: watchlist().some((w) => w.id === m.id), toggle: () => toggleWatchlist(m) } });
   return withMenu(card, { kind: 'tv', id: m.id, type: m.type, name: m.name, poster: m.poster, year: m.releaseInfo ?? m.year, rating: m.imdbRating });
@@ -48,7 +50,8 @@ export function animeTopMatch(a: Anime, o: { name: (a: Anime) => string; format:
       toggle: () => { const on = !!a.entry || inLibrary(a.id); void import('./libActions').then((m) => { const it = animeItem({ id: a.id, title: name, cover: a.cover, year: a.seasonYear }); void (on ? m.removeAnime(it) : m.addAnime(it)); }); return true; },
       watch: (set) => { const f = (e: Event) => { if (o.signal?.aborted) { window.removeEventListener('kt-anime-library', f); return; } if ((e as CustomEvent<{ ids: number[] }>).detail?.ids.includes(a.id)) { if (!inLibrary(a.id)) a.entry = undefined; set(inLibrary(a.id)); } }; window.addEventListener('kt-anime-library', f); } } });
   const rel = h('div', { class: 'tm-rel', hidden: true });
-  void import('../anime/franchise').then((F) => F.animeRelations(a.id, o.signal)).then((list) => {
+  // (Asked once the search has stood for a moment: while a word is still being typed every new best match would cost one.)
+  void import('../anime/franchise').then((F) => F.animeRelations(a.id, o.signal, () => rel.isConnected)).then((list) => {
     if (!list.length || o.signal?.aborted) return;
     rel.hidden = false;
     rel.replaceChildren(h('h3', { class: 'tm-rel-title' }, icon('flash'), t('hlRelations')), h('div', { class: 'tm-rel-row' }, ...list.map((r) => titleMenu(h('button', { type: 'button', class: 'tm-rel-card', 'data-id': String(r.id), onclick: () => navigate(`/anime/${r.id}`) },
@@ -67,6 +70,6 @@ export async function tvSearchEmpty(o: { genre: (g: string) => void; hide?: (ms:
   const all = [...new Set([...cm.GENRES.series, ...cm.GENRES.movie])];
   return h('div', { class: 'tv-search-empty' },
     h('section', { class: 'tse-genres', 'aria-label': t('hlTryGenre') }, h('h3', { class: 'tse-title' }, t('hlTryGenre')),
-      h('div', { class: 'chip-row wrap tse-chips' }, ...all.map((g) => h('button', { type: 'button', class: 'chip tse-chip', 'data-genre': g, onclick: () => o.genre(g) }, genreName(g))))),
+      oneLine(h('div', { class: 'chip-row wrap tse-chips' }, ...all.map((g) => h('button', { type: 'button', class: 'chip tse-chip', 'data-genre': g, onclick: () => o.genre(g) }, genreName(g)))))),
     tvSurprise({ hide: o.hide }));
 }

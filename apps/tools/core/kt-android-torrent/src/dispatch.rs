@@ -15,9 +15,11 @@
 use crate::backend as be;
 use crate::contract::{Added, Src};
 use kt_core::tormobile::{self, OnFail, SeedRules, Settings, Stats, TaskView};
+use kt_core::torstall::{self, Still};
 use kt_core::vidjson::{self, J};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Instant;
 
 /// The call shape's version (KtTorrentCore.PROTOCOL).
 pub const PROTOCOL: i64 = 1;
@@ -50,6 +52,9 @@ struct Entry {
     done_at: i64,
     /// Bumped by each add, so an add that ends after a remove or a newer add is dropped.
     gen: u64,
+    /// Whether it stands still (torstall.rs), and when its transfers were last begun again for that.
+    still: Still,
+    again_ms: Option<u64>,
 }
 
 #[derive(Default)]
@@ -68,6 +73,19 @@ fn table() -> MutexGuard<'static, Table> {
 fn shared() -> &'static Arc<Mutex<Table>> {
     static T: OnceLock<Arc<Mutex<Table>>> = OnceLock::new();
     T.get_or_init(|| Arc::new(Mutex::new(Table::default())))
+}
+
+/// Held by whoever pauses, resumes, removes or changes a torrent in the backend: beginning again is a pause and a resume
+/// that nobody may come between (a torrent the user paused in that moment would go on). Taken before the table's lock;
+/// what the user wants is read again under it, so of a pause and a resume at once the later one holds.
+fn turn() -> MutexGuard<'static, ()> {
+    static T: Mutex<()> = Mutex::new(());
+    T.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// Milliseconds since the library's first look (Java's clock may be set back; this one cannot).
+fn clock_ms() -> u64 {
+    static T0: OnceLock<Instant> = OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 /// A backend call with its panic caught (a librqbit panic is an ordinary failure of that torrent).
@@ -188,7 +206,7 @@ fn add(a: &J) -> Result<J, String> {
     let gen = t.gen;
     // (A .torrent's folder is known now; a magnet's only after its metadata — the thread asks for it first.)
     let folder = if have_meta { tormobile::rqbit_folder(&dir, multi, &name) } else { dir.clone() };
-    t.t.insert(id.clone(), Entry { hash, src, folder, only, phase: Phase::Adding, paused, have_meta, name, files: Vec::new(), bytes: 0, last: None, files_sent: false, done_at: 0, gen });
+    t.t.insert(id.clone(), Entry { hash, src, folder, only, phase: Phase::Adding, paused, have_meta, name, files: Vec::new(), bytes: 0, last: None, files_sent: false, done_at: 0, gen, still: Still::new(clock_ms()), again_ms: None });
     drop(t);
     spawn_add(id, gen, !have_meta, dir);
     Ok(obj(vec![("again", J::Bool(false))]))
@@ -242,7 +260,7 @@ fn spawn_add(id: String, gen: u64, need_meta: bool, dir: String) {
                 if e.paused {
                     let rid = added.rid;
                     drop(t);
-                    let _ = do_pause(&id, rid);
+                    let _ = pause_if_wanted(&id, rid);
                 }
             }
             Ok(added) => {
@@ -272,7 +290,7 @@ fn fail(id: &str, gen: u64, err: &str) {
 
 fn do_pause(id: &str, rid: usize) -> Result<(), String> {
     // (librqbit's own pause when this build has it; else the torrent dropped with its files kept — resume adds it
-    // again and its files are checked, which on a big torrent takes a while.)
+    // again and its files are checked, which on a big torrent takes a while. The caller holds the turn.)
     if safe(|| be::pause(rid))? {
         return Ok(());
     }
@@ -285,6 +303,41 @@ fn do_pause(id: &str, rid: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the task is held by the backend as `rid` and the user wants it paused / going.
+fn wanted(id: &str, rid: usize, paused: bool) -> bool {
+    matches!(table().t.get(id), Some(e) if e.paused == paused && e.phase == Phase::Ready(rid))
+}
+fn pause_if_wanted(id: &str, rid: usize) -> Result<(), String> {
+    let _turn = turn();
+    if wanted(id, rid, true) {
+        do_pause(id, rid)
+    } else {
+        Ok(())
+    }
+}
+
+/// The transfers of a torrent that stands still, or passed a reader over, begun again (torstall.rs): paused and resumed
+/// at once — unless the user paused or removed it meanwhile, or it was just done.
+fn begin_again(id: &str, rid: usize) {
+    let _turn = turn();
+    let now = clock_ms();
+    let gen = {
+        let mut t = table();
+        match t.t.get_mut(id) {
+            Some(e) if !e.paused && e.phase == Phase::Ready(rid) && e.again_ms.is_none_or(|at| now - at >= torstall::READER_MS) => {
+                e.again_ms = Some(now);
+                e.gen
+            }
+            _ => return,
+        }
+    };
+    if let Ok(true) = safe(|| be::pause(rid)) {
+        if let Err(e) = safe(|| be::unpause(rid)) {
+            fail(id, gen, &e);
+        }
+    }
+}
+
 fn pause(id: &str) -> Result<J, String> {
     let rid = {
         let mut t = table();
@@ -295,7 +348,7 @@ fn pause(id: &str) -> Result<J, String> {
             _ => return Ok(J::Bool(true)),
         }
     };
-    do_pause(id, rid)?;
+    pause_if_wanted(id, rid)?;
     Ok(J::Bool(true))
 }
 
@@ -315,7 +368,8 @@ fn resume(id: &str) -> Result<J, String> {
     };
     match phase {
         Phase::Ready(rid) => {
-            if !safe(|| be::unpause(rid))? {
+            let _turn = turn();
+            if wanted(id, rid, false) && !safe(|| be::unpause(rid))? {
                 return Err("resume: this build cannot".into());
             }
         }
@@ -331,6 +385,7 @@ fn remove(id: &str, delete_files: bool) -> Result<J, String> {
         None => Ok(J::Bool(false)),
         Some(e) => {
             if let Phase::Ready(rid) = e.phase {
+                let _turn = turn();
                 safe(|| be::remove(rid, delete_files))?;
             } else if delete_files {
                 // (Not held by librqbit now — parked, failed, still adding —: its files deleted by their paths.)
@@ -356,6 +411,7 @@ fn set_files(id: &str, prios: Vec<i64>) -> Result<J, String> {
         }
     };
     let only = tormobile::only_files(Some(&prios), n);
+    let _turn = turn();
     safe(|| be::only_files(rid, &only))?;
     Ok(J::Bool(true))
 }
@@ -374,9 +430,12 @@ fn poll(a: &J) -> Result<J, String> {
     }
     let mut rows = Vec::new();
     let mut to_stop = Vec::new();
+    let mut to_begin = Vec::new();
+    let clock = clock_ms();
     let mut t = table();
     let mut gone = Vec::new();
     for (id, e) in t.t.iter_mut() {
+        let mut moved = None;
         let (stats, file_done) = match &e.phase {
             Phase::Adding => (Stats { state: "initializing".into(), have_metadata: e.have_meta, total_bytes: e.files.iter().map(|f| f.1).sum(), ..Default::default() }, None),
             Phase::Parked => (Stats { state: "paused".into(), have_metadata: true, progress_bytes: e.bytes, total_bytes: e.files.iter().map(|f| f.1).sum(), ..Default::default() }, None),
@@ -385,7 +444,10 @@ fn poll(a: &J) -> Result<J, String> {
                 continue;
             }
             Phase::Ready(_) => match live.remove(id) {
-                Some(Ok(l)) => (l.stats, l.file_done),
+                Some(Ok(l)) => {
+                    moved = Some((l.fetched, l.known));
+                    (l.stats, l.file_done)
+                }
                 Some(Err(err)) => {
                     gone.push((id.clone(), e.hash.clone(), err, e.have_meta, e.bytes));
                     continue;
@@ -399,6 +461,14 @@ fn poll(a: &J) -> Result<J, String> {
         }
         e.bytes = e.bytes.max(stats.progress_bytes);
         let mut v = tormobile::task_view(&stats, e.paused, rules.seed_after_done);
+        match (&e.phase, moved) {
+            (Phase::Ready(rid), Some((fetched, known))) if v.state == "downloading" => {
+                if e.still.look(clock, fetched, stats.progress_bytes, known, stats.peers) {
+                    to_begin.push((id.clone(), *rid));
+                }
+            }
+            _ => e.still = Still::new(clock),
+        }
         if v.state == "done" || v.state == "seeding" {
             if e.done_at == 0 {
                 e.done_at = now;
@@ -462,7 +532,11 @@ fn poll(a: &J) -> Result<J, String> {
         .collect();
     drop(t);
     for (id, rid) in to_stop {
+        let _turn = turn();
         let _ = do_pause(&id, rid);
+    }
+    for (id, rid) in to_begin {
+        begin_again(&id, rid);
     }
     Ok(obj(vec![("rows", J::Arr(rows)), ("failed", J::Arr(failed))]))
 }
@@ -481,12 +555,13 @@ fn read(a: &J) -> Result<Vec<u8>, String> {
         Some(_) => return Err("not ready".into()),
         None => return Err("no such torrent".into()),
     };
-    safe(|| be::read(rid, file as usize, off as u64, len as usize, timeout as u64))
+    safe(|| be::read(rid, file as usize, off as u64, len as usize, timeout as u64, &mut || begin_again(&id, rid)))
 }
 
 fn shutdown() -> Result<J, String> {
     let all: Vec<(String, Entry)> = table().t.drain().collect();
     let mut back = Vec::new();
+    let _turn = turn();
     for (id, e) in all {
         if let Phase::Ready(rid) = e.phase {
             let _ = safe(|| be::remove(rid, false));

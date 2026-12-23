@@ -17,6 +17,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).unref();
 const STUBS = {
   settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
+  siteFault: `export const siteFault = async (_r, _u, other) => new Error(other);`,
   native: `export const nativePlatform = () => 'web';`, db: `export const db = {};`, http: `export const request = () => { throw new Error('no network'); }; export const addonFetch = request;`,
   anilist: `export const idsOf = () => ({}); export const titlesOf = (a) => a.synonyms ?? []; export const episodeArt = () => undefined;`,
   'anime/cryptojs': `export const CryptoJS = {};`, 'anime/tsjs': `export const toJs = (x) => x;`, 'anime/addonHealth': `export const noteHealth = () => {};`,
@@ -135,7 +136,7 @@ async function inApp() {
       await ctx.route(/v3-cinemeta\.strem\.io\/meta\/movie\//, (r) => r.fulfill({ headers: F.cors, json: { meta: { id: 'tt0000777', imdb_id: 'tt0000777', type: 'movie', name: 'Made Up Film', genres: ['Drama'], year: '2001', runtime: '101 min' } } }));
       await p.goto(`${base}#/settings/anime`); await p.waitForSelector('.repo-add input'); await p.waitForTimeout(400);
       await p.fill('.repo-add input', 'https://good.example.test/manifest.json'); await p.click('.repo-add button'); await p.waitForFunction(() => document.body.innerText.includes('Good source'), null, { timeout: 20000 }); await p.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
-      const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-row', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400); };
+      const open = async () => { await p.evaluate(() => { location.hash = '#/tv/movie/tt0000777'; }); await p.waitForSelector('.tv-movie'); await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.stream-group[data-source="stremio:test.good"] .result-row', { timeout: 15000 }); await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(400); if (await p.$('.src-filter-btn[aria-expanded=false]')) await p.click('.src-filter-btn'); };
       const titles = () => p.$$eval('.stream-group[data-source="stremio:test.good"] .result-title', (xs) => xs.map((x) => x.textContent));
       await open();
       const chip = await p.$eval('.bd-chip', (b) => { const r = b.getBoundingClientRect(); return { on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), text: b.textContent, n: b.querySelector('.bd-n').textContent, h: Math.round(r.height), first: b.closest('.stream-filters').querySelector('.chip') === b }; });
@@ -143,10 +144,10 @@ async function inApp() {
       ok(`${tag}: the chip is ${min} px tall at least`, chip.h >= min, chip.h);
       if (vp.pc) { const row = await p.evaluate(() => { const c = [...document.querySelectorAll('.stream-filters .chip')].filter((x) => x.offsetParent); return c.slice(0, 3).map((x) => Math.round(x.getBoundingClientRect().top)); });
         ok(`${tag}: the filter chips one wrapping row — the Blu-ray chip not alone on its line`, row.length >= 3 && row[0] === row[1] && row[1] === row[2], row); }
-      else { await p.setViewportSize({ width: 360, height: vp.h }); await p.waitForTimeout(300);
+      else { await p.setViewportSize({ width: 360, height: vp.h }); await p.click('.src-name-btn'); await p.waitForTimeout(300);
         const nf = await p.evaluate(() => { const f = document.querySelector('.sheet .torrent-name'); const i = f.querySelector('.search-input').getBoundingClientRect(); const b = f.querySelector('.btn'); const fr = f.getBoundingClientRect(); return { field: Math.round(i.width), form: Math.round(fr.width), btnRight: Math.round(b.getBoundingClientRect().right), btnLeft: Math.round(b.getBoundingClientRect().left), fl: Math.round(fr.left), frr: Math.round(fr.right), cut: b.querySelector('.btn-label').scrollWidth > b.querySelector('.btn-label').clientWidth };});
         ok(`${tag}: on a 360 px phone the name field keeps ${nf.field} of ${nf.form} px (40 % at least), the button inside the row`, nf.field >= nf.form * 0.4 && nf.btnLeft >= nf.fl - 1 && nf.btnRight <= nf.frr + 1, nf);
-        await shot('name-360'); await p.setViewportSize({ width: vp.w, height: vp.h }); await p.waitForTimeout(200); }
+        await shot('name-360'); await p.setViewportSize({ width: vp.w, height: vp.h }); await p.click('.src-filter-btn'); await p.waitForTimeout(200); }
       const tags = await p.$$eval('.stream-group[data-source="stremio:test.good"] .result-row', (rs) => rs.map((r) => [...r.querySelectorAll('.t-src')].map((x) => x.textContent).join()));
       ok(`${tag}: the Blu-ray rows carry their source tag (BluRay, REMUX); the web rows WEB-DL`, tags.filter((x) => /BluRay|REMUX|BD/.test(x)).length === 2 && tags.filter((x) => /WEB/.test(x)).length === 3, tags);
       await shot('chip-off');

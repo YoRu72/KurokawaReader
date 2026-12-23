@@ -84,7 +84,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await showGroup(p, 'buffer');
     const rows = await p.$('.kt-buffer-rows'); ok(`${kind}: Settings → Player has Buffering`, !!rows);
     if (!rows) { await ctx.close(); continue; }
-    ok(`${kind}: it says it is mpv's buffer, nothing about another player`, /mpv reads ahead/.test(await rows.innerText()) && !/outside|in-app/.test(await rows.innerText()));
+    ok(`${kind}: it says it is mpv's buffer, nothing about another player`, /mpv loads ahead/.test(await rows.innerText()) && !/outside|in-app/.test(await rows.innerText()));
     const first = { rows: await rows.innerText(), pick: await p.$eval('.kt-buf-size', (e) => e.textContent).catch(() => null), nums: !!(await p.$('.kt-buffer-rows .kt-buf-num')) };
     ok(`${kind}: a size choice, auto at first, no custom numbers`, /Buffer size/.test(first.rows) && /Auto/.test(first.pick || '') && !first.nums, first);
     await p.click('.kt-buf-size'); await p.waitForTimeout(250);

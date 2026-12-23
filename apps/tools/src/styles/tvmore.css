@@ -13,7 +13,7 @@ html[dir='rtl'] :is(.dsk-file, .dsk-row b, :is(.dsk-un, .dsk-found) .result-titl
 @media (prefers-reduced-motion: reduce) { .dsk-head.busy .icon-btn svg { animation: none; } }
 .chip .chip-n { margin-inline-start: 6px; opacity: .75; font-variant-numeric: tabular-nums; }
 .dsk-words { opacity: .85; }
-.dsk-list { display: grid; gap: 6px; margin-top: 10px; }
+.dsk-list { margin-top: 10px; } .dsk-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .dsk-un { align-items: center; }
 .dsk-un .grow, .dsk-found .grow { min-width: 0; display: grid; gap: 2px; text-align: start; }
 .dsk-nopic { display: grid; place-items: center; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); flex: none; }

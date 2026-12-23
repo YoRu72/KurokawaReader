@@ -13,7 +13,7 @@ import { activeProfile } from '../library/profiles';
 /** A phone's: the list and what draws it. */
 function phoneList(): { el: HTMLElement; draw: () => void } {
   let bar: string[] = []; let menu: string[] = [];
-  const save = () => updateSettings({ navMain: bar, navOrder: [...bar, ...menu].filter((x) => x !== 'settings') });
+  const save = () => updateSettings({ navMain: bar, navOrder: [...bar, ...menu] });
   const ro = reorderList({ listClass: 'nav-custom', rowClass: 'nav-row', moveLabel: (n) => t('homeRowMove', { name: `\u2068${n}\u2069` }), move: (k, to) => {
     ({ bar, menu } = barMove(bar, menu, k, to - 1)); const hs = new Set(hiddenPlaces(getSettings())); if (bar.some((x) => hs.has(x))) updateSettings({ navHidden: [...hs].filter((x) => !bar.includes(x)) }); save(); draw(); } });
   const draw = () => {

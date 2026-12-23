@@ -14,8 +14,8 @@ import { lasting, type Known, type CoverWork, type Named } from './coverOf';
 import type { EngineErrorKind, EngineSource, MangaEngine } from './engine';
 import { sourceFacts } from './facts';
 import { keep, type Keep } from './keep';
-import { carried } from './policy';
-import { isAdult, never, ratingOf } from './rated';
+import { carried, isNever as never } from './policy';
+import { isAdult, ratingOf } from './rated';
 import type { SourceRef, Work, WorkFacts } from './types';
 import { normTitle, readTitle } from './titles';
 import { buildWorks, type HandLinks } from './works';
@@ -23,7 +23,7 @@ import { buildWorks, type HandLinks } from './works';
 /** Kept for a work: when it was asked about, when it may be again, and when all the extensions may (`h`); the covers
  *  found; `p`: its picture is kept here. */
 interface Rec { at?: number; next?: number; /** How often in a row a catalogue was busy or away. */ x?: number; h?: number; y?: 1; c?: Named[]; p?: 1 }
-const DAY = 864e5, MIN = 60_000; const gone = (): Error => new DOMException('not wanted any more', 'AbortError'); const aborted = (e: unknown): boolean => (e as { name?: string; kind?: string })?.name === 'AbortError' || (e as { kind?: string })?.kind === 'cancelled';
+const DAY = 864e5, MIN = 60_000; /* (Every write is the whole library, and every list is drawn anew after it: a few at once, not one by one.) */ const SOON = 5000, LATE = 20_000; const gone = (): Error => new DOMException('not wanted any more', 'AbortError'); const aborted = (e: unknown): boolean => (e as { name?: string; kind?: string })?.name === 'AbortError' || (e as { kind?: string })?.kind === 'cancelled';
 interface Want { signal: AbortSignal; prio: number; /** Told of every cover as soon as somebody has one, with what is known of the work by then. */ found?: (c: Named, work: Work) => void }
 
 /** One question for many: what comes within a moment goes together, what is on the screen first. */
@@ -63,7 +63,7 @@ export const lacks = (w: Work): boolean => !known(w) || !w.cover || !ratingOf(w)
 
 export class Filler {
   private recs = new Map<string, Rec>(); private jobs = new Map<string, { p: Promise<Known | null>; wants: Set<Want>; stop: AbortController }>(); private made = new Map<string, { facts: WorkFacts[]; did: Set<string> }>();
-  private out = new Map<string, Work>(); private ops = new Map<string, Rec>(); private timer: { at: number; t: ReturnType<typeof setTimeout> } | null = null; private rest = new Map<string, { n: number; until: number }>(); private said = 0; private names = new Map<string, WorkFacts[]>(); private on: Promise<void> | null = null; private all = false; private full = false;
+  private out = new Map<string, Work>(); private ops = new Map<string, Rec>(); private timer: { at: number; t: ReturnType<typeof setTimeout> } | null = null; private rest = new Map<string, { n: number; until: number }>(); private said = 0; private names = new Map<string, WorkFacts[]>(); private on: Promise<void> | null = null; private all = false; private full = 0;
   private mdAll: Batch<WorkFacts>; private alAll: Batch<WorkFacts>; private malAll: Batch<WorkFacts>; private named: Batch<WorkFacts[]>;
   constructor(private d: FillDeps, private pace = 1200) {
     this.mdAll = new Batch(100, async (ids, net) => { const l = await d.md(ids, net); return new Map(l.map((f) => [f.at.slice(3), f])); });
@@ -118,7 +118,7 @@ export class Filler {
    *  and what the one before knew of whom it is for stays.) */
   private async put(w: Work, had: { work: Work; mine: WorkFacts[] }, more: Partial<Rec>, prio: number): Promise<void> {
     const old = await this.rec(w.key), heard = this.made.get(w.key)?.facts, now = heard ? this.join(w, heard) : had, got = now.mine.length >= had.mine.length ? now : had, c = named(got.mine).map((x) => ({ ...x, url: lasting(x.url) ?? '' })).filter((x) => x.url); const rec: Rec = { ...old, ...more, ...(got.mine.length ? { y: 1 as const } : {}), c: [...c, ...(old.c ?? []).filter((x) => !c.some((y) => y.url === x.url))].slice(0, 12) };
-    this.recs.set(w.key, rec); if (!this.d.get(w.key)) return; /* (Not the library's: known until the app closes.) */ this.ops.set(w.key, rec); if (got.mine.length) this.out.set(w.key, carried(got.work, this.out.get(w.key))); this.later(prio < 2 ? 700 : 8000);
+    this.recs.set(w.key, rec); if (!this.d.get(w.key)) return; /* (Not the library's: known until the app closes.) */ this.ops.set(w.key, rec); if (got.mine.length) this.out.set(w.key, carried(got.work, this.out.get(w.key))); this.later(prio < 2 ? SOON : LATE);
   }
 
   /** The extensions, all of them side by side, till `signal` stops it: a good cover is found, or (`one`) somebody who has
@@ -153,6 +153,13 @@ export class Filler {
       if (whole || got.mine.length > before) await this.put(w, got, whole ? { h: d.now() + (hit() ? 7 : some ? 30 : 1) * DAY } : {}, o.prio);
     }
   }
+  /** Found by its name in the list of an extension, which says no more than a name and a cover: its page there is read once,
+   *  for the story, who made it and its tags. */
+  private async page(card: Work, o: Want): Promise<void> {
+    if (known(card) || (!this.made.get(card.key)?.facts.length && !(await this.rec(card.key)).h)) return; const w = await this.whole(card), m = this.heap(w.key), { work } = this.join(w, m.facts); if (known(work) || work.synopses.length) return;
+    const may = new Set((this.d.engine() ? await this.d.sources() : []).map((s) => s.id)), at = work.sourceRefs.find((r) => may.has(r.sourceId)); if (!at) return;
+    const n = m.facts.length, had = m.did.size; await this.proof(`src:${at.sourceId}|${at.url}`, this.asker(m, o).ask, o); if (m.did.size > had || m.facts.length > n) await this.put(w, this.join(w, m.facts), {}, o.prio);
+  }
   /** What a source said of works nobody asked about, by their names. */
   private learn(l: readonly WorkFacts[]): void { for (const f of l) for (const k of keysIn(f.titles.slice(0, 1))) { const a = this.names.get(k); if (a) { if (a.length < 6 && !a.some((x) => x.at === f.at)) a.push(f); } else { this.names.set(k, [f]); if (this.names.size > 4000) this.names.delete(this.names.keys().next().value!); } } }
 
@@ -173,12 +180,14 @@ export class Filler {
   async at<T>(s: EngineSource, o: { signal: AbortSignal; prio: number }, f: () => Promise<T>): Promise<T> { try { const v = await this.d.turn(s, o, f); this.d.went(s, 'ok'); return v; } catch (e) { const k = (e as { kind?: EngineErrorKind }).kind; if (k && !aborted(e)) this.d.went(s, k); throw e; } }
 
   /** A cover's address that worked, for the card. */
-  address(key: string, url: string): void { const w = this.out.get(key) ?? this.d.get(key); if (!w || w.cover === url) return; this.out.set(key, { ...w, cover: url }); this.later(4000); }
+  address(key: string, url: string): void { const w = this.out.get(key) ?? this.d.get(key); if (!w || w.cover === url) return; this.out.set(key, { ...w, cover: url }); this.later(LATE); }
   private later(ms: number): void { const at = this.d.now() + ms; if (this.timer && this.timer.at <= at) return; if (this.timer) clearTimeout(this.timer.t); const t = setTimeout(() => { this.timer = null; void this.flush(); }, ms); (t as unknown as { unref?: () => void }).unref?.(); this.timer = { at, t }; }
   /** Written down: the cards in one go, then that they were asked about. */
   async flush(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer.t); this.timer = null; } const list = [...this.out].map(([key, work]) => ({ key, work })), ops = [...this.ops]; this.out.clear(); this.ops.clear();
-    if (list.length && !this.full && !this.d.write(list)) this.full = true; if (ops.length) await this.d.keep().write(ops.map(([k, r]) => [`fill:${k}`, r])).catch(() => undefined);
+    // (No room: they are asked about again another day, not only when their time is over.)
+    if (list.length && (this.full > this.d.now() || !this.d.write(list))) { if (this.full <= this.d.now()) this.full = this.d.now() + 10 * MIN; const left = new Set(list.map((x) => x.key)); for (const o of ops) if (left.has(o[0])) { const day = this.d.now() + DAY; o[1] = { ...o[1], next: Math.min(o[1].next ?? day, day), ...(o[1].h ? { h: Math.min(o[1].h, day) } : {}) }; this.recs.set(o[0], o[1]); } }
+    if (ops.length) await this.d.keep().write(ops.map(([k, r]) => [`fill:${k}`, r])).catch(() => undefined);
   }
 
   /** Goes through the library, if it is not at it already: what nobody was asked about yet, and covers not kept yet. */
@@ -197,6 +206,7 @@ export class Filler {
       const each = async (f: (key: string) => Promise<void>): Promise<void> => { const line = [...part]; await Promise.all([0, 1, 2].map(async () => { for (let key = line.shift(); key && d.free(); key = line.shift()) await f(key); })); };
       await each(async (key) => { const w = d.get(key); if (w && cardless(key) && await d.cover(key, w).catch(() => false)) { const r = { ...(await this.rec(key)), p: 1 as const }; this.recs.set(key, r); this.ops.set(key, r); } });
       await each(async (key) => { await told.get(key); const x = this.out.get(key) ?? d.get(key); if (x && homeless(key, x)) { asked++; await this.hunt(x, { ...o, one: true }).catch(() => false); } });
+      await each(async (key) => { const x = this.out.get(key) ?? d.get(key); if (x) await this.page(x, o).catch(() => undefined); });
       await Promise.all(told.values());
       // (Nobody at all has said anything: it is the connection, or a day on which nothing answers.)
       await this.flush(); if (asked > 4 && this.said === said) return; await new Promise((r) => setTimeout(r, this.pace));
@@ -209,8 +219,8 @@ type Ask = (who: string, id: string, f: () => Promise<readonly (WorkFacts | null
 const rested = (ms: number, signal: AbortSignal): Promise<void> => new Promise((res) => { if (signal.aborted) { res(); return; } const off = (): void => { clearTimeout(t); signal.removeEventListener('abort', off); res(); }, t = setTimeout(off, ms); signal.addEventListener('abort', off); });
 const isCatalogue = (f: WorkFacts): boolean => f.from === 'al' || f.from === 'md' || f.from === 'mb';
 /** Their covers, a catalogue's before an extension's. */
-const named = (l: readonly WorkFacts[]): Named[] => l.filter((f) => f.cover).map((f): Named => ({ by: isCatalogue(f) ? (f.from as 'al' | 'md' | 'mb') : 'src', url: f.cover!, ...(f.ref ? { s: f.ref.sourceId, mx: !!f.ref.mixed } : {}) })).sort((a, b) => Number(a.by === 'src') - Number(b.by === 'src'));
-function tell(got: { work: Work; mine: readonly WorkFacts[] }, told: Set<string>, o: Want): void { if (o.found) for (const c of named(got.mine)) if (!told.has(c.url)) { told.add(c.url); o.found(c, got.work); } }
+const named = (l: readonly WorkFacts[]): Named[] => l.filter((f) => f.cover).map((f): Named => ({ by: isCatalogue(f) ? (f.from as 'al' | 'md' | 'mb') : 'src', url: f.cover!, ...(f.ref ? { s: f.ref.sourceId } : {}) })).sort((a, b) => Number(a.by === 'src') - Number(b.by === 'src'));
+function tell(got: { work: Work; mine: readonly WorkFacts[] }, told: Set<string>, o: Want): void { if (o.found) for (const c of named(got.mine)) { const id = `${c.s ?? c.by} ${c.url}`; if (!told.has(id)) { told.add(id); o.found(c, got.work); } } }
 /** The work as it is kept, and what its own page says of it now, as one. */
 function own(w: Work, page?: WorkFacts): WorkFacts { const f = factsOfWork(w); if (!page) return f; const has = new Set(page.titles.map((t) => normTitle(t.text))); return { ...page, full: true, ids: { ...f.ids, ...page.ids }, titles: [...page.titles, ...f.titles.filter((t) => !has.has(normTitle(t.text))).map((t) => (page.titles.length ? { ...t, kind: 'alt' as const } : t))], authors: page.authors.length ? page.authors : f.authors }; }
 /** Put with what is known; an entry's own page takes the place of what a list said of it. */
@@ -260,4 +270,4 @@ function lazy(): FillDeps {
 export function wakeFill(): void {
   void load().then(() => filler().wake()).then(() => { clearTimeout(again); if (waitsFill()) again = setTimeout(() => wakeFill(), 10 * MIN); }).catch(() => undefined);
 }
-if (typeof window !== 'undefined') { window.addEventListener('online', () => { if (waitsFill()) wakeFill(); }); window.addEventListener('pagehide', () => { if (one) void one.flush(); }); }
+if (typeof window !== 'undefined') { window.addEventListener('online', () => { if (waitsFill()) wakeFill(); }); const put = (): void => { if (one) void one.flush(); }; window.addEventListener('pagehide', put); if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') put(); }); }

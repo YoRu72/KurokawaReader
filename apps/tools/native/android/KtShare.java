@@ -1,52 +1,110 @@
 package app.kurokawa.tools;
 
+import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
 
-import java.io.BufferedOutputStream;
+import androidx.core.app.NotificationCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Files shared over Wi-Fi (a web share): a small server on every interface, at an address with a random
- * key, that another phone or computer opens in its browser — a page listing the files, each downloadable with
- * ranges — until it is stopped. No discovery: the address is shown as a QR code and typed or scanned.
+ * «Share over Wi-Fi» on the phone: KtShareServer with the files the app chose, kept alive by a notification that tells
+ * its address and what was sent, with «Stop». It goes on when its sheet is closed, and ends by «Stop», after half an hour
+ * in which nobody asked for anything, or with the app. Everything the user reads (page, notification) comes from the
+ * app's page, in its language.
  */
 final class KtShare {
     private static final String TAG = "KtShare";
     private static KtShare self;
     static synchronized KtShare get() { if (self == null) self = new KtShare(); return self; }
 
-    private ServerSocket server; private int port; private String key = ""; private final List<File> files = new ArrayList<>(); private final List<String> names = new ArrayList<>();
-    private volatile long sent = 0; private volatile int hits = 0;
+    private KtShareServer server; private boolean idle = false; private final List<String> chosen = new ArrayList<>();
+    private volatile String title = "Kurokawa Tools", stopText = "Stop", channel = "Share over Wi-Fi", sentText = "{n}", gotText = "{n}";
 
-    /** Starts (or restarts) with these files; the address to scan. */
-    synchronized String start(List<String> paths, List<String> labels) throws IOException {
-        stop();
-        files.clear(); names.clear();
-        for (int i = 0; i < paths.size(); i++) { File f = new File(paths.get(i)); if (f.isFile()) { files.add(f); names.add(i < labels.size() && labels.get(i) != null && !labels.get(i).isEmpty() ? labels.get(i) : f.getName()); } }
-        if (files.isEmpty()) throw new IOException("no files");
-        byte[] rnd = new byte[6]; new java.security.SecureRandom().nextBytes(rnd); StringBuilder k = new StringBuilder(); for (byte b : rnd) k.append(String.format("%02x", b)); key = k.toString();
-        server = new ServerSocket(0, 8, InetAddress.getByName("0.0.0.0")); port = server.getLocalPort(); sent = 0; hits = 0;
-        final ServerSocket srv = server;
-        Thread t = new Thread(() -> { while (!srv.isClosed()) { try { Socket s = srv.accept(); new Thread(() -> serve(s), "kt-share").start(); } catch (IOException e) { break; } } }, "kt-share-accept");
-        t.setDaemon(true); t.start();
-        return url();
+    /**
+     * The page's one call. With `paths` (and `names`): a new share of them, or, with `add`, more in the running one.
+     * With `upload` alone: the running share's switch. Its address and how it stands come back.
+     * The files are looked at without the lock: another app's file can take long to answer (one in the cloud is fetched
+     * first), and the notification asks for the lock on the phone's main thread.
+     */
+    JSObject ask(Context c, JSObject o, File ownDir) throws Exception {
+        JSArray paths = list(o, "paths"), names = list(o, "names");
+        if (paths == null) { synchronized (this) { if (server != null) server.upload = o.optBoolean("upload", false) && server.running(); return status(); } }
+        List<KtShareServer.Src> src = new ArrayList<>(); List<String> own = new ArrayList<>();
+        for (int i = 0; i < paths.length(); i++) {
+            String p = paths.getString(i), n = names != null && i < names.length() ? names.optString(i, "") : ""; File f = new File(p); if (n.isEmpty()) n = f.getName();
+            if (p.startsWith("content://")) { KtShareServer.Src u = OfUri.of(c.getApplicationContext(), p, n); if (u != null) { src.add(u); own.add(p); } continue; }
+            int before = src.size(); KtShareServer.collect(f, n.replace('/', '_'), src, 0); if (src.size() > before) own.add(p);
+        }
+        if (src.isEmpty()) throw new IOException("no files");
+        return begin(c, o, ownDir, src, own);
     }
-    synchronized void stop() { if (server != null) { try { server.close(); } catch (IOException ignored) {} server = null; } }
-    synchronized boolean running() { return server != null && !server.isClosed(); }
-    synchronized String url() { String ip = lanIp(); return ip == null || !running() ? null : "http://" + ip + ":" + port + "/" + key + "/"; }
-    long sentBytes() { return sent; } int hitCount() { return hits; } int fileCount() { return files.size(); }
+    private synchronized JSObject begin(Context c, JSObject o, File ownDir, List<KtShareServer.Src> src, List<String> own) throws Exception {
+        // (Ended while its new files were looked at: said, as the computer does — a new share needs its page and words.)
+        if (o.optBoolean("add", false)) { if (!running()) throw new IOException("ended"); server.add(src); chosen.addAll(own); return status(); }
+        stop(); KtShareServer s = new KtShareServer(src, KtShareServer.IDLE_STOP_MS); Context app = c.getApplicationContext();
+        if (!o.optString("page", "").isEmpty()) s.page = o.optString("page");
+        JSArray u = list(o, "units"); if (u != null && u.length() == 5) { String[] x = new String[5]; for (int i = 0; i < 5; i++) x[i] = u.getString(i); s.units = x; }
+        String into = o.optString("into", ""); File dir = into.startsWith("/") ? new File(into) : null; s.into = dir != null && KtEngine.writable(dir) ? dir : ownDir;
+        s.kept = f -> { try { android.media.MediaScannerConnection.scanFile(app, new String[] { f.getAbsolutePath() }, null, null); } catch (Throwable ignored) {} };
+        org.json.JSONObject t = o.optJSONObject("note"); if (t != null) { title = t.optString("title", title); stopText = t.optString("stop", stopText); channel = t.optString("channel", channel); sentText = t.optString("sent", sentText); gotText = t.optString("got", gotText); }
+        server = s; idle = false; chosen.clear(); chosen.addAll(own); hold(app);
+        Intent i = new Intent(app, Fg.class); try { if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i); } catch (Throwable e) { Log.w(TAG, "service: " + e); }
+        return status();
+    }
+    /** A file another app handed over by the system's Share menu, read from that app (allowed as long as this one is open). */
+    private static final class OfUri extends KtShareServer.Src {
+        private final android.content.ContentResolver from; private final android.net.Uri uri; private final long size, at = System.currentTimeMillis();
+        private OfUri(android.content.ContentResolver r, android.net.Uri u, long size, String label) { super(label); from = r; uri = u; this.size = size; }
+        /** Null when it cannot be read, or its size is not known (a download tells its length first). */
+        static OfUri of(Context c, String link, String name) {
+            android.net.Uri u = android.net.Uri.parse(link); android.content.ContentResolver r = c.getContentResolver();
+            try (android.content.res.AssetFileDescriptor d = r.openAssetFileDescriptor(u, "r")) {
+                if (d == null) return null; long n = d.getLength(); java.util.Map<String, Object> m = KtFiles.nameAndSize(c, u); if (n < 0) n = (Long) m.get("size"); if (n < 0) return null;
+                String as = (name.isEmpty() ? String.valueOf(m.get("name")) : name).replace('/', '_'); return new OfUri(r, u, n, as);
+            } catch (Exception e) { Log.w(TAG, "shared file: " + e); return null; }
+        }
+        @Override long size() { return size; }
+        @Override long modified() { return at; }
+        @Override java.io.InputStream open(long start) throws IOException {
+            android.content.res.AssetFileDescriptor d; try { d = from.openAssetFileDescriptor(uri, "r"); } catch (SecurityException e) { throw new IOException(e); } if (d == null) throw new IOException("gone");
+            java.io.InputStream in = d.createInputStream();
+            try { for (long left = start; left > 0; ) { long n = in.skip(left); if (n <= 0) { if (in.read() < 0) throw new java.io.EOFException(); n = 1; } left -= n; } return in; } catch (IOException e) { in.close(); throw e; }
+        }
+    }
+    private static JSArray list(JSObject o, String k) { org.json.JSONArray a = o.optJSONArray(k); if (a == null) return null; JSArray r = new JSArray(); for (int i = 0; i < a.length(); i++) r.put(a.opt(i)); return r; }
+
+    synchronized void stop() { if (server != null) { server.stop(); if (server.endedIdle()) idle = true; } server = null; chosen.clear(); let(); }
+    synchronized boolean running() { if (server != null && !server.running()) stop(); return server != null; }
+    synchronized String url() { String ip = lanIp(); return ip == null || !running() ? null : "http://" + ip + ":" + server.port() + "/" + server.key + "/"; }
+    synchronized JSObject status() {
+        JSObject r = new JSObject(); boolean on = running(); KtShareServer s = server; r.put("running", on); r.put("url", url()); r.put("idle", idle);
+        r.put("sent", on ? s.sentBytes() : 0); r.put("hits", on ? s.guestCount() : 0); r.put("files", on ? s.count() : 0); r.put("bytes", on ? s.total() : 0); r.put("received", on ? s.receivedBytes() : 0); r.put("got", on ? s.gotFiles() : 0);
+        r.put("upload", on && s.upload); r.put("into", on && s.into != null ? s.into.getAbsolutePath() : ""); JSArray c = new JSArray(); for (String p : chosen) c.put(p); r.put("chosen", c); return r;
+    }
+    /** What the notification tells: the address, and under it what went out and came in. */
+    private synchronized String[] told() {
+        String u = url(); StringBuilder b = new StringBuilder(u == null ? "" : u);
+        if (running()) { b.append('\n').append(sentText.replace("{n}", KtShareServer.sizeText(server.sentBytes(), server.units))); if (server.gotFiles() > 0) b.append("  ·  ").append(gotText.replace("{n}", String.valueOf(server.gotFiles()))); }
+        return new String[] { title, b.toString() };
+    }
 
     /** The phone's address on its Wi-Fi (a site-local IPv4; the hotspot's 192.168.43.1 and the like included). */
     static String lanIp() {
@@ -64,41 +122,37 @@ final class KtShare {
         } catch (Exception e) { return null; }
     }
 
-    private static String esc(String s) { return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;"); }
-    private static String human(long b) { if (b < 1024) return b + " B"; double v = b / 1024.0; String[] u = { "KB", "MB", "GB", "TB" }; int i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return String.format(java.util.Locale.US, v >= 100 ? "%.0f %s" : "%.1f %s", v, u[i]); }
+    // (The phone and its Wi-Fi kept awake while a share runs, as KtService does for downloads: with the screen off, some
+    // phones let the network sleep under a file on its way.)
+    private android.os.PowerManager.WakeLock wake; private android.net.wifi.WifiManager.WifiLock wifi;
+    private void hold(Context c) {
+        try { if (wake == null) { wake = ((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "kurokawa:share"); wake.setReferenceCounted(false); } wake.acquire(6 * 3600 * 1000L); } catch (Throwable ignored) {}
+        try { if (wifi == null) { @SuppressWarnings("deprecation") int mode = android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF; wifi = ((android.net.wifi.WifiManager) c.getSystemService(Context.WIFI_SERVICE)).createWifiLock(mode, "kurokawa:share"); wifi.setReferenceCounted(false); } wifi.acquire(); } catch (Throwable ignored) {}
+    }
+    private void let() { try { if (wake != null && wake.isHeld()) wake.release(); } catch (Throwable ignored) {} try { if (wifi != null && wifi.isHeld()) wifi.release(); } catch (Throwable ignored) {} }
 
-    private void serve(Socket s) {
-        try (Socket sock = s) {
-            sock.setSoTimeout(30000);
-            InputStream in = sock.getInputStream(); OutputStream rawOut = sock.getOutputStream();
-            String line = KtStream.readLine(in); if (line == null) return; String[] req = line.split(" "); if (req.length < 2) return;
-            String path = req[1]; long rangeStart = 0, rangeEnd = -1; boolean ranged = false;
-            for (String h; (h = KtStream.readLine(in)) != null && !h.isEmpty(); ) { if (h.toLowerCase().startsWith("range:")) { String v = h.substring(6).trim().replace("bytes=", ""); String[] p = v.split("-"); try { rangeStart = Long.parseLong(p[0].trim()); if (p.length > 1 && !p[1].trim().isEmpty()) rangeEnd = Long.parseLong(p[1].trim()); ranged = true; } catch (NumberFormatException ignored) {} } }
-            BufferedOutputStream out = new BufferedOutputStream(rawOut, 1 << 16);
-            String prefix = "/" + key + "/";
-            if (!path.startsWith(prefix)) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush(); return; }
-            String rest = path.substring(prefix.length()); int q = rest.indexOf('?'); if (q >= 0) rest = rest.substring(0, q);
-            hits++;
-            if (rest.isEmpty() || rest.equals("index.html")) {
-                StringBuilder html = new StringBuilder("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Kurokawa Tools</title><style>body{font-family:system-ui,sans-serif;margin:0;background:#141218;color:#e6e0e9}h1{font-size:18px;padding:18px 20px;margin:0;background:#211f26}a{display:flex;justify-content:space-between;gap:12px;padding:14px 20px;color:#d0bcff;text-decoration:none;border-bottom:1px solid #2b2930}a:hover{background:#1d1b20}small{color:#cac4d0}p{padding:10px 20px;color:#cac4d0;font-size:13px}</style></head><body><h1>Kurokawa Tools</h1>");
-                for (int i = 0; i < files.size(); i++) html.append("<a href='d/").append(i).append("/").append(java.net.URLEncoder.encode(names.get(i), "UTF-8").replace("+", "%20")).append("' download>").append("<span>").append(esc(names.get(i))).append("</span><small>").append(human(files.get(i).length())).append("</small></a>");
-                html.append("<p>").append(files.size()).append(" file(s)</p></body></html>");
-                byte[] body = html.toString().getBytes(StandardCharsets.UTF_8);
-                out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                if (!"HEAD".equals(req[0])) out.write(body); out.flush(); return;
-            }
-            if (rest.startsWith("d/")) {
-                String[] parts = rest.split("/"); int i; try { i = Integer.parseInt(parts[1]); } catch (Exception e) { i = -1; }
-                if (i < 0 || i >= files.size()) { out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush(); return; }
-                File lf = files.get(i); long lsize = lf.length(); if (rangeEnd < 0 || rangeEnd >= lsize) rangeEnd = lsize - 1;
-                if (rangeStart > rangeEnd) { out.write(("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + lsize + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII)); out.flush(); return; }
-                long llen = rangeEnd - rangeStart + 1;
-                out.write(((ranged ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + rangeStart + "-" + rangeEnd + "/" + lsize + "\r\n" : "HTTP/1.1 200 OK\r\n") + "Content-Type: " + KtStream.mimeOf(lf.getName()) + "\r\nAccept-Ranges: bytes\r\nContent-Length: " + llen + "\r\nContent-Disposition: attachment; filename*=UTF-8''" + java.net.URLEncoder.encode(names.get(i), "UTF-8").replace("+", "%20") + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
-                if ("HEAD".equals(req[0])) { out.flush(); return; }
-                try (RandomAccessFile raf = new RandomAccessFile(lf, "r")) { raf.seek(rangeStart); byte[] b = new byte[1 << 17]; long left = llen; while (left > 0) { int n = raf.read(b, 0, (int) Math.min(b.length, left)); if (n <= 0) break; out.write(b, 0, n); left -= n; sent += n; } }
-                out.flush(); return;
-            }
-            out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush();
-        } catch (Exception e) { Log.d(TAG, "serve: " + e); }
+    /** The notification that keeps the share alive: it follows the share, and goes when the share ends. */
+    public static class Fg extends Service {
+        static final int NOTE = 8312; static final String CH = "kt_share_wifi", ACT_STOP = "app.kurokawa.tools.WIFI_SHARE_STOP";
+        private final Handler ui = new Handler(Looper.getMainLooper()); private String last = "";
+        private final Runnable tick = new Runnable() { @Override public void run() { ui.removeCallbacks(this); if (!get().running()) { end(); return; } show(false); ui.postDelayed(this, 2000); } };
+        @Override public IBinder onBind(Intent i) { return null; }
+        @Override public int onStartCommand(Intent i, int flags, int id) {
+            if (i != null && ACT_STOP.equals(i.getAction())) { get().stop(); end(); return START_NOT_STICKY; }
+            show(true); tick.run(); return START_NOT_STICKY;
+        }
+        private void show(boolean first) {
+            String[] t = get().told(); String now = t[0] + t[1]; if (!first && now.equals(last)) return; last = now;
+            android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+            if (Build.VERSION.SDK_INT >= 26 && nm != null) nm.createNotificationChannel(new android.app.NotificationChannel(CH, get().channel, android.app.NotificationManager.IMPORTANCE_LOW));
+            PendingIntent stop = PendingIntent.getService(this, 2, new Intent(this, Fg.class).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new NotificationCompat.Builder(this, CH).setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle(t[0]).setContentText(t[1].replace("\n", "  ·  ")).setStyle(new NotificationCompat.BigTextStyle().bigText(t[1])).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setContentIntent(KtService.openApp(this)).addAction(0, get().stopText, stop).build();
+            if (!first) { if (nm != null) try { nm.notify(NOTE, n); } catch (SecurityException ignored) {} return; }
+            try { if (Build.VERSION.SDK_INT >= 34) startForeground(NOTE, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE); else startForeground(NOTE, n); } catch (Throwable e) { Log.w(TAG, "startForeground: " + e); }
+        }
+        private void end() { ui.removeCallbacks(tick); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); }
+        /** The app swiped away: the share goes with it. */
+        @Override public void onTaskRemoved(Intent i) { get().stop(); end(); }
+        @Override public void onDestroy() { ui.removeCallbacks(tick); super.onDestroy(); }
     }
 }

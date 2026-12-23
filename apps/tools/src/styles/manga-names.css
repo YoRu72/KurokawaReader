@@ -6,10 +6,17 @@
 
 /* ---------- the page ---------- */
 html:not(.pc) .mnm > .mnm-kinds { flex-wrap: nowrap; } .mnm-kinds .chip { flex: none; }
-.mnm-kinds .chip small { font: 500 .88em/1 var(--font-ui); opacity: .72; font-variant-numeric: tabular-nums; } .mnm-kinds .chip small:empty { display: none; }
+.mnm-kinds .chip small { font: 500 .88em/1 var(--font-ui); margin-inline-start: 6px; opacity: .86; font-variant-numeric: tabular-nums; } .mnm-kinds .chip small:empty { display: none; }
 .mnm-letters { display: flex; gap: 2px; margin: 0 -16px; padding: 0 12px 6px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; } .mnm-letters::-webkit-scrollbar, .mnm-letters[hidden] { display: none; }
 .mnm-letters button { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; min-width: 48px; height: 48px; padding-inline: 10px; border-radius: 24px; font: 600 16px/1 var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .mnm-letters button[aria-pressed='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .mnm-letters button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
+/* (A phone: the tabs' own line under them, room before the letters, and the chosen one drawn 36 px high from the edge the
+   faces below begin at; a finger still has 48.) */
+/* (Drawn by what is below: the tabs fade out at their side, and a line of theirs would with them.) */
+html:not(.pc) .mnm > .mnm-kinds ~ .mgd-under { border-top: 1px solid var(--md-outline-variant); }
+html:not(.pc) .mnm-letters { padding: 6px 16px 4px; scroll-padding-inline: 16px; }
+html:not(.pc) .mnm-letters button { position: relative; z-index: 0; } html:not(.pc) .mnm-letters button[aria-pressed='true'] { background: none; }
+html:not(.pc) .mnm-letters button[aria-pressed='true']::before { content: ''; position: absolute; z-index: -1; inset: 6px 0; border-radius: 18px; background: var(--md-secondary-container); }
 html:not(.pc) .mnm .mgd-x { width: 48px; height: 48px; } .mnm > .body { padding-top: 0; } .mnm .mw-list { position: relative; margin-inline: -16px; } .mnm .mw-cell { position: absolute; inset: 0 0 auto; }
 .mnm-row { box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding-inline: 16px 4px; }
 .mnm-row::before { content: ''; position: absolute; inset: auto 0 0; margin-inline: 74px 16px; height: 1px; background: var(--md-outline-variant); opacity: .55; }

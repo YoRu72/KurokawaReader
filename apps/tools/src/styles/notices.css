@@ -1,0 +1,47 @@
+/* Settings → Updates and notifications (src/views/notifyCard.ts, checksCard.ts), the list of notices (noticesList.ts) and
+   one manga's bell (manga/bellSheet.ts). */
+.nt-rows > .row.nt-no { background: var(--md-surface-container-high); border-radius: 14px; margin-inline: -8px; padding: 10px 8px; }
+.nt-rows > .hook-head:first-child { margin-top: 0; padding-top: 0; border-top: 0; } .nt-rows > .nt-no + .hook-head { margin-top: 8px; border-top: 0; }
+.nt-rows > .row, .nt-rows .ck-row.row { padding-block: 8px; } html.pc .nt-rows > .hook-head { margin-bottom: 8px; } html.pc .hook-rows > .row { padding-block: 8px; }
+html.pc .nt-rows .alerts-bell { min-height: 40px; padding-inline: 14px; border-radius: 10px; font-size: 14px; background: none; box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.nt-rows .nt-times { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 2px 0 12px; }
+.nt-rows .nt-time { display: inline-flex; align-items: center; gap: 10px; }
+.nt-rows .nt-time input { min-height: 40px; min-width: 112px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-on-surface); font: inherit; font-size: 15px; } html:not(.pc) .nt-rows .nt-time input { min-height: 48px; }
+.nt-rows .nt-look { display: grid; gap: 4px; margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--md-on-surface-variant); }
+.nt-rows .nt-tray { margin-top: 12px; }
+/* ---- what the app looks for by itself: a row each, one button */
+.ck-box, .ck-list { display: contents; }
+.ck-row small.bad { color: var(--md-error); opacity: 1; }
+:root:root .kset-view .card .ck-row.ck-row.row:not(.row *) { flex-wrap: nowrap; } :root:root .kset-view .card .ck-row.ck-row.row:not(.row *) > span:first-child { flex: 1 1 0; min-width: 0; } :root:root .kset-view .card .ck-row.row:not(.row *) > .row-actions.row-actions:last-child { display: flex; flex: none; flex-wrap: nowrap; gap: 0; margin: 0; margin-inline-end: -10px; } html.pc .ck-row > .row-actions { gap: 4px; }
+.ck-row .icon-btn { position: relative; inline-size: 48px; block-size: 48px; min-inline-size: 48px; min-block-size: 48px; } html.pc .ck-row .icon-btn { inline-size: 40px; block-size: 40px; min-inline-size: 40px; min-block-size: 40px; }
+.ck-row .ck-go > .spinner { position: absolute; inset: 6px; inline-size: auto; block-size: auto; margin: 0; border-width: 2px; } .ck-row .ck-go.on > svg { inline-size: 16px; block-size: 16px; }
+.settings-view .ck-when { margin: 8px 0 12px; }
+/* ---- the list of notices */
+html.pc .sheet.nl-sheet.as-menu { width: 420px; max-width: calc(100vw - 32px); max-height: min(680px, calc(100vh - 32px)); border-radius: 18px; }
+html.pc .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 10px 0 18px; } html.pc[dir='rtl'] .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 18px 0 10px; } html.pc .sheet.nl-sheet.as-menu .sheet-head h3 { max-width: none; font-size: 17px; color: var(--md-on-surface); } html.pc .sheet.nl-sheet.as-menu .sheet-head .icon-btn:first-of-type { display: inline-flex; width: 40px; height: 40px; } html.pc .sheet.nl-sheet.as-menu .sheet-body { padding: 0 12px 12px; }
+.nl-sheet .sheet-head > h3 { flex: 1; min-width: 0; }
+.nl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; } html.pc .nl-head { min-height: 40px; padding-inline: 6px; } .nl-head > h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface-variant); } .nl-list + .nl-head { margin-top: 10px; }
+.nl-head > .btn { min-height: 48px; margin-inline-end: -8px; } html.pc .nl-head > .btn { min-height: 36px; }
+html:not(.pc) .nl-sheet .sheet-body { min-height: 56vh; } html:not(.pc) .nl-sheet .sheet-body > .nl-head:first-child { margin-top: -8px; }
+.nl-sheet .btn.tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.nl-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.nl-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-radius: 18px; background: var(--md-surface-container); overflow: hidden; }
+.nl-sheet .nl-item { background: var(--md-surface-container-high); }
+.nl-open { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 76px; padding: 10px 0 10px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; } [dir='rtl'] .nl-open { padding: 10px 12px 10px 0; }
+.nl-open:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); } @media (hover: hover) { .nl-open:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transparent); } }
+.nl-open:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; border-radius: 18px; }
+.nl-pic { flex: none; width: 42px; height: 58px; border-radius: 9px; object-fit: cover; background: var(--md-surface-container-highest); } .nl-pic.none { display: grid; place-items: center; height: 42px; border-radius: 50%; color: var(--md-on-surface-variant); } .nl-pic.none.failed { color: var(--md-error); } .nl-pic.none svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nl-text { display: grid; gap: 1px; min-width: 0; line-height: 1.4; } .nl-text b { font-size: 15px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } [dir='rtl'] .nl-text b:dir(ltr) { text-align: right; } .nl-line { font-size: 13.5px; overflow-wrap: anywhere; } .nl-text small { font-size: 12.5px; color: var(--md-on-surface-variant); }
+.nl-item > .icon-btn { width: 48px; height: 48px; margin: 4px 4px 0; color: var(--md-on-surface-variant); } html.pc .nl-item > .icon-btn { width: 36px; height: 36px; margin: 8px 8px 0; }
+.nl-item.new .nl-text small::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--md-primary); vertical-align: 1px; }
+.nl-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; padding-inline-start: 68px; } .nl-acts .btn { min-height: 48px; } html.pc .nl-acts .btn { min-height: 36px; }
+.nl-none { display: grid; justify-items: center; gap: 6px; padding: 28px 16px 36px; text-align: center; } .nl-none b { font-size: 16px; font-weight: 600; } .nl-none p { margin: 0; max-width: 32ch; line-height: 1.5; color: var(--md-on-surface-variant); text-wrap: balance; }
+.nl-none-ic { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); } .nl-none-ic svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* ---- one manga's bell */
+.mb-sheet .sheet-head h3 small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir='rtl'] .mb-sheet .sheet-head h3 small { text-align: right; }
+.mb-rows { display: grid; gap: 4px; } .sheet.mb-sheet .mb-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; width: 100%; min-height: 64px; padding: 8px 12px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 15.5px; text-align: start; cursor: pointer; } html.pc .sheet.mb-sheet .mb-row { min-height: 56px; font-size: 14.5px; }
+.sheet.mb-sheet .mb-row small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); } .sheet.mb-sheet .mb-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .sheet.mb-sheet .mb-row.on small { color: inherit; opacity: .85; } .mb-row > svg { width: 22px; height: 22px; }
+.mb-dot { width: 20px; height: 20px; box-sizing: border-box; border: 2px solid var(--md-outline); border-radius: 50%; } .mb-row.on > .mb-dot { border: 6px solid var(--md-primary); }
+html.pc .sheet.mb-sheet.as-menu { width: 380px; max-width: calc(100vw - 32px); border-radius: 18px; } html.pc .sheet.mb-sheet.as-menu .sheet-head { padding: 14px 18px 6px; } html.pc .sheet.mb-sheet.as-menu .sheet-head h3 { max-width: none; font-size: 15px; color: var(--md-on-surface); } html.pc .sheet.mb-sheet.as-menu .sheet-body { padding: 2px 8px 8px; } html.pc .sheet.mb-sheet .mb-row { padding: 6px 12px; gap: 14px; }
+.mb-off { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--md-surface-container-highest); font-size: 14px; line-height: 1.45; } [dir='rtl'] .mb-off { padding: 10px 16px 10px 12px; } .mb-off[hidden] { display: none; } .mb-off .btn { flex: none; min-height: 48px; } html.pc .mb-off .btn { min-height: 36px; }

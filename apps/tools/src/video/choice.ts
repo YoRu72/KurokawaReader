@@ -4,6 +4,7 @@
 // channel, a course, a grabbed stream — all end here, so they agree.
 import { autoFragments } from './queue';
 import { deviceKnown, videoDevice } from './device';
+import { videoKey } from './archiveKey';
 import { ENDINGS, PATH_MAX } from '../downloads/videoNames';
 import { getSettings, updateSettings } from '../settings';
 import { t } from '../i18n';
@@ -56,7 +57,7 @@ export const argsContext = (ffmpeg: boolean, more: ArgsContext = {}, dir?: strin
 export const build = (o: VideoOptions, ffmpeg: boolean, more: ArgsContext = {}, dir?: string): BuiltArgs => buildVideoArgs(o, argsContext(ffmpeg, more, dir));
 
 /** The audio format's name for the phase line («converting to MP3»). */
-export const audioName = (o: VideoOptions): string => (o.mode === 'audio' ? o.audio.toUpperCase() : '');
+export const audioName = (o: VideoOptions): string => (o.mode === 'audio' && o.audio !== 'original' ? o.audio.toUpperCase() : '');
 
 /** Options for a video added without the chooser (a hotkey, a follow, a course, a stream): the default, with what that caller said. */
 export function optionsFromPick(v: Pick): VideoOptions {
@@ -77,5 +78,5 @@ export async function withVideoArgs(o: AddOptions): Promise<AddOptions> {
   const opts = optionsFromPick(v); const have = await ffmpegHere(); await videoDevice();
   if (!(await gateFfmpeg(build(opts, false, { playlistIndex: v.playlistIndex, extras: extrasOfPick(v) }).needs))) throw new Error(t('vcNeedsFfmpeg'));
   const b = build(opts, await ffmpegHere() || have, { playlistIndex: v.playlistIndex, playlistTitle: v.playlistTitle, item: v.item, extras: extrasOfPick(v) }, o.dir);
-  return { ...o, video: { ...v, args: b.args, audioFmt: audioName(opts), audioOnly: opts.mode === 'audio', container: opts.mode === 'audio' ? undefined : opts.container } };
+  return { ...o, video: { ...v, ...(!v.vkey && !v.section && o.source.url ? { vkey: videoKey(o.source.url, undefined, undefined, v.item) } : {}), args: b.args, audioFmt: audioName(opts), audioOnly: opts.mode === 'audio', container: opts.mode === 'audio' ? undefined : opts.container } };
 }

@@ -5,7 +5,7 @@
 const fs = require('node:fs'); const path = require('node:path'); const zlib = require('node:zlib'); const F = require('./fontfake.cjs');
 const { ok, end } = F.checks();
 (async () => {
-  const M = await F.load("export * as Facts from './facts'; export * as Sf from './sfnt'; export * as Web from './webfont'; export { unbrotli } from './brotli'; export { asFamily } from '../fontSet'; export { familyNames } from '../fonts'; export * as Fx from './fetcher';");
+  const M = await F.load("export * as Facts from '../../../../../shared/font-ts/facts'; export * as Sf from '../../../../../shared/font-ts/sfnt'; export * as Web from '../../../../../shared/font-ts/webfont'; export { unbrotli } from '../../../../../shared/font-ts/brotli'; export { asFamily } from '../../../../../shared/font-ts/fontSet'; export { familyNames } from '../fonts'; export * as Fx from '../../../../../shared/font-ts/fetcher';");
   const { factsOf, duplicatesOf, isBroken, licenceKind } = M.Facts;
   const f = F.bytes(F.makeFont('Zeta Made', { style: 'Bold', weight: 700, width: 3, chars: F.LATIN + F.ARABIC, stem: 130, names: [{ id: 1, lang: 0xc01, text: 'زيتا المصنوع' }, { id: 5, text: 'Version 2.004' }, { id: 8, text: 'Made Up Works' }, { id: 9, text: 'Nobody Real' }, { id: 13, text: 'This Font Software is licensed under the SIL Open Font License, Version 1.1.' }, { id: 14, text: 'https://example.test/ofl' }] }));
   const x = factsOf(f, { from: 'a made-up place' });

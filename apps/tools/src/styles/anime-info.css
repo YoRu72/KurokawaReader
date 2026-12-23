@@ -39,4 +39,23 @@ html.pc .al-crew :is(a, dt, .al-crew-more) { min-height: 34px; }
 .staff-view .studio-text p + p { margin-top: 2px; }
 .staff-view .chip-row { row-gap: 8px; }
 /* (A name in another script keeps its own direction, but stands at the start of the page's.) */
-html[dir='rtl'] :is(.al-crew a, .ep-special .ep-name, .staff-did, .staff-view .studio-text p, .anime-head-text h2, .anime-head-text .src, .title-local) { text-align: right; }
+html[dir='rtl'] :is(.al-crew a, .ep-special .ep-name, .staff-did, .anime-head-text h2, .anime-head-text .src, .title-local) { text-align: right; }
+/* Openings and endings (views/animeThemes.ts): a song, who sings it, and the episodes it plays in; a tap copies it */
+.th-cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); column-gap: 24px; align-items: start; }
+.th-song { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 8px; margin: 0; border: 0; border-radius: var(--sh-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.th-song .grow { min-width: 0; display: grid; gap: 2px; }
+.th-song-t { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.th-song-t > :not(b) { font-size: 14px; color: var(--md-on-surface-variant); }
+.th-song > svg { flex: none; width: 18px; height: 18px; color: var(--md-on-surface-variant); opacity: .7; }
+.th-song:hover { background: var(--md-surface-container-high); }
+.th-song:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.anime-themes .th-song { margin-inline: -8px; width: calc(100% + 16px); }
+.th-song-acts { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px -14px 0; }
+.th-song-acts .btn { min-height: var(--tap, 48px); }
+.ep-songs { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--md-outline-variant); }
+/* The marks beside each other: this catalogue's and another's, never put together */
+.al-avg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.al-avg > :nth-child(2) { color: var(--md-on-surface-variant); }
+/* A number with its word («510.3 ألف») stays inside the ring */
+.al-donut-mid { padding: 0 20px; text-align: center; } .al-donut-mid b { line-height: 1.25; }
+.al-donut-mid b.long { font-size: 15px; }

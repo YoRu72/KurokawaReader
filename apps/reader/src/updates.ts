@@ -1,9 +1,9 @@
 // App updates: checks the GitHub release feed, and installs in-app where the
 // platform allows it — APK on Android (system installer), EXE on Windows
 // (runs the installer), AltStore/SideStore hand-off on iOS, reload on the web.
-import { h, icon, openSheet, toast, pickSheet } from './ui/dom';
+import { h, icon, openSheet, toast, pickSheet, type IconName } from './ui/dom';
 import { brandIcon } from './ui/brandIcon';
-import { t, dateLocale, countConnections, countVersions, formatBytes as fmtSize } from './i18n';
+import { t, countConnections, countVersions, formatBytes as fmtSize, formatDateTime, formatDate, formatPercent } from './i18n';
 import { getSettings, updateSettings } from './settings';
 import { nativePlatform } from './native';
 import { listReleases, newerThan, whatsNew, sha256Of, versionChange, rustAsset, type FetchText, type Rel } from './updateCore';
@@ -120,8 +120,8 @@ function afterUpdate(): void {
 export function versionNotes(list: ReleaseInfo[]): HTMLElement {
   return h('div', { class: 'upd-versions' }, ...list.slice(0, 15).map((r, i) => {
     const items = whatsNew(r.notes);
-    return h('details', { class: 'upd-version', open: i === 0 }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.publishedAt ? h('small', null, new Date(r.publishedAt).toLocaleDateString(dateLocale())) : null),
-      items.length ? h('ul', { class: 'upd-notes' }, ...items.map((l) => h('li', { dir: 'auto' }, l))) : h('p', null, t('updNoNotes')));
+    return h('details', { class: 'fold upd-version', open: i === 0 }, h('summary', null, h('b', { dir: 'ltr' }, r.version), r.publishedAt ? h('small', null, formatDate(Date.parse(r.publishedAt))) : null),
+      items.length ? h('ul', { class: 'upd-notes', dir: 'auto' }, ...items.map((l) => h('li', null, l))) : h('p', null, t('updNoNotes')));
   }));
 }
 
@@ -152,7 +152,8 @@ async function downloadWithProgress(url: string, onProgress: (p: Progress) => vo
   }
   return new Blob(chunks as BlobPart[]);
 }
-export function fmtMB(n: number): string { return `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`; }
+/** (A file's size in the chosen digits and units.) */
+export const fmtMB = fmtSize;
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
 }
@@ -347,7 +348,7 @@ export function showUpdateSheet(rel: ReleaseInfo, opts: { rustSwitch?: boolean }
   s.body.style.fontFamily = 'var(--font-ui)';
   s.el.classList.add('update-sheet');
   const platform = nativePlatform();
-  const date = rel.publishedAt ? new Date(rel.publishedAt).toLocaleDateString(dateLocale(), { dateStyle: 'medium' }) : '';
+  const date = rel.publishedAt ? formatDate(Date.parse(rel.publishedAt)) : '';
   // Hero: the app's icon in an expressive shape, the headline, the versions.
   s.body.append(h('div', { class: 'upd-hero' },
     h('div', { class: 'upd-badge' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' })),
@@ -369,7 +370,7 @@ export function showUpdateSheet(rel: ReleaseInfo, opts: { rustSwitch?: boolean }
   let asset: Asset | undefined;
   let ctl: AbortController | null = null;
   const choose = h('button', { class: 'btn small text', type: 'button', onclick: () => {
-    pickSheet(t('chooseFile'), rel.assets.map((a): [string, string, string] => [a.name, `${a.name} · ${fmtMB(a.size)}`, 'download']), asset?.name ?? '', (name) => { asset = rel.assets.find((a) => a.name === name); describe(); install.disabled = !asset; }, t('close'));
+    pickSheet(t('chooseFile'), rel.assets.map((a): [string, string, IconName] => [a.name, `${a.name} · ${fmtMB(a.size)}`, 'download']), asset?.name ?? '', (name) => { asset = rel.assets.find((a) => a.name === name); describe(); install.disabled = !asset; }, t('close'));
   } }, t('change')) as HTMLButtonElement;
   const dl = h('section', { class: 'upd-card upd-dl' },
     h('div', { class: 'upd-file' }, h('span', { class: 'upd-file-icon' }, icon('download')), h('div', { class: 'upd-file-text' }, fileName, fileSize), choose),
@@ -397,9 +398,9 @@ export function showUpdateSheet(rel: ReleaseInfo, opts: { rustSwitch?: boolean }
     if (p.retry) { wave.classList.add('indet'); status.textContent = t('updateRetrying', { n: p.retry }); return; }
     wave.classList.toggle('indet', !p.total && !p.pct);
     setPct(p.pct);
-    const parts = [p.total || p.pct ? `${p.pct}%` : ''];
+    const parts = [p.total || p.pct ? formatPercent(p.pct) : ''];
     if (p.total && p.got) parts.push(`\u2066${fmtMB(p.got)} / ${fmtMB(p.total)}\u2069`);
-    if (p.speed) parts.push(`\u2066${fmtMB(p.speed)}/s\u2069`);
+    if (p.speed) parts.push(t('perSecond', { n: fmtMB(p.speed) }));
     if (p.speed && p.total > p.got) parts.push(t('timeLeft', { t: shortTime((p.total - p.got) / p.speed) }));
     if ((p.connections ?? 1) > 1) parts.push(countConnections(p.connections!));
     // (Each part isolated, so numbers and units keep their order inside Arabic text.)
@@ -440,7 +441,7 @@ export function showUpdateSheet(rel: ReleaseInfo, opts: { rustSwitch?: boolean }
 }
 
 export function renderUpdateCard(container: HTMLElement): void {
-  const status = h('p', null, lastChecked() > 1e12 ? t('lastChecked', { d: new Date(lastChecked()).toLocaleString() }) : t('notCheckedYet'));
+  const status = h('p', null, lastChecked() > 1e12 ? t('lastChecked', { d: formatDateTime(lastChecked()) }) : t('notCheckedYet'));
   const cb = h('input', { type: 'checkbox', onchange: () => updateSettings({ autoUpdateCheck: cb.checked }) }) as HTMLInputElement;
   cb.checked = getSettings().autoUpdateCheck;
   const btn = h('button', { class: 'btn small tonal', onclick: async () => {
@@ -459,12 +460,14 @@ export function renderUpdateCard(container: HTMLElement): void {
   const installerSeg = seg<'kurokawa' | 'system'>([['kurokawa', t('installerKurokawa')], ['system', t('installerSystem')]], s0.updateInstaller ?? 'kurokawa', (v) => updateSettings({ updateInstaller: v }));
   const installerHint = h('p', { class: 'hint' }, t('installerKurokawaHint'));
   if (nativePlatform() === 'android') void (androidPlugins()?.kr as AndroidPlugin | undefined)?.installerAvailable?.().then((r) => { if (r.canInstall === false) installerHint.textContent = `${t('installerKurokawaHint')} ${t('installerKurokawaMissing')}`; }).catch(() => undefined);
-  container.append(h('p', null, `${t('version')} ${APP_VERSION}`), h('div', { style: { display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' } }, btn, h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, h('span', { class: 'switch' }, cb, h('i')), h('span', null, t('autoCheck')))), status,
-    h('div', { class: 'row', style: { alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('span', { class: 'label' }, t('updateChannel')), channel),
-    h('div', { class: 'row', style: { alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('span', { class: 'label' }, t('updateEvery')), every),
-    ...(nativePlatform() === 'android' ? [h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, h('span', { class: 'switch' }, bg, h('i')), h('span', null, t('updateAutoDownloadAndroid'))), h('p', { class: 'hint' }, t('updateAutoDownloadAndroidHint')),
-      h('div', { class: 'row', style: { alignItems: 'center', gap: '10px', flexWrap: 'wrap' } }, h('span', { class: 'label' }, t('updateInstaller')), installerSeg), installerHint] : []),
-    ...(desk?.downloadUpdate ? [h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, h('span', { class: 'switch' }, bg, h('i')), h('span', null, t('updateAutoDownload'))), h('p', { class: 'hint' }, t('updateAutoDownloadHint'))] : []));
+  const pick = (label: string, control: HTMLElement, hint?: HTMLElement) => h('div', { class: 'field' }, h('span', { class: 'label' }, label), control, hint);
+  const sw = (label: string, c: HTMLInputElement, hint?: string) => h('label', { class: 'row' }, h('span', { class: 'label' }, label, hint ? h('small', { class: 'hint' }, hint) : null), h('span', { class: 'switch' }, c, h('i')));
+  const android = nativePlatform() === 'android';
+  container.append(h('p', null, `${t('version')} ${APP_VERSION}`), status, h('div', { class: 'actions-row' }, btn),
+    sw(t('autoCheck'), cb),
+    pick(t('updateChannel'), channel), pick(t('updateEvery'), every),
+    ...(android ? [sw(t('updateAutoDownloadAndroid'), bg, t('updateAutoDownloadAndroidHint')), pick(t('updateInstaller'), installerSeg, installerHint)] : []),
+    ...(desk?.downloadUpdate ? [sw(t('updateAutoDownload'), bg, t('updateAutoDownloadHint'))] : []));
 }
 
 /* ---------- the Tauri build's updater, and the switch from Electron (stage R6b) ---------- */

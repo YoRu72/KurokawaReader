@@ -9,8 +9,9 @@ import { get as mirror } from '../anime/mirror';
 import { kept, makeCatalogue, queueOf, type Catalogue } from './catalogue';
 import { langMatch, langTag } from './lang';
 import { mdQueue } from './mangadex';
+import { muApi } from './mangaupdates';
 import { joinLinks, langOf, proseOf, readAbout, readField, unborn, type PersonLink, type ReadLink } from './personText';
-import { mangaPrefs, readingLangs } from './prefs';
+import { dataOn, mangaPrefs, readingLangs } from './prefs';
 import { normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { Lang, Work } from './types';
 
@@ -191,7 +192,7 @@ export function fromWiki(lang: string, pages: readonly WikiPage[], names: readon
 /* ---------- asking ---------- */
 const MOST_WORKS = 60; const DAYS = 30; const HOUR = 3_600_000; const PATIENCE = 20_000;
 const mdex = makeCatalogue('MangaDex', 'https://api.mangadex.org', mdQueue);
-const updates = makeCatalogue('MangaUpdates', 'https://api.mangaupdates.com/v1', queueOf('MangaUpdates', 60, 3, 1));
+const updates = muApi;
 const wikiQueue = queueOf('Wikipedia', 30, 2, 1); const wikis = new Map<string, Catalogue>();
 const wikiAt = (lang: string): Catalogue => { let c = wikis.get(lang); if (!c) wikis.set(lang, (c = makeCatalogue('Wikipedia', `https://${lang}.wikipedia.org/w`, wikiQueue))); return c; };
 /** One that refused or is not there is left alone for a while. */
@@ -223,6 +224,7 @@ async function askMd(p: AskedPerson, names: readonly string[], net: Net): Promis
   return await kept(`pa1:md:${normTitle(w)}`, DAYS, async () => about(list((await mdex.get<{ data?: MdAuthor[] | null }>('/author', [['name', w], ['limit', 10], ...has], net))?.data).filter((a) => a?.id).map(fromMd), names)) ?? [];
 }
 async function askMu(p: AskedPerson, names: readonly string[], net: Net): Promise<readonly Candidate[]> {
+  if (!dataOn('mu')) return [];
   const whole = (id: number): Promise<Candidate | null> => kept(`pa1:mu:${id}`, DAYS, async () => { const [a, s] = await Promise.all([updates.get<MuAuthor>(`/authors/${id}`, [], net), updates.get<MuSeries>(`/authors/${id}/series`, [], net, undefined, { orderby: 'year' })]); return a?.id ? fromMu(a, s) : null; });
   const w = p.mu ? '' : wordsFor(names, 1)[0]; if (!p.mu && !w) return [];
   const ids = p.mu ? [p.mu] : await kept(`pa1:mu:${normTitle(w!)}`, DAYS, async () => {

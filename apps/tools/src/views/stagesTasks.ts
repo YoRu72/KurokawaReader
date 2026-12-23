@@ -25,7 +25,7 @@ const biggest = (x: Task): number => [...x.files].filter((f) => isVideo(f.path))
 export function taskSource(section: 'anime' | 'tv'): StageSource {
   const eng = getEngine; let tasks: Task[] = []; let items: StageItem[] = []; const hidden = { waiting: 0, downloading: 0, ready: 0 }; const subs = new Set<() => void>(); const offs: (() => void)[] = []; let stopped = false;
   /* What is known of the shows on this device: the name in the user's words, for adults or not, how far it was watched. */
-  const shows = new Map<number, { adult: boolean; progress: number; title: string; cover?: string } | null>(); const seenBy = new Map<string, Map<string, EpProgress>>(); let progressOf: typeof import('./epList').progressOf | null = null;
+  const shows = new Map<number, { adult: boolean; progress: number; title: string; cover?: string } | null>(); const asked = new Set<number>(); const seenBy = new Map<string, Map<string, EpProgress>>(); let progressOf: typeof import('./epList').progressOf | null = null;
   const tell = (): void => { build(); for (const f of [...subs]) f(); };
   const learn = async (again = false): Promise<void> => {
     const mine = tasksFor(tasks, section); const ask: Promise<unknown>[] = []; const P = progressOf ??= (await import('./epList')).progressOf;
@@ -35,6 +35,9 @@ export function taskSource(section: 'anime' | 'tv'): StageSource {
     }
     if (titleOf) for (const id of new Set(mine.map((x) => x.meta!.anilistId!))) if (again || !shows.has(id)) { if (!shows.has(id)) shows.set(id, null); ask.push(db.getMeta<{ v: Anime }>(`alm:${id}`).then((k) => { if (k?.v) shows.set(id, { adult: k.v.isAdult, progress: k.v.entry?.progress ?? 0, title: titleOf(k.v), cover: k.v.cover }); }).catch(() => undefined)); }
     if (ask.length) { await Promise.all(ask); if (!stopped) tell(); }
+    // (Nothing kept of a show, so whether it is for adults is not known: asked once, while those are hidden.)
+    const strange = section === 'anime' && getSettings().animeAdult !== true ? [...shows].filter(([id, k]) => !k && !asked.has(id)).map(([id]) => id).slice(0, 100) : []; if (!strange.length) return; for (const id of strange) asked.add(id);
+    void import('../anilist').then((al) => al.mediaMany(strange)).then((xs) => { for (const a of xs) shows.set(a.id, { adult: a.isAdult, progress: a.entry?.progress ?? 0, title: titleOf!(a), cover: a.cover }); if (xs.length && !stopped) tell(); }).catch(() => undefined);
   };
   const groupKey = (x: Task): string => (section === 'anime' ? `al:${x.meta!.anilistId}` : x.meta!.imdbId!);
   function build(): void {

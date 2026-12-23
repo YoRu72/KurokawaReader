@@ -64,8 +64,10 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
   gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
   // (The Manga section's engine and a site's page: manga.rs.)
-  mangaStart: ['kt_manga_start', ['o']], mangaStop: ['kt_manga_stop', []], mangaPage: ['kt_manga_page', ['o']], mangaPageClose: ['kt_manga_page_close', []],
+  mangaStart: ['kt_manga_start', ['o']], mangaStop: ['kt_manga_stop', ['o']], mangaPage: ['kt_manga_page', ['o']], mangaPageClose: ['kt_manga_page_close', []],
+  mangaJobAdd: ['kt_manga_job_add', ['o']], mangaJobPause: ['kt_manga_job_pause', ['o']], mangaJobResume: ['kt_manga_job_resume', ['o']], mangaJobRemove: ['kt_manga_job_remove', ['o']], mangaJobList: ['kt_manga_job_list', []],
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
+  videoArchive: ['kt_video_archive', ['o']], videoSubs: ['kt_video_subs', ['o']],
   fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
   // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
@@ -91,7 +93,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   // (Casting to a television: castlink.rs over kt-core's cast/.)
   cast: ['kt_cast', ['o']] };
 // (The shell's own events: no channel in the preload.)
-const OWN_EVENTS = ['onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar'];   // (onShell: DL1-C's tray actions, close note and question.)
+const OWN_EVENTS = ['notes', 'onFilesJob', 'onBattery', 'onBt', 'onShell', 'onMpv', 'onSubpopCue', 'onSubpopReady', 'onSubpopClosed', 'onMusic', 'onRemote', 'onRemotePair', 'onWinPrefs', 'onWindowActivity', 'onPlaybar', 'onMangaJob'];   // (onShell: DL1-C's tray actions, close note and question.)
 // (Preload methods the Tauri bridge has none of. Empty since Tools 0.21 P11 ported the safe-extraction engine —
 // archivePreflight, archiveShelf, archiveJob: extractcmds.rs over kt-core's extractjob.rs —; kept so a new Electron-only
 // call has to be named here.)
@@ -173,7 +175,7 @@ function loadBridge(boot) {
     browse: [{ url: 'https://e.org/' }],
     shareWifi: [{ paths: ['/x/a.mkv'], names: ['a.mkv'] }], shareWifiStop: [], shareWifiStatus: [], localApi: [{ on: true, token: 't', port: 8977 }], avScan: [{ cfg: { kind: 'auto' }, file: '/x/a.exe' }], avAvailable: [],
     // (Stage P5.)
-    videoInfo: [{ url: 'https://www.youtube.com/watch?v=x', playlist: true, cookiesFromBrowser: 'firefox' }], videoCookies: [{ op: 'save', url: 'https://www.youtube.com/watch?v=x' }], videoReady: [], isVideoHost: ['https://youtu.be/x'], videoVersion: [], videoRollback: [], videoUpdate: [],
+    videoInfo: [{ url: 'https://www.youtube.com/watch?v=x', playlist: true, cookiesFromBrowser: 'firefox' }], videoCookies: [{ op: 'save', url: 'https://www.youtube.com/watch?v=x' }], videoReady: [], isVideoHost: ['https://youtu.be/x'], videoVersion: [], videoRollback: [], videoUpdate: [{ changed: true }],
     videoBinary: [{ path: '/opt/yt-dlp' }], galleryList: [{ url: 'https://x.org/g', range: '1-100', cookies: '/c.txt' }], galleryReady: [], ffmpegAvailable: [], ffmpeg: [{ id: 'c1', args: ['-i', '/a.mkv', '/b.mp4'] }],
     ffmpegCancel: ['c1'], ffprobe: ['/a.mkv'], packStatus: [], packInstall: [{ name: 'ffmpeg', url: 'https://x.org/p.gz', sha256: 'ab', version: '7' }], packCancel: ['ffmpeg'], packRemove: ['ffmpeg'],
     // (Screen translator.)
@@ -204,8 +206,10 @@ function loadBridge(boot) {
     batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
-    mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 },
+    mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 }, mangaStop: { wipe: true },
+    mangaJobAdd: { jobs: [{ id: 'w|n:1|en|main' }], order: ['w|n:1|en|main'], options: { atOnce: 2, wifiOnly: false, quiet: false } }, mangaJobPause: { ids: ['a'] }, mangaJobResume: { ids: ['a'] }, mangaJobRemove: { ids: ['a'] },
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
+    videoArchive: { op: 'remove', keys: ['youtube:abc'] }, videoSubs: { id: 't1', langs: ['ar'], args: ['--skip-download'] },
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
     browserData: { op: 'rule', site: 'e.org', rule: 'block' },
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,
@@ -316,6 +320,10 @@ function loadBridge(boot) {
     // (The original system: a click kept before the page listened — kt_task_take — handed to the callback first.)
     assert.deepEqual(JSON.parse(JSON.stringify(hk)), [{ mode: 'clip', text: 'magnet:?x' }]); assert.deepEqual(ot, ['cold1', 'g1']);
     assert.equal(p6calls.filter((c) => c.cmd === 'kt_task_take').length, 1, 'kt_task_take asked once per subscription');
+    // (The app's notices — notices.rs: each call by its command, a press to the callback.)
+    const N = pwin.kurokawaTools.notes, acts = []; const offN = N.onAct((x) => acts.push(x)); await N.show({ kind: 'chapters', notes: [] }); await N.gone(['chapters.a']); await N.gone('x'); await N.words({ rtl: true }); await N.take(); await new Promise((ok) => setTimeout(ok, 5));
+    evs['kt:note'][0]({ payload: { id: 'chapters.a', act: 'read', at: 1 } }); offN(); assert.deepEqual(JSON.parse(JSON.stringify(acts)), [{ id: 'chapters.a', act: 'read', at: 1 }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(p6calls.filter((c) => c.cmd.startsWith('kt_note')))), [{ cmd: 'kt_note_show', args: { b: { kind: 'chapters', notes: [] } } }, { cmd: 'kt_note_gone', args: { ids: ['chapters.a'] } }, { cmd: 'kt_note_gone', args: { ids: [] } }, { cmd: 'kt_note_words', args: { o: { rtl: true } } }, { cmd: 'kt_note_take', args: {} }]);
   }
 
   // Device battery: kt:battery to onBattery's callback until it is removed.
@@ -587,11 +595,12 @@ function loadBridge(boot) {
     const D = kt2.__desk;
     const siteAct = (o) => (o.act === 'list' ? (D.capture ? [{ label: 'kt-site-capture-1', url: D.capture.o.url }] : []) : o.act === 'go' ? (D.capture && D.capture.o.marker && o.url.includes(D.capture.o.marker) ? (D.capture.ok(o.url), D.capture = null, true) : true) : o.act === 'close' ? (D.capture && (D.capture.ok(null), D.capture = null), true) : undefined);
     const brTell = (o) => setTimeout(() => (D.brSubs || []).forEach((f) => f(o)), 5);
-    const brGuard = { ask: null, dropped: 0, tabs: 1 };
+    // (Two tabs once the test's page is open: a browser that was used before puts back what was left open — browser.rs restore.)
+    const brGuard = { ask: null, dropped: 0, tabs: 2 };
     const brAct = (o) => (o.act === 'list' ? (D.br ? [{ label: 'ktb-keep-1', visible: false, url: 'about:blank' }, { label: 'ktb-browse-2', active: true, visible: true, url: D.br.url }] : [])
       : o.act === 'state' ? { tabs: Array(brGuard.tabs).fill({}), ask: brGuard.ask, dropped: brGuard.dropped, back: D.br.url !== 'about:blank' && brGuard.at > 0, fwd: brGuard.at === 0, start: D.br.url === 'about:blank' }
       : o.act === 'cmd' && /^(go|back|forward|new|reopen)$/.test(o.cmd.act) ? (brGuard.at = o.cmd.act === 'back' ? 0 : 1, brGuard.tabs += o.cmd.act === 'new' || o.cmd.act === 'reopen' ? 1 : 0, D.br.url = o.cmd.act === 'new' ? 'about:blank' : o.cmd.act === 'back' ? cfg.base + '/site/' : cfg.base + '/site/popup', true)
-      : o.act === 'cmd' && o.cmd.act === 'answer' ? (brGuard.ask = null, true) : o.act === 'cmd' && o.cmd.act === 'tab' ? (brGuard.tabs = 2, D.br.url = o.cmd.url, true) : o.act === 'cmd' && o.cmd.act === 'close' ? (brGuard.tabs = 1, D.br.url = cfg.base + '/site/', true)
+      : o.act === 'cmd' && o.cmd.act === 'answer' ? (brGuard.ask = null, true) : o.act === 'cmd' && o.cmd.act === 'tab' ? (brGuard.tabs++, D.br.url = o.cmd.url, true) : o.act === 'cmd' && o.cmd.act === 'close' ? (brGuard.tabs--, D.br.url = cfg.base + '/site/', true)
       : o.act === 'cmd' ? (brTell({ kind: 'links', url: D.br.url, title: 'KR site', links: [{ href: cfg.base + '/site/file.epub', text: 'f', kind: 'a' }], ua: 'UA' }), true)
       : o.act === 'eval' ? (/magnet:/.test(o.js) ? brTell({ kind: 'download', url: JSON.parse(o.js.slice(16, -1)) }) : /"dl"/.test(o.js) ? brTell({ kind: 'download', url: cfg.base + '/site/file.epub', name: 'f.epub', referer: D.br.url, cookie: 'kr_site=1' }) : /"pop"/.test(o.js) ? brGuard.dropped++ : /location\.href/.test(o.js) ? (brGuard.ask = JSON.parse(o.js.slice(16, -1))) : 0, true)
       : o.act === 'cookies' ? { cookie: 'kr_site=1', api: true, download: true } : o.act === 'close' ? (D.br = null, true) : undefined);

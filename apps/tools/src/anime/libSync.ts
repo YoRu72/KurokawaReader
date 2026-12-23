@@ -44,7 +44,7 @@ export function sync(net?: al.Net): Promise<boolean> {
     // entry is asked for instead.)
     const remote = list.filter((r) => { const old = !!L.entry(r.id) && L.changedSince(r.id, from); if (old) raw.delete(r.id); return !old; });
     if (al.user()?.id !== u.id) return false;
-    const p = L.plan(L.store(), remote, u.id); L.keep(p.store, p.ids); last = Date.now(); for (const id of p.ids) al.forgetMedia(id);
+    const p = L.plan(L.store(), remote, u.id); L.keep(p.store, p.ids); last = Date.now(); for (const id of p.ids) al.forgetMedia(id, L.entry(id) ?? null);
     try {
       for (const id of p.drop) { if (L.held.has(id)) continue; const e = raw.get(id); if (e?.id) await al.remove(e.id, id); }
       for (const x of p.send) {

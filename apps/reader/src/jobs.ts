@@ -3,7 +3,7 @@
 // app alive; the taskbar on the PC), a chip in the app to follow it; when it ends: a notification, and the result
 // kept here to save, share or add to the library.
 import { h, icon, openSheet, toast } from './ui/dom';
-import { t, formatBytes, localDigits } from './i18n';
+import { t, formatBytes, formatPercent, localDigits } from './i18n';
 import { getSettings, updateSettings } from './settings';
 
 /** `folder`: a PDF made into Word — saved into the folders the reader chose, where they chose them (see savefolder.ts). */
@@ -46,7 +46,7 @@ function noteProgress(j: Job): void {
   const text = j.text || t('jobProgress', { pct: localDigits(Math.round(j.pct)) });
   void android()?.jobProgress?.({ title: j.title, text, pct: Math.round(j.pct) }).catch(() => undefined);
   desktop()?.setProgress?.(j.pct / 100);
-  document.title = `${Math.round(j.pct)}% · ${t('appName')}`;
+  document.title = `${formatPercent(Math.round(j.pct))} · ${t('appName')}`;
 }
 function noteDone(j: Job): void {
   const others = jobs.some((x) => x.state === 'running');
@@ -123,7 +123,7 @@ function drawChip(): void {
   chip.classList.remove('ready');
   const pct = Math.round(running.reduce((a, j) => a + j.pct, 0) / running.length);
   const ring = h('span', { class: 'job-ring' }); ring.style.setProperty('--p', `${pct}%`);
-  chip.replaceChildren(ring, h('span', { dir: 'auto' }, running.length > 1 ? t('jobsRunning', { n: localDigits(running.length) }) : running[0].title), h('b', null, running.length === 1 && running[0].text ? running[0].text : `${localDigits(pct)}%`));
+  chip.replaceChildren(ring, h('span', { dir: 'auto' }, running.length > 1 ? t('jobsRunning', { n: localDigits(running.length) }) : running[0].title), h('b', null, running.length === 1 && running[0].text ? running[0].text : formatPercent(pct)));
 }
 
 /** The jobs of this session: those still running, and the results of those done. */
@@ -151,7 +151,7 @@ export function jobsSheet(): void {
   const draw = () => {
     if (!s.el.isConnected) { off(); return; }
     list.replaceChildren(...(jobs.length ? jobs.map((j) => h('div', { class: 'job-row' },
-      h('div', { class: 'job-head' }, h('b', { dir: 'auto' }, j.title), h('span', { class: 'src' }, j.state === 'running' ? (j.text || `${localDigits(Math.round(j.pct))}%`) : j.state === 'done' ? h('span', null, h('bdi', null, shownName(j.out!)), ' · ', h('bdi', null, formatBytes(j.out!.blob.size + (j.out!.fonts ?? []).reduce((a, f) => a + f.data.length, 0))), j.out!.fonts?.length ? h('span', null, ' · ', h('bdi', null, t('docxWithFonts', { n: j.out!.fonts.length }))) : null) : t('convertFailed'))),
+      h('div', { class: 'job-head' }, h('b', { dir: 'auto' }, j.title), h('span', { class: 'src' }, j.state === 'running' ? (j.text || formatPercent(Math.round(j.pct))) : j.state === 'done' ? h('span', null, h('bdi', null, shownName(j.out!)), ' · ', h('bdi', null, formatBytes(j.out!.blob.size + (j.out!.fonts ?? []).reduce((a, f) => a + f.data.length, 0))), j.out!.fonts?.length ? h('span', null, ' · ', h('bdi', null, t('docxWithFonts', { n: j.out!.fonts.length }))) : null) : t('convertFailed'))),
       j.state === 'running' ? h('div', { class: 'progress-bar' }, h('span', { style: { width: `${j.pct}%` } })) : null,
       j.state === 'running' && j.cancel ? h('div', { class: 'sheet-actions', style: { padding: '6px 0 0' } }, h('button', { class: 'btn small', type: 'button', onclick: () => j.cancel!() }, icon('close'), t('cancel'))) : null,
       j.state === 'done' && !j.quiet ? h('div', { class: 'sheet-actions', style: { padding: '6px 0 0' } },
@@ -164,5 +164,5 @@ export function jobsSheet(): void {
   draw();
   const toggle = h('input', { type: 'checkbox', onchange: async () => { updateSettings({ jobNotify: toggle.checked }); if (toggle.checked && !(await notificationsAllowed(true))) toast(t('notifyDenied'), 'info', 5000); } }) as HTMLInputElement;
   toggle.checked = getSettings().jobNotify;
-  s.body.append(list, h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center', marginTop: '14px' } }, h('span', { class: 'switch' }, toggle, h('i')), h('span', null, t('notifyJobs'))), h('p', { class: 'hint' }, t('notifyJobsHint')));
+  s.body.append(list, h('label', { class: 'row', style: { marginTop: '14px' } }, h('span', { class: 'label' }, t('notifyJobs')), h('span', { class: 'switch' }, toggle, h('i'))), h('p', { class: 'hint' }, t('notifyJobsHint')));
 }

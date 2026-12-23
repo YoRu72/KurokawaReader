@@ -36,9 +36,16 @@ export const graphNeeded = (o: { preset: AudioPreset; gain: number; others: bool
 const n = (x: number): string => String(Math.round(x * 1000) / 1000);
 /** The equaliser's bands (Hz) as audio.ts has them: the first a low shelf, the last a high shelf. */
 const EQ_HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+/** The level measured for «Skip silences» on a stream (silence.ts): the loudest sample of the last 0.1–0.2 s, by a
+ *  filter of its own under a name mpv can be asked by. The frames are cut to one length first: «Even out the loudness»
+ *  gives half-second ones, whose peak would stay for seconds. Last, after the effects: that one also holds nearly 4 s of
+ *  sound back, and a level taken before it is that much ahead of what is heard. */
+const LEVEL = '@ktlevel:lavfi=[asetnsamples=n=4096:p=0,astats=metadata=1:reset=2:measure_perchannel=none:measure_overall=Peak_level]';
+/** What mpv is asked for: that filter's metadata whole — never one name inside it (af-metadata/ktlevel/…), which ends mpv 0.37 itself. */
+export const LEVEL_PROP = 'af-metadata/ktlevel';
 /** A preset, and the player's other sound choices — the equaliser, loudness evened out, mono, the balance —, as mpv's
  *  `af` (one lavfi graph, a limiter last; '' when nothing is asked) and its volume (0…200). */
-export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number; /** Left and right swapped (audioChannels.ts swapFilter). */ swap?: boolean }): { af: string; volume: number } {
+export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: boolean; bands: number[]; pre: number }; normalize?: boolean; mono?: boolean; balance?: number; /** Left and right swapped (audioChannels.ts swapFilter). */ swap?: boolean; /** The sound's level measured too (LEVEL). */ level?: boolean }): { af: string; volume: number } {
   const s = PRESET_SHAPES[o.preset] ?? PRESET_SHAPES.normal; const parts: string[] = [];
   if (o.eq?.on) {
     if (o.eq.pre) parts.push(`volume=${n(o.eq.pre)}dB`);
@@ -58,7 +65,7 @@ export function mpvAudio(o: { preset: AudioPreset; volume: number; eq?: { on: bo
   else if (o.swap) parts.push('pan=stereo|c0=c1|c1=c0');
   const bal = Math.max(-100, Math.min(100, o.balance ?? 0)); if (bal) parts.push(`stereotools=balance_out=${n(bal / 100)}`);
   if (parts.length) parts.push('alimiter=limit=0.97');
-  return { af: parts.length ? `lavfi=[${parts.join(',')}]` : '', volume: Math.round(clampBoost(o.volume) * 100) };
+  return { af: [...(parts.length ? [`lavfi=[${parts.join(',')}]`] : []), ...(o.level ? [LEVEL] : [])].join(','), volume: Math.round(clampBoost(o.volume) * 100) };
 }
 
 // ---- the audio track and delay per title (the show, or the file): this device's storage, the newest 200

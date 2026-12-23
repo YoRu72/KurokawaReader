@@ -8,7 +8,7 @@
 // carry on; paragraphs already in the target script are left alone; the next
 // chapter is translated while this one is read; and names found in a chapter can
 // be put in the glossary at a tap, so they are rendered the same everywhere.
-import { h, icon, toast, openSheet, pickButton } from './dom';
+import { h, icon, toast, openSheet, confirmSheet, type IconName } from './dom';
 import { t, isRtlText, localDigits, getLang } from '../i18n';
 import { db } from '../db';
 import { translateBatch, translationKey, legacyTranslationKey, aiReady, suggestTerms, langName, hash, onAiWait, type TrContext } from '../ai';
@@ -564,7 +564,7 @@ export function attachTranslator(host: TranslatorHost): Translator {
       status, jobsBox,
       h('div', { class: 'field' }, h('span', { class: 'label' }, t('trThisChapter')), row(btn(t('trThisChapterGo'), () => start(cur, cur)))),
       h('div', { class: 'field' }, h('span', { class: 'label' }, t('nextChapters')), row(count, btn(t('translateSelected'), () => start(cur, cur + Number(count.value || 1) - 1)))),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, t('chapterRange')), row(fromI, '→', toI, btn(t('translateSelected'), () => start(Number(fromI.value) - 1, Number(toI.value) - 1)))),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, t('chapterRange')), row(fromI, '–', toI, btn(t('translateSelected'), () => start(Number(fromI.value) - 1, Number(toI.value) - 1)))),
       h('div', { class: 'field' }, h('span', { class: 'label' }, t('wholeBook')), row(btn(t('translateWholeBook'), () => start(0, chapters.length - 1)))),
     );
   }
@@ -687,7 +687,7 @@ export function attachTranslator(host: TranslatorHost): Translator {
     const ids = [...new Set(host.blocks().map((b) => b.bookId))];
     let n = 0; for (const id of ids) n += Object.keys({ ...((await db.getMeta<Record<string, string>>(`tr:${id}`)) ?? {}), ...(caches.get(id) ?? {}) }).length;
     if (!n) { toast(t('done')); return; }
-    if (!confirm(t('trCacheClearAsk', { n: localDigits(n) }))) return;
+    if (!await confirmSheet({ title: t('clearTranslationCache'), lines: [t('trCacheClearAsk', { n: localDigits(n) })], ok: t('clearAll') })) return;
     const kept = new Map(ids.map((id) => [id, { tr: caches.get(id), src: bySource.get(id) }]));
     for (const id of ids) { bySource.set(id, {}); caches.set(id, {}); }
     restoreAll();
@@ -700,7 +700,7 @@ export function attachTranslator(host: TranslatorHost): Translator {
   })(); }
   function moreSheet() {
     const sh = openSheet(t('aiTranslate'), t('close')); sh.body.style.fontFamily = 'var(--font-ui)';
-    const row = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
+    const row = (ic: IconName, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
     // (The glossary, the names found and the saved translations are the AI sheet's tabs.)
     sh.body.append(h('div', { class: 'dest-list' }, row('books', t('translateAhead'), () => aheadSheet()), row('define', t('glossary'), () => aiSheet({ tab: 'glossary' })), row('user', t('aiTabNames'), () => aiSheet({ tab: 'names' })), row('download', t('aiTabSaved'), () => aiSheet({ tab: 'saved' })), row('trash', t('clearTranslationCache'), () => clearCache()), row('settings', t('customize'), () => settingsSheet())));
   }
@@ -713,14 +713,14 @@ export function attachTranslator(host: TranslatorHost): Translator {
   function retrySheet() {
     const sh = openSheet(t('retranslate'), t('close')); sh.body.style.fontFamily = 'var(--font-ui)';
     const chapters = host.chapters(); const cur = host.currentChapter(); const bookId = chapters[cur]?.bookId ?? '';
-    const row = (ic: string, label: string, sub: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: fn }, icon(ic), h('span', { class: 'grow' }, h('span', null, label), h('small', { class: 'src', style: { display: 'block', margin: '0' } }, sub)));
+    const row = (ic: IconName, label: string, sub: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: fn }, icon(ic), h('span', { class: 'grow' }, h('span', null, label), h('small', { class: 'src', style: { display: 'block', margin: '0' } }, sub)));
     const status = h('p', { class: 'src' }); const bar = h('span'); const track = h('div', { class: 'progress-bar', hidden: true }, bar);
     const go = (from: number, to: number) => { if (!aiReady()) { toast(t('aiNeedsKey'), 'error', 4000); return; } track.hidden = false; void translateAhead(Math.max(0, from), Math.min(chapters.length - 1, to), status, bar, () => undefined, false, true); };
     const num = (v: number) => h('input', { type: 'number', min: '1', max: String(chapters.length), value: String(v), dir: 'ltr', style: { width: '5.5em' } }) as HTMLInputElement;
     const fromI = num(cur + 1), toI = num(Math.min(chapters.length, cur + 3));
-    const range = h('div', { class: 'row', hidden: true, style: { gap: '10px', flexWrap: 'wrap', alignItems: 'center' } }, h('span', null, t('fromChapter')), fromI, h('span', null, t('toChapter')), toI,
+    const range = h('div', { class: 'row', hidden: true, style: { gap: '10px', flexWrap: 'wrap', alignItems: 'center', fontSize: '14.5px' } }, h('span', null, t('fromChapter')), fromI, h('span', null, t('toChapter')), toI,
       h('button', { type: 'button', class: 'btn small tonal', onclick: () => go(Number(fromI.value) - 1, Number(toI.value) - 1) }, t('retranslate')));
-    const whole = row('books', t('trRedoWhole'), t('trRedoWholeHint', { n: localDigits(chapters.length) }), () => { if (confirm(t('trRedoWholeAsk'))) { sh.close(); void translateAhead(0, chapters.length - 1, null, null, () => undefined, false, true); } });
+    const whole = row('books', t('trRedoWhole'), t('trRedoWholeHint', { n: localDigits(chapters.length) }), async () => { if (!await confirmSheet({ title: t('trRedoWhole'), lines: [t('trRedoWholeAsk')], ok: t('trRedoWhole'), plain: true, icon: 'rotate' })) return; sh.close(); void translateAhead(0, chapters.length - 1, null, null, () => undefined, false, true); });
     whole.hidden = true; void db.getMeta<boolean>(`trWhole:${bookId}`).then((w) => { whole.hidden = false; if (!w) { whole.querySelector('.grow > span')!.textContent = t('trWholeBook'); } });
     sh.body.append(h('div', { class: 'dest-list' },
       row('rotate', t('trRedoChapter'), chapters[cur]?.label ?? '', () => { sh.close(); if (!on) setOn(true); else void run(true); }),

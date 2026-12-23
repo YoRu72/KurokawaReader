@@ -10,7 +10,9 @@ import { mdCover } from './facts';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { mbImages, type MbImage } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
-import { adultOn, never } from './policy';
+import type { MoreCover } from './moreTie';
+import { moreCovers } from './moreVoices';
+import { adultOn, isNever, never } from './policy';
 import type { Rated } from './rated';
 import type { EditionId, Lang, Work } from './types';
 
@@ -38,6 +40,7 @@ export function fromMb(list: readonly MbImage[]): Cover[] {
     return [{ volume: volumeOf(x.index), lang: langTag(x.language), edition: 'main' as const, kind, from: 'mb', small: x.image?.x250?.x1 ?? full, large: x.image?.x350?.x1 ?? full, full, ...(raw?.width && raw.height ? { width: raw.width, height: raw.height } : {}), ...(x.note ? { note: x.note } : {}), ...(x.content_rating === 'erotica' || x.content_rating === 'pornographic' ? { adult: true } : {}), ...(x.hashes?.sha256 ? { hash: x.hashes.sha256 } : {}) }];
   });
 }
+export const fromMore = (list: readonly MoreCover[]): Cover[] => list.map((c) => ({ volume: c.volume, lang: c.lang, edition: 'main', kind: 'front', from: c.from, small: c.small, large: c.big, full: c.full, ...(c.adult ? { adult: true } : {}) }));
 const RANK: Record<Cover['kind'], number> = { front: 0, back: 1, other: 2, season: 3, chapter: 4, banner: 5 }; const EDITIONS: EditionId[] = ['main', 'colour', 'fan-colour', 'other'];
 /** One list out of several: where two of them have the same volume, language, edition and side, the first one's stand
  *  (two of its own are two printings, and stay); the same picture is never there twice. In order of volume, then language. */
@@ -58,14 +61,20 @@ export function coverFor(list: readonly Cover[], volume: string | null, o: { lan
   for (const l of [...(o.langs ?? []), ...(o.origin ? [o.origin] : [])]) for (const near of [2, 1]) { const hit = from.find((c) => langMatch(c.lang, l) === near); if (hit) return hit; }
   return from[0];
 }
+const nth = (v: string): number => (Number.isNaN(Number(v)) ? 1e6 : Number(v));
+/** The volumes there are pictures of, in order. (A picture of one chapter carries the chapter's number, not a volume's.) */
+export const volumesIn = (list: readonly Pick<Cover, 'volume' | 'kind'>[]): string[] => [...new Set(list.filter((c) => c.kind !== 'chapter').map((c) => c.volume).filter((v): v is string => !!v))].sort((a, b) => nth(a) - nth(b));
 export interface CoversOut { covers: Cover[]; /** Catalogues that could not be asked: there may be more. */ failed: string[] }
-/** Every cover the catalogues have of a work. `onPart`: told as soon as one of them has answered. */
-export async function coversOf(w: Pick<Work, 'ids' | 'editions' | 'cover' | 'origin'> & Rated, o: { net?: Net; onPart?: (c: Cover[]) => void } = {}): Promise<CoversOut> {
-  if (never(w)) return { covers: [], failed: [] };
-  const md = [...new Set([...w.editions.map((e) => e.md), ...(w.ids.md ?? [])])].filter((x): x is string => !!x); const failed: string[] = []; const got: Cover[][] = [[], []];
-  const now = (): Cover[] => { const l = mergeCovers(got[0], got[1]).filter((c) => !c.adult || (adultOn() && !never({ ...w, adult: true }))); if (l.length || !w.cover) return l; return [{ volume: null, lang: w.origin ? langTag(w.origin) : UNKNOWN, edition: 'main', kind: 'front', from: 'work', small: w.cover, large: w.cover, full: w.cover }]; };
-  const ask = async (i: number, from: string, f: Promise<Cover[]>): Promise<void> => { try { got[i] = await f; if (got[i].length && !o.net?.signal?.aborted) o.onPart?.(now()); } catch (e) { if ((e as { kind?: string })?.kind === 'cancelled') throw e; failed.push(from); } };
+/** Every cover the catalogues have of a work. `onPart`: told as soon as one of them has answered; `both`: MangaDex and
+ *  MangaBaka have, and only the databases of moreVoices.ts may still add volumes that neither of them has. */
+export async function coversOf(w: Work & Rated, o: { net?: Net; onPart?: (c: Cover[], both: boolean) => void } = {}): Promise<CoversOut> {
+  if (isNever(w)) return { covers: [], failed: [] };
+  const md = [...new Set([...w.editions.map((e) => e.md), ...(w.ids.md ?? [])])].filter((x): x is string => !!x); const failed: string[] = []; const got: Cover[][] = [[], [], []];
+  const now = (): Cover[] => { const l = mergeCovers(...got).filter((c) => !c.adult || (adultOn() && !never({ ...w, adult: true }))); if (l.length || !w.cover) return l; return [{ volume: null, lang: w.origin ? langTag(w.origin) : UNKNOWN, edition: 'main', kind: 'front', from: 'work', small: w.cover, large: w.cover, full: w.cover }]; };
+  const ask = async (i: number, from: string, f: Promise<Cover[]>): Promise<void> => { try { got[i] = await f; if (got[i].length && i < 2 && !o.net?.signal?.aborted) o.onPart?.(now(), false); } catch (e) { if ((e as { kind?: string })?.kind === 'cancelled') throw e; failed.push(from); } };
   await Promise.all([md.length ? ask(0, 'md', mdCovers(md, o.net).then((l) => fromMd(l, w))) : null, w.ids.mb ? ask(1, 'mb', mbImages(w.ids.mb, o.net).then(fromMb)) : null]);
+  if (o.net?.signal?.aborted) return { covers: now(), failed }; o.onPart?.(now(), true);
+  await ask(2, 'more', moreCovers(w, new Set(mergeCovers(...got).filter((c) => c.kind === 'front' && c.volume !== null && !!w.origin && langMatch(c.lang, w.origin) > 0).map((c) => c.volume!)), o.net).then(fromMore));
   return { covers: now(), failed };
 }
 

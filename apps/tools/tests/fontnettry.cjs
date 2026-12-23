@@ -3,7 +3,7 @@
 const { makeFont, ARABIC, load, checks, bytes, makeZip } = require('./fontfake.cjs');
 (async () => {
   const { ok, end } = checks();
-  const M = await load("export * from './index'; export * as T from './tryout'; export * as C from './choices'; export * as St from './store'; export * as FR from '../fontResolve'; export { withChoices } from '../fontSources'; export { familyNames } from '../fonts'; export { pageSite } from './source';"); M.C._after(async () => undefined);
+  const M = await load("export * from './index'; export * as T from './tryout'; export * as C from './choices'; export * as St from './store'; export * as FR from '../fontResolve'; export { withChoices } from '../fontSources'; export { familyNames } from '../fonts'; export { pageSite } from '../../../../../shared/font-ts/source';"); M.C._after(async () => undefined);
   let web = {}; let asked = []; const H = (id) => `${id}.made-up.invalid`;
   const src = (id) => ({ id, label: `Place ${id}`, kind: 'index', origin: `https://${H(id)}`, hosts: [H(id)], scripts: ['all'], steps: 1, first: (n) => `/find?q=${encodeURIComponent(n)}`, step: (a) => (a.status === 200 ? { files: [JSON.parse(a.body).file] } : null) });
   const net = { text: async (u) => { asked.push(u); const x = new URL(u); const s = web[x.host.split('.')[0]]; if (s === 'check') return { status: 403, body: 'Just a moment...', url: u }; const n = x.searchParams.get('q'); return s?.[n] ? { status: 200, body: JSON.stringify({ file: `/f/${encodeURIComponent(n)}` }), url: u } : { status: 404, body: '', url: u }; },

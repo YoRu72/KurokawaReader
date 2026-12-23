@@ -19,6 +19,8 @@ export async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* below */ }
   try { const a = document.createElement('textarea'); a.value = text; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } catch { return false; }
 }
+/** The same, and said: copied, or not. */
+export const copyAndSay = async (text: string): Promise<void> => { const ok = await copyText(text); toast(t(ok ? 'copied' : 'cmCopyFailed'), ok ? 'info' : 'error'); };
 /** «Share as link»: the system's share sheet where there is one (a phone), else the link copied. */
 export async function shareTitle(item: Item): Promise<void> {
   const link = shareLinkOf(item); if (!link) return;

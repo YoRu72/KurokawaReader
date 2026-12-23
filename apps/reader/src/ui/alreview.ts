@@ -2,7 +2,7 @@
 // through), the score and a Private switch. What is typed is kept on the book as it is typed (a draft the backup
 // carries), and nothing is sent until the reader presses Publish. Reached only with an AniList account linked and a
 // media matched (the details page and the tracking sheet hide it otherwise).
-import { h, icon, openSheet, toast } from './dom';
+import { h, icon, openSheet, toast, confirmSheet } from './dom';
 import { t, localDigits, formatDuration } from '../i18n';
 import { db, type Book } from '../db';
 import * as al from '../anilist';
@@ -169,18 +169,9 @@ export function reviewSheet(book: Book, onChange: () => void = () => {}): void {
     } catch (e) { fail(e); await flush(); }
     finally { setBusy(false); }
   }
-  // The app's own sheet instead of the browser's confirm(): Cancel and a danger button of equal width.
-  const confirmDelete = (): Promise<boolean> => new Promise((resolve) => {
-    let yes = false;
-    const c = openSheet(t('alrDelete'), t('close'), { stack: true, onClose: () => resolve(yes) }); c.el.classList.add('alr-confirm');
-    c.body.style.fontFamily = 'var(--font-ui)';
-    c.body.append(h('p', { class: 'alr-confirm-text', dir: 'auto' }, t('alrDeleteConfirm')));
-    c.actions.append(h('button', { type: 'button', class: 'btn tonal alr-confirm-no', onclick: c.close }, t('cancel')),
-      h('button', { type: 'button', class: 'btn danger alr-confirm-yes', onclick: () => { yes = true; c.close(); } }, icon('trash'), t('alrDelete')));
-  });
   async function doDelete(): Promise<void> {
     const id = existing?.id ?? book.track?.reviewId; if (!id) return;
-    if (!await confirmDelete()) return;
+    if (!await confirmSheet({ title: t('alrDelete'), lines: [t('alrDeleteConfirm')], ok: t('alrDelete') })) return;
     setBusy(true);
     try {
       await al.deleteReview(id); existing = null;

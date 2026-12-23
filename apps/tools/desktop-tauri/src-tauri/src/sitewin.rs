@@ -18,19 +18,6 @@ static SEQ: AtomicU64 = AtomicU64::new(1);
 
 use crate::desklogic::{site_hit as hit, site_openable as openable};
 
-/// (Electron's setWindowOpenHandler → deny, for the site window): window.open answers null and links or forms aimed at
-/// another window do nothing.
-const NO_NEW_WINDOWS: &str = r#"(function () {
-  try { window.open = function () { return null; }; } catch (e) {}
-  document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest ? e.target.closest('a[target]') : null;
-    if (a && a.target && !/^_(self|top|parent)$/i.test(a.target)) e.preventDefault();
-  }, true);
-  document.addEventListener('submit', function (e) {
-    var f = e.target; if (f && f.target && !/^_(self|top|parent)$/i.test(f.target)) e.preventDefault();
-  }, true);
-})();"#;
-
 fn build(app: &AppHandle, label: &str, url: &str, title: &str, signin: bool, seen: Option<Arc<Mutex<Vec<String>>>>) -> Result<(), String> {
     let external = match url.parse() {
         Ok(u) => tauri::WebviewUrl::External(u),
@@ -46,7 +33,12 @@ fn build(app: &AppHandle, label: &str, url: &str, title: &str, signin: bool, see
             true
         });
     } else {
-        b = b.initialization_script(NO_NEW_WINDOWS);
+        // (Refused by the shell: no script of the app's is put into a site's page, which may be its check.)
+        b = b.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    }
+    #[cfg(windows)]
+    {
+        b = b.zoom_hotkeys_enabled(true);
     }
     #[cfg(not(target_os = "macos"))]
     {

@@ -41,7 +41,7 @@ export function toggleFav(x: PlItem): boolean { const xs = favourites(); const i
 /** The favourites after a list was read again: one of its channels whose address is gone takes the new address of the
  *  channel with its name (and group, when two share a name). */
 export function followFavs(favs: PlItem[], was: PlItem[], now: PlItem[]): PlItem[] {
-  const old = new Set(was.map((x) => x.url)), here = new Set(now.map((x) => x.url)); const names = new Map<string, PlItem[]>(); for (const x of now) names.set(x.name, [...(names.get(x.name) ?? []), x]);
+  const old = new Set(was.map((x) => x.url)), here = new Set(now.map((x) => x.url)); const names = new Map<string, PlItem[]>(); for (const x of now) { const l = names.get(x.name); if (l) l.push(x); else names.set(x.name, [x]); }
   return favs.map((f) => { if (!old.has(f.url) || here.has(f.url)) return f; const same = names.get(f.name) ?? []; const to = same.find((x) => x.group === f.group) ?? same[0]; return to ? { ...f, url: to.url, ...(to.logo ? { logo: to.logo } : {}), ...(to.group ? { group: to.group } : {}) } : f; });
 }
 

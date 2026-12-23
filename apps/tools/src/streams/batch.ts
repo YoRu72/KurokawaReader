@@ -16,6 +16,8 @@ export interface Batch { title: string; hash: string; link: string; provider: st
   /** False: the source last played was one episode only (no batch in use). */ batch: boolean;
   /** The season it was used for (a series). */ season?: number;
   /** The episodes its files hold («2:5»; an anime's season is 1), once seen. */ eps?: string[];
+  /** Its name counts otherwise than the show (a range from the first season, «13-24», the episode played not in it): what
+   *  it holds is not told by it. */ odd?: boolean;
   /** Its episodes come as an add-on's own links, not as the torrent: the next one's is asked of the add-ons again. */ direct?: boolean }
 const TV = 'kt.stream.batch'; const ANIME = 'kt.watchPick'; const MAX = 200;
 const place = (parentId: string): { store: string; id: string } => (parentId.startsWith('anime:') ? { store: ANIME, id: parentId.slice(6) } : { store: TV, id: parentId });
@@ -42,7 +44,7 @@ export function covers(parentId: string, b: Batch, season: number | undefined, e
   if (parentId.startsWith('anime:')) season = undefined;
   const p = parseFilename(b.title);
   if (season !== undefined && p.season !== undefined && !(season >= p.season && season <= (p.seasonEnd ?? p.season))) return false;
-  if (p.episode === undefined) return true;
+  if (p.episode === undefined || b.odd) return true;
   // (A name with one number: a pack known by its size or its kind only, named after the file played.)
   return p.episodeEnd !== undefined ? ep >= p.episode && ep <= p.episodeEnd : b.season === undefined || b.season === season;
 }
@@ -64,8 +66,9 @@ export function noteSource(parentId: string, at: { season?: number; episode?: nu
   const was = lastSource(parentId); const same = !!was && !!s.hash && was.hash === s.hash;
   if (!s.batch && !same && was?.batch && at.episode !== undefined && !covers(parentId, was, at.season, at.episode)) return;
   if (!s.hash) { if (was) write(parentId, { ...was, batch: false, at: Date.now() }); return; }
+  const p = parseFilename(s.title); const odd = (same && was.odd) || (s.batch && at.episode !== undefined && p.episode !== undefined && p.episodeEnd !== undefined && (at.episode < p.episode || at.episode > p.episodeEnd));
   // (The same torrent again — its next episode, named after another file —: what is known of it stays.)
-  write(parentId, { ...s, ...(same ? { title: was.batch && (packName(was.title) || !packName(s.title)) ? was.title : s.title, batch: was.batch || s.batch, link: s.link || was.link, ...(was.eps ? { eps: was.eps } : {}) } : {}), ...(at.season === undefined || parentId.startsWith('anime:') ? {} : { season: at.season }), at: Date.now() });
+  write(parentId, { ...s, ...(same ? { title: was.batch && (packName(was.title) || !packName(s.title)) ? was.title : s.title, batch: was.batch || s.batch, link: s.link || was.link, ...(was.eps ? { eps: was.eps } : {}) } : {}), ...(at.season === undefined || parentId.startsWith('anime:') ? {} : { season: at.season }), ...(odd ? { odd: true } : {}), at: Date.now() });
 }
 /** The pack a stream comes from, by name. (An add-on's stream is named after its file; the pack's own name is a line of
  *  its text.) */
@@ -87,11 +90,11 @@ export function noteFiles(parentId: string, hash: string | undefined, videos: nu
 }
 
 /** A file of a download of several episodes played (views/player.ts): that download is the batch in use. `eps` the
- *  episodes its videos hold. */
-export function noteDownload(parentId: string, x: Task, now: { season?: number; episode?: number }, eps: { season?: number; episode: number }[]): void {
+ *  episodes its videos hold; `sure` false: read off names that count otherwise than the show, so not kept. */
+export function noteDownload(parentId: string, x: Task, now: { season?: number; episode?: number }, eps: { season?: number; episode: number }[], sure = true): void {
   const hash = (x.infoHash ?? x.meta?.hash ?? /btih:([a-f0-9]{40})/i.exec(x.source.magnet ?? '')?.[1] ?? '').toLowerCase(); if (x.kind !== 'torrent' || !hash || now.episode === undefined || eps.length < 2) return;
   noteSource(parentId, now, { title: x.name, hash, link: x.source.magnet ?? '', provider: x.meta?.provider ?? '', batch: true });
-  noteFiles(parentId, hash, eps.length, eps, now);
+  if (sure) noteFiles(parentId, hash, eps.length, eps, now);
 }
 /** The batch as a release, no file named: the episode's own is found in it. */
 export const releaseOfBatch = (b: Batch): TorrentResult => ({ title: b.title, link: b.link || `magnet:?xt=urn:btih:${b.hash}&dn=${encodeURIComponent(b.title)}`, hash: b.hash, size: 0, seeders: 0, leechers: 0, downloads: 0, accuracy: 'high', provider: b.provider, type: 'batch' });

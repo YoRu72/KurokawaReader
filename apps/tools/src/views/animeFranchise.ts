@@ -1,54 +1,42 @@
 // The other seasons of a show on its own page: its chain of prequels and sequels that are series (TV, short TV, web)
-// — films, specials and side stories left to the relations card —, one row of chips in the episode card, each opening
-// that season's page. The chain is walked once, behind the page (AniList asked at the lowest priority), and kept for
-// every season in it so the next one opens with its row at once.
+// — films, specials and side stories left to the relations card —, picked from the episode list's heading, each opening
+// that season's page. The chain comes with the page's own request for the seasons next to it and those beside them, the
+// rest two steps a request (anime/seasonWalk.ts), behind everything else; once whole it is kept for every season in it,
+// so the next one opens with its row at once. A chain a failed request has cut is shown as far as it goes and not kept.
 import { h } from '../ui/dom';
-import { t, localDigits } from '../i18n';
-import { navigate } from '../router';
 import * as al from '../anilist';
 import type { Anime } from '../anilist';
+import { askShows, readShows } from '../anime/franchise';
+import { chainOf, isSeries, learn, readOn, type Known, type WalkEdge } from '../anime/seasonWalk';
 import { titleOf } from './anime';
 
 export interface Season { id: number; title: string; year?: number }
-const KEY = 'kt.anime.franchise.v1'; const TTL = 7 * 864e5; const MAX = 8;
-const SERIES = ['TV', 'TV_SHORT', 'ONA'];
+// (v2: the chains kept before could be cut ones.)
+const KEY = 'kt.anime.franchise.v2'; const TTL = 7 * 864e5;
 type Kept = Record<string, { at: number; chain: Season[] }>;
 const kept = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
 function keep(chain: Season[]): void {
   const all = kept(); const now = Date.now();
   for (const [k, v] of Object.entries(all)) if (now - v.at > TTL) delete all[k];
   for (const s of chain) all[s.id] = { at: now, chain };
-  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* full */ }
+  try { localStorage.removeItem('kt.anime.franchise.v1'); localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* full */ }
 }
-const linkOf = (a: Anime, rel: 'PREQUEL' | 'SEQUEL') => a.relations?.find((r) => r.relation === rel && SERIES.includes(r.format ?? ''));
-const seasonOf = (a: Anime): Season => ({ id: a.id, title: titleOf(a), ...(a.seasonYear ? { year: a.seasonYear } : {}) });
+const nodeSeason = (n: NonNullable<WalkEdge['node']>): Season => {
+  const x = n.title ?? {}; const year = n.seasonYear ?? n.startDate?.year ?? undefined;
+  return { id: n.id, title: titleOf({ title: x.userPreferred || x.romaji || x.english || '', titleRomaji: x.romaji ?? undefined, titleEnglish: x.english ?? undefined, titleNative: x.native ?? undefined } as Anime), ...(year ? { year } : {}) };
+};
 
 /** The show's seasons in order (itself among them), or [] when it is not a series or has no other season. */
 export async function franchiseOf(a: Anime, signal: AbortSignal): Promise<Season[]> {
   const k = kept()[a.id]; if (k && Date.now() - k.at < TTL && k.chain.some((s) => s.id === a.id)) return k.chain;
-  if (!SERIES.includes(a.format ?? '') || (!linkOf(a, 'PREQUEL') && !linkOf(a, 'SEQUEL'))) return [];
-  const seen = new Set([a.id]); const before: Season[] = []; const after: Season[] = [];
-  const walk = async (rel: 'PREQUEL' | 'SEQUEL', into: Season[], front: boolean) => {
-    let cur = a;
-    for (let i = 0; i < MAX && !signal.aborted; i++) {
-      const l = linkOf(cur, rel); if (!l || seen.has(l.id)) break; seen.add(l.id);
-      try { cur = await al.media(l.id, { signal, prio: 2 }); } catch { break; }
-      if (front) into.unshift(seasonOf(cur)); else into.push(seasonOf(cur));
-    }
-  };
-  await walk('PREQUEL', before, true); await walk('SEQUEL', after, false);
+  if (a.id < 0 || !isSeries(a.format) || !a.relations?.some((r) => (r.relation === 'PREQUEL' || r.relation === 'SEQUEL') && isSeries(r.format))) return [];
+  const known: Known = new Map(readShows);
+  // (The page's further facts, already here or on their way with it: they hold two steps of the chain.)
+  if (!known.has(a.id)) learn(known, a.id, await al.moreOf(a.id, { signal, prio: 2 }).then((m) => m.relations?.edges as WalkEdge[] | undefined, () => undefined));
+  const whole = await readOn(known, (x) => chainOf(x, a.id).open, askShows(signal), 6);
   if (signal.aborted) return [];
-  const chain = [...before, seasonOf(a), ...after];
-  if (chain.length > 1) keep(chain);
-  return chain.length > 1 ? chain : [];
-}
-
-/** The seasons' row: «Season n» on each chip, its title beside; the one shown marked. */
-export function franchiseRow(chain: Season[], current: number): HTMLElement {
-  return h('div', { class: 'ep-franchise' }, h('span', { class: 'label' }, t('franchiseSeasons')),
-    h('div', { class: 'chip-row ep-franchise-row', role: 'tablist', 'aria-label': t('franchiseSeasonsHint') }, ...chain.map((s, i) => {
-      const on = s.id === current;
-      return h('button', { type: 'button', role: 'tab', 'aria-selected': String(on), class: 'chip ep-season' + (on ? ' on' : ''), dataset: { id: String(s.id) }, title: s.title, onclick: () => { if (!on) navigate(`/anime/${s.id}`); } },
-        h('b', null, t('tvSeasonN', { n: localDigits(i + 1) })), h('small', { dir: 'auto' }, s.year ? `${s.title} · ${localDigits(s.year)}` : s.title));
-    })));
+  const c = chainOf(known, a.id); const self: Season = { id: a.id, title: titleOf(a), ...(a.seasonYear ? { year: a.seasonYear } : {}) };
+  const chain = [...c.before.map(nodeSeason), self, ...c.after.map(nodeSeason)];
+  if (chain.length < 2) return []; if (whole) keep(chain);
+  return chain;
 }

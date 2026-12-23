@@ -1,5 +1,5 @@
 // Account & sync sheet: choose where the sync file lives, connect, sync now.
-import { h, icon, openSheet, pickButton, toast } from './dom';
+import { h, icon, openSheet, pickButton, toast, type IconName } from './dom';
 import { t, formatDate } from '../i18n';
 import { getSettings, updateSettings, type VisualSettings } from '../settings';
 import { nativePlatform } from '../native';
@@ -11,7 +11,7 @@ export function syncSheet(): void {
   sh.body.style.fontFamily = 'var(--font-ui)';
   const field = (label: string, control: HTMLElement, hint?: HTMLElement | string) => h('div', { class: 'field' }, h('span', { class: 'label' }, label), control, hint ? h('span', { class: 'hint' }, hint) : null);
   const desktop = nativePlatform() === 'desktop';
-  const options: [VisualSettings['syncProvider'], string, string?][] = [['none', t('syncNone')], ['dropbox', t('syncDropbox'), 'external'], ['webdav', t('syncWebdav'), 'folder'], ...(desktop ? [['folder', t('syncFolderOpt'), 'folder'] as [VisualSettings['syncProvider'], string, string]] : [])];
+  const options: [VisualSettings['syncProvider'], string, IconName?][] = [['none', t('syncNone')], ['dropbox', t('syncDropbox'), 'external'], ['webdav', t('syncWebdav'), 'folder'], ...(desktop ? [['folder', t('syncFolderOpt'), 'folder'] as [VisualSettings['syncProvider'], string, IconName]] : [])];
 
   const dbxKey = h('input', { type: 'text', value: s.syncDropboxKey, dir: 'ltr', spellcheck: 'false', placeholder: 'abc123xyz', onchange: () => updateSettings({ syncDropboxKey: dbxKey.value.trim() }) }) as HTMLInputElement;
   const dbxBox = h('div', { class: 'sync-box' },
@@ -26,14 +26,16 @@ export function syncSheet(): void {
   const davPass = h('input', { type: 'password', value: s.syncWebdavPass, dir: 'ltr', autocomplete: 'current-password', onchange: () => updateSettings({ syncWebdavPass: davPass.value }) }) as HTMLInputElement;
   const davBox = h('div', { class: 'sync-box' }, field(t('syncWebdavUrl'), davUrl), field(t('syncUser'), davUser), field(t('syncPass'), davPass));
   const folderLabel = h('code', { class: 'sync-uri', dir: 'ltr' }, s.syncFolder || '—');
-  const folderBox = h('div', { class: 'sync-box' }, folderLabel, h('button', { class: 'btn small', type: 'button', onclick: async () => { await pickSyncFolder(); folderLabel.textContent = getSettings().syncFolder || '—'; } }, icon('folder'), t('syncPickFolder')));
+  const folderBox = h('div', { class: 'sync-box' }, folderLabel, h('button', { class: 'btn small', type: 'button', onclick: async () => { await pickSyncFolder(); folderLabel.textContent = getSettings().syncFolder || '—'; refresh(); } }, icon('folder'), t('syncPickFolder')));
 
   const showBoxes = (p: VisualSettings['syncProvider']) => { dbxBox.hidden = p !== 'dropbox'; davBox.hidden = p !== 'webdav'; folderBox.hidden = p !== 'folder'; };
-  const prov = pickButton(t('syncProvider'), options, s.syncProvider, (v) => { updateSettings({ syncProvider: v }); showBoxes(v); }, t('close'));
+  const prov = pickButton(t('syncProvider'), options, s.syncProvider, (v) => { updateSettings({ syncProvider: v }); showBoxes(v); refresh(); }, t('close'));
   showBoxes(s.syncProvider);
 
   const auto = h('input', { type: 'checkbox', checked: s.syncAuto, onchange: () => updateSettings({ syncAuto: auto.checked }) }) as HTMLInputElement;
-  const status = h('p', { class: 'src sync-status' }, s.syncLastAt ? t('syncLast', { d: formatDate(s.syncLastAt) }) : t('syncNever'));
+  const autoRow = h('label', { class: 'row' }, h('span', { class: 'label' }, t('syncAuto')), h('span', { class: 'switch' }, auto, h('i')));
+  const last = () => (s.syncLastAt ? t('syncLast', { d: formatDate(s.syncLastAt) }) : t('syncNever'));
+  const status = h('p', { class: 'src sync-status' }, last());
   const syncBtn = h('button', { class: 'btn small primary', type: 'button', onclick: () => void syncNow() }, icon('rotate'), t('syncNow')) as HTMLButtonElement;
   const paint = (r: SyncResult | 'running') => {
     if (r === 'running') { status.textContent = t('syncing'); syncBtn.disabled = true; return; }
@@ -48,12 +50,15 @@ export function syncSheet(): void {
     h('p', { class: 'src' }, t('syncBody')),
     field(t('syncProvider'), prov),
     dbxBox, davBox, folderBox,
-    h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center', marginTop: '10px' } }, h('span', { class: 'switch' }, auto, h('i')), h('span', null, t('syncAuto'))),
-    status);
+    autoRow, status);
   sh.actions.append(syncBtn);
-  syncBtn.disabled = !syncConfigured();
-  const refreshBtn = () => { syncBtn.disabled = !syncConfigured(); };
-  sh.body.addEventListener('change', refreshBtn);
+  // (Off: nothing to sync, so no switch, no «last synced», no button. A way chosen but not set up yet: the button says why it waits.)
+  const refresh = () => {
+    const off = getSettings().syncProvider === 'none', ready = syncConfigured();
+    autoRow.hidden = status.hidden = syncBtn.hidden = off; syncBtn.disabled = !ready;
+    if (!ready) status.textContent = t('syncSetUpFirst'); else if (status.textContent === t('syncSetUpFirst')) status.textContent = last();
+  };
+  refresh(); sh.body.addEventListener('change', refresh);
 }
 
 /** Small prompt after reading offline: sync now or later. */
@@ -62,7 +67,7 @@ export function askSyncSheet(): void {
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.body.append(h('p', { class: 'src' }, t('syncAskBody')));
   const auto = h('input', { type: 'checkbox', checked: false, onchange: () => updateSettings({ syncAuto: auto.checked }) }) as HTMLInputElement;
-  sh.body.append(h('label', { class: 'row', style: { display: 'flex', gap: '10px', alignItems: 'center', marginTop: '8px' } }, h('span', { class: 'switch' }, auto, h('i')), h('span', null, t('syncAuto'))));
+  sh.body.append(h('label', { class: 'row' }, h('span', { class: 'label' }, t('syncAuto')), h('span', { class: 'switch' }, auto, h('i'))));
   sh.actions.append(
     h('button', { class: 'btn small', type: 'button', onclick: () => sh.close() }, t('later')),
     h('button', { class: 'btn small primary', type: 'button', onclick: () => { sh.close(); void syncNow().then((r) => toast(r.ok ? t('syncDone', { n: r.changed }) : `${t('syncFailed')} — ${r.error ?? ''}`, r.ok ? 'info' : 'error')); } }, icon('rotate'), t('syncNow')));

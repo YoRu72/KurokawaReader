@@ -228,7 +228,7 @@ async function autoBefore(req: ExtRequest, p: Platform): Promise<{ subs: { url: 
   let stop = false; const sh = openSheet(t('subAutoLooking'), t('close')); sh.el.classList.add('ext-auto-wait');
   sh.body.append(h('p', { class: 'hint' }, h('span', { class: 'spinner tiny' }), ' ', t('extAutoLooking')), h('button', { type: 'button', class: 'btn tonal ext-auto-skip', onclick: () => { stop = true; sh.close(); } }, t('extAutoSkip')));
   const gone = new Promise<null>((ok) => { const o = new MutationObserver(() => { if (!sh.el.isConnected) { stop = true; o.disconnect(); ok(null); } }); o.observe(document.body, { childList: true, subtree: true }); });
-  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
+  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, file: { ...req.src, task: req.task, fileIndex: req.fileIndex, meta: m }, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
   stop = true; sh.close();
   if (!res || !res.applied) return null; const f = res.applied.file;
   let url = '';
@@ -327,7 +327,7 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
       // (The fonts the user chose for a name, and the look-alikes, as copies under those names: a folder of their own per
       // set of them, so one taken back is not there the next time.)
       const own = await FS.otherCopies().catch(() => []); let last = '';
-      if (own.length) { const { hashBytes } = await import('../fontNet/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
+      if (own.length) { const { hashBytes } = await import('../../../../../shared/font-ts/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
       if (last) dirs.push(last.replace(/[\\/][^\\/]*$/, ''));
     }
   } catch { /* without the default font file: mpv's own then */ }

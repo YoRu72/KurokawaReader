@@ -6,55 +6,16 @@
 //! disk; a far range streamed before the middle is in; pause / resume; remove; a forced failure (a folder librqbit
 //! cannot write) told as «restartClassic». Run: `cargo test --release --test loopback -- --nocapture`.
 
-#[path = "../../../desktop-tauri/src-tauri/src/torrentmake.rs"]
-#[allow(dead_code)]
-mod tm;
+mod common;
 
-use kt_core::vidjson::{self, J};
-use std::io::{Read, Write};
+use common::*;
+use kt_core::vidjson::J;
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn c(m: &str, args: &str) -> Result<J, String> {
-    kt_torrent::dispatch::call_json(m, &vidjson::parse(args).unwrap())
-}
-fn q(s: &str) -> String {
-    J::s(s).to_json()
-}
-fn b64(b: &[u8]) -> String {
-    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut o = String::new();
-    for ch in b.chunks(3) {
-        let n = (ch[0] as u32) << 16 | (*ch.get(1).unwrap_or(&0) as u32) << 8 | *ch.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= ch.len() {
-                o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
-            } else {
-                o.push('=');
-            }
-        }
-    }
-    o
-}
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-fn tracker(peer: u16) -> u16 {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = l.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for s in l.incoming() {
-            let Ok(mut s) = s else { continue };
-            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
-            let mut b = [0u8; 4096];
-            let _ = s.read(&mut b);
-            let body = tm::tracker_reply(&[([127, 0, 0, 1], peer)], 3);
-            let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
-            let _ = s.write_all(&body);
-        }
-    });
-    port
 }
 struct Seeder(Child);
 impl Drop for Seeder {
@@ -62,30 +23,6 @@ impl Drop for Seeder {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
-}
-fn poll_row(id: &str, until: impl Fn(&J) -> bool, secs: u64) -> J {
-    let t0 = Instant::now();
-    while t0.elapsed() < Duration::from_secs(secs) {
-        let p = c("tor.poll", r#"{"now":1,"seed":false,"ratioPct":0,"minutes":0,"held":false}"#).unwrap();
-        for f in p.get("failed").unwrap().as_arr().unwrap() {
-            if f.get("id").and_then(|x| x.as_str()) == Some(id) {
-                panic!("{} failed: {}", id, f.to_json());
-            }
-        }
-        for r in p.get("rows").unwrap().as_arr().unwrap() {
-            if r.get("id").and_then(|x| x.as_str()) == Some(id) {
-                println!("  {}", r.to_json().chars().take(240).collect::<String>());
-                if until(r) {
-                    return r.clone();
-                }
-            }
-        }
-        std::thread::sleep(Duration::from_millis(300));
-    }
-    panic!("{}: not reached in {} s", id, secs)
-}
-fn state_is(s: &'static str) -> impl Fn(&J) -> bool {
-    move |r: &J| r.get("state").and_then(|x| x.as_str()) == Some(s)
 }
 
 #[test]
@@ -99,7 +36,7 @@ fn loopback_swarm() {
     let body = tm::noise(len, 7);
     std::fs::write(seed.join("made-up.mkv"), &body).unwrap();
     let seed_port = free_port();
-    let tport = tracker(seed_port);
+    let tport = tracker(vec![seed_port]);
     let made = tm::make("made-up.mkv", &[("made-up.mkv", &body)], 32 * 1024, &format!("http://127.0.0.1:{}/announce", tport), true);
     let tfile = root.join("t.torrent");
     std::fs::write(&tfile, &made.torrent).unwrap();

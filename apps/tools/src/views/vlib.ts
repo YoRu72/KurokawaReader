@@ -16,7 +16,7 @@ export type LibPrefs = {
   fullNames: boolean; newLabel: boolean; newDays: number; autoScroll: boolean; highlight: boolean; playButton: 'fab' | 'header' | 'off';
   pinsIsolate: boolean; excluded: string[]; roots: string[]; nomedia: boolean; hidden: boolean;
   covers: boolean; thumbPos: number; history: boolean; historyExternal: boolean; historyMax: number; dropDeleted: boolean;
-  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean;
+  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean; /** The clips play in the feed itself. */ shortsFeed: boolean;
 };
 export const LIB_DEFAULTS: LibPrefs = {
   layout: 'list', colsPortrait: 2, colsLandscape: 4,
@@ -27,7 +27,7 @@ export const LIB_DEFAULTS: LibPrefs = {
   fullNames: false, newLabel: true, newDays: 7, autoScroll: true, highlight: true, playButton: 'fab',
   pinsIsolate: false, excluded: [], roots: [], nomedia: false, hidden: false,
   covers: true, thumbPos: -1, history: true, historyExternal: true, historyMax: 1000, dropDeleted: false,
-  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true,
+  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true, shortsFeed: true,
 };
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 const KEY = 'kt.videos.lib';
@@ -73,6 +73,27 @@ export function sortFolders(fs: Folder[], key: FSort, asc: boolean): Folder[] {
   const f = (a: Folder, b: Folder): number => key === 'name' ? coll().compare(a.name, b.name) : key === 'size' ? a.size - b.size : key === 'length' ? a.length - b.length : key === 'count' ? a.count - b.count : a.newest - b.newest;
   return [...fs].sort((a, b) => (asc ? f(a, b) : -f(a, b)) || coll().compare(a.name, b.name));
 }
+
+/* ---------- choosing several (LIB-18) ---------- */
+/** The run from `from` to `to`, both with it, in the order the list shows; `to` alone where `from` is not in that list. */
+export function runOf(shown: readonly string[], from: string, to: string): string[] {
+  const i = shown.indexOf(from), j = shown.indexOf(to); return i < 0 || j < 0 ? [to] : shown.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+/** What is chosen, and the item the next run starts from. */
+export interface Picks { sel: Set<string>; anchor: string }
+/** One item touched while choosing. «one» (a tap, Ctrl+click): it alone, on or off. «run» (a hold): everything from the
+ *  last one touched, added. «only» (Shift+click): that run instead of what was chosen, its start kept, so that the next
+ *  Shift+click makes it longer or shorter — as in Files; «more» (Ctrl+Shift+click): the same, added. */
+export type PickBy = 'one' | 'run' | 'only' | 'more';
+export function pick(s: Picks, shown: readonly string[], p: string, by: PickBy): void {
+  if (!s.sel.size) s.anchor = '';
+  if (by === 'one') { if (!s.sel.delete(p)) s.sel.add(p); s.anchor = p; return; }
+  const run = runOf(shown, s.anchor, p); if (by === 'only') s.sel.clear();
+  for (const x of run) s.sel.add(x);
+  if (by === 'run' || !shown.includes(s.anchor)) s.anchor = p;
+}
+/** What a mouse's click asks for while its keys are held; null: a plain click. */
+export const clickPick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): PickBy | null => { const mod = e.ctrlKey || e.metaKey; return e.shiftKey ? (mod ? 'more' : 'only') : mod ? 'one' : null; };
 
 /* ---------- pins (LIB-27): kept at the top whatever the sort; one set, or one per view ---------- */
 const PINS = 'kt.videos.pins';

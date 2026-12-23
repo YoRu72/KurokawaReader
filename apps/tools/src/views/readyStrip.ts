@@ -19,8 +19,9 @@ export function readyStrip(task: Task, play: (x: Task, index: number) => void = 
   const el = h('section', { class: 'card dl-ready', hidden: true, 'aria-label': t('dlReadyTitle') });
   // (Several taps of one double-click open the player once.)
   let last = 0; const go = (i: number) => { const now = Date.now(); if (now - last < 800) return; last = now; play(x, i); };
+  // (Its sign to play is a picture: whoever hears the page is told «Play» too.)
   // (The list open: the list alone — the top row hidden —, the one offered marked «Next» there.)
-  const row = (v: ReadyVideo, cls: string, seen: boolean, next = false) => h('button', { type: 'button', class: cls + (seen ? ' seen' : ''), 'data-index': String(v.index), title: v.name, onclick: () => go(v.index) },
+  const row = (v: ReadyVideo, cls: string, seen: boolean, next = false) => h('button', { type: 'button', class: cls + (seen ? ' seen' : ''), 'data-index': String(v.index), title: v.name, 'aria-label': `${t('play')} · ${labelOf(v)}${next ? ` · ${t('dlReadyNext')}` : ''}`, onclick: () => go(v.index) },
     h('span', { class: 'dl-ready-ic' }, icon(seen ? 'check' : 'play')),
     h('span', { class: 'grow dl-ready-text' }, h('span', { class: 'dl-ready-label', dir: 'auto' }, labelOf(v), next ? h('span', { class: 'dl-ready-next' }, t('dlReadyNext')) : null), h('small', { class: 'dl-ready-raw src', dir: 'auto' }, v.name)),
     h('span', { class: 'dl-ready-go' }, icon('chevronRight')));

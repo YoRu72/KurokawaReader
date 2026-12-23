@@ -19,6 +19,7 @@ import { idsOf, titlesOf, episodeArt, type Anime } from '../anilist';
 import { CryptoJS } from './cryptojs';
 import { toJs } from './tsjs';
 import { noteHealth } from './addonHealth';
+import { siteFault } from '../siteFault';
 
 export type Accuracy = 'high' | 'medium' | 'low';
 export interface AnimeQuery {
@@ -33,7 +34,7 @@ export interface AnimeQuery {
 }
 export interface TorrentResult {
   title: string; link: string; hash: string; size: number; seeders: number; leechers: number; downloads: number;
-  accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
+  accuracy: Accuracy; date?: Date; type?: 'batch' | 'best' | 'alt'; /** Recommended for the show, by its hash (anime/info/seadex.ts): a label beside `type`, which says what the release is. */ pick?: 'best' | 'alt'; provider: string; resolution?: string; episode?: number; group?: string; fileIdx?: number;
   /** A direct URL (a debrid-resolved stream) instead of a torrent. */
   url?: string;
   /** Request headers the direct URL needs (a plugin's stream), handed to the player and the downloader. */
@@ -83,8 +84,8 @@ const ghCode = (c: string) => (c.startsWith('gh:') ? `https://esm.sh/gh/${c.slic
 const FILE_MS = 20000;
 /** Everything a repository URL offers: the torrent-streaming app array, the media-server app marketplace array, `{urls:[…]}`, or one manifest. */
 export async function readRepo(url: string): Promise<ProviderEntry[]> {
-  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-  let j: unknown; try { j = JSON.parse(r.body); } catch { throw new Error('not JSON'); }
+  const r = await request(url, { timeoutMs: FILE_MS }); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`);
+  let j: unknown; try { j = JSON.parse(r.body); } catch { throw await siteFault(r, url, 'not JSON'); }
   const out: ProviderEntry[] = [];
   const takeSea = async (m: SeanimeManifest, from: string) => {
     if (m.type !== 'anime-torrent-provider' && m.type !== 'onlinestream-provider') return;
@@ -314,7 +315,7 @@ export function parseFeed(xml: string): { items: { title: string; link: string; 
 
 /* ---------- the search ---------- */
 const HEX = /^[a-f0-9]{40}$|^[a-f0-9]{64}$/i;
-const hashOf = (link: string): string => { const m = /btih:([a-z0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})/i.exec(link) ?? (HEX.test(link.trim()) ? [link, link.trim()] : null); if (!m) return ''; const h = m[1]; return h.length === 32 ? base32hex(h) : h.toLowerCase(); };
+const hashOf = (link: string): string => { const m = /btih:([a-f0-9]{64}|[a-f0-9]{40}|[a-z2-7]{32})(?![a-z0-9])/i.exec(link) ?? (HEX.test(link.trim()) ? [link, link.trim()] : null); if (!m) return ''; const h = m[1]; return h.length === 32 ? base32hex(h) : h.toLowerCase(); };
 function base32hex(s: string): string { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, val = 0, out = ''; for (const ch of s.toUpperCase()) { const v = A.indexOf(ch); if (v < 0) return ''; val = (val << 5) | v; bits += 5; if (bits >= 8) { out += ((val >>> (bits - 8)) & 255).toString(16).padStart(2, '0'); bits -= 8; } } return out; }
 export const magnetOf = (r: TorrentResult): string => (r.link?.startsWith('magnet:') ? r.link : `magnet:?xt=urn:btih:${r.hash}&dn=${encodeURIComponent(r.title)}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=http%3A%2F%2Fnyaa.tracker.wf%3A7777%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce`);
 
@@ -370,11 +371,11 @@ async function runStremio(p: ProviderEntry, q: AnimeQuery): Promise<TorrentResul
   if (!id) return [];
   const type = isMovie && !id.startsWith('kitsu:') ? 'movie' : 'series';
   const S = await import('../streams/parse');
-  let r: Awaited<ReturnType<typeof request>>;
-  try { r = await withTimeout(request(S.streamUrl(p, type, id), { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); }
+  let r: Awaited<ReturnType<typeof request>>; const url = S.streamUrl(p, type, id);
+  try { r = await withTimeout(request(url, { timeoutMs: TIMEOUT }), TIMEOUT, p.name); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`); }
   catch (e) { noteHealth(p.id, e); throw e; }
   noteHealth(p.id);
-  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw new Error(`${p.name}: not JSON`); }
+  let raw: unknown[] = []; try { const j = JSON.parse(r.body) as { streams?: unknown }; raw = Array.isArray(j.streams) ? j.streams : []; } catch { throw await siteFault(r, url, `${p.name}: not JSON`); }
   const out: TorrentResult[] = [];
   for (const st of raw) {
     const it = S.parseStreamEntry(st, { id: p.id, name: p.name, kind: 'addon' }); if (!it || (!it.infoHash && !it.url)) continue;
@@ -418,7 +419,7 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
       if (over) return;
       for (const g of s.groups) {
         if (g.state === 'loading' || told.has(g.id)) continue; told.add(g.id); const p = ps.find((x) => x.id === g.id); if (!p) continue;
-        if (g.state === 'failed') onEach(p, new Error(g.error)); else took(p, g.items.map((x) => x.release));
+        if (g.state === 'failed') onEach(p, Object.assign(new Error(g.error), g.site ? { code: 'check', site: g.site } : {})); else took(p, g.items.map((x) => x.release));
       }
       if (!s.loading) { end(); return; }
       if (opt.enough && !graceTimer && opt.enough(all)) graceTimer = window.setTimeout(end, opt.grace ?? 2000);
@@ -432,10 +433,10 @@ export async function searchAll(q: AnimeQuery, onEach: (p: ProviderEntry, res: T
 export interface ReleaseTag { id: string; label: string; good?: boolean }
 /** (`best` is the best-release tag's label in the reader's language, passed by the page: this module stays free of the
  *  interface's strings, so it loads outside a browser too.) */
-export function releaseTags(r: TorrentResult, best = 'Best pick'): ReleaseTag[] {
+export function releaseTags(r: TorrentResult, best = 'Best pick', picks = { best: 'Recommended', alt: 'Good alternative' }): ReleaseTag[] {
   const n = ` ${r.title} `; const p = parseFilename(r.title); const out: ReleaseTag[] = [];
   const add = (id: string, label: string, good?: boolean) => { if (!out.some((x) => x.id === id)) out.push({ id, label, good }); };
-  if (r.type === 'best') add('best', best, true);
+  if (r.type === 'best') add('best', best, true); else if (r.pick) add(r.pick === 'best' ? 'pick' : 'pick-alt', picks[r.pick], r.pick === 'best');
   const res = r.resolution ?? p.resolution; if (res) add('res', /^2160|4k/i.test(res) ? '4K' : res);
   if (r.type === 'batch' || p.batch) add('batch', 'Batch');
   if (isBluRay(n)) add('bd', 'BD', true); else if (/\bweb(-?dl|-?rip)?\b/i.test(n)) add('web', 'WEB'); else if (/\b(dvd|dvdrip)\b/i.test(n)) add('dvd', 'DVD');
@@ -457,7 +458,15 @@ export function releaseScore(r: TorrentResult): number {
   const tags = new Set(releaseTags(r).map((x) => x.id)); let s = 0;
   if (tags.has('best')) s += 100; if (tags.has('bd')) s += 6; if (tags.has('remux')) s += 2; if (tags.has('web')) s += 3; if (tags.has('fixed')) s += 1; if (tags.has('10bit')) s += 1; if (tags.has('dual')) s += 1;
   s += Math.log2(1 + Math.max(0, r.seeders)) * 1.5; if (r.seeders === 0) s -= 20;
+  // (Recommended: enough to win between equals, never more — it may be a disc of 200 GB —, and nothing when nobody has it.)
+  if (r.pick && r.seeders > 0) s += r.pick === 'best' ? 2 : 1;
   return s;
+}
+/** The recommended ones among the found releases marked, by the same hash; true when a mark was set. */
+export function markPicks(rs: TorrentResult[], picks: Record<string, 'best' | 'alt'> | null | undefined): boolean {
+  let any = false; if (!picks) return any;
+  for (const r of rs) { const k = r.pick ? undefined : picks[(r.hash || hashOf(r.link ?? '')).toLowerCase()]; if (k) { r.pick = k; any = true; } }
+  return any;
 }
 /** Results ordered the torrent-streaming app way: best releases, then accuracy, then the wanted resolution, then how good each
  *  looks (its tags and seeders); one nobody seeds after all that someone does (it would not stream) — the best-release list's best, which carries no count, still first. */

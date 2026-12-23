@@ -1,7 +1,7 @@
 // Sharing and saving. Native share sheets (Capacitor Share plugin) on
 // Android/iOS, the Web Share API where it exists, downloads otherwise; images
 // go to the device gallery on Android (Pictures/<folder>).
-import { toast, h } from './dom';
+import { toast, h, nameAsked } from './dom';
 import { t } from '../i18n';
 import { getSettings } from '../settings';
 
@@ -29,15 +29,17 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
-async function saveNative(blob: Blob, filename: string): Promise<void> {
+async function saveNative(blob: Blob, filename: string, shared = false): Promise<boolean> {
   try {
     const uri = await writeCache(blob, `save-${Date.now()}`, filename);
     const res = await cap()!.Plugins!.Kurokawa!.saveToDownloads!({ path: uri!, name: filename, mime: blob.type || 'application/octet-stream' });
-    toast(t('savedTo', { f: res.path }));
+    toast(t('savedTo', { f: res.path })); return true;
   } catch (e) {
     console.warn('[kurokawa] save to Downloads failed', e);
-    // (Saving cannot be done here: the share sheet can still put it somewhere.)
-    await shareFile(blob, filename, filename);
+    // (Saving cannot be done here: the share sheet can still put it somewhere — unless that failed first: then it is
+    // said, never tried round and round.)
+    if (shared) { toast(t('fileNotSaved'), 'error'); return false; }
+    return (await shareFile(blob, filename, filename, true)) !== 'failed';
   }
 }
 
@@ -65,8 +67,8 @@ export async function writeChunked(fs: FsPlugin, path: string, blob: Blob, direc
   return uri;
 }
 
-/** Share a file: native sheet on Android/iOS, Web Share where supported, else download. */
-export async function shareFile(blob: Blob, filename: string, title?: string): Promise<'shared' | 'saved'> {
+/** Share a file: native sheet on Android/iOS, Web Share where supported, else download (`unsaved`: that failed before). */
+export async function shareFile(blob: Blob, filename: string, title?: string, unsaved = false): Promise<'shared' | 'saved' | 'failed'> {
   const c = cap();
   if (c?.isNativePlatform?.() && c.Plugins?.Share) {
     try {
@@ -85,6 +87,8 @@ export async function shareFile(blob: Blob, filename: string, title?: string): P
   if (nav.share && nav.canShare?.({ files: [file] })) {
     try { await nav.share({ files: [file], title }); return 'shared'; } catch (e) { if ((e as Error).name === 'AbortError') return 'shared'; }
   }
+  if (unsaved || platform() === 'ios') { toast(t('fileNotSaved'), 'error'); return 'failed'; }
+  if (platform() === 'android' && c?.Plugins?.Kurokawa?.saveToDownloads) return (await saveNative(blob, filename, true)) ? 'saved' : 'failed';
   downloadBlob(blob, filename);
   toast(t('shareUnavailable'));
   return 'saved';
@@ -189,7 +193,7 @@ export function fileNameField(): { el: HTMLElement; input: HTMLInputElement; nam
       const ext = auto.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? '';
       return typed.toLowerCase().endsWith(ext.toLowerCase()) ? typed : typed + ext;
     },
-    suggest(auto: string) { input.placeholder = auto.replace(/\.[A-Za-z0-9]{1,5}$/, ''); },
+    suggest(auto: string) { nameAsked(input, auto.replace(/\.[A-Za-z0-9]{1,5}$/, '')); },
   };
 }
 

@@ -50,6 +50,7 @@ html:not(.pc) .stremio-addons-sheet .btn.stremio-add { min-height: 48px; }
 .trk-chips:empty { display: none; }
 .trk-score { gap: 6px; background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .trk-score small { font-weight: 400; opacity: .85; }
+.trk-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .trk-acts .btn { min-width: 0; justify-content: center; padding-inline: 12px; }
 .trk-acts .btn.on { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .trk-comments { display: flex; flex-direction: column; gap: 10px; }
 .trk-comments .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

@@ -22,10 +22,13 @@ export function queueOf(pools: T.TmdbCard[][], voted: Record<string, unknown>, a
 export async function queuePage(o: PageArgs): Promise<() => void> {
   if (!T.tmdbKey()) { o.body.replaceChildren(h('p', { class: 'empty small' }, t('tmNeedKey'))); return () => undefined; }
   const ups = Object.entries(F.votes()).filter(([, v]) => v === 'up').slice(-3).map(([k]) => { const [kind, id] = k.split(':'); return { kind: kind as T.TmdbKind, id: Number(id) }; });
+  let why: unknown; const none = (e: unknown): T.TmdbCard[] => { why = e; return []; };
   const pools = await Promise.all([
-    ...ups.map((u) => T.recommendations(u.kind, u.id).catch(() => [])),
-    T.trending('all', 'week').catch(() => []), T.discover('movie', { sort_by: 'popularity.desc', 'vote_count.gte': '300' }).catch(() => []), T.discover('tv', { sort_by: 'popularity.desc', 'vote_count.gte': '150' }).catch(() => []),
+    ...ups.map((u) => T.recommendations(u.kind, u.id).catch(none)),
+    T.trending('all', 'week').catch(none), T.discover('movie', { sort_by: 'popularity.desc', 'vote_count.gte': '300' }).catch(none), T.discover('tv', { sort_by: 'popularity.desc', 'vote_count.gte': '150' }).catch(none),
   ]);
+  // (Nothing came at all: why, not «you have seen it all».)
+  if (why && pools.every((x) => !x.length)) throw why;
   if (!o.live()) return () => undefined;
   const list = queueOf(pools, F.votes(), F.buildAffinity(F.events())); let at = 0; let tally = 0;
   const stage = h('div', { class: 'tm-q-stage' }); const left = h('p', { class: 'src tm-q-left' });

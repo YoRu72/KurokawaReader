@@ -242,8 +242,9 @@ const READ = () => {
     // (Kept across a reload: the settings and the picture in the app's own storage.)
     await p.evaluate(() => sessionStorage.setItem('kt.wall.keep', '1')); await p.goto(base + '#/'); await p.reload();
     ok('kept across a reload: shown again, from the app\'s storage', await waitFor(p, () => document.querySelector('#kt-animbg')?.dataset.engine === 'scene' && document.documentElement.classList.contains('abg-scene'), null, 10000));
-    const px = await p.evaluate(() => { const c = document.querySelector('#kt-animbg canvas'); const d = c.getContext('2d').getImageData(c.width / 2, c.height / 3, 1, 1).data; return [d[0], d[1], d[2]]; });
-    ok('…the picture itself drawn (sky blue, not the ground)', px[2] > 90, px);
+    // (Read once it has settled: «Keep text readable» dims a bright sky a moment after the first frame. The ground beside it: the app's own.)
+    await p.waitForTimeout(900); const px = await p.evaluate(() => { const c = document.querySelector('#kt-animbg canvas'); const d = c.getContext('2d').getImageData(c.width / 2, c.height / 3, 1, 1).data; const g = document.createElement('canvas').getContext('2d'); g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--md-surface').trim(); g.fillRect(0, 0, 1, 1); return { sky: [d[0], d[1], d[2]], ground: [...g.getImageData(0, 0, 1, 1).data].slice(0, 3) }; });
+    ok('…the picture itself drawn (sky blue, not the ground)', px.ground[2] > 0 && px.sky.every((v, i) => v > px.ground[i] + 20) && px.sky[2] > px.sky[0] + 15, px);
     // (Deleted: off, the layer gone, its file swept once Undo is no longer offered.)
     await p.goto(base + '#/settings/appearance'); await p.waitForSelector('[data-bg-act="delete"]');
     await p.locator('[data-bg-act="delete"]').scrollIntoViewIfNeeded(); await p.locator('[data-bg-act="delete"]').click(); await p.waitForTimeout(500);

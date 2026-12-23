@@ -23,9 +23,10 @@ export function again(dest: string, root: string, view: HTMLElement | null): voi
   const path = location.hash.replace(/^#/, '') || '/'; const list = placesIn(dest);
   const files = view?.querySelector<HTMLElement>('.files-view[data-top]') ?? (view?.matches('.files-view[data-top]') ? view : null);
   if (files?.dataset.top && dest === 'files') {
-    // (Files: up to the top of the storage it is in, then to the top of the list.)
-    if (files.dataset.at !== files.dataset.top) { openAt(dest, `/files?p=${encodeURIComponent(files.dataset.top!)}`); return; }
-    const d = readDown(files); if (d) toTop(d); else if (window.scrollY > 8) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); return;
+    // (Files: up to the top of the storage it is in, then to the top of the list, then Files' Home where it has one.)
+    if (files.dataset.at !== files.dataset.top) { openAt(dest, files.dataset.top === 'c:home' ? root : `/files?p=${encodeURIComponent(files.dataset.top!)}`); return; }
+    const d = readDown(files); if (d) toTop(d); else if (window.scrollY > 8) window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    else if (files.hasAttribute('data-home') && files.dataset.at !== 'c:home') openAt(dest, root); return;
   }
   if (!isTabOf(path, list, root)) {
     // (The tab it was opened from, when it is in the history of this place.)

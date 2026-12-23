@@ -185,18 +185,22 @@ pub async fn kt_move(id: Value, how: Value) -> Result<(), String> {
 /// kt:setLimits({ down, up }): bytes per second, 0 none.
 #[tauri::command]
 pub async fn kt_set_limits(l: Value) -> Result<(), String> {
+    crate::vtnext::set_limits(l.get("down").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0) as u64);
     with_engine(move |e| e.set_limits(&l)).await
 }
 
 /// kt:configure(o): the engine's settings (aria2-config.json), applied to the running aria2c where it can.
 #[tauri::command]
 pub async fn kt_configure(o: Value) -> Result<(), String> {
-    // (The video jobs' own limit — «Simultaneous video downloads» —: theirs, not aria2's.)
+    // (The video jobs' own — how many at once, their speed, yt-dlp's releases, going on after the app was ended —:
+    // theirs, not aria2's.)
     if let Some(n) = o.get("maxVideo").and_then(|v| v.as_f64()) {
         crate::vtjobs::set_max(n.max(1.0) as usize);
-        if o.as_object().map(|m| m.len() == 1).unwrap_or(false) {
-            return Ok(());
-        }
+    }
+    let o2 = o.clone();
+    crate::vtools::blocking(move || crate::vtnext::configure(&o2)).await?;
+    if o.as_object().map(|m| !m.is_empty() && m.keys().all(|k| ["maxVideo", "videoLimit", "ytChannel", "continueAfterKill"].contains(&k.as_str()))).unwrap_or(false) {
+        return Ok(());
     }
     with_engine(move |e| e.configure(&o)).await
 }

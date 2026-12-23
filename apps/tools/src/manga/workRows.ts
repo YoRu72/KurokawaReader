@@ -17,8 +17,8 @@ const there = (r: Release): boolean => r.access !== 'gone';
 
 /** Rows at the end whose number says nothing about how far the work goes: past the length of a finished one, or half a
  *  chapter with no whole one anywhere near it (an extension's own counting). Listed, but no hole is seen before them. */
-export function strays(t: Pick<ChapterTable, 'rows' | 'resets'>, w: { status?: string; chapters?: number } = {}): ReadonlySet<ChapterKey> {
-  const out = new Set<ChapterKey>(); if (t.resets) return out; const ns = t.rows.filter((r) => r.number !== null && !r.extra); const total = w.status === 'finished' && w.chapters ? w.chapters : Infinity;
+export function strays(t: Pick<ChapterTable, 'rows' | 'resets' | 'parts'>, w: { status?: string; chapters?: number } = {}): ReadonlySet<ChapterKey> {
+  const out = new Set<ChapterKey>(); if (t.resets) return out; const ns = t.rows.filter((r) => r.number !== null && !r.extra); const total = w.status === 'finished' && w.chapters && !t.parts ? w.chapters : Infinity;
   for (let i = ns.length - 1; i > 0; i--) { const n = ns[i].number!, before = Math.floor(ns[i - 1].number!); if ((n > total + 1 && before < n - 1) || (!Number.isInteger(n) && n - before > 10)) { for (const r of ns.slice(i)) out.add(r.key); continue; } if (n <= total && Number.isInteger(n)) break; } return out;
 }
 
@@ -39,7 +39,7 @@ export function langSpans(t: ChapterTable, mine: readonly Lang[] = [], off: Read
 /** An extension that never names a group, and whose page counts were the same as one group's wherever both could be
  *  compared: it carries that group's uploads. Keyed «source|language». */
 export type Mirrors = ReadonlyMap<string, string>;
-export function mirrorsOf(t: Pick<ChapterTable, 'rows'>): Mirrors {
+export function mirrorsOf(t: Pick<ChapterTable, 'rows' | 'same'>): Mirrors {
   const votes = new Map<string, Map<string, number>>(); const against = new Set<string>();
   for (const r of t.rows) {
     const named = r.releases.filter((x) => x.pages && groupKey(x.groups)); if (!named.length) continue;
@@ -49,7 +49,9 @@ export function mirrorsOf(t: Pick<ChapterTable, 'rows'>): Mirrors {
       for (const p of x.places) { const k = `${p.sourceId}|${langTag(x.lang)}`; if (hits.size !== 1) { if (!hits.size) against.add(k); continue; } const g = [...hits][0], m = votes.get(k) ?? new Map<string, number>(); m.set(g, (m.get(g) ?? 0) + 1); votes.set(k, m); }
     }
   }
-  return new Map([...votes].filter(([k, m]) => !against.has(k) && m.size === 1 && [...m.values()][0] >= 3).map(([k, m]) => [k, [...m.keys()][0]]));
+  // (Those the list was joined by have no row of their own left to be counted.)
+  const told = new Map<string, string>(); for (const [line, g] of t.same ?? []) { const k = line.slice(0, line.lastIndexOf('|')); told.set(k, told.has(k) && told.get(k) !== g ? '' : g); }
+  return new Map([...[...votes].filter(([k, m]) => !against.has(k) && m.size === 1 && [...m.values()][0] >= 3).map(([k, m]): [string, string] => [k, [...m.keys()][0]]), ...[...told].filter(([, g]) => g)]);
 }
 
 export interface Spot { sourceId: string; releaseId: string; /** Reads it from there. */ choice: Choice }
@@ -187,4 +189,4 @@ export function onward(t: ChapterTable, m: ReadMarks, at: { key: ChapterKey; pag
 
 /* ---------- a one-shot ---------- */
 /** One chapter and nothing more to come: no list is shown. */
-export const isSingle = (w: { format: string; chapters?: number; status?: string }, t: ChapterTable): boolean => { const n = t.rows.length + t.volumes.length; return n === 1 && (w.format === 'oneshot' || (w.status === 'finished' && w.chapters === 1)); };
+export const isSingle = (w: { format: string; chapters?: number; status?: string }, t: ChapterTable): boolean => { const n = t.rows.length + t.volumes.length; return n === 1 && !t.parts && (w.format === 'oneshot' || (w.status === 'finished' && w.chapters === 1)); };

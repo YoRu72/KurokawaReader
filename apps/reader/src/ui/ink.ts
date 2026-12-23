@@ -2,7 +2,7 @@
 // they sit right at any zoom) and drawn into the file itself when it is exported. A small toolbar: pen, colours,
 // widths, eraser, undo.
 import { h, icon } from './dom';
-import { t } from '../i18n';
+import { t, localDigits } from '../i18n';
 import { uid, type InkStroke } from '../db';
 import type { PdfViewer } from '../formats/pdf';
 import { pushUndoScope, keyHint } from './undo';
@@ -178,8 +178,8 @@ export function inkLayer(o: InkOptions): Ink {
   const tip = (what: 'undo' | 'redo') => t(what) + (keyHint(what) ? ` (${keyHint(what)})` : '');
   const undoBtn = h('button', { type: 'button', class: 'icon-btn undo-btn', title: tip('undo'), 'aria-label': t('undo'), 'data-icon': 'undo', onclick: () => { undoInk(); } }, icon('undo'));
   const redoBtn = h('button', { type: 'button', class: 'icon-btn', title: tip('redo'), 'aria-label': t('redo'), 'data-icon': 'redo', onclick: () => { redoInk(); } }, icon('undo'));
-  const colors = h('div', { class: 'ink-colors', role: 'radiogroup', 'aria-label': t('color') }, ...INK_COLORS.map((c) => h('button', { type: 'button', role: 'radio', class: 'ink-color', style: { background: c }, 'aria-label': c, 'aria-checked': String(c === color), onclick: () => { color = c; mode = 'pen'; remember(); syncBar(); } })));
-  const widths = h('div', { class: 'ink-widths', role: 'radiogroup', 'aria-label': t('inkWidth') }, ...WIDTHS.map((w, i) => h('button', { type: 'button', role: 'radio', class: 'ink-width', 'aria-label': `${i + 1}`, 'aria-checked': String(w === width), onclick: () => { width = w; mode = 'pen'; remember(); syncBar(); } }, h('i', { style: { height: `${3 + i * 3}px` } }))));
+  const colors = h('div', { class: 'ink-colors', role: 'radiogroup', 'aria-label': t('color') }, ...INK_COLORS.map((c, i) => h('button', { type: 'button', role: 'radio', class: 'ink-color', style: { background: c }, 'aria-label': `${t('color')} ${localDigits(i + 1)}`, 'aria-checked': String(c === color), onclick: () => { color = c; mode = 'pen'; remember(); syncBar(); } })));
+  const widths = h('div', { class: 'ink-widths', role: 'radiogroup', 'aria-label': t('inkWidth') }, ...WIDTHS.map((w, i) => h('button', { type: 'button', role: 'radio', class: 'ink-width', 'aria-label': `${t('inkWidth')} ${localDigits(i + 1)}`, 'aria-checked': String(w === width), onclick: () => { width = w; mode = 'pen'; remember(); syncBar(); } }, h('i', { style: { height: `${3 + i * 3}px` } }))));
   const closeBtn = h('button', { type: 'button', class: 'icon-btn', title: t('close'), 'aria-label': t('close'), onclick: () => setOn(false) }, icon('close'));
   // The colours and widths: in the bar on a wide screen; on a phone behind one swatch (the pen's colour and
   // width), opening above the bar — so the bar stays one short row at the bottom, off the page.
@@ -190,7 +190,7 @@ export function inkLayer(o: InkOptions): Ink {
   const toolbar = h('div', { class: 'ink-bar', hidden: true, role: 'toolbar', 'aria-label': t('inkNotes') }, penBtn, eraseBtn, palette, styleBtn, undoBtn, redoBtn, closeBtn);
   const syncBar = () => {
     penBtn.setAttribute('aria-pressed', String(mode === 'pen')); eraseBtn.setAttribute('aria-pressed', String(mode === 'erase'));
-    colors.querySelectorAll('.ink-color').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('aria-label') === color)));
+    colors.querySelectorAll('.ink-color').forEach((b, i) => b.setAttribute('aria-checked', String(INK_COLORS[i] === color)));
     widths.querySelectorAll('.ink-width').forEach((b, i) => b.setAttribute('aria-checked', String(WIDTHS[i] === width)));
     swatch.style.background = color; swatch.style.width = swatch.style.height = `${10 + WIDTHS.indexOf(width) * 4}px`;
     undoBtn.disabled = !hist.undo.length && !o.strokes().length; redoBtn.disabled = !hist.redo.length;

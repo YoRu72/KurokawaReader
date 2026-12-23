@@ -4,14 +4,18 @@
 // The rules are ported from Mihon's LibraryViewModel.kt, LibrarySort.kt and LibraryPreferences.kt
 // (commit e432937015fd6a8ba91f9cfec4e1692e6a265c3c), Copyright © 2015 Javier Tomás, © 2024 Mihon Open Source Project,
 // Apache License 2.0 (NOTICE.md). Changed: filters by type, status, language, tag and source are added.
+import { hanForms } from './han';
 import { fold } from '../util/arNorm';
 import { mayKeep } from './gate';
 import { choice, obj, oneOf, type LibraryChange } from './keep';
 import { OLD_OTHER, TYPES, typeOfLang, type HomeType } from './kinds';
 import type { WorkInfo } from './known';
-import { shelfQuery } from './shelfSearch';
+import { shelfQuery, shelfSound } from './shelfSearch';
+import type { Sounds } from './sound';
+import { soundsOf } from './sound';
 import { wordOf } from './tagFind';
 import { tagName } from './tags';
+import { wordsShown } from './policy';
 import { shownTitle } from './titles';
 import type { Lang, LibraryEntry, Work } from './types';
 
@@ -58,6 +62,9 @@ export function cleanShelf(x: unknown): ShelfPrefs {
 }
 export const shelfPrefs = choice('kt.manga.shelf', cleanShelf);
 export const noFilter = (): ShelfFilter => ({ flags: {}, kinds: {}, status: {}, langs: {}, tags: {}, sources: {} });
+/** As they hold now: a tag that may not be named (18+ is off) is neither shown among the filters nor empties the shelf
+ *  unseen. It is kept for when it may be again. */
+export function filtersNow(p: ShelfPrefs): ShelfPrefs { const all = Object.keys(p.filter.tags), may = new Set(wordsShown(all)); return may.size === all.length ? p : { ...p, filter: { ...p.filter, tags: Object.fromEntries(Object.entries(p.filter.tags).filter(([k]) => may.has(k))) } }; }
 export const filtersOn = (p: Pick<ShelfPrefs, 'filter' | 'onlyDownloaded'>): number => Object.values(p.filter).reduce((n, g) => n + Object.keys(g).length, 0) + (p.onlyDownloaded ? 1 : 0);
 /** A switch with three states: off → only these → not these → off. */
 export const turn = <T extends Record<string, Tri | undefined>>(g: T, key: string): T => { const out: Record<string, Tri | undefined> = { ...g }; if (!g[key]) out[key] = 1; else if (g[key] === 1) out[key] = -1; else delete out[key]; return out as T; };
@@ -90,7 +97,7 @@ export interface ShelfRow {
   total: number; unread: number; read: number; downloaded: number; started: boolean; marks: number; tracked: boolean; /** What readers give it, and what this one gave it: out of 100. */ score?: number; mine?: number;
   /** Its place by name. */ rank: number;
   /** Everything a plain word is looked for in, folded; the synopsis apart, as few searches need it. */
-  words(): string; synopsis(): string;
+  words(): string; synopsis(): string; /** Its names as they sound. */ sounds(): Sounds;
 }
 export interface ShelfIn {
   entries: readonly LibraryEntry[]; infos: ReadonlyMap<string, WorkInfo>; cats: readonly Category[];
@@ -107,13 +114,16 @@ export function shelfRows(o: ShelfIn): ShelfRow[] {
   const names = new Map(o.cats.map((c) => [c.id, c.name]));
   const rows = o.entries.map((entry): ShelfRow => {
     const w = entry.work, info = o.infos.get(entry.workKey) ?? {}; const total = info.total ?? w.chapters ?? 0, unread = Math.min(total, info.unread ?? Math.max(0, total - entry.readKeys.length));
-    const sources = [...new Set(w.sourceRefs.map((r) => r.sourceId))]; const src = sources.map((id) => o.source?.(id)); const title = shownTitle(w, { origin: w.origin, ...o.title }); let words: string | undefined, syn: string | undefined;
+    const sources = [...new Set(w.sourceRefs.map((r) => r.sourceId))]; const src = sources.map((id) => o.source?.(id)); const title = shownTitle(w, { origin: w.origin, ...o.title }); let words: string | undefined, syn: string | undefined, heard: Sounds | undefined;
     const kinds = kindsOf(w), sourceNames = src.map((s) => s?.name ?? '').filter(Boolean);
+    // (His own word for it, else the one its chapters were counted in.)
+    const lang = entry.lang ?? (info.total ? info.lang : undefined);
     return {
       key: entry.workKey, entry, info, title, kinds, sources, sourceNames, catNames: entry.category.map((c) => names.get(c) ?? '').filter(Boolean), local: src.some((s) => s?.local), rank: 0,
-      ...(entry.lang ? { lang: entry.lang } : {}), ...(w.status ? { status: w.status } : {}), ...(w.score !== undefined ? { score: w.score } : {}), ...(own(entry) ? { mine: own(entry) } : {}),
+      ...(lang ? { lang } : {}), ...(w.status ? { status: w.status } : {}), ...(w.score !== undefined ? { score: w.score } : {}), ...(own(entry) ? { mine: own(entry) } : {}),
       total, unread, read: total - unread, downloaded: o.downloaded?.(entry.workKey) ?? 0, started: entry.readKeys.length > 0 || (entry.last?.page ?? 0) > 0, marks: info.marks?.length ?? 0, tracked: !!(entry.al && (entry.al.status || entry.al.progress)),
-      words: () => (words ??= fold([title, ...w.titles.map((t) => t.text), ...w.authors, ...(w.genres ?? []), ...kinds, ...sourceNames, info.note ?? ''].join('\n'))), synopsis: () => (syn ??= fold(w.synopses.map((s) => s.text).join('\n'))),
+      words: () => (words ??= hanForms(fold([title, ...w.titles.map((t) => t.text), ...w.authors, ...(w.genres ?? []), ...kinds, ...sourceNames, info.note ?? ''].join('\n'))).join('\n')), synopsis: () => (syn ??= hanForms(fold(w.synopses.map((s) => s.text).join('\n'))).join('\n')),
+      sounds: () => (heard ??= soundsOf([title, ...w.titles.map((t) => t.text)])),
     };
   });
   const by = new Intl.Collator(o.locale, { numeric: true, sensitivity: 'base' }); [...rows].sort((a, b) => by.compare(a.title, b.title)).forEach((r, i) => { r.rank = i; }); return rows;
@@ -157,10 +167,12 @@ export interface Shelf { tabs: Tab[]; /** Works shown, each counted once; and in
 /** The works as they stand on the shelf. Those that may not be shown (18+ switched off) are not in any number either.
  *  `''` is a tab only when a work is in no category, or when there are no categories. */
 export function shelve(rows: readonly ShelfRow[], p: ShelfPrefs, cats: readonly Category[], o: { q?: string; show?: (w: Work) => boolean } = {}): Shelf {
-  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const here = rows.filter((r) => show(r.entry.work)); const q = o.q ? shelfQuery(o.q) : null;
-  const hit = here.filter((r) => passes(r, p) && (!q || q(r))); const known = new Set(cats.map((c) => c.id)); const by = new Map<string, ShelfRow[]>(cats.map((c) => [c.id, []])); const loose: ShelfRow[] = [];
+  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const here = rows.filter((r) => show(r.entry.work)); const q = o.q ? shelfQuery(o.q) : null, ear = o.q ? shelfSound(o.q) : null; const near = new Set<ShelfRow>();
+  const hit = here.filter((r) => passes(r, p) && (!q || q(r) || (!!ear?.(r) && !!near.add(r)))); const known = new Set(cats.map((c) => c.id)); const by = new Map<string, ShelfRow[]>(cats.map((c) => [c.id, []])); const loose: ShelfRow[] = [];
   for (const r of hit) { let n = 0; for (const c of r.entry.category) { const l = by.get(c); if (l) { l.push(r); n++; } } if (!n) loose.push(r); }
-  const tab = (id: string, name: string, l: ShelfRow[], s?: Sort): Tab => ({ id, name, rows: sorted(l, s ?? p.sort, p.seed), unread: l.reduce((n, r) => n + r.unread, 0) });
+  // (Found by its letters first, by its sound after.)
+  const exact = (l: ShelfRow[]): ShelfRow[] => (near.size ? [...l.filter((r) => !near.has(r)), ...l.filter((r) => near.has(r))] : l);
+  const tab = (id: string, name: string, l: ShelfRow[], s?: Sort): Tab => ({ id, name, rows: exact(sorted(l, s ?? p.sort, p.seed)), unread: l.reduce((n, r) => n + r.unread, 0) });
   const free = !cats.length || here.some((r) => !r.entry.category.some((c) => known.has(c)));
   const tabs = p.tabs ? [...(free ? [tab('', '', loose)] : []), ...cats.map((c) => tab(c.id, c.name, by.get(c.id)!, p.catSort[c.id]))] : [tab('', '', hit)];
   return { tabs, shown: hit.length, all: here.length, rows: hit };

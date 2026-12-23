@@ -3,6 +3,7 @@
 // fits wins; a link can be tested against them. Kept in the settings. Also each download's own clock (its start
 // and stop times), minded by the scheduler beside the global window.
 import { getSettings, updateSettings } from '../settings';
+import { beginDue } from '../video/live';
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 
@@ -46,6 +47,7 @@ export async function tickClocks(tasks?: Task[]): Promise<void> {
     // (A start time come: resumed — a hold, if one applies, keeps it waiting — and left alone by the «later» window.)
     if (m.startAt && now >= m.startAt && x.state === 'paused') { try { await eng.resume(x.id); } catch { /* next time */ } await setTaskMeta(x.id, { startAt: undefined, schedPaused: undefined, ...((m as { later?: boolean }).later ? { schedSkip: true } : {}) }); }
   }
+  await beginDue(list, (id) => eng.resume(id), now);
 }
 type ClockPlug = { setTaskMeta?(o: { id: string; patch: Record<string, unknown> }): Promise<void> };
 /** Keys written on the task (the phone's engine keeps meta; elsewhere they live here, in the page's memory): its clock,

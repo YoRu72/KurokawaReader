@@ -227,7 +227,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
       const f = await p.evaluate(() => document.querySelector('.upd-file-name').textContent);
       assert.equal(f, 'KurokawaReader-0.72.0-windows-x64-setup.exe', 'the Tauri build\'s installer chosen');
       await p.click('.update-sheet .upd-go');
-      await p.waitForFunction(() => /63%/.test(document.querySelector('.upd-status').textContent));
+      await p.waitForFunction(() => /63\D?[%٪]/.test(document.querySelector('.upd-status').textContent));
       const call = await p.evaluate(() => window.__calls.find((c) => c.cmd === 'kr_install_update'));
       assert.equal(call.args.url, RELEASES_URL());
       assert.equal(call.args.o.size, 9858211); assert.equal(call.args.o.digest, 'sha256:' + 'ab'.repeat(32)); assert.equal(call.args.o.name, 'KurokawaReader-0.72.0-windows-x64-setup.exe');

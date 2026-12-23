@@ -70,12 +70,14 @@ pub fn call(s: &Service, m: &str, a: &J) -> Result<J, String> {
         "sizes" => Ok(match path(a, "dir") {
             Some(d) => {
                 look(s, &d);
+                // (Asked before the figures are read: a change taken in between the two would call the old ones sure.)
+                let sure = !s.provisional(&d);
                 let got = s.with(|ix| Some((ix.folder_total(&d)?, ix.child_totals(&d)?)));
                 match got {
                     None => obj(vec![("known", J::Bool(false))]),
                     Some((t, kids)) => obj(vec![
                         ("known", J::Bool(true)),
-                        ("sure", J::Bool(!s.provisional(&d))),
+                        ("sure", J::Bool(sure)),
                         ("total", total(&t)),
                         ("sizes", J::Obj(kids.into_iter().map(|(n, t)| (n, triple(&t, None))).collect())),
                     ]),
@@ -90,9 +92,10 @@ pub fn call(s: &Service, m: &str, a: &J) -> Result<J, String> {
         // { path, limit? } → { known, sure, total, entries (the largest first), more: { size, files, folders } }
         "children" => {
             let p = path(a, "path").ok_or("args: «path» missing")?;
+            let sure = !s.provisional(&p);
             Ok(match s.with(|ix| ix.children_by_size(&p, natural(a, "limit").unwrap_or(0) as usize)) {
                 None => obj(vec![("known", J::Bool(false))]),
-                Some(c) => children(&c, !s.provisional(&p)),
+                Some(c) => children(&c, sure),
             })
         }
         // { path, oldBefore?, oldMin?, rows?, folders?, same?, sameMin? } → the storage page's summary (KtFileWalk.analyze's
@@ -108,9 +111,10 @@ pub fn call(s: &Service, m: &str, a: &J) -> Result<J, String> {
                 same: natural(a, "same").map_or(d.same, |n| n.min(2000) as usize),
                 same_min: natural(a, "sameMin").unwrap_or(d.same_min),
             };
+            let sure = !s.provisional(&p);
             Ok(match s.with(|ix| ix.summary(&p, &ask)) {
                 None => obj(vec![("known", J::Bool(false))]),
-                Some(x) => summary(&x, !s.provisional(&p)),
+                Some(x) => summary(&x, sure),
             })
         }
         // { paths } the shell's own work ended at these places: each is looked at again (a folder with all in it)

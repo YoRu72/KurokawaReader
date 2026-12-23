@@ -11,9 +11,9 @@ import EDITOR_CSS from '../theme/editor.css' with { type: 'text' };
 import { themeGallery, themeName, miniature, type GalleryDeps } from '../theme/gallery';
 import type { EditorDeps } from '../theme/editor';
 import { THEMES, themeById, previewOf, modesOf, type Mode } from '../theme/themes';
-import { h, icon, toast, openSheet } from '../ui/dom';
+import { h, icon, toast, openSheet, isIcon, type IconName } from '../ui/dom';
 import { onBack } from '../ui/backstack';
-import { t, formatBytes } from '../i18n';
+import { t, formatBytes, listSep } from '../i18n';
 import type { Strings } from '../i18n/en';
 import { getSettings, updateSettings, isDefault, resetSetting, applySettings, type VisualSettings } from '../settings';
 import { readingThemePicker } from '../ui/options';
@@ -31,7 +31,7 @@ const FIELD_CSS = `.style-field{gap:10px}.style-field>.label{display:flex;align-
 .pair-page-mini i{display:block;height:4px;border-radius:2px;background:currentColor;opacity:.85}.pair-page-mini i.l{background:var(--pl);opacity:1;width:40%}
 .pair-side{display:flex;flex-direction:column;gap:10px;padding:16px 0 4px;border-top:1px solid var(--md-outline-variant)}
 .pair-side>h4{margin:0;font-size:16px;font-weight:650;color:var(--md-on-surface);display:flex;align-items:center;gap:6px}.pair-side>.hint{margin:-6px 0 0}
-.pair-side .theme-swatches button{width:44px;height:44px}.pair-switch{display:flex;align-items:center;justify-content:space-between;gap:12px}.pair-switch>span{display:flex;flex-direction:column;gap:2px}
+.pair-side .theme-swatches button{width:44px;height:44px}.pair-switch{display:flex;align-items:center;justify-content:space-between;gap:12px}.pair-switch>span:first-child{display:flex;flex-direction:column;gap:2px;font-size:14.5px;font-weight:500;color:var(--md-on-surface)}.pair-switch .hint{font-weight:400}
 .style-pair .pair-sides{display:flex;flex-direction:column;gap:14px}
 html.pc .settings-body.pc-one>.card>.field.style-pair{display:flex;flex-direction:column;border-top:0;padding-top:4px}html.pc .style-pair .pair-preview{max-width:520px;width:100%;align-self:flex-start}`;
 let cssIn = false;
@@ -54,8 +54,8 @@ const say: GalleryDeps['t'] = (key, vars) => {
   return t(k, v);
 };
 // (The shared module's icons by the Reader's names.)
-const ICONS: Record<string, string> = { pencil: 'pen' };
-const ic = (n: string): SVGElement => icon(ICONS[n] ?? n);
+const ICONS: Record<string, IconName> = { pencil: 'pen' };
+const ic = (n: string): SVGElement => icon(ICONS[n] ?? (isIcon(n) ? n : 'more'));
 
 /** A snackbar with an action (Undo) beside its words; the plain one without. (The app's one snackbar — src/ui/dom.ts
  *  toast, its look src/styles/undo.css —, as every other.) */
@@ -191,7 +191,7 @@ export function licencesSheet(): void {
   const { body } = openSheet(t('licences'), t('close'));
   const seen = new Map<string, string[]>();
   for (const d of THEMES) if (d.notice) seen.set(d.notice, [...(seen.get(d.notice) ?? []), themeName(d, say)]);
-  for (const [notice, names] of seen) body.append(h('section', { class: 'licence' }, h('h4', null, names.join(', ')), h('pre', { class: 'licence-text', dir: 'ltr', style: { whiteSpace: 'pre-wrap', fontSize: '12px', lineHeight: '1.5' } }, notice)));
+  for (const [notice, names] of seen) body.append(h('section', { class: 'licence' }, h('h4', null, names.join(listSep())), h('pre', { class: 'licence-text', dir: 'ltr', style: { whiteSpace: 'pre-wrap', fontSize: '12px', lineHeight: '1.5' } }, notice)));
   // (The comic reader's behaviour — its modes, tap zones, fit and zoom — follows the reader it is modelled on.)
   body.append(h('section', { class: 'licence licence-comic' }, h('h4', null, t('comicCreditTitle')), h('p', { dir: 'auto' }, t('comicCredit'))));
   // (The library that reads RAR, 7z and tar comics, and the C library it is made from — their notices, as they ask.)

@@ -1297,7 +1297,8 @@ fn a_change_inside_a_folder_is_seen_when_it_is_opened_after_the_top() {
     let top = ask("");
     assert!(top.contains(r#""sure":true,"total":{"size":1500,"#), "the top has nothing new of its own: {top}");
     let dcim = ask("DCIM");
-    assert!(dcim.contains(r#""sure":false"#), "{dcim}");
+    // (Read again by the service's own thread: the old figures are not sure, or the new ones are here already.)
+    assert!(dcim.contains(r#""sure":false"#) || dcim.contains(r#""size":525,"files":2,"#), "{dcim}");
     wait_until("DCIM read again", 10, || !s.provisional(&t.0));
     let dcim = ask("DCIM");
     assert!(dcim.contains(r#""sure":true,"total":{"size":525,"files":2,"#), "{dcim}");

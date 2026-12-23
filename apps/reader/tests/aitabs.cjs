@@ -150,8 +150,7 @@ const shot = async (p, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: 
   ok('shared: what volume 2 added is there for volume 1', await p.evaluate((i) => { const l = JSON.parse(localStorage.getItem('kr.glossaryLinks'))[i] || []; return JSON.parse(localStorage.getItem('kr.glossary')).some((x) => x.from === 'Azure Sect' && l.includes(x.folder)); }, id1));
 
   // Stop sharing keeps a copy; the folder then named after the book, and renamed with it.
-  p.once('dialog', (d) => void d.accept());
-  await p.click('.gloss-stop-share'); await p.waitForTimeout(300); s = await store();
+  await p.click('.gloss-stop-share'); await p.click('.confirm-sheet .confirm-ok'); await p.waitForTimeout(300); s = await store();
   ok('Stop sharing: volume 2 keeps its own copy', !(s.l[id2] ?? []).length && s.t.filter((x) => x.book === id2).length === 5, s.t.filter((x) => x.book === id2).length);
   ok('… the header now the book\'s title', /Gate Story Vol\. 2/.test(await p.$eval('.gloss-title', (e) => e.textContent)));
   await closeAll();

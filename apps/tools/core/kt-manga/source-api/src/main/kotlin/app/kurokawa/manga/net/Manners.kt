@@ -60,6 +60,11 @@ class Manners(private val now: () -> Long = System::currentTimeMillis, private v
         return seconds(maxOf(ms, left))
     }
 
+    /** It was no «slow down» after all: the site at [host] wants to see its reader, who comes to it at once. */
+    @Synchronized fun unsaid(host: String) {
+        if (listOf("=$host", site(host)).count { rests.remove(it) != null } > 0) save()
+    }
+
     /** It answered as it should. */
     @Synchronized fun answered(host: String) {
         var gone = false

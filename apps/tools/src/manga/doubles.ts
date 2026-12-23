@@ -10,7 +10,7 @@ import { handLinks, libraryPort, linkWorks, splitWorks, unlinkWorks } from './li
 import { mayShow } from './policy';
 import { normTitle, readTitle } from './titles';
 import type { LibraryEntry, Work } from './types';
-import { joined } from './twins';
+import { agesOf, joined } from './twins';
 import { buildWorks, keysOf, type HandLinks } from './works';
 
 /** A card as it was before it was joined. */
@@ -20,7 +20,7 @@ export interface Doubles { /** The best card first. */ sure: LibraryEntry[][]; m
 export interface Links { get(): HandLinks; same(a: string, b: string): void; apart(a: string, b: string): void; off(a: string, b: string): void }
 export interface DoublesDeps { library?: LibraryPort; keep?: Keep; links?: Links; now?: () => number }
 const LINKS: Links = { get: handLinks, same: linkWorks, apart: splitWorks, off: unlinkWorks };
-const RECORD = 'join:', SEEN = 'joinsSeen'; const KINDS = ['info:', 'known:', 'hist:', 'watch:'];
+const RECORD = 'join:', SEEN = 'joinsSeen'; const KINDS = ['info:', 'known:', 'hist:', 'told:', 'watch:'];
 
 const rank = (w: Work): number => (w.ids.al ? 0 : w.ids.md?.length ? 1 : w.ids.mb ? 2 : 3) + (w.key.startsWith('src:') ? 0.5 : 0);
 const best = (a: LibraryEntry, b: LibraryEntry): number => rank(a.work) - rank(b.work) || b.readKeys.length - a.readKeys.length || b.work.sourceRefs.length - a.work.sourceRefs.length || a.addedAt - b.addedAt;
@@ -69,7 +69,9 @@ export async function takeApart(j: Joining, i: number, d: DoublesDeps = {}): Pro
     // (Taken off the card that stays: only what came with this one.)
     const ref = (r: { sourceId: string; url: string }): string => `${r.sourceId}|${r.url}`; const refs = new Set(stay.flatMap((e) => e.work.sourceRefs.map(ref))), names = new Set(stay.flatMap((e) => e.work.titles.map((t) => t.text))), md = new Set(stay.flatMap((e) => e.work.ids.md ?? [])), read = new Set(stay.flatMap((e) => e.readKeys)), cats = new Set(stay.flatMap((e) => e.category));
     const theirs = { refs: new Set(p.work.sourceRefs.map(ref)), names: new Set(p.work.titles.map((t) => t.text)), md: new Set(p.work.ids.md ?? []), cats: new Set(p.category) }; const ids = { ...now.work.ids }; for (const f of ['al', 'mal', 'mb', 'mu', 'kt'] as const) if (ids[f] !== undefined && ids[f] === p.work.ids[f] && !stay.some((e) => e.work.ids[f] === ids[f])) delete ids[f]; if (ids.md) { ids.md = ids.md.filter((x) => md.has(x) || !theirs.md.has(x)); if (!ids.md.length) delete ids.md; }
-    change.push({ key: now.workKey, work: { ...now.work, ids, titles: now.work.titles.filter((t) => names.has(t.text) || !theirs.names.has(t.text)), sourceRefs: now.work.sourceRefs.filter((r) => refs.has(ref(r)) || !theirs.refs.has(ref(r))) }, category: now.category.filter((c) => cats.has(c) || !theirs.cats.has(c)), addedAt: Math.min(...stay.map((e) => e.addedAt)), unread: p.readKeys.filter((x) => !read.has(x)), ...(now.last && p.last && now.last.at === p.last.at ? { last: j.main.entry.last ?? null } : {}) });
+    // (Who it is for: the word of the cards that stay, unless something else was learned since they were joined.)
+    const word = (w: Pick<Work, 'adult' | 'adultFrom' | 'rating' | 'young'>): string => JSON.stringify([w.adult, w.adultFrom, w.rating, w.young]); const ages = word(now.work) === word(agesOf([j.main, ...j.parts].map((h) => h.entry.work))) ? agesOf(stay.map((e) => e.work)) : {};
+    change.push({ key: now.workKey, outright: true, work: { ...now.work, ...ages, ids, titles: now.work.titles.filter((t) => names.has(t.text) || !theirs.names.has(t.text)), sourceRefs: now.work.sourceRefs.filter((r) => refs.has(ref(r)) || !theirs.refs.has(ref(r))) }, category: now.category.filter((c) => cats.has(c) || !theirs.cats.has(c)), addedAt: Math.min(...stay.map((e) => e.addedAt)), unread: p.readKeys.filter((x) => !read.has(x)), ...(now.last && p.last && now.last.at === p.last.at ? { last: j.main.entry.last ?? null } : {}) });
   }
   const id = RECORD + j.id, info = infoKey(p.workKey), stays = now ? infoKey(now.workKey) : ''; const was: Op[] = [[id, await k.get(id)], [info, await k.get(info)], ...(stays ? [[stays, await k.get(stays)] as Op] : [])];
   const back = lib.change(change); if (!back) return null; const pairs = stay.map((e) => e.workKey).filter((x) => x !== p.workKey); for (const x of pairs) links.apart(x, p.workKey); const rest = j.parts.filter((_, x) => x !== i);

@@ -13,7 +13,7 @@ let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' :
 const kept = new Map(); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) };
 const load = async () => {
   globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 }; // (engine.ts reads a setting.)
-  const out = await esb.build({ stdin: { contents: "export * from './askName'; export { EngineError } from './engine';", resolveDir: path.join(SRC, 'manga'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent' });
+  const out = await esb.build({ stdin: { contents: "export * from './askName'; export { EngineError } from './engine';", resolveDir: path.join(SRC, 'manga'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty', '.css': 'empty', '.wasm': 'empty', '.svg': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports;
 };
 const head = (name) => ({ kind: 'header', name }), text = (name) => ({ kind: 'text', name, state: '' }), select = (name, values, state = 0) => ({ kind: 'select', name, values, state }), check = (name, state = false) => ({ kind: 'check', name, state }), tri = (name) => ({ kind: 'tri', name, state: 0 }), group = (name, ...fields) => ({ kind: 'group', name, fields }), sort = (name, values) => ({ kind: 'sort', name, values, state: null });

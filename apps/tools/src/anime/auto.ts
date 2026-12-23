@@ -1,7 +1,7 @@
 // Anime downloading the way the anime downloader and the media-server app do it: a range of episodes fetched in one go with the choices of the
 // show (resolution, group, dubbed or not, words to require or avoid) — fillers left out when asked, episodes
 // already downloaded skipped — and the same choices kept as a rule so new episodes come by themselves as they
-// air (the media-server app's Auto Downloader, the anime downloader's tracking), checked when the app opens and every half hour.
+// air (the media-server app's Auto Downloader, the anime downloader's tracking); when they are looked at is check/episodes.ts's.
 import { getEngine } from '../engine';
 import type { Task } from '../engine/types';
 import { getSettings, updateSettings } from '../settings';
@@ -178,12 +178,12 @@ let checking = false;
 /** The rules checked (or one): every aired episode past the cursor not had yet looked for and added, two at a time,
  *  within the run's 8 minutes; one not out yet does not hold back the next (Harbor's runner — src/downloads/autoState.ts);
  *  the status and stop rule kept on each rule. */
-export async function checkRules(quiet = true, only?: number): Promise<number> {
+export async function checkRules(quiet = true, only?: number | ReadonlySet<string>): Promise<number> {
   if (checking) return 0; checking = true; AS.setRunning('anime', true); let n = 0;
   try {
     await AS.budgeted(async (signal) => {
       const limit = AS.createLimiter(AS.MAX_CONCURRENT);
-      for (const r of rules().filter((x) => x.enabled && (!only || x.anilistId === only))) {
+      for (const r of rules().filter((x) => x.enabled && (!only || (typeof only === 'number' ? x.anilistId === only : only.has(String(x.anilistId)))))) {
         if (signal.aborted) break;
         AS.setChecking(`anime:${r.anilistId}`, true);
         try { n += await checkRule(r, limit, signal); } finally { AS.setChecking(`anime:${r.anilistId}`, false); }
@@ -194,6 +194,8 @@ export async function checkRules(quiet = true, only?: number): Promise<number> {
   return n;
 }
 const patchRule = (id: number, p: Partial<AutoRule>) => { const cur = ruleOf(id); if (cur) saveRule({ ...cur, ...p }); };
+/** Looked at, with nothing to fetch: when, and when the next one airs (the manager shows it). */
+export const noteRule = (id: number, nextAir: number | null): void => patchRule(id, { lastCheckedAt: Date.now(), at: Date.now(), nextAir });
 async function checkRule(r: AutoRule, limit: ReturnType<typeof AS.createLimiter>, signal: AbortSignal): Promise<number> {
   let a: al.Anime; try { a = await al.media(r.anilistId); } catch { patchRule(r.anilistId, { lastCheckedAt: Date.now(), lastError: 'meta', at: Date.now() }); return 0; }
   const nowS = Date.now() / 1000;
@@ -222,13 +224,8 @@ async function checkRule(r: AutoRule, limit: ReturnType<typeof AS.createLimiter>
   patchRule(r.anilistId, { next, ...(attempted > 0 && found === 0 ? { lastError: 'none' as const } : found ? { lastError: null } : {}) });
   return n;
 }
-let timer = 0;
-export function startAuto(): void {
-  window.clearInterval(timer); if (!rules().some((r) => r.enabled)) { AS.setNextRun('anime', null); return; }
-  const every = 30 * 60000; AS.setNextRun('anime', Date.now() + 25000);
-  setTimeout(() => { AS.setNextRun('anime', Date.now() + every); void checkRules(); }, 25000);
-  timer = window.setInterval(() => { AS.setNextRun('anime', Date.now() + every); void checkRules(); }, every);
-}
+/** A rule was made or changed: the clock looks at the list again. */
+export function startAuto(): void { void import('../check/clock').then((m) => m.poke()).catch(() => undefined); }
 
 /* ---------- fillers (a filler-list site, as the anime downloader matches them) ---------- */
 const FKEY = 'kt.anime.fillers';

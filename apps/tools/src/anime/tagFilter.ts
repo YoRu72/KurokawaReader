@@ -35,19 +35,24 @@ function strip(items: Item[], clearLabel: string, clear: () => void): HTMLElemen
       icon(it.state === 'on' ? 'check' : 'minus'), h('span', { class: 'tf-name', dir: 'auto' }, it.label), icon('close'))))];
 }
 
+const wait = (): HTMLElement => h('div', { class: 'spinner small' });
+/** Why a list did not come, with «Try again». */
+const failed = (m: string, retry: () => void): HTMLElement => h('div', { class: 'tf-fail net-fail' }, h('small', { class: 'src', dir: 'auto' }, m), h('button', { type: 'button', class: 'btn tonal small net-btn', onclick: retry }, icon('refresh'), t('animeNetRetry')));
+
 /** The Genres part: chips (chosen = filled with a check), and the chosen ones in a strip of their own. */
-export function genrePart(f: SearchFilters, onChange: () => void): { el: HTMLElement; load: (genres: string[]) => void; fail: (msg: string) => void } {
-  const chosen = h('div', { class: 'tf-chosen', hidden: true }); const row = h('div', { class: 'chip-row wrap' }, h('div', { class: 'spinner small' }));
+export function genrePart(f: SearchFilters, onChange: () => void): { el: HTMLElement; load: (genres: string[]) => void; wait: () => void; fail: (msg: string, retry: () => void) => void } {
+  const chosen = h('div', { class: 'tf-chosen', hidden: true }); const row = h('div', { class: 'chip-row wrap' }, wait());
   const btns = new Map<string, HTMLButtonElement>();
   const paint = (g: string) => { const b = btns.get(g); if (!b) return; const on = !!f.genres?.includes(g); b.className = 'chip tf-chip' + (on ? ' on' : ''); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(...(on ? [icon('check')] : []), h('span', { class: 'tf-name' }, genreName(g))); };   // (UIHUNT2: the genre in the app's language; the query keeps AniList's id)
   const drawChosen = () => { const items: Item[] = (f.genres ?? []).map((g) => ({ label: genreName(g), state: 'on' as const, remove: () => { f.genres = (f.genres ?? []).filter((x) => x !== g); paint(g); drawChosen(); onChange(); } }));
     chosen.hidden = !items.length; chosen.replaceChildren(...strip(items, t('animeGenresClear'), () => { const was = f.genres ?? []; f.genres = []; was.forEach(paint); drawChosen(); onChange(); })); };
-  return { el: h('div', null, chosen, row), fail: (m) => row.replaceChildren(h('small', { class: 'src' }, m)),
+  return { el: h('div', null, chosen, row), wait: () => row.replaceChildren(wait()), fail: (m, retry) => row.replaceChildren(failed(m, retry)),
     load: (gs) => { btns.clear(); row.replaceChildren(...gs.map((g) => { const b = h('button', { type: 'button', class: 'chip tf-chip', onclick: () => { const l = new Set(f.genres ?? []); if (l.has(g)) l.delete(g); else l.add(g); f.genres = [...l]; paint(g); drawChosen(); onChange(); } }) as HTMLButtonElement; btns.set(g, b); return b; })); gs.forEach(paint); drawChosen(); } };
 }
 
-/** The Tags part. `adult`: whether adult tags may be listed (the app's own setting). */
-export function tagPart(f: SearchFilters, adult: boolean, onChange: () => void): { el: HTMLElement; load: (tags: AlTag[]) => void; fail: (msg: string) => void } {
+/** The Tags part. `adult`: whether adult tags may be listed (the app's own setting). `fail`: the list did not come — the
+ *  Genres part above, whose list comes with it, says why; here only the tags already chosen stay. */
+export function tagPart(f: SearchFilters, adult: boolean, onChange: () => void): { el: HTMLElement; load: (tags: AlTag[]) => void; wait: () => void; fail: () => void } {
   let all: AlTag[] = []; const open = new Set<string>(); const chips = new Map<string, () => void>(); const badges = new Map<string, () => void>();
   const state = (n: string): '' | 'on' | 'not' => (f.tags?.includes(n) ? 'on' : f.notTags?.includes(n) ? 'not' : '');
   const hideSpoilers = () => f.hideSpoilers !== false;
@@ -105,7 +110,8 @@ export function tagPart(f: SearchFilters, adult: boolean, onChange: () => void):
   rank.addEventListener('input', () => { f.minTagRank = Number(rank.value); showRank(); onChange(); }); showRank();
   const spoil = h('input', { type: 'checkbox', checked: hideSpoilers(), onchange: () => { f.hideSpoilers = spoil.checked; draw(); onChange(); } }) as HTMLInputElement;
   const opts = h('div', { class: 'tf-opts' }, h('div', { class: 'tf-rank' }, h('span', { class: 'tf-rank-label' }, t('tagMinRank')), rank, rankOut), h('label', { class: 'switch-row' }, h('span', null, t('tagHideSpoilers')), spoil));
-  const el = h('div', { class: 'tf' }, chosen, h('div', { class: 'tf-find' }, field, clearField), opts, none, list);
-  return { el, fail: (m) => list.replaceChildren(h('small', { class: 'src' }, m)),
-    load: (ts) => { all = ts; for (const x of ts) if (state(x.name)) open.add(x.category); drawChosen(); draw(); } };
+  const find = h('div', { class: 'tf-find' }, field, clearField); const el = h('div', { class: 'tf' }, chosen, find, opts, none, list);
+  const use = (on: boolean) => { for (const x of [find, opts, list]) x.hidden = !on; const sec = el.closest<HTMLElement>('.af-sec'); if (sec) sec.hidden = !on && !f.tags?.length && !f.notTags?.length; };
+  return { el, wait: () => { use(true); list.replaceChildren(wait()); }, fail: () => { none.hidden = true; list.replaceChildren(); drawChosen(); use(false); },
+    load: (ts) => { all = ts; use(true); for (const x of ts) if (state(x.name)) open.add(x.category); drawChosen(); draw(); } };
 }

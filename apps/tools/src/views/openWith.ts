@@ -225,7 +225,7 @@ function pickerModeBlock(call: (o: { on?: boolean }) => Promise<PmState>): HTMLE
     note.hidden = true; if (on === !!last.on) return;
     // (To its own browser while other apps hold links or folders on the storage places: asked once, naming what breaks.)
     if (!on && (last.ask || (last.others ?? 0) > 0)) {
-      const { confirmSheet } = await import('../ui/undo');
+      const { confirmSheet } = await import('../ui/askFirst');
       if (!(await confirmSheet(t('pmAskTitle'), [t('pmAskBody', { n: String(last.others ?? 0) })], t('pmAskOk')))) return;
     }
     try { const r = await call({ on }); seen(r); if (!!r.on !== on) throw new Error('state'); }

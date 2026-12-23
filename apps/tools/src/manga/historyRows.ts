@@ -4,6 +4,7 @@
 // knows every record it stands for, and what is taken away is taken from each of them, and given back to each.
 import { fold } from '../util/arNorm';
 import { mayKeep } from './gate';
+import { chaptersShown } from './policy';
 import { forgetChapter, forgetWorks, joinHist, type HistChapter, type HistWork } from './history';
 import { keep, type Keep } from './keep';
 import { normTitle, readTitle, shownTitle } from './titles';
@@ -62,13 +63,13 @@ const hayOf = (w: Work): string => { let s = hays.get(w); if (s === undefined) h
 export function historyLines(all: ReadonlyMap<string, HistRecord>, o: { q?: string; show?: (w: Work) => boolean; title?: Parameters<typeof shownTitle>[1]; source?: (id: string) => string } = {}): HistDay[] {
   const show = o.show ?? ((w: Work): boolean => mayKeep(w)), words = fold(o.q ?? '').split(' ').filter(Boolean); const lines: HistLine[] = [];
   for (const [key, h] of all) {
-    if (!show(h.w)) continue; const last = h.c[0]; let by: string | undefined;
+    if (!show(h.w)) continue; const c = chaptersShown(h.w, h.c, (x) => x.t), last = c[0]; if (!last) continue; let by: string | undefined;
     if (words.length) {
       const hay = hayOf(h.w), rest = fold(`${numberOf(last) ?? ''}\n${last.t ?? ''}\n${o.source?.(last.r.split('|', 1)[0]) ?? ''}`); if (!words.every((w) => hay.includes(w) || rest.includes(w))) continue;
       by = h.w.titles.find((t) => { const f = fold(t.text); return words.some((w) => f.includes(w)); })?.text;
     }
     const title = shownTitle(h.w, { origin: h.w.origin, ...o.title }); if (by && words.some((w) => fold(title).includes(w))) by = undefined;
-    lines.push({ key, keys: h.keys, work: h.w, title, ...(by ? { by } : {}), at: last.at, last, n: h.c.length });
+    lines.push({ key, keys: h.keys, work: h.w, title, ...(by ? { by } : {}), at: last.at, last, n: c.length });
   }
   const days = new Map<number, HistLine[]>(); for (const x of lines.sort((a, b) => b.at - a.at)) { const d = dayOf(x.at), l = days.get(d); if (l) l.push(x); else days.set(d, [x]); }
   return [...days].map(([day, rows]) => ({ day, at: dayStart(day), rows }));

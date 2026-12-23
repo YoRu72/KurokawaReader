@@ -25,6 +25,8 @@ internal class Start(
     /** 32 bytes the app keeps for the user with the system's own protection. */
     val vault: String? = null,
     val proxy: Through? = null,
+    /** The one before this ended by itself. */
+    val fell: Boolean = false,
     /** For the tests: a list on this machine instead of the built-in repositories. */
     val repos: List<Repo>? = null,
 )
@@ -46,7 +48,7 @@ fun main(args: Array<String>) {
     val input = System.`in`.bufferedReader()
     val start = WIRE.decodeFromString<Start>(input.readLine() ?: return)
     val local = start.repos != null
-    val host = DeskHost(File(start.data), File(start.cache), start.code, start.version, start.ua, "app.kurokawa.tools", Cover(start.vault?.decodeBase64()?.toByteArray()), start.proxy)
+    val host = DeskHost(File(start.data), File(start.cache), start.code, start.version, start.ua, "app.kurokawa.tools", Cover(start.vault?.decodeBase64()?.toByteArray()), start.proxy, start.fell)
     val engine = Engine(host, start.repos ?: Repo.builtIn(), local = local)
     if (start.adult != null) engine.options(null, start.adult)
     val server = EngineServer(engine, if (local) EngineServer.APP + "http://127.0.0.1" else EngineServer.APP)

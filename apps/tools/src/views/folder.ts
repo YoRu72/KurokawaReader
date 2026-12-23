@@ -27,13 +27,20 @@ export const canListFolder = (dir: string): boolean => nativePlatform() === 'and
  *  picked through the system, `content:`) and on a computer. */
 export function filesAt(dir: string, file = ''): boolean {
   if (!canListFolder(dir)) return false;
+  // (Asked in the player — «Download this video», done —: the video is let go, its place kept, or Files would open unseen
+  // under it; Back is then the page it was opened from. The small floating one stays.)
+  const pl = document.querySelectorAll('.kt-player:not(.kt-mini)');
+  if (pl.length) { pl.forEach((x) => x.dispatchEvent(new CustomEvent('kt-close', { detail: 'replaced' }))); void import('../player/returnTo').then((r) => r.forgetPlayerOpen()); }
   navigate(`/files?p=${encodeURIComponent(dir)}${file ? `&f=${encodeURIComponent(file)}` : ''}`); return true;
 }
 /** The folder of `x`: on a computer the system's file manager with the file selected; on a phone the app's Files. A
  *  folder the app cannot list is shown by the system's Files app, else listed here. */
 export async function showInFolder(x: Task): Promise<void> {
   const eng = getEngine(); const main = mainFilePath(x);
-  if (filesAt(x.dir || (main ? dirOfPath(main) : getSettings().downloadDir), x.kind === 'torrent' && x.files.length > 1 ? x.name : main.split('/').pop())) return;
+  // (A torrent of several files: its folder, beside the others. One file: the folder it is really in, which may be one below
+  // the download's — a list's own folder, a torrent's.)
+  const many = x.kind === 'torrent' && x.files.length > 1;
+  if (filesAt(main && !many ? dirOfPath(main) : x.dir || getSettings().downloadDir, many ? x.name : main.split('/').pop())) return;
   if (nativePlatform() !== 'android') { await eng.open?.(x.id, -1).catch(() => undefined); return; }
   const r = await eng.open?.(x.id, -1).catch(() => null);
   const opened = !!(r && typeof r === 'object' && r.opened); if (opened) return;

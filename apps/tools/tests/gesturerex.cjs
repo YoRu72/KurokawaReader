@@ -151,15 +151,16 @@ async function open(br, port, lang, prefs) {
     const during = await p.evaluate(() => { const l = document.querySelector('.kt-level'); return { cls: l.className, w: l.querySelector('.kt-level-track').getBoundingClientRect().width }; });
     await T.up(); await p.waitForTimeout(700); const after = await p.evaluate(() => document.querySelector('.kt-level-track').getBoundingClientRect().width);
     ok('G25: the level bar 32 px under the finger, back to 22 px after', /bounce/.test(during.cls) && /active/.test(during.cls) && Math.round(during.w) === 32 && Math.round(after) === 22, [during, after]);
-    // G23: with a menu open, the shade lets the touch through; a tap on the picture closes the menu.
-    await p.waitForTimeout(800); if (await T.hidden()) { await T.tap(cx, cy); await p.waitForTimeout(500); }
+    // G23: with a menu open, the shade lets the touch through; a tap on the picture closes the menu. (The phone turned on its
+    // side, where the picture is seen beside the menu: held upright the menu is as tall as the screen.)
+    const vp = p.viewportSize(); await p.setViewportSize({ width: vp.height, height: vp.width });
+    await p.waitForTimeout(800); if (await T.hidden()) { await T.tap(120, 200); await p.waitForTimeout(500); }
     await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-top button')].find((x) => x.getAttribute('aria-label') === 'More'); b?.click(); }); await p.waitForTimeout(400);
     const open1 = await p.evaluate(() => !!document.querySelector('.sheet') && getComputedStyle(document.querySelector('.sheet-scrim')).pointerEvents === 'none');
-// (The tall menu reaches up over the bars: a bare spot of the player left above it, on neither the menu nor a button.)
-    const spot = await p.evaluate(() => { const top = document.querySelector('.sheet').getBoundingClientRect().top; const r = document.querySelector('.kt-stage').getBoundingClientRect();
-      for (let y = Math.round(top) - 12; y > r.top + 12; y -= 8) for (let x = Math.round(r.left + r.width / 2); x < r.right - 40; x += 8) { const e = document.elementFromPoint(x, y); if (e && e.closest('.kt-player') && !e.closest('.sheet, button, .kt-top > *')) return { x, y, on: String(e.className) }; } return null; });
-    if (spot) await T.tap(spot.x, spot.y); await p.waitForTimeout(400);
-    ok('G23: the shade lets touches through and a tap on the picture closes the menu', open1 && !!spot && !(await p.$('.sheet')), [open1, spot]);
+    const at = await p.evaluate(() => { for (let x = 60; x < innerWidth; x += 20) { const e = document.elementFromPoint(x, innerHeight / 2); if (e?.closest('.kt-stage') && !e.closest('.sheet, button')) return [x, innerHeight / 2]; } return null; });
+    if (at) await T.tap(...at); await p.waitForTimeout(400);
+    ok('G23: the shade lets touches through and a tap on the picture closes the menu', open1 && !!at && !(await p.$('.sheet')), [open1, at]);
+    await p.setViewportSize(vp);
     ok('no page errors (choices)', T.errs.length === 0, T.errs); await T.ctx.close();
   }
   // ---- Arabic; the hold and the subtitle drag off

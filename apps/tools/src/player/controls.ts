@@ -77,6 +77,8 @@ export function toolControls(api: PlayerApi): Control[] {
         run: () => { api.abPress(); const m = api.abMarks(); if (m.a === null && m.b === null) { if (!api.markerOn()) api.toggleAbStrip(false); } else if (!api.abStripOn()) api.toggleAbStrip(true); } } },
     // (Intros, recaps, credits, previews skipped by themselves — a switch each —; lit while any is.)
     { id: 'autoskip', icon: 'fastForward', label: t('toolAutoSkip'), run: () => void import('./quick').then((q) => q.autoSkipMenu(api, anchor('autoskip'), () => api.redraw())), on: () => SKIP_KINDS.some((k) => skipPrefs().mode[k] === 'auto') },
+    // («Skip silences» — silence.ts —: a tap turns it on or off, a hold opens its choices.)
+    { id: 'silence', icon: 'audioWave', label: t('skipSilence'), run: () => api.silence(), on: () => getPrefs().skipSilence, hold: () => api.sheet('audio') },
     // (Windows, a computer's mpv: HDR to SDR, RTX Video HDR, RTX Super Resolution.)
     { id: 'rtx', icon: 'brightness', label: t('toolRtx'), run: () => void import('./quick').then((q) => q.rtxMenu(api, anchor('rtx'), () => api.reload())), show: () => { const os = (window.kurokawaTools as unknown as { os?: string } | undefined)?.os ?? ''; return !!api.mpv && nativePlatformIs('desktop') && (os === 'windows' || os === 'win32'); } },
     { id: 'skip', icon: 'skipFwd', label: t('toolCustomSkip'), run: () => api.seekBy(getPrefs().skipAmount), barHold: () => api.sheet('skipLen'), hold: () => api.sheet('skipLen'), chip: { text: () => `+${localDigits(getPrefs().skipAmount)}`, title: t('skipAhead') } },

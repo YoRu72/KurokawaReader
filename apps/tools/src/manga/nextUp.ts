@@ -115,9 +115,12 @@ function fromVolume(t: Rows, i: number, now: Now, a: Around, dir: 1 | -1): Onwar
   return walk(t, at, { ...v, key: t.rows[at].key, volume: t.rows[at].volume, number: v.spans ? v.spans[dir > 0 ? 1 : 0] : null }, now, a, dir);
 }
 
-/** Read this far, what comes next is looked for and its first pages are fetched. */
+/** Read this far, what comes next is looked for and the list of its pages is fetched. */
 export const AHEAD = 0.7;
 export const lookAhead = (page: number, pages: number): boolean => pages > 0 && ((page + 1) / pages >= AHEAD || pages - page <= 3);
+/** … and this far, its first pictures: the page between the two opens straight on, and who stops here has cost no site a picture. */
+export const FIRST_AT = 0.9;
+export const firstAhead = (page: number, pages: number): boolean => pages > 0 && ((page + 1) / pages >= FIRST_AT || pages - page <= 2);
 
 /** When the next chapter in a language may come: the usual time between the last ones after the last; undefined when that
  *  says nothing (few of them, long ago). */

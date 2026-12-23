@@ -6,13 +6,14 @@ import { fold } from '../util/arNorm';
 import { bonus, BONUS, parseChapterNumbers, parseName, prologue, toDouble, type ChapterNumbering } from './chapterNumber';
 import type { EngineChapter } from './engine';
 import { langMatch, langTag, UNKNOWN } from './lang';
+import { partNames, placeParts, type PartsKnown } from './partPlace';
 import { readLock, readMakers, type Makers, type Mark } from './releaseMarks';
 import { groupKey, joinReleases, mirrorsIn } from './releases';
 import { readTitle, saysOneshot } from './titles';
 import type { ChapterKey, ChapterRow, EditionId, Lang, Release, Work } from './types';
 
-/** One source's list for the work (or one edition of it). */
-export interface SourceList { sourceId: string; lang?: Lang; edition?: EditionId; /** The manga's name there: taken out of the chapters' names. */ title?: string; /** What is known of everything it has (releaseMarks.ts `sourceMarks`). */ marks?: readonly Mark[]; chapters: readonly EngineChapter[] }
+/** One source's list for the work (or one edition of it, or one part that is an entry of its own there). */
+export interface SourceList { sourceId: string; lang?: Lang; edition?: EditionId; /** Which part of the work it is. */ part?: number; /** The manga's name there: taken out of the chapters' names. */ title?: string; /** What is known of everything it has (releaseMarks.ts `sourceMarks`). */ marks?: readonly Mark[]; chapters: readonly EngineChapter[] }
 /** Which chapters each volume holds, as a catalogue knows it ('none' for those in no volume yet). */
 export type Outline = { volume: string; chapters: string[] }[];
 export interface ChaptersIn {
@@ -27,11 +28,13 @@ export interface ChaptersIn {
   languages?: readonly Lang[];
   /** Show the outline's chapters nobody offers too. */
   skeleton?: boolean;
+  /** The parts it came out in, as a catalogue lists them (partPlace.ts `partsKnown`). */
+  parts?: PartsKnown;
 }
 declare module './types' { interface ChapterRow { /** Of a list that counts another way and could not be laid beside the others: it stands after them, on its own. */ apart?: true } }
 /** What a work's card says of that. (A card made of sources alone calls everything a manga: that says nothing.) */
 export const oneshot = (w: Pick<Work, 'format' | 'ids'>): boolean | undefined => (w.format === 'oneshot' ? true : w.ids.al || w.ids.md?.length || w.ids.mb ? false : undefined);
-export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean }
+export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Extensions known to show a group's uploads without its name (releases.ts Mirrors): their own are one with that group's here already. */ same?: ReadonlyMap<string, string>; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean; /** Its rows are parts, each a book of its own: how many there are. */ parts?: number }
 
 
 /* ---------- the words of other languages ---------- */
@@ -326,7 +329,9 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
   // (In whatever order the sources answered, the same table.)
   const by = (a: string | undefined, b: string | undefined): number => ((a ?? '') < (b ?? '') ? -1 : (a ?? '') > (b ?? '') ? 1 : 0);
   const given = [...o.lists].sort((a, b) => b.chapters.length - a.chapters.length || by(a.sourceId, b.sourceId) || by(a.edition, b.edition) || by(a.lang, b.lang) || by(a.title, b.title) || by(a.chapters[0]?.url, b.chapters[0]?.url));
-  const reads: Read[] = []; for (const l of given) { for (const r of yield* readList(l)) reads.push(r); yield; }
+  const reads: Read[] = [], perList: { list: SourceList; reads: Read[] }[] = []; for (const l of given) { const own = yield* readList(l); perList.push({ list: l, reads: own }); for (const r of own) reads.push(r); yield; }
+  /* ---- entries that are one part of the work each: at its number, and the whole book beside them ---- */
+  const placed = placeParts(perList.map((x) => ({ source: x.list.sourceId, ...(x.list.part ? { part: x.list.part } : {}), ...(x.list.title ? { title: x.list.title } : {}), groups: [...groupBy(x.reads, (r) => r.list).values()] })), o.parts), parted = placed.top > 0 && !placed.seasons;
   let outline = (o.outline ?? []).map((v) => ({ volume: normVol(v.volume), chapters: v.chapters }));
   const lists = [...groupBy(reads, (r) => r.list).values()]; yield;
   /** Over all of them, with a rest now and then. */
@@ -344,13 +349,13 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
   const again = new Set(lists.filter((l) => restarts(books.get(l)!, l.every((r) => r.season || !r.volume || r.volume === '1'))));
   const pairs = (l: Read[]): number => [...books.get(l)!.values()].reduce((k, ns) => k + ns.size, 0), numbersOf = (l: readonly Read[]): Set<number> => new Set(l.filter((r) => r.n != null).map((r) => r.n!));
   const running = lists.filter((l) => !again.has(l) && books.get(l)!.size > 1 && l.some((r) => r.volume && r.n != null && r.n > 1));
-  const resets = !!o.resets || (again.size > 0 && Math.max(...[...again].map(pairs)) >= Math.max(0, ...running.map((l) => numbersOf(l).size)));
+  const anew = placed.seasons || (!!o.resets && !parted), resets = anew || (again.size > 0 && Math.max(...[...again].map(pairs)) >= Math.max(0, ...running.map((l) => numbersOf(l).size)));
   yield;
   if (resets) {
     // The chapters in order, volume by volume: a list that counts them through («45») is laid beside them by place. The last
     // volume may be shorter or longer in either.
     const known: Books = new Map(); const put = (v: string | undefined, n: number): void => { if (v && n >= 1) known.set(v, (known.get(v) ?? new Set()).add(n)); };
-    for (const l of lists) if (again.has(l) || (o.resets && !again.size)) for (const r of l) if (r.n != null) put(r.volume, r.n);
+    for (const l of lists) if (again.has(l) || (anew && !again.size)) for (const r of l) if (r.n != null) put(r.volume, r.n);
     const told: Books = new Map(); for (const v of outline) if (v.volume) for (const c of v.chapters) if (/^\d+$/.test(c)) told.set(v.volume, (told.get(v.volume) ?? new Set()).add(Number(c)));
     if (restarts(told, false)) for (const [v, ns] of told) for (const n of ns) put(v, n);
     const { at, open } = laidOut(known); const end = at.at(-1), longest = Math.max(0, ...[...known.values()].map((ns) => Math.max(...ns)));
@@ -424,7 +429,8 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
   // (Told by the catalogue; or by a name among them when nobody has more than one; or every list has one chapter and no more.)
   const asTold = told === true && !longer, asNamed = told === undefined && !longer && reads.some((r) => r.sole) && reads.every(plainOne) && [...streams.values()].every((l) => new Set(l.map((r) => (r.sole ? '' : `${r.n}|${r.slug}`))).size === 1);
   const oneEach = lists.length > 0 && !(told === false && reads.some((r) => r.sole)) && lists.every((l) => l.every((r) => plainOne(r) && !r.wholeVolume) && new Set(l.map((r) => r.n ?? r.slug)).size === 1);
-  if (asNamed || (oneEach && (reads.some((r) => r.n == null) || numbersOf(reads).size > 1))) for (const r of reads) r.n = 1;
+  if (parted) { /* (placed already) */ }
+  else if (asNamed || (oneEach && (reads.some((r) => r.n == null) || numbersOf(reads).size > 1))) for (const r of reads) r.n = 1;
   else if (asTold) { for (const r of reads) if (plainOne(r) && (r.n != null || r.wholeVolume || r.sole || !r.generic || streams.get(r.stream)!.length === 1)) { r.n = 1; r.wholeVolume = false; } }
   else if (reads.some((r) => r.n != null && !r.wholeVolume)) for (const l of lists) if (l.every((r) => r.n == null)) for (const r of l) if (!r.wholeVolume && !r.range && prologue.test(r.plain)) r.n = 0;
 
@@ -474,8 +480,11 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
     row.releases = joinReleases(loose.get(row.key) ?? [], same); row.parts?.sort((a, b) => a.part! - b.part!).forEach(finish);
     const title = nameOf(row.releases) ?? row.parts?.map((p) => p.title).find(Boolean); if (title) row.title = title; return row;
   };
+  const named = new Map(parted ? (o.parts?.parts ?? []).map((p) => [p.n, partNames(p, o.languages)]) : []);
   const list: ChapterRow[] = []; for (const row of rows.values()) { list.push(finish(row)); if (!(list.length & 7)) yield; }
   list.sort((a, b) => a.order - b.order || (a.key < b.key ? -1 : 1)); yield;
+  // (A part has its own name, whatever its uploads are called; the pieces some cut it into go by theirs.)
+  if (parted) for (const row of list) if (row.spans) row.piece = true; else if (row.number !== null && row.key === `n:${row.number}`) { row.piece = true; const is = named.get(row.number); if (is?.title) { row.title = is.title; if (is.sub) row.sub = is.sub; } }
 
   /* ---- whole volumes ---- */
   const inside = new Map<string, Set<number>>(); const hold = (v: string | undefined, n: number): void => { if (v && Number.isFinite(n)) inside.set(v, (inside.get(v) ?? new Set()).add(n)); };
@@ -486,7 +495,7 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
     const row: ChapterRow = { key: `vol:${v}`, number: null, volume: v, order: volNo(v), releases: joinReleases(rs.map((r) => r.release), same), ...(spans ? { spans } : {}) };
     const title = nameOf(row.releases); if (title) row.title = title; return row;
   }).sort((a, b) => a.order - b.order);
-  return { rows: list, volumes, resets };
+  return { rows: list, volumes, resets, ...(same.size ? { same } : {}), ...(parted && placed.top > 1 ? { parts: placed.top } : {}) };
 }
 export function buildChapters(o: ChaptersIn): ChapterTable { const g = build(o); for (;;) { const x = g.next(); if (x.done) return x.value; } }
 /** The same in small steps, for a work with thousands of uploads: a few milliseconds at a time, so the page keeps moving.

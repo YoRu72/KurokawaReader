@@ -155,7 +155,7 @@ export function trashSheet(refresh: () => void): void {
         iconButton('undo', t('filesRestore'), async () => { try { await plug().filesTrashRestore({ slot: it.slot }); toast(t('filesRestored', { name: it.name })); refresh(); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }),
         iconButton('trash', t('filesDeleteForever'), async () => { try { await plug().filesTrashEmpty({ slots: [it.slot] }); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } }))));
       // (undo-redo) Emptying is for good — no Undo can bring it back —: asked first, with how many go.
-      sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', disabled: !r.items.length, onclick: async () => { const { confirmSheet } = await import('../ui/undo'); if (!(await confirmSheet(t('filesEmptyTrash'), [t('emptyBinAsk', { n: localDigits(r.items.length) })], t('emptyBinGo')))) return; try { await plug().filesTrashEmpty({}); toast(t('filesTrashEmptied')); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } } }, icon('trash'), t('filesEmptyTrash')));
+      sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn tonal', disabled: !r.items.length, onclick: async () => { const { confirmSheet } = await import('../ui/askFirst'); if (!(await confirmSheet(t('filesEmptyTrash'), [t('emptyBinAsk', { n: localDigits(r.items.length) })], t('emptyBinGo')))) return; try { await plug().filesTrashEmpty({}); toast(t('filesTrashEmptied')); void load(); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } } }, icon('trash'), t('filesEmptyTrash')));
     } catch (err) { status.textContent = String((err as Error).message ?? err); }
   };
   void load();
@@ -261,62 +261,6 @@ export async function imageViewer(items: Entry[], index: number, urlOf: (p: stri
   await show();
 }
 
-/* ---------- the storage analyzer ---------- */
-type Dup = { size: number; files: Entry[] };
-type Report = { total: number; files: number; largest: Entry[]; old: Entry[]; screenshots: Entry[]; screenshotsSize: number; screenshotsCount: number; temp: Entry[]; tempSize: number; tempCount: number; apks: Entry[]; duplicates?: Dup[]; duplicatesSize?: number; kinds: { kind: string; size: number; count: number }[]; folders: { path: string; size: number; count: number }[] };
-type APlug = Plug & { filesAnalyze(o: { path: string }): Promise<Report>; /** The doubles, looked for only when their tab is opened: they read the files (up to 4 GB). */ filesDuplicates(o: { path: string }): Promise<{ duplicates: Dup[]; duplicatesSize: number }>; filesAnalyzeStop(): Promise<void>; addListener(ev: string, fn: (d: { id: string; status: string; files?: number; name?: string }) => void): Promise<{ remove(): void }> };
-const KIND_LABEL: Record<string, string> = { image: 'filesKindImages', audio: 'filesKindMusic', video: 'filesKindVideo', doc: 'filesKindDocs', archive: 'filesKindArchives', apk: 'filesKindApps', other: 'filesKindOther' };
-export async function analyzerSheet(root: { name: string; path: string; total?: number; free?: number }, open: (e: Entry) => void, goTo: (dir: string) => void, del: (paths: string[]) => void): Promise<void> {
-  const pl = plug() as APlug; let running = true; let sub: { remove(): void } | null = null; let closed = false;
-  // (Closed while it looks: the walk is stopped, not left to run on behind the page.)
-  const sh = openSheet(t('filesAnalyzer'), t('close'), { onClose: () => { closed = true; sub?.remove(); if (running) void pl.filesAnalyzeStop(); } }); sh.el.classList.add('files-analyzer');
-  const status = h('p', { class: 'hint', dir: 'auto' }, t('filesAnalyzing', { name: root.name })); const body = h('div'); sh.body.append(status, body);
-  let told: (d: { files?: number; ofFiles?: number; name?: string }) => void = (d) => { status.textContent = `${t('filesAnalyzing', { name: root.name })} · ${countItems(d.files ?? 0)} · ${d.name ?? ''}`; };
-  sub = await pl.addListener('files', (d) => { if (d.id === 'analyze' && d.status === 'progress') told(d); }); if (closed) { sub.remove(); return; }
-  sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void pl.filesAnalyzeStop() }, t('cancel')));
-  let rep: Report;
-  try { rep = await pl.filesAnalyze({ path: root.path }); } catch (err) { running = false; status.textContent = String((err as Error).message ?? err); sh.actions.replaceChildren(); return; }
-  running = false; if (closed) return; sh.actions.replaceChildren();
-  const used = root.total && root.free !== undefined ? root.total - root.free : rep.total;
-  status.replaceChildren(h('b', null, `${formatBytes(rep.total)} · ${countItems(rep.files)}`), h('br'), h('small', { class: 'src' }, root.total ? t('filesFreeOf', { free: formatBytes(root.free ?? 0), total: formatBytes(root.total) }) + ` · ${t('filesUsed')} ${formatBytes(used)}` : ''));
-  // the tabs
-  const tabs: [string, string, () => HTMLElement][] = [
-    ['kinds', t('filesByKind'), () => h('div', { class: 'files-kinds-bars' }, ...rep.kinds.sort((a, b) => b.size - a.size).map((k) => h('div', { class: 'files-kind-row' }, h('div', { class: 'row', style: { justifyContent: 'space-between' } }, h('span', null, t((KIND_LABEL[k.kind] ?? 'filesKindOther') as 'filesKindOther')), h('small', { class: 'src' }, `${formatBytes(k.size)} · ${countItems(k.count)}`)), h('div', { class: 'files-usage-bar' }, h('i', { style: { width: `${rep.total ? Math.round((k.size / rep.total) * 100) : 0}%` } })))))],
-    ['folders', t('filesBiggestFolders'), () => h('div', { class: 'dest-list' }, ...rep.folders.map((f) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); goTo(f.path); } }, icon('folder'), h('span', { class: 'grow files-main' }, h('span', { class: 'name', dir: 'auto' }, baseOf(f.path) || f.path), h('small', { class: 'src', dir: 'ltr' }, f.path)), h('small', { class: 'src' }, `${formatBytes(f.size)} · ${countItems(f.count)}`))))],
-    ['largest', t('filesLargestFiles'), () => fileList(rep.largest)],
-    ['dups', t('filesDuplicates'), () => dupPane()],
-    ['old', t('filesOldFiles'), () => fileList(rep.old)],
-    ['shots', `${t('filesScreenshots')} · ${formatBytes(rep.screenshotsSize)}`, () => fileList(rep.screenshots)],
-    ['temp', `${t('filesLeftovers')} · ${formatBytes(rep.tempSize)}`, () => fileList(rep.temp)],
-    ['apks', t('filesKindApps'), () => fileList(rep.apks)],
-  ];
-  /** The doubles: looked for when the tab is opened the first time, then kept; what cannot be done is said, with another try. */
-  let dupHost: HTMLElement | null = null;
-  function dupPane(): HTMLElement {
-    if (dupHost) return dupHost; const host = dupHost = h('div');
-    const found = (list: Dup[]) => host.replaceChildren(...(list.length ? [h('p', { class: 'hint' }, t('filesDuplicatesHint')), ...list.map((g) => h('div', { class: 'files-dup-group' }, h('small', { class: 'src' }, `${formatBytes(g.size)} × ${localDigits(g.files.length)}`), fileList(g.files, g.files.slice(1).map((x) => x.path))))] : [h('p', { class: 'hint' }, t('filesNothingHere'))]));
-    const look = async () => {
-      const line = h('p', { class: 'hint', dir: 'auto' }, t('loading')); host.replaceChildren(h('div', { class: 'row files-dup-wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), line)); running = true;
-      told = (d) => { line.textContent = `${localDigits(d.files ?? 0)} / ${localDigits(d.ofFiles ?? 0)} · ${d.name ?? ''}`; };
-      try { const r = await pl.filesDuplicates({ path: root.path }); running = false; if (r.duplicatesSize) { dupLabel = `${t('filesDuplicates')} · ${formatBytes(r.duplicatesSize)}`; drawTabs(); } found(r.duplicates); }
-      catch (err) { running = false; host.replaceChildren(h('p', { class: 'hint' }, String((err as Error).message ?? err)), h('button', { type: 'button', class: 'btn tonal', onclick: () => void look() }, icon('refresh'), t('tryAgain'))); }
-    };
-    if (rep.duplicates) found(rep.duplicates); else void look(); return host;
-  }
-  let dupLabel = rep.duplicatesSize ? `${t('filesDuplicates')} · ${formatBytes(rep.duplicatesSize)}` : t('filesDuplicates');
-  function fileList(items: Entry[], preselect: string[] = []): HTMLElement {
-    const picked = new Set(preselect); const bar = h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', margin: '6px 0' } });
-    const drawBar = () => bar.replaceChildren(h('button', { type: 'button', class: 'chip small', onclick: () => { for (const e of items) picked.add(e.path); redraw(); } }, t('filesSelectAll')), h('button', { type: 'button', class: 'chip small', onclick: () => { picked.clear(); redraw(); } }, t('filesNone')), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn small primary danger', disabled: !picked.size, onclick: () => { sh.close(); del([...picked]); } }, icon('trash'), `${t('delete')} (${localDigits(picked.size)})`));
-    const list = h('div', { class: 'dest-list' });
-    const redraw = () => { drawBar(); list.replaceChildren(...items.map((e) => h('label', { class: 'dest-row' + (picked.has(e.path) ? ' on' : '') }, h('input', { type: 'checkbox', checked: picked.has(e.path), onchange: (ev: Event) => { if ((ev.target as HTMLInputElement).checked) picked.add(e.path); else picked.delete(e.path); redraw(); } }), h('span', { class: 'grow files-main', onclick: (ev: Event) => { ev.preventDefault(); sh.close(); open(e); } }, h('span', { class: 'name', dir: 'auto' }, e.name), h('small', { class: 'src', dir: 'ltr' }, `${formatBytes(e.size)} · ${formatDate(e.mtime)} · ${e.path.slice(0, e.path.length - e.name.length - 1)}`))))); if (!items.length) list.append(h('p', { class: 'hint' }, t('filesNothingHere'))); };
-    redraw(); return h('div', null, bar, list);
-  }
-  const chips = h('div', { class: 'chip-row files-an-tabs' }); const pane = h('div');
-  let cur = 'kinds';
-  const drawTabs = () => { chips.replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', class: 'chip small' + (cur === k ? ' on' : ''), onclick: () => { cur = k; drawTabs(); pane.replaceChildren(tabs.find(([x]) => x === k)![2]()); } }, k === 'dups' ? dupLabel : label))); };
-  drawTabs(); pane.replaceChildren(tabs[0][2]()); body.append(chips, pane);
-}
-
 /** An archive's facts for the properties sheet: the format, how many files, the size inside, how far squeezed. */
 export async function archiveProperties(rows: HTMLElement, e: Entry, line: (k: string, v: string) => HTMLElement): Promise<void> {
   if (e.dir || !(canExtractName(e.name) || /\.cbz$/i.test(e.name))) return;
@@ -384,7 +328,7 @@ export async function filesSettingsSheet(at: string, apply: () => void): Promise
   const sizeBtn = pickButton(t('filesTextSize'), [['small', t('filesTextSmall')], ['normal', t('filesTextNormal')], ['large', t('filesTextLarge')], ['larger', t('filesTextLarger')]], prefs.textSize ?? 'normal', (v) => { prefs.textSize = v === 'normal' ? undefined : (v as 'small' | 'large' | 'larger'); savePrefs(); apply(); }, t('close'));
   const s = getSettings();
   const toneBtn = pickButton(t('filesTheme'), [['auto', t('filesThemeAuto')], ['light', t('filesThemeLight')], ['dark', t('filesThemeDark')], ['black', t('filesThemeBlack')]], s.uiMode === 'light' ? 'light' : s.uiMode === 'dark' ? (s.darkTone === 'black' ? 'black' : 'dark') : 'auto', (v) => { updateSettings({ uiMode: v === 'auto' ? 'auto' : v === 'light' ? 'light' : 'dark', darkTone: v === 'black' ? 'black' : s.darkTone === 'black' ? 'default' : s.darkTone } as never); }, t('close'));
-  const home = h('div', { class: 'row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesHomeFolder')), h('small', { class: 'src', dir: 'auto' }, prefs.home || t('filesHomeNone'))), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = at; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = at; toast(t('filesHomeSet')); } }, t('filesUseThis')), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = undefined; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = t('filesHomeNone'); } }, t('reset')));
+  const home = h('div', { class: 'row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesHomeFolder')), h('small', { class: 'src', dir: 'auto' }, prefs.home || t('filesHomeNone'))), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = at; prefs.start = 'last'; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = at; toast(t('filesHomeSet')); } }, t('filesUseThis')), h('button', { type: 'button', class: 'btn text small', onclick: () => { prefs.home = undefined; savePrefs(); (home.querySelector('small') as HTMLElement).textContent = t('filesHomeNone'); } }, t('reset')));
   const { canVerifyFull } = await import('./files'); const canFull = canVerifyFull();
   const verifyBtn = pickButton(t('filesVerify'), [['size', t('filesVerifySize')], ['full', t('filesVerifyFull')]], prefs.verify === 'full' ? 'full' : 'size', (v) => { prefs.verify = v === 'full' ? 'full' : 'size'; savePrefs(); }, t('close'));
   const verifyRow = h('div', { class: 'row files-verify-row' }, h('span', { class: 'grow files-main' }, h('span', null, t('filesVerify')), h('small', { class: 'src' }, t('filesVerifyHint'))), verifyBtn);
@@ -401,7 +345,7 @@ export async function filesSettingsSheet(at: string, apply: () => void): Promise
   sh.body.append(
     sec(t('filesLook')), h('div', { class: 'chip-row files-filters' }, viewBtn, sortBtn, densBtn, sizeBtn, toneBtn),
     tog(t('filesShowThumbs'), prefs.thumbs !== false, (v) => { prefs.thumbs = v; }), tog(t('filesShowCounts'), prefs.counts !== false, (v) => { prefs.counts = v; }, t('filesShowCountsHint')), tog(t('filesDirSizes'), prefs.dirSizes !== false, (v) => { prefs.dirSizes = v; }, t('filesDirSizesHint')), indexRow, tog(t('filesShowHiddenSetting'), prefs.hidden, (v) => { prefs.hidden = v; }), tog(t('filesEink'), !!prefs.eink, (v) => { prefs.eink = v; }, t('filesEinkHint')),
-    sec(t('filesBehaviour')), ...(canFull ? [verifyRow] : []), ...(canRunJobs() ? [runRow] : []), home, tog(t('filesRememberLast'), prefs.rememberLast !== false, (v) => { prefs.rememberLast = v; }), tog(t('filesConfirmDelete'), prefs.confirmDelete !== false, (v) => { prefs.confirmDelete = v; }, t('filesConfirmDeleteHint')), tog(t('filesKeepOn'), !!prefs.keepOn, (v) => { prefs.keepOn = v; }, t('filesKeepOnHint')), tog(t('filesTrashSetting'), trashOn(), (v) => setTrashOn(v)),
+    sec(t('filesBehaviour')), ...(canFull ? [verifyRow] : []), ...(canRunJobs() ? [runRow] : []), tog(t('fpStartHome'), prefs.start ? prefs.start === 'home' : !prefs.home, (v) => { prefs.start = v ? 'home' : 'last'; }, t('fpStartHomeHint')), home, tog(t('filesRememberLast'), prefs.rememberLast !== false, (v) => { prefs.rememberLast = v; }), tog(t('filesConfirmDelete'), prefs.confirmDelete !== false, (v) => { prefs.confirmDelete = v; }, t('filesConfirmDeleteHint')), tog(t('filesKeepOn'), !!prefs.keepOn, (v) => { prefs.keepOn = v; }, t('filesKeepOnHint')), tog(t('filesTrashSetting'), trashOn(), (v) => setTrashOn(v)),
     // (Kurokawa in other apps' «Open with» / «Share» lists: phones only — a computer has no such lists; the default
     // apps chosen in Files' own chooser: both.)
     sec(t('owSection')), ...(await import('./openWith').then((ow) => [

@@ -13,6 +13,7 @@ import { t as tr } from '../i18n';
 import { getSettings } from '../settings';
 import { providers, syncBuiltins, runProvider, servesStreams, type AnimeQuery, type ProviderEntry } from '../anime/providers';
 import { noteHealth } from '../anime/addonHealth';
+import { siteFault, type SiteFault } from '../siteFault';
 import { applyChoice, normalizeChoice, addonTimeoutMs, type ChoicePrefs } from './filters';
 import { parseStreamEntry, fromRelease, supportsStream, streamUrl, videoIdFor, type StreamItem, type SourceKind } from './parse';
 import { streamHooks } from './hooks';
@@ -26,7 +27,7 @@ export interface TitleTarget { kind: 'title'; type: 'movie' | 'series'; metaId: 
   released?: string; runtime?: string }
 export interface AnimeTarget { kind: 'anime'; query: AnimeQuery }
 export type Target = TitleTarget | AnimeTarget;
-export interface Group { id: string; name: string; kind: SourceKind; order: number; state: 'loading' | 'done' | 'failed'; error?: string; items: StreamItem[] }
+export interface Group { id: string; name: string; kind: SourceKind; order: number; state: 'loading' | 'done' | 'failed'; error?: string; /** Its site shows a check: the address to open once. */ site?: string; items: StreamItem[] }
 export interface Source { id: string; name: string; kind: SourceKind; order: number; run: () => Promise<StreamItem[]>; skip?: string; timeoutMs?: number }
 export interface Session {
   readonly key: string; readonly target: Target; readonly groups: Group[];
@@ -110,10 +111,10 @@ export async function sourcesFor(t: Target, opt: { builtin?: boolean } = {}): Pr
     if (p.format === 'stremio' && p.enabled && servesStreams(p) && scope !== 'plugins' && supportsStream(p, t.type, id)) {
       const src = { id: p.id, name: p.name, kind: 'addon' as const }; const tm = addonTimeoutMs(p, choicePrefs().timeoutSec);
       out.push({ ...src, order: i, timeoutMs: tm, run: async () => {
-        let body: string;
-        try { const r = await request(streamUrl(p, t.type, id), { timeoutMs: tm }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); body = r.body; }
+        const url = streamUrl(p, t.type, id); let r: Awaited<ReturnType<typeof request>>;
+        try { r = await request(url, { timeoutMs: tm }); if (r.status !== 200) throw await siteFault(r, url, `HTTP ${r.status}`); }
         catch (e) { noteHealth(p.id, e); throw e; }
-        let raw: unknown; try { raw = (JSON.parse(body) as { streams?: unknown }).streams; } catch { noteHealth(p.id, 'not JSON'); throw new Error('not JSON'); }
+        let raw: unknown; try { raw = (JSON.parse(r.body) as { streams?: unknown }).streams; } catch { const e = await siteFault(r, url, 'not JSON'); noteHealth(p.id, e); throw e; }
         noteHealth(p.id);
         return (Array.isArray(raw) ? raw : []).map((x) => parseStreamEntry(x, src)).filter((x): x is StreamItem => !!x);
       } });
@@ -221,7 +222,7 @@ function start(t: Target, key: string, sources: Source[], empty: Session['empty'
   const finish = (g: Group, items: StreamItem[] | null, err?: unknown) => {
     if (cancelled) return;
     if (g.kind === 'plugin') g.order = PLUGIN_ORDER + arrived++;
-    if (items) { g.items = settleGroup(items, prefs); g.state = 'done'; checks.mark(g.items); } else { g.state = 'failed'; g.error = String((err as Error)?.message ?? err ?? '').replace(/^Error:\s*/, '').slice(0, 160) || 'failed'; }
+    if (items) { g.items = settleGroup(items, prefs); g.state = 'done'; checks.mark(g.items); } else { g.state = 'failed'; g.error = String((err as Error)?.message ?? err ?? '').replace(/^Error:\s*/, '').slice(0, 160) || 'failed'; const f = err as SiteFault | undefined; if (f?.code === 'check' && f.site) g.site = f.site; }
     pending--; version++; sort(); tell(); if (items?.length) checks.schedule();
   };
   const done = Promise.all(sources.map(async (x, i) => {

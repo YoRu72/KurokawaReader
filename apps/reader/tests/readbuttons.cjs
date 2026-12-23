@@ -206,7 +206,7 @@ const chapter = (lang, n) => Array.from({ length: n }, (_, i) => para(i + 1, lan
     for (const [w, h, pc] of [[320, 700, false], [412, 915, false], [1280, 800, true]]) {
       const p = await page({ w, h, pc, visual: crowded }); const id = await withBook(p, epub); await openBook(p, id); await settle(p, 600);
       const st = await p.evaluate(() => {
-        const vw = innerWidth; const out = [];
+        const vw = innerWidth; const out = []; document.querySelector('.reader-view').classList.add('measuring');   // (what is drawn, not the wider part a finger may touch)
         const shown = [...document.querySelectorAll('.reader-view .topbar > *, .reader-view .float-toolbar:not([hidden]) > *')].filter((e) => getComputedStyle(e).display !== 'none');
         for (const e of shown) { const r = e.getBoundingClientRect(); const box = e.parentElement.getBoundingClientRect(); if (r.left < -0.5 || r.right > vw + 0.5 || r.left < box.left - 0.5 || r.right > box.right + 0.5) out.push([e.dataset.action ?? e.className, Math.round(r.left), Math.round(r.right)]); }
         const tb = document.querySelector('.float-toolbar').getBoundingClientRect(); const title = document.querySelector('.reader-view .topbar .title').getBoundingClientRect();

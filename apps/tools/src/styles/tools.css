@@ -56,6 +56,8 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
 .task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+/* (A video whose subtitle the site refused: which one is said to the end, beside the button that asks again.) */
+.task-card:has(.icon-btn[data-act='subs']) .task-line { -webkit-line-clamp: 5; line-clamp: 5; }
 .task-line > .lp { white-space: nowrap; }
 .task-line > .lp:not(.why) { display: inline-block; max-width: 100%; white-space: normal; vertical-align: top; } /* (UIHUNT2: a piece kept on one line when it fits, wrapped inside the line when longer — never past the row) */
 .task-line > .lp.why { white-space: normal; }
@@ -88,6 +90,10 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 .add-input { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, Menlo, monospace; border: 0; border-radius: 14px; padding: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); resize: vertical; }
 .add-field { position: relative; }
 .add-field .add-input { padding-inline-end: 44px; }
+/* (A link is written left to right in every language, so in Arabic the clear button sits over its first letters: the room is
+   kept on the button's side, and as wide as the button is on a phone.) */
+html:not(.pc):not([dir='rtl']) .add-field .add-input { padding-right: 58px; }
+html[dir='rtl'] .add-field .add-input { padding-left: 54px; padding-right: 12px; } html[dir='rtl']:not(.pc) .add-field .add-input { padding-left: 58px; }
 .add-clear { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; min-width: 0; border-radius: 50%; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .add-clear[hidden] { display: none; }
 .add-sheet.as-video .save-as > .field, .add-sheet.as-video .add-size { display: none; }
@@ -213,6 +219,8 @@ input, textarea, pre, code, .release-notes, .kv dd { -webkit-user-select: text; 
 .video-card.offer { grid-template-columns: 40px 1fr auto; }
 .video-thumb { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--md-surface-container-highest); display: grid; place-items: center; }
 .video-card.offer .video-thumb { width: 40px; }
+/* (Its second button has a line of its own under the words: in the picture's narrow column it ran off the sheet.) */
+.video-card.offer > .btn.text { grid-column: 2 / -1; justify-self: start; }
 .video-thumb.none svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; color: var(--md-on-surface-variant); }
 .video-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .video-text b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
@@ -419,8 +427,9 @@ html:not(.pc) .lib-opt.lib-chip { min-height: 48px; }
 .dl-search input { flex: 1; min-width: 0; }
 .opt-badge { position: relative; }
 .opt-badge[data-n]:not([data-n="0"])::after { content: attr(data-n); position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; box-sizing: border-box; }
-/* (The mark of a download being chosen: the app's own round mark, its target 48 px.) */
-.task-card .task-pick { display: none; position: relative; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 3px; margin-inline-start: 8px; border: 2px solid var(--md-outline); border-radius: 50%; background: none; flex: none; cursor: pointer; }
+/* (The mark of a download being chosen: the app's own round mark, its target 48 px; 33 px wide with its margins, which
+   desk.css's column names count on.) */
+.task-card .task-pick { display: none; position: relative; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 3px; margin-inline-start: 6px; border: 2px solid var(--md-outline); border-radius: 50%; background: none; flex: none; cursor: pointer; }
 .task-card .task-pick::before { content: ''; position: absolute; inset: -14px; }
 .task-card .task-pick:checked { border-color: var(--md-primary); background: var(--md-primary); }
 .task-card .task-pick:checked::after { content: ''; position: absolute; left: 7px; top: 3px; width: 4px; height: 9px; border: solid var(--md-on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -507,8 +516,10 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-seg.active b { box-shadow: 1px 0 0 #fff; }
 .kt-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kt-panel { display: grid; gap: 18px; }
+.kt-said { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; } .kt-said > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 @media (min-width: 900px) { .kt-panel:has(> .kt-conn) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kt-panel:not(:has(> .kt-conn)) .kt-chart { height: 190px; } } /* (a torrent has no connections beside its chart: the chart takes the width) */
 .kt-ph { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+.kt-speed > .kt-ph { margin-bottom: 14px; } /* (the chart's top label stands on its line) */
 .kt-ph small { font-weight: 400; color: var(--md-on-surface-variant); }
 .kt-lanes { display: grid; gap: 6px; }
 .kt-lane { display: grid; grid-template-columns: 22px minmax(60px, 1fr) auto; grid-template-areas: 'id track speed' 'id range range'; align-items: center; column-gap: 10px; row-gap: 1px; }
@@ -767,7 +778,7 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-thumb svg { width: 26px; height: 26px; opacity: .6; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
-.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; } [dir='rtl'] :is(.video-folder, .kt-codecs-open, .stream-filter-row) > svg:last-child { transform: scaleX(-1); }
 /* (REX library port) The Videos library: grid and columns, chosen facts, NEW and pins, the last played lit, the selection
    and its bar, Play, the fast scroller, the tree's steps, the options' chips, Shorts, the player's queue. */
 .vl-tools-row .videos-tools { flex: 1; margin-bottom: 6px; }
@@ -887,11 +898,12 @@ html.pc .vl-fast { display: none; }
 .pl-link-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin: 4px 0 8px; }
 .sheet-body > .row.pl-link-tools { margin-block: 8px; } /* (Paste never sits closer than 8 px under the link field: a sheet's own row margins win over the line above) */
 .pl-link-tools .pl-link-note { color: var(--md-error); }
+.pl-link-tools .pl-link-note.page { color: var(--md-on-surface-variant); }
 .pl-link-tools .pl-paste { min-height: 48px; margin-inline-start: auto; }
 .pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .pl-recent-head .btn { min-height: 48px; }
 /* («Add to playlist»: a list's name takes the row, its count at the end.) */
-.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; } .pl-add-row > .grow { text-align: left; } [dir=rtl] .pl-add-row > .grow { text-align: right; } .sheet-body .pl-add-row > .src { margin: 0; }
 .pl-recent-row { display: flex; align-items: center; gap: 10px; }
 /* (Above anime.css's «.dest-row .plain», a row: the link's name over its address.) */
 .dest-row.pl-recent-row .plain { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; text-align: left; }
@@ -1125,6 +1137,7 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-clip-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .files-clip-ic svg { width: 18px; height: 18px; }
 .files-clip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+button.files-clip-text { min-height: 48px; justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .files-clip-name { font-weight: 600; font-size: 14px; }
 .files-clip-why { color: var(--md-on-surface-variant); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-clip-why.blocked { color: var(--md-error); }
@@ -1244,9 +1257,6 @@ html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 
 .files-viewer-play .icon, .files-viewer-play svg { width: 36px; height: 36px; }
 .files-viewer-bar { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
 .files-trash-row .files-main { min-width: 0; }
-.files-kind-row { padding: 6px 0; }
-.files-an-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding: 6px 0; }
-.files-an-tabs .chip { flex: none; }
 .files-dup-group { margin: 8px 0; padding: 6px 8px; border-radius: 12px; background: var(--md-surface-container-low); }
 
 .grab-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:2px 0 6px}.grab-bar .grab-count{margin-inline-start:auto;font-size:12px;color:var(--on-surface-variant)}
@@ -1274,7 +1284,7 @@ html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 
 .files-view.eink .files-row.picked { background: var(--md-on-surface); color: var(--md-surface); }
 .recovery-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 10px 12px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .recovery-note > svg { width: 20px; height: 20px; flex: none; } .recovery-note > .grow { flex: 1 1 0; min-width: 60%; }
-.recovery-more { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
+.recovery-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; flex-basis: 100%; } .recovery-more > .grow { flex: 1 1 200px; }
 .cmd-text { max-height: 140px; overflow: auto; font-size: 12px; }
 .recorder-log { max-height: 50vh; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--md-surface-container); border-radius: 12px; padding: 10px; }
 .courses-outline { margin-top: 10px; } .courses-head { margin: 10px 0 4px; display: flex; flex-direction: column; } .courses-section { margin-top: 10px; } .courses-lecture { padding-inline-start: 18px; }
@@ -1303,8 +1313,9 @@ html[dir='rtl'] .topbar .title > span:first-child { letter-spacing: 0; }
 .ic-row { display: flex; align-items: center; gap: 8px; }
 .ic-row > svg { width: 20px; height: 20px; flex: none; color: var(--md-on-surface-variant); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ic-row input[type=range] { flex: 1; }
-.ic-fill { display: flex; align-items: center; gap: 10px; }
-.ic-fill input[type=color] { width: 40px; height: 28px; border: 0; padding: 0; background: none; }
+.ic-fill { display: flex; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box; }
+.ic-fill > span { flex: 1; min-width: 0; }
+.ic-fill input[type=color] { width: 48px; height: 32px; border: 0; padding: 0; background: none; }
 .app-icon-row { display: flex; align-items: center; gap: 12px; }
 .app-icon-now { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; }
 .app-icon-row .grow { display: flex; flex-direction: column; gap: 2px; }
@@ -1456,9 +1467,12 @@ html[dir='rtl'] .fr-start svg { transform: scaleX(-1); }
 .post-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .post-foot .grow { flex: 1; }
 .post-chooser svg { width: 18px; height: 18px; }
 .kept-sites-box .addon-row svg { width: 20px; height: 20px; }
-/* A quality chip: the label and its size on one baseline, the size smaller and muted. */
-.video-chooser .chip.small, .video-choices .chip.small { align-items: baseline; }
+/* A quality chip: the label and its size on one line in the chip's middle (a phone's chips are 48 px tall), the size smaller and
+   muted, and in the chip's own colour where it is chosen. */
+.video-chooser .chip.small, .video-choices .chip.small { align-items: center; }
 .video-chooser .chip.small > small.src, .video-choices .chip.small > small.src { display: inline; font-size: max(12px, .82em); line-height: 1; margin: 0; margin-inline-start: 6px; padding: 0; color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; vertical-align: baseline; }
+.video-chooser .chip.small.on > small.src, .video-choices .chip.small.on > small.src { color: inherit; }
+.video-tabs .chip > .src { margin: 0; font-size: 12px; color: inherit; } /* (how many each of a channel's parts holds, level with its name) */
 /* an open dislikes API: the app's own line icons, in the muted text colour. */
 .video-ryd { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
 .video-ryd svg { width: 16px; height: 16px; flex: none; }
@@ -2081,7 +2095,8 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-selhead { display: none; }
 html:not(.pc) .files-view.selecting:not(.picker) .topbar > :not(.files-selhead) { display: none !important; }
 html:not(.pc) .files-view.selecting:not(.picker) .files-selhead { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
-.files-selhead .files-selcount { flex: 1 1 auto; font-size: 1.05rem; padding-inline: 8px; }
+.files-selhead .files-selcount { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 1.05rem; line-height: 1.25; padding-inline: 8px; overflow: hidden; }
+.files-selcount .sel-size { font-size: 13px; font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; } .files-selbar .files-selcount .sel-size { margin-inline-start: 8px; }
 html.files-selecting .bottom-nav { display: none !important; }
 html:not(.pc) .files-selbar.phone-sel { left: 0; right: 0; bottom: 0; border-radius: 0; gap: 0; padding: 6px 4px calc(6px + var(--safe-bottom, 0px)); overflow: visible; z-index: 31; justify-content: stretch; border-top: 1px solid var(--md-outline-variant); box-shadow: none; }
 .files-selbar.phone-sel > .sel-slot { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 12px; cursor: pointer; }
@@ -2173,7 +2188,7 @@ html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-heigh
 .pcx-addr.editing { padding: 0; box-shadow: inset 0 0 0 2px var(--md-primary); background: var(--md-surface); }
 .pcx-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--md-on-surface); font: inherit; font-size: 14px; padding: 0 14px; outline: none; }
 .pcx-input[aria-invalid="true"] { color: var(--md-error); }
-.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
+.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; line-height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
 .pcx-crumb:hover, .pcx-chev:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .pcx-crumb.last { color: var(--md-on-surface); font-weight: 600; }
 .pcx-chev { border: 0; background: transparent; color: var(--md-outline); width: 20px; height: 28px; padding: 0; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

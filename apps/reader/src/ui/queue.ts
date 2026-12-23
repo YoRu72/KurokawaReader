@@ -2,7 +2,7 @@
 // other. When one ends, scrolling on (or the pill at the bottom) opens the next. The order is kept until it
 // is cleared, and can be changed at any time from the reader's menu.
 import { h, icon, openSheet, toast, coverColors } from './dom';
-import { t, localDigits } from '../i18n';
+import { t, localDigits, formatPercent } from '../i18n';
 import { db, type Book } from '../db';
 import { navigate } from '../router';
 
@@ -28,7 +28,7 @@ export async function queueSheet(ids: string[], opts: { start?: boolean; onChang
       return h('div', { class: 'queue-row', dataset: { k: String(k) } },
         h('span', { class: 'queue-no' }, localDigits(String(k + 1))),
         h('div', { class: 'cover small gen', style: { background: `linear-gradient(135deg, ${c1}, ${c2})` } }),
-        h('div', { class: 'queue-text' }, h('div', { class: 'queue-title', dir: 'auto' }, b.title), h('div', { class: 'src' }, pct ? `${localDigits(String(pct))}%` : t('statusUnread'))),
+        h('div', { class: 'queue-text' }, h('div', { class: 'queue-title', dir: 'auto' }, b.title), h('div', { class: 'src' }, pct ? formatPercent(pct) : t('statusUnread'))),
         h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveUp'), disabled: k === 0, onclick: () => { [order[k - 1], order[k]] = [order[k], order[k - 1]]; draw(); } }, icon('chevronUp')),
         h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('moveDown'), disabled: k === order.length - 1, onclick: () => { [order[k + 1], order[k]] = [order[k], order[k + 1]]; draw(); } }, icon('chevronDown')),
         h('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('remove'), onclick: () => { order.splice(k, 1); draw(); } }, icon('close')));
@@ -40,10 +40,9 @@ export async function queueSheet(ids: string[], opts: { start?: boolean; onChang
     setQueue(order); sh.close(); opts.onChange?.();
     if (opts.start) { const first = order.find((id) => (byId.get(id)!.progress?.pct ?? 0) < 0.98 && !byId.get(id)!.done) ?? order[0]; navigate(`/read/${first}`); }
     else toast(t('orderKept'));
-  } }, icon('play'), opts.start ? t('startReading') : t('done'));
-  sh.actions.append(
-    h('button', { type: 'button', class: 'btn small danger', onclick: () => { setQueue([]); sh.close(); opts.onChange?.(); toast(t('orderCleared')); } }, icon('close'), t('stopOrder')),
-    start);
+  } }, icon(opts.start ? 'play' : 'check'), opts.start ? t('startReading') : t('done'));
+  sh.actions.append(...(getQueue().length ? [
+    h('button', { type: 'button', class: 'btn small danger', onclick: () => { setQueue([]); sh.close(); opts.onChange?.(); toast(t('orderCleared')); } }, icon('close'), t('stopOrder'))] : []), start);
   draw();
 }
 

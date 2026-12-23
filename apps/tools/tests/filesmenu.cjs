@@ -36,7 +36,7 @@ async function phoneSuite(browser, port, z, lang) {
   ok(L('tiles of equal width (view, sort), at least 48 px each way'), new Set(geo.view).size === 1 && Math.max(...geo.sort) - Math.min(...geo.sort) <= 1 && geo.hv.every((x) => x >= 48) && [...geo.view, ...geo.sort].every((x) => x >= 48), geo);
   ok(L('switch rows and action rows are at least 48 px'), geo.sw.every((x) => x >= 48) && geo.rowH.every((x) => x >= 48) && geo.sw.length === 3, geo);
   const tools = await p.$$eval('.files-menu .files-menu-label', (e) => { const out = []; for (const l of e) { out.push([l.textContent, l.nextElementSibling && l.nextElementSibling.classList.contains('files-menu-rows') ? l.nextElementSibling.children.length : -1]); } return out; });
-  ok(L('Tools lists analyzer, duplicates, compare, verify, jobs, trash'), tools.find((x) => x[0].toLowerCase() === S.fmTools.toLowerCase())?.[1] === 6, tools);
+  ok(L('Tools lists storage, duplicates, compare (two files, a folder with another), verify, jobs, trash'), tools.find((x) => x[0].toLowerCase() === S.fmTools.toLowerCase())?.[1] === 7, tools);
   await p.evaluate(() => Promise.all(document.querySelector('.sheet.files-menu').getAnimations().map((x) => x.finished.catch(() => undefined)))); await p.waitForTimeout(300);
   if (lang === 'en') await p.screenshot({ path: OUT + 'F6-more-en-dark.png' }); else await p.screenshot({ path: OUT + 'F6-more-ar-light.png' });
 
@@ -108,8 +108,8 @@ async function phoneSuite(browser, port, z, lang) {
   ok(L('Select all closes the sheet and chooses the rows'), !(await sheetOpen()) && (await p.$$eval('.files-row.picked', (e) => e.length)) > 3);
   await back();
 
-  // ---- the search: filters as you type
-  await p.click('.topbar-actions [data-icon="search"]'); await p.waitForSelector('.files-search:not([hidden])'); await p.waitForTimeout(200);
+  // ---- the filter: narrows as you type (the search button opens the search page: tests/filesrework.cjs)
+  await p.$eval('.topbar-actions [data-icon="filter"]', (e) => e.click()); await p.waitForSelector('.files-search:not([hidden])'); await p.waitForTimeout(200);
   const total = (await names()).length;
   await p.fill('.files-search', 'SONG'); await p.waitForTimeout(250);
   ok(L('Search narrows as you type (case-insensitive) and says «N of M»'), (await names()).join() === 'Song.mp3' && (await p.textContent('.files-search-count')) === fill(S.fmOf, { n: 1, m: total }), { n: await names(), c: await p.textContent('.files-search-count') });

@@ -45,8 +45,8 @@ function finds(q0: Q.MangaQuery): Fact[] {
 }
 const cards = (x: Q.MangaQuery): Card[] => (w.__works ? w.__works.list : finds(x));
 const count = (x: Q.MangaQuery, signal: AbortSignal): Promise<{ n: number; more: boolean; can?: number } | null> => new Promise((ok, no) => {
-  // (With what is always left out: a link does not carry it, and changing it is another question.)
-  asked.push(`${Q.toLink(x)}|${JSON.stringify(Q.leftOut())}`); signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')), { once: true });
+  // (With what is always left out and the switch for 18+: a link does not carry them, and changing one is another question.)
+  asked.push(`${Q.toLink(x)}|${JSON.stringify(Q.leftOut())}|${adultOn()}`); signal.addEventListener('abort', () => no(new DOMException('stopped', 'AbortError')), { once: true });
   setTimeout(() => { answered++; ok(w.__works ? { n: w.__works.total, more: true } : { n: finds(x).length, more: false, can: sources.length - 5 }); }, 60);
 });
 

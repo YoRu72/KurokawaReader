@@ -5,8 +5,12 @@
    own over that padding.) */
 .mx-in { display: flex; flex-direction: column; gap: 12px; padding-block: 4px 8px; }
 .mx.pc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 32px; align-items: start; }
+.mx-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: sticky; top: 0; box-sizing: border-box; max-height: var(--mx-h, none); overflow: hidden auto; scrollbar-width: thin; padding-inline: 8px; margin-inline: -8px; }
+/* (What sticks stops at the scroller's padding, not at its edge: the bar goes up over it, the search covers it.) */
+html:not(.pc) .mx-top { top: -8px; margin: -8px -16px 4px; }
 .mx-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: sticky; top: 0; }
-html:not(.pc) .mx-top { margin: -8px -16px -4px; }
+/* (Held at the scroller's edge, not at its padding's: it would lie 8 px over the first card.) */
+html:not(.pc) .mx-top { margin: -8px -16px -4px; top: -8px; }
 .mx-top .title { margin: 0; font-size: 21px; font-weight: 650; }
 html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 
@@ -18,7 +22,7 @@ html:not(.pc) .mx-top .icon-btn { width: 48px; height: 48px; }
 :is(.mx-wait, .mx-torepos) { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 16px; cursor: pointer; }
 .mx-wait[hidden], .mx-torepos[hidden], .mx-clear[hidden], .mx-passed[hidden], .mx-paste[hidden] { display: none; }
 .mx-wait { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.mx-wait small { color: inherit; opacity: .82; }
+.mx .mx-wait .mx-t > small { color: inherit; }
 .mx .mx-wait .mx-n { background: var(--md-on-primary-container); color: var(--md-primary-container); }
 :is(.mx, .mx-sheet, .mx-block, .mx-menu) svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :is(.mx, .mx-sheet, .mx-block) .btn svg { width: 18px; height: 18px; stroke-width: 2; }
@@ -65,6 +69,8 @@ input.mx-switch:checked::before { inset-block-start: 4px; inset-inline-start: 24
 
 /* the list */
 .mx-bar { position: sticky; top: 0; z-index: 5; background: var(--mgs-page, var(--md-surface)); padding-block: 6px; margin-block: -2px; }
+.mx-bar::before { content: ''; position: absolute; inset-inline: -8px; inset-block-end: 100%; height: 8px; background: inherit; }
+html.pc .mx-bar::before { height: 26px; }
 html.pc .mx-bar { background: var(--mgs-page, var(--desk-sheet, var(--md-surface))); }
 .mx.pc .mx-bar { padding-block-start: 0; }
 .mx-find { display: flex; align-items: center; gap: 10px; height: 48px; padding-inline: 16px 4px; border-radius: 24px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
@@ -131,7 +137,7 @@ html:not(.pc) .mx-note .btn, html:not(.pc) .mx-acts .btn, html:not(.pc) .mx-row 
 .mx-acts > .btn { flex: 1 1 auto; }
 html.pc .mx-acts > .btn { flex: 0 0 auto; }
 .mx-block .mx-acts { justify-content: center; }
-.mx-lines { display: grid; }
+.mx-lines { display: grid; grid-template-columns: minmax(0, 1fr); }
 .mx-line { display: flex; align-items: center; gap: 14px; min-height: 56px; padding-block: 8px; width: 100%; }
 .mx-set { cursor: pointer; }
 .mx-act { border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: 14px; padding-inline: 6px; margin-inline: -6px; width: calc(100% + 12px); }
@@ -142,6 +148,8 @@ html.pc .mx-acts > .btn { flex: 0 0 auto; }
 .mx-pick { flex-wrap: wrap; }
 .mx-input { display: flex; align-items: center; gap: 4px; height: 48px; padding-inline: 14px 2px; border-radius: 14px; background: var(--md-surface-container-high); }
 .mx-input .icon-btn { width: 44px; height: 44px; }
+.mx-input .icon-btn[hidden] { display: none; }
+.mx-over { background: var(--md-surface-container-high); border-radius: 16px; padding-inline: 16px; box-sizing: border-box; }
 .mx-done { opacity: 0; display: grid; color: var(--md-primary); transition: opacity .15s; }
 .mx-done.in { opacity: 1; }
 .mx-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -176,6 +184,10 @@ html.pc .mx-item { min-height: 38px; font-size: 14px; }
 /* (A name in another script stands under its site, at the page's own edge.) */
 :is(.mx-site-row, .mx-torepos) :is(b, small) { text-align: match-parent; }
 .mx-site-row .mx-main > small { white-space: normal; }
+.mx-site-row .mx-main > small.mx-asks { color: var(--md-on-surface); }
+.mx-site-row > .mx-out { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; color: var(--md-primary); font-size: 13.5px; font-weight: 600; }
+.mx-out svg { width: 18px; height: 18px; }
+.mx-waits .mx-rows > h3 { margin: 18px 6px 4px; font-size: 14px; font-weight: 650; color: var(--md-on-surface-variant); }
 html[dir='rtl'] :is(.mx-site-row, .mx-wait, .mx-torepos) > svg:last-child { transform: scaleX(-1); }
 .mx-walk { display: grid; gap: 14px; }
 .mx-walk p { margin: 0; line-height: 1.5; color: var(--md-on-surface-variant); }

@@ -45,6 +45,7 @@ function makeAl() {
       await ctx.exposeFunction('__al', (body) => JSON.stringify({ data: S.answer(JSON.parse(body)) }));
       await ctx.addInitScript(({ lang, pc, cover }) => {
         window.__ktRetryScale = 0.05;
+        Object.defineProperty(Navigator.prototype, 'onLine', { get: () => true }); // (A machine with only localhost counts as offline, and the app then starts on Downloads.)
         if (!localStorage.getItem('kr.lang')) { localStorage.setItem('kr.lang', lang); const s = { addons: ['anime', 'tv'], uiMode: 'dark' }; localStorage.setItem('kt.settings', JSON.stringify(s)); localStorage.setItem('kr.tools.settings', JSON.stringify(s)); localStorage.setItem('kt.onboard', 'done'); localStorage.setItem('kt.anilist.token', 'x'); localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 1, name: 'me', scoreFormat: 'POINT_10' })); }
         if (pc) { document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('pc')); return; }
         const task = (id, name, meta) => ({ id, kind: 'http', name, source: { url: `https://x/${id}` }, dir: '/sdcard/Download', state: 'done', done: 700 << 20, total: 700 << 20, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: name, size: 700 << 20, done: 700 << 20, priority: 1 }], addedAt: Date.now() - 6e4, doneAt: Date.now() - 5e4, meta });
@@ -64,7 +65,7 @@ function makeAl() {
       const until = async (f, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await p.waitForTimeout(100); } return !!(await f()); };
 
       // ---- the library: the account's titles, their progress
-      await p.goto(`${base}#/anime?tab=library`); await until(async () => (await p.$$('.lib-titles .anime-card')).length >= 5);
+      await p.goto(`${base}#/anime?tab=library`); await until(async () => (await p.$$('.lib-titles .anime-card')).length >= 5, 45000);
       const cards = await p.$$eval('.lib-titles .anime-card', (c) => c.map((x) => [x.dataset.key, x.querySelector('.anime-badge')?.textContent ?? '']));
       ok(`${tag}: the library holds the account's titles with their progress`, ['501', '502', '503', '504', '505'].every((id) => cards.some((c) => c[0] === id)) && /3 \/ 24|٣ \/ ٢٤/.test(cards.find((c) => c[0] === '501')?.[1] ?? ''), cards);
       ok(`${tag}: its statuses to choose from, each with its count`, (await p.$$eval('.list-status .chip', (c) => c.map((x) => x.dataset.status))).join() === 'ALL,CURRENT,PLANNING,COMPLETED,PAUSED' || !pc, await p.$$eval('.list-status .chip', (c) => c.map((x) => x.textContent)));

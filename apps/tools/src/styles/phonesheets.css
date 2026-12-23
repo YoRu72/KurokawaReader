@@ -57,7 +57,7 @@ html:not(.pc) .opt-sheet.files-menu .files-menu-rows { border-radius: 22px; back
 
 /* ---- Settings, a phone's first page: captions over the bands, each band a card. */
 .kset-phone-cap { margin: 14px 24px 6px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--md-primary); letter-spacing: .01em; }
-.kset-rail-phone .kset-phone-group { display: flex; flex-direction: column; gap: 4px; margin-inline: 12px; }
+.kset-rail-phone .kset-phone-group { display: flex; flex-direction: column; gap: 4px; margin-inline: 16px; }
 .kset-rail-phone .kset-phone-group > .kset-rail-band { margin-inline: 0; }
 .kset-rail-phone .kset-phone-group > .kset-rail-band + .kset-rail-band { margin-block-start: 0; }
 .kset-rail-phone .kset-phone-group .kset-rail-category.is-flat { background: var(--md-surface-container); border-radius: 6px; }
@@ -65,9 +65,9 @@ html:not(.pc) .opt-sheet.files-menu .files-menu-rows { border-radius: 22px; back
 .kset-rail-phone .kset-phone-group > .kset-rail-band:last-child .kset-rail-category { border-end-start-radius: 22px; border-end-end-radius: 22px; }
 .kset-rail-phone .kset-phone-group .kset-rail-category:active { background: color-mix(in srgb, var(--md-on-surface) 10%, var(--md-surface-container)); }
 @media (hover: none) { .kset-rail-phone .kset-phone-group .kset-rail-category:hover { background: var(--md-surface-container); } }
-.kset-rail-phone > .kset-rail-me { margin: 0 12px 4px; background: var(--md-surface-container); border-radius: 22px; }
+.kset-rail-phone > .kset-rail-me { margin: 0 16px 4px; background: var(--md-surface-container); border-radius: 22px; }
 /* A band's pages and a search's finds: one card of rows. */
-.kset-rail-phone .kset-category-pages, .kset-rail-phone .kset-rail-results { margin-inline: 12px; padding: 4px 0; border-radius: 22px; background: var(--md-surface-container); }
+.kset-rail-phone .kset-category-pages, .kset-rail-phone .kset-rail-results { margin-inline: 16px; padding: 4px 0; border-radius: 22px; background: var(--md-surface-container); }
 .kset-rail-phone .kset-rail-results > .kset-rail-band-title { margin: 10px 16px 4px; color: var(--md-primary); }
 /* (A band's line of what is inside: up to two lines, never cut short mid-word on a narrow phone.) */
 .kset-rail-phone .kset-phone-group .kset-rail-where { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

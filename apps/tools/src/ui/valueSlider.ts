@@ -15,6 +15,8 @@ export interface ValueSliderOpts {
   format?: (v: number) => string;
   /** A tap on the value opens a number field (size, delay…). */
   typed?: boolean;
+  /** What a typed (or set) value may be when that is wider or finer than the slider's own; its thumb then stands at the nearest place. */
+  typedRange?: { min: number; max: number; step: number };
   onInput: (v: number) => void;
   /** After a change is done (released, typed, reset). */
   onChange?: (v: number) => void;
@@ -36,7 +38,7 @@ export const fmt = {
   plain: (v: number): string => localDigits(Number(v.toFixed(2))),
 };
 export function valueSlider(o: ValueSliderOpts): ValueSlider {
-  const show = o.format ?? fmt.plain; let cur = snapTo(o.value, o.min, o.max, o.step);
+  const show = o.format ?? fmt.plain; const r = o.typedRange ?? o; const fit = (v: number) => snapTo(v, r.min, r.max, r.step); let cur = fit(o.value);
   const input = h('input', { type: 'range', min: String(o.min), max: String(o.max), step: String(o.step), value: String(cur), 'aria-label': o.label }) as HTMLInputElement;
   const val = h(o.typed ? 'button' : 'output', { class: 'kt-vs-val', dir: 'ltr', ...(o.typed ? { type: 'button', 'aria-label': `${o.label}: ${t('vsType')}` } : { 'aria-hidden': 'true' }) }, show(cur));
   const reset = h('button', { type: 'button', class: 'icon-btn small kt-vs-reset', 'aria-label': `${t('reset')}: ${o.label}`, title: t('reset'), hidden: true }, icon('undo'));
@@ -44,17 +46,17 @@ export function valueSlider(o: ValueSliderOpts): ValueSlider {
   const head = h('span', { class: 'kt-vs-head' }, h('span', { class: 'kt-vs-label' }, o.label, o.hint ? h('small', { class: 'src' }, o.hint) : null), ends);
   const el = h('div', { class: `field kt-vs${o.cls ? ` ${o.cls}` : ''}` }, head, input);
   const paint = () => { val.textContent = show(cur); input.setAttribute('aria-valuetext', show(cur)); reset.hidden = o.def === undefined || Math.abs(cur - o.def) < o.step / 2; };
-  const set = (v: number, from: 'drag' | 'done' = 'done') => { cur = snapTo(v, o.min, o.max, o.step); if (Number(input.value) !== cur) input.value = String(cur); paint(); o.onInput(cur); if (from === 'done') o.onChange?.(cur); };
+  const set = (v: number, from: 'drag' | 'done' = 'done') => { cur = fit(v); if (Number(input.value) !== cur) input.value = String(cur); paint(); o.onInput(cur); if (from === 'done') o.onChange?.(cur); };
   input.addEventListener('input', () => set(Number(input.value), 'drag'));
   input.addEventListener('change', () => o.onChange?.(cur));
   reset.addEventListener('click', () => { if (o.def !== undefined) set(o.def); });
   if (o.typed) val.addEventListener('click', () => {
-    const box = h('input', { type: 'number', class: 'kt-vs-edit', inputmode: 'decimal', dir: 'ltr', min: String(o.min), max: String(o.max), step: String(o.step), value: String(cur), 'aria-label': o.label }) as HTMLInputElement;
+    const box = h('input', { type: 'number', class: 'kt-vs-edit', inputmode: 'decimal', dir: 'ltr', min: String(r.min), max: String(r.max), step: String(r.step), value: String(cur), 'aria-label': o.label }) as HTMLInputElement;
     let done = false; const end = (keep: boolean) => { if (done) return; done = true; if (keep && box.value.trim() !== '') set(Number(box.value)); box.replaceWith(val); paint(); };
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } });
     box.addEventListener('blur', () => end(true));
     val.replaceWith(box); box.focus(); box.select();
   });
   paint();
-  return { el, input, set: (v) => { cur = snapTo(v, o.min, o.max, o.step); input.value = String(cur); paint(); }, value: () => cur };
+  return { el, input, set: (v) => { cur = fit(v); input.value = String(cur); paint(); }, value: () => cur };
 }

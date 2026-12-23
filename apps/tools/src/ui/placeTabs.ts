@@ -23,6 +23,7 @@ export function innerPlaces(id: string, env: PlaceEnv): InnerPlace[] {
       ...(env.mal ? [{ key: 'mal', text: 'MyAnimeList', icon: 'bookmarkAdd', path: '/anime?tab=mal' }] : []),
       tab('/anime', 'library', 'animeLibrary', 'library'), ...(app ? [tab('/anime', 'downloads', 'navDownloads', 'download')] : []), ...(env.anilist ? [tab('/anime', 'diary', 'animeDiary', 'chart')] : [])];
     case 'tv': return [tab('/tv', 'discover', 'tvDiscover', 'star'), tab('/tv', 'browse', 'tvBrowse', 'grid'), tab('/tv', 'schedule', 'animeSchedule', 'clock'), tab('/tv', 'watchlist', 'tvWatchlist', 'bookmark'), ...(app ? [tab('/tv', 'disk', 'dskTab', 'storage'), tab('/tv', 'downloads', 'navDownloads', 'download')] : [])];
+    case 'manga': return ([['discover', 'tvDiscover', 'star'], ['library', 'animeLibrary', 'library'], ['updates', 'mgsUpdates', 'bell'], ['downloads', 'navDownloads', 'download'], ['extensions', 'mfExt', 'puzzle']] as const).map(([key, name, icon]) => ({ key, name, icon, path: `/manga/${key}` }));
     case 'videos': return [
       tab('/videos', 'phone', env.platform === 'android' ? 'videosPhone' : 'videosFiles', 'folder'), tab('/videos', 'recent', 'videosRecent', 'history'), tab('/videos', 'playlists', 'videosPlaylists', 'list'),
       ...(app ? [tab('/videos', 'shorts', 'vlShorts', 'film')] : []), tab('/videos', 'servers', 'videosServers', 'cloud'), ...(has('video') ? [tab('/videos', 'followed', 'videosFollowed', 'bell')] : [])];

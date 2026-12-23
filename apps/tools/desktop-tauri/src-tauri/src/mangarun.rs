@@ -347,9 +347,34 @@ pub fn hello(data: &Path, vault: &[u8; 32], ua: &str, version: &str, code: u64, 
 pub fn let_in(status: i32) -> bool {
     (200..300).contains(&status) || status == 404
 }
-/// The cookie by which a site knows a reader who has passed its check.
-pub fn is_pass(name: &str) -> bool {
-    name == "cf_clearance"
+/// The cookie by which a site knows a reader who has passed its check. `passes`: how those of the check that stands there
+/// begin, as the engine says (site-checks.json); a check without a cookie of a known name has none.
+pub fn is_pass(name: &str, passes: &[String]) -> bool {
+    let n = name.to_ascii_lowercase();
+    passes.iter().any(|p| !p.is_empty() && n.starts_with(p.as_str()))
+}
+
+/// How it stands with a site's window, looked at from outside.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Through {
+    No,
+    Yes,
+    /// Nothing outside tells: the engine asks the site once whether it answers now.
+    Ask,
+}
+/// `sure`: the check was sent as a refusal, so that a page that loads as it should is the site's own. A check that is sent
+/// like any other page (a proof of work with 200, a picture with 202) is over when its own cookie is there, or when the
+/// site, asked again after a further page (`loads`; `asked`: how often already), answers.
+pub fn through(status: i32, sure: bool, new_pass: bool, loads: u32, asked: u32) -> Through {
+    if !let_in(status) {
+        Through::No
+    } else if sure || new_pass {
+        Through::Yes
+    } else if loads > 1 && asked < 3 {
+        Through::Ask
+    } else {
+        Through::No
+    }
 }
 
 #[cfg(test)]
@@ -419,7 +444,19 @@ mod tests {
     #[test]
     fn let_in_or_not() {
         assert!(let_in(200) && let_in(404) && !let_in(403) && !let_in(503) && !let_in(0) && !let_in(429));
-        assert!(is_pass("cf_clearance") && !is_pass("session"));
+        let p = vec!["cf_clearance".to_string(), "techaro.lol-anubis-auth".to_string()];
+        assert!(is_pass("cf_clearance", &p) && is_pass("Techaro.lol-anubis-auth-for-x", &p) && !is_pass("techaro.lol-anubis-cookie-verification", &p) && !is_pass("session", &p));
+        assert!(!is_pass("cf_clearance", &[]) && !is_pass("session", &[String::new()]));
+    }
+
+    #[test]
+    fn a_check_that_looks_like_a_page_is_not_taken_for_the_site() {
+        // Sent as a refusal: the first page that loads as it should.
+        assert_eq!([through(403, true, false, 1, 0), through(200, true, false, 2, 0), through(404, true, false, 2, 0)], [Through::No, Through::Yes, Through::Yes]);
+        // Sent with 200: it loads as it should itself. Its cookie, or the site's word after a further page.
+        assert_eq!([through(200, false, false, 1, 0), through(200, false, true, 1, 0), through(200, false, false, 2, 0)], [Through::No, Through::Yes, Through::Ask]);
+        // Asked three times at most, and never while a refusal stands there.
+        assert_eq!([through(200, false, false, 9, 3), through(403, false, true, 2, 0), through(0, false, false, 0, 0)], [Through::No, Through::No, Through::No]);
     }
 
     /// A program that stands in for the engine (a shell script in the place of java).

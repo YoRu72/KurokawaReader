@@ -2,7 +2,7 @@
 // stands — coming, here, behind a check, not to be had —, by its name; the words for it; and «Get».
 import { t, localDigits } from '../i18n';
 import { toast } from '../ui/dom';
-import { subsetsFor, normFamily } from '../player/fontNet/normalise';
+import { subsetsFor, normFamily } from '../../../../shared/font-ts/normalise';
 import { tryFont, wearTried, triedFont, keepTried, type Tried } from '../player/fontNet/tryout';
 
 export type Try = { state: 'coming'; percent?: number; stop: AbortController } | { state: 'ready'; font: Tried } | { state: 'check'; host: string } | { state: 'no'; why: 'notFound' | 'offline' | 'tooBig' | 'broken' | 'failed' };

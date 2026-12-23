@@ -6,10 +6,12 @@ coroutines = "1.11.0"
 serialization = "1.13.0"
 okhttp = "5.5.1"
 xmlutil = "1.0.2"
+quickjs = "1.1.4"
 twelvemonkeys = "3.15.3"
 
 [libraries]
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-phone = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 json-okio = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json-okio", version.ref = "serialization" }
 protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "serialization" }
@@ -24,7 +26,9 @@ injekt = { module = "uy.kohesive.injekt:injekt-core", version = "1.16.1" }
 xml-core = { module = "io.github.pdvrieze.xmlutil:core", version.ref = "xmlutil" }
 xml = { module = "io.github.pdvrieze.xmlutil:serialization", version.ref = "xmlutil" }
 quickjs-jvm = { module = "app.cash.quickjs:quickjs-jvm", version = "0.9.2" }
-quickjs-desk = { module = "io.github.dokar3:quickjs-kt-jvm", version = "1.1.4" }
+quickjs-desk = { module = "io.github.dokar3:quickjs-kt-jvm", version.ref = "quickjs" }
+quickjs-phone = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjs" }
+r8 = { module = "com.android.tools:r8", version = "9.6.3" }
 imageio-jpeg = { module = "com.twelvemonkeys.imageio:imageio-jpeg", version.ref = "twelvemonkeys" }
 imageio-webp = { module = "com.twelvemonkeys.imageio:imageio-webp", version.ref = "twelvemonkeys" }
 apksig = { module = "com.android.tools.build:apksig", version = "9.5.3" }

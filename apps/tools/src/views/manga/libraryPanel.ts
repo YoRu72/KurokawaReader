@@ -5,7 +5,7 @@ import type { Strings } from '../../i18n/en';
 import { clear, h, icon, iconButton } from '../../ui/dom';
 import { categories } from '../../manga/library';
 import { wordsShown } from '../../manga/policy';
-import { BADGES, choices, FLAGS, filtersOn, kindName, KINDS, LAYOUTS, noFilter, shelfPrefs, SORTS, tagKey, turn, type ShelfFilter, type ShelfPrefs, type ShelfRow, type Sort, type Tri } from '../../manga/shelf';
+import { BADGES, choices, FLAGS, filtersNow, filtersOn, kindName, KINDS, LAYOUTS, noFilter, shelfPrefs, SORTS, tagKey, turn, type ShelfFilter, type ShelfPrefs, type ShelfRow, type Sort, type Tri } from '../../manga/shelf';
 import { tagById, tagName } from '../../manga/tags';
 import { button, isPc, iso, langName, num, nWorks, segmented, switchRow, triChip } from './libraryUi';
 
@@ -55,7 +55,7 @@ export function shelfPanel(o: PanelOpts): { el: HTMLElement; /** What is left an
       section(t('mlCats'), sw('tabs', t('mlTabs'), p.tabs, (q, on) => ({ ...q, tabs: on })), ...(p.tabs ? [sw('counts', t('mlCounts'), p.counts, (q, on) => ({ ...q, counts: on }))] : []))];
   }
   function draw(force = false): void {
-    const p = shelfPrefs.get(), [n, all] = o.shown(), rows = o.rows(); const next = JSON.stringify([part, p, o.tab(), rows.length, getLang(), rows.filter((r) => r.unread).length, rows.filter((r) => r.downloaded).length, rows[0]?.sourceNames.length, categories()]); if (!force && next === sig) { said(n, all, p); return; } sig = next;
+    const p = filtersNow(shelfPrefs.get()), [n, all] = o.shown(), rows = o.rows(); const next = JSON.stringify([part, p, o.tab(), rows.length, getLang(), rows.filter((r) => r.unread).length, rows.filter((r) => r.downloaded).length, rows[0]?.sourceNames.length, categories()]); if (!force && next === sig) { said(n, all, p); return; } sig = next;
     const box = scroller(), y = box?.scrollTop ?? 0, held = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('[data-id]')?.dataset.id; const inside = el.contains(document.activeElement); for (const b of head.querySelectorAll<HTMLElement>('[data-id]')) { b.setAttribute('aria-pressed', String(b.dataset.id === part)); b.setAttribute('aria-checked', String(b.dataset.id === part)); }
     body.replaceChildren(...(part === 'filter' ? filter(p) : part === 'sort' ? sort(p) : show(p))); if (inside && held) (body.querySelector<HTMLElement>(`[data-id="${CSS.escape(held)}"] input, button[data-id="${CSS.escape(held)}"]`))?.focus({ preventScroll: true }); if (box) box.scrollTop = y; said(n, all, p);
   }

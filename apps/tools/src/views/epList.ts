@@ -3,7 +3,7 @@
 // opened at the next episode. Loaded with those pages only (their chunks), never at start.
 import { h, icon, iconButton } from '../ui/dom';
 import { t, localDigits } from '../i18n';
-import { getSettings, updateSettings } from '../settings';
+import { getSettings } from '../settings';
 import { hiddenKeys, withHidden, spoilerMaskFor, agoUnit, progressMap, type SpoilerMask, type EpProgress, type Mem } from '../tv/epLogic';
 
 /* ---------- hidden episodes ---------- */
@@ -18,13 +18,6 @@ export function setHidden(show: string, season: number, ep: number, on: boolean)
 /* ---------- order ---------- */
 export type EpSort = 'oldest' | 'newest';
 export const epSort = (): EpSort => (getSettings().epSort === 'newest' ? 'newest' : 'oldest');
-/** The order button: oldest or newest first, kept for every show. */
-export function sortButton(changed: () => void): HTMLElement {
-  const s = epSort();
-  const b = h('button', { type: 'button', class: 'chip small ep-sort', 'aria-label': s === 'newest' ? t('epSortNewest') : t('epSortOldest'), title: t('epSortHint'),
-    onclick: () => { updateSettings({ epSort: s === 'newest' ? 'oldest' : 'newest' }); changed(); } }, icon('sort'), h('span', null, s === 'newest' ? t('epSortNewest') : t('epSortOldest')));
-  b.dataset.sort = s; return b;
-}
 
 /* ---------- search ---------- */
 /** The search box (number or title) — in the page's direction, not the text's, so its padding stays clear of the count
@@ -39,6 +32,7 @@ export function searchBox(onQuery: (q: string) => void): { el: HTMLElement; inpu
   const clear = iconButton('close', t('epSearchClear'), () => { input.value = ''; fire(); input.focus(); });
   const el = h('div', { class: 'ep-search' }, icon('search'), input, count, clear);
   const fire = () => { el.classList.toggle('has', !!input.value.trim()); const at = input.selectionStart; const had = document.activeElement === input; onQuery(input.value); if (had && document.activeElement !== input) { input.focus(); try { input.setSelectionRange(at, at); } catch { /* none */ } } };
+  el.hidden = true; // (behind the list's search button: views/titleHead.ts)
   return { el, input, value: () => input.value, setCount: (n) => { count.textContent = n === null ? '' : t('psFound', { n: localDigits(n) }); } };
 }
 
@@ -76,6 +70,11 @@ export async function progressOf(by: { anilistId: number } | { imdbId: string })
     : 'anilistId' in by ? (m.anilistId === by.anilistId ? String(m.episode) : null)
       : m.imdbId === by.imdbId && m.season !== undefined ? `${m.season}:${m.episode}` : null);
 }
+/** How much of a film was watched (0–1), by its tt id. */
+export async function shareOf(imdbId: string): Promise<number> {
+  const P = await import('../player/prefs'); const m = (Object.values(P.memories()) as Mem[]).filter((x) => x.imdbId === imdbId && x.episode === undefined).sort((a, b) => b.at - a.at)[0];
+  const r = m?.duration && !m.watched ? m.pos / m.duration : 0; return r > 0.02 && r < 0.93 ? r : 0;
+}
 /** The words of an episode's progress for its row: «Watched 3 d ago», or «40% watched · 2 h ago»; '' for none. */
 export function progressWords(p: EpProgress | undefined, seenAt: number | undefined, seen: boolean): string {
   if (seen || p?.watched) { const at = Math.max(seenAt ?? 0, p?.watched ? p.at : 0); return at ? t('epWatchedAgo', { ago: agoText(at) }) : ''; }
@@ -95,11 +94,17 @@ export function keepHeights(body: HTMLElement, change: () => void): void {
   const rowsOf = (): HTMLElement[] => [...body.querySelectorAll<HTMLElement>('.ep-row')]; const key = (r: HTMLElement): string => r.dataset.se ?? r.dataset.ep ?? '';
   const old = rowsOf(); if (!old.length || document.documentElement.classList.contains('pc')) { change(); return; }
   const cs = getComputedStyle(old[old.length - 1]); const pad = [cs.paddingTop, cs.paddingBottom, cs.borderTopWidth, cs.borderBottomWidth].reduce((a, x) => a + (parseFloat(x) || 0), 0);
+  // (The row at the top of the screen stays where it is too: with its cards replaced the browser has nothing left to hold
+  // on to, and each redraw — a download's step, a video starting — moved the page up by a little more than a row.)
+  const sc = scroller(old[0]); const top = !sc || sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top; const y0 = sc?.scrollTop ?? 0;
+  const seen = y0 > 0 ? old.find((r) => { const b = r.getBoundingClientRect(); return b.bottom > top && b.top < innerHeight; }) : undefined; const held = seen && { key: key(seen), y: seen.getBoundingClientRect().top };
   const was = new Map(old.map((r) => [key(r), r.offsetHeight - pad])); change();
   for (const r of rowsOf()) { const hh = was.get(key(r)); if (hh && hh > 0) r.style.setProperty('contain-intrinsic-height', `auto ${hh}px`); }
+  const now = held && rowsOf().find((r) => key(r) === held.key); if (!sc || !now) return;
+  const off = now.getBoundingClientRect().top - held.y; if (Math.abs(off) > 1) sc.scrollTop += off;
 }
 
-/* ---------- opened at the next episode ---------- */
+/* ---------- opened at the next episode (off until it is turned on: the head's button says which one is next) ---------- */
 /** The nearest scrolling box of an element. */
 const scroller = (el: HTMLElement): HTMLElement | null => { for (let x = el.parentElement; x; x = x.parentElement) { const o = getComputedStyle(x).overflowY; if ((o === 'auto' || o === 'scroll') && x.scrollHeight > x.clientHeight) return x; } return document.scrollingElement as HTMLElement | null; };
 /** Scrolls a page's list to one row once, the first time it is drawn — not when the reader has already scrolled — and
@@ -114,7 +119,7 @@ export function autoScroller(root: HTMLElement): { go: (sel: string | null) => v
   return {
     go: (sel) => {
       // (A card about where the series was left, at the top — views/recap.ts —: the page stays there.)
-      if (done || getSettings().epAutoScroll === false || root.querySelector('.rcp-slot.due')) return; if (!sel) return; done = true;
+      if (done || getSettings().epAutoScroll !== true || root.querySelector('.rcp-slot.due')) return; if (!sel) return; done = true;
       requestAnimationFrame(() => { const row = root.querySelector<HTMLElement>(sel); const sc = row && scroller(row); if (!row || !sc || sc.scrollTop > 240) return; hold = { sel, until: performance.now() + 4000 }; align(); requestAnimationFrame(align); }); // (again once the rows now near the screen have their real height)
     },
     again: () => { if (hold) requestAnimationFrame(align); },

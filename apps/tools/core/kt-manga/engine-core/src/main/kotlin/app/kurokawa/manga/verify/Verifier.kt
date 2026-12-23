@@ -48,6 +48,9 @@ class Verifier(private val mostBytes: Long = 64L * 1024 * 1024, private val most
             if (!runCatching { file.readBytes().contentEquals(bytes) }.getOrDefault(false)) throw IOException("${entry.pkg}: the file cannot be read", e)
             // SecurityException, a broken archive, a signature that cannot be read: all the same to whoever asked.
             throw Fault(FaultKind.UNTRUSTED, "${entry.pkg}: the file is not what was signed", cause = e)
+        } catch (e: NoSuchMethodError) {
+            // (Android 8 lacks what it takes to read the oldest kind of signature. A file that has no newer one cannot be checked there.)
+            throw Fault(FaultKind.UNTRUSTED, "${entry.pkg}: signed in a way this device cannot check", cause = e)
         }
         if (manifest.pkg != entry.pkg) refuse("${entry.pkg}: the file is another extension (${manifest.pkg})")
         if (manifest.code != code) refuse("${entry.pkg}: the file is version ${manifest.code}, not $code")

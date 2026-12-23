@@ -96,6 +96,7 @@ async function pc(br, port) {
   });
   const hash = () => p.evaluate(() => location.hash || '#/');
   await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.waitForFunction(() => !!window.__ktBack); await p.waitForTimeout(200);
+  await p.click('.rail-fab'); await p.waitForSelector('.fab-menu'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); covered.add('menu'); ok('[pc] Esc closes the + menu (a phone has it as a sheet)', !(await p.$('.fab-menu')) && (await hash()) === '#/');
   await p.click('.downloads-view .topbar button[data-icon="check"]'); await p.waitForSelector('.downloads-view.selecting');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok('[pc] Esc leaves the selection', !(await p.$('.downloads-view.selecting')));
   await p.click('.downloads-view .topbar button[data-icon="check"]'); await p.waitForSelector('.downloads-view.selecting');

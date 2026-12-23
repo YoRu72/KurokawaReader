@@ -71,11 +71,13 @@ final class KtBrowserNav {
         void now(List<String> l, int index) {
             int n = l.size(), had = at; if (index < 0 || index >= n) return;
             // (The list is full: its oldest page fell off when this one came.)
+            // (Its own address changed where it stands: still the page the user touched.)
+            boolean stays = had == index && n == urls.size() && KtWebRules.hostOf(l.get(index)).equals(KtWebRules.hostOf(urls.get(index)));
             boolean slid = had == index && n == urls.size() && n >= 50 && index == n - 1 && !l.get(index).equals(urls.get(index)) && l.get(index - 1).equals(urls.get(index));
             if (slid) { pass.set(index, !touched); pass.remove(0); pass.add(false); }
             else if (index == had + 1 && had >= 0 && n == index + 1 && !(urls.size() > index && urls.get(index).equals(l.get(index)))) { pass.set(had, !touched); while (pass.size() > index) pass.remove(pass.size() - 1); pass.add(false); }
             while (pass.size() > n) pass.remove(pass.size() - 1); while (pass.size() < n) pass.add(false);
-            urls.clear(); urls.addAll(l); at = index; touched = false;
+            urls.clear(); urls.addAll(l); at = index; if (!stays || slid) touched = false;
         }
         int at() { return at; }
         /** The page Back goes to; -1: none left. */

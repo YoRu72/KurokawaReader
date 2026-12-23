@@ -79,7 +79,7 @@ class IndexStore(
         return listed + (if (stopped(r)) k.list + k.left else k.left).mapNotNull(kept)
     }
 
-    private fun build() = Catalogue(on().map(::of), choice.pins, { Triple(it.repo.id, it.pkg, it.code) in distrusted }, fits)
+    private fun build(without: String? = null) = Catalogue(on().filter { it.id != without }.map(::of), choice.pins, { Triple(it.repo.id, it.pkg, it.code) in distrusted }, fits)
     private fun choose(c: Choice) { choice = c; choiceFile.replaceWith(json.encodeToString(c)); catalogue = build() }
 
     fun catalogue(): Catalogue = catalogue
@@ -165,9 +165,12 @@ class IndexStore(
     /** Those of [l] that would be used in place of one that is here, were it added now. */
     @Synchronized fun replaced(l: Listing): List<ExtensionEntry> {
         val id = idOf(l.url)
+        val others by lazy { build(without = id) }
         return l.list.filter { e ->
             val had = catalogue.copies(e.pkg).filter { it.repo.id != id }
-            had.isNotEmpty() && choice.pins[e.pkg]?.let { p -> had.any { it.repo.id == p } } != true && had.all { catalogue.better(e, it) }
+            // (No other repository has the package: it may still bring a source that another package has here.)
+            if (had.isEmpty()) return@filter e.sources.any { s -> others.of(s.id)?.let { others.claim(e) < others.claim(it) } == true }
+            choice.pins[e.pkg]?.let { p -> had.any { it.repo.id == p } } != true && had.all { catalogue.better(e, it) }
         }
     }
 

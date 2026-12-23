@@ -4,7 +4,8 @@
 import { h, icon, openSheet, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { freeSpace } from '../downloads/freeSpace';
-import { countOf, stagesCss, type StageSection } from './stages';
+import { countOf, type StageSection } from './stages';
+import { stagesCss } from './stagesCss';
 
 export interface AddEntry { /** Said at the ends of a range. */ no: number | null; label: string; /** Its volume or season. */ part?: string; seen: boolean }
 export interface Measured { count: number; bytes: number; have: number; missing: number }
@@ -14,7 +15,7 @@ export interface AddAsk {
   /** The ones ticked in the list. */ picked?: number[];
   /** How a volume or a season is called on its button and aloud. */ part?: { short(p: string): string; name(p: string): string };
   measure(ix: number[]): Measured;
-  /** «English · best release», one tap away from the choice (told again once changed). */ how?: { icon: string; text(): string; open(changed: () => void): void };
+  /** «English · best release», one tap away from the choice (told again once changed). */ how?: { icon: string; text(): string; open(changed: () => void, ix: number[], close: () => void): void };
   missing?(n: number): string;
   add(ix: number[], what: Kind): Promise<unknown>;
   /** The sheet that follows says what is added. */ quiet?: boolean;
@@ -60,13 +61,13 @@ export function openAddSheet(a: AddAsk): void {
   }
 
   /* ---------- how, what stands in the way, and the button ---------- */
-  const how = a.how ? h('button', { type: 'button', class: 'stg-how', 'aria-haspopup': 'dialog', onclick: () => a.how!.open(() => { seen.clear(); draw(); }) }, icon(a.how.icon), h('span', { class: 'grow', dir: 'auto' }), h('span', { class: 'ch' }, t('stgChange'))) : null;
+  const how = a.how ? h('button', { type: 'button', class: 'stg-how', 'aria-haspopup': 'dialog', onclick: () => a.how!.open(() => { seen.clear(); draw(); }, set(on), () => sh.close()) }, icon(a.how.icon), h('span', { class: 'grow', dir: 'auto' }), h('span', { class: 'ch' }, t('stgChange'))) : null;
   const lacks = h('p', { class: 'stg-note', hidden: true }, icon('info'), h('span')), room = h('p', { class: 'stg-note why', role: 'status', hidden: true }, icon('alert'), h('span'));
   const go = h('button', { type: 'button', class: 'btn primary' }, icon('download'), h('span')) as HTMLButtonElement;
   go.addEventListener('click', () => { const v = m(on); go.disabled = true; void a.add(set(on), on).then(() => { sh.close(); if (!a.quiet) toast(t('stgAdded', { what: countOf(a.section, v.count) })); }).catch(() => { go.disabled = false; toast(t('stgAddFail'), 'error', 5000); }); });
   let frame = 0; const soon = (): void => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
   const draw = (): void => {
-    for (const [k, b] of rows) { const v = m(k); b.setAttribute('aria-checked', String(k === on)); b.tabIndex = k === on ? 0 : -1; b.lastElementChild!.textContent = !v.count && v.have && !v.missing ? t('stgAllHere') : said(v); }
+    for (const [k, b] of rows) { const v = m(k); b.setAttribute('aria-checked', String(k === on)); b.tabIndex = k === on ? 0 : -1; b.lastElementChild!.textContent = v.count ? said(v) : v.have && !v.missing ? t('stgAllHere') : '—'; b.classList.toggle('none', !v.count); }
     range.hidden = on !== 'part'; const v = m(on); const note = v.missing && a.missing ? a.missing(v.missing) : ''; lacks.hidden = !note; lacks.lastElementChild!.textContent = note;
     const tight = free >= 0 && v.count > 0 && v.bytes > free - 200e6; room.hidden = !tight; if (tight) room.lastElementChild!.textContent = t('stgNoRoom', { free: formatBytes(free), size: formatBytes(v.bytes) });
     if (how) how.querySelector('.grow')!.textContent = a.how!.text(); go.disabled = !v.count; go.lastElementChild!.textContent = v.count ? `${t('download')} · ${said(v)}` : v.have && !v.missing ? t('stgAllHere') : t('download');

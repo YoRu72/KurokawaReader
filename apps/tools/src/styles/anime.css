@@ -30,14 +30,28 @@
 .sched-time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.4em; flex: none; white-space: nowrap; }
 .sched-row img, .sched-noimg { width: 40px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; background: var(--md-surface-container-high); }
 .sched-until { font-size: 12px; color: var(--md-primary); font-weight: 500; white-space: nowrap; }
-/* The entry */
-.anime-head { position: relative; border-radius: var(--sh-xl); overflow: hidden; background: var(--md-surface-container-low); }
-.anime-banner { width: 100%; height: 150px; object-fit: cover; display: block; mask-image: linear-gradient(#000 40%, transparent); -webkit-mask-image: linear-gradient(#000 40%, transparent); }
-.anime-head-row { display: flex; gap: 16px; padding: 16px; margin-top: -60px; position: relative; align-items: flex-end; }
-.anime-banner + .anime-head-row .anime-cover.big { box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
-.anime-head:not(:has(.anime-banner)) .anime-head-row { margin-top: 0; align-items: flex-start; }
-.anime-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.anime-head-text h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: -.015em; }
+/* The entry: the wide picture (or the cover, blurred) behind the page's top to its edges, under a bar that is clear until
+   the name has gone up under it; the cover beside the name; what is done with it below. (Its place and size are here, not
+   with the page's own styles: the page has them while it waits — ui/titleWait.ts, ui/cardGrow.ts.) */
+.anime-entry-view { --th-bar: calc(var(--topbar-h) + var(--safe-top, 0px)); } html.pc .anime-entry-view { --th-bar: 0px; } /* (A computer's page begins under its bar: the name leaves at the page's own edge.) */
+.anime-entry-view > .body { position: relative; isolation: isolate; }
+.anime-head { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: end; pointer-events: none; }
+.anime-head > *, .anime-head-row > * { pointer-events: auto; } .anime-head-row { display: contents; }
+.anime-banner { position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: 330px; object-fit: cover; display: block; opacity: .62; -webkit-mask-image: linear-gradient(#000 12%, rgb(0 0 0 / .55) 52%, transparent); mask-image: linear-gradient(#000 12%, rgb(0 0 0 / .55) 52%, transparent); }
+.anime-banner.soft { filter: blur(26px) saturate(1.15); opacity: .5; }
+.anime-head .anime-cover.big { width: 116px; box-shadow: 0 6px 22px rgb(0 0 0 / .32); border-radius: 12px; }
+.anime-head :is(.tv-actions, .tw-acts) { grid-column: 1 / -1; }
+html.pc .anime-banner { height: 400px; }
+@media (min-width: 700px) {
+  .anime-head { column-gap: 26px; grid-template-rows: 1fr auto; } .anime-head .anime-cover.big { width: 168px; }
+  .anime-head-row > :first-child { grid-row: 1 / span 2; } .anime-head :is(.tv-actions, .tw-acts) { grid-column: 2; }
+}
+@media (min-width: 700px) and (max-height: 480px) { .anime-head .anime-cover.big { width: 132px; } }
+.anime-head-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+/* (Over the wide picture: the words keep their edge on a pale part of it.) */
+.anime-head-text { text-shadow: 0 0 2px var(--md-surface), 0 0 6px var(--md-surface), 0 0 14px var(--md-surface); } .anime-head-text .src { color: var(--md-on-surface); }
+.anime-head-text h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; } [dir='rtl'] .anime-head-text h2 { letter-spacing: 0; line-height: 1.4; }
+@media (min-width: 700px) { .anime-head-text h2 { font-size: 34px; line-height: 1.15; } }
 .anime-head-text p { margin: 0; }
 .chip.small { height: 28px; padding: 0 10px; font-size: 12px; }
 .anime-track .track-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -51,7 +65,7 @@
 .card-head h3 { margin: 0; }
 .ep-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--md-outline-variant); }
 .ep-row:first-of-type { border-top: 0; }
-.ep-row.future { opacity: .6; }
+.ep-row.future { opacity: .72; }
 .ep-row.seen .ep-title { color: var(--md-on-surface-variant); }
 .ep-num { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-high); font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
 .ep-row.seen .ep-num { background: var(--md-primary-container); color: var(--md-on-primary-container); }
@@ -159,9 +173,8 @@ html.pc .sheet-actions .cut-burn { min-height: 40px; }
 /* (Watched episodes on a phone: a button to a line, or «Delete the watched ones» broke over three.) */
 html:not(.pc) .kt-ep-dels > .btn { flex-basis: 200px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { transform: scaleX(-1); }
+html[dir='rtl'] .season-head .icon-btn svg { transform: scaleX(-1); }
 .list-status { margin-bottom: 12px; }
-.ep-ranges { padding: 4px 0 8px; }
 .market-sheet .sheet-body { gap: 10px; }
 .market-list { max-height: 55vh; overflow: auto; }
 .market-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; vertical-align: middle; margin-inline-start: 4px; }
@@ -255,7 +268,7 @@ html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { tra
 .ep-row .ep-prog { margin-top: 5px; max-width: 260px; } .task-bar.paused i { background: var(--md-outline); }
 .ep-sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; } .ep-sheet-head img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; }
 .ep-sheet-prog { display: grid; gap: 4px; margin: 0 0 8px; }
-.ep-sheet .dest-row .grow { display: grid; gap: 2px; text-align: start; } .ep-sheet .dest-row.primary { background: var(--md-primary-container); color: var(--md-on-primary-container); border-radius: 14px; }
+.ep-sheet .sheet-body > button.dest-row { grid-template-columns: 24px minmax(0, 1fr); min-height: 56px; padding-inline: 14px; } .ep-sheet .dest-row > svg { justify-self: center; } .ep-sheet .dest-row .grow { display: grid; gap: 2px; text-align: start; } .ep-sheet .dest-row.primary { background: var(--md-primary-container); color: var(--md-on-primary-container); border-radius: 14px; } .ep-sheet .dest-row.primary .src { color: inherit; opacity: .9; }
 .watch-card .task-bar { margin-top: 8px; }
 /* Anime search: filters */
 .anime-filter-btn { flex: none; } .anime-active { margin: 4px 0 8px; } .anime-active .chip svg { width: 13px; height: 13px; margin-inline-start: 4px; fill: none; stroke: currentColor; stroke-width: 2.4; }
@@ -322,12 +335,15 @@ html.pc .tf-cat > summary { min-height: 40px; }
 .anime-more:not([hidden]):is(.waiting, :has(svg)) { display: flex; align-items: center; gap: 8px; }
 html:not(.pc) .anime-more { min-height: 48px; }
 .anime-more .mini-spinner { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: net-spin .9s linear infinite; }
-.anime-active:empty, .dc-hero-box.away, .dc-hero-box.away ~ .dc-rail[data-state="failed"]:has(> .dc-row:empty) { display: none; }
+.anime-active:empty, .dc-hero-box.away > *, .dc-hero-box.away ~ .dc-rail:is([data-state="failed"], [data-state="offline"]):has(> .dc-row:empty) { display: none; }
+/* (Offline: the reason in the hero's room, and the rows that wait keep theirs, unseen — back online nothing moves.) */
+.dc-hero-box.says { position: relative; } .dc-hero-box.says > .dc-hero, .dc-hero-box.says ~ .dc-rail[data-state="offline"]:has(> .dc-row:empty) { visibility: hidden; }
+.dc-hero-box.says > .net-fail { position: absolute; inset: 0; box-sizing: border-box; padding: 16px; justify-content: center; }
 .genre-start { display: flex; gap: 8px; margin-top: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .genre-start::-webkit-scrollbar { display: none; } .genre-start:empty { min-height: 40px; } html:not(.pc) .genre-start .chip { min-height: 48px; }
 /* (A mouse cannot swipe a line whose bar is hidden: on a computer the genres go on to the next line.) */
 html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 /* The library */
-.lib-head { align-items: center; margin-bottom: 8px; } .lib-h { margin: 14px 0 8px; font-size: 15px; }
+.lib-head { align-items: center; margin-bottom: 8px; } .lib-signin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; } .lib-signin > .btn { flex: none; margin-inline-start: -12px; } .lib-h { margin: 14px 0 8px; font-size: 15px; }
 .cont-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
 .cont-card { all: unset; cursor: pointer; flex: none; width: 240px; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px; background: var(--md-surface-container); scroll-snap-align: start; }
 .cont-card img { width: 52px; height: 74px; object-fit: cover; border-radius: 8px; } .cont-card .grow { display: grid; gap: 2px; min-width: 0; } .cont-card .anime-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -693,6 +709,7 @@ html:not(.pc) .ne-all span { display: none; }
 .studio-text { position: relative; padding: 18px 20px; color: #fff; }
 .studio-text h2 { margin: 0 0 4px; font-size: 28px; font-weight: 850; }
 .studio-text p { margin: 0; font-weight: 600; opacity: .9; }
+html[dir='rtl'] .studio-text :is(h2, p) { text-align: right; } /* (A Latin name keeps its direction, but stands at the page's start.) */
 .studio-link { color: var(--md-primary); font-weight: 600; text-decoration: none; }
 .studio-box:empty { display: none; }
 .studio-box .dc-rail { margin-bottom: 8px; }
@@ -707,6 +724,13 @@ body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-head h3 { font-size
 body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
 body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
 body:has(> .kt-player:where(:not(.kt-mini))) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
+body:has(> .kt-player) > .sheet { max-width: 560px; max-height: 62vh; }
+@media (orientation: portrait) { html:not(.pc) body:has(> .kt-player) > .sheet.kt-menu-tall { max-height: 86vh; } }
+body:has(> .kt-player) > .sheet .sheet-head { padding-block: 2px; padding-inline: 18px 8px; }
+body:has(> .kt-player) > .sheet .sheet-head h3 { font-size: 16px; }
+body:has(> .kt-player) > .sheet .sheet-body { padding: 4px 12px 10px; font-size: 14px; line-height: 1.45; }
+body:has(> .kt-player) > .sheet .dest-row { padding: 7px 10px; gap: 10px; font-size: 14px; }
+body:has(> .kt-player) > .sheet .ep-num { width: 30px; height: 30px; border-radius: 8px; font-size: 13px; }
 @media (orientation: landscape) {
   body:has(> .kt-player:where(:not(.kt-mini))) > .sheet, html.pc body:has(> .kt-player:where(:not(.kt-mini))) > .sheet { inset: 0 0 0 auto; margin: 0; width: min(420px, 50vw); max-width: none; height: 100%; max-height: none; border-radius: var(--sh-xl) 0 0 var(--sh-xl); padding-bottom: 0; animation: side-in-rtl var(--dur-long) var(--ease-emph-decel); }
   /* (PLY2b: the side panel ends above the phone's navigation area — its rows never scroll under it.) */
@@ -761,7 +785,7 @@ html.pc .kt-fp-btn:hover { background: rgb(255 255 255 / .12); }
 .sp-box { width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--md-outline); display: grid; place-items: center; }
 .sp-row.on .sp-box { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
 .sp-box svg { width: 14px; height: 14px; }
-.sp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-name { min-width: 0; overflow-wrap: anywhere; }
 .sp-row small { white-space: nowrap; }
 
 /* The volume slider is a computer's (styles/playerpc.css); a phone has its gestures. */
@@ -1009,7 +1033,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-chip.s-gone { background: var(--md-error-container); color: var(--md-on-error-container); }
 .ep-row .ep-prog { margin-top: 3px; }
 .ep-summary { margin: 2px 0 8px; font-variant-numeric: tabular-nums; }
-.ep-filters { display: flex; align-items: center; gap: 6px; padding: 8px 0 4px; }
 .ep-extras { margin-top: 10px; border-top: 1px solid var(--md-outline-variant); padding-top: 8px; }
 .ep-extras summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--md-on-surface-variant); }
 .ep-extra-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
@@ -1031,10 +1054,6 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-search .ep-search-n { position: absolute; inset-inline-end: 52px; font-variant-numeric: tabular-nums; }
 .ep-search .icon-btn { position: absolute; inset-inline-end: 0; }
 .ep-search:not(.has) .ep-search-n, .ep-search:not(.has) .icon-btn { display: none; }
-.ep-filters { flex-wrap: wrap; }
-.ep-filters .chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
-.ep-filters .chip { display: inline-flex; align-items: center; gap: 6px; }
-html:not(.pc) .ep-filters .chip { min-height: 48px; }
 .ep-row.hidden-ep { opacity: .55; }
 /* (How much of an episode was watched: a thin bar at the foot of its picture.) */
 .ep-pic .ep-watch { position: absolute; inset-inline: 0; bottom: 0; height: 4px; background: rgb(0 0 0 / .45); }
@@ -1091,9 +1110,6 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
    with a gap at a phone's width, never against the card's edge. */
 .pack-sheet .row-actions { gap: 12px; }
 .anime-episodes > .card-head { flex-wrap: wrap; row-gap: 10px; column-gap: 10px; }
-.anime-episodes > .card-head .ep-dl-pair { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
-html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
-.anime-episodes > .card-head > .btn { flex: none; }
 /* (A file with no audio track and the like: a small notice under the player's top bar — player.ts notice().) */
 .kt-notice { position: absolute; top: calc(64px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(90vw, 520px); padding: 10px 18px; border-radius: 999px; background: rgba(18, 20, 24, 0.82); color: #f1f3f6; font-size: 14px; line-height: 1.4; text-align: center; pointer-events: none; }
 .kt-notice[hidden] { display: none; }
@@ -1107,7 +1123,9 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .kt-level.left { right: auto; left: max(10px, env(safe-area-inset-left), min(48px, calc(50% - 170px))); }
 .kt-level[hidden] { display: none; }
 /* (Sideways on a phone — a short screen —: a shorter track, and in from the edge past the chips at the bar's ends (the custom skip «+85»), still clear of the centre buttons.) */
-@media (max-height: 420px) { .kt-level { right: max(72px, env(safe-area-inset-right)); } .kt-level.left { right: auto; left: max(72px, env(safe-area-inset-left)); } .kt-level .kt-level-track { height: 72px; } .kt-level { padding: 8px 4px; gap: 6px; } }
+@media (max-height: 420px) { .kt-level { right: max(72px, env(safe-area-inset-right)); } .kt-level.left { right: auto; left: max(72px, env(safe-area-inset-left)); } .kt-level .kt-level-track { height: 72px; } .kt-level { padding: 8px 4px; gap: 6px; }
+  /* (With «Auto» on it: no taller than without, clear of the bottom row on a 360 px high screen.) */
+  .kt-level.with-auto { padding: 4px; gap: 4px; } .kt-level.with-auto .kt-level-track { height: 48px; } }
 .kt-level-icon svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .kt-level-track { position: relative; width: 32px; height: 120px; border-radius: 16px; background: rgb(255 255 255 / .25); overflow: hidden; animation: kt-level-grow .15s ease-out; }
 @keyframes kt-level-grow { from { width: 22px; } }
@@ -1254,14 +1272,21 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .net-host { position: relative; }
 /* A show's page: the loader's place takes no room once the page is there; a part that did not come, on one line. */
 .entry-net .net-box:empty, .al-more-host .net-box:empty { display: none; }
+/* (A show opens at its next episode: the thin line stays at the screen's top edge, not at the page's.) */
+.entry-net.net-host:has(> .net-bar) { position: sticky; top: 0; z-index: 3; }
 .al-threads .net-box, .al-comments .net-box { display: flex; flex-direction: column; }
 .al-part-fail { padding-top: 0; }
 .al-parts.net-fail { padding-top: 22px; }
+/* (In the filters: beside the button, not a page of its own.) */
+.tf-fail.net-fail { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; } .tf-fail > .src { flex: 1; min-width: 0; font-size: 14px; }
 /* The cards of a show's page stand apart, whatever holds them (the head and a part's own place are no cards). */
 .anime-entry > .anime-head + .card, .anime-entry > .rcp-slot > .card, .anime-entry > .rcp-slot + .card, .anime-entry > .rcp-slot + .al-more-host > .net-box > .card, .anime-entry > .al-more-host + .card, .anime-entry > .card + .al-more-host > .net-box > .card, .anime-entry > .dc-rail + .card, .anime-entry > .dc-rail + .al-more-host > .net-box > .card { margin-top: 14px; }
-.anime-entry .entry-wait { display: grid; gap: 14px; }
-.entry-wait .kc-pic { width: 120px; flex: none; aspect-ratio: 2 / 3; }
+.anime-entry .entry-wait { display: grid; gap: 22px; }
+@media (min-width: 700px) { .entry-wait .kc-pic { width: 168px; } }
+.entry-wait .kc-pic { width: 116px; border-radius: 12px; flex: none; aspect-ratio: 2 / 3; }
 .entry-wait .kc-skel-lines { align-content: start; padding-top: 6px; gap: 10px; }
+.tw-acts { display: grid; gap: 14px; margin-top: 16px; } .tw-acts .tw-go { width: 100%; height: 52px; border-radius: 26px; } .tw-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; justify-items: center; padding-block: 8px 14px; } .tw-row > .kc-skel-bar { width: 52px; height: 30px; }
+@media (min-width: 700px) { .tw-acts { grid-template-columns: 230px auto; align-items: center; justify-content: start; gap: 18px; } .tw-row { padding-block: 0; gap: 32px; } }
 .al-part-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .al-part-fail > .hint { flex: 1 1 220px; margin: 0; }
 .al-parts h3 { overflow-wrap: anywhere; }
@@ -1335,6 +1360,8 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 .sub-badges .lang-badge { min-width: 34px; height: 24px; border-radius: 8px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .sub-badge { height: 24px; padding: 0 8px; }
 .sub-badge.pack { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+:is(.sub-badge, .kt-subsheet .pcx-sp-tag, .kt-exact).exact { background: var(--md-primary); color: var(--md-on-primary); }
+.kt-exact { display: inline-block; margin-inline-end: 6px; padding: 0 6px; border-radius: 5px; font: 700 11px/1.6 var(--font-ui); }
 .sub-other-head { margin: 16px 4px 4px; color: var(--md-on-surface-variant); }
 .sub-preview { margin: 0 8px 10px; padding: 10px 12px; border-radius: 12px; background: var(--md-surface-container); display: flex; flex-direction: column; gap: 4px; }
 .sub-preview[hidden] { display: none; }
@@ -1352,7 +1379,7 @@ html:not(.pc) .anime-episodes > .card-head .btn.small { padding-inline: 11px; }
 /* (S13, Harbor's) A small green dot while a subtitle is on — not over the count of the ones found. */
 .kt-player.kt-sub-on:not(.no-subdot) button[data-icon="subtitles"]:not(:has(.kt-dot))::after { content: ''; position: absolute; top: 9px; inset-inline-end: 9px; width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .45); pointer-events: none; }
 .kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/16px var(--font-ui); text-align: center; pointer-events: none; }
-.kt-auto-row { gap: 12px; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; } .kt-auto-row .name { overflow-wrap: anywhere; }
+.kt-auto-row { gap: 12px; width: 100%; box-sizing: border-box; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; text-align: start; } .kt-auto-row .name { overflow-wrap: anywhere; }
 .kt-auto-wait { display: flex; align-items: center; gap: 8px; }
 /* «Sync to speech» in the subtitles sheet: the button (≥ 40 px, 48 on a phone), the app's own bar, the result line with its Undo. */
 .kt-sync { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
@@ -1491,6 +1518,8 @@ html.pc .kt-fs-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--m
 .stream-group-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; min-height: 28px; }
 .stream-group-head b { font: 600 13px/1.3 var(--font-ui); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stream-group-head small { margin-inline-start: auto; }
+.stream-site { margin-inline-start: auto; flex: none; }
+@media (pointer: coarse) { .stream-site { min-height: 48px; } }
 .stream-group-error { color: var(--md-error); text-align: end; overflow-wrap: anywhere; }
 .stream-skel { height: 52px; margin: 2px 8px; border-radius: 12px; background: var(--md-surface-container-high); position: relative; overflow: hidden; }
 .stream-skel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--md-on-surface) 8%, transparent) 50%, transparent 70%); transform: translateX(-100%); animation: kc-shimmer 1.3s linear infinite; }
@@ -1655,7 +1684,7 @@ html.pc .stream-filters { flex-wrap: wrap; row-gap: 6px; }
 .stream-chipset { display: contents; }
 .stream-filters .chip { flex: none; white-space: nowrap; }
 html:not(.pc) .stream-filters .chip.small { min-height: 40px; height: 40px; padding-inline: 14px; }
-.stream-filters .stream-chipset + .stream-chipset:not(:empty)::before { content: ''; flex: none; width: 1px; height: 22px; background: var(--md-outline-variant); margin-inline: 2px; }
+.stream-filters .stream-chipset:not(:empty) ~ .stream-chipset:not(:empty)::before { content: ''; flex: none; width: 1px; height: 22px; background: var(--md-outline-variant); margin-inline: 2px; }
 .stream-tools .stream-sort { flex: none; max-width: 46%; }
 html:not(.pc) .stream-tools .stream-sort { min-height: 48px; }
 .stream-group-head.fold { width: 100%; background: none; border: 0; color: inherit; text-align: start; cursor: pointer; border-radius: 10px; min-height: 40px; padding-block: 4px; }
@@ -1678,6 +1707,7 @@ html.pc .stream-resume { min-height: 44px; }
 .stream-tools .stream-sort { flex: 1 1 0; width: auto; min-width: 0; }
 html.pc .stream-tools .stream-sort { flex: 0 1 auto; }
 .stream-tools .stream-refresh { flex: none; }
+.stream-again { display: flex; width: fit-content; margin: 0 auto; }
 /* (PL1) Settings → Player → Shortcuts (src/player/keyRows.ts) */
 .kt-keys-box .row-actions { align-items: center; }
 .kt-keys-box .search-input { flex: 1 1 200px; min-width: 0; }
@@ -1785,6 +1815,8 @@ html.pc .stream-filters { row-gap: var(--tap-gap, 8px); }
 .kt-sleep-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .kt-sleep-left { font-variant-numeric: tabular-nums; color: var(--md-primary); }
 .kt-sleep-cancel[hidden] { display: none; }
+.kt-sleep-track { display: flex; align-items: center; gap: 4px; } .kt-sleep-track > input { flex: 1 1 0; min-width: 0; } .kt-sleep-track > .icon-btn { flex: none; width: 48px; height: 48px; }
+.kt-vs-sleep .kt-vs-val { min-width: 5.6em; }
 .kt-audio-search, .kt-pl-search { width: 100%; box-sizing: border-box; margin: 0 0 8px; }
 .kt-audiolist { display: grid; gap: 6px; margin-bottom: 8px; }
 /* (The delay's value as wide as «−100.0 s» from the start: its hint never rewraps under a moving thumb.) */
@@ -1896,6 +1928,11 @@ html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }
 /* (S8) Auto-sync: «Apply automatically» nested under its switch. */
 .kt-autosync-head { margin: 14px 4px 2px; }
 .kt-autosync-more { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 2px solid var(--md-outline-variant); }
+/* «Skip silences» (player/silenceRows.ts): its choices under the switch, as the autosync ones. */
+.kt-silence-more { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 2px solid var(--md-outline-variant); }
+.kt-silence-more .kt-silence-saved { margin: 4px 0 8px; font-weight: 500; }
+.kt-silence small.src { color: var(--md-on-surface-variant); opacity: 1; }
+.kt-silence-ways button { flex: 1; min-height: 48px; }
 /* (S7) The sync pill on a phone (a computer's is in playerpc.css): the same nine places, clear of the bars. */
 html:not(.pc) .kt-player .pcx-offset { position: absolute; z-index: 30; pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity 100ms ease-out, transform 100ms ease-out; }
 html:not(.pc) .kt-player .pcx-offset.on { opacity: 1; transform: none; transition-duration: 150ms; }
@@ -1960,6 +1997,8 @@ html:not(.pc) .kt-player .kt-sb-done { background: var(--md-primary); color: var
 html:not(.pc) .kt-player .kt-sb-icon { width: 48px; border-radius: 999px; background: rgb(255 255 255 / .08); } html:not(.pc) .kt-player .kt-sb-icon[hidden] { display: none; }
 html:not(.pc) .kt-player .kt-sv { position: absolute; z-index: 45; top: calc(var(--safe-top, 0px) + 56px); inset-inline: 10px; display: flex; flex-direction: column; align-items: center; color: #fff; font: 400 14px var(--font-ui); pointer-events: none; }
 html:not(.pc) .kt-player .kt-sv > * { pointer-events: auto; }
+/* (Upright, the tools stand in a second row under the title: the verdict below them, no button covered.) */
+@media (max-width: 600px) and (orientation: portrait) { html:not(.pc) .kt-player .kt-sv { top: calc(var(--safe-top, 0px) + 128px); } }
 html:not(.pc) .kt-player .kt-sv :where(button) { all: unset; box-sizing: border-box; cursor: pointer; }
 html:not(.pc) .kt-player .kt-sv-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 999px; background: rgb(24 25 28 / .95); font-weight: 600; box-shadow: 0 10px 30px -12px rgb(0 0 0 / .7); }
 html:not(.pc) .kt-player .kt-sv-chip[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
@@ -2010,6 +2049,8 @@ html:not(.pc) .kt-player .kt-sv-ack { display: flex; align-items: center; gap: 6
 .kt-subsheet .pcx-sp-qwrap { position: relative; flex: 1 1 200px; min-width: 0; display: flex; }
 .kt-subsheet .pcx-sp-qwrap .pcx-pop-search { flex: 1; min-width: 0; padding-inline-end: 0; }
 .pcx-sp-qwrap .pcx-pop-search-in::-webkit-search-cancel-button { display: none; }
+/* (A Latin title in the Arabic search field stands at its left: a margin there too.) */
+html[dir='rtl'] .kt-subsheet .pcx-sp-qwrap .pcx-pop-search-in { padding-left: 12px; }
 .kt-subsheet .pcx-sp-search .pcx-sp-back { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 999px; color: var(--md-on-surface-variant); }
 .kt-subsheet .pcx-sp-search .pcx-sp-back[hidden] { display: none; }
 .kt-subsheet .pcx-sp-suggest { position: absolute; inset-inline: 0; top: calc(100% + 6px); z-index: 6; max-height: 320px; overflow-y: auto; padding: 6px; border-radius: 16px; background: var(--md-surface-container-highest); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); }
@@ -2051,16 +2092,8 @@ html:not(.pc) .kt-player .kt-sv-ack { display: flex; align-items: center; gap: 6
 /* (S11) Settings → Player → Subtitles: Harbor's sections, each a heading and its line. */
 .kt-subsec { margin-top: 18px; } .kt-subsec-head { margin: 0 4px 2px; }
 html:not(.pc) .kt-player .pcx-offset { z-index: 46; } html:not(.pc) .kt-player .pcx-offset-in { padding: 6px 14px; border-radius: 999px; background: rgb(0 0 0 / .62); filter: none; }
-/* (A show's other seasons: one row of chips that scrolls sideways, «Season n» over its title.) */
-.ep-franchise { margin: 4px 0 8px; }
-.ep-franchise .label { display: block; margin-bottom: 4px; color: var(--md-on-surface-variant); font-size: 12px; }
-.ep-franchise-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
-.ep-franchise-row .chip.ep-season { flex: none; flex-direction: column; align-items: flex-start; justify-content: center; height: auto; min-height: 48px; max-width: 220px; padding: 4px 14px; gap: 0; line-height: 1.25; }
-.ep-franchise-row .chip.ep-season small { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
-.ep-franchise-row .chip.ep-season.on small { color: inherit; }
 .ep-search .ep-search-in::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
 /* (A phone: a series row's watched share and when on a line of its own under the date, so it is never cut off.) */
-@media (max-width: 600px) { .tv-entry .ep-row .src .ep-seen-when { display: block; overflow: hidden; text-overflow: ellipsis; } .tv-entry .ep-row .src .ep-seen-when .ep-sep { display: none; } }
 /* The stream list's recommended row (Harbor's primary card): its own band, the pick's star and tier, the quality
    tags the text gives (a cinema copy plain and outlined, HDR, the release, the audio), a film's kind of copy. */
 .stream-rec { background: color-mix(in srgb, var(--md-primary) 7%, transparent); border-radius: 14px; border-top: 0; margin-bottom: 6px; }
@@ -2120,7 +2153,7 @@ html:not(.pc) .plex-picks .video-folder { min-height: 56px; }
 .al-tag .al-tag-rank { margin-inline-start: 6px; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
 .al-tag.spoil { background: var(--md-error-container, var(--md-surface-container-high)); color: var(--md-on-error-container, var(--md-on-surface)); }
 .al-tag-reveal svg { width: 14px; height: 14px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 2; }
-.anime-entry .dc-rail { margin-top: 4px; }
+.anime-entry .dc-rail { margin-top: 22px; }
 .al-donut { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .al-donut-pic { position: relative; width: 128px; height: 128px; flex: none; }
 .al-donut-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
@@ -2172,6 +2205,7 @@ html:not(.pc) .rc-head h2 { font-size: 16px; } html:not(.pc) .rc-today { padding
 html:not(.pc) .rc-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } html:not(.pc) .rc-filters::-webkit-scrollbar { display: none; } .rc-filters > .chip { flex: none; }
 .rc-head .icon-btn { width: 48px; height: 48px; flex: none; } html:not(.pc) .rc-today { min-height: 48px; } .rc-today:disabled { opacity: .45; }
 .rc-note { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rc-note.bad { padding: 10px 14px; border-radius: var(--sh-lg); background: var(--md-surface-container-high); color: var(--md-on-surface); } .rc-note.bad > svg { flex: none; width: 20px; height: 20px; } .rc-note.bad > span { flex: 1 1 180px; min-width: 0; }
 .rc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .rc-wd { text-align: center; font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; padding-bottom: 2px; }
 .rc-wd:dir(rtl) { font-size: 11px; }
@@ -2367,7 +2401,15 @@ html.pc .kt-player.kt-mini.kt-corner > .kt-stage { cursor: pointer; }
 html.pc .kt-minibar.corner { inset-inline: auto 20px; bottom: 20px; inline-size: clamp(300px, 26vw / var(--kz, 1), 420px); max-width: none; block-size: 66px; border-radius: 0 0 16px 16px; padding: 4px 6px 4px 14px; box-shadow: 0 14px 36px rgb(0 0 0 / .45); }
 html.pc[dir="rtl"] .kt-minibar.corner { inset-inline: 20px auto; }   /* (the bar itself is left to right) */
 html.pc .kt-minibar.corner .kt-mini-btns .icon-btn { inline-size: 40px; block-size: 40px; min-inline-size: 40px; }
-html.pc.kt-corner-on body { padding-bottom: 0; }
+html.pc.kt-corner-on body { padding-bottom: 0; --corner-w: clamp(300px, 26vw / var(--kz, 1), 420px); --corner-h: calc(var(--corner-w) * 9 / 16 + 86px); }
+/* (Nothing stays under it: a page scrolls its last rows clear of it; what floats at the same foot stands beside it or over it.) */
+html.pc.kt-corner-on.kt-corner-on .view.view > .body { padding-block-end: calc(var(--corner-h) + 24px); }
+html.pc.kt-corner-on.kt-corner-on .view.downloads-view > .body { padding-block-end: 0; }
+html.pc.kt-corner-on .view.downloads-view > .body > .task-list { margin-block-end: calc(var(--corner-h) - 10px); }
+html.pc.kt-corner-on .view.downloads-view .dl-status { padding-inline-end: calc(var(--corner-w) + 32px); }
+html.pc.kt-corner-on body :is(.select-bar, .ep-selbar, .pick-bar) { inset-inline-end: calc(var(--corner-w) + 32px); }
+html.pc.kt-corner-on body :is(.dl-float, .get-card) { bottom: calc(var(--corner-h) + 12px); }
+html.pc.kt-corner-on .files-view.pcx-details .files-selbar { bottom: calc(var(--corner-h) + 12px); }
 .kt-mini-line { position: absolute; inset-inline: 0; top: 0; height: 3px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .kt-mini-fill { display: block; height: 100%; width: 0; background: var(--md-primary, #8ab4f8); }
 .kt-mini-open { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -2424,3 +2466,17 @@ html.pc .kt-chan-chips .chip, html.pc .kt-engine-chips .chip { min-height: 36px;
 .kt-lua-row .row-btns { display: flex; align-items: center; gap: 12px; flex: none; }
 .kt-lua-row .row-btns .btn { min-height: 48px; }
 .kt-engine-rows > .field > span > small { display: block; margin-top: 2px; }
+/* The one line over a list of releases (streamList.ts sourceLine): what a tap does or the order, then the search by another
+   name and the choices, each unfolding under it. */
+.src-line { display: flex; align-items: center; gap: var(--tap-gap, 8px); margin-bottom: 8px; } .src-line > .grow { flex: 1; min-width: 0; }
+.src-line .pick-btn { width: 100%; min-height: 48px; } .src-line .icon-btn.on { color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 14%, transparent); }
+.src-mode { flex-wrap: nowrap; max-width: 360px; } .src-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; } .src-mode svg { width: 18px; height: 18px; flex: none; }
+html.pc .src-mode button { min-height: 40px; }
+html:not(.pc) .src-name .torrent-name > .btn > .btn-label { display: none; } html:not(.pc) .src-name .torrent-name { padding-bottom: 0; } html:not(.pc) .src-name .torrent-name > .search-input { height: 48px; }
+.src-panel[hidden] { display: none !important; } .src-panel { margin-bottom: 8px; }
+html:not(.pc) .stream-filters.src-panel { flex-wrap: wrap; overflow: visible; row-gap: var(--tap-gap, 8px); } html:not(.pc) .stream-filters.src-panel .chip.small { min-height: 48px; }
+html:not(.pc) .stream-filters.src-panel .stream-chipset:not(:empty) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); flex: 1 1 100%; } html:not(.pc) .stream-filters.src-panel .stream-chipset + .stream-chipset:not(:empty)::before { content: none; }
+html:not(.pc) .stream-filters.src-panel > :is(.stream-bd-chips, .stream-user-chips):not(:empty) { flex: 0 1 auto; }
+/* (Several releases in sight at once: their names a size smaller, no empty line under a row's last one.) */
+html:not(.pc) .stream-list .result-title { font-size: 14.5px; line-height: 1.35; } .stream-list .src { margin: 0; }
+[dir='rtl'] .torrent-list .result-row > .grow { text-align: right; } [dir='rtl'] .torrent-list .rel-tags { justify-content: flex-end; }

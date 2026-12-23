@@ -131,16 +131,18 @@ export function formatDate(ts: number | undefined): string {
   const hijri = formatHijri(new Date(ts));
   return cal === 'hijri' ? hijri : `${hijri} · ${civil}`;
 }
+/** The date with the hour, in the chosen language, digits and calendar (never the device's own). */
+export const formatDateTime = (ts: number): string => `${formatDate(ts)}${current === 'ar' ? '، ' : ', '}${new Intl.DateTimeFormat(dateLocale(), { timeStyle: 'short' }).format(new Date(ts))}`;
 
-/** Reading time as "2h 5m" (localised digits and unit). */
+/** Reading time as "2h 5m", under an hour "5 min" (localised digits and unit). */
 export function formatDuration(ms: number): string {
   const m = Math.round(ms / 60000);
-  return t('hoursMinutes', { h: Math.floor(m / 60), m: m % 60 });
+  return m < 60 ? t('minShort', { n: m }) : t('hoursMinutes', { h: Math.floor(m / 60), m: m % 60 });
 }
 
 export function formatBytes(n: number): string {
   const arabic = current === 'ar' && visualPref('sizeUnits') === 'arabic';
-  if (n < 1024) return `${localDigits(n)} ${arabic ? 'بايت' : 'B'}`;
+  if (n < 1024) return arabic ? `${localDigits(n)} بايت` : `\u2066${localDigits(n)} B\u2069`;
   const units = arabic ? ['كيلوبايت', 'ميغابايت', 'غيغابايت', 'تيرابايت'] : ['KB', 'MB', 'GB', 'TB'];
   let i = -1;
   do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
@@ -184,10 +186,25 @@ export function localDigits(n: number | string, ctx: 'data' | 'prose' = 'data'):
 
 /** A percentage as the interface writes it: «15%»; in Arabic as the locale writes it — «١٥٪», or «15٪» with Western
  *  digits (the digits by `ctx`, as localDigits), the sign where Arabic puts it whichever way the line runs. */
-export function formatPercent(p: number, ctx: 'data' | 'prose' = 'data'): string {
-  if (current !== 'ar') return `${p}%`;
-  return new Intl.NumberFormat(dateLocale(ctx), { style: 'percent', maximumFractionDigits: 0 }).format(p / 100);
+export function formatPercent(p: number, ctx: 'data' | 'prose' = 'data', decimals = 0): string {
+  if (current !== 'ar') return `${decimals ? p.toFixed(decimals) : p}%`;
+  return new Intl.NumberFormat(dateLocale(ctx), { style: 'percent', minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(p / 100);
 }
+/** A name among the interface's words, held to its own direction: bare, an English title in an Arabic line (or the other
+ *  way round) drags the count and the signs beside it to its own side. */
+export const iso = (x: string): string => `\u2068${x}\u2069`;
+/** A number with its sign, which stands on its left in Arabic too. */
+export const signed = (n: number): string => (n ? `\u2066${n > 0 ? '+' : ''}${localDigits(n)}\u2069` : localDigits(0));
+/** «A book → EPUB»: what is made of a work, the arrow pointing the way the line runs — a title sets its own line's
+ *  direction by its first letter (dir=auto), whatever the interface's is. */
+export const intoTitle = (title: string, what: string): string => `${title} ${/^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u.test(title) ? '←' : '→'} ${what}`;
+/** «Could not open this file: …», with the reason when there is one to say (an error without words is a damaged file). */
+export const openFailed = (err: unknown): string => {
+  const why = String((err as Error)?.message ?? err ?? '').trim();
+  return why && why !== 'null' ? t('openError', { error: why }) : t('fileDamaged');
+};
+/** What stands between the names of a list written out: the Arabic comma in Arabic, the plain one elsewhere. */
+export const listSep = (): string => (current === 'ar' ? '، ' : ', ');
 /** The time of day: as the device writes it, and in Arabic as the locale does («٤:٤٤ م», the digits by `ctx`). */
 export function formatClock(d: Date, ctx: 'data' | 'prose' = 'data'): string {
   if (current !== 'ar') return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(d);

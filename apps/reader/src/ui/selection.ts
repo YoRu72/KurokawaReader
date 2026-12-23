@@ -3,9 +3,9 @@
 import { isReading, withoutReadings, plainText } from './rubytext';
 export { withoutReadings, plainText };
 import { joinLine, cleanPdfText, attachMarks, findColumns, isRtlText as rtlByCount, type LinePiece } from '../pdftext';
-import { h, icon, toast, openSheet } from './dom';
+import { h, icon, toast, openSheet, type IconName } from './dom';
 import { joinColumn } from '../pdfvertical';
-import { t, isRtlText, getLang } from '../i18n';
+import { t, isRtlText, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { showDefinition, showTranslation, showReadings } from './lookup';
 import { shareText, translateWithSystem, hasSystemText } from './share';
@@ -28,6 +28,18 @@ export interface SelectionActions {
 
 export type HighlightColor = 'amber' | 'rose' | 'mint' | 'sky' | 'violet';
 export const HIGHLIGHT_COLORS: [HighlightColor, string][] = [['amber', 'var(--hl-amber, #e5c56b)'], ['rose', 'var(--hl-rose, #e58a8a)'], ['mint', 'var(--hl-mint, #7fcfa5)'], ['sky', 'var(--hl-sky, #7fb4e5)'], ['violet', 'var(--hl-violet, #b9a3e8)']];
+/** The highlight colours in a row, to pick one: the one in force ringed (`now`), each named by its place (its colour is
+ *  the reader's own choice). In the selection toolbar, and in the sheets of a highlight or a page note. */
+export function colorDots(pick: (c: HighlightColor, e: Event) => void, now?: HighlightColor): HTMLElement {
+  const row = h('div', { class: 'sel-colors', role: 'group', 'aria-label': t('highlightColors') }, ...HIGHLIGHT_COLORS.map(([id, hex], i) => {
+    const name = `${t('highlight')} ${localDigits(i + 1)}`;
+    return h('button', { type: 'button', class: 'dot', title: name, 'aria-label': name, 'aria-pressed': now ? String(id === now) : undefined, style: { background: hex }, onclick: (e: Event) => {
+      if (now) row.querySelectorAll('.dot').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+      pick(id, e);
+    } });
+  }));
+  return row;
+}
 
 
 /**
@@ -228,8 +240,8 @@ export function attachSelectionToolbar(scope: HTMLElement, actions: SelectionAct
   const build = () => {
     const act = (fn: () => void) => (e: Event) => { e.preventDefault(); e.stopPropagation(); fn(); };
     const cur = () => ({ text: state.text, range: state.range?.cloneRange() ?? document.createRange() });
-    const btn = (name: string, label: string, fn: () => void) => h('button', { type: 'button', onclick: act(fn) }, icon(name), h('span', null, label));
-    const colors = h('div', { class: 'sel-colors' }, ...HIGHLIGHT_COLORS.map(([id, hex]) => h('button', { type: 'button', class: 'dot', title: t('highlight'), 'aria-label': `${t('highlight')} ${id}`, style: { background: hex }, onclick: act(() => { const c = cur(); actions.highlight(c.range, c.text, id); document.getSelection()?.removeAllRanges(); hide(); }) })));
+    const btn = (name: IconName, label: string, fn: () => void) => h('button', { type: 'button', onclick: act(fn) }, icon(name), h('span', null, label));
+    const colors = colorDots((id, e) => { e.preventDefault(); e.stopPropagation(); const c = cur(); actions.highlight(c.range, c.text, id); document.getSelection()?.removeAllRanges(); hide(); });
     const row = h('div', { class: 'sel-row' },
       btn('copy', t('copySelected'), async () => { const { text } = cur(); try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { document.execCommand('copy'); toast(t('copied')); } hide(); }),
       btn('search', t('searchSelected'), () => { actions.search(cur().text); hide(); }),
@@ -322,7 +334,7 @@ function moreSheet(text: string, actions: SelectionActions, onClose?: () => void
   s.body.style.fontFamily = 'var(--font-ui)';
   s.body.style.fontSize = '14px';
   s.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 200 ? text.slice(0, 200) + '…' : text));
-  const item = (name: string, label: string, fn: () => void) => h('li', null, h('button', { type: 'button', onclick: () => { s.close(); fn(); } }, icon(name), label));
+  const item = (name: IconName, label: string, fn: () => void) => h('li', null, h('button', { type: 'button', onclick: () => { s.close(); fn(); } }, icon(name), label));
   const q = encodeURIComponent(text.slice(0, 300));
   const ar = isRtlText(text);
   s.body.append(h('ul', { class: 'plain-list' },

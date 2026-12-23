@@ -96,5 +96,9 @@ const dump = () => Object.fromEntries([...localStorage.m.entries()].filter(([k])
   const back = Q.importProfile(Q.exportProfile('p1'), 'Back'); Q.setActive(back.profile?.id ?? 'p1'); const there = pl.playlists().map((x) => `${x.name}:${x.items.length}`).join(); Q.removeProfile('p1'); Q.purgeGone('later still');
   ok('a profile\'s playlists go out and come in with it, and go when it is deleted', there === 'Nights:1' && localStorage.getItem('kt.playlists') === null && localStorage.getItem('kt.tv.seen') === null && pl.playlists().length === 1, { there, p1: localStorage.getItem('kt.playlists') });
 
+  // (No room for all of it: nothing is left behind, and it is not said to be imported.)
+  { const file2 = Q.exportProfile(Q.activeId()); const n0 = Q.profiles().length, k0 = localStorage.length; const set = localStorage.setItem; localStorage.setItem = function (k, v) { if (/playlists$/.test(k)) throw new Error('QuotaExceededError'); return set.call(this, k, v); };
+    const r2 = Q.importProfile(file2, 'Big'); localStorage.setItem = set; ok('import: a file the storage has no room for → said so, no half profile', r2.ok === false && r2.why === 'room' && Q.profiles().length === n0 && localStorage.length === k0, { r2, n: Q.profiles().length, k0, k: localStorage.length }); }
+
   console.log(`\n${passes} ok, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

@@ -113,18 +113,18 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   const key = `${fam.toLowerCase()}:${members.join('|')}:${scriptNow ?? ''}:${cjk ? 'cjk' : ''}`;
   if (fam && key !== setNow) {
     try {
-      const S = await import('./fontSet'); let rank = 0;
+      const S = await import('../../../../shared/font-ts/fontSet'); let rank = 0;
       // (The track's script decides which member comes first — fontSet.ts orderForScript —: its digits are then that font's.)
       const files: { m: string; bytes: Uint8Array }[] = []; for (const m of members) { const f = await familyFile(m).catch(() => null); if (f) files.push({ m, bytes: f.bytes }); }
       // (Inter after Uthman: drawn at LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. Beside another font, as it is.)
-      let fit: import('./fontSet').SetFit | undefined;
+      let fit: import('../../../../shared/font-ts/fontSet').SetFit | undefined;
       for (const { m, bytes } of [...S.orderForScript(files, scriptNow), ...(cjk ? [{ m: 'noto sans jp', bytes: cjk }] : [])]) { const b = S.intoSet(bytes, rank, fam, m === LATIN_DEFAULT.toLowerCase() ? fit : undefined);
         if (b && rank === 0 && m === UTHMAN_SUB_FONT.toLowerCase()) { const box = S.lineBox(bytes); if (box) fit = { scale: S.LATIN_BESIDE_UTHMAN, box }; } if (!b) continue; dir = (await host.put(S.setFileName(rank, fam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; rank++; }
       // (Two more families for per-run fonts — runAss.ts —: every member, Arabic first and Latin first.)
       const { RUN_FAMILY } = await import('./runAss');
       // (Inter at the same size in both — fitted to Uthman's line box when Uthman is in the set —, so a mixed line's runs match.)
       const uthBytes = files.find((f) => f.m === UTHMAN_SUB_FONT.toLowerCase())?.bytes; const uthBox = uthBytes ? S.lineBox(uthBytes) : null;
-      for (const [sc, runFam] of [['arabic', RUN_FAMILY.ar], ['latin', RUN_FAMILY.lat]] as const) { let r2 = 0; let fit2: import('./fontSet').SetFit | undefined = uthBox ? { scale: S.LATIN_BESIDE_UTHMAN, box: uthBox } : undefined;
+      for (const [sc, runFam] of [['arabic', RUN_FAMILY.ar], ['latin', RUN_FAMILY.lat]] as const) { let r2 = 0; let fit2: import('../../../../shared/font-ts/fontSet').SetFit | undefined = uthBox ? { scale: S.LATIN_BESIDE_UTHMAN, box: uthBox } : undefined;
         for (const { m, bytes } of S.orderForScript(files, sc)) { const b = S.intoSet(bytes, r2, runFam, m === LATIN_DEFAULT.toLowerCase() ? fit2 : undefined);
           if (!b) continue; dir = (await host.put(S.setFileName(r2, runFam, S.isOtf(bytes)), b).catch(() => dir)) ?? dir; r2++; } }
       if (rank) setNow = key;
@@ -133,10 +133,10 @@ async function mpvPutFonts(fam: string): Promise<string | null> {
   return dir;
 }
 /** The script of the subtitle mpv draws (fontSet.ts scriptOfLang): the set's first member follows it. */
-let scriptNow: import('./fontSet').SetScript = null;
+let scriptNow: import('../../../../shared/font-ts/fontSet').SetScript = null;
 /** The subtitle mpv draws changed language: the set ordered for its script and the renderer rebuilt, when it differs. */
 export async function mpvFontScript(lang: string | undefined, set: (name: string, value: string) => void, get?: (name: string) => Promise<string | null>): Promise<void> {
-  const { scriptOfLang } = await import('./fontSet'); const sc = scriptOfLang(lang); if (!sc || sc === scriptNow) return;
+  const { scriptOfLang } = await import('../../../../shared/font-ts/fontSet'); const sc = scriptOfLang(lang); if (!sc || sc === scriptNow) return;
   scriptNow = sc; const dir = await mpvPutFonts(effectiveFont()).catch(() => null); if (dir && !mpvDir) mpvDir = dir; mpvFontsReady(set, get);
 }
 /** (PLY2) Before mpv loads a file: its fonts put in place, and the folder and the family as open options (libass
@@ -144,7 +144,7 @@ export async function mpvFontScript(lang: string | undefined, set: (name: string
 export async function mpvOpenFonts(): Promise<Record<string, string>> {
   await refreshPlaceholder(); const fam = effectiveFont();
   // (Ordered at the open for the first subtitle language the reader wants — the track most likely picked.)
-  { const { scriptOfLang } = await import('./fontSet'); const { getSettings } = await import('../settings'); scriptNow = scriptOfLang((getSettings().subLangs ?? [])[0]) ?? scriptNow; }
+  { const { scriptOfLang } = await import('../../../../shared/font-ts/fontSet'); const { getSettings } = await import('../settings'); scriptNow = scriptOfLang((getSettings().subLangs ?? [])[0]) ?? scriptNow; }
   const dir = await mpvPutFonts(fam).catch(() => null);
   const { fontOpenOptions } = await import('./subEngine'); if (dir) mpvDir = dir;
   // (0.26.7: «Use my style» from the open on, not only after a change.)
@@ -182,7 +182,7 @@ const putBy = new Map<string, string>();
 export async function mpvFontRemove(id: string, name: string | null, families: string[], setFams: string[] = []): Promise<void> {
   const host = fontHost(); for (const f of families) putFams.delete(f.toLowerCase());
   const ref = `db:${id}`; const its = (r: string): boolean => r === ref || r.startsWith(`${ref}#`); for (const r of [...putRefs]) if (its(r)) putRefs.delete(r);
-  const S = setFams.length ? await import('./fontSet') : null; if (S) setNow = '';
+  const S = setFams.length ? await import('../../../../shared/font-ts/fontSet') : null; if (S) setNow = '';
   const sets = S ? setFams.flatMap((f) => [0, 1, 2, 3].flatMap((r) => [S.setFileName(r, f), S.setFileName(r, f, true)])) : [];
   const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => its(r)).map(([n]) => n), ...sets];
   for (const n of names) { putBy.delete(n); if (host?.remove) await host.remove(n).catch(() => undefined); }
@@ -273,7 +273,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
     const mark = (fam: string, r: HTMLElement): HTMLElement => { void SP.woffFamily(fam).then((w) => (w ? SP.markWoff(r) : ensureFace(fam).then((ok) => { if (!ok) SP.markBroken(r); }))); return r; };
     const draw = async () => {
       // (The owner's rule: the Amiri family is never offered — not from the added fonts, the fonts folder or an old choice.)
-      const { isBlocked } = await import('./fontNet/normalise'); const lib = (await F.library()).filter((x) => !isBlocked(x.families[0] ?? x.file)); const cur = getPrefs().subFont; pv.update(cur && !isBlocked(cur) ? cur : placeholderNow); const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
+      const { isBlocked } = await import('../../../../shared/font-ts/normalise'); const lib = (await F.library()).filter((x) => !isBlocked(x.families[0] ?? x.file)); const cur = getPrefs().subFont; pv.update(cur && !isBlocked(cur) ? cur : placeholderNow); const k = q.value.trim().toLowerCase(); const hit = (n: string) => !k || n.toLowerCase().includes(k);
       const known = new Set(lib.flatMap((x) => x.families)); const folder = ((await F.folderIndex().catch(() => null)) ?? []).filter((x) => x.families[0] && !known.has(x.families[0]) && !isBlocked(x.families[0]));
       const seen = new Set<string>();
       list.replaceChildren(

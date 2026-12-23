@@ -122,7 +122,7 @@ pub fn run_tool(tool: &str, version: &str, mode: &str, args: &[String], out: &mu
         return 3;
     }
     match tool {
-        "yt-dlp" => ytdlp(version, args, out, err, exe),
+        "yt-dlp" => ytdlp(version, mode, args, out, err, exe),
         "gallery-dl" => gallery(args, out, err),
         "ffmpeg" => ffmpeg(args, out, err, exe),
         "ffprobe" => ffprobe(args, out, err),
@@ -134,17 +134,60 @@ pub fn run_tool(tool: &str, version: &str, mode: &str, args: &[String], out: &mu
     }
 }
 
-const VIDEO_JSON: &str = r#"{"id":"abc","title":"Fake video","thumbnail":"https://fake.test/t.jpg","duration":12,"extractor_key":"Fake","webpage_url":"https://fake.test/watch?v=abc","uploader":"KT","subtitles":{"en":[],"ar":[]},"chapters":[{"title":"one"}],"is_live":false,"formats":[
-{"format_id":"140","url":"https://fake.test/a","vcodec":"none","acodec":"mp4a.40.2","abr":129.5,"ext":"m4a","filesize":3000},
-{"format_id":"18","url":"https://fake.test/v18","vcodec":"avc1","acodec":"mp4a.40.2","height":360,"fps":30,"tbr":500,"ext":"mp4","filesize":20000},
-{"format_id":"137","url":"https://fake.test/v137","vcodec":"avc1","acodec":"none","height":1080,"fps":30,"tbr":4000,"ext":"mp4","filesize":900000}]}"#;
-const PLAYLIST_JSON: &str = r#"{"_type":"playlist","title":"Fake list","webpage_url":"https://fake.test/playlist?list=p","entries":[{"url":"https://fake.test/watch?v=a","title":"A","duration":3,"id":"a"},{"url":"https://fake.test/watch?v=b","title":"B","duration":4,"id":"b"}]}"#;
+const VIDEO_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/video.json");
+const PLAYLIST_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/playlist.json");
+
+const SEARCH_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/search.json");
+const UPCOMING_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/upcoming.json");
+const CHANNEL_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/channel.json");
+const LIVE_JSON: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/live.json");
+/// The runs both stand-ins play (the phone's: tests/native/VideoT.java): its head says how one is written.
+const RUNS: &str = include_str!("../../../core/kt-core/src/ytdlp-fake/runs.txt");
+/// The lines of the run `name`; none: no such one.
+pub fn run_of(name: &str) -> Vec<&'static str> {
+    RUNS.lines().skip_while(|l| l.strip_prefix("== ").map(|n| n.trim() != name).unwrap_or(true)).skip(1).take_while(|l| !l.starts_with("== ")).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+/// One run played: what is written, said and left behind; its exit.
+fn play(name: &str, dir: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let here = |x: &str| x.replace("{dir}", dir.to_string_lossy().trim_end_matches(['/', '\\'])).replace('/', std::path::MAIN_SEPARATOR_STR);
+    for l in run_of(name) {
+        let (what, rest) = l.split_once(' ').unwrap_or((l, ""));
+        match what {
+            "file" => {
+                let (n, f) = rest.split_once(' ').unwrap_or(("0", rest));
+                let _ = std::fs::write(here(&format!("{{dir}}/{f}")), pattern(n.parse().unwrap_or(0), 7));
+            }
+            "progress" => {
+                let v: Vec<&str> = rest.splitn(4, ' ').collect();
+                let _ = writeln!(out, "KT|{}|{}|NA|{}|2|NA|NA|{}", v[0], v[1], v[2], here(&format!("{{dir}}/{}", v[3])));
+            }
+            "wait" => pause(rest.parse().unwrap_or(0)),
+            "err" => {
+                let _ = writeln!(err, "{}", here(rest));
+            }
+            "exit" => return rest.parse().unwrap_or(1),
+            _ => {
+                let _ = writeln!(out, "{}", rest.replace("{dir}/", &here("{dir}/")));
+            }
+        }
+        let _ = out.flush();
+    }
+    0
+}
 
 fn pause(ms: u64) {
     thread::sleep(Duration::from_millis(ms));
 }
 
-fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write, exe: &Path) -> i32 {
+/// How often a job of this kind ran in `dir` before (a file of its own counts), for the ones that fail the first time.
+fn ran_before(dir: &Path, word: &str) -> u32 {
+    let f = dir.join(format!("kt-fake-{}.txt", word));
+    let n = std::fs::read_to_string(&f).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let _ = std::fs::write(&f, (n + 1).to_string());
+    n
+}
+
+fn ytdlp(version: &str, mode: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write, exe: &Path) -> i32 {
     if args.iter().any(|a| a == "--version") {
         let _ = writeln!(out, "{}", version);
         return 0;
@@ -161,13 +204,26 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
             let how = js_runtime_seen(args, std::env::var_os("PATH"));
             if how.is_empty() {
                 let _ = writeln!(err, "WARNING: [youtube] No supported JavaScript runtime could be found. YouTube extraction without a JS runtime has been deprecated, and some formats may be missing.");
-                let _ = writeln!(out, "{}", VIDEO_JSON);
+                let _ = writeln!(out, "{}", VIDEO_JSON.trim_end());
             } else {
-                let _ = writeln!(out, "{}", VIDEO_JSON.replacen("\"Fake video\"", &format!("\"Fake video (js: {})\"", how), 1));
+                let _ = writeln!(out, "{}", VIDEO_JSON.trim_end().replacen("\"Fake video\"", &format!("\"Fake video (js: {})\"", how), 1));
             }
             return 0;
         }
-        let _ = writeln!(out, "{}", if url.contains("playlist") { PLAYLIST_JSON } else { VIDEO_JSON });
+        // (Not begun: refused as yt-dlp does, unless told not to mind the missing streams.)
+        if url.contains("upcoming") && !args.iter().any(|a| a == "--ignore-no-formats-error") {
+            let _ = writeln!(err, "ERROR: [youtube] soon0000001: Premieres in 3 hours");
+            return 1;
+        }
+        let json = match () {
+            _ if url.starts_with("ytsearch") => SEARCH_JSON,
+            _ if url.contains("upcoming") => UPCOMING_JSON,
+            _ if url.contains("onair") => LIVE_JSON,
+            _ if url.contains("/@") => CHANNEL_JSON,
+            _ if url.contains("playlist") => PLAYLIST_JSON,
+            _ => VIDEO_JSON,
+        };
+        let _ = writeln!(out, "{}", json.trim_end());
         return 0;
     }
     // A job: the folder from -P, else from the -o template's.
@@ -202,6 +258,34 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
         let _ = out.flush();
     };
     say(out, "[youtube] abc: Downloading webpage");
+    if let Some(i) = url.find("run=") {
+        let name: String = url[i + 4..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        // (A fault of the first run only: the next one goes as any other.)
+        if !run_of(&name).is_empty() && (name.starts_with("live") || ran_before(&dir, &name) == 0) {
+            return play(&name, &dir, out, err);
+        }
+    }
+    // (A release that starts, but no longer reads the site.)
+    if mode == "stale" {
+        let _ = writeln!(err, "ERROR: [youtube] abc: Unable to extract player response; please report this issue on the tracker");
+        return 1;
+    }
+    // (Faults of the first run, by a word of the address: the address expired, the connection cut, the site asks to
+    // slow down in the middle, the program ended with the app.)
+    for (word, says) in [("expired", "ERROR: unable to download video data: HTTP Error 403: Forbidden"), ("cutoff", "ERROR: [download] Got error: [Errno 104] Connection reset by peer"), ("limit", "ERROR: [youtube] abc: HTTP Error 429: Too Many Requests"), ("killed", "")] {
+        if url.contains(word) && ran_before(&dir, word) == 0 {
+            say(out, &format!("[download] Destination: {}", vs));
+            if says.is_empty() {
+                start_grandchild(exe, &dir.join("kt-fake-pids.txt"));
+            }
+            for i in 1..if says.is_empty() { 1200u64 } else { 3 } {
+                say(out, &format!("KT|{}|100000|NA|50000|2|NA|NA|{}", (i * 10_000).min(90_000), vs));
+                pause(100);
+            }
+            let _ = writeln!(err, "{}", says);
+            return 1;
+        }
+    }
     // (Two subtitles asked for, one refused by the site: a warning, and the video goes on.)
     let subs = url.contains("subs");
     let vtt = dir.join(format!("{}.en.vtt", stem));

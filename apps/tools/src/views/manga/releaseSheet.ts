@@ -9,10 +9,11 @@ import { addJobs, planOf } from '../../manga/jobs';
 import { langMatch, langTag } from '../../manga/lang';
 import { groupKey, type Choice } from '../../manga/releases';
 import type { ChapterRow, Lang, Work } from '../../manga/types';
-import { versionTags, type VerTag } from '../../manga/verTags';
 import { preferUncensored, prefersUncensored } from '../../manga/workStore';
 import { ranked, uploadsOf, type LangSpan, type Mirrors, type Spot, type Taste, type Upload } from '../../manga/workRows';
+import { partHead } from './partUi';
 import { bdiLang, face, iso, nPages, num, openBook, spanText, switchRow, type Key } from './workUi';
+import { tagRow, tagsOf } from './verTagRow';
 
 export interface PanelNow {
   work: Work; title: string; table: ChapterTable; mirrors: Mirrors; sources: ReadonlyMap<string, FeedSource>; taste: Taste;
@@ -28,7 +29,6 @@ export interface PanelDo {
   /** The whole of it: how many and how big is asked first. */ all: (row: ChapterRow) => void;
 }
 
-const TAG: Record<VerTag, Key> = { uncensored: 'mwTagUncensored', censored: 'mwTagCensored', colour: 'mwColour', 'fan-colour': 'mwEdFan', official: 'mwOfficial', fan: 'mwTagFan', digital: 'mwTagDigital', volume: 'mwTagVolume', raw: 'mwTagRaw', other: 'mwEdOther', machine: 'clsMT', paid: 'mwMaybePaid' };
 /** (Each piece in its own direction: a date after an English name stays whole in Arabic.) */
 const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).map((s) => iso(s as string)).join(' · ');
 export class ReleasePanel {
@@ -62,38 +62,37 @@ export class ReleasePanel {
       h('div', { class: 'mw-sws' },
         this.inline ? '' : switchRow(t('mwBest'), t('mwBestNote'), now.auto, (on) => { this.o.setAuto(on); this.draw(); }),
         // (Only while 18+ is on, and only where there is one of each.)
-        this.uploads.some((u) => this.tags(u).includes('uncensored')) && this.uploads.some((u) => !this.tags(u).includes('uncensored')) ? switchRow(t('mwUncensoredFirst'), t('mwUncensoredNote'), prefersUncensored(), (on) => { preferUncensored(on); this.up = this.from = ''; this.o.sorted(); this.draw(); }) : '',
+        this.uploads.some((u) => tagsOf(u).includes('uncensored')) && this.uploads.some((u) => !tagsOf(u).includes('uncensored')) ? switchRow(t('mwUncensoredFirst'), t('mwUncensoredNote'), prefersUncensored(), (on) => { preferUncensored(on); this.up = this.from = ''; this.o.sorted(); this.draw(); }) : '',
         several && !this.inline ? switchRow(t('mwGroupAlways'), chosen!.upload.groups.join(' + '), always, (on) => { this.o.setGroup(chosen!.upload, on); this.draw(); }) : ''),
       this.inline ? '' : this.download(row, now, chosen));
     this.el.scrollTop = y; if (had) this.el.querySelector<HTMLElement>(`[data-at="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
     if (!this.inline) { const access = chosen?.upload.access ?? 'open'; this.foot.replaceChildren(h('button', { type: 'button', class: 'btn primary mw-go', disabled: !chosen, onclick: () => this.read() }, access === 'external' ? icon('external') : access === 'locked' ? icon('lock') : openBook(), access === 'external' ? t('mwOutsideRead') : t('mwRead'))); }
   }
 
-  private tags(u: Upload, beside = false): VerTag[] { return versionTags({ edition: u.edition, marks: u.marks, groups: u.groups, open: u.access === 'open', ...(u.title ? { title: u.title } : {}) }, { beside }); }
   private card(u: Upload, now: PanelNow, names: (id: string) => { name: string; icon?: string }, again: (f: () => void) => () => void): HTMLElement {
     const on = u.key === this.up, one = u.spots.length === 1, first = names(u.spots[0].sourceId); const lead = u.groups.length ? u.groups.join(' + ') : one ? first.name : t('mwNoGroup');
     const last = now.taste.before, wasLast = !!last?.lang && langMatch(last.lang, u.lang) === 2 && last.groups.length > 0 && groupKey(last.groups) === groupKey(u.groups);
     const size = !one && u.pages ? (u.same ? t('mwSame', { n: num(u.pages), m: num(u.spots.length) }) : lines(t('mwSameNo', { m: num(u.spots.length) }), nPages(u.pages))) : !one ? t('mwSameNo', { m: num(u.spots.length) }) : lines(u.groups.length ? first.name : null, u.pages ? nPages(u.pages) : null);
     const sub = lines(size, u.at ? formatDateShort(u.at) : null, u.parts > 1 ? t('mwPartsOf', { n: num(u.parts) }) : null, u.access === 'locked' ? t('mwLocked') : u.access === 'external' ? t('mwOutsideRead') : null);
-    const tags = this.tags(u, this.uploads.some((x) => x !== u && this.tags(x).includes('official')));
+    const tags = tagsOf(u, this.uploads);
     const badge = (s: string, cls = ''): HTMLElement => h('span', { class: `mw-badge ${cls}` }, s); const pick = (id: string) => again(() => { this.up = u.key; this.from = id; });
     const dot = (is: boolean): HTMLElement => h('i', { class: 'mw-radio', 'aria-hidden': 'true' }, is ? icon('check') : '');
     const head = h('button', { type: 'button', class: 'mw-up-head', 'data-at': `u${u.key}`, ...(one ? { role: 'radio', 'aria-checked': String(on) } : { 'aria-expanded': String(on) }), onclick: pick(u.spots[0].sourceId) },
-      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tags.length ? h('span', { class: 'rel-tags' }, ...tags.map((x) => h('span', { class: `rel-tag ${x === 'official' ? 'good' : ''}` }, t(TAG[x])))) : null), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
+      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tagRow(tags)), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
     const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`;
     const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, look)); if (one || !on) return card;
     card.append(h('div', { class: 'mw-spots', role: 'radiogroup', 'aria-label': lead }, ...u.spots.map((s) => { const n = names(s.sourceId), sp = this.inline ? undefined : now.span(s.sourceId, u.lang), is = this.from ? s.sourceId === this.from : s === u.spots[0];
-      return h('button', { type: 'button', class: 'mw-spot', role: 'radio', 'aria-checked': String(is), 'data-at': `s${s.sourceId}`, onclick: pick(s.sourceId) }, face(n), h('span', { class: 'grow mw-line' }, h('b', { dir: 'auto' }, n.name), sp ? h('small', null, spanText(sp, true)) : null), dot(is)); }))); return card;
+      return h('button', { type: 'button', class: 'mw-spot', role: 'radio', 'aria-checked': String(is), 'data-at': `s${s.sourceId}`, onclick: pick(s.sourceId) }, face(n), h('span', { class: 'grow mw-line' }, h('b', { dir: 'auto' }, n.name), sp ? h('small', null, spanText(sp, true, !!this.row?.piece)) : null), dot(is)); }))); return card;
   }
 
   private download(row: ChapterRow, now: PanelNow, chosen: { upload: Upload; spot: Spot } | null): HTMLElement {
     const vol = row.volume && row.volume !== 'none' ? row.volume : null; const inVol = vol ? now.table.rows.filter((r) => r.volume === vol) : [];
     const add = (rows: readonly ChapterRow[], choice?: Choice) => async (e: Event): Promise<void> => {
       const b = e.currentTarget as HTMLButtonElement; b.disabled = true;
-      try { const p = planOf(now.work, now.table, rows, { title: now.title, prefs: now.taste, ...(choice ? { choice } : {}) }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t('mwDlHad')); if (p.chapters) b.classList.add('did'); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { b.disabled = false; }
+      try { const p = planOf(now.work, now.table, rows, { title: now.title, prefs: now.taste, ...(choice ? { choice } : {}) }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t(p.have ? 'mwDlHad' : 'mangaNoChapters')); if (p.chapters) b.classList.add('did'); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { b.disabled = false; }
     };
     return h('div', { class: 'mw-dlrow' }, h('span', null, t('download')), h('div', { class: 'segmented small', role: 'group', 'aria-label': t('download') },
-      h('button', { type: 'button', 'data-dl': 'one', class: 'main', disabled: !chosen || chosen.upload.access !== 'open', onclick: add([row], chosen?.spot.choice) }, t('mwDlThis')),
+      h('button', { type: 'button', 'data-dl': 'one', class: 'main', disabled: !chosen || chosen.upload.access !== 'open', onclick: add([row], chosen?.spot.choice) }, partHead(row) ?? t('mwDlThis')),
       vol && inVol.length > 1 ? h('button', { type: 'button', 'data-dl': 'volume', onclick: add(inVol) }, t('mwVolumeN', { n: num(vol) })) : null,
       now.table.rows.length > 1 ? h('button', { type: 'button', 'data-dl': 'all', onclick: () => this.o.all(row) }, t('mwDlAll')) : null));
   }
@@ -102,7 +101,7 @@ export class ReleasePanel {
 /** The phone's sheet. */
 export function openReleases(row: ChapterRow, o: PanelDo, closed: () => void): { panel: ReleasePanel; close: () => void } {
   let sh: ReturnType<typeof openSheet>; const panel = new ReleasePanel({ ...o, read: (r, s, u) => { sh.close(); o.read(r, s, u); }, all: (r) => { sh.close(); o.all(r); } });
-  sh = openSheet(o.name(row), t('close'), { onClose: closed }); sh.el.classList.add('mw-sheet', 'mw-rel-sheet'); sh.el.querySelector('.sheet-head h3')?.append(h('small', { dir: 'auto' }, o.now().title));
+  sh = openSheet(o.name(row), t('close'), { onClose: closed }); sh.el.classList.add('mw-sheet', 'mw-rel-sheet'); const head = sh.el.querySelector<HTMLElement>('.sheet-head h3'); if (head) head.replaceChildren(h('span', { dir: 'auto' }, o.name(row))); head?.append(h('small', { dir: 'auto' }, o.now().title));
   panel.set(row); sh.body.append(panel.el); sh.actions.append(panel.foot); return { panel, close: () => sh.close() };
 }
 /** The computer's panel beside the list. */

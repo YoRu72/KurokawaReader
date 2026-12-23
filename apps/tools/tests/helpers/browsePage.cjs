@@ -1,6 +1,6 @@
 // The Manga section in the built app (dist/), for tests/mangabrowse.cjs: a made-up AniList of invented works, the made-up
 // engine (mangaFake.cjs), the two other catalogues empty, covers drawn here. Nothing leaves the machine. `answer`, `cover`:
-// other answers and pictures (screenshots of a picture run use them).
+// other answers and pictures (screenshots of a picture run use them). `away`: the catalogues do not answer (p.away.off).
 const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const zlib = require('node:zlib'); const { mangaFake } = require('./mangaFake.cjs');
 const DIST = process.env.KT_DIST || path.join(__dirname, '..', '..', 'dist');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.wasm': 'application/wasm' };
@@ -38,16 +38,16 @@ function answer(query, v) {
 async function open(br, base, o = {}) {
   const { lang = 'en', pc = false, scale = 1, engine = {}, seed = {}, records = [], init = '', at = '/manga', reduce = true } = o;
   const ctx = await br.newContext({ viewport: pc ? { width: 1440, height: 900 } : { width: 412, height: 915 }, deviceScaleFactor: scale, locale: lang === 'en' ? 'en-US' : lang, reducedMotion: reduce ? 'reduce' : 'no-preference', ...(pc ? {} : { hasTouch: true, isMobile: true }) });
-  const asked = [], net = { off: false }; const say = o.answer ?? answer;
+  const asked = [], net = { off: false }, away = { off: !!o.away }; const say = o.answer ?? answer;
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async (r) => {
     const q = r.request(), u = new URL(q.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }; if (net.off) return r.abort('internetdisconnected').catch(() => undefined); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
-    const json = (x) => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(x) }).catch(() => undefined);
+    if (away.off && /anilist|mangadex|mangabaka/.test(u.host)) return r.fulfill({ status: 500, headers: cors, body: '' }).catch(() => undefined); const json = (x) => r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(x) }).catch(() => undefined);
     if (u.host === 'graphql.anilist.co') { const b = JSON.parse(q.postData() || '{}'); asked.push({ query: b.query, v: b.variables ?? {} }); if (/^\s*mutation/.test(b.query)) throw new Error('a change of the list was sent'); return json({ data: await say(b.query, b.variables ?? {}) }); }
     if (u.host === 'api.mangadex.org') { asked.push({ md: u.pathname + u.search }); return json({ result: 'ok', response: 'collection', data: [], limit: 1, offset: 0, total: 0 }); } if (u.host === 'api.mangabaka.org') { asked.push({ mb: u.pathname + u.search }); return json({ status: 200, data: [], pagination: { count: 0, next: null } }); }
     const pic = o.cover?.(u.href); if (pic) return r.fulfill({ status: 200, contentType: 'image/jpeg', headers: cors, body: pic }).catch(() => undefined); const m = /^\/(made|banner)\/(\d+)\.png$/.exec(u.pathname); if (m) return r.fulfill({ status: 200, contentType: 'image/png', headers: cors, body: m[1] === 'made' ? png(120, 180, +m[2]) : png(480, 101, +m[2]) }).catch(() => undefined);
     return r.fulfill({ status: 404, body: '' }).catch(() => undefined);
   });
-  const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.errs = []; p.asked = asked; p.net = net; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text()); });
+  const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.errs = []; p.asked = asked; p.net = net; p.away = away; p.on('pageerror', (e) => p.errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text()); });
   await p.addInitScript(([l, s]) => { if (localStorage.getItem('made')) return; localStorage.setItem('made', '1'); window.__ktAlScale = 0.05; for (const [k, v] of Object.entries({ 'kr.lang': l, 'kt.settings': JSON.stringify({ addons: ['manga'] }), 'kt.update.lastCheck': String(Date.now()), 'kt.pc.starter': '1', 'kt.onboarded': '1', ...s })) localStorage.setItem(k, v); }, [lang, seed]);
   await p.addInitScript(`window.__ktAlScale = 0.05; window.__ktMangaEngine = (${mangaFake.toString()})(${JSON.stringify(engine)});${init}`);
   // (`records`: what the app's own store holds before it starts; put there from a page of the same address that is not the app.)
@@ -59,7 +59,7 @@ async function open(br, base, o = {}) {
 const fits = (p, root = '.manga-view') => p.evaluate((sel) => {
   const bad = [], w = document.documentElement.clientWidth, pc = document.documentElement.classList.contains('pc'); if (document.documentElement.scrollWidth > w + 1) bad.push(`page ${document.documentElement.scrollWidth}`);
   for (const el of document.querySelectorAll(`${sel} *`)) {
-    if (el.closest('.kc-row, .mgs-tabs, .mnm-letters, .mnm-o, .mpr-chips, .mf-chosen, svg, .mgs-art, .mgs-hero-back, .ml-tabs, .mgd-flags, .mgd-sr')) continue; const r = el.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue; if (r.left < -1 || r.right > w + 1) bad.push(`${el.className || el.tagName} ${r.left | 0}…${r.right | 0}`);
+    if (el.closest('.kc-row, .mgs-tabs, .mnm-letters, .mnm-o, .mpr-chips, .mpr-more, .mf-chosen, svg, .mgs-art, .mgs-hero-back, .ml-tabs, .mgd-flags, .mgd-sr')) continue; const r = el.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue; if (r.left < -1 || r.right > w + 1) bad.push(`${el.className || el.tagName} ${r.left | 0}…${r.right | 0}`);
     const tall = Math.max(r.height, ...['::before', '::after'].map((x) => { const c = getComputedStyle(el, x); return c.position === 'absolute' && c.content !== 'none' && c.pointerEvents !== 'none' ? parseFloat(c.height) || 0 : 0; })); /* (an unseen edge laid round a control is hit by a finger too) */ if (!pc && el.matches('button, input, a[href], summary') && !el.closest('.mgs-card, .mgs-hero-text, .mf-chip, .mnm-row a') && Math.round(tall) < 48) { const l = el.closest('label')?.getBoundingClientRect(); if (!l || l.height < 48) bad.push(`${(el.className || el.tagName)} ${Math.round(tall)} high`); }
   } return [...new Set(bad)].slice(0, 8);
 }, root);

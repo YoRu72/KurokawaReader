@@ -2,7 +2,7 @@
 // name, the connections; for a torrent, its files picked once the metadata is here.
 import { nameDotExt } from '../ui/nameExt';
 import { h, icon, openSheet, toast } from '../ui/dom';
-import { t, formatBytes, countFiles, localDigits, getLang } from '../i18n';
+import { t, formatBytes, countFiles, countVideos, localDigits, getLang } from '../i18n';
 import { getEngine, parseSources, isVideo, magnetName, isTorrentBytes } from '../engine';
 import type { Task, TaskSource, TorrentInfo } from '../engine/types';
 import { canArchive, pickFiles } from '../archives';
@@ -17,7 +17,10 @@ import { videoEnabled, videoSupported, isVideoHost, warmVideo } from '../video/y
 import { socialOf, feedOf, isShortLink, resolveShort } from '../downloads/social';
 import { probeUrl, splitName, type Probe } from '../downloads/probe';
 import { freeSpaceAt } from '../archives';
+import { videoNeed, roomFor } from '../video/space';
 import { nativePlatform } from '../native';
+import { wordsOf } from '../video/sites';
+import { searchPanel } from './videoSearch';
 
 const toBase64 = (buf: ArrayBuffer): string => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 
@@ -25,7 +28,7 @@ const toBase64 = (buf: ArrayBuffer): string => { const b = new Uint8Array(buf); 
 export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boolean; torrent?: File; headers?: Record<string, string>; name?: string; /** The size the browser was told, shown until the link has been looked at. */ size?: number } = {}): void {
   const eng = getEngine();
   // (Its listener for «a link turned out to be a file» let go however the sheet goes — it piled up one per opening.)
-  const sh = openSheet(t('addTitle'), t('close'), { onClose: () => window.removeEventListener('kt:direct', onDirect) });
+  const sh = openSheet(t('addTitle'), t('close'), { onClose: () => { window.removeEventListener('kt:direct', onDirect); search.stop(); } });
   sh.el.classList.add('add-sheet');
   const ta = h('textarea', { rows: 3, class: 'add-input', dir: 'ltr', placeholder: t('addHint'), spellcheck: 'false', autocapitalize: 'off' }) as HTMLTextAreaElement; ta.value = initial;
   const fileIn = h('input', { type: 'file', accept: '.torrent,application/x-bittorrent', hidden: true }) as HTMLInputElement;
@@ -51,7 +54,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   let mega: { url: string; cloud: import('../downloads/cloud').Cloud; info: import('../downloads/cloud').CloudInfo; chosen: Set<string> } | null = null; const storageLine = h('div', { class: 'src add-storage' });
   let probed: Probe | null = null; let probeToken = 0; let probing: Promise<void> = Promise.resolve(); let nameTouched = !!how.name;
   name.addEventListener('input', () => { nameTouched = true; }); ext.addEventListener('input', () => { nameTouched = true; });
-  const showStorage = async () => { const free = await freeSpaceAt(getSettings().downloadDir || '').catch(() => -1); if (free < 0) { storageLine.hidden = true; return; } storageLine.hidden = false; const need = probed?.size ?? 0; storageLine.replaceChildren(icon('storage'), h('span', null, t('storageFree', { free: formatBytes(free) }))); if (need && need > free) storageLine.append(h('b', { class: 'danger' }, ` · ${t('storageShort')}`)); };
+  const showStorage = async () => { const free = await freeSpaceAt(getSettings().downloadDir || '').catch(() => -1); if (free < 0) { storageLine.hidden = true; return; } storageLine.hidden = false; const need = probed?.size ?? videoNeed(video.picks()); storageLine.replaceChildren(icon('storage'), h('span', null, t('storageFree', { free: formatBytes(free) }))); if (need && need > free) storageLine.append(h('b', { class: 'danger' }, ` · ${t('storageShort')}`)); };
   const lookAt = async (u: string | null, hdrs?: Record<string, string>) => {
     const my = ++probeToken; probed = null;
     if (!u || !/^https?:/i.test(u)) { sizeLine.hidden = true; void showStorage(); return; }
@@ -136,10 +139,19 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   void import('../debrid').then(async (m) => { const svc = await m.preferredDebrid(); if (svc) { debridRow.hidden = false; debridRow.lastChild!.textContent = t('viaDebridNamed', { service: svc.name }); } });
   // (A page yt-dlp read — a post on X, a reel, a video — is not a file: no name to give it, no «web page» warning.)
   // (A known video site's link yt-dlp could not read: Download is off — its page is never what is wanted —, the panel says why.)
-  const video = videoPanel(() => { const page = !!video.picks(); sh.el.classList.toggle('as-video', page); if (goBtn) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off; goBtn.title = off ? t('vPageNotSaved') : ''; } });
+  const video = videoPanel(() => {
+    const words = video.label(); const page = words !== null; const was = sh.el.classList.contains('as-video'); sh.el.classList.toggle('as-video', page); sh.actions.classList.toggle('mix-actions', page || search.on()); sh.el.classList.toggle('as-shut', video.shut() && !page); if (page) void showStorage();
+    // (The sheet's own switches stand under the video's «More» while it is a video.)
+    if (page && !was) { video.slot.append(quick, debridRow, opts); ta.scrollTop = 0; } else if (!page && was) saveAs.after(quick, debridRow, opts);
+    if (goBtn && !search.on()) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off || (page && video.none()); goBtn.title = off ? t('vPageNotSaved') : ''; if (page || was) goBtn.lastChild!.textContent = words ?? t('addStart'); }
+  });
+  // (Words instead of a link: YouTube searched for them — videoSearch.ts.)
+  let wasSearch = false;
+  const search = searchPanel({ start: !!how.video, open: (u) => { ta.value = u; clear.hidden = false; void metadata(); void refreshJar(); sh.body.scrollTop = 0; }, words: (w) => { ta.value = w; void metadata(); },
+    told: () => { const on = search.on(); sh.el.classList.toggle('as-search', on); sh.actions.classList.toggle('mix-actions', on || sh.el.classList.contains('as-video')); ta.dir = on ? 'auto' : 'ltr'; if (goBtn && on !== wasSearch) { goBtn.replaceChildren(icon(on ? 'search' : 'download'), on ? t('vsGo') : t('addStart')); goBtn.disabled = false; goBtn.title = ''; } wasSearch = on; } });
   // (A post's photos and videos read here at once — «auto-grab» —; then they are what «Download» adds.)
   let goBtn: HTMLButtonElement | null = null;
-  const post = postPanel(() => { const pp = post.picks(); sh.el.classList.toggle('as-post', !!pp); if (goBtn) goBtn.lastChild!.textContent = pp ? t('grabAddN', { n: (getLang() === 'ar' ? localDigits : countFiles)(pp.length) }) : t('addStart'); },
+  const post = postPanel(() => { const pp = post.picks(); sh.el.classList.toggle('as-post', !!pp); if (goBtn && !search.on()) goBtn.lastChild!.textContent = pp ? t('grabAddN', { n: (getLang() === 'ar' ? localDigits : countFiles)(pp.length) }) : video.label() ?? t('addStart'); },
     // (The post's video in its qualities: yt-dlp asked only now — the post reader already listed it.)
     () => { const u = sources()[0]?.url; if (!u) return; void post.read(null); video.check(u); });
   const zipBox = h('div', { class: 'add-files', hidden: true }); let zipFor = '';
@@ -168,7 +180,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   const clear = h('button', { type: 'button', class: 'icon-btn add-clear', 'aria-label': t('clearField'), title: t('clearField'), hidden: !initial, onclick: () => {
     ta.value = ''; torrentFile = null; fileIn.value = ''; fileNote.hidden = true; if (!how.name) { name.value = ''; ext.value = ''; nameTouched = false; }
     clear.hidden = true; check.hidden = true; void metadata(); void refreshJar(); ta.focus(); } }, icon('close')) as HTMLButtonElement;
-  sh.body.append(h('div', { class: 'add-field' }, ta, clear), hfBox, post.el, video.el, tools, fileNote, fileIn, filesBox, zipBox, saveAs, quick, debridRow, opts);
+  sh.body.append(h('div', { class: 'add-field' }, ta, clear), hfBox, post.el, search.el, video.el, tools, fileNote, fileIn, filesBox, zipBox, saveAs, quick, debridRow, opts);
   const go = h('button', { type: 'button', class: 'btn primary' }, icon('download'), t('addStart')) as HTMLButtonElement; goBtn = go;
   // (A batch: every link looked at first — what is not a file, what needs a sign-in, what is gone, what is here already — and the sizes against the free space.)
   const check = h('button', { type: 'button', class: 'btn tonal', hidden: true, onclick: () => void checkBatch() }, icon('check'), t('preflightCheck')) as HTMLButtonElement;
@@ -192,6 +204,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   // (One torrent typed or chosen: its files, to pick from, once the engine has read its metadata.)
   const peekZip = async (u: string | null) => { if (!u || !/\.(zip|cbz|apks|xapk|apkm)(\?|$)/i.test(u)) { zipBox.hidden = true; zipFor = ''; return; } if (zipFor === u) return; zipFor = u; zipBox.hidden = false; zipBox.replaceChildren(h('div', { class: 'center small' }, h('div', { class: 'spinner small' }), ` ${t('zipPeeking')}`)); const m = await import('../downloads/prism'); const r = await m.remoteZipEntries(u).catch(() => null); if (zipFor !== u) return; if (!r) { zipBox.hidden = true; return; } zipBox.replaceChildren(h('details', null, h('summary', null, `${t('archiveContents')} · ${countFiles(r.entries.length)} · ${formatBytes(r.total)}`), h('div', { class: 'file-rows' }, ...r.entries.slice(0, 300).map((e) => h('div', { class: 'file-row' }, h('span', { class: 'grow', dir: 'ltr' }, e.path), h('small', { class: 'src' }, formatBytes(e.size))))))); };
   const metadata = async () => {
+    search.text(ta.value);
     { let one = sources(); let u = one.length === 1 && one[0].url ? one[0].url : null;
       // (A short link — t.co —: followed once by the app's own requests, then taken as the link it leads to, shown in the field.)
       if (u && (isShortLink(u) || (await import('../links/normalize')).isShareLink(u))) { const to = isShortLink(u) ? await resolveShort(u) : await (await import('../links/resolve')).followShare(u); if (to && sources()[0]?.url === u) { ta.value = ta.value.replace(u, () => to); one = sources(); u = to; } }
@@ -214,7 +227,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
     filesBox.replaceChildren(h('div', { class: 'add-files-head' }, h('b', { dir: 'auto' }, info.name)), chooser(fs, chosen, () => undefined));
   };
   // (A link handed over by the app's browser: the site's cookies, page and identity go with it.)
-  const sources = (): TaskSource[] => { const ref = referer.value.trim(); const out = parseSources(ta.value).map((x) => (how.headers && x.url && x.url === initial.trim() ? { ...x, headers: how.headers } : x)).map((x) => (ref && x.url ? { ...x, headers: { ...(x.headers ?? {}), Referer: ref } } : x)); if (torrentFile) out.push({ torrent: torrentFile.b64 }); return out; };
+  const sources = (): TaskSource[] => { if (search.on()) return []; const ref = referer.value.trim(); const out = parseSources(ta.value).map((x) => (how.headers && x.url && x.url === initial.trim() ? { ...x, headers: how.headers } : x)).map((x) => (ref && x.url ? { ...x, headers: { ...(x.headers ?? {}), Referer: ref } } : x)); if (torrentFile) out.push({ torrent: torrentFile.b64 }); return out; };
   // (A paste or a drop — or many characters at once, as a keyboard's paste that says nothing — is looked at at once; typing waits 600 ms.)
   let typeTimer = 0; let lastLen = ta.value.length;
   ta.addEventListener('input', (e: Event) => { clear.hidden = !ta.value; clearTimeout(typeTimer); const how = (e as InputEvent).inputType ?? ''; const jump = Math.abs(ta.value.length - lastLen) > 8; lastLen = ta.value.length;
@@ -227,6 +240,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   let going = false;
   go.addEventListener('click', async () => { if (going) return; going = true; go.disabled = true; try { await goOnce(); } finally { going = false; go.disabled = false; } });
   const goOnce = async () => {
+    if (search.on()) { ta.blur(); await search.run(); return; }
     const srcs = sources();
     if (!srcs.length) { toast(t('invalidLink'), 'error'); ta.focus(); return; }
     // (A post read here: what is ticked of it, each at full quality — never the post's page saved as a file.)
@@ -253,8 +267,10 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
     try {
       await video.busy();
       // (A choice that needs ffmpeg and it is not here: the same card as everywhere offers it; declined, nothing is added — an «as is» audio choice needs none.)
-      if (!(await video.gate())) { toast(t('vcNeedsFfmpeg'), 'error', 6000); go.disabled = false; return; }
+      if (!(await video.gate())) { go.disabled = false; return; }
       const picks = video.picks();
+      // (A disk with too little left for the chosen quality: said before, not after most of it came.)
+      if (picks && !(await roomFor(picks, videoDir ?? ''))) { go.disabled = false; return; }
       // (A video site's page is never what was wanted: unread, it is said so and nothing is added.)
       if (!picks && (video.unread() || srcs.some((x) => x.url && isVideoHost(x.url) && !videoEnabled() && videoSupported()))) { toast(t('videoCantRead'), 'error', 6000); go.disabled = false; return; }
       // (A link that gives a web page where a file was expected: its files and videos looked for, or the page itself
@@ -264,7 +280,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
         const how2 = await askPage(srcs[0].url ?? ''); if (!how2) { go.disabled = false; return; }
         if (how2 === 'grab') { sh.close(); void import('../downloads/prism').then((m) => m.grabberSheet(srcs[0].url ?? '')); return; }
       }
-      if (picks) { const { match } = await import('../downloads/rules'); for (const p of picks) { const rule = match({ url: p.url }, 'video'); await eng.add({ source: { url: p.url }, dir: dirChosen ? videoDir : (rule?.then.dir || videoDir), paused: paused.checked, video: { ...p.video, ...(cookieJar ? { cookieJar } : {}), ...(rule?.then.audioOnly ? { audioOnly: true, format: undefined, container: undefined } : {}), ...(rule?.then.subs ? { subs: rule.then.subs } : {}), ...(rule?.then.audioOnly || rule?.then.subs ? { args: undefined } : {}) }, ...(rule?.then.wifiOnly || rule?.then.later ? { meta: { ...(rule.then.wifiOnly ? { wifiOnly: true } : {}), ...(rule.then.later ? { later: true } : {}) } } : {}) }); } toast(t('taskAdded', { name: picks.length === 1 ? (picks[0].video.title ?? picks[0].url) : picks[0].video.title ?? '' })); sh.close(); return; }
+      if (picks) { const { match } = await import('../downloads/rules'); let at = 0; for (const p of picks) { if (picks.length > 20 && !(at++ % 10)) go.lastChild!.textContent = t('vpAdding', { n: localDigits(at), all: localDigits(picks.length) }); const rule = match({ url: p.url }, 'video'); const meta = { ...p.meta, ...(rule?.then.wifiOnly ? { wifiOnly: true } : {}), ...(rule?.then.later ? { later: true } : {}) }; const tk = await eng.add({ source: { url: p.url }, dir: dirChosen ? videoDir : (rule?.then.dir || videoDir), paused: paused.checked || !!p.paused, video: { ...p.video, ...(cookieJar ? { cookieJar } : {}), ...(rule?.then.audioOnly ? { audioOnly: true, format: undefined, container: undefined } : {}), ...(rule?.then.subs ? { subs: rule.then.subs } : {}), ...(rule?.then.audioOnly || rule?.then.subs ? { args: undefined } : {}) }, ...(Object.keys(meta).length ? { meta } : {}) }); if (p.meta?.soon) void import('../video/live').then((m) => m.sayAt(tk, p.video.title ?? p.url, p.meta!.soon!, p.video.thumbnail)).catch((e) => console.warn('begins', e)); } toast(picks.length === 1 ? t('taskAdded', { name: picks[0].video.title ?? picks[0].url }) : t('vpAddedN', { n: countVideos(picks.length) })); sh.close(); return; }
     } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); go.disabled = false; return; }
     // (A batch goes on past a link that fails — the others added, the failed ones said at the end and left alone in
     // the box —; a link that comes twice in it is added once.)
@@ -307,7 +323,8 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
     ta.value = failed.map(([s]) => s.url ?? s.magnet ?? '').filter(Boolean).join('\n'); if (!failed.some(([s]) => s.torrent)) torrentFile = null; clear.hidden = !ta.value; check.hidden = parseSources(ta.value).length < 2;
     toast(t('batchSomeFailed', { n: localDigits(failed.length), error: failed[0][1] }), 'error', 8000);
   };
-  if (how.video) ta.placeholder = t('fabVideoHint');
+  search.text(ta.value); if (how.video) ta.placeholder = t('vsPlace');
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && wordsOf(ta.value)) { e.preventDefault(); search.text(ta.value); if (search.on()) go.click(); } });
   if (how.torrent) { const f = how.torrent; void f.arrayBuffer().then((b) => { if (!isTorrentBytes(new Uint8Array(b))) { toast(t('notATorrentName', { name: f.name }), 'error', 6000); return; } torrentFile = { name: f.name, b64: toBase64(b) }; fileNote.textContent = f.name; fileNote.hidden = false; void metadata(); }); }
   else if (how.pickTorrent) fileIn.click(); else setTimeout(() => ta.focus(), 60);
 }

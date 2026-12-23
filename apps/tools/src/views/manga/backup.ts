@@ -12,7 +12,7 @@ import { navigate } from '../../router';
 import { onBack } from '../../ui/backstack';
 import { h, icon, openSheet, toast } from '../../ui/dom';
 import { canShareFiles, shareFiles } from '../../ui/shareMany';
-import { confirmSheet } from '../../ui/undo';
+import { confirmSheet } from '../../ui/askFirst';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
 import { ALL_PARTS, atWork, bring, brings, broughtBy, canUndo, running, undoBring, UNDO_FOR, type BringJob, type Bringing, type BringParts } from '../../manga/backupBring';
 import { takeBackup } from '../../manga/backupFile';
@@ -188,6 +188,8 @@ export function render(host: HTMLElement): () => void {
   /* ---------- the page ---------- */
   const stepBack = (): boolean => { if (step === 'doubles' || step === 'each') { look(at); return true; } if (step === 'look' || step === 'reading') { start(); return true; } return false; };
   page.bar.querySelector('button')!.addEventListener('click', (e) => { if (stepBack()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true); const unBack = onBack(stepBack, 'drill', 'manga-backup'); host.append(input);
+  // (A page put away and come back to: what is over is told among those brought in, and another file can be chosen.)
+  window.addEventListener('kt:returned', () => { if (host.isConnected && (step === 'over' || step === 'start')) start(); }, { signal });
   // (A file let go anywhere on the page; the app's own field for links stays away from it.)
   let over1 = 0; const files = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files') && (step === 'start' || step === 'over'); const hover = (on: boolean): void => { over1 = on ? over1 + 1 : Math.max(0, over1 - 1); host.classList.toggle('mbk-over', over1 > 0); };
   host.addEventListener('dragenter', (e) => { if (!files(e)) return; e.preventDefault(); e.stopPropagation(); hover(true); }, { signal }); host.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); e.stopPropagation(); } }, { signal }); host.addEventListener('dragleave', (e) => { if (!files(e)) return; e.stopPropagation(); hover(false); }, { signal });

@@ -105,6 +105,9 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 .nav-menu-sheet .lk-card { margin: 0; }
 .nav-me > .nav-me-av { --sz: 44px; } .nav-me > .grow > b { display: block; font-size: 16px; font-weight: 600; }
 .nav-places .tile-ic { position: relative; inline-size: 56px; block-size: 34px; border-radius: 17px; } .nav-places .dl-n { inset-block-start: -3px; inset-inline-end: 4px; }
+/* (Notices not looked at yet: a dot on «≡», their number at their row in there.) */
+.nav-more .nav-pill { position: relative; } .nl-dot { position: absolute; inset-block-start: 3px; inset-inline-end: 14px; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 0 0 2px var(--md-surface-container); }
+.nav-n { flex: none; min-inline-size: 22px; block-size: 22px; padding-inline: 7px; box-sizing: border-box; border-radius: 11px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/22px var(--font-ui); text-align: center; }
 :root:root .nav-menu-sheet .nav-menu-go { -webkit-touch-callout: none; user-select: none; }
 :root:root .nav-places > .tile { padding-block: 12px 10px; }
 :root:root .nav-places > .tile.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .nav-places > .tile.on > .tile-name { font-weight: 650; }
@@ -145,12 +148,14 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 /* ---- Settings: the pages' rows as cards like its first page's — a run of rows one card in slices —; a choice is its whole
    row with the value under the words and an arrow; what is short (a switch, a number, one word) at the row's end */
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, [hidden]) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-block-size: 60px; margin: 0; padding: 11px 16px; box-sizing: border-box; border-radius: 6px; background: var(--md-surface-container); }
+/* (A slider between the rows is a row of the same card.) */
+:root:root:not(.pc) .kset-view .card .kt-vs:not(.row *) { margin: 0; padding: 6px 16px 12px; border-radius: 6px; background: var(--md-surface-container); font-size: 16px; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *)::before { display: none; }
-:root:root:not(.pc) .kset-view .card :is(.row, .switch-row) + :is(.row, .switch-row):not(.row *) { margin-block-start: 3px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs) + :is(.row, .switch-row, .kt-vs):not(.row *) { margin-block-start: 3px; }
 :root:root:not(.pc) .kset-view .card :is(.kt-set-rows, .kt-buffer-rows) { gap: 0; }
-:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, .row + *, .switch-row + *, :first-child, h3 + *, h4 + *) { margin-block-start: 12px; }
-:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, .row + *, .switch-row + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
-:root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, :has(+ :is(.row, .switch-row):not([hidden]))) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, .row + *, .switch-row + *, .kt-vs + *, :first-child, h3 + *, h4 + *) { margin-block-start: 12px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, .row + *, .switch-row + *, .kt-vs + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row, .kt-vs):not(.row *, :has(+ :is(.row, .switch-row, .kt-vs):not([hidden]))) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
 :root:root:not(.pc) .kset-view .card .switch-row:not(.row *) { flex-wrap: nowrap; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *) > :is(span, .grow):first-child { flex: 1 1 9em; min-inline-size: 0; font-size: 16px; line-height: 22px; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *) > :is(span, .grow):first-child > small { margin-block-start: 2px; font-size: 14px; line-height: 20px; }
@@ -193,14 +198,56 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 :root:root:not(.pc) .kset-view .about-acts > .btn:first-child { border-start-start-radius: 20px; border-start-end-radius: 20px; } :root:root:not(.pc) .kset-view .about-acts > .btn:last-child { border-end-start-radius: 20px; border-end-end-radius: 20px; }
 html:not(.pc) .kset-view > .topbar { flex: none; }
 
+/* ---- one way to write small headings, chips in rows, fields: the same on every page */
+:root:root:not(.pc) :is(.label, .sheet-body .pos, .card h3, .sched-day h3, .tm-label, .tm-rel-title, .tse-title, .hist-h, .hp-link, .sp-label, .files-drawer-label, .files-sec, .files-menu-label, .fr-label, .batch-sec > h4, .batch-side > h4, .ob-kicker, .ob-label, .stream-confirm, .kset-rail-band-title) { text-transform: none; letter-spacing: 0; }
+:root:root:not(.pc) :is(.card h3:not(.ep-heading h3), .sched-day h3) { font-size: 15px; } :root:root:not(.pc) :is(.label, .tm-label, .sp-label, .files-sec, .files-drawer-label, .files-menu-label, .fr-label):not(.field *) { font-size: 13px; }
+html:not(.pc) .chip-row > .chip-sep { align-self: center; block-size: 24px; margin: 0 4px; } html:not(.pc) .chip-row.wrap:not(.one-line) > .chip-sep { display: none; }
+html:not(.pc) :is(:is(.tv-filters, .by-bar, .tse-genres) > .one-line, .body > div > .by-doors, .genre-start.one-line) { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; } html:not(.pc) .by-bar > .one-line { flex: 1 1 100%; }
+html:not(.pc) .tv-filters .tv-genres.one-line { max-block-size: none; }
+html:not(.pc) .sched-bar > * { margin-block: 0; }
+html:not(.pc) .studio-body:has(.net-fail) > .studio-head:empty { display: none; }
+html:not(.pc) :is(input, textarea):placeholder-shown { text-overflow: ellipsis; }
+html:not(.pc) .sheet-body > .field + :is(.field, .switch-row), html:not(.pc) .sheet-body > .switch-row + .field, html:not(.pc) .courses-body > * + .field { margin-block-start: 16px; }
+html:not(.pc) .field > select { appearance: none; padding-inline-end: 46px; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8e98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 20px; background-position: right 16px center; }
+html[dir='rtl']:not(.pc) .field > select { background-position: left 16px center; }
+html:not(.pc) .files-fab { border-radius: var(--sh-lg); }
+:root:root:not(.pc) .kset-view .card :is(.row, .switch-row) > :is(span, .grow):first-child { text-wrap: pretty; }
+/* (A row whose one button would say the row's own words: the row is the button, its sign at the end.) */
+:root:root:not(.pc) .kset-view .card .row:not(.row *):has(> .row-go) { padding-inline-end: 56px; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-go:last-child { position: absolute; inset: 0; display: flex; justify-content: flex-end; inline-size: auto; block-size: auto; min-block-size: 0; max-inline-size: none; margin: 0; padding: 0 16px; border: 0; border-radius: inherit; background: none; font-size: 0; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-go:last-child:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+:root:root:not(.pc) .kset-view .card .row > .row-go > svg { inline-size: 22px; block-size: 22px; color: var(--md-on-surface-variant); }
+/* (A choice with a button beside it on one line; a slider as wide as its row.) */
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .row-actions:has(> .pick-btn):last-child { display: flex; flex: 1 1 100%; flex-wrap: nowrap; gap: 8px; margin: 0; } :root:root:not(.pc) .kset-view .card .row-actions > .pick-btn { flex: 1 1 auto; min-inline-size: 0; }
+:root:root:not(.pc) .kset-view .card .row:not(.row *) > .kset-slider-box:last-child { flex: 1 1 100%; inline-size: auto; margin-inline-start: 0; }
+:root:root:not(.pc) .kset-view .kt-fontdir-group small.hint { display: block; margin-block-start: 4px; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); } :root:root:not(.pc) .kset-view .kt-fontdir-title { padding-inline: 4px; font-size: 14px; line-height: 20px; color: var(--md-primary); }
+/* (A download's three figures: a row of their own, in equal columns.) */
+html:not(.pc) .kt-meter-row > .kt-kpis { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin: 4px 0 0; }
+/* (The strip that plays what is whole is its own card: no card round a card.) */
+:root:root:not(.pc) .task-detail > .dl-ready:not([hidden]) { padding: 0; gap: 4px; background: none; border: 0; box-shadow: none; } :root:not(.pc) .dl-ready-main { border-radius: 20px; }
+
 /* ---- small things of the header: the count under the name in line with it; a download's own page keeps its name for the
    bar until the card that says it whole has gone up */
 html:not(.pc) .downloads-view > .topbar .title > small.count { margin-inline-start: 0; }
+/* (A download's page: its main button over a row of the others, an icon over its word.) */
+:root:not(.pc) .task-detail-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: var(--tap-gap); }
+:root:not(.pc) .task-detail-actions > :is(.btn.primary, .btn.text) { grid-column: 1 / -1; min-block-size: 48px; }
+/* (What cannot be undone comes last, whatever arrives after it.) */
+:root:root:not(.pc) .task-detail-actions > .btn.danger { order: 1; }
+:root:root:not(.pc) .task-detail-actions > .btn.tonal { flex-direction: column; justify-content: flex-start; gap: 6px; block-size: auto; min-block-size: 72px; padding: 11px 4px 8px; border-radius: 18px; font-size: 12.5px; line-height: 16px; white-space: normal; text-align: center; }
 html:not(.pc) .task-view > .topbar .title > span:first-child { transition: opacity .15s; } html:not(.pc) .task-view > .topbar:not(.scrolled) .title > span:first-child { opacity: 0; }
 /* (Anime's search: the field a line of its own, its two buttons under it; the start page close below.) */
 html:not(.pc) .anime-view .search-form.row { gap: 8px; } html:not(.pc) .anime-view .search-form.row > .search-input { flex: 1 1 100%; } html:not(.pc) .anime-view .search-form.row > .btn { flex: 1 1 0; justify-content: center; }
 :root:root:not(.pc) .kset-view .hook-head { padding: 0; border: 0; }
+/* (Settings: one gap under a heading and over it, none for what is not here, and no line round a card.) */
+:root:root:not(.pc) .kset-view .card > h4 + :not(.row, .switch-row) { margin-block-start: 0; } :root:root:not(.pc) .kset-view .packs > .hint { margin-block: 0 12px; } :root:root:not(.pc) .kset-view .card > div:empty { display: none; }
+:root:root:not(.pc) .kset-view .card .sub-picker-prefs > h4:first-child { margin-block-start: 22px; }
+:root:root:not(.pc) .kset-view .sync-svc { border: 0; border-radius: 20px; background: var(--md-surface-container); }
+/* («Ask AI»: what it runs on goes under the button and its gear, a line of its own.) */
+html:not(.pc) .tv-ai-row { flex-wrap: wrap; } html:not(.pc) .tv-ai-btn { flex: 1 1 0; justify-content: center; } html:not(.pc) .tv-ai-gear { order: 1; } html:not(.pc) .tv-ai-state { order: 2; flex: 1 0 100%; }
+html:not(.pc) :is(.kset-rail-where, .empty > p, .mgs-hero-facts) { text-wrap: balance; }
 /* (Arabic: a Latin name, a version keeps its own direction and stands at the row's start as the words above it do.) */
 [dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b):dir(ltr) { text-align: right; }
+[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .anime-title, .dc-cont-text > *, .dc-hero-title, .mgs-hero-text h2 > *):dir(ltr) { text-align: right; }
 /* (An empty field of `dir=auto` counts as left-to-right: its hint would stand at the far end.) */
 [dir='rtl'] .search-form > .search-input:placeholder-shown { direction: rtl; }

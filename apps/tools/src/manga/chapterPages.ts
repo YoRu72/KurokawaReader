@@ -12,7 +12,7 @@ import type { ComicPage, PageSource } from '../../../../shared/comic-ts/pages';
 
 export type PageWhy = 'offline' | 'silent' | 'needs-page' | 'limited' | 'locked' | 'gone' | 'expired' | 'network' | 'source' | 'unreadable';
 export class PageError extends Error {
-  constructor(public why: PageWhy, message = why as string, public detail: { sourceId?: string; url?: string; retryAfter?: number } = {}) { super(message); this.name = 'PageError'; }
+  constructor(public why: PageWhy, message = why as string, public detail: { sourceId?: string; url?: string; retryAfter?: number; /** `source`: the site turns this connection, or this country, away. */ why?: 'refused' | 'country' } = {}) { super(message); this.name = 'PageError'; }
 }
 const WHY: Record<string, PageWhy> = { 'needs-page': 'needs-page', limited: 'limited', locked: 'locked', gone: 'gone', 'no-engine': 'expired', network: 'network' };
 export const whyOf = (kind: string | undefined): PageWhy => WHY[kind ?? ''] ?? 'source';
@@ -107,8 +107,8 @@ export class ChapterPages {
     this.wanted.add(p); p.dropped = false;
     return new Promise((ok, no) => { const l = this.waiters.get(p) ?? []; l.push({ ok, no, near: true }); this.waiters.set(p, l); this.kick(); });
   }
-  /** Pages the viewer has near the screen now; what only waited for the others is let go. */
-  near(set: ReadonlySet<NetPage>): void { for (const p of this.wanted) if (!set.has(p) && p.state !== 'load') this.wanted.delete(p); for (const p of set) if (p.state !== 'ready') this.wanted.add(p); this.kick(); }
+  /** Pages the viewer has near the screen now; what only waited for the others is let go, and after a jump what was under way there. */
+  near(set: ReadonlySet<NetPage>): void { for (const p of this.wanted) if (!set.has(p)) this.wanted.delete(p); for (const p of set) if (p.state !== 'ready') this.wanted.add(p); this.kick(); }
   tellOf(p: NetPage, f: (part: number) => void): () => void { const s = this.tells.get(p) ?? new Set(); s.add(f); this.tells.set(p, s); return () => { s.delete(f); if (!s.size && this.tells.get(p) === s) this.tells.delete(p); }; }
   /** Asked for again after it was lost. */
   again(p: NetPage): void { if (p.state === 'ready') return; if (p.state === 'error') { p.state = 'queue'; p.error = undefined; p.data = null; } p.dropped = false; this.wanted.add(p); this.kick(); }

@@ -122,8 +122,8 @@ export async function search(f: SearchFilters, page = 1, signal?: AbortSignal): 
   return { media: many(d.data), hasNext: !!d.pagination?.has_next_page };
 }
 /** MyAnimeList's ids for words (the start of a word is enough), best first. */
-export async function idsFor(q: string, adult: boolean): Promise<number[]> {
-  const d = await get<Paged>(`/anime?q=${encodeURIComponent(q)}&limit=15${sfw(adult)}`, { prio: 2 });
+export async function idsFor(q: string, adult: boolean, signal?: AbortSignal): Promise<number[]> {
+  const d = await get<Paged>(`/anime?q=${encodeURIComponent(q)}&limit=15${sfw(adult)}`, { prio: 1, signal });
   return [...new Set((d.data ?? []).map((x) => x?.mal_id).filter((x): x is number => typeof x === 'number'))];
 }
 /** A show's page from the mirror. */

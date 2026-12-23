@@ -2,6 +2,8 @@
    over it. A computer: the list, and beside it the open font. */
 :root { --fp-blank: var(--font-ui), sans-serif; }
 .fonts-page { --fp-card: var(--md-surface-container-high); --fp-bg: var(--th-solid-mid, var(--md-surface)); --fp-pad: 16px; }
+/* (A phone's bottom bar lies over the page: the lists, the bar of what is chosen and the compared fonts end above it.) */
+html:not(.pc) .fonts-page { padding-bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px)); box-sizing: border-box; }
 .fonts-page [hidden], .fp-pick [hidden], .fp-review [hidden], .fp-compare [hidden], .fp-sources [hidden] { display: none; }
 /* (A phone's bottom bar lies over the page: what sticks to the page's foot — the selection's actions, the comparison's tray — stands on it.) */
 html:not(.pc) .fonts-page { padding-bottom: calc(var(--nav-h, 64px) + var(--safe-bottom, 0px)); box-sizing: border-box; }

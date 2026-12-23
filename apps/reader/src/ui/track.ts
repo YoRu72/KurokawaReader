@@ -1,8 +1,8 @@
 // The AniList entry of a book: found by searching the catalogue, then its status, progress, score and dates,
 // written to the list as they are changed. The score is the one truth shared with the app's stars: a rating
 // given here or in the library goes to AniList, and what AniList has comes back into the stars.
-import { h, icon, openSheet, toast } from './dom';
-import { t, localDigits } from '../i18n';
+import { h, icon, openSheet, toast, confirmSheet, pickButton } from './dom';
+import { t, localDigits, formatPercent, signed } from '../i18n';
 import { db, type Book } from '../db';
 import * as al from '../anilist';
 import { getSettings } from '../settings';
@@ -98,6 +98,11 @@ export async function pushProgress(book: Book, chaptersRead: number): Promise<vo
   try { await send(book, entry); } catch { /* refused: next time */ }
 }
 
+/** What AniList calls a work and where its publishing stands (NOVEL, RELEASING…), in the interface's words; one it
+ *  adds later is written plainly, not as its code. */
+const MEDIA_WORDS = ['NOVEL', 'MANGA', 'ONE_SHOT', 'RELEASING', 'FINISHED', 'NOT_YET_RELEASED', 'HIATUS', 'CANCELLED'];
+const mediaWord = (code?: string): string => (!code ? '' : MEDIA_WORDS.includes(code) ? t(`alm_${code}` as 'alm_NOVEL') : code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' '));
+
 export function trackSheet(book: Book, onChange: () => void): void {
   const sh = openSheet(t('tracking'), t('close'), { stack: true });
   sh.body.style.fontFamily = 'var(--font-ui)';
@@ -115,12 +120,13 @@ export function trackSheet(book: Book, onChange: () => void): void {
         results.replaceChildren(...found.map(({ media, entry }) => h('button', { type: 'button', class: 'track-hit', onclick: () => void bind(media, entry) },
           media.cover ? h('img', { src: media.cover, alt: '' }) : h('span', { class: 'track-nocover' }),
           h('div', null, h('b', { dir: 'auto' }, media.title), media.titleNative && media.titleNative !== media.title ? h('div', { class: 'src', dir: 'auto' }, media.titleNative) : null,
-            h('div', { class: 'src' }, [media.format, media.status, media.year ? localDigits(String(media.year)) : '', media.score ? `${localDigits(String(media.score))}%` : '', entry ? t(`al_${entry.status}` as 'al_CURRENT') : ''].filter(Boolean).join(' · '))))));
+            h('div', { class: 'src' }, [mediaWord(media.format), mediaWord(media.status), media.year ? localDigits(String(media.year)) : '', media.score ? formatPercent(media.score) : '', entry ? t(`al_${entry.status}` as 'al_CURRENT') : ''].filter(Boolean).join(' · '))))));
       } catch (e) { results.replaceChildren(h('p', { class: 'src' }, `AniList: ${(e as Error).message}`)); }
     };
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void go(); } });
-    sh.body.replaceChildren(h('div', { class: 'tool-bar' }, q, h('button', { type: 'button', class: 'btn small primary', onclick: () => void go() }, icon('search'), t('search'))), results);
-    sh.actions.replaceChildren();
+    sh.body.replaceChildren(h('div', { class: 'field-line' }, q, h('button', { type: 'button', class: 'btn small primary', onclick: () => void go() }, icon('search'), t('search'))), results);
+    // (Changing the entry: the one linked stays until another is chosen.)
+    sh.actions.replaceChildren(...(book.track ? [h('button', { type: 'button', class: 'btn small', onclick: entryView }, icon('close'), t('cancel'))] : []));
     void go();
   }
 
@@ -140,27 +146,28 @@ export function trackSheet(book: Book, onChange: () => void): void {
   function entryView(): void {
     const tr = book.track!; const e = { ...tr.entry }; const m = tr.media;
     const head = h('div', { class: 'track-head' }, m.cover ? h('img', { src: m.cover, alt: '' }) : null,
-      h('div', null, h('b', { dir: 'auto' }, m.title), h('div', { class: 'src' }, [m.format, m.status, m.year ? localDigits(String(m.year)) : ''].filter(Boolean).join(' · ')),
+      h('div', null, h('b', { dir: 'auto' }, m.title), h('div', { class: 'src' }, [mediaWord(m.format), mediaWord(m.status), m.year ? localDigits(String(m.year)) : ''].filter(Boolean).join(' · ')),
         h('a', { href: m.url, target: '_blank', rel: 'noopener', class: 'src' }, 'anilist.co')));
-    const field = (label: string, el: HTMLElement) => h('label', { class: 'track-field' }, h('span', null, label), el);
-    const status = h('select', null, ...al.AL_STATUSES.map((s) => h('option', { value: s, selected: s === e.status }, t(`al_${s}` as 'al_CURRENT')))) as HTMLSelectElement;
+    const field = (label: string, el: HTMLElement, cls = '') => h('label', { class: 'track-field' + cls }, h('span', null, label), el);
+    let state = e.status;
+    const status = pickButton<al.AlStatus>(t('alStatus'), al.AL_STATUSES.map((s): [al.AlStatus, string] => [s, t(`al_${s}` as 'al_CURRENT')]), state, (v) => { state = v; }, t('close'));
     const progress = h('input', { type: 'number', min: '0', max: m.chapters ? String(m.chapters) : undefined, value: String(e.progress), inputmode: 'numeric' }) as HTMLInputElement;
     const score = h('input', { type: 'number', min: '0', max: String(al.scoreMax(u.scoreFormat)), step: String(al.scoreStep(u.scoreFormat)), value: String(e.score || ''), placeholder: '—', inputmode: 'decimal' }) as HTMLInputElement;
     const started = h('input', { type: 'date', value: al.dateOf(e.startedAt) }) as HTMLInputElement;
     const finished = h('input', { type: 'date', value: al.dateOf(e.completedAt) }) as HTMLInputElement;
-    const plus = h('button', { type: 'button', class: 'btn small tonal', onclick: () => { progress.value = String((Number(progress.value) || 0) + 1); } }, '+١'.replace('١', localDigits('1')));
+    const plus = h('button', { type: 'button', class: 'btn small tonal', onclick: () => { progress.value = String((Number(progress.value) || 0) + 1); } }, signed(1));
     sh.body.replaceChildren(head,
       h('div', { class: 'track-grid' },
         field(t('alStatus'), status),
         field(`${t('alProgress')}${m.chapters ? ' / ' + localDigits(String(m.chapters)) : ''}`, h('div', { class: 'row', style: { display: 'flex', gap: '6px' } }, progress, plus)),
-        field(`${t('alScore')} (${t(`alFormat_${u.scoreFormat}` as 'alFormat_POINT_10')})`, score),
+        field(`${t('alScore')} (${t(`alFormat_${u.scoreFormat}` as 'alFormat_POINT_10')})`, score, ' whole'),
         field(t('alStarted'), started),
         field(t('alFinished'), finished)),
       h('p', { class: 'hint' }, t('trackStarsHint')),
       // (The review entry: only with an account linked and a media matched — which is this view.)
       ...(al.anilistOn() && al.linked() ? [h('button', { type: 'button', class: 'btn tonal track-review', style: { width: '100%', minHeight: '44px', marginTop: '8px' }, onclick: () => void import('./alreview').then(async (m) => { const fresh = (await db.getBook(book.id)) ?? book; m.reviewSheet(fresh, () => { void db.getBook(book.id).then((b) => { if (b) book.track = b.track; onChange(); }); }); }) }, icon('note'), reviewSpan(book))] : []));
     const saveBtn = h('button', { type: 'button', class: 'btn small primary', onclick: async () => {
-      const next: al.AlEntry = { ...e, status: status.value as al.AlStatus, progress: Number(progress.value) || 0, score: Number(score.value) || 0, startedAt: al.toAlDate(started.value), completedAt: al.toAlDate(finished.value) };
+      const next: al.AlEntry = { ...e, status: state, progress: Number(progress.value) || 0, score: Number(score.value) || 0, startedAt: al.toAlDate(started.value), completedAt: al.toAlDate(finished.value) };
       if (next.status === 'COMPLETED' && !next.completedAt) next.completedAt = al.today();
       saveBtn.disabled = true;
       try { const sent = await send(book, next, starsOf(next.score, u.scoreFormat)); onChange(); toast(t(sent ? 'trackSaved' : 'trackQueued')); sh.close(); }
@@ -168,8 +175,8 @@ export function trackSheet(book: Book, onChange: () => void): void {
     } }, icon('check'), t('done')) as HTMLButtonElement;
     sh.actions.replaceChildren(
       h('button', { type: 'button', class: 'btn small', onclick: async () => { try { const r = await al.refresh(m.id); if (r.entry) { await persist(book, { ...tr, media: r.media, entry: r.entry }, starsOf(r.entry.score, u.scoreFormat)); onChange(); entryView(); toast(t('trackRefreshed')); } } catch (err) { toast(`AniList: ${(err as Error).message}`, 'error'); } } }, icon('cloud'), t('refresh')),
-      h('button', { type: 'button', class: 'btn small', onclick: () => { void persist(book, undefined).then(() => { onChange(); searchView(); }); } }, icon('search'), t('trackChange')),
-      h('button', { type: 'button', class: 'btn danger small', onclick: async () => { if (!confirm(t('trackRemoveConfirm'))) return; try { if (e.id) await al.remove(e.id); } catch { /* already gone */ } await persist(book, undefined); onChange(); sh.close(); } }, icon('trash'), t('trackRemove')),
+      h('button', { type: 'button', class: 'btn small', onclick: searchView }, icon('search'), t('trackChange')),
+      h('button', { type: 'button', class: 'btn danger small', onclick: async () => { if (!await confirmSheet({ title: t('trackRemove'), lines: [t('trackRemoveConfirm')], ok: t('trackRemove') })) return; try { if (e.id) await al.remove(e.id); } catch { /* already gone */ } await persist(book, undefined); onChange(); sh.close(); } }, icon('trash'), t('trackRemove')),
       saveBtn);
   }
 }

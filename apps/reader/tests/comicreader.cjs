@@ -342,6 +342,12 @@ async function importBooks(p, files, want) {
   const display = (p) => p.evaluate(() => { const v = window.__krComic.viewer; return { n: v.displayPos, total: v.displayTotal, page: v.page, count: document.querySelector('.cm-bar .pcount').textContent, max: document.querySelector('.cm-slider').max }; });
   const onShow = (p) => p.evaluate(() => [...document.querySelectorAll('.cm-current .cm-part')].map((e) => ({ page: Number(e.dataset.page), x: Math.round(e.getBoundingClientRect().left) })));
   const bars = (p, on) => p.evaluate(async (on) => { document.querySelector('.reader-view').classList[on ? 'remove' : 'add']('immersive'); await Promise.all([...document.querySelectorAll('.cm-bar, .topbar')].flatMap((e) => e.getAnimations()).map((a) => a.finished.catch(() => {}))); }, on);
+  /** A passing note («Added 3 files») over the bars: on none of their buttons, and down again when they are gone. */
+  const noteClear = async (p, who) => {
+    const on = () => p.evaluate(() => { const a = document.querySelector('.toast').getBoundingClientRect(); return [...document.querySelectorAll('.comic-reader .topbar, .cm-bar, .read-status, .tr-pill, .tr-mini')].filter((e) => { const b = e.getBoundingClientRect(); return e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && a.top < b.bottom && a.bottom > b.top && a.left < b.right && a.right > b.left; }).map((e) => e.className); });
+    await p.evaluate(() => { document.querySelector('.toast')?.remove(); const e = document.createElement('div'); e.className = 'toast'; e.textContent = 'Added 3 files'; document.body.append(e); }); await p.waitForTimeout(400); const over = await on(), y = await p.evaluate(() => document.querySelector('.toast').getBoundingClientRect().bottom);
+    ok(`${who}a passing note stands clear of the reader's controls`, !over.length && y > 200, { over, y }); await bars(p, false); await p.waitForTimeout(400); const low = await p.evaluate(() => document.querySelector('.toast').getBoundingClientRect().bottom); ok(`${who}… and is where it always is when they are gone`, low > y, { y, low }); await p.evaluate(() => document.querySelector('.toast').remove()); await bars(p, true); await p.waitForTimeout(200);
+  };
   const importAll = async (p, list, want) => { await p.setInputFiles('.library-view input[type=file]', list); let books = []; for (let i = 0; i < 600; i++) { books = await allBooks(p); if (books.length >= want) break; await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); s?.querySelector('.sheet-actions button, button.btn')?.click(); }); await p.waitForTimeout(250); } return ids2(books); };
   const settle2 = (p) => p.waitForTimeout(250);
   const sized = async (p) => { await until(p, () => window.__krComic.source.pages.every((x) => x.width && x.height), null, 10000); await p.waitForTimeout(300); };
@@ -355,7 +361,7 @@ async function importBooks(p, files, want) {
     // ---- Part 0: the repairs
     await open(p, ids.v1);
     await p.evaluate(() => window.__krComic.viewer.goTo(2)); await settle2(p); await bars(p, true);
-    await noToast(p); await p.waitForTimeout(500);
+    await noToast(p); await p.waitForTimeout(500); await noteClear(p, 'S5b: ');
     // (A slider's track is a shadow part whose computed style the browser does not give: the rule that paints it is read, and
     // the pixels are looked at.)
     const rule = (p, dir) => p.evaluate((dir) => { const out = []; for (const sh of document.styleSheets) { let rs; try { rs = sh.cssRules; } catch { continue; } for (const r of rs) if (r.selectorText && r.selectorText.includes('.cm-slider::-webkit-slider-runnable-track') && r.selectorText.includes(`data-dir="${dir}"`)) out.push(r.style.background || r.style.backgroundImage); } return out.join(' | '); }, dir);
@@ -366,8 +372,8 @@ async function importBooks(p, files, want) {
     ok('0a: the fill ends at the thumb (page 3 of 12)', Math.abs(parseFloat(thumb.p) - (2 / 11) * 100) < 0.5, thumb);
     const px = await p.evaluate(() => { const s = document.querySelector('.cm-slider'); const r = s.getBoundingClientRect(); return { l: r.left + 6, r: r.right - 6, y: r.top + r.height / 2 }; });
     const shot = await p.screenshot({ clip: { x: px.l - 4, y: px.y - 6, width: px.r - px.l + 8, height: 12 } });
-    const pixels = await p.evaluate(async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const at = (x) => [...g.getImageData(x, img.height >> 1, 1, 1).data].slice(0, 3);
-      const probe = (v) => { const d = document.createElement('div'); d.style.background = `var(${v})`; document.body.append(d); const c2 = getComputedStyle(d).backgroundColor; d.remove(); return c2.match(/\d+/g).slice(0, 3).map(Number); };
+    const pixels = await p.evaluate(async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const at = (x, y = img.height >> 1) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3);
+      const probe = (v) => { const d = document.createElement('div'); d.style.background = `var(${v})`; document.querySelector('.cm-bar').append(d); /* (the bar has a shade of its own for the rest of the track) */ g.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); g.fillRect(0, 0, 1, 1); return at(0, 0); };
       return { left: at(8), right: at(img.width - 8), primary: probe('--md-primary'), rest: probe('--md-secondary-container') }; }, shot.toString('base64'));
     const nearRgb = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 8);
     if (SHOTS) { await noToast(p); await p.screenshot({ path: path.join(SHOTS, 'S5b-paged-rtl.png') }); }
@@ -532,6 +538,11 @@ async function importBooks(p, files, want) {
     // ---- the wide-pages group in the settings (phone)
     await reload(p); await open(p, ids.v1); await bars(p, true);
     await p.click('.cm-settings-btn'); await p.waitForSelector('.panel.open [data-key="comicMode"]', { timeout: 5000 });
+    // (What only bends another choice — «the other way» — comes with that choice.)
+    const before = await p.evaluate(() => !!document.querySelector('.panel.open [data-key="comicRotateInvert"]'));
+    await p.evaluate(() => { const c = document.querySelector('.panel.open [data-key="comicRotate"]'); (c.matches('input') ? c : c.querySelector('input') ?? c).click(); });
+    await p.waitForSelector('.panel.open [data-key="comicRotateInvert"]', { timeout: 3000 }).catch(() => undefined);
+    ok('A: «the other way» is shown once wide pages are turned, not before', !before && await p.evaluate(() => !!document.querySelector('.panel.open [data-key="comicRotateInvert"]')));
     const wide = await p.evaluate(() => ({ split: !!document.querySelector('.panel.open [data-key="comicSplit"]'), rot: !!document.querySelector('.panel.open [data-key="comicRotateInvert"]'), dual: !!document.querySelector('.panel.open [data-key="comicDual"]'), head: [...document.querySelectorAll('.panel.open .cm-group-sub')].map((e) => e.textContent) }));
     ok('A: «Reading mode» has the wide-pages group: split, reverse, rotate, the other way, two pages side by side', wide.split && wide.rot && wide.dual && wide.head.length >= 2, wide);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.panel.open [data-key="comicSplit"]').scrollIntoView({ block: 'start' })); await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, 'S5b-wide-settings.png') }); }
@@ -639,6 +650,7 @@ async function importBooks(p, files, want) {
     ok('PC 1280×800: a pair fills the height side by side, no overlap, in the window', pr.parts.length === 2 && (pr.parts[0].r <= pr.parts[1].l + 1 || pr.parts[1].r <= pr.parts[0].l + 1), pr);
     ok('PC: …the pair\'s height is the window\'s', pr.parts.every((x) => Math.abs(x.b - x.t - 800) <= 2), pr);
     if (SHOTS) { await noToast(p); await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, 'S5b-spread-pc.png') }); }
+    await bars(p, true); await noteClear(p, 'PC: '); await bars(p, false);
     await p.setViewportSize({ width: 1920, height: 1080 }); await settle2(p); await p.waitForTimeout(300);
     const big = await p.evaluate(() => [...document.querySelectorAll('.cm-current .cm-part')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
     ok('PC 1920×1080: the pair fills the height there too', big.length === 2 && big.every((x) => Math.abs(x[1] - 1080) <= 2), big);

@@ -86,8 +86,8 @@ export async function addFonts(files: File[]): Promise<number> { return (await a
  *  file, or one that cannot be opened, as it is. */
 async function plainFile(f: File): Promise<File> {
   const web = /\.woff2?$/i.test(f.name); if (f.size > (web ? FONT_FILE_MAX : 4 << 20)) return f; const b = new Uint8Array(await f.arrayBuffer());
-  const p = web ? await (await import('./fontNet/webfont')).toSfnt(b, FONT_FILE_MAX).catch(() => null) : b; if (!p) return f;
-  const o = (await import('./fontNet/oldArabic')).withArabicMap(p) ?? p; if (o === b) return f;
+  const p = web ? await (await import('../../../../shared/font-ts/webfont')).toSfnt(b, FONT_FILE_MAX).catch(() => null) : b; if (!p) return f;
+  const o = (await import('../../../../shared/font-ts/oldArabic')).withArabicMap(p) ?? p; if (o === b) return f;
   return new File([o as Uint8Array<ArrayBuffer>], f.name.replace(/\.woff2?$/i, o[0] === 0x4f ? '.otf' : '.ttf'), { type: 'font/ttf' });
 }
 export async function addFontsReport(files: File[]): Promise<AddReport> {
@@ -148,7 +148,7 @@ export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEa
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     const h = had.get(f.path);
     if (h && h.size === f.size && h.mtime === f.mtime) out.push(h);
-    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && f.size < 60 << 20) { let b = await readLocal(f.path); if (b && /\.woff2?$/i.test(name)) b = await (await import('./fontNet/webfont')).toSfnt(b); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
+    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && f.size < 60 << 20) { let b = await readLocal(f.path); if (b && /\.woff2?$/i.test(name)) b = await (await import('../../../../shared/font-ts/webfont')).toSfnt(b); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
     onEach?.(++i, files.length);
     if (i % 16 === 0) await new Promise((r) => setTimeout(r, 0));
   }

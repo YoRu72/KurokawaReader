@@ -7,6 +7,7 @@ import { navigate } from '../router';
 import * as cm from '../tv/cinemeta';
 import * as lib from '../tv/library';
 import * as T from '../tv/tmdb';
+import { scaled } from '../tv/tvCache';
 import { getSettings } from '../settings';
 import { peopleRow } from './tvTmdb';
 import { openShots, picturesCss, picturesRow, tmdbShots, posterShot, type Shot } from './showPictures';
@@ -18,7 +19,12 @@ export async function episodePage(o: PageArgs): Promise<void> {
   if (!/^tt\d+$/.test(tt ?? '') || !Number.isFinite(s) || !Number.isFinite(e)) throw new Error(t('noResults'));
   const m = await cm.meta('series', tt); const v = (m.videos ?? []).find((x) => x.season === s && x.episode === e); if (!v) throw new Error(t('noResults'));
   let tmEp: T.TmdbEpisode | null = null;
-  if (T.tmdbKey()) { const id = m.tmdb ? { id: m.tmdb } : await T.findId(tt, true).catch(() => null); if (id) tmEp = await T.episode(id.id, s, e).catch(() => null); }
+  if (T.tmdbKey()) {
+    // (The catalogue's own words are enough to open the page: the database's are waited for a moment, then put in when they come.)
+    const more = (async () => { const id = m.tmdb ? { id: m.tmdb } : await T.findId(tt, true); return id ? T.episode(id.id, s, e) : null; })().catch(() => null); let late = false;
+    tmEp = await Promise.race([more, new Promise<null>((r) => setTimeout(() => { late = true; r(null); }, scaled(1500)))]);
+    if (late) void more.then((x) => { if (x && o.live()) void episodePage(o); });
+  }
   if (!o.live()) return;
   const local = getSettings().tmdbLocalize !== false;
   const name = (local && tmEp?.name && !/^(episode|الحلقة)\s*\d+/i.test(tmEp.name) ? tmEp.name : '') || v.name || t('episodeN', { n: e });
@@ -39,7 +45,7 @@ export async function episodePage(o: PageArgs): Promise<void> {
     h('p', { class: 'tm-ep-code' }, code), h('h2', { dir: 'auto' }, name), facts ? h('p', { class: 'anime-facts' }, facts) : null,
     h('div', { class: 'row-actions wrap' },
       aired ? h('button', { type: 'button', class: 'btn primary', onclick: () => void watch(m.id, s, e) }, icon('play'), t(same ? 'watchSameBatch' : 'epWatchNow')) : h('span', { class: 'chip small' }, t('animeNotYet')),
-      same ? h('button', { type: 'button', class: 'btn tonal tm-ep-other', onclick: () => void other(m.id, s, e) }, icon('list'), t('epOtherSource')) : null,
+      same ? h('button', { type: 'button', class: 'btn tonal tm-ep-other', onclick: () => void other(m.id, s, e) }, icon('list'), t('epChoose')) : null,
       aired ? h('button', { type: 'button', class: 'btn tonal tm-ep-seen', 'aria-pressed': String(seen), onclick: () => { lib.setSeen(key, !lib.isSeen(key)); void episodePage(o); } }, icon(seen ? 'check' : 'circle'), seen ? t('animeSeen') : t('animeMarkSeen')) : null),
     h('div', { class: 'tm-ep-nav' },
       h('button', { type: 'button', class: 'btn text small tm-ep-prev', disabled: at <= 0, onclick: () => go(list[at - 1]) }, icon('chevronLeft'), t('tmPrevEpisode')),

@@ -13,6 +13,7 @@ import { rail } from '../ui/discover';
 import { vgrid, whenNearEnd } from '../ui/vgrid';
 import { skeletonGrid } from '../ui/cards';
 import { netReason } from '../ui/netReason';
+import { oneLine } from '../ui/phoneHeader';
 import type { PageArgs } from './tvPerson';
 
 export const countryName = (code: string): string => { try { return new Intl.DisplayNames([getLang()], { type: 'region' }).of(code) ?? code; } catch { return code; } };
@@ -68,8 +69,8 @@ function onePage(o: PageArgs, by: B.By): () => void {
   const logo = h('div', { class: 'by-top', hidden: true }); let g: ReturnType<typeof vgrid<T.TmdbCard>> | null = null;
   const drawBar = () => {
     const c = (on: boolean, l: string, fn: () => void) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); save(); drawBar(); void load(); } }, l);
-    bar.replaceChildren(h('div', { class: 'chip-row wrap' }, ...(kinds.length > 1 ? [c(of === 'movie', t('tvFilmsPl'), () => { of = 'movie'; genre = 0; }), c(of === 'tv', t('tvSeriesPl'), () => { of = 'tv'; genre = 0; }), h('span', { class: 'chip-sep' })] : []),
-      c(pref.sort === 'popular', t('sortPopular'), () => { pref.sort = 'popular'; }), c(pref.sort === 'rated', t('sortScore'), () => { pref.sort = 'rated'; }), c(pref.sort === 'new', t('sortNewest'), () => { pref.sort = 'new'; })),
+    bar.replaceChildren(oneLine(h('div', { class: 'chip-row wrap' }, ...(kinds.length > 1 ? [c(of === 'movie', t('tvFilmsPl'), () => { of = 'movie'; genre = 0; }), c(of === 'tv', t('tvSeriesPl'), () => { of = 'tv'; genre = 0; }), h('span', { class: 'chip-sep' })] : []),
+      c(pref.sort === 'popular', t('sortPopular'), () => { pref.sort = 'popular'; }), c(pref.sort === 'rated', t('sortScore'), () => { pref.sort = 'rated'; }), c(pref.sort === 'new', t('sortNewest'), () => { pref.sort = 'new'; }))),
     pickButton<string>(t('dcGenres'), [['0', t('byAnyGenre')], ...B.BY_GENRES[of].map(([n, id]): [string, string] => [String(id), genreName(n)])], String(genre), (v) => { genre = Number(v); drawBar(); void load(); }, t('close')));
   };
   // (An answer still on its way for the choice before is not waited for.)
@@ -109,4 +110,4 @@ export function servicesRow(live: () => boolean): HTMLElement {
   return r.el;
 }
 /** The Browse tab's doors here (no key needed to see them: the page says what it needs). */
-export function byChips(): HTMLElement { return h('div', { class: 'chip-row by-doors', role: 'group', 'aria-label': t('byTitle') }, ...B.BY_KINDS.map((k) => h('button', { type: 'button', class: 'chip small', onclick: go(k) }, icon(KIND_ICON[k]), KIND(k)))); }
+export function byChips(): HTMLElement { return oneLine(h('div', { class: 'chip-row by-doors', role: 'group', 'aria-label': t('byTitle') }, ...B.BY_KINDS.map((k) => h('button', { type: 'button', class: 'chip small', onclick: go(k) }, icon(KIND_ICON[k]), KIND(k))))); }

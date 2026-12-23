@@ -68,7 +68,7 @@ export function ready(): Promise<void> {
     const read = readAll().then((ok) => { if (!ok) again(); });
     // (A store that never answers — held by another window, a full disk — must not hold every list of the section on its
     // placeholders: the lists are then asked for, and what it kept is taken in if it comes later.)
-    await Promise.race([read, new Promise<void>((r) => setTimeout(r, READY_MS))]);
+    let tm: ReturnType<typeof setTimeout> | undefined; await Promise.race([read, new Promise<void>((r) => { tm = setTimeout(r, READY_MS); })]); clearTimeout(tm);
   })().catch(() => undefined).finally(() => { warm = true; });
   return warming;
 }

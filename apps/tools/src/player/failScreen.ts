@@ -18,6 +18,8 @@ export interface FailScreen {
 }
 export function showFailure(o: FailScreen): { close(): void } {
   let acted = false;
+  // (The last «trying again» is over: it would lie on this sheet's first button.)
+  document.querySelectorAll('.toast:not(.with-action):not(.undo-snack)').forEach((x) => x.remove());
   const sh = openMenu(t('recoverFailTitle'), { stack: true, onClose: () => { if (!acted && o.startup) o.leave(); } });
   sh.body.classList.add('kt-problem', 'kt-fail');
   const act = (label: string, ic: string, cls: string, fn: () => void, keep = false) => h('button', { type: 'button', class: `btn ${cls}`, onclick: () => { if (keep) { fn(); return; } acted = true; sh.close(); fn(); } }, icon(ic), label);

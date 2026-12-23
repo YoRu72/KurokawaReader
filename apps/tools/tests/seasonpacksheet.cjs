@@ -83,19 +83,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
     ok(`${tag}: the Anime add-on and its sources installed`, await settle((S) => S.every((x) => JSON.parse(localStorage.getItem('kt.settings')).addons.includes(x)), 20000, SOURCES));
     await p.goto(`${BASE}/#/anime/${ID}`);
-    ok(`${tag}: «Download season» in the show's episode downloads menu`, await settle(() => !!document.querySelector('.anime-episodes .card-head .ep-dl-menu'), 20000));
+    ok(`${tag}: «Download season» in the show's episode downloads menu`, await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000));
     if (SHOTS && LANG === 'en') { await p.evaluate(() => { const b = document.querySelector('.ep-dl-menu'); b.scrollIntoView({ block: 'center' }); document.head.append(Object.assign(document.createElement('style'), { id: 'sp-where', textContent: '.ep-dl-menu { box-shadow: 0 0 0 3px #1c1b1f, 0 0 0 6px #ff3b5c !important; }' })); document.querySelectorAll('.toast').forEach((e) => e.remove()); }); await sleep(400); await p.screenshot({ path: path.join(SHOTS, `sp-where-${kind}-en.png`) }); await p.evaluate(() => { const b = document.querySelector('.ep-dl-menu'); document.getElementById('sp-where')?.remove(); }); }
-    // ---------- «Season» beside «Batch» on the title page ----------
-    const sb = await p.evaluate(() => { const b = document.querySelector('.anime-episodes .card-head .sp-season-btn'); const prev = b?.previousElementSibling; const r = b?.getBoundingClientRect(), q = prev?.getBoundingClientRect();
-      return { has: !!b, afterBatch: !!prev && prev.classList.contains('tonal') && !!prev.querySelector('svg'), sameRow: !!r && !!q && Math.abs(r.top - q.top) < 4, side: r && q ? (document.documentElement.dir === 'rtl' ? r.right <= q.left + 1 : r.left >= q.right - 1) : false, one: document.querySelectorAll('.anime-episodes .card-head .sp-season-btn').length === 1 }; });
-    ok(`${tag}: a «Season» button right after «Batch», same row${LANG === 'ar' ? ', mirrored' : ''}`, sb.has && sb.afterBatch && sb.sameRow && sb.side && sb.one, sb);
-    await settle(() => /\d/.test(document.querySelector('.anime-episodes .sp-season-btn')?.textContent ?? ''), 8000);
-    { const txt = digits(await p.textContent('.anime-episodes .sp-season-btn')); ok(`${tag}: «Season» counts what is still to fetch (10)`, /10/.test(txt) && !(await p.$eval('.anime-episodes .sp-season-btn', (b) => b.disabled)), txt); }
-    if (SHOTS) { await p.evaluate(() => document.querySelector('.anime-episodes .card-head').scrollIntoView({ block: 'center' })); await sleep(300); await p.screenshot({ path: path.join(SHOTS, `sp-titlerow-${kind}-${LANG}.png`) }); }
+    // ---------- the season in the title's «Download» menu ----------
+    const season = async () => { await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()); document.querySelector('.tv-actions .ep-dl-menu').click(); }); await settle(() => !!document.querySelector('.ep-menu-dl .ep-menu-season'), 5000); return p.$eval('.ep-menu-dl .ep-menu-season', (e) => ({ off: e.disabled, text: e.textContent })); };
+    let sb = await season(); for (let i = 0; i < 20 && !/10/.test(digits(sb.text)); i++) { await sleep(400); sb = await season(); }
+    ok(`${tag}: «Download» → the season, with what is still to fetch counted (10), and a whole release to pick by hand`, /10/.test(digits(sb.text)) && !sb.off && !!(await p.$('.ep-menu-dl .ep-menu-release')), sb);
+    await shot('menu');
     // ---------- searching ----------
     let free; net.hold = new Promise((r) => { free = r; });
-    await p.click('.anime-episodes .sp-season-btn');
-    ok(`${tag}: the sheet opens (from «Season»)`, await settle(() => !!document.querySelector('.sheet.sp-sheet'), 8000));
+    await p.click('.ep-menu-dl .ep-menu-season');
+    ok(`${tag}: the sheet opens (from the menu)`, await settle(() => !!document.querySelector('.sheet.sp-sheet'), 8000));
     ok(`${tag}: searching shows its progress and Stop, no Download yet`, await settle(() => !!document.querySelector('.sp-sheet .sp-status .spinner') && !!document.querySelector('.sp-sheet .sp-status .btn') && document.querySelector('.sp-sheet .sp-go')?.disabled === true, 8000));
     await shot('loading');
     net.hold = null; free();
@@ -223,9 +221,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(`${tag}: … which opens the add-ons page`, await settle(() => location.hash.startsWith('#/settings/addons'), 8000));
     // ---------- every aired episode here: «Season downloaded», off ----------
     await p.evaluate((ID) => { const name = (n) => `[Grp] Kusuriya no Hitorigoto 3rd Season - ${String(n).padStart(2, '0')} [1080p].mkv`; sessionStorage.setItem('sp-had', JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ id: `h${i}`, kind: 'torrent', name: name(i + 1), source: { magnet: 'magnet:?xt=urn:btih:' + String(i).repeat(40) }, dir: '/d', state: 'done', done: 1e9, total: 1e9, downSpeed: 0, upSpeed: 0, addedAt: Date.now(), files: [{ index: 0, path: name(i + 1), size: 1e9, done: 1e9, priority: 1 }], meta: { anilistId: ID, title: 'Kusuriya no Hitorigoto 3rd Season', episode: i + 1 } })))); }, ID);
-    await p.evaluate((ID) => { location.hash = `#/anime/${ID}`; }, ID); await p.reload(); await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:disabled'), 20000);
-    { const b = await p.$eval('.anime-episodes .sp-season-btn', (e) => ({ off: e.disabled, text: e.textContent })).catch(async () => ({ none: await p.evaluate(() => [location.hash, document.querySelector('.anime-episodes .card-head')?.innerText ?? document.body.innerText.slice(0, 300)]) })); ok(`${tag}: all here → «Season downloaded», off`, !!b && b.off && b.text === (LANG === 'ar' ? 'تم تنزيل الموسم' : 'Season downloaded'), b); }
-    if (SHOTS) { await p.evaluate(() => document.querySelector('.anime-episodes .card-head').scrollIntoView({ block: 'center' })); await sleep(300); await p.screenshot({ path: path.join(SHOTS, `sp-titlerow-done-${kind}-${LANG}.png`) }); }
+    await p.evaluate((ID) => { location.hash = `#/anime/${ID}`; }, ID); await p.reload(); await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000);
+    { let b = await season(); for (let i = 0; i < 20 && !b.off; i++) { await sleep(400); b = await season(); } ok(`${tag}: all here → «Season downloaded», off`, b.off && b.text === (LANG === 'ar' ? 'تم تنزيل الموسم' : 'Season downloaded'), b); await shot('all-here'); }
     ok(`${tag}: no page errors`, !errs.length, errs.slice(0, 3));
     await ctx.close();
   }

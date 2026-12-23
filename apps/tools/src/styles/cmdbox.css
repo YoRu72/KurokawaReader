@@ -5,6 +5,8 @@ html.pc.pc .sheet.cmd-box { inset: 0; margin: calc(min(13vh, 140px) / var(--kz, 
 .cmd-field { flex: none; display: flex; align-items: center; gap: 14px; block-size: 60px; padding-inline: 22px; border-block-end: 1px solid color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .cmd-field > svg { flex: none; inline-size: 22px; block-size: 22px; color: var(--md-on-surface-variant); }
 :root:root .cmd-field > .cmd-in { flex: 1 1 auto; min-inline-size: 0; block-size: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; color: var(--md-on-surface); font-size: 17px; text-align: start; }
+/* (Its own direction is the text's: a Latin word typed in Arabic still begins beside the search icon.) */
+:root:root[dir='rtl'] .cmd-field > .cmd-in { text-align: right; }
 .cmd-in::placeholder { color: var(--md-on-surface-variant); opacity: .85; }
 .cmd-list { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 10px; scroll-padding-block: 34px 10px; }
 .cmd-head { padding: 10px 14px 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--md-on-surface-variant); }

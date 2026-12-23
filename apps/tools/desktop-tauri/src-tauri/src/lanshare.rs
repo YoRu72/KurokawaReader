@@ -1,21 +1,17 @@
-// Stage P8: files shared over Wi-Fi (kt:shareWifi, kt:shareWifiStop, kt:shareWifiStatus — desktop/wifishare.cjs), the
-// local API (kt:localApi — desktop/localapi.cjs) and the antivirus check of a finished download (kt:avScan,
-// kt:avAvailable — desktop/antivirus.cjs). Plain std::net servers on threads (no new crate); their rules in
-// lanlogic.rs (std only, tested with hostile inputs).
+// Stage P8: the local API (kt:localApi — desktop/localapi.cjs) and the antivirus check of a finished download
+// (kt:avScan, kt:avAvailable — desktop/antivirus.cjs), and the small servers' frame that wifisend.rs («Share over
+// Wi-Fi») and remote.rs use too. Plain std::net servers on threads (no new crate); their rules in lanlogic.rs (std
+// only, tested with hostile inputs).
 //
-// As Electron's, and no more: the Wi-Fi share listens on every interface (0.0.0.0, a free port) and answers only under
-// its random key — the list page and each shared file by its number (ranges, HEAD); nothing else is reachable, no
-// upload (Electron has none: anything but GET / HEAD is refused). The local API listens on 127.0.0.1 only (port 8977
-// unless given) and asks the token on every request but the CORS preflight (Electron's order). Stricter than Electron,
-// said plainly: the key is 24 hex digits (Electron 12) and compared in constant time, as the token is; a shared file is
-// resolved when shared and served only while it still resolves to the same real file (no link swapped in later);
-// requests' heads are capped (16 KiB), the API's bodies too (1 MiB → 413), connections idle 30 s are closed, at most 32
-// at once; a chunked body is refused (411). The address shown is this computer's default-route IPv4 (a private one
-// first) — Electron looked at the interfaces' names, which std cannot list.
-use std::io::{Read, Seek, SeekFrom, Write};
+// The local API listens on 127.0.0.1 only (port 8977 unless given) and asks the token on every request but the CORS
+// preflight (Electron's order). Stricter than Electron, said plainly: the token is compared in constant time; requests'
+// heads are capped (16 KiB), the API's bodies too (1 MiB → 413), connections idle 30 s are closed, at most 32 at once;
+// a chunked body is refused (411). The address shown is this computer's default-route IPv4 (a private one first) —
+// Electron looked at the interfaces' names, which std cannot list.
+use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -171,23 +167,6 @@ pub(crate) fn reply(s: &mut TcpStream, status: &str, headers: &[(&str, String)],
     let _ = s.flush();
 }
 
-/* ---------- the Wi-Fi share ---------- */
-
-struct Shared {
-    /// The real path when shared, and the name shown.
-    files: Vec<(PathBuf, String)>,
-    key: String,
-    sent: AtomicU64,
-    hits: AtomicU64,
-}
-
-struct Share {
-    server: Server,
-    state: Arc<Shared>,
-}
-
-static SHARE: Mutex<Option<Share>> = Mutex::new(None);
-
 /// This computer's IPv4 addresses that a route goes out by (no packet is sent: a UDP socket only «connected»).
 pub(crate) fn lan_ip() -> Option<Ipv4Addr> {
     let mut cands: Vec<Ipv4Addr> = Vec::new();
@@ -203,166 +182,6 @@ pub(crate) fn lan_ip() -> Option<Ipv4Addr> {
         }
     }
     logic::pick_lan_ip(&cands)
-}
-
-fn share_url(port: u16, key: &str) -> Value {
-    match lan_ip() {
-        Some(ip) => json!(format!("http://{}:{}/{}/", ip, port, key)),
-        None => Value::Null,
-    }
-}
-
-/// The file still the one shared: it resolves to the same real path and is a regular file.
-fn still_there(p: &Path) -> Option<std::fs::File> {
-    let now = std::fs::canonicalize(p).ok()?;
-    if now != p {
-        return None;
-    }
-    let f = std::fs::File::open(&now).ok()?;
-    if !f.metadata().ok()?.is_file() {
-        return None;
-    }
-    Some(f)
-}
-
-fn share_conn(st: &Arc<Shared>, s: &mut TcpStream) {
-    let (head, extra) = match read_head(s) {
-        Some(h) => h,
-        None => {
-            reply(s, "400 Bad Request", &[], b"");
-            return;
-        }
-    };
-    let route = logic::share_route(&head.target, &st.key, st.files.len());
-    if route == logic::ShareRoute::NotFound {
-        reply(s, "404 Not Found", &[], b"");
-        return;
-    }
-    st.hits.fetch_add(1, Ordering::SeqCst);
-    let head_only = head.method == "HEAD";
-    if head.method != "GET" && !head_only {
-        discard(s, &head, extra.len());
-        reply(s, "405 Method Not Allowed", &[("Allow", "GET, HEAD".to_string())], b"");
-        return;
-    }
-    match route {
-        logic::ShareRoute::Index => {
-            let list: Vec<(String, u64)> = st.files.iter().map(|(p, n)| (n.clone(), std::fs::metadata(p).map(|m| m.len()).unwrap_or(0))).collect();
-            let html = logic::index_html(&list);
-            let h = [("Content-Type", "text/html; charset=utf-8".to_string())];
-            if head_only {
-                let _ = s.write_all(logic::response_head("200 OK", &[("Content-Type", h[0].1.clone()), ("Content-Length", html.len().to_string())]).as_bytes());
-            } else {
-                reply(s, "200 OK", &h, html.as_bytes());
-            }
-        }
-        logic::ShareRoute::File(i) => {
-            let (path, name) = &st.files[i];
-            let mut f = match still_there(path) {
-                Some(f) => f,
-                None => {
-                    reply(s, "404 Not Found", &[], b"");
-                    return;
-                }
-            };
-            let size = f.metadata().map(|m| m.len()).unwrap_or(0);
-            let r = logic::range_of(head.header("range"), size);
-            let (a, b) = match r {
-                Some(Err(())) => {
-                    reply(s, "416 Range Not Satisfiable", &[("Content-Range", format!("bytes */{}", size))], b"");
-                    return;
-                }
-                Some(Ok(x)) => x,
-                None => (0, size.saturating_sub(1)),
-            };
-            let len = if size == 0 { 0 } else { b - a + 1 };
-            let mut h: Vec<(&str, String)> = vec![
-                ("Content-Type", logic::mime_of(name).to_string()),
-                ("Accept-Ranges", "bytes".to_string()),
-                ("Content-Length", len.to_string()),
-                ("Content-Disposition", format!("attachment; filename*=UTF-8''{}", logic::pct_encode(name))),
-            ];
-            let status = if r.is_some() {
-                h.push(("Content-Range", format!("bytes {}-{}/{}", a, b, size)));
-                "206 Partial Content"
-            } else {
-                "200 OK"
-            };
-            if s.write_all(logic::response_head(status, &h).as_bytes()).is_err() || head_only {
-                return;
-            }
-            if f.seek(SeekFrom::Start(a)).is_err() {
-                return;
-            }
-            let mut left = len;
-            let mut buf = vec![0u8; 64 * 1024];
-            while left > 0 {
-                let want = left.min(buf.len() as u64) as usize;
-                let n = match f.read(&mut buf[..want]) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => n,
-                };
-                if s.write_all(&buf[..n]).is_err() {
-                    break;
-                }
-                st.sent.fetch_add(n as u64, Ordering::SeqCst);
-                left -= n as u64;
-            }
-        }
-        _ => reply(s, "404 Not Found", &[], b""),
-    }
-}
-
-fn share_stop() {
-    *lock(&SHARE) = None;
-}
-
-/// kt:shareWifi({ paths, names }) → { url, files } (wifishare.cjs's start): the files that are there, shared.
-#[tauri::command]
-pub async fn kt_share_wifi(o: Value) -> Result<Value, String> {
-    share_stop();
-    let paths: Vec<String> = o.get("paths").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect()).unwrap_or_default();
-    let names: Vec<String> = o.get("names").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect()).unwrap_or_default();
-    let mut files: Vec<(PathBuf, String)> = Vec::new();
-    for (i, p) in paths.iter().enumerate() {
-        let real = match std::fs::canonicalize(p) {
-            Ok(r) => r,
-            Err(_) => continue,
-        };
-        if !std::fs::metadata(&real).map(|m| m.is_file()).unwrap_or(false) {
-            continue;
-        }
-        let name = names.get(i).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-        files.push((real, name));
-    }
-    if files.is_empty() {
-        return Err("no files".to_string());
-    }
-    let key = random_hex(12)?;
-    let n = files.len();
-    let state = Arc::new(Shared { files, key: key.clone(), sent: AtomicU64::new(0), hits: AtomicU64::new(0) });
-    let listener = TcpListener::bind(("0.0.0.0", 0)).map_err(|e| e.to_string())?;
-    let st2 = state.clone();
-    let server = serve(listener, Arc::new(move |s| share_conn(&st2, s)))?;
-    let port = server.port;
-    *lock(&SHARE) = Some(Share { server, state });
-    Ok(json!({ "url": share_url(port, &key), "files": n }))
-}
-
-#[tauri::command]
-pub async fn kt_share_wifi_stop() -> Result<(), String> {
-    share_stop();
-    Ok(())
-}
-
-/// → { running, url, sent, hits }.
-#[tauri::command]
-pub async fn kt_share_wifi_status() -> Result<Value, String> {
-    let g = lock(&SHARE);
-    Ok(match g.as_ref() {
-        Some(sh) => json!({ "running": true, "url": share_url(sh.server.port, &sh.state.key), "sent": sh.state.sent.load(Ordering::SeqCst), "hits": sh.state.hits.load(Ordering::SeqCst) }),
-        None => json!({ "running": false, "url": Value::Null, "sent": 0, "hits": 0 }),
-    })
 }
 
 /* ---------- the local API ---------- */
@@ -700,10 +519,7 @@ pub async fn kt_selftest_lan(o: Value) -> Result<Value, String> {
         return Err("not a self-test run".to_string());
     }
     match o.get("act").and_then(|v| v.as_str()).unwrap_or("") {
-        "share" => {
-            let g = lock(&SHARE);
-            Ok(g.as_ref().map(|s| json!({ "port": s.server.port, "key": s.state.key })).unwrap_or(Value::Null))
-        }
+        "share" => Ok(crate::wifisend::selftest()),
         "freeport" => {
             let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
             Ok(json!(l.local_addr().map_err(|e| e.to_string())?.port()))

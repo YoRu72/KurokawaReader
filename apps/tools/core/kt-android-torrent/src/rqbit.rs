@@ -22,10 +22,11 @@
 
 use crate::contract::{Added, Live, Meta, Src};
 use kt_core::tormobile::{SessionPlan, Stats};
+use kt_core::torstall;
 use std::collections::{HashMap, HashSet};
 use std::io::SeekFrom;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::runtime::Runtime;
 
@@ -258,9 +259,16 @@ pub fn stats(rid: usize) -> Result<Live, String> {
         let fd: Option<Vec<u64>> = Some(st.file_progress.iter().map(|x| *x as u64).collect());
         #[cfg(not(feature = "fileprog"))]
         let fd: Option<Vec<u64>> = None;
+        let (fetched, known) = came(&st);
         drop(h);
-        Live { stats, file_done: fd }
+        Live { stats, file_done: fd, fetched, known }
     })
+}
+
+/// (bytes that came since the torrent last went on, peers heard of since then)
+#[allow(clippy::unnecessary_cast)]
+fn came(st: &librqbit::TorrentStats) -> (u64, u64) {
+    st.live.as_ref().map(|l| (l.snapshot.fetched_bytes as u64, l.snapshot.peer_stats.seen as u64)).unwrap_or_default()
 }
 
 /// Ok(true): paused by librqbit; Ok(false): this build has no pause (the dispatch then drops the torrent, files kept).
@@ -273,10 +281,23 @@ pub fn pause(rid: usize) -> Result<bool, String> {
 pub fn pause(_rid: usize) -> Result<bool, String> {
     Ok(false)
 }
+/// Every wanted piece that is not here is queued again first, while nothing is under way: a piece whose hash was being
+/// checked at the pause is lost to librqbit otherwise (torstall.rs, 1) and the download ends one piece short.
 #[cfg(feature = "pause")]
 pub fn unpause(rid: usize) -> Result<bool, String> {
     let (s, h) = (session()?, handle(rid)?);
-    run(|rt| rt.block_on(s.unpause(&h)).map(|_| true).map_err(|e| format!("rqbit: {:#}", e)))?
+    run(|rt| {
+        if h.live().is_some() {
+            return Ok(true);
+        }
+        let r = rt.block_on(async {
+            let files = h.with_metadata(|m| m.file_infos.len())?;
+            let wanted: HashSet<usize> = h.only_files().map(|o| o.into_iter().collect()).unwrap_or_else(|| (0..files).collect());
+            s.update_only_files(&h, &wanted).await?;
+            s.unpause(&h).await
+        });
+        r.map(|_| true).map_err(|e| format!("rqbit: {:#}", e))
+    })?
 }
 #[cfg(not(feature = "pause"))]
 pub fn unpause(_rid: usize) -> Result<bool, String> {
@@ -295,29 +316,56 @@ pub fn remove(rid: usize, delete_files: bool) -> Result<(), String> {
 pub fn only_files(rid: usize, only: &[usize]) -> Result<(), String> {
     let (s, h) = (session()?, handle(rid)?);
     let set: HashSet<usize> = only.iter().copied().collect();
-    run(|rt| rt.block_on(s.update_only_files(&h, &set)).map_err(|e| format!("rqbit: {:#}", e)))?
+    if h.only_files().is_some_and(|o| o.into_iter().collect::<HashSet<usize>>() == set) {
+        return Ok(());
+    }
+    run(|rt| {
+        // (Never while pieces are on their way — torstall.rs, 5 —: paused for the moment of the change.)
+        let going = cfg!(feature = "pause") && h.live().is_some();
+        if going {
+            pause(rid)?;
+        }
+        let r = rt.block_on(s.update_only_files(&h, &set)).map_err(|e| format!("rqbit: {:#}", e));
+        if going {
+            unpause(rid)?;
+        }
+        r
+    })?
 }
 
 /// `len` bytes (fewer at the end) of file `file` from `off`: a librqbit file stream seeked there — it asks for the
-/// pieces under its position first — read with the time given.
-pub fn read(rid: usize, file: usize, off: u64, len: usize, timeout_ms: u64) -> Result<Vec<u8>, String> {
+/// pieces under its position first — read with the time given. `again` begins the torrent's transfers again: called when
+/// the piece under the reader was passed over (torstall.rs, 3).
+pub fn read(rid: usize, file: usize, off: u64, len: usize, timeout_ms: u64, again: &mut dyn FnMut()) -> Result<Vec<u8>, String> {
     let h = handle(rid)?;
     run(|rt| {
-        let r: Result<Vec<u8>, String> = rt.block_on(async {
-            let mut stream = h.clone().stream(file).map_err(|e| format!("rqbit: {:#}", e))?;
-            stream.seek(SeekFrom::Start(off)).await.map_err(|e| e.to_string())?;
-            let mut buf = vec![0u8; len];
-            match tokio::time::timeout(Duration::from_millis(timeout_ms.max(1)), stream.read(&mut buf)).await {
+        let text = |e: &dyn std::fmt::Display| format!("rqbit: {:#}", e);
+        let t0 = Instant::now();
+        let ms = || t0.elapsed().as_millis() as u64;
+        let piece = h.with_metadata(|m| m.lengths.default_piece_length() as u64).map_err(|e| text(&e))?;
+        let mut stream = h.clone().stream(file).map_err(|e| text(&e))?;
+        rt.block_on(stream.seek(SeekFrom::Start(off))).map_err(|e| e.to_string())?;
+        let mut watch = torstall::Reader::new(0, came(&h.stats()).0);
+        let mut buf = vec![0u8; len];
+        let mut left = timeout_ms.max(1);
+        while left > 0 {
+            match rt.block_on(async { tokio::time::timeout(Duration::from_millis(left.min(1000)), stream.read(&mut buf)).await }) {
                 Ok(Ok(n)) => {
                     buf.truncate(n);
-                    Ok(buf)
+                    return Ok(buf);
                 }
-                Ok(Err(e)) => Err(format!("rqbit: {}", e)),
-                Err(_) => Err("rqbit: timeout".to_string()),
+                Ok(Err(e)) => return Err(text(&e)),
+                Err(_) => {
+                    let st = h.stats();
+                    let peers = st.live.as_ref().map(|l| l.snapshot.peer_stats.live as u64).unwrap_or(0);
+                    if watch.look(ms(), came(&st).0, peers, piece) {
+                        again();
+                    }
+                }
             }
-        });
-        drop(h);
-        r
+            left = timeout_ms.saturating_sub(ms());
+        }
+        Err("rqbit: timeout".to_string())
     })?
 }
 

@@ -8,6 +8,7 @@
 import { layout, setLayout, type HomePage } from './homeLayout';
 import { keyFor, activeId } from './profiles';
 import { seen } from '../tv/library';
+import { store } from '../anime/myLibrary';
 import type { TvMeta } from '../tv/cinemeta';
 
 /** A row with fewer titles left than this asks for more, this many pages at most. */
@@ -47,11 +48,12 @@ export function tvDone(now = Date.now()): (x: { id: string }) => boolean {
   return ({ id }) => { if (s[id]) return true; const o = ns[id]; return !!o && (!o.until || o.until > now) && (n.get(id) ?? 0) >= o.n; };
 }
 interface AnimeLike { id: number; entry?: { status: string } }
-/** Anime: the app's own list first (anime/myLibrary.ts's store: what the reader has with no account, and the newest
- *  word when there is one; a title there only for its files says nothing), else the account's list as the page has it. */
+/** Anime: the app's own list first (anime/myLibrary.ts: what the reader has with no account, and the newest word when
+ *  there is one; a title there only for its files says nothing), else the account's list as the page has it. (As the
+ *  list stands when asked: a change made after it is the next drawing's.) */
 export function animeDone(): (a: AnimeLike) => boolean {
-  const mine = read<{ items?: Record<string, { status?: string; src?: string }> }>(keyFor('kt.anime.library', activeId()))?.items ?? {};
-  return (a) => { const o = mine[a.id]; return (o && o.src !== 'files' ? o.status : a.entry?.status ?? o?.status) === 'COMPLETED'; };
+  const mine = new Map(Object.entries(store().items).map(([id, e]) => [Number(id), { status: e.status as string, src: e.src }]));
+  return (a) => { const o = mine.get(a.id); return (o && o.src !== 'files' ? o.status : a.entry?.status ?? o?.status) === 'COMPLETED'; };
 }
 
 /* ---------- one drawing of a home ---------- */
@@ -78,8 +80,11 @@ export function leftOut(page: HomePage): (x: never) => boolean {
  *  cards. Answers how to stop. */
 export function whenBack(page: HomePage, body: Element, again: () => void): () => void {
   let mine = drawings.get(page); const on = (): void => { if (body.isConnected && mine?.changed()) { again(); mine = drawings.get(page); } };
-  window.addEventListener('kt:shown', on); return () => window.removeEventListener('kt:shown', on);
+  window.addEventListener('kt:returned', on); return () => window.removeEventListener('kt:returned', on);
 }
+
+/** Of a tracking service's suggestions (views/trackRails.ts), those not left out; one with no IMDb id has no mark: it stays. */
+export const suggested = <T extends { imdb?: string }>(l: T[], done: (x: { id: string }) => boolean): T[] => l.filter((x) => !x.imdb || !done({ id: x.imdb }));
 
 /* ---------- rows left short, and places ---------- */
 /** A catalogue's first titles and, while the switch leaves fewer than MIN_LEFT of them (`left`), those of its next pages

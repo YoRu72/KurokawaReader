@@ -28,11 +28,13 @@ export function versionWords(f: DiskFile): string {
 }
 
 // ---- playing
+/** Which of these are no longer there (none, where it cannot be asked). */
+async function goneOf(fs: DiskFile[]): Promise<Set<string>> { const N = await import('../downloads/net'); const x = await N.existing(fs.map((f) => f.path)).catch(() => undefined); return new Set(x ? fs.filter((_, i) => x[i] === false).map((f) => f.path) : []); }
 /** A file of the disk played in the app's player (or the one chosen), the title's other files after it in line, its
- *  subtitles with it whatever their names. */
-export async function playDisk(m: Page, f: DiskFile, all: DiskFile[]): Promise<void> {
-  const F = await import('../player/files'); const url = await F.localFileUrl(f.path).catch(() => null);
-  if (!url) { toast(t('dskGone'), 'error', 5000); return; }
+ *  subtitles with it whatever their names. False when it is gone (deleted, its drive taken out): said, unless `quiet`. */
+export async function playDisk(m: Page, f: DiskFile, files: DiskFile[], quiet = false): Promise<boolean> {
+  const F = await import('../player/files'); const gone = await goneOf(files.includes(f) ? files : [f, ...files]); const url = gone.has(f.path) ? null : await F.localFileUrl(f.path).catch(() => null); if (gone.size) await D.forget([...gone]);
+  if (!url) { if (!quiet) toast(t('dskGone'), 'error', 5000); return false; } const all = files.filter((x) => !gone.has(x.path));
   D.rememberVersion(m.id, f);
   const meta = (x: DiskFile) => ({ title: m.name, imdbId: m.id, ...(x.episode !== undefined ? { season: x.season ?? 1, episode: x.episode } : {}), cover: m.poster });
   const label = (x: DiskFile) => (x.episode !== undefined ? `${m.name} · S${two(x.season ?? 1)}E${two(x.episode)}` : m.name);
@@ -42,11 +44,15 @@ export async function playDisk(m: Page, f: DiskFile, all: DiskFile[]): Promise<v
     : f.part ? all.filter((x) => x.part && folderOf(x.path) === folderOf(f.path)).sort((a, b) => a.part! - b.part!) : [f];
   const playlist = line.length > 1 ? line.map((x) => ({ url: x === f ? url : `kt-local:${x.path}`, name: label(x), localPath: x.path, meta: meta(x) as never })) : undefined;
   const { openPlayer } = await import('./player'); await openPlayer(url, label(f), { localPath: f.path, meta: meta(f) as never, playlist: playlist ?? [{ url, name: label(f), localPath: f.path, meta: meta(f) as never }] });
+  return true;
 }
 /** Played from the disk when it is there (the title page's «Watch», the player's next episode): false when it is not. */
 export async function playIfHere(m: Page, season?: number, episode?: number): Promise<boolean> {
-  const files = await D.filesOf(m.id); const v = episode !== undefined ? D.byEpisode(files).get(`${season ?? 1}:${episode}`) : D.versionsOf(files); const f = v?.length ? D.preferred(m.id, v) : undefined;
-  if (!f) return false; await playDisk(m, f, files); return true;
+  // (The best version gone: the next one; none left: false, and it is looked for on the net.)
+  for (;;) {
+    const files = await D.filesOf(m.id); const v = episode !== undefined ? D.byEpisode(files).get(`${season ?? 1}:${episode}`) : D.versionsOf(files); const f = v?.length ? D.preferred(m.id, v) : undefined;
+    if (!f) return false; if (await playDisk(m, f, files, true)) return true; await D.forget([f.path]);
+  }
 }
 
 // ---- the title page's card
@@ -141,26 +147,30 @@ export function diskTab(body: HTMLElement, live: () => boolean): () => void {
   const words = (x: DiskTitle) => { if (x.type === 'movie') { const v = D.versionsOf(x.files); return v.length > 1 ? t('dskVersions', { n: localDigits(v.length) }) : versionWords(v[0] ?? x.files[0]); } return t('dskEpsN', { n: localDigits(D.byEpisode(x.files).size || x.files.length) }); };
   const card = (x: DiskTitle) => tvCard({ id: x.match!.id, type: x.type, name: x.match!.name, poster: x.match!.poster, year: x.match!.year }, h('span', { class: 'anime-facts dsk-words' }, words(x)));
   const row = (x: DiskTitle) => h('div', { class: 'result-row dsk-un' }, h('span', { class: 'mini-cover dsk-nopic' }, icon('film')), h('span', { class: 'grow' }, h('span', { class: 'result-title', dir: 'auto' }, x.title, x.year ? ` (${localDigits(x.year)})` : ''), h('small', { class: 'src dsk-file', dir: 'ltr' }, x.files.length > 1 ? nameOf(folderOf(x.files[0].path)) : x.files[0].name), x.files.length > 1 ? h('small', { class: 'src' }, t('libraryFiles', { n: localDigits(x.files.length) })) : null), h('button', { type: 'button', class: 'btn tonal small', onclick: () => fixSheet(x, () => void show()) }, t('dskChoose')));
-  let gridEl: ReturnType<typeof vgrid<DiskTitle>> | null = null; let shownKey = '';
+  let gridEl: ReturnType<typeof vgrid<DiskTitle>> | null = null; let shownKey = ''; let shownKind = ''; const byName = new Intl.Collator(undefined, { numeric: true });
   const show = async () => {
     all = await D.titles(); if (!live()) return; const un = all.filter((x) => !x.match); const known = all.filter((x) => x.match); if (!busy) count();
     if (pref.show === 'none' && !un.length) pref.show = 'all';
     const chip = (k: ViewPref['show'], label: string, n: number) => h('button', { type: 'button', class: 'chip small' + (pref.show === k ? ' on' : ''), 'aria-pressed': String(pref.show === k), onclick: () => { pref.show = k; save(); void show(); } }, label, n ? h('span', { class: 'chip-n' }, localDigits(n)) : null);
     chips.replaceChildren(...(all.length ? [chip('all', t('tvAll'), 0), chip('movie', t('tvFilmsPl'), known.filter((x) => x.type === 'movie').length), chip('series', t('tvSeriesPl'), known.filter((x) => x.type === 'series').length), ...(un.length ? [chip('none', t('libraryUnmatched'), un.length)] : []), ...(all.length > 2 ? [h('span', { class: 'chip-sep' }), h('button', { type: 'button', class: 'chip small dsk-sort', onclick: () => { pref.sort = pref.sort === 'new' ? 'title' : 'new'; save(); void show(); } }, icon('sort'), t(pref.sort === 'new' ? 'dskRecent' : 'sortTitle'))] : [])] : []));
     if (!all.length) { shownKey = ''; gridEl = null; if (busy) { if (!out.querySelector('.kc-skel, .skel')) out.replaceChildren(skeletonGrid()); return; } out.replaceChildren(await emptyState()); return; }
-    if (pref.show === 'none') { gridEl = null; shownKey = ''; out.replaceChildren(h('div', { class: 'dsk-list' }, ...un.slice(0, 200).map(row))); return; }
-    const xs = known.filter((x) => pref.show === 'all' || x.type === pref.show).sort((a, b) => (pref.sort === 'title' ? a.title.localeCompare(b.title, undefined, { numeric: true }) : b.at - a.at));
+    const grid = (xs: DiskTitle[], kind: 'cards' | 'rows') => {
+      const key = xs.map((x) => `${x.key}:${x.files.length}`).join(); if (gridEl?.isConnected && shownKind === kind) { if (key !== shownKey) gridEl.vg?.set(xs); shownKey = key; return; }
+      gridEl = kind === 'rows' ? vgrid(xs, { cls: 'dsk-rows', card: row, estimate: 72 }) : vgrid(xs, { cls: 'anime-grid kc-grid', card }); shownKind = kind; shownKey = key; out.replaceChildren(kind === 'rows' ? h('div', { class: 'dsk-list' }, gridEl) : gridEl);
+    };
+    if (pref.show === 'none') { grid(un, 'rows'); return; }
+    const xs = known.filter((x) => pref.show === 'all' || x.type === pref.show).sort((a, b) => (pref.sort === 'title' ? byName.compare(a.title, b.title) : b.at - a.at));
     if (!xs.length) { gridEl = null; shownKey = ''; out.replaceChildren(busy ? skeletonGrid() : h('p', { class: 'empty small' }, un.length ? t('dskNoneKnown') : t('noResults'))); return; }
-    const key = xs.map((x) => `${x.key}:${x.files.length}`).join(); if (gridEl?.isConnected) { if (key !== shownKey) gridEl.vg?.set(xs); } else { gridEl = vgrid(xs, { cls: 'anime-grid kc-grid', card }); out.replaceChildren(gridEl); } shownKey = key;
+    grid(xs, 'cards');
   };
   const emptyState = async (): Promise<HTMLElement> => { const dirs = await D.scanDirs(); const ok = await access(); return h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('storage')), h('h2', null, dirs.length && (await D.scannedAt()) ? t('dskNothing') : t('dskOnThis')), h('p', null, t('dskWhy')), ...(ok ? [] : [accessRow()]), h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => void addFolder().then((x) => { if (x) void read(); }) }, icon('folderPlus'), t('dskAddFolder')))); };
   const read = async () => {
     if (busy) return; busy = true; head.classList.add('busy'); say.textContent = t('dskReading'); void show();
-    try { await D.scan((s) => { if (live()) say.textContent = s.at === 'folders' ? t('dskReadingN', { n: localDigits(s.n) }) : t('dskMatchingN', { n: localDigits(s.n), of: localDigits(s.of) }); }, live); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
+    try { await D.scan((s) => { if (live()) say.textContent = s.at === 'folders' ? t('dskReadingN', { n: localDigits(s.n) }) : t('dskMatchingN', { n: localDigits(s.n), of: localDigits(s.of) }); }); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
     busy = false; if (!live()) return; head.classList.remove('busy'); void show();
   };
   const heard = () => { if (live()) void show(); }; window.addEventListener('kt-tv-disk', heard);
   // (The first time too: the downloads folder is one of those read, when it may be.)
-  void (async () => { const at = await D.scannedAt(); const may = !!(await D.scanDirs()).length && await access(); if (!live()) return; if (may && Date.now() - at > 10 * 60e3) void read(); else await show(); })();
+  void (async () => { const at = await D.scannedAt(); const may = !!(await D.scanDirs()).length && await access(); if (!live()) return; if (may && (D.scanning() || Date.now() - at > 10 * 60e3)) void read(); else await show(); })();
   return () => window.removeEventListener('kt-tv-disk', heard);
 }

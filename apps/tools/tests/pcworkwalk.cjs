@@ -2,6 +2,7 @@
 // alone are in pcwork.cjs):
 //   · Ctrl+K opens the command box over any page: places first, a download, a setting and an action by a few letters,
 //     ↑ ↓ and Enter, what was used comes back first; Esc and Ctrl+K again close it;
+//   · the browser opened from the box, a manga of the library found (one for adults not, with them hidden);
 //   · «?» lists the page's keys and the app's;
 //   · a video dragged over the window: Play and Capture to drop on, the one under the pointer lit; a drag begun in the
 //     page does nothing; a drop on Play plays it;
@@ -31,8 +32,8 @@ const TASKS = [['a', 'glass-harbour-s01e01.mkv', 'downloading'], ['b', 'orbit.mp
     await ctx.route('**/*', (r) => (r.request().url().startsWith(base) || /^(data|blob):/.test(r.request().url()) ? r.continue() : r.fulfill({ status: 404, body: '' })));
     await ctx.addInitScript(({ lang, tasks }) => {
       if (location.protocol !== 'http:') return;
-      if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video'], playerWith: 'app', lang, uiMode: 'dark', playerPauseOverlay: false })); }
-      const b = { platform: 'desktop', available: true, os: 'linux', list: async () => tasks, onTasks: (cb) => { cb(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d' };
+      if (!localStorage.getItem('seeded')) { localStorage.setItem('seeded', '1'); const w = (key, name, x) => ({ w: { key, ids: {}, titles: [{ text: name, kind: 'main', lang: 'en' }], authors: [], format: 'manga', synopses: [], sourceRefs: [], ...x }, at: 1, cat: [] }); localStorage.setItem('kt.manga.lib', JSON.stringify({ v: 1, cats: [], e: { 'md:one': w('md:one', 'Moss Lantern', { adult: false, rating: 'safe' }), 'md:two': w('md:two', 'Moss Lantern After Dark', { adult: true, rating: 'explicit' }) } })); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'manga', 'player', 'files', 'video'], playerWith: 'app', lang, uiMode: 'dark', playerPauseOverlay: false })); }
+      const b = { platform: 'desktop', available: true, os: 'linux', list: async () => tasks, onTasks: (cb) => { cb(tasks); return () => {}; }, on: () => () => {}, defaultDir: async () => '/d', browse: async (o) => { window.__browse = (window.__browse ?? 0) + 1; } };
       window.kurokawaTools = new Proxy(b, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) });
     }, { lang, tasks: TASKS });
     const p = await ctx.newPage(); p.setDefaultTimeout(12000); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); const T = lang;
@@ -55,6 +56,15 @@ const TASKS = [['a', 'glass-harbour-s01e01.mkv', 'downloading'], ['b', 'orbit.mp
     ok(`${T}: next time what was used is first`, (await rows())[0] === 'dl:b', await rows());
     await p.keyboard.press('Control+KeyK'); await wait(400); const again = !!(await p.$('.cmd-box:not(.closing)')); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box .cmd-row'); await p.keyboard.press('Escape'); await wait(400);
     ok(`${T}: Ctrl+K again and Esc close it`, !again && !(await p.$('.cmd-box:not(.closing)')));
+    // (A section locked by parental controls: not named, nor looked in.)
+    await p.evaluate(() => { localStorage.setItem('kt.parental', JSON.stringify({ p1: { pin: { salt: 'x', hash: 'y', iter: 1 }, tabs: ['tv', 'downloads'] } })); });
+    await blur(); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box .cmd-row'); await wait(400); const locked = await rows(); await type('orbit'); const locked2 = await rows(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.evaluate(() => localStorage.removeItem('kt.parental')); await wait(300);
+    ok(`${T}: a locked section is not named, its downloads neither`, !locked.some((x) => /^place:(tv|downloads)/.test(x)) && locked.includes('place:anime') && !locked2.some((x) => /^dl:|^find:tv/.test(x)), { locked, locked2 });
+    // (The app's own browser opens over the page; the manga of the library, those for adults only while they are shown.)
+    await blur(); const h0 = await hash(); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box [data-id="place:browser"]'); await p.click('.cmd-box [data-id="place:browser"]'); await wait(700);
+    ok(`${T}: Browser opens the browser, the page stays`, await p.evaluate(() => window.__browse === 1) && (await hash()) === h0, [h0, await hash()]);
+    await blur(); await p.keyboard.press('Control+KeyK'); await p.waitForSelector('.cmd-box .cmd-row'); await wait(900); await type('moss lantern'); const mg = await rows(); await p.click('.cmd-box .cmd-head'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await wait(300);
+    ok(`${T}: a manga of the library by its name, one for adults not, and Manga's own search; the field keeps the keys`, mg.includes('title:manga:md:one') && !mg.includes('title:manga:md:two') && mg.includes('find:manga') && !(await p.$('.cmd-box:not(.closing)')), mg);
     // ---- «?»
     await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.task-card'); await wait(400); await blur(); await p.keyboard.press('Shift+Slash'); await p.waitForSelector('.key-hints .kh-row');
     const kh = await p.evaluate(() => [...document.querySelectorAll('.key-hints .kh-col')].map((c) => c.querySelectorAll('.kh-row').length)); ok(`${T}: «?»: this page's keys and the app's`, kh.length === 2 && kh[0] >= 8 && kh[1] >= 8, kh);

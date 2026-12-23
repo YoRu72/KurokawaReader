@@ -29,6 +29,12 @@ const task = (files, meta, o = {}) => ({ id: 't', name: 'x', kind: 'torrent', st
   ok('…another source for one it holds takes its place', !B.batchInUse('tt1') && B.lastSource('tt1')?.hash === H2);
   note('anime:7', { season: 1, episode: 1 }, '[G] Show S2 (01-12) [1080p]', H, true);
   ok('an anime: the entry is one season whatever the release calls it; a range is kept to', !!B.sameBatch('anime:7', 1, 12) && !B.sameBatch('anime:7', 1, 13) && JSON.parse(mem.get('kt.watchPick'))['7'].hash === H);
+  // (A second season's batch numbered from the first: episode 2 is its «14», by its name, its files and the file played.)
+  note('anime:9', { season: 1, episode: 1 }, '[G] Show (13-24) [1080p]', H, true);
+  ok('a batch counted from the first season is gone on in, by its name alone', !!B.sameBatch('anime:9', 1, 2));
+  B.noteFiles('anime:9', H, 3, [1, 2, 3].map((episode) => ({ episode })), { season: 1, episode: 1 });
+  B.noteDownload('anime:9', { ...task([13, 14, 15].map((n, i) => file(i, `P/Show - ${n}.mkv`)), {}), name: '[G] Show (13-24) [1080p]' }, { season: 1, episode: 1 }, [1, 14, 15].map((episode) => ({ season: 1, episode })), false);
+  ok('…and its files’ own numbers do not take that back', !!B.sameBatch('anime:9', 1, 2) && !B.sameBatch('anime:9', 1, 4) && E.episodeInName('P/Show - 14.mkv') === 14);
   note('anime:8', { season: 1, episode: 1 }, '[G] Film [1080p]', H, true); B.noteFiles('anime:8', H, 1, [], { season: 1, episode: 1 });
   ok('one video in it: no batch after all', !B.batchInUse('anime:8'));
   B.noteStream({ parentId: 'tt3', season: 1, episode: 1 }, { sourceName: 'Add-on', url: `https://x.test/resolve/svc/${H}/null/0/Show.S01E01.mkv`, description: 'Show S01 COMPLETE 1080p\nShow.S01E01.mkv', size: 10, cached: {}, release: { title: 'Show.S01E01.mkv', link: '', hash: '', size: 10 } });

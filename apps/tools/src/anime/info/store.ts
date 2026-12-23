@@ -32,7 +32,7 @@ async function trim(ix: Index, keep: number, limit: number): Promise<void> {
 }
 
 export const peek = (id: number): Rec | undefined => mem.get(id);
-const touch = (id: number): void => { void inLine(async () => { const ix = await loadIndex(); if (ix[id]) { ix[id][1] = Date.now(); if (Date.now() - noted > 60000) { noted = Date.now(); await saveIndex(); } } }); };
+const touch = (id: number): void => { const used = Date.now(); void inLine(async () => { const ix = await loadIndex(); if (ix[id]) { ix[id][1] = Math.max(ix[id][1], used); if (Date.now() - noted > 60000) { noted = Date.now(); await saveIndex(); } } }); };
 export async function read(id: number): Promise<Rec | undefined> {
   const m = mem.get(id); if (m) { touch(id); return hold(m); }
   // (A database that does not answer must not hold the page: without the record the service is simply asked.)
@@ -40,14 +40,17 @@ export async function read(id: number): Promise<Rec | undefined> {
   const now = mem.get(id); if (now) return now; if (!isRec(r)) return undefined;
   touch(id); return hold(r);
 }
-/** One service's answer put into the show's record (the others' stay as they are). */
+/** One service's answer put into the show's record (the others' stay as they are). Given back at once: keeping it on the
+ *  device goes on behind (`stored`), so a slow or silent database holds neither a page nor a search for a stream. */
 export async function write(id: number, src: SourceId, part: Part, limit = LIMIT): Promise<Rec> {
-  const old = await read(id); const rec = hold({ v: 1, id, by: { ...(mem.get(id) ?? old)?.by, [src]: part } });
-  await inLine(async () => {
-    const ix = await loadIndex(); try { const now = mem.get(id) ?? rec; await db.setMeta(PREFIX + id, now); ix[id] = [size(now), Date.now()]; await trim(ix, id, limit); await saveIndex(); } catch { /* no room or no database: held in memory */ }
+  const old = await read(id); const rec = hold({ v: 1, id, by: { ...(mem.get(id) ?? old)?.by, [src]: part } }); const used = Date.now();
+  void inLine(async () => {
+    const ix = await loadIndex(); try { const now = mem.get(id) ?? rec; await db.setMeta(PREFIX + id, now); ix[id] = [size(now), used]; await trim(ix, id, limit); await saveIndex(); } catch { /* no room or no database: held in memory */ }
   });
   return rec;
 }
+/** All that was written so far is on the device (or could not be kept). */
+export const stored = (): Promise<unknown> => chain;
 /** What was held in memory let go too (the Storage card cleared the records). */
 export async function forgetAll(): Promise<void> { await inLine(async () => { mem.clear(); index = null; for (const k of await keys().catch(() => [])) await db.deleteMeta(k).catch(() => undefined); await db.deleteMeta(INDEX).catch(() => undefined); mem.clear(); }); }
 export async function usage(): Promise<{ n: number; bytes: number }> { await chain; const ix = Object.values(await loadIndex()); return { n: ix.length, bytes: ix.reduce((a, [b]) => a + b, 0) }; }
@@ -66,6 +69,6 @@ export async function takeOld(): Promise<number> {
     const eps = Object.fromEntries(Object.entries(x.eps).map(([i, e]) => [i, { ...(e.title ? { t: { en: e.title } } : {}), ...(e.image ? { img: e.image } : {}), ...(e.overview ? { ov: e.overview } : {}), ...(e.runtime ? { rt: e.runtime } : {}), ...(e.absolute ? { abs: e.absolute } : {}), ...(e.airdate ? { air: e.airdate } : {}) }]));
     await write(id, 'anizip', { at: Number(x.at) || 0, stale: true, eps }); n++;
   }
-  try { localStorage.removeItem(OLD); } catch { /* none */ }
+  await stored(); try { localStorage.removeItem(OLD); } catch { /* none */ }
   return n;
 }

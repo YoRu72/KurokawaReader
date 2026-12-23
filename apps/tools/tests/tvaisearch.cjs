@@ -66,23 +66,23 @@ const DECOY = { id: 'tt7300000', type: 'movie', name: 'Glass Harbor Live', relea
   check('the film found, not its look-alike, an unknown one left out, no repeats', JSON.stringify(names) === '["Glass Harbor"]', names);
   // (Opened: its series' page, at that season, the episode's sheet.)
   await p.click('.tv-ai-ep'); await p.waitForFunction(() => location.hash.includes('/tv/series/tt7100000'));
-  await p.waitForSelector('.ep-sheet'); check('the episode opened on its page', /S2E3/.test(await p.textContent('.ep-sheet')));
+  await p.waitForSelector('.ep-sheet'); check('the episode opened on its page', /S2 ?E3/.test(await p.textContent('.ep-sheet')));
   check('asked only once', await p.evaluate(() => sessionStorage.getItem('kt.tv.openEp')) === null);
   await p.keyboard.press('Escape'); await p.waitForSelector('.ep-sheet', { state: 'detached' });
 
   // «Find an episode» on the series' page.
   answer = () => reply('[{"season":1,"episode":2},{"season":9,"episode":9},{"season":1,"episode":2}]');
-  await p.click('.p14-ai'); await p.waitForSelector('.ai-ep-sheet .ai-ep-input');
+  await p.click('.ep-filter-btn'); await p.click('.p14-ai'); await p.waitForSelector('.ai-ep-sheet .ai-ep-input');
   await p.fill('.ai-ep-input', 'the one where the alarm does not ring'); await p.press('.ai-ep-input', 'Enter');
   await p.waitForSelector('.ai-ep-row');
   const ep = sent[sent.length - 1].body; const user = ep.messages[1].content;
   check('the season list sent as ground truth', /Show: Mint Raid/.test(user) && /s2e3: The Vault - Made-up summary/.test(user) && /the alarm does not ring/.test(user));
   const rows = await p.$$eval('.ai-ep-row', (e) => e.map((x) => x.textContent));
   check('only episodes it has, once each', rows.length === 1 && /S1 · E2/.test(rows[0]) && /The Silent Alarm/.test(rows[0]), rows);
-  await p.click('.ai-ep-row'); await p.waitForSelector('.ep-sheet'); check('a found episode opens', /S1E2/.test(await p.textContent('.ep-sheet')));
+  await p.click('.ai-ep-row'); await p.waitForSelector('.ep-sheet'); check('a found episode opens', /S1 ?E2/.test(await p.textContent('.ep-sheet')));
   await p.keyboard.press('Escape'); await p.waitForSelector('.ep-sheet', { state: 'detached' });
   answer = () => reply('No idea, sorry.');
-  await p.click('.p14-ai'); await p.fill('.ai-ep-input', 'something else'); await p.press('.ai-ep-input', 'Enter');
+  await p.click('.ep-filter-btn'); await p.click('.p14-ai'); await p.fill('.ai-ep-input', 'something else'); await p.press('.ai-ep-input', 'Enter');
   await p.waitForFunction(() => /No episode matched/.test(document.querySelector('.ai-ep-out')?.textContent ?? ''));
   check('nothing matched, said so', true); await p.keyboard.press('Escape');
 

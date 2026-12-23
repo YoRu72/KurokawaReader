@@ -1,5 +1,6 @@
 // What the parts of the manga reader have in common: names of chapters and languages, an extension's small picture, the
 // reader's own icons, rows of its settings.
+import { partHead } from './partUi';
 import css from '../../styles/manga-reader.css' with { type: 'text' };
 import viewerCss from '../../../../../shared/comic-ts/comic.lazy.css' with { type: 'text' };
 import { getLang, localDigits, t } from '../../i18n';
@@ -16,6 +17,8 @@ export const num = (n: number | string): string => localDigits(String(n));
 /** Kept in one piece inside a line that runs the other way. */
 export const iso = (s: string): string => `\u2068${s}\u2069`;
 export const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).join(' · ');
+/** The groups of a release in one line; one that is only the extension's own name again says nothing new. */
+export const groupsLine = (groups: readonly string[], source?: string): string => groups.filter((g) => g.toLowerCase() !== source?.toLowerCase()).map(iso).join(' + ');
 export const nPages = (n: number): string => (n === 1 ? t('mrPage1') : t('mrPages', { n: num(n) }));
 export const nReleases = (n: number): string => (n === 1 ? t('mrRel1') : t('mrRels', { n: num(n) }));
 
@@ -34,11 +37,14 @@ export function langIn(tag: Lang): string {
   const l = langTag(tag); if (l === UNKNOWN) return langName(tag);
   try { const of = new Intl.DisplayNames([getLang()], { type: 'language', languageDisplay: 'standard', fallback: 'none' } as Intl.DisplayNamesOptions); return (/^zh-|^pt-BR$|^es-419$/.test(l) ? of.of(l) : '') || of.of(l.split('-')[0]) || langName(tag); } catch { return langName(tag); }
 }
+/** … in a line of facts; one nobody gave is not worth a word there. */
+export const langFact = (l: Lang): string => (langTag(l) === UNKNOWN ? '' : iso(langName(l)));
 export const bdiLang = (l: Lang): HTMLElement => h('bdi', { lang: langTag(l) }, langName(l));
 export const uiLang = (): string => getLang();
 
 /** «Chapter 12», «Volume 3», or its name when it has no number. */
-export function chapterHead(r: Pick<ChapterRow, 'key' | 'number' | 'part' | 'volume' | 'title'>): string {
+export function chapterHead(r: Pick<ChapterRow, 'key' | 'number' | 'part' | 'volume' | 'title' | 'piece'>): string {
+  const own = partHead(r); if (own) return own;
   if (r.key.startsWith('vol:')) return t('mrVolume', { n: num(r.volume ?? r.key.slice(4)) }); if (r.number === null) return r.title ?? t('mrExtra');
   return t('mrChapter', { n: num(r.number) }) + (r.part ? ` (${num(r.part)})` : '');
 }

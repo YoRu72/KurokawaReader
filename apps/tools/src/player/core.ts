@@ -28,6 +28,7 @@ export interface PlayerApi {
   lock(on: boolean): void; fullscreen(): Promise<void>; pip(): Promise<void>; canPip(): boolean; cycleOrientation(): void;
   // picture
   cycleAspect(): void; aspectName(): string;
+  /** «Skip silences» turned on or off (silence.ts). */ silence(): void;
   /** The shapes offered, the one now, one chosen (said and kept for the video), a shape's name; the fine zoom by stops and its level. */
   aspects(): string[]; aspect(): string; setAspect(a: string): void; aspectLabel(a: string): string; zoomStep(dir: number): Promise<void> | void; zoomLevel(): number;
   /** «Clip the last seconds». */ clipLast(): void; /** The video opened again where it is (a setting mpv takes as it starts). */ reload(): void;

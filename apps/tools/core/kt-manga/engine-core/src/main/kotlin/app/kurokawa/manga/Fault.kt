@@ -1,5 +1,7 @@
 package app.kurokawa.manga
 
+import app.kurokawa.manga.net.Checks
+
 /** What went wrong, in the page's own words (src/manga/engine.ts, EngineErrorKind). */
 enum class FaultKind(val wire: String, val status: Int) {
     NEEDS_PAGE("needs-page", 428),
@@ -43,6 +45,10 @@ class Fault(
     val about: String? = null,
     /** What was asked: `list`, `work`, `pages` or `picture`. */
     val ask: String? = null,
+    /** The check that stands before the page (needs-page). */
+    val check: Checks.Verdict? = null,
+    /** `refused` or `country`: the site itself said no, and there is nothing to pass. */
+    val why: String? = null,
 ) : Exception(message, cause) {
-    internal fun about(about: String, ask: String?) = Fault(kind, message.orEmpty(), url, ua, retryAfter, this, repo, about, ask)
+    internal fun about(about: String, ask: String?) = Fault(kind, message.orEmpty(), url, ua, retryAfter, this, repo, about, ask, check, why)
 }

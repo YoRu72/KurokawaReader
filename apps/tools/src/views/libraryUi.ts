@@ -185,10 +185,10 @@ export function homeLayoutSheet(page: L.HomePage, rows: SheetRow[], locked: stri
 /** The collections shown on a computer's home: a row each (its titles as the home's cards), keyed «col:<id>». */
 export async function collectionRows(): Promise<HomeRow[]> {
   if (!isPc()) return [];
-  const { rail, poster } = await import('../ui/discover');
+  const [{ rail, poster }, { customCover, coversReady }] = await Promise.all([import('../ui/discover'), import('../anime/covers')]); await coversReady();
   return C.collections().filter((c) => c.home && c.items.length).map((c) => {
     const r = rail(c.name, 'bookmark', { kind: 'land', count: Math.min(4, c.items.length) }); r.el.classList.add('dc-col-rail');
-    r.fill(c.items.map((x) => withMenu(poster({ key: `${x.kind}:${x.id}`, shape: 'landscape', image: x.poster, title: x.name, sub: [x.year, x.rating ? `★ ${localDigits(x.rating)}` : ''].filter(Boolean).join(' • '), onClick: () => navigate(titleHrefOf(x)) }), x, [{ icon: 'eyeOff', label: t('colRemoveFrom', { name: `⁨${c.name}⁩` }), run: () => { const snap = C.snapshot(); C.removeFromCollection(c.id, x); window.dispatchEvent(new Event('kt:remount')); offerUndo(t('colRemoved', { name: `⁨${c.name}⁩` }), () => { C.restore(snap); window.dispatchEvent(new Event('kt:remount')); }); } }])));
+    r.fill(c.items.map((x) => withMenu(poster({ key: `${x.kind}:${x.id}`, shape: 'landscape', image: customCover(x.kind === 'anime' ? Number(x.id) : x.id) ?? x.poster, title: x.name, sub: [x.year, x.rating ? `★ ${localDigits(x.rating)}` : ''].filter(Boolean).join(' • '), onClick: () => navigate(titleHrefOf(x)) }), x, [{ icon: 'eyeOff', label: t('colRemoveFrom', { name: `⁨${c.name}⁩` }), run: () => { const snap = C.snapshot(); C.removeFromCollection(c.id, x); window.dispatchEvent(new Event('kt:remount')); offerUndo(t('colRemoved', { name: `⁨${c.name}⁩` }), () => { C.restore(snap); window.dispatchEvent(new Event('kt:remount')); }); } }])));
     return { key: `col:${c.id}`, el: r.el, label: c.name };
   });
 }

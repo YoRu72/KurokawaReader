@@ -11,7 +11,7 @@ let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FA
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 412, height: 900 }, deviceScaleFactor: 1 });
   const errors = []; p.on('pageerror', (e) => errors.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|blocked by CORS policy/.test(m.text())) errors.push(m.text()); }); await p.route(/api\.github\.com/, (r) => r.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
   // (The phone's rows are compact by default — no ⋮ on them; this test drives the comfortable row.)
-  await p.addInitScript(() => { try { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.density = 'comfortable'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); } catch { /* none */ } });
+  await p.addInitScript(() => { try { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.density = 'comfortable'; v.start ??= 'last'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); } catch { /* none */ } });
   await p.addInitScript(() => {
     // the pretend phone
     const tree = { '/storage/emulated/0/Download/Kurokawa': { 'Movie.mkv': 734003200, 'Song.mp3': 5000000, 'notes.txt': 1200, 'photo.jpg': 2500000, 'pack.zip': 90000, 'app.apk': 30000000, Sub: {} }, '/storage/emulated/0': { DCIM: {}, Music: {}, 'readme.md': 300 } };
@@ -67,7 +67,7 @@ let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FA
   ok('the Music chip keeps the song (and folders)', (await p.$$eval('.files-row .files-name', (e) => e.map((x) => x.textContent))).join(',') === 'Sub,Song.mp3');
   await p.click('.files-kinds .chip:nth-child(1)'); await p.waitForTimeout(150);
   // search within
-  await p.click('.topbar-actions [data-icon="search"]'); await p.fill('.files-search', 'mo'); await p.waitForTimeout(150);
+  await p.$eval('.topbar-actions [data-icon="filter"]', (e) => e.click()); await p.fill('.files-search', 'mo'); await p.waitForTimeout(150);
   ok('the search narrows', (await p.$$eval('.files-row .files-name', (e) => e.map((x) => x.textContent))).join(',') === 'Movie.mkv');
   await p.fill('.files-search', ''); await p.waitForTimeout(150);
   // open a text file: the quick look
@@ -115,17 +115,16 @@ let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FA
   await p.click('.files-drawer .files-drawer-row:has-text("Recent files")'); await p.waitForTimeout(400);
   ok('recent files in day sections', (await p.$$eval('.files-section', (e) => e.map((x) => x.textContent)))[0] === 'Today' && (await p.$$('.files-section')).length === 2 && (await p.textContent('.files-sub')).includes('2 files'));
   await p.screenshot({ path: '/tmp/claude-0/-home-claude/31db5f1c-a6c2-54e2-a5c4-2730cae2d727/scratchpad/files-recent.png' });
-  // the analyzer
-  await p.click('.topbar-actions [data-icon="more"]'); await p.waitForSelector('.sheet.files-menu'); await p.click('.files-menu .dest-row:has-text("Storage analyzer")'); await p.click('.sheet:not(.files-drawer) .dest-row:has-text("Internal storage")'); await p.waitForSelector('.files-an-tabs'); await p.waitForTimeout(300);
-  ok('the analyzer reports by kind', (await p.textContent('.files-kinds-bars')).includes('Video'));
-  await p.click('.files-an-tabs .chip:has-text("Doubles")'); await p.waitForTimeout(200); ok('doubles: all but the first ticked', (await p.$$eval('.files-dup-group input', (e) => e.map((x) => x.checked))).join() === 'false,true');
-  await p.click('.files-an-tabs .chip:has-text("Biggest folders")'); await p.click('.files-analyzer .dest-row:has-text("Movies")'); await p.waitForTimeout(600); ok('a folder from the report is opened', (await p.textContent('.files-crumbs')).toLowerCase().includes('movies'), await p.textContent('.files-crumbs'));
+  // the storage page and the doubles (their own walk here: this phone has no index), a folder of it opened; more: tests/filesrework.cjs
+  await p.click('.topbar-actions [data-icon="more"]'); await p.click('.sheet .dest-row:has-text("Storage")'); await p.waitForSelector('.fx-storage .fx-in'); await p.waitForTimeout(200);
+  ok('the storage page reports by kind', (await p.textContent('.fx-storage')).includes('Video'), await p.textContent('.fx-storage'));
+  await p.click('.fx-storage .fx-in:has-text("Movies")'); await p.waitForTimeout(600); ok('a folder from the report is opened', (await p.textContent('.files-crumbs')).toLowerCase().includes('movies'), await p.textContent('.files-crumbs'));
   // the network: the connection in the drawer; its new host key asked about once; a remote file copied into the phone as a download job
   await p.click('.sheet-head button[aria-label="Close"]').catch(() => {});
   await p.click('.topbar button[aria-label="Storages, bookmarks and collections"]'); await p.waitForSelector('.files-drawer'); ok('the network connection is in the drawer', !!(await p.$('.files-drawer .files-drawer-row:has-text("NAS")')));
   await p.click('.files-drawer .files-drawer-row:has-text("NAS")'); await p.waitForSelector('.remote-fp'); ok('a new host key is put to the reader', (await p.textContent('.remote-fp')).includes('AB:CD:EF'));
   await p.click('.sheet .btn.primary'); await p.waitForSelector('.files-row:has-text("iso.img")'); ok('the server is listed after the trust', (await p.$$eval('.files-row .files-name', (e) => e.map((x) => x.textContent))).join(',') === 'backup,iso.img');
-  await p.click('.files-row:has-text("iso.img") button[aria-label="More"]'); await p.click('.sheet .dest-row:nth-child(2)'); await p.waitForTimeout(200);
+  await p.click('.files-row:has-text("iso.img") button[aria-label="More"]'); await p.click('.sheet .dest-row:has-text("Copy")'); await p.waitForTimeout(200);
   await p.click('.topbar button[aria-label="Storages, bookmarks and collections"]'); await p.click('.files-drawer .files-drawer-row:has-text("Kurokawa")'); await p.waitForSelector('.files-row:has-text("Movie.mkv")');
   await p.click('.files-clipbar .files-clip-paste'); await p.waitForTimeout(400);
   ok('pasting a remote file here is a download job', (await p.evaluate(() => window.__calls)).includes('down:nas:/iso.img>/storage/emulated/0/Download/Kurokawa'), await p.evaluate(() => window.__calls.slice(-2)));

@@ -36,7 +36,8 @@ export async function mbOf(w: Pick<Work, 'ids'>, net?: Net): Promise<WorkFacts |
 }
 
 export interface MbImage { id: number; index?: string | null; type?: string | null; language?: string | null; note?: string | null; content_rating?: string | null; hashes?: { sha256?: string | null } | null; image?: { raw?: { url?: string | null; width?: number | null; height?: number | null } | null; x250?: { x1?: string | null } | null; x350?: { x1?: string | null } | null } | null }
-const PAGES = 12;
+// (One Piece has 1,073 pictures: 22 pages.)
+const PAGES = 40;
 /** Every picture it has of a series, all the pages of the list. */
 export async function mbImages(id: number, net?: Net): Promise<MbImage[]> {
   return kept(`mb:img:${id}`, 7, async () => {

@@ -1,9 +1,10 @@
 // A book's own page, shown before the reader: the cover, the title, what the file carries about it, the
 // reader's stars and words, its AniList entry when tracking is on, and the contents — each chapter a tap away,
 // the read ones marked, with «resume» to carry on where the reader left off.
-import { h, icon, iconButton, coverColors } from '../ui/dom';
+import { h, icon, iconButton, coverColors, type IconName } from '../ui/dom';
 import { volumesOf } from '../series';
-import { t, formatBytes, formatDuration, localDigits, countChapters, countPages, getLang, formatLabel } from '../i18n';
+import { t, formatBytes, formatDuration, localDigits, countChapters, countPages, formatLabel, formatPercent, listSep } from '../i18n';
+import { tagLabel } from '../ui/tags';
 import { db, FAV_TAG, chapterRead, type Book } from '../db';
 import { coverUrl, forgetCover, shrinkCover } from '../library';
 import { navigate, back } from '../router';
@@ -116,16 +117,16 @@ export function bookView(id: string): HTMLElement {
           h('h1', { dir: 'auto' }, book.title),
           otherTitles(book).length ? h('div', { class: 'book-other-titles', 'aria-label': t('otherTitles') }, ...otherTitles(book).map((x) => h('span', { class: 'other-title', dir: 'auto' }, x))) : null,
           titleChanged(book) || authorChanged(book) ? h('p', { class: 'book-orig src' }, h('span', { dir: 'auto' }, [titleChanged(book) ? `${t('originalTitle')}: ⁨${origTitleOf(book)}⁩` : '', authorChanged(book) ? `${t('originalAuthor')}: ⁨${origAuthorOf(book) ?? '—'}⁩` : ''].filter(Boolean).join(' · '))) : null,
-          book.author ? h('p', { dir: 'auto' }, icon('user'), h('span', null, book.author)) : null,
-          h('p', null, icon('clock'), h('span', null, `${status}${pct > 0 && !done ? ' · ' + (getLang() === 'ar' ? `${localDigits(String(pct))}٪` : `${pct}%`) : ''}`)),
-          h('p', null, icon('file'), h('span', { dir: 'auto' }, `${formatLabel(book.format)} · ${formatBytes(book.size)}${book.pageCount ? ' · ' + (book.format === 'webnovel' ? countChapters(book.pageCount) : countPages(book.pageCount)) : ''}`)))));
+          book.author ? h('p', null, icon('user'), h('span', { dir: 'auto' }, book.author)) : null,
+          h('p', null, icon('clock'), h('span', null, `${status}${pct > 0 && !done ? ' · ' + formatPercent(pct) : ''}`)),
+          h('p', null, icon('file'), h('span', null, `${formatLabel(book.format)} · ${formatBytes(book.size)}${book.pageCount ? ' · ' + (book.format === 'webnovel' ? countChapters(book.pageCount) : countPages(book.pageCount)) : ''}`)))));
 
-    const tile = (name: string, label: string, on: boolean, fn: () => void, more?: string) => h('button', { type: 'button', class: 'book-tile' + (on ? ' on' : '') + (more ? ' has-more' : ''), title: more, onclick: fn }, icon(name), h('span', null, label), more ? h('i', { class: 'tile-more', 'aria-hidden': 'true' }, icon('chevronDown')) : null);
+    const tile = (name: IconName, label: string, on: boolean, fn: () => void, more?: string) => h('button', { type: 'button', class: 'book-tile' + (on ? ' on' : '') + (more ? ' has-more' : ''), title: more, onclick: fn }, icon(name), h('span', null, label), more ? h('i', { class: 'tile-more', 'aria-hidden': 'true' }, icon('chevronDown')) : null);
     const others = (book.tags ?? []).filter((x) => x !== FAV_TAG);
     const favTile = tile(isFav ? 'heartFill' : 'heart', isFav ? t('inLibraryFav') : t('favorite'), isFav, async () => { const { toggleFavorite } = await import('./reader'); await toggleFavorite(book); render(book); }, t('holdForTags'));
     // Held, or right-clicked: the book's tags, not just the one heart.
     void import('../ui/tags').then((m) => m.onHoldOrContext(favTile, () => m.tagsSheetFor(book, () => render(book))));
-    if (others.length) favTile.querySelector('span')!.textContent = `${isFav ? t('inLibraryFav') + ' · ' : ''}${others.slice(0, 2).join(getLang() === 'ar' ? '، ' : ', ')}${others.length > 2 ? '…' : ''}`;
+    if (others.length) favTile.querySelector('span')!.textContent = `${isFav ? t('inLibraryFav') + ' · ' : ''}${others.slice(0, 2).map(tagLabel).join(listSep())}${others.length > 2 ? '…' : ''}`;
     // (The review entry's label is right the first time: a stale or unknown review state is asked once, in the background.)
     const alTile = (el: HTMLElement, bk: Book): HTMLElement => {
       el.dataset.alReview = '1';
@@ -154,7 +155,7 @@ export function bookView(id: string): HTMLElement {
     }
     if (book.review) facts.append(h('p', { class: 'review-quote', dir: 'auto' }, book.review));
     const descEl = h('div', { class: 'book-desc', hidden: true });
-    const tagsEl = h('div', { class: 'book-tags' }, ...others.map((x) => h('span', { class: 'chip small' }, h('span', null, x))));
+    const tagsEl = h('div', { class: 'book-tags' }, ...others.map((x) => h('span', { class: 'chip small' }, h('span', { dir: 'auto' }, tagLabel(x)))));
     const chaptersEl = h('div', { class: 'book-chapters' }, h('p', { class: 'src', style: { padding: '0 16px' } }, t('loading')));
     // The series this book belongs to (told from the titles), with its other volumes in the library.
     const seriesEl = h('div', { class: 'book-series', hidden: true });
@@ -181,7 +182,7 @@ export function bookView(id: string): HTMLElement {
       const desc = outline.description || book.description || book.track?.media.description;
       if (desc) {
         descEl.hidden = false; let open = false;
-        const p = h('p', { dir: 'auto', class: 'clamp' }, desc);
+        const p = h('p', { dir: 'auto', class: 'clamp' }, desc.replace(/\n[ \t]+/g, '\n'));   // (a file's own indentation is not the text's)
         const more = h('button', { type: 'button', class: 'btn small text', 'aria-label': t('more'), onclick: () => { open = !open; p.classList.toggle('clamp', !open); more.replaceChildren(icon(open ? 'chevronUp' : 'chevronDown')); } }, icon('chevronDown'));
         descEl.replaceChildren(p, desc.length > 220 ? more : '');
       }
@@ -205,7 +206,7 @@ export function bookView(id: string): HTMLElement {
       iconButton('filter', t('hideRead'), () => { hideRead = !hideRead; paintChapters(book, toc, host); }, { pressed: hideRead }),
       Object.keys(book.chapterStars ?? {}).length ? iconButton('bookmark', t('onlyBookmarked'), () => { onlyStars = !onlyStars; paintChapters(book, toc, host); }, { pressed: onlyStars }) : null,
       iconButton('sortAsc', t('reverseOrder'), () => { reversed = !reversed; paintChapters(book, toc, host); }, { pressed: reversed }));
-    const list = h('ol', { class: 'chapter-list' });
+    const list = h('ol', { class: 'chapter-list' + (localDigits(1) === '1' ? '' : ' eastern') });
     const open = (i: number) => { setJump({ bookId: book.id, kind: 'toc', id: String(i) }); navigate(`/read/${book.id}`); };
     // Marks: the chapters picked set read or unread, over and above where the reading stands.
     const mark = async (indices: number[], read: boolean) => {
@@ -232,7 +233,7 @@ export function bookView(id: string): HTMLElement {
       bar.hidden = !picking;
       if (!picking) return;
       const all = toc.map((_, i) => i); const n = picked.size;
-      const act = (name: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'sel-act', 'aria-label': label, title: label, onclick: fn }, icon(name), h('span', null, label));
+      const act = (name: IconName, label: string, fn: () => void) => h('button', { type: 'button', class: 'sel-act', 'aria-label': label, title: label, onclick: fn }, icon(name), h('span', null, label));
       bar.replaceChildren(
         h('div', { class: 'sel-head' }, h('span', { class: 'sel-count' }, t('selectedCount', { n })),
           h('button', { class: 'btn small', type: 'button', onclick: () => { if (n === all.length) picked.clear(); else all.forEach((i) => picked.add(i)); paintBar(); paintList(); } }, n === all.length ? t('selectNone') : t('selectAll')),

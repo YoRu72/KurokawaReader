@@ -5,6 +5,8 @@
 //   · LIB-24/25/26 the last played, what Play starts, NEW within its days, Mark as New / Last / Finished / None;
 //   · LIB-20 the memory following a rename, a folder's move, a deletion;
 //   · LIB-30 the tree: its root, a folder's subfolders and videos, flattened chains;
+//   · LIB-18 a run of videos chosen by two holds, a tap's and a mouse's way; what is said of several added to a playlist;
+//     «Play a link»: a page of a video site told from what the player opens;
 //   · LIB-17 search: folder names too, inside one folder only;
 //   · LIB-15 subtitle files beside a video (any case, «.en.srt»), codec names, the frame rate's label; LIB-31 covers;
 //   · LIB-32 ffprobe's JSON read into one shape, and its text; LIB-35 Shorts: upright, short level ones, folders, blocked;
@@ -101,6 +103,28 @@ const V = (id, p, o = {}) => ({ id, path: p, name: p.split('/').pop(), folder: p
   const two = L.treeAt([W(1, 'C:\\A\\x.mkv'), W(2, 'D:\\B\\y.mkv')], L.treeRoot([W(1, 'C:\\A\\x.mkv'), W(2, 'D:\\B\\y.mkv')]), false);
   ok('LIB-N3: two drives: each a folder at the top', two.dirs.map((d) => d.path).sort().join() === 'C:,D:', two.dirs);
   ok('LIB-N3: a phone\'s paths as before (a «\\» in a name is a name\'s)', L.under('/a\\b', '/a') === false && L.treeRoot(lib) === '/sdcard');
+
+  // ---- LIB-18: choosing several
+  {
+    const list = ['a', 'b', 'c', 'd', 'e', 'f']; const s = { sel: new Set(), anchor: '' }; const now = () => list.filter((x) => s.sel.has(x)).join('');
+    ok('LIB-18: a run in the list\'s order, either way round, both ends with it', L.runOf(list, 'b', 'd').join('') === 'bcd' && L.runOf(list, 'd', 'b').join('') === 'bcd' && L.runOf(list, 'c', 'c').join('') === 'c');
+    ok('LIB-18: a start that is not in the list as shown: the one held alone', L.runOf(['a', 'c'], 'b', 'c').join('') === 'c' && L.runOf(list, '', 'e').join('') === 'e');
+    L.pick(s, list, 'b', 'run'); const one = now(); L.pick(s, list, 'd', 'run');
+    ok('LIB-18: a hold starts, the next takes everything between', one === 'b' && now() === 'bcd', now());
+    L.pick(s, list, 'c', 'one'); ok('LIB-18: a tap takes one off again', now() === 'bd', now());
+    L.pick(s, list, 'f', 'one'); L.pick(s, list, 'e', 'run'); ok('LIB-18: the last one tapped is where the next run starts', now() === 'bdef', now());
+    L.pick(s, ['a', 'f'], 'a', 'run'); ok('LIB-18: filtered: only what is shown is chosen', now() === 'abdef', now());
+    s.sel.clear(); L.pick(s, list, 'c', 'run'); ok('LIB-18: a choice given up leaves no start behind', now() === 'c', now());
+    L.pick(s, list, 'e', 'only'); const longer = now(); L.pick(s, list, 'a', 'only'); ok('LIB-18: Shift+click makes the run again from the same start', longer === 'cde' && now() === 'abc', [longer, now()]);
+    L.pick(s, list, 'e', 'one'); L.pick(s, list, 'f', 'more'); ok('LIB-18: Ctrl+Shift+click adds its run', now() === 'abcef', now());
+    const k = (o) => L.clickPick({ shiftKey: false, ctrlKey: false, metaKey: false, ...o });
+    ok('LIB-18: a mouse\'s keys', k({}) === null && k({ ctrlKey: true }) === 'one' && k({ metaKey: true }) === 'one' && k({ shiftKey: true }) === 'only' && k({ shiftKey: true, ctrlKey: true }) === 'more');
+    const Pl = await load('video/playlists.ts');
+    ok('playlist: what is said — one alone, several new, some there, all there', [[1, 1], [0, 1], [5, 5], [3, 5], [0, 5]].map(([n, of]) => Pl.addedSay(n, of)).join() === 'plAdded,plAlready,plAddedN,plAddedSome,plAlreadyN');
+    const V = await load('video/ytdlp.ts'); const kind = (u) => Pl.linkKind(u, V.isVideoHost);
+    ok('link kind: a video site\'s page is for the downloader', ['https://www.youtube.com/watch?v=AAAAAAAAAAA', 'https://youtu.be/AAAAAAAAAAA', ' https://www.youtube.com/shorts/AAAAAAAAAAA ', 'https://vimeo.com/1'].every((u) => kind(u) === 'page'));
+    ok('link kind: a file or a stream\'s list on such a site, other sites and cameras are for the player', ['https://archive.org/download/x/film.mp4', 'https://live.nhk.or.jp/a/master.m3u8', 'https://cdn.example/a.m3u8', 'rtsp://cam.local:554/stream1'].every((u) => kind(u) === 'play') && kind('youtube') === 'bad' && kind('') === 'bad');
+  }
 
   // ---- LIB-17
   const fold = (s) => s.toLowerCase();

@@ -61,12 +61,12 @@ export function editNamesSheet(book: Book, onDone: (b: Book) => void): void {
     void import('../sync').then((m) => m.scheduleSync()).catch(() => undefined);
     sheet.close(); if (out) { Object.assign(book, out); onDone(out); }
   } }, t('save'));
-  const cancel = h('button', { type: 'button', class: 'btn tonal names-cancel', onclick: () => sheet.close() }, t('cancel'));
+  const cancel = h('button', { type: 'button', class: 'btn names-cancel', onclick: () => sheet.close() }, t('cancel'));
 
   sheet.body.append(
     field(t('shownTitle'), shown, h('div', { class: 'actions-row' }, back)), keepRow,
     h('div', { class: 'field names-field' }, h('span', { class: 'label' }, t('otherTitles'), h('small', { class: 'hint' }, t('otherTitlesHint'))), list, h('div', { class: 'names-addrow' }, addIn, addBtn)),
     field(t('sortAuthor'), author, h('div', { class: 'actions-row' }, backAuthor)),
-    h('div', { class: 'actions-row eq' }, save, cancel));
+    h('div', { class: 'actions-row eq' }, cancel, save));
   paint();
 }

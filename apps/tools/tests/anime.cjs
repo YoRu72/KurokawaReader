@@ -21,7 +21,8 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   await p.route('https://arm.haglund.dev/**', (r) => r.fulfill({ json: { anidb: 17617, kitsu: 46474, imdb: 'tt22248376' } }));
   await p.route('https://nyaa.si/**', (r) => r.fulfill({ contentType: 'application/xml', body: `<rss><channel><item><title>[SubsPlease] Sousou no Frieren - 05 (1080p) [AAAA].mkv</title><nyaa:infoHash>0123456789abcdef0123456789abcdef01234567</nyaa:infoHash><nyaa:size>1.3 GiB</nyaa:size><nyaa:seeders>900</nyaa:seeders><nyaa:leechers>20</nyaa:leechers><pubDate>Fri, 31 Oct 2026 10:00:00 -0000</pubDate></item><item><title>[Judas] Sousou no Frieren (Season 1) [1080p] (Batch)</title><nyaa:infoHash>89abcdef0123456789abcdef0123456789abcdef</nyaa:infoHash><nyaa:size>20 GiB</nyaa:size><nyaa:seeders>300</nyaa:seeders><nyaa:leechers>5</nyaa:leechers><pubDate>Fri, 31 Oct 2026 10:00:00 -0000</pubDate></item><item><title>[X] Sousou no Frieren - 04 (720p).mkv</title><nyaa:infoHash>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</nyaa:infoHash><nyaa:size>500 MiB</nyaa:size><nyaa:seeders>10</nyaa:seeders><nyaa:leechers>1</nyaa:leechers><pubDate>Fri, 31 Oct 2026 10:00:00 -0000</pubDate></item></channel></rss>` }));
   await p.route('https://torrentio.strem.fun/**', (r) => r.fulfill({ json: { streams: [{ name: 'Torrentio\n1080p', title: 'Frieren 05 [Erai]\n👤 120 💾 1.1 GB ⚙️ NyaaSi', infoHash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', sources: ['tracker:udp://x/announce'] }] } }));
-  await p.route('https://releases.moe/**', (r) => r.fulfill({ json: { items: [{ expand: { trs: [{ infoHash: 'cccccccccccccccccccccccccccccccccccccccc', isBest: true, releaseGroup: 'Vodes', dualAudio: true, tracker: 'Nyaa', files: [{ length: 1000 }] }] } }] } }));
+  await p.route(/^https:\/\/(rs\.animethemes\.moe|kitsu\.app)\//, (r) => r.fulfill({ status: 404, body: '' }));
+  await p.route('https://seadex.moe/**', (r) => r.fulfill({ json: { items: [{ expand: { trs: [{ infoHash: 'cccccccccccccccccccccccccccccccccccccccc', isBest: true, releaseGroup: 'Vodes', dualAudio: true, tracker: 'Nyaa', files: [{ length: 1000 }] }] } }] } }));
   // (AnimeTosho read from its pages, nekoBT's and SubsPlease's JSON — made-up answers, never the real sites.)
   await p.route('https://animetosho.org/**', (r) => r.fulfill({ contentType: 'text/html', body: `<html><body><div class="home_list_filter"></div><div class="home_list_entry home_list_entry_compl_1"><div class="date" title="Date/time submitted: 06/04/2026 19:23">19:23</div><div class="size" title="Total file size: 5,000 bytes">5 KB</div><div class="link"><a href="https://animetosho.org/view/x.n1">Frieren 05 tosho</a></div><div class="links"><a href="magnet:?xt=urn:btih:dddddddddddddddddddddddddddddddddddddddd&amp;dn=x">Magnet</a> <span title="Seeders: 3 / Leechers: 1">[3/1]</span></div></div></body></html>` }));
   await p.route('https://nekobt.to/**', (r) => r.fulfill({ json: { error: false, data: { results: [{ id: '1', uploaded_at: 1, title: '[Kite] Sousou no Frieren - 05 (1080p)', infohash: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', magnet: null, filesize: '1000', seeders: '4', leechers: '0', completed: '1', batch: false }] } } }));
@@ -68,6 +69,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
     const nyaa = groups.find((g) => /^Nyaa/.test(g.head)); if (!nyaa || nyaa.rows < 2) errors.push('the Nyaa group with its rows');
     const pack = await p.$$eval('.torrent-list .stream-group .result-row', (e) => e.filter((x) => /Batch/.test(x.innerText)).map((x) => x.querySelector('.result-title').textContent));
     if (!pack.some((x) => /Season 1/.test(x))) errors.push('the season pack still offered, marked Batch');
+    if (await p.$('.src-filter-btn[aria-expanded=false]')) await p.click('.src-filter-btn');
     await p.click('.provider-chips .chip:has-text("Torrentio")');
     const one = await p.$$eval('.torrent-list .stream-group', (e) => e.map((x) => x.dataset.source)); console.log('one source:', one.join(','));
     if (one.filter((x) => x !== 'best').length !== 1) errors.push('a source chip shows that source alone');
@@ -91,15 +93,15 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   console.log('episode sheet:', epRows.join(' | '));
   if (!epRows.some((x) => /Watch now/.test(x)) || !epRows.some((x) => /Choose a release/.test(x))) errors.push('episode sheet');
   // Watch now, as in another app: the releases to choose from (searched by any name), the best first; the pick remembered.
-  await p.locator('.ep-sheet .dest-row', { hasText: 'Watch now' }).click(); await p.waitForSelector('.sheet .torrent-name'); await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 });
-  if (!(await p.$('.sheet .hint'))) errors.push('the watching sheet says what it is for');
+  await p.locator('.ep-sheet .dest-row', { hasText: 'Watch now' }).click(); await p.waitForSelector('.sheet .src-mode'); await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 });
+  if ((await p.$eval('.src-mode [aria-pressed=true]', (e) => e.dataset.mode)) !== 'stream') errors.push('the watching sheet says what a tap does: «Watch» pressed');
   await p.click('.torrent-list .result-row >> nth=0'); await p.waitForTimeout(600);
   const picked = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.watchPick') || '{}')); console.log('remembered:', JSON.stringify(picked));
   if (!Object.values(picked).length) errors.push('the release picked to watch remembered');
   // A range reviewed before adding (another app's): episodes 4–5, each with its pick.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-  await p.click('.anime-episodes .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row');
-  await p.fill('.sheet .num-row input >> nth=0', '4'); await p.dispatchEvent('.sheet .num-row input >> nth=0', 'change'); await p.fill('.sheet .num-row input >> nth=1', '5'); await p.dispatchEvent('.sheet .num-row input >> nth=1', 'change');
+  await p.click('.tv-actions .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.locator('.sheet').getByText('A range', { exact: true }).click(); await p.waitForSelector('.sheet .stg-range input.text-input');
+  await p.fill('.sheet .stg-range input.text-input >> nth=0', '4'); await p.dispatchEvent('.sheet .stg-range input.text-input >> nth=0', 'change'); await p.fill('.sheet .stg-range input.text-input >> nth=1', '5'); await p.dispatchEvent('.sheet .stg-range input.text-input >> nth=1', 'change');
   await p.click('.sheet .btn.primary'); await p.waitForSelector('.range-row.review', { timeout: 30000 }); await p.waitForTimeout(4000);
   const review = await p.$$eval('.range-row.review', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 90)));
   console.log('review:', review.join(' || '), '| actions:', await p.$eval('.sheet .sheet-actions, .sheet .actions', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '?'));

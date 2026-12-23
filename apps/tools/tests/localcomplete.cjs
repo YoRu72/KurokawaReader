@@ -36,15 +36,17 @@ const task = (state, done) => ({ id: 't1', kind: 'torrent', name: 'Show', source
       localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app', lang: 'en', uiMode: 'dark' })); localStorage.setItem('kr.lang', 'en'); localStorage.setItem('kt.firstrun', '1'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
     }, tk);
     const r0 = {}; const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    // (The download's page: its Play / Stream button — where the owner opened the finished torrent.)
-    await p.goto(`http://127.0.0.1:${port}/#/task/t1`); await p.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^(Play|Play while downloading|Stream)$/.test(b.textContent.trim())), null, { timeout: 15000 }).catch(() => undefined);
-    r0.label = await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^(Play|Play while downloading|Stream)$/.test(b.textContent.trim()))?.textContent.trim());
-    await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^(Play|Play while downloading|Stream)$/.test(b.textContent.trim()))?.click());
+    // (The download's page: its Play / Stream button — where the owner opened the finished torrent. On a phone the button
+    // of a video whole on disk is the strip on top (src/views/readyStrip.ts), named «Play · …»; it stands alone.)
+    const buttons = () => p.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => (b.getAttribute('aria-label') || b.textContent).trim()).filter((x) => /^(Play|Play while downloading|Stream)( ·|$)/.test(x)));
+    await p.goto(`http://127.0.0.1:${port}/#/task/t1`); for (let i = 0; i < 75 && !(await buttons()).length; i++) await p.waitForTimeout(200);
+    r0.labels = await buttons(); r0.label = r0.labels[0];
+    await p.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.offsetParent && (b.getAttribute('aria-label') || b.textContent).trim() === l)?.click(), r0.label);
     await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary');
     await p.waitForFunction(() => window.__calls.some((x) => x[0] === 'open'), null, { timeout: 15000 }).catch(() => undefined);
     await p.evaluate(() => { const e = window.__emit; e('mpv', { prop: 'duration', value: 1400 }); e('mpv', { event: 'loaded' }); e('mpv', { prop: 'pause', value: false }); e('mpv', { prop: 'time-pos', value: 5 }); e('mpv', { prop: 'paused-for-cache', value: true }); });
     await p.waitForTimeout(2800);
-    const r = { label: r0.label, calls: await p.evaluate(() => window.__calls.filter((x) => x[0] !== 'set')), wait: await p.evaluate(() => { const w = document.querySelector('.kt-wait'); return w && !w.hidden ? w.textContent : ''; }) };
+    const r = { labels: r0.labels, calls: await p.evaluate(() => window.__calls.filter((x) => x[0] !== 'set')), wait: await p.evaluate(() => { const w = document.querySelector('.kt-wait'); return w && !w.hidden ? w.textContent : ''; }) };
     await after(r, p); ok(`${name}: no page errors`, !errs.length, errs); await ctx.close();
   };
   await run('stopped, whole on disk', task('paused', 1000), async (r) => {
@@ -52,7 +54,7 @@ const task = (state, done) => ({ id: 't1', kind: 'torrent', name: 'Show', source
     ok('stopped, whole on disk: opened by its path', open && open[1] === '/sdcard/Download/Show/Show 04.mkv', r.calls);
     ok('stopped, whole on disk: no torrent stream asked', !r.calls.some((x) => x[0] === 'streamUrl'), r.calls);
     ok('stopped, whole on disk: no «Waiting for peers»', !/peers/i.test(r.wait), r.wait);
-    ok('stopped, whole on disk: its button says Play, not Stream', r.label === 'Play', r.label);
+    ok('stopped, whole on disk: its button says Play, not Stream', r.labels.length > 0 && r.labels.every((l) => /^Play( ·|$)/.test(l)), r.labels);
   });
   await run('still coming', task('downloading', 400), async (r, p) => {
     const open = r.calls.find((x) => x[0] === 'open');

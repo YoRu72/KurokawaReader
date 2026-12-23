@@ -3,7 +3,7 @@
 import { h, icon, iconButton, keepEvent, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { ShelfFont } from '../player/fontNet/shelf';
-import type { ScriptName } from '../player/fontNet/facts';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
 import { faceAttrs } from './faces';
 import { lineFor, typed, type Samples, type Written } from './samples';
 import { faceOf, isDamaged, type Family } from './families';

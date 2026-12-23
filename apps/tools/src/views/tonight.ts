@@ -27,7 +27,7 @@ function fromHistory(kind: Kind): { shows: TnShow[]; next: Seen[]; len: Map<stri
 }
 async function animeShows(next: Seen[], len: Map<string, number>, signal?: AbortSignal): Promise<TnShow[]> {
   const al = await import('../anilist'); const L = await import('../anime/listCache'); const now = Date.now() / 1000; const out: TnShow[] = [];
-  let list = al.linked() ? L.cached<import('../anilist').Anime[]>(`cont:${al.user()?.id ?? 0}`)?.v ?? (await al.myList(undefined, { signal }).catch(() => [])) : [];
+  let list = al.linked() ? L.cached<import('../anilist').Anime[]>(`list:${al.user()?.id ?? 0}:cont`)?.v ?? (await al.myList(undefined, { signal }).catch(() => [])) : [];
   const ids = next.map((m) => m.anilistId!).filter((id) => !list.some((a) => a.id === id)).slice(0, 12); if (ids.length) list = [...list, ...(await al.mediaMany(ids, { signal }).catch(() => []))];
   for (const a of list) {
     const m = next.find((x) => x.anilistId === a.id); const st = a.entry?.status; if (!m && st !== 'CURRENT' && st !== 'REPEATING') continue;

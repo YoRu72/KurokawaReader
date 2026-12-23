@@ -370,12 +370,18 @@ pub struct AddIn {
 }
 
 /// meta.placePaths as aria2's index-out, one per file (a batch's wrapper folder dropped, extras under Extras/): never a
-/// path that leaves the download's folder.
-pub fn index_outs(place: &[(i64, String)]) -> Vec<String> {
+/// path that leaves the download's folder. On Windows the characters it refuses in a name («Why?.mkv» packed on Linux)
+/// go as «%3F», as aria2 writes them for a torrent's own names: it takes these paths as they are, and one it could not
+/// open failed the whole download.
+pub fn index_outs(place: &[(i64, String)], windows: bool) -> Vec<String> {
     place
         .iter()
-        .filter(|(i, r)| *i >= 0 && !r.is_empty() && !r.starts_with('/') && !r.contains("..") && !r.contains('\\') && !r.contains(':'))
-        .map(|(i, r)| format!("{}={}", i + 1, r))
+        .filter(|(i, r)| *i >= 0 && !r.is_empty() && !r.starts_with('/') && !r.contains("..") && !r.contains('\\'))
+        .map(|(i, r)| {
+            let bad = |c: char| (c as u32) < 0x20 || c == '\u{7f}' || (windows && matches!(c, '"' | '*' | ':' | '<' | '>' | '?' | '|'));
+            let safe: String = r.chars().map(|c| if bad(c) { format!("%{:02X}", c as u32) } else { c.to_string() }).collect();
+            format!("{}={}", i + 1, safe)
+        })
         .collect()
 }
 
@@ -406,7 +412,7 @@ pub fn add_options(a: &AddIn) -> Vec<(String, OptVal)> {
         let s: Vec<String> = a.files.iter().map(|i| (i + 1).to_string()).collect();
         o.push(("select-file".to_string(), OptVal::S(s.join(","))));
     }
-    let outs = index_outs(&a.place);
+    let outs = index_outs(&a.place, cfg!(windows));
     if !outs.is_empty() {
         o.push(("index-out".to_string(), OptVal::L(outs)));
     }
@@ -470,6 +476,23 @@ pub fn select_files(priorities: &[i64]) -> String {
         .map(|(i, _)| (i + 1).to_string())
         .collect();
     v.join(",")
+}
+
+/// What removing a download with its files deletes: its files, but never one another download still listed has taken (the
+/// same torrent once more beside a finished one, for an episode left out of it: aria2 names every file of the torrent in
+/// both). `others` not known: only the files this one asked for.
+pub fn files_to_delete(mine: &Status, others: Option<&[Status]>) -> Vec<String> {
+    let kept = |path: &str| match others {
+        Some(all) => all.iter().any(|o| {
+            o.gid != mine.gid && o.status != "removed" && o.files.iter().any(|f| f.selected == "true" && f.path == path)
+        }),
+        None => mine.files.iter().any(|f| f.path == path && f.selected != "true"),
+    };
+    mine.files
+        .iter()
+        .filter(|f| !f.path.is_empty() && !kept(&f.path))
+        .map(|f| f.path.clone())
+        .collect()
 }
 
 /// kt:move(id, how): aria2's changePosition arguments (−2 first, 2 last, ±1 one place).
@@ -983,6 +1006,32 @@ mod tests {
     }
 
     #[test]
+    fn removing_one_of_two_downloads_of_a_torrent_leaves_the_others_files() {
+        let pack = |gid: &str, wanted: &[usize]| Status {
+            gid: gid.into(),
+            status: "complete".into(),
+            info_hash: Some("a".repeat(40)),
+            files: (1..=3)
+                .map(|i| FileSt {
+                    index: i.to_string(),
+                    path: format!("/dl/P/{}.mkv", i),
+                    selected: wanted.contains(&i).to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let own = pack("own", &[1, 2]);
+        let stream = pack("stream", &[3]);
+        let all = [own.clone(), stream.clone()];
+        assert_eq!(files_to_delete(&stream, Some(&all)), ["/dl/P/3.mkv"]);
+        assert_eq!(files_to_delete(&own, Some(&all)), ["/dl/P/1.mkv", "/dl/P/2.mkv"]);
+        assert_eq!(files_to_delete(&stream, None), ["/dl/P/3.mkv"]);
+        // (Alone: every file of it, the pieces that ran over into a file not asked for too.)
+        assert_eq!(files_to_delete(&stream, Some(&[stream.clone()])).len(), 3);
+    }
+
+    #[test]
     fn numbers() {
         assert_eq!(js_num(8.0), "8");
         assert_eq!(js_num(1.5), "1.5");
@@ -1145,6 +1194,9 @@ mod tests {
         assert_eq!(o[5].1, OptVal::S("1,3".into()));
         assert_eq!(o[6].1, OptVal::L(vec!["1=Show - 01.mkv".into(), "3=Extras/NCOP.mkv".into()]));
         assert_eq!(o[9].1, OptVal::L(vec!["Referer: https://x/".into()]));
+        let odd = [(0, "Why? 1:2.mkv".to_string())];
+        assert_eq!(index_outs(&odd, true), vec!["1=Why%3F 1%3A2.mkv"]);
+        assert_eq!(index_outs(&odd, false), vec!["1=Why? 1:2.mkv"]);
         assert!(add_options(&AddIn::default()).is_empty());
         let no_url = AddIn {
             name: "x".into(),

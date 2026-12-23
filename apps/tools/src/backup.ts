@@ -88,7 +88,7 @@ export function applyRestore(data: Record<string, string>, kr = false): number {
 }
 /** Asked first — how many settings the backup writes, how many of them differ from these — then restored (null: not). */
 export async function restoreAsked(data: Record<string, string>, kr = false): Promise<number | null> {
-  const plan = restorePlan(data, kr); const [{ confirmSheet }, { t, localDigits }] = await Promise.all([import('./ui/undo'), import('./i18n')]);
+  const plan = restorePlan(data, kr); const [{ confirmSheet }, { t, localDigits }] = await Promise.all([import('./ui/askFirst'), import('./i18n')]);
   const ok = await confirmSheet(t('restoreAskTitle'), [t('restoreAskBody', { n: localDigits(plan.keys.length), d: localDigits(plan.differ) }), t('restoreAskUndo')], t('restoreAskGo'), false);
   return ok ? applyRestore(data, kr) : null;
 }
@@ -162,7 +162,7 @@ export function sectionCounts(kr = true): Record<SectionKey, number> {
   n.signins += Object.keys(secretsIn(localStorage.getItem('kt.settings'))).length;
   return n;
 }
-export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> }; /** The Manga library's records, by profile (manga/keep.ts); they go with «lists». */ manga?: Packed }
+export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> }; /** The Manga library's records, by profile (manga/keep.ts); they go with «lists». */ manga?: Packed; /** From the app's database (backupKept.ts). */ kept?: unknown }
 /** The backup of the chosen sections (the full format, its sections listed). */
 export function sectionedBackupText(version: string, chosen: SectionKey[], manga?: Packed): string {
   const want = new Set(chosen); const data: Record<string, string> = {}; const keys: Record<string, string> = {};
@@ -177,17 +177,18 @@ export function sectionedBackupText(version: string, chosen: SectionKey[], manga
   return JSON.stringify(out, null, 1);
 }
 export async function saveSectionedBackup(version: string, chosen: SectionKey[]): Promise<string | null> {
-  const manga = chosen.includes('lists') ? await (await import('./manga/keep')).packKeep() : undefined; return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, sectionedBackupText(version, chosen, manga), 'application/json');
+  const manga = chosen.includes('lists') ? await (await import('./manga/keep')).packKeep() : undefined; let text = sectionedBackupText(version, chosen, manga); const j = JSON.parse(text) as SectionedBackup; const kept = await (await import('./backupKept')).keptFor(j.data, chosen.includes('lists')); if (kept) text = JSON.stringify({ ...j, kept });
+  return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, text, 'application/json');
 }
 /** Either kind of file read: its keys, whether kr.* come back, its sign-ins (only a file that lists them), or an error. */
-export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null; manga?: unknown }
+export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null; manga?: unknown; kept?: unknown }
 export function readAnyBackup(text: string): ReadBackup {
   const j = JSON.parse(text) as Partial<SectionedBackup> & { app?: string; kind?: string };
   if (j.app === 'kurokawa-tools' && j.kind === 'settings' && isObj(j.data)) return { data: j.data as Record<string, string>, kr: false, signins: null };
   if (j.kurokawa !== 'tools-backup' || !isObj(j.data)) throw new Error('not a backup');
   const sg = Array.isArray(j.sections) && j.sections.includes('signins') && isObj(j.signins) ? j.signins : null;
   const str = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
-  return { data: j.data as Record<string, string>, kr: true, signins: sg ? { keys: Object.fromEntries(Object.entries(str(sg.keys)).filter(([k]) => SIGNIN.test(k))), settings: str(sg.settings) } : null, ...(isObj(j.manga) ? { manga: j.manga } : {}) };
+  return { data: j.data as Record<string, string>, kr: true, signins: sg ? { keys: Object.fromEntries(Object.entries(str(sg.keys)).filter(([k]) => SIGNIN.test(k))), settings: str(sg.settings) } : null, ...(isObj(j.manga) ? { manga: j.manga } : {}), ...(j.kept ? { kept: j.kept } : {}) };
 }
 /** The sections a file holds, with how many of its keys each. */
 export function fileSections(b: ReadBackup): Partial<Record<SectionKey, number>> {

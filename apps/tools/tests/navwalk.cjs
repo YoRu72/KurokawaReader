@@ -25,8 +25,12 @@ const al = (q, v) => {
   if (/Media\s*\(/.test(q)) return { Media: med((v.id ?? 100) - 100) };
   return { Page: { pageInfo, media: many(40), studios: [], threads: [] } };
 };
+// (The app's own Arabic, read where it stands: the corrected words are looked for, whatever they are now.)
+const AR = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/i18n/ar.ts'), 'utf8'); const said = (k) => new RegExp(`\\b${k}: ?(['"])(.*?)\\1`).exec(AR)[2];
 const first = (e) => `${String(e.message ?? e).split('\n')[0]}  (${/navwalk\.cjs:(\d+):\d+\)?\s*(?:\n|$)(?![\s\S]*navwalk\.cjs:\1)/.exec(String(e.stack))?.[0].trim() ?? ''})`;
 const TASKS = Array.from({ length: 34 }, (_, i) => ({ id: `t${i}`, kind: 'http', name: i === 0 ? 'Harbor of Small Lights - 08.mkv' : `recording ${String(i).padStart(2, '0')}.zip`, source: { url: `https://x.example/${i}` }, dir: F.K, state: i < 2 ? 'downloading' : i === 2 ? 'failed' : 'done', done: 5e8, total: 1e9, downSpeed: i < 2 ? 1e6 : 0, upSpeed: 0, files: [], addedAt: 1.76e12 - i * 1e6, engine: 'native' }));
+// (A trailer fetched to be watched is no download of the reader's: never found as one.)
+TASKS.push({ ...TASKS[3], id: 'tr', name: 'Trailer of Small Lights.mp4', meta: { kind: 'trailer' } });
 const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
 
 (async () => {
@@ -40,7 +44,7 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
     await ctx.addInitScript(F.phone, { z, lang, K: F.K, P: F.P, SD: F.SD, ZIP: F.ZIP, many: 0 });
     await ctx.addInitScript(({ tasks, set, addons, more, lang }) => {
       if (sessionStorage.getItem('walk')) localStorage.setItem('kt.settings', localStorage.getItem('walk.set') ?? ''); else sessionStorage.setItem('walk', '1'), localStorage.setItem('kt.settings', JSON.stringify({ addons, ...set }));
-      localStorage.setItem('kr.lang', sessionStorage.getItem('walk.lang') ?? lang); localStorage.setItem('kt.onboard', 'done'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+      localStorage.setItem('kr.lang', sessionStorage.getItem('walk.lang') ?? lang); localStorage.setItem('kt.onboard', 'done'); if (!localStorage.getItem('kt.cache.animeIdx')) localStorage.setItem('kt.cache.animeLists', JSON.stringify({ 'list:0:CURRENT': { at: Date.now(), v: [{ id: 555, title: 'Lanterns Over Kanda', synonyms: ['Kanda no Akari'], seasonYear: 2024 }] } })); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
       localStorage.setItem('kt.player.memory', JSON.stringify({ '/v/a.mkv': { pos: 700, duration: 1500, at: Date.now() - 1000, anilistId: 103, episode: 4, show: 'Salt Wind Diaries' } }));
       // (The fixture writes its own settings at every load: the page's last ones are put back over them.)
       const keep = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { keep.call(this, k, v); if (k === 'kt.settings') keep.call(localStorage, 'walk.set', v); }; keep.call(localStorage, 'walk.set', localStorage.getItem('kt.settings'));
@@ -72,9 +76,18 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       // ---- 1. places kept
       await part('1', async () => {
         await T.tap(bar('anime'), 1500); await T.tap(tab(1), 1500); await p.waitForFunction(() => { const b = document.querySelector('#app .anime-view > .body'); return b && b.scrollHeight - b.clientHeight > 700; });
-        await p.evaluate(() => { document.querySelector('#app .anime-view > .body').scrollTop = 600; }); await sleep(300);
+        await p.evaluate(() => { const v = document.querySelector('#app .anime-view'); v.dataset.was = 'mine'; v.querySelector(':scope > .body').scrollTop = 600; }); await sleep(300);
+        // (`whole`: the very page that was left, not one made anew at its address.)
+        const whole = async () => { const b = await T.body(); return [await T.hash(), b, await p.evaluate(() => document.querySelector('#app .anime-view')?.dataset.was ?? null)]; }; const asLeft = (x) => x[0] === '#/anime?tab=season' && Math.abs((x[1]?.y ?? 0) - 600) < 30 && x[2] === 'mine';
         await T.tap(bar('downloads')); ok(L('another place'), (await T.hash()) === '#/');
-        await T.tap(bar('anime')); { const b = await T.body(); ok(L('come back to: the same tab, scrolled as it was'), (await T.hash()) === '#/anime?tab=season' && Math.abs(b.y - 600) < 30, [await T.hash(), b]); }
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('come back to: the same tab, scrolled as it was'), asLeft(x), x); }
+        // (A show opened by a link from elsewhere is a visit: Back returns to the link, the tab has kept its own page.)
+        await T.tap(bar('downloads')); await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); const there = await T.hash(); await T.back(); await sleep(400); ok(L('a show visited by a link, Back: where the link was'), there === '#/anime/103' && (await T.hash()) === '#/', [there, await T.hash()]);
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('the tab after a visit: its own page still, scrolled as it was'), asLeft(x), x); }
+        // (A tab chosen on such a visit is the visit's own.)
+        await T.tap(bar('downloads')); await p.evaluate(() => { location.hash = '#/anime?tab=schedule'; }); await sleep(900); await T.tap(tab(3), 900); const on = await T.hash(); await T.back(); await sleep(400); ok(L('a tab chosen on a visit, Back: where the link was'), on === '#/anime?tab=list' && (await T.hash()) === '#/', [on, await T.hash()]);
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('the tab after that visit: its own page still'), asLeft(x), x); }
+        await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); await T.back(); await sleep(400); { const x = await whole(); ok(L('a show opened from the page, Back: that page whole'), asLeft(x), x); }
         // (The line of tabs is away while a page is read down: a little up brings it back.)
         await T.drag([300, 400], [300, 460], { steps: 8, ms: 160 }); const y0 = (await T.body()).y; await T.tap(tab(0), 900); await T.tap(tab(1), 1500); { const b = await T.body(); ok(L('a tab left and come back to: scrolled as it was'), y0 > 400 && Math.abs(b.y - y0) < 50, [y0, b]); }
         await T.tap(bar('anime'), 900); { const b = await T.body(); ok(L('the open place tapped: the top of the same tab'), (await T.hash()) === '#/anime?tab=season' && b.y < 5, [await T.hash(), b]); }
@@ -137,14 +150,15 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       await part('5', async () => {
         await T.tap('.nav-more', 700); await T.tap('.nav-find', 900); ok(L('two taps from anywhere: the search, its field ready'), (await T.hash()) === '#/find' && (await p.evaluate(() => document.activeElement?.className)) === 'find-input', await T.hash());
         const find = async (q, ms = 900) => { await p.fill('.find-input', q); await sleep(ms); return p.evaluate(() => { const o = {}; let k = ''; for (const e of document.querySelector('.find-list').children) if (e.matches('.find-head')) k = e.textContent; else if (e.matches('.lk-card')) o[k] = [...e.querySelectorAll('.find-row b')].map((x) => x.textContent); return o; }); };
-        const S = rtl ? { sched: 'مواعيد العرض', set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: 'تمت مشاهدته' } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
+        const S = rtl ? { sched: said('animeSchedule'), set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: said('findWatched') } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
         let f = await find(S.sched); ok(L('a place inside a place'), (f[S.places] ?? []).length >= 1, f);
-        f = await find('small lights'); ok(L('a download by its name'), f[S.dl]?.[0]?.startsWith('Harbor'), f);
+        f = await find('small lights'); ok(L('a download by its name, a trailer left out'), f[S.dl]?.length === 1 && f[S.dl][0].startsWith('Harbor'), f);
+        f = await find('kanda no', 1500); ok(L('a title of the reader\'s list, by another of its names'), Object.values(f).some((l) => l[0]?.startsWith?.('Lanterns Over Kanda')), f);
         f = await find('salt wind'); ok(L('what was watched'), f[S.watched]?.[0] === 'Salt Wind Diaries', f);
         ok(L('the words carried over to each section\'s own search'), (Object.values(f).pop() ?? []).length >= 3 && Object.values(f).pop().every((x) => x.includes('salt wind')), f);
         await p.locator('.find-list > .lk-card').last().locator('.find-row').first().tap(); await sleep(1200); const own = decodeURIComponent(await T.hash()); await T.back();
         ok(L('one tapped: that search, and Back to the results'), own === '#/anime?tab=search&q=salt wind' && decodeURIComponent(await T.hash()) === '#/find?q=salt wind' && (await p.inputValue('.find-input')) === 'salt wind', [own, await T.hash()]);
-        f = await find('deep', 1400); ok(L('a file of the phone'), (f[S.files] ?? []).some((x) => /^deep/i.test(x)), f);
+        f = await find('deep', 1400); ok(L('a file of the phone'), (f[S.files] ?? []).some((x) => /^deep/i.test(x)), f); ok(L('looked for on the card too'), await p.evaluate((sd) => window.__calls.includes(`search:deep@${sd}`), F.SD));
         f = await find(S.set, 2200); ok(L('a setting'), (f[S.settings] ?? []).length >= 1, f);
         await p.locator('.find-row', { hasText: f[S.settings]?.[0] ?? '-' }).first().tap(); await sleep(1600);
         const at = await p.evaluate(() => { const r = document.querySelector('.settings-view .kset-jumped') ?? [...document.querySelectorAll('#general .switch-row')].find((e) => e.getClientRects().length); const b = r?.getBoundingClientRect(); return { h: location.hash, seen: !!b && b.top > 0 && b.bottom < innerHeight - 60, text: r?.textContent }; });

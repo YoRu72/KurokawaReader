@@ -1,6 +1,7 @@
 // The list of release alerts (TV & Movies → Schedule's bell, Settings → Notifications): each title with its picture,
 // what it tells (new episodes, a new season), a tap to open its page and a button to remove it; the bell carries the
-// number of alerts and, apart, how many told something since the list was last opened (cleared by opening it).
+// number of alerts and, apart, how many told something since the list was last opened (cleared by opening it). What was
+// told, by them and by the rest of the app, is the list of notices (noticesList.ts).
 // Also the two switches of what one alert tells, under the title page's alert switch. Loaded only when one is shown.
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
@@ -31,10 +32,10 @@ export function alertsBell(): HTMLButtonElement {
   const b = h('button', { type: 'button', class: 'chip small alerts-bell', onclick: () => alertsSheet() }) as HTMLButtonElement;
   const draw = (): void => {
     const n = alerts().length; const u = unseenAlerts().length;
-    b.replaceChildren(icon('bell'), n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle'), ...(u ? [h('span', { class: 'alerts-badge', 'aria-hidden': 'true' }, localDigits(u))] : []));
+    b.replaceChildren(icon('bell'), h('span', null, n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')), ...(u ? [h('span', { class: 'alerts-badge', 'aria-hidden': 'true' }, localDigits(u))] : []));
     b.setAttribute('aria-label', (n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')) + (u ? `, ${t('alertsUnseen', { n: localDigits(u) })}` : ''));
   };
-  draw(); const off = onAlerts(() => { if (!b.isConnected) { off(); return; } draw(); });
+  draw(); const again = (): void => { if (!b.isConnected) { off(); return; } draw(); }; const off = onAlerts(again);
   return b;
 }
 

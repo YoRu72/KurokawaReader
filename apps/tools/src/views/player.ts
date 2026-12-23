@@ -17,6 +17,7 @@ type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?
   /** An online source as the site gives it (its headers, HLS or not): another app gets it through the relay; the app's own player gets `inAppUrl()` (the proxy the web view needs). */ origin?: { url: string; headers: Record<string, string>; hls?: boolean }; inAppUrl?: () => Promise<string>;
   /** The app's own player: a fresh address when the one it plays has expired (src/player/streamGuard.ts). */ renew?: () => Promise<string>;
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
+  /** Its subtitles were asked about already (a video brought back from a television — src/cast/run.ts). */ picked?: import('../subs/before').PickedSubs;
   /** Called when the player is left (back, the end): the chooser the stream was picked in is put back. */ after?: () => void;
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
   /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
@@ -75,8 +76,8 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
   }
   if (opts.start?.cancelled) return;
   // (Subtitles chosen before a stream starts, when that is on: views/subsBefore.ts.)
-  const m = opts.task?.meta ?? opts.meta; let picked: import('../subs/before').PickedSubs | undefined;
-  if (getSettings().subsBefore && !opts.localPath && !opts.forCaller && (m?.anilistId || m?.imdbId)) { picked = await import('./subsBefore').then((B) => B.chooseBefore({ meta: m, name })).catch(() => undefined); if (opts.start?.cancelled) return; }
+  const m = opts.task?.meta ?? opts.meta; let picked = opts.picked;
+  if (!picked && getSettings().subsBefore && !opts.localPath && !opts.forCaller && (m?.anilistId || m?.imdbId)) { picked = await import('./subsBefore').then((B) => B.chooseBefore({ meta: m, name })).catch(() => undefined); if (opts.start?.cancelled) return; }
   const { start: _s, retry: _r, ...rest } = opts; void _s; void _r;
   const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine, ...(picked ? { picked } : {}) });
 }
@@ -136,7 +137,10 @@ export async function playTaskFile(x: Task, fileIndex: number, extra: Pick<PlayO
   const placeOf = (g: { index: number }): { season?: number; episode?: number } => (place?.episode !== undefined && g.index === f?.index ? { season: place.season ?? x.meta?.season, episode: place.episode } : E && S ? { season: x.meta?.season, episode: E.episodeOfFile(x, g.index, S.keptFileEps(x)) } : TV ? TV.tvEpisodeOfFile(x, g.index) : { season: x.meta?.season, episode: x.meta?.episode });
   const taskOf = (g: { index: number; path: string }): Task => (E || TV ? { ...x, meta: { ...x.meta, ...placeOf(g) } as Task['meta'] } : x);
   // (A download of several episodes: the show's next ones come from it too — streams/batch.ts.)
-  if (f && (E || TV) && x.files.length > 1) { const at = placeOf(f); const eps = x.files.filter((g) => isVideo(g.path)).map(placeOf).filter((e): e is { season?: number; episode: number } => e.episode !== undefined); const id = anime ? `anime:${(x.meta as { anilistId?: number }).anilistId}` : x.meta!.imdbId!; void import('../streams/batch').then((B) => B.noteDownload(id, x, { ...at, season: anime ? 1 : at.season }, anime ? eps.map((e) => ({ season: 1, episode: e.episode })) : eps)); }
+  if (f && (E || TV) && x.files.length > 1) { const at = placeOf(f); const eps = x.files.filter((g) => isVideo(g.path)).map(placeOf).filter((e): e is { season?: number; episode: number } => e.episode !== undefined); const id = anime ? `anime:${(x.meta as { anilistId?: number }).anilistId}` : x.meta!.imdbId!;
+    // (An anime's files read by their names alone, and this one's says another number: they count from the first season.)
+    const sure = !E || !S || !!(x.meta?.fileEps ?? S.keptFileEps(x)) || E.episodeInName(f.path) === at.episode;
+    void import('../streams/batch').then((B) => B.noteDownload(id, x, { ...at, season: anime ? 1 : at.season }, anime ? eps.map((e) => ({ season: 1, episode: e.episode })) : eps, sure)); }
   // (The other files still coming are not asked for a stream now: on a phone that prepares each one — its first pieces
   // put first — and they would share the download with the one watched. «stream:/<task>/<file>» stands in until the
   // player opens it (player.ts streamOf), the key its place is kept under.)

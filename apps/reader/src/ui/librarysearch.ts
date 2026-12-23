@@ -2,13 +2,14 @@
 // or hand-picked), how to match (exact phrase, all words on the page, any word; whole words; letters exactly
 // or as the in-book search does — harakat and letter variants aside), and the results grouped by book, each
 // opening the book at its place.
-import { h, icon, openSheet, toast } from './dom';
+import { h, icon, openSheet, toast, type IconName } from './dom';
 import { t, localDigits, getLang, arCount } from '../i18n';
 import { navigate } from '../router';
 import type { Book, Folder } from '../db';
 import { coverUrl } from '../library';
 import { searchFormOf } from '../formats/types';
 import { namesSearchForm } from '../booktitles';
+import { tagLabel, tagIcon } from './tags';
 import { searchable, unitsOf, searchUnits, setJump, setReturn, type Mode, type Options, type BookResult, type Return } from '../booksearch';
 
 type Scope = { kind: 'all' } | { kind: 'folder'; id: string } | { kind: 'picked'; ids: Set<string>; leaveOut: boolean };
@@ -47,7 +48,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
   const tags = new Map<string, 'in' | 'out'>([...st.tags.map((x): [string, 'in'] => [x, 'in']), ...st.noTags.map((x): [string, 'out'] => [x, 'out'])]);
   const cycle = (m: Map<string, 'in' | 'out'>, k: string) => { const v = m.get(k); if (!v) m.set(k, 'in'); else if (v === 'in') m.set(k, 'out'); else m.delete(k); };
   const persist = () => { st.formats = [...formats].filter(([, v]) => v === 'in').map(([k]) => k); st.noFormats = [...formats].filter(([, v]) => v === 'out').map(([k]) => k); st.tags = [...tags].filter(([, v]) => v === 'in').map(([k]) => k); st.noTags = [...tags].filter(([, v]) => v === 'out').map(([k]) => k); save(st); };
-  const triChip = (state: 'in' | 'out' | undefined, label: HTMLElement, fn: () => void, ic?: string) => h('button', { type: 'button', class: 'chip small tri' + (state === 'in' ? ' on' : state === 'out' ? ' out' : ''), title: state === 'in' ? t('filterOnly') : state === 'out' ? t('filterExclude') : t('filterAny'), 'aria-pressed': state === 'in' ? 'true' : state === 'out' ? 'mixed' : 'false', onclick: fn }, state === 'in' ? icon('check') : state === 'out' ? icon('minus') : ic ? icon(ic) : null, label);
+  const triChip = (state: 'in' | 'out' | undefined, label: HTMLElement, fn: () => void, ic?: IconName) => h('button', { type: 'button', class: 'chip small tri' + (state === 'in' ? ' on' : state === 'out' ? ' out' : ''), title: state === 'in' ? t('filterOnly') : state === 'out' ? t('filterExclude') : t('filterAny'), 'aria-pressed': state === 'in' ? 'true' : state === 'out' ? 'mixed' : 'false', onclick: fn }, state === 'in' ? icon('check') : state === 'out' ? icon('minus') : ic ? icon(ic) : null, label);
   let token = { cancelled: false };
 
   // Query
@@ -74,7 +75,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
   // Which books
   const scopeRow = h('div', { class: 'chip-row wrap' });
   const drawScope = () => {
-    const chip = (on: boolean, label: string, fn: () => void, ic?: string) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: fn }, ic ? icon(ic) : null, h('span', { dir: 'auto' }, label));
+    const chip = (on: boolean, label: string, fn: () => void, ic?: IconName) => h('button', { type: 'button', class: 'chip small' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: fn }, ic ? icon(ic) : null, h('span', { dir: 'auto' }, label));
     scopeRow.replaceChildren(
       chip(scope.kind === 'all', t('allBooksN', { n: localDigits(pool.length) }), () => { scope = { kind: 'all' }; drawScope(); }, 'books'),
       ...folders.filter((f) => pool.some((b) => b.folderId === f.id)).map((f) => chip(scope.kind === 'folder' && scope.id === f.id, f.name, () => { scope = { kind: 'folder', id: f.id }; drawScope(); }, 'folder')),
@@ -83,11 +84,11 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
   const fmtRow = h('div', { class: 'chip-row wrap' });
   const drawFormats = () => {
     const present = [...new Set(pool.map((b) => b.format))];
-    fmtRow.replaceChildren(...present.map((f) => triChip(formats.get(f), h('span', { dir: 'ltr' }, `${FORMAT_LABEL[f] ?? f.toUpperCase()} · ${localDigits(pool.filter((b) => b.format === f).length)}`), () => { cycle(formats, f); persist(); drawFormats(); })));
+    fmtRow.replaceChildren(...present.map((f) => triChip(formats.get(f), h('span', { dir: 'auto' }, `${FORMAT_LABEL[f] ?? f.toUpperCase()} · ${localDigits(pool.filter((b) => b.format === f).length)}`), () => { cycle(formats, f); persist(); drawFormats(); })));
   };
   const allTags = [...new Set(pool.flatMap((b) => b.tags ?? []))].sort();
   const tagRow = h('div', { class: 'chip-row wrap' });
-  const drawTags = () => tagRow.replaceChildren(...allTags.map((tg) => triChip(tags.get(tg), h('span', { dir: 'auto' }, tg), () => { cycle(tags, tg); persist(); drawTags(); }, 'tag')));
+  const drawTags = () => tagRow.replaceChildren(...allTags.map((tg) => triChip(tags.get(tg), h('span', { dir: 'auto' }, tagLabel(tg)), () => { cycle(tags, tg); persist(); drawTags(); }, tagIcon(tg))));
   drawScope(); drawFormats(); drawTags();
 
   const pickBooks = () => {
@@ -111,7 +112,7 @@ export function librarySearchSheet(books: Book[], folders: Folder[], activeFolde
       h('button', { class: 'btn small primary', type: 'button', onclick: () => { p.close(); scope = chosen.size ? { kind: 'picked', ids: chosen, leaveOut } : { kind: 'all' }; drawScope(); } }, icon('check'), t('done')));
   };
 
-  const filters = h('details', { class: 'ls-filters' },
+  const filters = h('details', { class: 'fold ls-filters' },
     h('summary', null, icon('sort'), h('span', null, t('searchFilters'))),
     h('div', { class: 'ls-field' }, h('span', { class: 'label' }, t('searchMatch')), seg, h('div', { class: 'chip-row wrap' }, toggle(t('wholeWords'), 'wholeWord'), toggle(t('matchMarks'), 'exact'))),
     h('div', { class: 'ls-field' }, h('span', { class: 'label' }, t('searchIn')), scopeRow),

@@ -6,20 +6,24 @@ import { nativePlatform } from '../../native';
 import { linked } from '../../anilist';
 import { navigate } from '../../router';
 import { h, icon, iconButton, openSheet, pickButton, toast } from '../../ui/dom';
-import { confirmSheet, offerUndo } from '../../ui/undo';
+import { offerUndo } from '../../ui/undo';
+import { confirmSheet } from '../../ui/askFirst';
 import { clearPictures, PICTURE_CAPS, picturesMax, picturesSize, setPicturesMax } from '../../manga/covers';
 import { overMobile, setOverMobile } from '../../manga/fill';
 import { mangaEngine } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
+import { jobsNative } from '../../manga/jobsNative';
 import { forgetWorks } from '../../manga/history';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { forgetOutside, outsideLibrary, ownReaders, resetReaders } from '../../manga/library';
 import { adultOn, alwaysOut, hasSwitch, onPolicyChange, setAdult, setAlwaysOut, sourcesAllowed, tagsNow } from '../../manga/policy';
-import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
+import { DATABASES } from '../../manga/moreVoices';
+import { dataOn, mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { LEFT_OUT_TYPES, type LeftOutType } from '../../manga/query';
 import { forgetKnown } from '../../manga/siteCheck';
 import { findTags } from '../../manga/tagFind';
 import { tagName } from '../../manga/tags';
+import { downloadsLine, openDownloadOptions } from '../stagesOptions';
 import { filterCss, langName } from './chosen';
 import { iso, num, styles } from './ui';
 
@@ -29,7 +33,8 @@ const typeName = (x: LeftOutType): string => (x === 'doujinshi' ? t('mgsFanWorks
 const text = (label: string, hint?: string | null): HTMLElement => h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), hint ? h('small', { dir: 'auto' }, hint) : null);
 const switchRow = (label: string, hint: string | null, on: boolean, set: (on: boolean) => void, id = ''): HTMLElement => h('label', { class: 'row switch-row' }, text(label, hint), h('input', { type: 'checkbox', role: 'switch', checked: on, ...(id ? { 'data-set': id } : {}), onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const goRow = (ic: string, label: string, hint: string | null, run: () => void, id: string): HTMLElement => h('button', { type: 'button', class: 'row-btn', 'data-set': id, onclick: run }, icon(ic), text(label, hint), icon('chevronRight'));
-const actRow = (label: string, hint: string, act: string, run: () => void, id: string, off = false): HTMLElement => h('div', { class: 'row', 'data-set': id }, text(label, hint), h('button', { type: 'button', class: 'btn tonal small', disabled: off, onclick: run }, act));
+/** (Its hint may begin with a size or a number, by which the browser would take an Arabic line for a Latin one: the page's direction holds.) */
+const actRow = (label: string, hint: string, act: string, run: () => void, id: string, off = false): HTMLElement => h('div', { class: 'row', 'data-set': id }, h('span', { class: 'grow' }, h('span', { dir: 'auto' }, label), h('small', null, hint)), h('button', { type: 'button', class: 'btn tonal small', disabled: off, onclick: run }, act));
 
 /** The languages, those chosen first and in their order. */
 function langSheet(done: () => void): void {
@@ -64,6 +69,12 @@ function outSheet(done: () => void): void {
   sh.body.append(box); draw();
 }
 
+/** The databases that are asked for what the catalogues left open, each to be switched off. */
+function dataSheet(done: () => void): void {
+  const sh = openSheet(t('mgsData'), t('close'), { onClose: done });
+  sh.body.append(h('div', { class: 'mgs-set' }, h('p', { class: 'hint' }, t('mgsDataHint')), ...DATABASES.map((d) => switchRow(d.name, t(d.does), dataOn(d.id), (on) => { const l = mangaPrefs().dataOff.filter((x) => x !== d.id); setMangaPrefs({ dataOff: on ? l : [...l, d.id] }); }, `data-${d.id}`))));
+}
+
 /** Fills the card of the settings page; answers how to let it go. */
 export function mangaSettings(box: HTMLElement): () => void {
   styles(); let more = false, room: { n: number; bytes: number } | null = null, gone = false; const host = h('div', { class: 'mgs-set' }); box.replaceChildren(host);
@@ -77,6 +88,10 @@ export function mangaSettings(box: HTMLElement): () => void {
     const e = mangaEngine(); if (!e || !(await confirmSheet(t('mgsSites'), [t('mgsSitesAsk')], t('mgsClear')))) return;
     try { await e.start(); for (const site of new Set((await e.sources()).map((s) => hostOf(s.home)).filter(Boolean))) { await e.forgetSite(site); forgetKnown(site); } toast(t('mgsCleared')); } catch { toast(t('mangaExtNotKept'), 'error', 5000); }
   };
+  const wipe = async (): Promise<void> => {
+    const e = mangaEngine(); if (!e?.wipe || !(await confirmSheet(t('mgsWipe'), [t('mgsWipeAsk')], t('mgsReset')))) return;
+    try { await e.wipe(); toast(t('mgsCleared')); } catch { toast(t('mangaExtNotKept'), 'error', 5000); }
+  };
   function draw(): void {
     if (gone) return; const p = mangaPrefs(), out = outsideLibrary(), own = ownReaders(), at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-set]')?.dataset.set;
     const caps = PICTURE_CAPS.map((mb) => [String(mb), formatBytes(mb * 1024 * 1024)] as [string, string]);
@@ -86,14 +101,15 @@ export function mangaSettings(box: HTMLElement): () => void {
       actRow(t('mgsOutside'), t('mgsOutsideHint', { n: num(out) }), t('mgsForgetThem'), () => void forget(), 'outside', !out),
       actRow(t('mgsOwnReader'), t('mgsOwnReaderHint', { n: num(own) }), t('mgsReset'), () => { const back = resetReaders(); draw(); offerUndo(t('mgsCleared'), () => { back(); draw(); }); }, 'readers', !own),
       mangaEngine() ? actRow(t('mgsSites'), t('mgsSitesHint'), t('mgsClear'), () => void forgetSites(), 'sites') : null,
+      mangaEngine()?.wipe ? actRow(t('mgsWipe'), t('mgsWipeHint'), t('mgsReset'), () => void wipe(), 'wipe') : null,
       goRow('lock', t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
     host.replaceChildren(...[
       goRow('globe', t('mgsLangs'), readingLangs(p).map((l) => iso(langName(l))).join(' · '), () => langSheet(draw), 'langs'),
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
       linked() ? switchRow(t('mgsAl'), t('mgsAlHint'), p.autoProgress, (on) => setMangaPrefs({ autoProgress: on }), 'al') : null,
       hasSwitch() ? switchRow(t('mgsAdult'), t('mgsAdultHint'), adultOn(), (on) => { setAdult(on); draw(); }, 'adult') : null,
-      goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'), goRow('import', t('mbkTitle'), t('mbkSetHint'), () => navigate('/manga/backup'), 'backup'),
-      actRow(t('mgsCovers'), [room ? formatBytes(room.bytes) : '…', t('mgsCoversHint', { size: formatBytes(picturesMax()) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes), rest,
+      goRow('eyeOff', t('mgsOut'), outLine(), () => outSheet(draw), 'out'), goRow('puzzle', t('mgsExts'), null, () => navigate('/manga/extensions'), 'exts'), goRow('layers', t('mgsData'), DATABASES.filter((d) => dataOn(d.id)).map((d) => iso(d.name)).join(' · ') || t('mgsOutNone'), () => dataSheet(draw), 'data'), jobsNative() ? goRow('download', t('stgOptions'), downloadsLine(), () => openDownloadOptions(undefined, draw), 'dl') : null, goRow('import', t('mbkTitle'), t('mbkSetHint'), () => navigate('/manga/backup'), 'backup'),
+      actRow(t('mgsCovers'), (getLang() === 'ar' ? '\u200f' : '') + [room ? iso(formatBytes(room.bytes)) : '…', t('mgsCoversHint', { size: iso(formatBytes(picturesMax())) })].join(' · '), t('mgsClear'), () => void clearPictures().then(() => { toast(t('mgsCleared')); measure(); }).catch(() => undefined), 'covers', !room?.bytes), rest,
     ].filter((x): x is HTMLElement => !!x));
     if (at) host.querySelector<HTMLElement>(`[data-set="${at}"]`)?.focus({ preventScroll: true });
   }

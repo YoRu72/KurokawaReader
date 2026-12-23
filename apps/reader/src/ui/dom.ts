@@ -1,6 +1,6 @@
 // Tiny DOM helpers — no framework, so the bundle stays small and offline-friendly.
 import { pushLayer } from './backstack';
-import { t } from '../i18n';
+import { t, isRtlText } from '../i18n';
 import { placePill, swipeAway } from './pill';
 
 type Child = Node | string | number | null | undefined | false | Child[];
@@ -26,6 +26,12 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+/** A name shown greyed in an empty field (used when nothing is typed) in its own direction, whatever the interface's:
+ *  an English title in an Arabic field was shown from its middle. */
+export function nameAsked<T extends HTMLInputElement>(input: T, name: string): T {
+  input.placeholder = name; input.dataset.asks = isRtlText(name) ? 'rtl' : 'ltr'; return input;
+}
+
 export function append(el: Node, children: Child[]): void {
   for (const c of children) {
     if (c === null || c === undefined || c === false) continue;
@@ -40,7 +46,7 @@ export function clear(el: Element): void {
 }
 
 /** Inline SVG icons (Lucide-style strokes). */
-const PATHS: Record<string, string> = {
+const PATHS = {
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
   library: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   import: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
@@ -104,6 +110,10 @@ const PATHS: Record<string, string> = {
   note: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 13h6"/><path d="M9 17h4"/>',
   archive: '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  alert: '<path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  key: '<circle cx="8" cy="15.5" r="4.5"/><path d="M11.2 12.3 20 3.5"/><path d="m16.5 7 3 3"/>',
+  book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   folder: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>',
   folderPlus: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6"/><path d="M9 13h6"/>',
@@ -131,15 +141,18 @@ const PATHS: Record<string, string> = {
   pinOff: '<path d="M12 17v5"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/><path d="m2 2 20 20"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/>',
 };
 
-export function icon(name: keyof typeof PATHS | string): SVGElement {
+/** The app's icons by name: an unknown one fails the typecheck (it used to draw «…» in silence). */
+export type IconName = keyof typeof PATHS;
+export const isIcon = (n: string): n is IconName => Object.hasOwn(PATHS, n);
+export function icon(name: IconName): SVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = PATHS[name] ?? PATHS.more;
+  svg.innerHTML = PATHS[name];
   return svg;
 }
 
-export function iconButton(name: string, label: string, onClick?: (e: MouseEvent) => void, opts: { pressed?: boolean; text?: boolean } = {}): HTMLButtonElement {
+export function iconButton(name: IconName, label: string, onClick?: (e: MouseEvent) => void, opts: { pressed?: boolean; text?: boolean } = {}): HTMLButtonElement {
   const b = h('button', { class: 'icon-btn' + (opts.text ? ' has-label' : ''), type: 'button', title: label, 'aria-label': label, 'data-icon': name }, icon(name), opts.text ? h('span', null, label) : null);
   if (opts.pressed !== undefined) b.setAttribute('aria-pressed', String(opts.pressed));
   if (onClick) b.addEventListener('click', onClick);
@@ -162,10 +175,10 @@ function liftOverSheet(el: HTMLElement): void {
   if (h + 12 + th + 8 > innerHeight) { if (el.classList.contains('error')) { el.style.bottom = 'auto'; el.style.top = 'calc(8px + var(--safe-top, 0px))'; } else el.style.visibility = 'hidden'; return; }
   el.style.bottom = `${h + 12}px`;
 }
-/** The plain toast on the screen taken off (what it said is no longer so: «Importing…» given up at a question);
- *  with `says`, only while it still says that: a word said since by somebody else stays. */
-export function hideToast(says?: string): void {
-  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => { if (says === undefined || x.textContent === says) x.remove(); });
+/** A plain toast taken off once what it said is no longer so («Adding 3 books…»), only while it still says that: a word
+ *  said since by somebody else stays. */
+export function hideToast(says: string): void {
+  document.querySelectorAll<HTMLElement>('.toast:not(.has-action)').forEach((x) => { if (x.textContent === says) x.remove(); });
 }
 /** The plain toasts on the screen placed again: a sheet opened over them, or closed. */
 function relift(): void {
@@ -239,25 +252,6 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   if (opts.at && document.documentElement.classList.contains('pc')) placeMenu(el, scrim, opts.at);
   return { body, actions, close, el };
 }
-/** A row of buttons that stay side by side (equal widths) while every label fits inside its button on at most two lines, and
- *  otherwise stack one under another at full width (the first stays on top). Looks again when the row's width changes. */
-export function stackWhenCramped(row: HTMLElement): void {
-  let ro: ResizeObserver | undefined;
-  const run = (): void => {
-    if (!row.isConnected) { ro?.disconnect(); return; }
-    row.classList.remove('stack');
-    const bs = [...row.querySelectorAll<HTMLElement>(':scope > button')];
-    if (bs.length < 2 || !row.clientWidth) return;
-    const cramped = bs.some((b) => {
-      if (b.scrollWidth > b.clientWidth + 1) return true;
-      const cs = getComputedStyle(b); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25;
-      const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().height > lh * 2.6;
-    });
-    row.classList.toggle('stack', cramped);
-  };
-  requestAnimationFrame(run); void document.fonts?.ready.then(run);
-  if (typeof ResizeObserver !== 'undefined') { let w = 0; ro = new ResizeObserver(() => { if (row.clientWidth !== w) { w = row.clientWidth; run(); } }); ro.observe(row); }
-}
 /** A sheet as a computer's menu: beside the pointer (or under the button that opened it), kept on the screen. */
 function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: number } | Event): void {
   el.classList.add('as-menu'); scrim.classList.add('menu-scrim');
@@ -303,7 +297,7 @@ export function coverColors(seed: string): [string, string] {
 }
 
 /** An M3 choice sheet (radio list) used in place of native <select> menus. */
-export function pickSheet<T extends string>(title: string, options: [T, string, string?][], value: T, onPick: (v: T) => void, closeLabel = 'Close', at?: Event): void {
+export function pickSheet<T extends string>(title: string, options: [T, string, IconName?][], value: T, onPick: (v: T) => void, closeLabel = 'Close', at?: Event): void {
   const sh = openSheet(title, closeLabel, { stack: true, at });
   sh.body.style.fontFamily = 'var(--font-ui)';
   sh.body.append(h('div', { class: 'dest-list' }, ...options.map(([id, label, ic]) => h('label', { class: 'dest-row' + (id === value ? ' on' : '') },
@@ -312,14 +306,28 @@ export function pickSheet<T extends string>(title: string, options: [T, string, 
 }
 
 /** A dropdown-looking button that opens an M3 choice sheet (replaces native <select>). */
-export function pickButton<T extends string>(title: string, options: [T, string, string?][], value: T, onChange: (v: T) => void, closeLabel = 'Close'): HTMLButtonElement & { setValue(v: T): void } {
+export function pickButton<T extends string>(title: string, options: [T, string, IconName?][], value: T, onChange: (v: T) => void, closeLabel = 'Close'): HTMLButtonElement & { setValue(v: T): void } {
   const label = h('span', { class: 'pick-label', dir: 'auto' }, options.find((o) => o[0] === value)?.[1] ?? String(value));
-  const btn = h('button', { type: 'button', class: 'pick-btn', 'aria-haspopup': 'dialog' }, label, icon('chevronDown')) as HTMLButtonElement & { setValue(v: T): void };
+  const btn = h('button', { type: 'button', class: 'pick-btn', title, 'aria-haspopup': 'dialog' }, label, icon('chevronDown')) as HTMLButtonElement & { setValue(v: T): void };
   let cur = value;
   btn.setValue = (v: T) => { cur = v; label.textContent = options.find((o) => o[0] === v)?.[1] ?? String(v); };
   // (On a computer a dropdown under the button; on a phone a sheet.)
   btn.addEventListener('click', (e) => pickSheet(title, options, cur, (v) => { btn.setValue(v); onChange(v); btn.dispatchEvent(new Event('change', { bubbles: true })); }, closeLabel, e));
   return btn;
+}
+
+/** The app's own yes-or-no question (never the browser's `confirm()`, which is a foreign box in English or the device's
+ *  language): what happens, one line each, then cancel and the answer side by side, as wide as each other. The answer is a
+ *  deletion (red, a bin) unless `plain`. Resolves to whether it was said yes. */
+export function confirmSheet(o: { title: string; lines: string[]; ok: string; cancel?: string; icon?: IconName; plain?: boolean; cls?: string }): Promise<boolean> {
+  return new Promise((resolve) => {
+    let yes = false; const no = o.cancel ?? t('cancel'); const sh = openSheet(o.title, no, { stack: true, onClose: () => resolve(yes) });
+    sh.el.classList.add('confirm-sheet', ...(o.cls ? [o.cls] : [])); sh.body.style.fontFamily = 'var(--font-ui)';
+    sh.body.append(...o.lines.map((l) => h('p', { class: 'confirm-line', dir: 'auto' }, l)));
+    const ic = o.icon ?? (o.plain ? null : 'trash');
+    sh.actions.append(h('button', { type: 'button', class: 'btn text confirm-cancel', onclick: () => sh.close() }, no),
+      h('button', { type: 'button', class: `btn ${o.plain ? 'primary' : 'danger'} confirm-ok`, onclick: () => { yes = true; sh.close(); } }, ic ? icon(ic) : null, o.ok));
+  });
 }
 
 /**
@@ -337,7 +345,6 @@ export function askPassword(o: { title: string; hint: string; wrong?: boolean; o
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
     sh.body.append(h('p', { class: 'hint' + (o.wrong ? ' error' : ''), role: o.wrong ? 'alert' : undefined }, o.hint), h('label', { class: 'field' }, h('span', null, o.label), input));
     sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: () => sh.close() }, o.cancel), h('button', { type: 'button', class: 'btn primary', onclick: submit }, o.open));
-    stackWhenCramped(sh.actions);
     setTimeout(() => input.focus(), 30);
   });
 }

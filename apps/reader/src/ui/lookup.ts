@@ -86,8 +86,7 @@ export function showTranslation(text: string): void {
   const s = openSheet(t('translate'), t('close')); s.body.classList.add('reads');
   const sel = pickButton(t('translateTo'), TARGETS.map((code): [string, string] => [code, NAMES[code]]), target, (v) => { target = v; localStorage.setItem('kr.translateTo', target); void run(); }, t('close'));
   const out = h('div', { class: 'selectable' });
-  s.body.append(h('div', { class: 'src', dir: 'auto' }, text.length > 300 ? text.slice(0, 300) + '…' : text), out);
-  s.actions.append(h('label', { class: 'field', style: { flexDirection: 'row', alignItems: 'center', gap: '8px' } }, h('span', { class: 'label' }, t('translateTo')), sel));
+  s.body.append(h('div', { class: 'src', dir: 'auto' }, text.length > 300 ? text.slice(0, 300) + '…' : text), h('label', { class: 'row lookup-to' }, h('span', { class: 'label' }, t('translateTo')), sel), out);
   const link = h('a', { class: 'btn small', href: '#', target: '_blank', rel: 'noopener' }, icon('external'), t('openInTranslator')) as HTMLAnchorElement;
   s.actions.append(link);
   if (hasSystemText()) s.actions.append(h('button', { class: 'btn small', onclick: () => { s.close(); void translateWithSystem(text); } }, icon('translate'), t('translatorSystem')));

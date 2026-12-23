@@ -4,7 +4,7 @@ export const en = {
 
   // Navigation
   library: 'Library',
-  importBooks: 'Import Books',
+  importBooks: 'Import books',
   images: 'Images',
   settings: 'Settings',
   back: 'Back',
@@ -34,17 +34,14 @@ export const en = {
   showQuote: 'A line from my highlights on the library page',
   readInOrder: 'Read in order',
   readInOrderHint: 'These books are read one after the other: when one ends, scrolling on opens the next. Arrange them, then start. You can change or stop the order any time from the reader\'s menu.',
- 
   orderKept: 'Reading order kept',
   orderCleared: 'Reading order cleared',
   stopOrder: 'Stop reading in order',
   nextInOrder: 'Next',
   remove: 'Remove',
- 
   speedReading: 'Speed reading',
   speedWpm: 'Words per minute',
   wpm: 'wpm',
- 
   pause: 'Pause',
   nextVolume: 'Next volume',
   volumeOf: 'volume {n} of {total}',
@@ -78,7 +75,7 @@ export const en = {
   sortAuthor: 'Author',
   continueReading: 'Continue reading',
   unknownAuthor: 'Unknown author',
-  deleteConfirm: 'Remove {n} book(s) from the library? The files will be deleted from this device. This cannot be undone.', deleteConfirmMany: 'Remove {n} books from the library? Their files will be deleted from this device. This cannot be undone.',
+  deleteConfirm: 'Remove {n} book(s) from the library? The files will be deleted from this device. This cannot be undone.', 
   bookDetails: 'Details',
   format: 'Format',
   size: 'Size',
@@ -327,7 +324,6 @@ export const en = {
   noCustomFonts: 'No custom fonts yet',
   fontForLatin: 'Latin',
   fontForArabic: 'Arabic',
-  fontForCjk: 'CJK',
   cjkFont: 'Japanese / Chinese / Korean font',
   fontSystemDefault: 'System',
   fontMincho: 'Mincho (serif)',
@@ -372,7 +368,7 @@ export const en = {
   textRuleSaved: 'Rule saved',
   textRuleSave: 'Save',
   textRuleOn: 'On',
-  textRuleRemoved: 'removed',
+  textRuleRemoved: 'Removed',
   textRuleOneBook: 'one book',
   textRuleAllBooks: 'every book',
   migrate: 'Migrate',
@@ -386,15 +382,15 @@ export const en = {
   migrated: 'Moved to {source}: {n} of {total} chapters matched',
   glossary: 'Translation glossary',
   glossaryAdd: 'Add a term',
-  glossaryEdit: 'Edit the term',
+  
   glossaryAddSelection: 'Add to the translation glossary',
   glossaryFrom: 'Term',
   glossaryTo: 'Always translate as',
-  glossaryToHint: 'e.g. a name spelt your way',
-  glossaryHint: 'Used by the AI translator: the term is translated exactly so wherever it appears.',
-  glossaryAbout: 'Names and terms the AI translator always renders the same way, in one book or every book, so characters keep their names across chapters.',
+  
+  
+  
   glossaryNone: 'No terms yet. Select a name in a book, then More → Add to the translation glossary.',
-  glossarySaved: 'Term saved',
+  
   discover: 'Discover',
   discoverTrending: 'Trending light novels',
   discoverPopular: 'Most popular',
@@ -479,7 +475,7 @@ export const en = {
   sharePage: 'Share page',
   pagesGrid: 'Pages',
   pageSaved: 'Page saved',
-  imageSaved: 'Image saved',
+  
   shareUnavailable: 'Sharing is not available here; the file was saved instead.',
 
   // Selection extras
@@ -502,11 +498,11 @@ export const en = {
   folderName: 'Folder name',
   allBooks: 'All books',
   moveToFolder: 'Move to folder',
-  removeFromFolder: 'Remove from folder',
+  
   deleteFolder: 'Delete folder',
   deleteFolderConfirm: 'Delete the folder “{name}”? The books stay in the library.',
   renameFolder: 'Rename folder',
-  dropOnFolder: 'Drop on a folder to move',
+  
   emptyFolder: 'This folder is empty',
   importHere: 'Import into this folder',
   noFolder: 'No folder',
@@ -553,7 +549,7 @@ export const en = {
   bookPageAlways: 'Always',
   bookPageNever: 'Never',
   anilistEnable: 'AniList tracking',
-  anilistHowTo: 'Make an API client on AniList (any name; redirect URL: https://anilist.co/api/v2/oauth/pin) and put its ID here, then sign in: the app links the account by itself. (In a web browser, paste the token AniList shows you.)',
+  
   anilistSignInWindow: 'Sign in to AniList — this window closes by itself and the account is linked',
   anilistClientId: 'Client ID',
   anilistNeedClient: 'Enter the client ID first',
@@ -562,7 +558,7 @@ export const en = {
   anilistLink: 'Link account',
   anilistUnlink: 'Unlink',
   anilistLinkedAs: 'Linked as {name}',
-  anilistLinkFirst: 'Link your AniList account in settings first',
+  
   trackTurnOn: 'Turn on AniList tracking in settings first',
   trackAddFirst: 'Add a volume to the library first, then track it',
   anilistAutoProgress: 'Send chapters read as progress',
@@ -606,8 +602,8 @@ export const en = {
   readOf: '{n} read',
   markReadUpTo: 'Mark read up to here',
   markUnreadFrom: 'Mark unread from here',
-  markAllRead: 'Mark all read',
-  markAllUnread: 'Mark all unread',
+  
+  
   digitsPref: 'Digits (Arabic)',
   digitsAuto: 'By context',
   sizeUnitsPref: 'Size units (Arabic)',
@@ -652,7 +648,7 @@ export const en = {
   firstLineIndent: 'First-line indent',
   dropCap: 'Drop cap',
   customCss: 'Custom CSS',
-  customCssHint: 'Your own styles for the book\'s text, as in Moon+ — p, h1, blockquote, img… Each rule applies to the text only.',
+  customCssHint: 'Your own styles for the book\'s text: p, h1, blockquote, img… Each rule applies to the text only.',
   bookFormat: 'Book formatting',
   smartTypography: 'Typographic punctuation',
   vocabulary: 'Vocabulary notebook',
@@ -663,7 +659,7 @@ export const en = {
   vocabularyBody: 'Every word you look up is kept here with the sentence it was in. Take them into Anki: export the file, then Import it in Anki (tab-separated; front, back, tags).',
   vocabSave: 'Keep looked-up words',
   openVocabulary: 'Open the notebook',
-  wordsCount: '{n} words',
+  wordsCount: 'Words: {n}',
   vocabEmpty: 'No words yet — select a word while reading and choose Define.',
   exportAnki: 'Export for Anki',
   vocabExported: 'Saved — in Anki choose File › Import',
@@ -740,7 +736,7 @@ export const en = {
   checking: 'Checking…',
   upToDate: 'You have the latest version',
   updateAvailable: 'Update available: {v}',
-  updateAvailableShort: 'Update {v} is available',
+  
   autoCheck: 'Check automatically when online',
   downloadInstall: 'Download and install',
   downloading: 'Downloading… {p}%',
@@ -869,7 +865,7 @@ export const en = {
   ankiDoneToday: 'Congratulations — you have finished this deck for now.',
   ankiStudy: 'Study now',
   ankiSubdeck: 'Sub-deck',
-  ankiTotal: '{n} cards',
+  
   ankiStudied: '{n} studied',
   ankiMature: '{n} mature',
   ankiShowAnswer: 'Show answer',
@@ -882,7 +878,7 @@ export const en = {
   ankiReset: 'Card reset to new',
   ankiNewPerDay: 'New cards per day',
   ankiAutoplay: 'Play audio automatically',
-  ankiOptionsHint: 'Learning steps 1 m and 10 m, then days (Anki’s rules). Keys: Space shows the answer, 1–4 grade, R replays audio.',
+  ankiOptionsHint: 'Learning steps 1 m and 10 m, then days (Anki’s rules).',
   ankiResetAll: 'Reset all progress',
   ankiResetConfirm: 'Forget all study progress for this deck?',
   play: 'Play',
@@ -894,7 +890,7 @@ export const en = {
   kaishiBody: '1,500 essential Japanese words with sentences, audio and pictures (≈ 104 MB).',
   hskBody: 'HSK vocabulary for Mandarin (new HSK 2025) with audio.',
   openInBrowser: 'Open the download page',
-  downloadingDeck: 'Downloading the deck… {p}%',
+  
   storageAppTotal: 'The app uses {size}',
   storageBooks: '{n} books: {linked} kept where they are, {copied} copied inside ({size})',
   storageCache: 'cache {size}',
@@ -987,7 +983,7 @@ export const en = {
   aiModel: 'Model',
   aiBaseUrl: 'API address (for custom servers)',
   aiPrompt: 'Instructions for the translator',
-  resetPrompt: 'Default instructions',
+  
   getKey: 'Get a key',
   translatorOn: 'Translated',
   translatorOff: 'Original text',
@@ -1018,7 +1014,7 @@ export const en = {
   glossFolderOn: "This book now uses the folder's names",
   glossFolderOff: "This book no longer uses the folder",
   glossRename: "Rename",
-  glossFolderDeleteAsk: "Delete the folder «{name}» and its names?",
+  
   glossBookToFolder: "Make this book's names a folder (for its other volumes)",
   anilistLinkTitle: "Link AniList",
   anilistSignInWith: "Sign in with AniList",
@@ -1047,7 +1043,7 @@ export const en = {
   trKeepBookHint: "The book opens translated every time, offline too, from the translations kept on this device; turn the translation on or off as you like, and it opens as you left it.",
   trKept: "The translation is saved with this book",
   trNotKept: "The translation is no longer saved with this book",
-  glossAll: "All",
+  
   glossPeople: "Characters",
   glossPlaces: "Places",
   glossGroups: "Groups",
@@ -1057,7 +1053,7 @@ export const en = {
   glossAuto: "Add names on their own",
   glossAutoHint: "As the translator works, the characters, places and terms it meets go into this book's glossary, so they are rendered the same everywhere. Change any of them here.",
   glossAutoBadge: "Added by the translator",
-  glossThisBook: "This book",
+  
   glossEveryBook: "Every book",
   glossAutoAdded: "Glossary: names added: {n}",
   trTitles: "Titles",
@@ -1157,7 +1153,7 @@ export const en = {
   systemFontsBody: 'Fonts installed on this computer can be used directly.',
   browseFonts: 'Find fonts online',
   openAs: 'Open as…',
-  openAsFont: 'Font (add to your fonts)',
+  
   openAsFontsZip: 'Fonts (every TTF/OTF inside)',
   openAsBook: 'Book / comic',
   fontsAdded: '{n} font(s) added',
@@ -1467,7 +1463,7 @@ export const en = {
   updatesSectionBody: 'The novels and series followed from your sources are checked for new chapters and volumes when the app opens or comes back; what came waits behind a red mark on Browse.',
   updOnlyOngoing: 'Skip finished novels',
   updAutoFetch: 'Fetch new chapters as soon as they are found',
-  extUpdatedAuto: 'updated by itself',
+  
   libraryOptions: 'Library',
   displayMode: 'Display',
   readingStatus: 'Reading status',
@@ -1552,7 +1548,7 @@ export const en = {
   toolToImages: "PDF to images",
   toolToImagesSub: "Pages as PNG or JPEG",
   addImages: "Add pictures",
-  addPdfs: "Add PDFs",
+  
   fromLibrary: "From the library",
   fromDevice: "From this device",
   pageSize: "Page size",
@@ -1577,8 +1573,8 @@ export const en = {
   deleteSelected: "Delete selected",
   saveChanges: "Save with these changes",
   rotatePage: "Turn",
-  moveEarlier: "Move earlier",
-  moveLater: "Move later",
+  
+  
   notProtected: "This PDF has no password and no restrictions.",
   imageFormat: "Format",
   resolution: "Resolution",
@@ -1728,16 +1724,16 @@ export const en = {
   borrowOnly: 'This book is in the lending library: it can be borrowed on archive.org, not fetched.',
   noFilesOffered: 'No file is offered for this book.',
   folderAdded: '“{name}” added: a web folder, browsed from Sources.',
-  webFolder: 'Web folder',
+  
   folderSourceDesc: 'A folder of books on the web: its series as covers, each series with its volumes on one page — cover, contents, editions — fetched one at a time or all at once; an index of every file for searching the whole folder.',
   fileKinds: 'Kinds of file',
   sortName: 'By name',
   sortNewest: 'Newest first',
   sortBiggest: 'Biggest first',
-  allFilesHere: 'All the files here',
+  
   searchResultsIn: '{n} found',
   folderPath: 'Folder',
-  filesN: 'Files',
+  
   fileName: 'File',
   fileSize: 'Size',
   fileDate: 'Date',
@@ -1909,7 +1905,7 @@ export const en = {
   removeRepo: 'Remove the repository',
   removeRepoConfirm: 'Remove “{name}” and its extensions? Novels already in the library stay, but can no longer be read from the site.',
   repoRemoved: 'Repository removed.',
-  repoStats: '{n} extensions run here',
+  
   repoStatsNotRunnable: '{n} novel sources for {app} — not runnable here',
   repoStatsOther: '{n} extensions for {app} — not runnable here',
   repoNoNovels: 'This {app} repository lists no novel sources.',
@@ -1954,7 +1950,7 @@ export const en = {
   srcCheckedAgo: 'Checked {when}',
   srcNextCheck: 'Next check {when}',
   soon: 'soon',
-  srcChecksOff: 'Checks by themselves are off',
+  srcChecksOff: 'Automatic checks are off',
   markSeen: 'Mark as seen',
   markAllSeen: 'Mark all seen',
   updateAll: 'Update all',
@@ -2024,10 +2020,10 @@ export const en = {
   download: "Download",
   // Archives
   archives: 'Archives', archivesHint: 'Open an archive to see inside and extract it — in place for ZIPs when space is short — or make a zip.',
-  extract: 'Extract…', extractNow: 'Extract', extractTo: 'Extract to', extractNewFolder: 'A folder of its name', extractHere: 'Beside the archive', extractElsewhere: 'Elsewhere…', chooseFolder: 'Choose a folder', existingFiles: 'Files already there', replaceFiles: 'Replace', skipFiles: 'Skip', keepBoth: 'Keep both',
+  extract: 'Extract…', extractNow: 'Extract', extractTo: 'Extract to', extractNewFolder: 'A folder of its name', extractElsewhere: 'Elsewhere…', chooseFolder: 'Choose a folder', existingFiles: 'Files already there', replaceFiles: 'Replace', skipFiles: 'Skip', keepBoth: 'Keep both',
   extractInPlace: 'Extract in place', extractInPlaceHint: 'The archive shrinks as files come out, so the disk only needs room for the files — stopped half way, it continues later.', deleteArchiveAfter: 'Delete the archive afterwards', extracting: 'Extracting…', extracted: '{n} extracted', extractContinue: 'Continue extracting', extractResumable: 'half extracted', extractPausedInPlace: 'Stopped — the archive is kept as it is and can be continued', 
   notAnArchive: 'This is not an archive the app can open.', encrypted: 'encrypted', password: 'Password', passwordNeeded: 'This archive asks for a password.', wrongPassword: 'That password is wrong.', noSpace: 'Not enough space on the disk.', openArchive: 'Open an archive', createZip: 'Make a zip', zipping: 'Zipping…', zipped: '{name} made ({size})',
-  otherApps: 'Other Kurokawa apps', otherAppsHint: 'The apps share one look, one AniList link and one repository of add-ons.', appTools: 'Kurokawa Tools', appToolsDesc: 'Downloads, torrents and streaming, with anime, subtitle and archive add-ons.', appInstalled: 'Installed · open', appGet: 'Get it', appOpenReleases: 'Open the releases page', appInstallerOpened: 'The installer has been handed the app',   alreadyThere: '{n} already there', archiveContents: 'What is inside', archiveDamaged: 'Damaged: {names}. Nothing was deleted.', archiveDuplicate: 'This archive lists “{name}” twice, so it cannot be extracted in place.', archiveRestore: 'Give up and restore', archiveRestored: 'The archive is whole again, with the {n} not yet extracted.', archiveRestoredTar: 'The archive is usable again with what is left in it.', archiveSfvBad: 'The .sfv check failed: {names}. Nothing was changed.', archiveTest: 'Test', archiveTestOk: 'All {n} are intact.', archiveTesting: 'Testing', archiveUnsafe: 'This archive is refused: “{name}” would land outside the folder.', archiveVerifyFirst: 'Verify first', archiveVerifyFirstHint: 'Every file’s checksum is read before the archive is cut — for downloads you cannot easily get again.', extractHereSmart: 'Here (in a folder when it holds several items)', planAfter: 'Free after', planFree: 'Free now', planInPlace: 'In place needs', planInPlaceChosen: 'Only in place fits: the archive shrinks as its files come out.', planNoFit: 'Not enough space, even in place. Nothing will be changed.', planNormal: 'A normal extraction needs',
+  appGet: 'Get it',   alreadyThere: '{n} already there', archiveContents: 'What is inside', archiveDamaged: 'Damaged: {names}. Nothing was deleted.', archiveDuplicate: 'This archive lists “{name}” twice, so it cannot be extracted in place.', archiveRestore: 'Give up and restore', archiveRestored: 'The archive is whole again, with the {n} not yet extracted.', archiveRestoredTar: 'The archive is usable again with what is left in it.', archiveSfvBad: 'The .sfv check failed: {names}. Nothing was changed.', archiveTest: 'Test', archiveTestOk: 'All {n} are intact.', archiveTesting: 'Testing', archiveUnsafe: 'This archive is refused: “{name}” would land outside the folder.', archiveVerifyFirst: 'Verify first', archiveVerifyFirstHint: 'Every file’s checksum is read before the archive is cut — for downloads you cannot easily get again.', extractHereSmart: 'Here (in a folder when it holds several items)', planAfter: 'Free after', planFree: 'Free now', planInPlace: 'In place needs', planInPlaceChosen: 'Only in place fits: the archive shrinks as its files come out.', planNoFit: 'Not enough space, even in place. Nothing will be changed.', planNormal: 'A normal extraction needs',
   copyPrompt: "Copy the instructions",
   glossCopyAll: "Copy the whole glossary",
   glossPasted: "Terms added: {n}",
@@ -2823,7 +2819,7 @@ export const en = {
   comicSplitInvert: "Reverse the halves",
   comicRotate: "Rotate wide pages to fit",
   comicRotateInvert: "Rotate the other way",
-  comicWideHint: "A wide page is one wider than tall. If both are on, turning wins over splitting, as in the reference reader. With two pages side by side a wide page stands alone and whole.",
+  comicWideHint: "A wide page is one wider than tall. If both are on, turning wins over splitting. With two pages side by side a wide page stands alone and whole.",
   comicWideStripHead: "Wide pages in the long strip",
   comicWideStripHint: "The halves are stacked, the right half on top unless reversed.",
   comicDual: "Two pages side by side",
@@ -2911,6 +2907,39 @@ export const en = {
   backupFailed: "The backup could not be made: {why}",
   backupLeftOut: "The backup is made, but without these books’ files, which are no longer where they were: {list}",
   goalNone: "Daily goal: none",
+  ffFind: "Find", ffMine: "My fonts", ffThisBook: "This book", ffUsedIn: "Used in",
+  ffFindFont: "Find a font", ffName: "Font name or kind", ffRecent: "Recent", ffKinds: "See the kinds",
+  ffCjk: "Japanese, Chinese, Korean", ffKNaskh: "Naskh", ffKKufi: "Kufi", ffKRuqaa: "Ruqaa",
+  ffKDiwani: "Diwani", ffKThuluth: "Thuluth", ffKNastaliq: "Nastaliq", ffKHand: "Handwriting",
+  ffKModern: "Modern", ffKTitles: "Titles", ffKClean: "Clean", ffKSerif: "Serif",
+  ffKMono: "Code", ffKRound: "Rounded", ffKBrush: "Brush", ffWeightsN: "{n} weights",
+  ffVariable: "Variable", ffLicOpen: "Open licence", ffLicFree: "Free to use", ffLicPersonal: "Personal use only",
+  ffLicPaid: "Paid licence", ffPlacesN: "{name} · {n} places", ffFoundN: "{n} found", ffSilentN: "Sources that did not answer: {n}",
+  ffChecksN: "Sources asking for a check: {n}", ffAsked: "Sources asked: {n} of {m}", ffSearching: "Searching…", ffMoreN: "Show more ({n})",
+  ffTry: "Try", ffKeep: "Keep", ffUse: "Use", ffKeepUse: "Keep and use",
+  ffTrying: "Not kept yet", ffBackToList: "Back to the list", ffFor: "Used for", ffHere: "Yours",
+  ffKept: "“{name}” is now in My fonts", ffKeepFailed: "“{name}” could not be kept", ffInUse: "“{name}” is in use", ffComing: "Downloading",
+  ffNotThere: "No longer there", ffTooBig: "Too big to download", ffBroken: "The file there is damaged", ffFailed: "Could not be downloaded",
+  ffNowhere: "Not found anywhere", ffOffline: "You are offline", ffNoWifi: "Waiting for Wi-Fi", ffOff: "Finding fonts online is off",
+  ffOffLine: "Only your own fonts are searched.", ffTurnOn: "Turn on", ffNone: "Nothing found", ffNoneLine: "Try a shorter name, or choose a kind.",
+  ffCheckLine: "{name} asks for a check. Open it in your browser, download the font there, then add the file in My fonts.", ffOpenSite: "Open the site", ffAddFile: "Add files", ffFolder: "From a folder",
+  ffAddedN: "Fonts added: {n}", ffDamaged: "This file is damaged and is not used.", ffDamagedFile: "“{name}” is not a usable font file", ffRemove: "Remove “{name}”",
+  ffMineNone: "No fonts yet", ffMineNoneLine: "Find one by name, or add a file you have.", ffFolderTitle: "Fonts in a folder", ffFolderNone: "Fonts you already have",
+  ffFolderLine: "Pick the folder they are in, such as the fonts folder another app uses. Its files stay as they are.", ffPickFolder: "Choose a folder", ffOtherFolder: "Another folder", ffFolderLost: "“{name}” cannot be opened now",
+  ffFolderEmpty: "No usable fonts in “{name}”", ffReadN: "Reading files: {n} of {m}", ffBadN: "Damaged files: {n}", ffTake: "Add",
+  ffTaking: "Adding", ffTakeAll: "Add all {n} ({size})", ffInMine: "In My fonts", ffLooking: "Looking at the fonts…",
+  ffLackN: "Fonts this book names but does not contain: {n}", ffFindMissing: "Find the missing fonts", ffAllHere: "This book has every font it names", ffAllHerePdf: "The pages looked at have every font they name",
+  ffNoStyles: "This kind of book does not name fonts", ffFindAny: "Find a font to read in", ffNotInBook: "Not in the book", ffLocked: "In the book, but locked for another reader",
+  ffDrawnMine: "Drawn with yours: {name}", ffDrawnBy: "Drawn with {name}", ffFoundAt: "Found at {name}, on the page now", ffLeft: "Left as it is",
+  ffLeave: "Leave it", ffLookAgain: "Take it back", ffUseMine: "Use one of mine", ffLike: "Search by hand",
+  ffPdfArabic: "Arabic in a PDF is left as the file draws it: letters put in here would not join.", ffOwnLookLine: "Its fonts show only when its own styles are on.", ffLookHides: "This book’s own styles set its fonts, so this one does not show.", ffLookOff: "Turn its styles off",
+  ffOnline: "Look on the internet", ffOnlineLine: "Only the font’s name is sent.", ffWifi: "Wi-Fi only", ffAuto: "Find missing fonts by itself",
+  ffAutoLine: "When a book opens, over Wi-Fi.", ffMissingLine: "Fonts missing from this book: {n}", ffSites: "Font sites",
+  fileDamaged: 'This file is damaged and cannot be opened.', fileNotSaved: 'Could not save the file', audioNext: 'Next chapter', audioPrev: 'Previous chapter',
+  ankiKeysHint: 'Keys: Space shows the answer, 1–4 grade, R replays audio.', syncSetUpFirst: 'Finish the set-up above, then you can sync.', alm_NOVEL: "Novel", alm_MANGA: "Manga",
+  alm_ONE_SHOT: "One shot", alm_RELEASING: "Ongoing", alm_FINISHED: "Completed", alm_NOT_YET_RELEASED: "Not yet released",
+  alm_HIATUS: "On hiatus", alm_CANCELLED: "Cancelled", borrowOnlyMark: "Lending only", catalogPublicDomain: "Public domain",
+  catalogAsksLogin: "Asks for a sign-in",
 };
 
 export type Strings = typeof en;

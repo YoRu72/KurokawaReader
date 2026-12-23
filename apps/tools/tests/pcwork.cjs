@@ -29,6 +29,11 @@ ok('nothing found: an empty list', C.rankCommands(items, 'zzqq').length === 0);
 ok('a release name is not found by scattered letters', !flat(C.rankCommands(items, 'kgh')).includes('d:1'));
 const ar = [I('p:1', 'place', 'الإعدادات'), I('p:2', 'place', 'التنزيلات')]; ok('Arabic: without the hamza as with it', flat(C.rankCommands(ar, 'الاعدادات'))[0] === 'p:1');
 ok('the last used first, each once, eight kept', C.remembered(['a', 'b'], 'b').join() === 'b,a' && C.remembered([...'abcdefgh'], 'z').length === 8);
+// (A library of a thousand with every name each has: a long query once took minutes.)
+const vocab = 'sword art of the quiet moonlight harbor hero academy reincarnated slime princess knight dungeon season second movie special'.split(' '); let sd = 7; const say = (n) => Array.from({ length: n }, () => vocab[(sd = (sd * 1103515245 + 12345) & 0x7fffffff) % vocab.length]).join(' ');
+const big = Array.from({ length: 1000 }, (_, i) => I(`b:${i}`, 'title', say(6), { words: say(40) })); const t0 = Date.now(); for (const q of ['reincarnated sl', 'moonligth harbr', 'hro acdmy']) C.rankCommands(big, q);
+ok('a thousand titles, long queries: seconds at the very most', Date.now() - t0 < 15000, Date.now() - t0);
+r = C.rankCommands([I('t:1', 'title', 'Attack on Titan')], 'aot'); ok('a title by its initials', flat(r)[0] === 't:1');
 ok('a link, a magnet and a hash are; a title is not', ['magnet:?xt=urn:btih:abc', 'https://files.example/a.zip', 'a'.repeat(40)].every(C.looksLikeLink) && !C.looksLikeLink('glass harbour') && !C.looksLikeLink('https://'));
 // ---- the areas of a drag
 const D = await load('src/ui/dropAreas.ts'); const file = (type) => ({ kind: 'file', type }); const A = (its, player = true) => D.areasFor(its, { player }).join();
@@ -38,6 +43,19 @@ ok('a file with no type (an .mkv): all three', A([file('')]) === 'download,play,
 ok('a torrent: download or play', A([file('application/x-bittorrent')]) === 'download,play');
 ok('a link: download or play', A([{ kind: 'string', type: 'text/uri-list' }]) === 'download,play');
 ok('without the player only the download', A([file('')], false) === 'download' && A([{ kind: 'string', type: 'text/plain' }], false) === 'download');
+{ const P = [I('place:tv', 'place', 'TV'), I('place:tv/schedule', 'place', 'Schedule', { inner: true, words: 'TV Schedule' })];
+  ok('a page inside a place: found when looked for, not listed before', flat(C.rankCommands(P, '')).join() === 'place:tv' && flat(C.rankCommands(P, 'schedule'))[0] === 'place:tv/schedule'); }
+// ---- a drag nobody takes: refused, or the window would open the file in the app's place
+{ const Z = await load('src/ui/dropzone.ts'); const on = {}; const was = global.addEventListener; global.addEventListener = (n, f) => { (on[n] ??= []).push(f); }; const sheet = { open: true }; global.document.querySelector = () => (sheet.open ? {} : null); Z.startDropAndKeys(); global.addEventListener = was;
+  const send = (n, types, field, taken) => { const e = { type: n, defaultPrevented: !!taken, dataTransfer: { types, items: [], files: [], getData: () => '', dropEffect: 'move' }, target: { closest: () => field ?? null }, preventDefault() { this.defaultPrevented = true; } }; for (const f of on[n]) f(e); return e; };
+  const o = send('dragover', ['Files']); ok('a file over a sheet: refused', o.defaultPrevented && o.dataTransfer.dropEffect === 'none', o.dataTransfer.dropEffect);
+  ok('let go there: the window does not open it', send('drop', ['Files']).defaultPrevented && send('drop', ['text/uri-list']).defaultPrevented);
+  ok('a field takes text, a file field its file', !send('dragover', ['text/plain', 'text/uri-list'], { type: 'text' }).defaultPrevented && !send('dragover', ['Files'], { type: 'file' }).defaultPrevented && send('dragover', ['Files'], { type: 'text' }).defaultPrevented);
+  ok('what a page takes itself is left to it', send('dragover', ['Files'], null, true).dataTransfer.dropEffect === 'move');
+  send('dragstart', []); ok('a drag begun in the page is the page\'s', !send('dragover', ['text/uri-list']).defaultPrevented); }
+// ---- a place moved in the sidebar
+{ const R = await load('src/ui/railMenu.ts'); ok('a place moved up steps over the one shown before it; a hidden one keeps its place', R.railOrder(['a', 'x', 'b', 'c'], ['a', 'b', 'c'], 'b', -1).join() === 'b,x,a,c' && R.railOrder(['a', 'b'], ['a', 'b'], 'a', -1).join() === 'a,b');
+}
 // ---- the page's keys on «?»
 try { const K = await load('src/ui/keyHints.ts'); const all = ['downloads', 'files', 'anime'].map((s) => K.pageKeys(s));
   ok('each page lists its keys, each with a name', all.every((l) => l.length >= 5 && l.every(([a, ...k]) => a && k.length)));

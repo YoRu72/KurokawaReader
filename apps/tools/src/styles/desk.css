@@ -70,6 +70,8 @@ html.pc:not([data-menu='rail']) .nav-rail .rail-fab:focus-visible { outline: 2px
 
 /* ---------- the title bar: the frame's tone; the title, its count beside it, the tools in one group ---------- */
 html.pc:not([data-menu='rail']) .view > .topbar { height: var(--desk-top); background: var(--desk-frame); box-shadow: none; }
+/* (A page scrolled under it: the edge every header has, styles/base.css.) */
+html.pc:not([data-menu='rail']) .view > .topbar.scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 html.pc:not([data-glass]):not([data-menu='rail']) .view > .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (Glass: the bar frosted over the theme's own backdrop, as everywhere in glass.) */
 html.pc[data-glass]:not([data-menu='rail']) .view > .topbar { background: transparent; }
@@ -168,6 +170,9 @@ html.pc .downloads-view > .body { container: dl / inline-size; }
   html.pc .downloads-view .task-main .task-line > .sep { display: none; }
   html.pc .downloads-view .task-main .task-line > .lp { font: var(--t-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; display: block; min-width: 0; }
   html.pc .downloads-view .task-main .task-line > [data-k='st'] { grid-column: 2; grid-row: 2; color: var(--md-on-surface-dim); }
+  html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; white-space: normal; color: var(--md-on-surface-dim); }
+  /* (A failure has no progress: its reason takes that column's room too.) */
+  html.pc .downloads-view .task-card.state-failed .task-line > [data-k='st'] { grid-column: 2 / span 2; }
   html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; color: var(--md-on-surface-dim); }
   html.pc .downloads-view .task-main .task-bar { grid-column: 3; grid-row: 1; height: 5px; align-self: end; margin-bottom: 2px; }
   html.pc .downloads-view .task-main .task-line > [data-k='eta'] { grid-column: 3; grid-row: 2; color: var(--md-on-surface-dim); }

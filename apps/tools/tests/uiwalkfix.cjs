@@ -42,13 +42,13 @@ const INIT = ([lang, longName]) => {
     const L = `[${lang}]`;
 
     // ui-walk-1: the other app's row
-    await go('#/settings/apps');
+    await go('#/settings/apps'); await p.waitForSelector('.app-row', { timeout: 15000 }).catch(() => undefined);
     const app = await p.evaluate(() => { const r = document.querySelector('.app-row'); if (!r) return null; const g = r.querySelector('.grow').getBoundingClientRect(); const a = r.querySelector('.app-actions'); const ar = a.getBoundingClientRect(); const btns = [...a.children].map((b) => b.getBoundingClientRect()); return { grow: g.width, overlap: !(ar.top >= g.bottom - 1 || ar.bottom <= g.top + 1 || ar.left >= g.right || ar.right <= g.left), inside: btns.every((b) => b.left >= -1 && b.right <= innerWidth + 1), n: btns.length }; });
     ok(`${L} other app: its words at least 200 px wide`, app && app.grow >= 200, app);
     ok(`${L} other app: buttons clear of its words and on the screen`, app && app.n > 0 && !app.overlap && app.inside, app);
 
     // ui-walk-2: the + menu
-    await go('#/'); await p.click('.fab'); await sleep(700);
+    await go('#/'); await p.click('.fab'); await p.waitForSelector('.fab-menu .fab-item'); await sleep(700);
     const fab = await p.evaluate(() => { const m = document.querySelector('.fab-menu'); const box = m.closest('.sheet-body').getBoundingClientRect(); const all = [...m.querySelectorAll('.fab-item')].map((c) => c.getBoundingClientRect()); return { cut: all.filter((b) => b.top < box.top - 1).length, n: all.length, firstIn: all[0].top >= box.top - 1 && all[0].bottom <= box.bottom + 1, wide: all.every((b) => b.left >= 0 && b.right <= innerWidth) }; });
     ok(`${L} + menu: «Link or magnet» in view and no item cut at its top`, fab.n >= 10 && fab.cut === 0 && fab.firstIn && fab.wide, fab);
     await p.keyboard.press('Escape'); await sleep(300);
@@ -75,7 +75,7 @@ const INIT = ([lang, longName]) => {
 
     // ui-walk-7: Files with no storage
     await go('#/files', 2500);
-    const fl = await p.evaluate(() => ({ spin: !!document.querySelector('.files-list .spinner'), card: !!document.querySelector('.files-list .files-state .files-state-retry') }));
+    const fl = await p.evaluate(() => ({ spin: !!document.querySelector('.files-body .spinner'), card: !!document.querySelector('.files-list .files-state-retry, .fx-stores .fx-say .btn') }));
     ok(`${L} Files: no storage → a card with Try again, no spinner left`, !fl.spin && fl.card, fl);
 
     // ui-walk-9: the accent colour's row

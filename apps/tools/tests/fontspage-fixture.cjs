@@ -28,12 +28,13 @@ async function serve({ web = {}, files = {}, check, wait = 0 } = {}) {
 
 /** The page's side. */
 function init([port, lang, kind, index, o]) {
+  Object.defineProperty(navigator, 'onLine', { get: () => !window.__offline }); // (a machine without a network runs this too)
   window.__ktFontNetTest = true; window.__calls = []; const call = (...a) => { window.__calls.push(a); }; const at = (p) => `http://127.0.0.1:${port}/at/${encodeURIComponent(p)}`;
   const net = async (x) => { if (window.__offline) throw new Error('Failed to fetch'); return (await fetch(`/net?u=${encodeURIComponent(x.url)}`)).json(); };
   const any = (x) => new Proxy(x, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
   const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, ''); const listed = (d) => index.filter((f) => dirOf(f.path) === d).map((f) => ({ name: f.path.split(/[\\/]/).pop(), path: f.path, dir: false, size: f.size, mtime: 1 }));
   const read = async (p) => { const r = await fetch(at(p)); if (!r.ok) throw new Error('missing'); return r.arrayBuffer(); }; let installed = [];
-  if (kind === 'pc') window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'win32', list: async () => [], onTasks: () => () => {}, http: net, readFile: read, listDir: async (d) => ({ entries: listed(d) }), pickDir: async () => 'D:\\Shows\\Made Up Show',
+  if (kind === 'pc') window.kurokawaTools = any({ platform: 'desktop', available: true, os: 'win32', titleBar: async () => ({ platform: 'win32', height: 38, fullscreen: false }), list: async () => [], onTasks: () => () => {}, http: net, readFile: read, listDir: async (d) => ({ entries: listed(d) }), pickDir: async () => 'D:\\Shows\\Made Up Show',
     fontDirs: async () => ['C:\\Windows\\Fonts'], fontIndex: async () => index.filter((f) => f.families && /Windows/.test(f.path)).map((f) => ({ path: f.path, size: f.size, mtime: 1, families: f.families })), revealPath: async (p) => call('reveal', p),
     fontInstall: async (x) => { call('install', x.files.map((f) => f.name)); const r = x.files.map((f) => ({ name: f.name, result: 'done', path: `C:\\F\\${f.name}` })); installed.push(...r); return { state: 'ok', files: r }; }, fontInstalled: async () => ({ fonts: installed.map((f) => ({ path: f.path })) }) });
   else window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', PluginHeaders: [], Plugins: { KurokawaTools: any({

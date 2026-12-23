@@ -89,13 +89,6 @@ pub fn js_ok(version: Option<&str>) -> bool {
     }
 }
 
-/// update(force): fetch the newest release when its tag differs from what runs, unless the one here was pinned by a
-/// rollback (then only when forced or below the oldest allowed).
-pub fn update_due(have: Option<&str>, tag: &str, pinned: Option<&str>, force: bool) -> bool {
-    let have_s = have.unwrap_or("");
-    !tag.is_empty() && Some(tag) != have && (pinned.map(|p| p.is_empty()).unwrap_or(true) || older_than(have_s, MIN_VERSION) || force)
-}
-
 /// The version an older copy's name carries («yt-dlp.2025.10.22.old», «yt-dlp.exe.2025.10.22.old»); None for
 /// another file.
 pub fn old_version(name: &str) -> Option<String> {
@@ -103,16 +96,6 @@ pub fn old_version(name: &str) -> Option<String> {
     let v = rest.strip_prefix("yt-dlp.exe.").or_else(|| rest.strip_prefix("yt-dlp.")).unwrap_or(rest);
     Some(v.to_string())
 }
-/// The name an older copy is kept under.
-pub fn old_name(managed_file: &str, version: &str) -> String {
-    format!("{}.{}.old", managed_file, version)
-}
-/// The older copies newest first (by their time, then their version); those past the third are removed.
-pub fn sort_olds(olds: &mut [(String, String, u128)]) {
-    olds.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| b.1.cmp(&a.1)));
-}
-pub const KEEP_OLDS: usize = 3;
-
 /// The SHA-256 SHA2-256SUMS gives `asset` («<hex>  <name>» lines), lowercase.
 pub fn sum_for(sums: &str, asset: &str) -> Option<String> {
     for l in sums.split('\n') {
@@ -134,11 +117,12 @@ const ALLOWED: &[&str] = &[
     "-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata",
     "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k",
     "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header",
-    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors",
+    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles",
+    "--live-from-start",
 ];
 const ALONE: &[&str] = &[
     "-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail",
-    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors",
+    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts", "--live-from-start",
 ];
 const OUT_KINDS: &[&str] = &["chapter", "thumbnail", "subtitle", "infojson", "description", "pl_thumbnail", "pl_infojson", "pl_description", "default"];
 
@@ -197,12 +181,16 @@ pub fn js_args(version: Option<&str>, runtime: Option<(&str, &str)>) -> Vec<Stri
 /// `-J` for what a page offers (ytdlp.cjs info): read once; a list always only flat — a channel's page asked for as a
 /// video read every one of its videos, for minutes —; one video never walks its list; a page that does not answer let
 /// go of after 15 s a try; a known extractor error tried once more, not three times. `items`: so much of a list («1:100»).
-pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String], items: Option<&str>) -> Vec<String> {
+/// `upcoming`: a page that said it has not begun, asked for when it does (a page without a video is an answer then).
+pub fn info_args(url: &str, playlist: bool, cookies_from_browser: Option<&str>, js: &[String], items: Option<&str>, upcoming: bool) -> Vec<String> {
     let mut a: Vec<String> = vec!["-J".into(), "--no-warnings".into(), "--skip-download".into(), "--socket-timeout".into(), "15".into(), "--extractor-retries".into(), "1".into()];
     a.extend(js.iter().cloned());
     a.push("--flat-playlist".into());
     if !playlist {
         a.push("--no-playlist".into());
+    }
+    if upcoming {
+        a.push("--ignore-no-formats-error".into());
     }
     if let Some(i) = items.filter(|i| crate::videofiles::items_ok(i)) {
         a.push("--playlist-items".into());
@@ -427,6 +415,7 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
     Ok(a)
 }
 /// The run that fetches only the subtitles a finished video missed, beside it (`main`: its file, relative to `dir`).
+/// `own`: the list they are asked with (the video's own, or one the page wrote for the subtitles alone).
 pub fn subs_job(m: &JobMeta, dir: &str, url: &str, common: &[String], langs: &[String], main: &str) -> Vec<String> {
     let own = m.args.as_ref().and_then(|a| vet_args(a)).unwrap_or_else(|| vec!["--no-playlist".to_string()]);
     let mut a = common.to_vec();
@@ -1478,12 +1467,6 @@ pub fn queue_pick(tasks: &[(String, String)], max: usize) -> Vec<String> {
 pub fn queue_place(tasks: &[(String, String)], id: &str) -> Option<usize> {
     tasks.iter().filter(|(_, s)| s == "queued").position(|(i, _)| i == id).map(|p| p + 1)
 }
-/// yt-dlp's failure is one a newer release often mends (the site changed): worth one update and one more try.
-pub fn healable(err: &str) -> bool {
-    let e = err.to_ascii_lowercase();
-    ["unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed", "http error 403", "requested format is not available", "only images are available", "needs to be reloaded", "no such option"].iter().any(|k| e.contains(k))
-}
-
 /* ---------- the video jobs' pushes to the page: progress merged, transitions never ---------- */
 
 /// What a push asked for does: go out now, go out after a wait (progress, merged with what follows), or nothing (a
@@ -1581,19 +1564,9 @@ mod tests {
         // (Compared as text, as ytdlp.cjs does: «2025.9.1» is after «2025.10.22».)
         assert!(!older_than("2025.9.1", "2025.10.22"));
         assert!(js_ok(None) && js_ok(Some("2026.01.01")) && !js_ok(Some("2025.06.30")));
-        assert!(update_due(Some("2025.10.22"), "2026.01.01", None, false));
-        assert!(!update_due(Some("2026.01.01"), "2026.01.01", None, true));
-        assert!(!update_due(Some("2025.12.08"), "2026.01.01", Some("2025.12.08"), false));
-        assert!(update_due(Some("2025.10.22"), "2026.01.01", Some("2025.10.22"), true));
-        assert!(update_due(Some("2024.01.01"), "2026.01.01", Some("2024.01.01"), false));
-        assert!(!update_due(Some("x"), "", None, true));
         assert_eq!(old_version("yt-dlp.2025.10.22.old"), Some("2025.10.22".into()));
         assert_eq!(old_version("yt-dlp.exe.2025.10.22.old"), Some("2025.10.22".into()));
         assert_eq!(old_version("yt-dlp.stamp.json"), None);
-        assert_eq!(old_name("yt-dlp.exe", "2026.01.01"), "yt-dlp.exe.2026.01.01.old");
-        let mut o = vec![("a".into(), "2026.01.01".into(), 5u128), ("b".into(), "2026.02.02".into(), 5), ("c".into(), "2025.01.01".into(), 9)];
-        sort_olds(&mut o);
-        assert_eq!(o.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), vec!["c", "b", "a"]);
         let sums = "aa11  yt-dlp\r\nBB22  yt-dlp_linux\nCC33  yt-dlp.exe\n";
         assert_eq!(sum_for(sums, "yt-dlp_linux"), Some("bb22".into()));
         assert_eq!(sum_for(sums, "yt-dlp_macos"), None);
@@ -1660,11 +1633,13 @@ mod tests {
         assert!(a.windows(4).any(|w| w == s(&["-f", "bestaudio/best", "-x", "--audio-format"]).as_slice()));
         assert!(a.contains(&"thumbnail:/d/A  b c.%(ext)s".to_string()));
         assert_eq!(safe_name("  a:b  "), "a b");
-        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))), Some("1:100"));
+        let i = info_args("https://u", true, Some("chrome"), &js_args(Some("2026.01.01"), Some(("deno", "/bin/deno"))), Some("1:100"), false);
         assert_eq!(i, s(&["-J", "--no-warnings", "--skip-download", "--socket-timeout", "15", "--extractor-retries", "1", "--js-runtimes", "deno:/bin/deno", "--flat-playlist", "--playlist-items", "1:100", "--cookies-from-browser", "chrome", "https://u"]));
         // (A page asked for as one video may be a channel: read flat all the same; what is no range is left out.)
-        let one = info_args("https://u", false, None, &[], Some("--exec"));
+        let one = info_args("https://u", false, None, &[], Some("--exec"), false);
         assert_eq!(one[one.len() - 3..], s(&["--flat-playlist", "--no-playlist", "https://u"])[..]);
+        let soon = info_args("https://u", false, None, &[], None, true);
+        assert_eq!(soon[soon.len() - 2..], s(&["--ignore-no-formats-error", "https://u"])[..]);
         assert!(js_args(Some("2025.06.30"), Some(("node", "/n"))).is_empty());
     }
 
@@ -1904,7 +1879,6 @@ mod tests {
         assert_eq!(queue_pick(&t, 0), Vec::<String>::new());
         assert_eq!(queue_place(&t, "d"), Some(2));
         assert_eq!(queue_place(&t, "c"), None);
-        assert!(healable("ERROR: [youtube] abc: Unable to extract uploader id; please report this issue") && healable("nsig extraction failed") && !healable("HTTP Error 429: Too Many Requests") && !healable("Private video"));
         assert!(is_video_host("https://www.youtube-nocookie.com/embed/x") && is_video_host("https://m.youtube.com/shorts/x") && is_video_host("https://music.youtube.com/watch?v=x") && is_video_host("https://kick.com/a"));
     }
 

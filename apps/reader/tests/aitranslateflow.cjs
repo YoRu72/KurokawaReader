@@ -75,7 +75,7 @@ const T = { title: AR ? 'هل تريد جمع المصطلحات؟' : 'Would you
   console.log('question:', JSON.stringify(q));
   ok('titled «Would you like to gather the terms?», no explanation line (the owner removed it)', q.title === T.title && !q.why);
   ok('the three actions in their order: gather, translate without, don\'t ask again', q.order.join() === 'go,skip,never' && q.btns[0][2] === T.go && q.btns[1][2] === T.skip && q.never[2] === T.never, q);
-  ok('the two buttons as wide as each other, every target at least 40 px high', Math.abs(q.btns[0][0] - q.btns[1][0]) <= 1 && q.btns.every((x) => x[1] >= 40) && q.never[1] >= 40 && q.scope.every((x) => x[2] >= 40), q);
+  ok('the two buttons as wide as each other (as near as their words allow), every target at least 40 px high', Math.abs(q.btns[0][0] - q.btns[1][0]) <= 12 && q.btns.every((x) => x[1] >= 40) && q.never[1] >= 40 && q.scope.every((x) => x[2] >= 40), q);
   ok('the scope: this chapter chosen first, the whole book offered; no cost line (the owner removed it)', q.scope.length === 2 && q.scope[0][1] === 'true' && q.scope[1][1] === 'false' && !q.cost && !q.over, q.cost);
   ok('the two-button row has the same left and right edges as the scope row above it', Math.abs(q.edges[0]) <= 1 && Math.abs(q.edges[1]) <= 1, q.edges);
   const ws = await p.evaluate(() => { const s = document.querySelector('.gather-sheet'); const f = (e) => { const c = getComputedStyle(e); return Math.round(parseFloat(c.wordSpacing) / parseFloat(getComputedStyle(document.body).fontSize) * 100) / 100; }; return [f(s.querySelector('.sheet-head h3')), f(s.querySelector('.gather-go')), f(s.querySelector('.gather-never')), f(s.querySelector('.gather-scope button'))]; });

@@ -8,7 +8,7 @@ import { getEngine, isVideo, platformEngineProblem, retryPlatformEngine } from '
 import type { Task } from '../engine/types';
 import type { Anime } from '../anilist';
 import { getSettings } from '../settings';
-import { buildQuery, searchAll, magnetOf, type TorrentResult } from './providers';
+import { buildQuery, searchAll, magnetOf, markPicks, type TorrentResult } from './providers';
 import { pickFor, fitsFor, ruleOf, downloadedEpisodes, numbersOf } from './auto';
 import { parseFilename } from './anitomy';
 import { fileEpsOf, type FileEps, type ShowRef } from './epIndex';
@@ -20,8 +20,10 @@ import { fileComplete } from '../player/source';
 /** The best release for an episode, found the quick way: once a well-seeded, sure match is in, the slow sources
  *  are not waited for (the torrent-streaming app starts as soon as it has one). */
 export async function findBest(a: Anime, ep: number): Promise<TorrentResult | null> {
-  const good = (all: TorrentResult[]) => { const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
-  return bestRelease(a, ep, await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }));
+  // (The releases recommended for the show, if they are known by the time the sources have answered: never waited for.)
+  let picks: Record<string, 'best' | 'alt'> | null = null; void import('./info/index').then((I) => I.picksOf(a.id)).then((x) => { picks = x; }).catch(() => undefined);
+  const good = (all: TorrentResult[]) => { markPicks(all, picks); const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
+  const all = await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }); markPicks(all, picks); return bestRelease(a, ep, all);
 }
 export function bestRelease(a: Anime, ep: number, rs: TorrentResult[]): TorrentResult | null {
   const r = ruleOf(a.id); const q = getSettings().animeQuality;
@@ -121,14 +123,17 @@ async function animeTarget(a: Anime, ep: number, title: string, after?: () => vo
   const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description) };
   return { title, target: { kind: 'anime', query }, parentId: `anime:${a.id}`, type: 'series', videoId: `anilist:${a.id}:${ep}`, season: 1, episode: ep, meta, fileOf,
     here: async () => { const x = await taskFor(a.id, ep); return !!x && wholeIn(x, fileOf); },
-    torrent: (r, startup, lacks) => watchWith({ title, ...(ep ? { place: { episode: ep } } : {}), find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx, ...batchMeta(best) }), pick: fileOf, picked: (r2) => rememberPick(a.id, r2, ep), known: (x, hash) => filesKnown(a.id, x, hash, ep, ref), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}), ...(lacks ? { lacks } : {}) }),
+    torrent: (r, startup, lacks) => watchWith({ title, ...(ep ? { place: { episode: ep } } : {}), find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx, videoHash: best.hints?.videoHash, ...batchMeta(best) }), pick: fileOf, picked: (r2) => rememberPick(a.id, r2, ep), known: (x, hash) => filesKnown(a.id, x, hash, ep, ref), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}), ...(lacks ? { lacks } : {}) }),
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
     plain: () => plainEpisode(a, ep, title, undefined, after) };
 }
 /** A torrent's files seen: which episodes of the show it holds, kept with the release picked (streams/batch.ts). */
 function filesKnown(id: number, x: Task, hash: string, ep: number, ref: ShowRef): void {
   const vids = x.files.filter((f) => isVideo(f.path)); const fe = (x.meta as { fileEps?: FileEps } | undefined)?.fileEps ?? fileEpsOf(x.files, ref);
-  noteFiles(`anime:${id}`, hash, vids.length, vids.flatMap((f) => fe[String(f.index)] ?? []).map((n) => ({ episode: n })), { episode: ep || undefined });
+  const eps = vids.flatMap((f) => fe[String(f.index)] ?? []);
+  // (The episode is in it and the numbers do not say so: they count otherwise than the show — nothing told by them.)
+  const odd = !!ep && !eps.includes(ep) && episodeFile(x, ep, ref) >= 0;
+  noteFiles(`anime:${id}`, hash, vids.length, odd ? [] : eps.map((n) => ({ episode: n })), { episode: ep || undefined });
 }
 /** An episode as picking by itself sees it, by its show's id (the player's stream switcher, src/player/pc/streams.ts). */
 export async function animeWatchTarget(anilistId: number, ep: number): Promise<import('../streams/autoplay').WatchTarget> {
@@ -226,7 +231,7 @@ export async function watchWith(o: { title: string; have?: () => Promise<Task | 
         const fi = chosen?.fileIdx !== undefined && x.files.some((f) => f.index === chosen!.fileIdx) ? chosen.fileIdx : o.pick(x, chosen);
         // (No file of this episode: another episode is never played in its place. What was added for it goes.)
         if (fi < 0) {
-                    if (madeHere) { await eng.remove(x.id, true).catch(() => undefined); K.unmark(x.id); } taskId = ''; madeHere = false; if (my !== gen) return;
+          if (madeHere) { await eng.remove(x.id, true).catch(() => undefined); K.unmark(x.id); } taskId = ''; madeHere = false; if (my !== gen) return;
           if (o.startup?.fail(t('releaseLacks'))) { stop(); start.close(); return; }
           if (o.lacks) { stop(); start.close(); o.lacks(); } else fail(t('releaseLacks'), false);
           return;

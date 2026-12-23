@@ -5,6 +5,9 @@ import type { MangaEngine } from './engine';
 import type { HistChapter } from './history';
 import { keep, type Keep } from './keep';
 import { knownOf, readsIn, toKnown, type KnownChapter } from './known';
+import { few } from './partFind';
+import { partOfRef, partsKnown } from './partPlace';
+import { listsShown } from './policy';
 import type { ChapterKey, Work } from './types';
 
 /** The next of a list in reading order; undefined: the chapter itself is not in it; null: nothing after it. */
@@ -39,7 +42,8 @@ export async function chapterAfter(x: { keys: readonly string[]; work: Work; las
   // (The library may not have looked for a while: the extension is asked before «none yet» is said.)
   const id = x.last.r.split('|', 1)[0]; const refs = x.work.sourceRefs.filter((r) => r.sourceId === id); if (!o.engine || !refs.length) return known;
   try {
-    const lists = await Promise.all(refs.map(async (r) => ({ sourceId: id, edition: r.edition, ...(x.last.l ? { lang: x.last.l } : {}), ...(r.title ? { title: r.title } : {}), chapters: await o.engine!.chapters(id, r.url, o.signal) })));
-    const t = buildChapters({ lists, resets: x.work.resetsPerVolume, oneshot: oneshot(x.work) }); const n = nextIn(toKnown(t.rows, t.volumes, 0), x.last); return n === undefined ? known : n;
+    // (In parts, each an entry of its own: a few at a time, and one that does not answer takes nothing from the others.)
+    const got = await few(refs, 3, async (r) => ({ sourceId: id, edition: r.edition, ...partOfRef(r), ...(x.last.l ? { lang: x.last.l } : {}), ...(r.title ? { title: r.title } : {}), chapters: await o.engine!.chapters(id, r.url, o.signal) }), () => !!o.signal?.aborted); const lists = got.flatMap((g) => (g && 'ok' in g ? [g.ok] : [])); if (!lists.length || o.signal?.aborted) return known;
+    const t = buildChapters({ lists: listsShown(x.work, lists), resets: x.work.resetsPerVolume, oneshot: oneshot(x.work), parts: partsKnown(x.work) }); const n = nextIn(toKnown(t.rows, t.volumes, 0), x.last); return n === undefined || (n === null && lists.length < refs.length) ? known : n;
   } catch { return known; }
 }

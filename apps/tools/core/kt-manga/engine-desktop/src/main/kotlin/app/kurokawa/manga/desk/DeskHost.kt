@@ -21,13 +21,14 @@ class DeskHost(
     packageName: String,
     cover: Cover = Cover.NONE,
     private val through: Through? = null,
+    override val fell: Boolean = false,
 ) : Host {
     // (Made outside of `apply`: in there these names are the Application's own folders.)
     private val base = DeskContext(dataDir, cacheDir, packageName, cover)
     override val context: Context = Application().apply { attach(base) }
     override val formats = listOf(Format.JAR)
-    /** Room enough for a search in many sources at once. */
-    override val most = 32
+    override val room = 28L * 1024 * 1024
+    override val loads = 4
     private val links = LinkCheck(DeskHost::class.java.classLoader)
 
     init { CookieManager.getInstance().keepIn(File(dataDir, "manga/cookies"), cover) }

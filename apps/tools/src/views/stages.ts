@@ -4,8 +4,8 @@
 // runs, a work's run of chapters folded under its cover, dragged into place, each held one saying why; Ready is by work,
 // with what is read or watched and a button to go on.
 // (Only the rows near the screen are in the page — ui/vgrid.ts —, and a row under way is updated in place: a series of
-// 500 chapters costs what is seen of it. Its styles come with it, as text: CSS of a lazy module would land in app.css.)
-import css from '../styles/stages.css' with { type: 'text' };
+// 500 chapters costs what is seen of it. Its styles: stagesCss.ts.)
+import { stagesCss } from './stagesCss';
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import { vgrid, type VGridEl } from '../ui/vgrid';
@@ -42,6 +42,7 @@ export interface StageSource {
   openSite?(site: string): Promise<unknown>;
   siteName?(site: string): string;
   options?(e: Event): void;
+  /** Held for Wi-Fi, «Resume» changes nothing: the switch is among the options. */ wifiInOptions?: boolean;
   /** Free space where they go; −1 not known. */
   free(): Promise<number>;
   stop?(): void;
@@ -50,7 +51,6 @@ export interface StageSource {
 const STAGES: DownloadStage[] = ['waiting', 'downloading', 'ready'];
 /** Where each section's menu was left: the stage, the works unfolded. */
 const left: Partial<Record<StageSection, { tab?: DownloadStage; open: Set<string> }>> = {};
-export function stagesCss(): void { if (!document.getElementById('stages-css')) document.head.append(h('style', { id: 'stages-css' }, css as string)); }
 const fail = (e: unknown): void => { toast(String((e as Error)?.message ?? e), 'error', 5000); };
 export const countOf = (section: StageSection, n: number): string => (section === 'manga' ? (n === 1 ? t('stgCh1') : t('stgChN', { n: localDigits(n) })) : n === 1 ? t('stgEp1') : t('stgEpN', { n: localDigits(n) }));
 const WHY: Record<Exclude<WaitWhy, 'turn'>, () => string> = { user: () => t('statePaused'), wifi: () => t('heldMetered'), battery: () => t('heldBattery'), space: () => t('failFull'), site: () => t('stgWhySite'), failed: () => t('stateFailed') };
@@ -88,7 +88,9 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
   const ids = (xs: readonly StageItem[]): string[] => [...new Set(xs.map((x) => x.id))];
   const act = (p: Promise<unknown> | undefined): void => { void p?.catch(fail); };
   const take = (xs: StageItem[], label: string): void => { const r = src?.remove(xs, t('stgDeleted', { name: label })); if (r) offerUndo(t('stgDeleted', { name: label }), () => r.back(), undefined, { commit: () => r.commit() }); };
-  const held = (x: StageItem): boolean => !!x.why && x.why !== 'turn';
+  const held = (x: StageItem): boolean => !!x.why && x.why !== 'turn'; const stays = (x: StageItem): boolean => x.why === 'wifi' && !!src?.wifiInOptions && !!src.options; const canGo = (x: StageItem): boolean => held(x) && x.why !== 'site' && !stays(x);
+  /** Read or watched, and nothing else goes with it: a season that came as one file or torrent, only once all of it was. */
+  const sweepable = (xs: readonly StageItem[]): StageItem[] => { const on = new Set(xs.filter((x) => !x.seen).map((x) => x.id)); return xs.filter((x) => !on.has(x.id)); };
   const goSite = async (site: string): Promise<void> => { try { await src?.openSite?.(site); } catch (e) { fail(e); } };
   const nextOf = (xs: readonly StageItem[]): StageItem => xs.find((x) => !x.seen) ?? xs[0];
   const menu = (g: Group, e: Event): void => {
@@ -97,7 +99,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     if (page) row(section === 'manga' ? 'books' : section === 'tv' ? 'tv' : 'film', t('stgOpenWork'), () => navigate(page));
     if (w.length && src?.edge) { row('arrowUp', t('stgTop'), () => act(src!.edge!(ids(w), true))); row('arrowDown', t('stgEnd'), () => act(src!.edge!(ids(w), false))); }
     if (w.some((x) => !held(x))) row('pause', t('pause'), () => act(src!.pause(ids(w.filter((x) => !held(x))))));
-    if (w.some((x) => held(x) && x.why !== 'site')) row('play', t('resume'), () => act(src!.resume(ids(w.filter((x) => held(x) && x.why !== 'site')))));
+    if (w.some(canGo)) row('play', t('resume'), () => act(src!.resume(ids(w.filter(canGo)))));
     row('trash', t('delete'), () => take(xs, `${g.title} · ${countOf(section, xs.length)}`), 'danger');
   };
 
@@ -110,7 +112,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
   const size = (n: number, about?: boolean): string => (n > 0 ? (about ? t('stgAbout', { size: formatBytes(n) }) : formatBytes(n)) : '');
   const sum = (xs: readonly StageItem[]): string => size(xs.reduce((n, x) => n + x.bytes, 0), xs.some((x) => x.about));
   const turn = new Map<string, number>();
-  const whyOf = (x: StageItem): Part => (x.why === 'turn' || !x.why ? { s: t('stgTurn', { n: localDigits(turn.get(x.id) ?? 1) }) } : { s: x.whyText ?? WHY[x.why](), k: x.why === 'failed' || x.why === 'space' ? 'why' : undefined });
+  const whyOf = (x: StageItem): Part => (x.why === 'turn' || !x.why ? { s: x.whyText ?? t('stgTurn', { n: localDigits(turn.get(x.id) ?? 1) }) } : { s: x.whyText ?? WHY[x.why](), k: x.why === 'failed' || x.why === 'space' ? 'why' : undefined });
   const live = (x: StageItem): Part[] => {
     const p: Part[] = [];
     if (x.unit === 'pages') { if (x.total) p.push({ s: t('stgPageOf', { done: localDigits(x.done), total: localDigits(x.total) }) }); } else if (x.total) p.push({ s: t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) }) });
@@ -123,8 +125,9 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     // (One file of a season's download: deleted with the season, from the work's menu.)
     if (x.stage === 'ready') return [...(solo ? [{ id: 'go', icon: words.icon, label: words.go(), word: true, run: () => src!.open(x) }] : []), ...(x.file === undefined || solo ? [del] : [])];
     if (x.stage === 'downloading' || !held(x)) return [{ id: 'p', icon: 'pause', label: t('pause'), run: () => act(src!.pause([x.id])) }, del];
+    if (stays(x)) return [{ id: 'o', icon: 'settings', label: t('stgOptions'), run: (e) => src!.options!(e) }, del];
     if (x.why === 'site') return [{ id: 's', icon: 'globe', label: t('subsOpenSite'), run: () => void goSite(x.site ?? '') }, del];
-    const again = x.why === 'failed' || x.why === 'space'; return [{ id: again ? 'r' : 'g', icon: again ? 'refresh' : 'play', label: t(again ? 'retry' : 'resume'), run: () => act(src!.resume([x.id])) }, del];
+    const again = x.why === 'failed' || x.why === 'space'; return [{ id: again ? 'r' : 'g', icon: again ? 'refresh' : 'play', label: t(again ? 'retry' : x.why === 'wifi' || x.why === 'battery' ? 'downloadNow' : 'resume'), run: () => act(src!.resume([x.id])) }, del];
   };
   const ratio = (x: StageItem): number => (x.total > 0 ? Math.min(1, x.done / x.total) : 0);
   const spanText = (g: Group): string => { const r = g.items.every((x) => x.no !== undefined) ? spanOf(g.items.map((x) => Math.floor(x.no!))) : null; return r && g.items.length > 1 ? `\u2066${r.map(([a, b]) => (a === b ? localDigits(a) : `${localDigits(a)}–${localDigits(b)}`)).join(', ')}\u2069` : ''; };
@@ -159,25 +162,25 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     const el = n.el; const moving = ['swiping', 'swipe-r', 'swipe-l', 'armed', 'lifted'].filter((c) => el.classList.contains(c)); el.className = `task-card stg-row ${v.cls}`; el.classList.add(...moving);
     // (Its parts are built again only when what can be done with it changes; else the words and the bar alone.)
     if (n.acts !== acts || !el.firstChild) {
-      const text = h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: 'auto' }), h('span', { class: 'stg-tag', dir: 'auto', hidden: true }), h('span', { class: 'task-line' }), h('span', { class: 'task-bar', hidden: true }, h('i')));
+      const text = h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: 'auto' }), h('span', { class: 'stg-tag', dir: 'auto', hidden: true }), h('span', { class: 'task-line dots' }), h('span', { class: 'task-bar', hidden: true }, h('i')));
       const lead = l.kind === 'hidden' ? icon('eyeOff') : h('span', { class: 'stg-lead' });
       const main = v.main ? h('button', { type: 'button', class: 'task-main', onclick: () => look(cur.get(l.k) ?? l).main?.() }, lead, text, l.kind === 'group' ? h('span', { class: 'stg-chev', 'aria-hidden': 'true' }, icon('down')) : null) : h('div', { class: 'task-main' }, lead, text);
       const run = (id: string) => (e: Event) => { e.stopPropagation(); look(cur.get(l.k) ?? l).acts.find((a) => a.id === id)?.run(e); };
-      const btns = v.acts.map((a) => (a.word ? h('button', { type: 'button', class: 'btn tonal small stg-word', 'data-act': a.id, onclick: run(a.id) }, icon(a.icon), h('span', null, a.label)) : (() => { const b = iconButton(a.icon, a.label, run(a.id)); b.dataset.act = a.id; return b; })()));
+      const btns = v.acts.map((a) => (a.word ? h('button', { type: 'button', class: 'btn tonal small stg-word', 'data-act': a.id, title: a.label, onclick: run(a.id) }, icon(a.icon), h('span', null, a.label)) : (() => { const b = iconButton(a.icon, a.label, run(a.id)); b.dataset.act = a.id; return b; })()));
       el.replaceChildren(...(v.grip ? [grip(l.k, v.name)] : []), main, ...(btns.length ? [h('span', { class: 'task-actions' }, ...btns)] : [])); n.pic = undefined;
     }
     const q = <T extends HTMLElement = HTMLElement>(s: string): T | null => el.querySelector<T>(s);
     const lead = q('.stg-lead'); if (lead) { const pic = v.glyph ? `i:${v.glyph}` : v.pic ?? ''; if (n.pic !== pic) { n.pic = pic; lead.className = `stg-lead ${v.glyph ? 'glyph' : 'cover'}`; lead.replaceChildren(v.glyph ? icon(v.glyph) : v.pic ? src?.picture?.(v.pic) ?? cover(v.pic) : icon(section === 'manga' ? 'books' : 'film')); } }
     const set = (s: string, text: string): void => { const x = q(s); if (x && x.textContent !== text) x.textContent = text; };
     set('.task-name', v.name); { const tg = q('.stg-tag'); if (tg) { tg.hidden = !v.tag; set('.stg-tag', v.tag ?? ''); } }
-    q('.task-line')?.replaceChildren(...v.parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: 'lp' + (p.k ? ` ${p.k}` : '') }, p.s)]));
+    q('.task-line')?.replaceChildren(...v.parts.flatMap((p, i) => [...(i ? [' '] : []), h('span', { class: 'lp' + (p.k ? ` ${p.k}` : '') }, p.s)]));
     { const b = q('.task-bar'); if (b) { b.hidden = v.bar === undefined; (b.firstElementChild as HTMLElement).style.transform = `scaleX(${(v.bar ?? 0).toFixed(4)})`; } }
     if (l.kind === 'group') q('.task-main')?.setAttribute('aria-expanded', String(!!v.unfolded));
     n.sig = sig; n.acts = acts; return el;
   };
   const cover = (u: string): HTMLElement => { const i = h('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement; i.addEventListener('error', () => i.replaceWith(icon(section === 'manga' ? 'books' : 'film')), { once: true }); return i; };
   // (A phone: aside to one side pauses or goes on, to the other deletes — the Downloads page's own ways.)
-  const swipes = (el: HTMLElement, k: string): void => swipeable(el, () => { const l = cur.get(k); if (!l?.x) return {}; const a = itemActs(l.x, l.kind === 'solo'); const first = l.x.stage === 'ready' ? null : a[0], del = a.find((y) => y.id === 'x'); const w = (y: Act) => ({ label: y.label, icon: y.icon, run: () => y.run(new Event('swipe')) }); return { right: first ? w(first) : null, left: del ? w(del) : null }; }, icon);
+  const swipes = (el: HTMLElement, k: string): void => swipeable(el, () => { const l = cur.get(k); if (!l?.x) return {}; const a = itemActs(l.x, l.kind === 'solo'); const first = l.x.stage === 'ready' || a[0].id === 'o' ? null : a[0], del = a.find((y) => y.id === 'x'); const w = (y: Act) => ({ label: y.label, icon: y.icon, run: () => y.run(new Event('swipe')) }); return { right: first ? w(first) : null, left: del ? w(del) : null }; }, icon);
 
   /* ---------- put in order: dragged by its handle, or Alt+↑ ↓ on it ---------- */
   let lines: Line[] = []; let grid: VGridEl<Line> | null = null; let dragging = false;
@@ -233,9 +236,9 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     const bytes = shown.reduce((n, x) => n + (x.stage === 'ready' ? x.bytes : Math.max(0, x.bytes - (x.unit === 'bytes' ? x.done : 0))), 0); const speed = shown.reduce((n, x) => n + (x.speed ?? 0), 0);
     if (shown.length) { if (s === 'ready') add(t('stgUsed', { size: formatBytes(bytes) })); else if (s === 'downloading') { if (speed) add(t('perSecond', { n: formatBytes(speed) })); } else add(size(bytes, true)); if (free >= 0) add(t('stgFree', { size: formatBytes(free) }), s === 'waiting' && free < bytes ? 'why' : ''); }
     const btns: Node[] = []; const word = (id: string, ic: string, label: string, run: () => void) => btns.push(h('button', { type: 'button', class: 'btn text small', 'data-act': id, onclick: run }, icon(ic), h('span', null, label)));
-    if (s !== 'ready' && shown.length > 1) { const on = shown.filter((x) => !held(x)), offX = shown.filter((x) => held(x) && x.why !== 'site'); if (on.length) word('all', 'pause', t('pauseAll'), () => act(src!.pause(ids(shown.filter((x) => !held(x)))))); else if (offX.length) word('all', 'play', t('resumeAll'), () => act(src!.resume(ids(offX)))); }
+    if (s !== 'ready' && shown.length > 1) { const on = shown.filter((x) => !held(x)), offX = shown.filter(canGo); if (on.length) word('all', 'pause', t('pauseAll'), () => act(src!.pause(ids(shown.filter((x) => !held(x)))))); else if (offX.length) word('all', 'play', t('resumeAll'), () => act(src!.resume(ids(offX)))); }
     if (s === 'waiting' && src?.sort && shown.length > 1) { const b = iconButton('sort', t('sortBy'), sortMenu); b.dataset.act = 'sort'; btns.push(b); }
-    if (s === 'ready') { const seen = shown.filter((x) => x.seen); if (seen.length > 1) word('sweep', 'trash', words.sweep(localDigits(seen.length)), () => take(seen, countOf(section, seen.length))); }
+    if (s === 'ready') { const seen = sweepable(shown); if (seen.length > 1) word('sweep', 'trash', words.sweep(localDigits(seen.length)), () => take(seen, countOf(section, seen.length))); }
     if (src?.options) { const b = iconButton('settings', t('stgOptions'), (e) => src!.options!(e)); b.dataset.act = 'options'; btns.push(b); }
     const key = JSON.stringify([s, say.map((x) => x.textContent), btns.map((b) => (b as HTMLElement).dataset.act! + b.textContent)]); if (bar.dataset.key === key) return; bar.dataset.key = key;
     bar.replaceChildren(h('span', { class: 'stg-say' }, ...say), ...btns); bar.hidden = !say.length && !btns.length;
@@ -258,7 +261,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     list.dataset.order = order; if (grid?.isConnected) grid.vg!.set(lines); else { grid = vgrid(lines, { cls: 'stg-rows', card: node, overscan: 6, estimate: 76 }); list.replaceChildren(grid); }
   };
   // (At most four paints a second, none while the page is out of sight.)
-  let timer = 0; let lastAt = 0; const paint = (): void => { timer = 0; lastAt = Date.now(); if (document.hidden) return; all = src?.items() ?? []; draw(); };
+  let timer = 0; let lastAt = 0; let heavy = false; const paint = (): void => { timer = 0; lastAt = Date.now(); if (document.hidden) return; const t0 = performance.now(); all = src?.items() ?? []; heavy = performance.now() - t0 > 12; draw(); };
   const soon = (): void => { if (!timer) timer = window.setTimeout(paint, Math.max(0, 250 - (Date.now() - lastAt))); }; const now = (): void => { window.clearTimeout(timer); paint(); };
   const vis = (): void => { if (!document.hidden) now(); }; document.addEventListener('visibilitychange', vis); offs.push(() => document.removeEventListener('visibilitychange', vis));
   const readFree = (): void => { void src?.free().then((n) => { if (!gone && n !== free) { free = n; draw(); } }).catch(() => undefined); };
@@ -268,7 +271,8 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     try {
       src = section === 'manga' ? (await import('./stagesManga')).mangaSource() : (await import('./stagesTasks')).taskSource(section); if (gone) { src.stop?.(); return; }
       able = await src.start(); if (gone) return; known = true; all = src.items(); let was = '';
-      offs.push(src.on(() => { const k = src!.items().map((x) => x.id + x.stage + (x.why ?? '')).join(); if (k !== was) { was = k; now(); } else soon(); })); draw(); readFree(); const iv = window.setInterval(readFree, 30000); offs.push(() => window.clearInterval(iv));
+      // (Thousands of them on a slow phone: only the paint looks at them, not every word from the queue as well.)
+      offs.push(src.on(() => { if (document.hidden) return; if (heavy) { soon(); return; } const k = src!.items().map((x) => x.id + x.stage + (x.why ?? '')).join(); if (k !== was) { was = k; now(); } else soon(); })); draw(); readFree(); const iv = window.setInterval(readFree, 30000); offs.push(() => window.clearInterval(iv));
     } catch (e) { if (!gone) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, String((e as Error)?.message ?? e)), h('button', { type: 'button', class: 'btn tonal', onclick: () => void load() }, t('tryAgain')))); }
   };
   draw(); void load();

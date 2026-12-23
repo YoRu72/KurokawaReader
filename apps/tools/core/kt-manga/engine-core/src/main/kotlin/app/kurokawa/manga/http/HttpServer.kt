@@ -14,7 +14,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicInteger
 
-internal class Request(val method: String, val path: String, val query: String, private val headers: Map<String, String>, val body: ByteArray) {
+/** [cut]: whoever asks did not know the key; the much they sent along was not read, and the connection ends with the answer. */
+internal class Request(val method: String, val path: String, val query: String, private val headers: Map<String, String>, val body: ByteArray, val cut: Boolean = false) {
     fun header(name: String): String? = headers[name.lowercase()]
 }
 
@@ -45,9 +46,10 @@ internal class Reply(private val out: OutputStream, private val close: Boolean) 
 /**
  * A server for this machine only, on a port the system picks. Small on purpose: requests of known length, one at a time
  * per connection. While an answer is made it keeps listening on the connection, because a page that is left closes it,
- * and then nobody wants the answer any more.
+ * and then nobody wants the answer any more. [known]: whether the head says that the body is worth reading; any program
+ * on the machine can send one.
  */
-internal class HttpServer(private val threads: ExecutorService, private val answer: HttpServer.(Request, Reply, Asked) -> Unit) : Closeable {
+internal class HttpServer(private val threads: ExecutorService, private val known: HttpServer.(Request) -> Boolean = { true }, private val answer: HttpServer.(Request, Reply, Asked) -> Unit) : Closeable {
     private val socket = ServerSocket(0, 64, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     private val open = Collections.synchronizedSet(HashSet<Socket>())
     private val count = AtomicInteger()
@@ -73,7 +75,7 @@ internal class HttpServer(private val threads: ExecutorService, private val answ
             val r = read(from, out) ?: return
             val asked = Asked()
             val done = CountDownLatch(1)
-            val reply = Reply(out, close = r.header("connection").equals("close", ignoreCase = true))
+            val reply = Reply(out, close = r.cut || r.header("connection").equals("close", ignoreCase = true))
             threads.execute {
                 try {
                     answer(r, reply, asked)
@@ -111,11 +113,15 @@ internal class HttpServer(private val threads: ExecutorService, private val answ
     private fun read(from: BufferedInputStream, out: OutputStream): Request? {
         val line = StringBuilder()
         var left = MOST_HEAD
+        // From its first byte on: a question that comes a byte at a time would keep a connection for ever.
+        var ends = 0L
+        fun came() { if (ends == 0L) ends = System.nanoTime() + MOST_TIME else if (System.nanoTime() > ends) throw IOException("too slow") }
         fun line(): String? {
             line.setLength(0)
             while (true) {
                 val b = from.read()
                 if (b < 0) return null
+                came()
                 if (--left < 0) throw IOException("too long")
                 if (b == '\n'.code) { if (line.isNotEmpty() && line.last() == '\r') line.setLength(line.length - 1); return line.toString() }
                 line.append(b.toChar())
@@ -136,10 +142,12 @@ internal class HttpServer(private val threads: ExecutorService, private val answ
         if ("transfer-encoding" in headers) return bad(411)
         val n = headers["content-length"]?.let { it.toIntOrNull() ?: return bad(400) } ?: 0
         if (n < 0 || n > MOST_BODY) return bad(413)
+        val head = Request(first[0], first[1].substringBefore('?'), first[1].substringAfter('?', ""), headers, ByteArray(0), cut = n > SMALL)
+        if (n > SMALL && !known(head)) return head
         val body = ByteArray(n)
         var got = 0
-        while (got < n) { val m = from.read(body, got, n - got); if (m < 0) return null; got += m }
-        return Request(first[0], first[1].substringBefore('?'), first[1].substringAfter('?', ""), headers, body)
+        while (got < n) { val m = from.read(body, got, n - got); if (m < 0) return null; came(); got += m }
+        return Request(head.method, head.path, head.query, headers, body)
     }
 
     override fun close() {
@@ -152,6 +160,9 @@ internal class HttpServer(private val threads: ExecutorService, private val answ
     private companion object {
         const val MOST_CONNECTIONS = 64
         const val MOST_HEAD = 32 * 1024
-        const val MOST_BODY = 2 * 1024 * 1024
+        const val MOST_TIME = 5_000_000_000
+        // (A hundred chapters are added at once, each with every place it can be had at.)
+        const val MOST_BODY = 16 * 1024 * 1024
+        const val SMALL = 64 * 1024
     }
 }

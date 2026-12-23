@@ -26,10 +26,12 @@ import { mbFind } from './mangabaka';
 import { mdGet } from './mangadex';
 import { nameByKey, nameOf, openBook, spellingsAt, type BookName, type NameSort } from './nameBook';
 import { fits, namesFound, namesHere, type NameHit } from './nameFind';
-import { adultOn, alwaysOut, isAdult, onPolicyChange, own, queryNow, ready } from './policy';
+import { onPassed } from './passes';
+import { adultOn, alwaysOut, isAdult, mayShow, onPolicyChange, own, queryNow, ready } from './policy';
 import { mangaPrefs } from './prefs';
 import { chosenCount, emptyQuery, type MangaQuery } from './query';
 import { barred } from './rated';
+import { onRated } from './rating';
 import { resting, wake, wantsReader, went } from './sourceHealth';
 import { nameKeys, sameAuthors, shownTitle, splitNames } from './titles';
 import type { Work } from './types';
@@ -188,6 +190,8 @@ async function inCatalogues(asked: Person & AskedPerson, f: Finding): Promise<Pe
 
   // MangaDex. One person may stand there twice («Yusuke Murata», «Murata Yuusuke»): the works tell whether it is them.
   const inMd = async (al: Promise<void>): Promise<void> => {
+    // (Known by number and in their own script alone: AniList says how that is read, and the other two are asked with it.)
+    if (!latin(who.names).length) await al;
     if (!who.md?.length && !mdFound.length && !down.has('md')) mdFound = (await attempt('md', findMd)) ?? []; if (down.has('md')) return;
     const list: Known[] = who.md?.length ? who.md.map((id) => ({ id, names: who.names, other: [], n: 0 })) : mdFound.slice(0, 3); let any = false; const spare: { k: Known; add: () => void; n: number }[] = [];
     await attempt('md', async () => {
@@ -204,8 +208,8 @@ async function inCatalogues(asked: Person & AskedPerson, f: Finding): Promise<Pe
     if (!down.has('md')) f.state('md', any ? 'ok' : 'none');
   };
   // MangaBaka knows no people, only words of their names.
-  const inMb = async (): Promise<void> => {
-    let any = false; const names = latin(who.names); const ask = (names.length ? names : who.names).slice(0, 3);
+  const inMb = async (al: Promise<void>): Promise<void> => {
+    if (!latin(who.names).length) await al; let any = false; const names = latin(who.names); const ask = (names.length ? names : who.names).slice(0, 3);
     await attempt('mb', async () => {
       for (const name of ask) {
         const plan = planMangaBaka({ ...h, query: { ...h.query, people: [{ name, role: 'any', want: 1 }] } }, ratings); if (!plan) continue;
@@ -217,7 +221,7 @@ async function inCatalogues(asked: Person & AskedPerson, f: Finding): Promise<Pe
     });
     if (!down.has('mb')) f.state('mb', any ? 'ok' : 'none');
   };
-  const al = inAl(); await Promise.all([al, inMd(al), inMb()]); f.named?.(); f.who(who, others, also); return who;
+  const al = inAl(); await Promise.all([al, inMd(al), inMb(al)]); f.named?.(); f.who(who, others, also); return who;
 }
 
 /* ---------- everything somebody made ---------- */
@@ -265,6 +269,8 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
   const cards = (b = board, ask = q): PersonCard[] => {
     const mine = own.keys(), out: PersonCard[] = [], seen = new Set<string>(); const text = ask.text.trim();
     for (const c of b?.cards() ?? []) {
+      // (Put together before somebody said who it is for.)
+      if (!mayShow(c.work, 'library')) continue;
       const keys = [...keysOf(c.work), ...c.alike.map((r) => `src:${r.sourceId}|${r.url}`)]; for (const k of keys) seen.add(k); if (text && !saysText(c.work.titles.map((t) => t.text), text)) continue;
       // (Several people bear exactly this name: then a name alone proves nothing.)
       if (others.length && !keys.some((k) => proved.has(k))) continue; out.push({ ...c, did: role(keys), mine: keys.some((k) => mine.has(k)) });
@@ -328,17 +334,22 @@ export function askPerson(p0: AskedPerson, on: (a: PersonAsking) => void, o: Per
     if (mine !== stop || ended) return; for (const c of ['al', 'md', 'mb'] as const) if (cats[c] === 'busy') cats[c] = 'none';
     named(); await sites; if (mine === stop) draw();
   };
-  const reset = (): void => { stop.abort(); stop = new AbortController(); voices = new Map(); did = new Map(); proved = new Set(); jobs = []; rest = []; hosts.clear(); others = []; also = []; begun = false; engine = null; cats.al = cats.md = cats.mb = 'busy'; };
-  const off = onPolicyChange(() => { if (!ended) { reset(); void begin(); } }); const end = (): void => { if (ended) return; ended = true; off(); stop.abort(); clearTimeout(timer); o.signal?.removeEventListener('abort', end); };
+  /** `keep`: the same is asked once more, and what was found stands there meanwhile. */
+  const reset = (keep = false): void => { stop.abort(); stop = new AbortController(); if (!keep) { voices = new Map(); did = new Map(); proved = new Set(); others = []; also = []; } jobs = []; rest = []; hosts.clear(); begun = false; engine = null; cats.al = cats.md = cats.mb = 'busy'; };
+  const off = onPolicyChange(() => { if (!ended) { reset(); void begin(); } }), unrated = onRated((lists) => { if (lists && board) paint(); });
+  const retry = (ids?: readonly string[]): void => {
+    if (ended) return; if (!ids && Object.values(cats).includes('failed')) { reset(true); void begin(); return; }
+    const again = jobs.filter((j) => (j.state === 'failed' || j.state === 'waiting' || j.state === 'resting') && (!ids || ids.includes(j.src.id))); wake(ids ?? again.map((j) => j.src.id)); for (const j of again) { j.state = 'new'; delete j.why; delete j.url; delete j.name; } if (noEngine) { noEngine = false; reset(true); void begin(); return; } pump(); draw();
+  };
+  // The reader has been at a site, from wherever its page was opened: its sources are asked now.
+  const offPassed = onPassed((stands) => { const ids = jobs.filter((j) => j.state === 'waiting' && j.why === 'needs-page' && (stands(j.src.home) || stands(j.url ?? ''))).map((j) => j.src.id); if (ids.length) retry(ids); });
+  const end = (): void => { if (ended) return; ended = true; off(); unrated(); offPassed(); stop.abort(); clearTimeout(timer); o.signal?.removeEventListener('abort', end); };
   if (o.signal?.aborted) end(); else { o.signal?.addEventListener('abort', end); void begin(); }
   return {
     count(to) { return { n: cards(boardFor(to), to).length, more: !begun || jobs.some((j) => j.state === 'new' || j.state === 'busy') || Object.values(cats).includes('busy') }; },
     filter(to) { q = to; if (ended) return; fresh(); if (list.length) { line(list); pump(); } draw(); },
     askTheRest() { if (everyLang || ended) return; everyLang = true; line(list); pump(); draw(); },
-    retry(ids) {
-      if (ended) return; if (!ids && Object.values(cats).includes('failed')) { reset(); void begin(); return; }
-      const again = jobs.filter((j) => (j.state === 'failed' || j.state === 'waiting' || j.state === 'resting') && (!ids || ids.includes(j.src.id))); wake(ids ?? again.map((j) => j.src.id)); for (const j of again) { j.state = 'new'; delete j.why; delete j.url; delete j.name; } if (noEngine) { noEngine = false; reset(); void begin(); return; } pump(); draw();
-    },
+    retry,
     everything: () => buildWorks([...voices.values()].map((v) => v.facts), handLinks()).works.filter((w) => !barred(w)),
     stop: end,
   };

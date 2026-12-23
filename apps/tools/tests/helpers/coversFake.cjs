@@ -21,6 +21,8 @@ function answer(url) {
   if (m) { const k = of((x) => DATA[x].mb === Number(m[1])); const page = Number(u.searchParams.get('page') ?? 1); const all = k ? mbRows(k) : []; return { status: 200, body: JSON.stringify({ status: 200, pagination: { count: all.length, page, limit: 50, next: page * 50 < all.length ? `/v1/series/${m[1]}/images?limit=50&page=${page + 1}` : null }, data: all.slice((page - 1) * 50, page * 50) }) }; }
   const s = u.hostname === 'api.mangabaka.org' ? /^\/v1\/source\/anilist\/(\d+)$/.exec(u.pathname) : null;
   if (s) { const k = of((x) => DATA[x].al === Number(s[1])); return k ? { status: 200, body: JSON.stringify({ status: 200, data: { series: [{ id: DATA[k].mb, state: 'active', title: DATA[k].title }] } }) } : { status: 404, body: '{}' }; }
+  // The other catalogues know nothing of these works: an answer too, not a fault.
+  if (/(^|\.)kitsu\.(io|app)$/.test(u.hostname)) return { status: 200, body: '{"data":[]}' };
   return null;
 }
 module.exports = { DATA, mdRows, mbRows, work, answer };

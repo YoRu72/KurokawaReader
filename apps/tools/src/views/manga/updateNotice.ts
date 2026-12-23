@@ -1,26 +1,51 @@
-// What a check for new chapters tells besides its own page: a notice for each work, one more for the rest, and the number
-// on the section's Updates tab. Nothing is told of works that may not be shown, and nothing to one who is looking at the
-// page where it stands already.
-import { t } from '../../i18n';
-import { infoKey, type WorkInfo } from '../../manga/known';
+// What a check for new chapters tells besides its own page: a notice for each work (notify/notify.ts puts it where it
+// belongs, and joins them), taken back as they are read, and the number on the section's Updates tab. Nothing is told of
+// works that may not be shown.
+import { mayKeep } from '../../manga/gate';
+import { jobFor } from '../../manga/jobs';
+import { infoKey, isRead, marksIn, type WorkInfo } from '../../manga/known';
 import { keep } from '../../manga/keep';
 import { categories, libraryPort } from '../../manga/library';
-import { mayShow, onPolicyChange } from '../../manga/policy';
+import { coverOf, isAdult, mayShow, onPolicyChange } from '../../manga/policy';
 import type { Work } from '../../manga/types';
 import { updatesView } from '../../manga/updateRows';
-import { freshCount, notices, updatePrefs, updatesLog, type Found, type Notice } from '../../manga/updates';
-import { fadeEdges, h, toast } from '../../ui/dom';
+import { freshCount, notices, updatePrefs, updatesLog, type Found, type LogRow } from '../../manga/updates';
+import { activeId } from '../../library/profiles';
+import { gone, teller, tell, type Note } from '../../notify/notify';
+import { textOf } from '../../notify/words';
+import { fadeEdges, h } from '../../ui/dom';
 import { counted, num, nWorks, titleHow } from './libraryUi';
 
-const MOST = 5;
 export const newText = (s: { chapters: number; works: number }): string => `${counted(s.chapters, 'mlNewCh1', 'mlNewChN')} · ${nWorks(s.works)}`;
-export const noticeText = (n: Pick<Notice, 'chapters' | 'numbers' | 'more'>): string => `${counted(n.chapters, 'mlNewCh1', 'mlNewChN')}${n.numbers.length ? ` · ${n.numbers.map((x) => num(x)).join(t('mlComma'))}${n.more > 0 ? '…' : ''}` : ''}`;
-const looking = (): boolean => !document.hidden && /^#\/manga\/(library|updates)\b/.test(location.hash);
+/** What a check found, as notices: a work each, its buttons for the first chapter not read, all of them as read, and all
+ *  of them downloaded. (The one read last comes first.) */
+export function noticesOf(found: readonly Found[]): Note[] {
+  const last = (key: string): number => libraryPort.get(key)?.last?.at ?? 0;
+  return notices(found.filter((f) => f.rows.length), { title: titleHow() }).sort((a, b) => last(b.key) - last(a.key)).map((n): Note => {
+    const pic = coverOf({ ...n.work, mine: true }, 'notify') === 'show' && /^https:\/\//.test(n.work.cover ?? '') ? n.work.cover : undefined; const here = n.rows.every((r) => jobFor(n.work, r.k, r.l));
+    return { kind: 'chapters', key: n.key, title: n.title, open: `/manga/work/${encodeURIComponent(n.key)}`, ...(pic ? { pic } : {}), ...(isAdult(n.work) ? { adult: true } : {}), items: n.rows.map((r) => ({ k: r.k, ...(r.n !== undefined ? { n: r.n } : {}), d: r })), acts: [{ id: 'read' }, { id: 'markRead' }, ...(here ? [] : [{ id: 'download' as const }]), { id: 'later' }] };
+  });
+}
 export async function tellNew(found: readonly Found[]): Promise<number> {
-  const list = notices(found.filter((f) => f.rows.length), { title: titleHow() }); window.dispatchEvent(new Event('kt-manga-fresh')); if (!list.length || !updatePrefs.get().notify || looking()) return 0;
-  const { note } = await import('../../tv/alerts'); const name = (n: Notice): string => `\u2068${n.title}\u2069`; const rest = list.slice(MOST), sum = (l: readonly Notice[]): { chapters: number; works: number } => ({ chapters: l.reduce((a, n) => a + n.chapters, 0), works: l.length });
-  toast(list.length === 1 ? `${name(list[0])} · ${noticeText(list[0])}` : newText(sum(list)), 'info', 6000);
-  for (const n of list.slice(0, MOST)) await note(`manga:${n.key}`, name(n), noticeText(n), '/manga/updates'); if (rest.length) await note('manga:rest', t('mgsUpdates'), newText(sum(rest)), '/manga/updates'); return list.length;
+  window.dispatchEvent(new Event('kt-manga-fresh')); const list = noticesOf(found); if (!list.length) return 0;
+  void import('../../tv/webhooks').then((w) => (w.webhooksOn() && w.hookConfig().manga ? w.postItems(list.map((n) => ({ id: n.key, name: n.title, text: textOf(n), eps: (n.items ?? []).map((i) => i.k), ...(n.pic ? { poster: n.pic } : {}) }))) : undefined)).catch(() => undefined);
+  if (!updatePrefs.get().notify) return 0; followRead(); await tell(list); return list.length;
+}
+
+/* ---------- read, hidden or made private since ---------- */
+let following = false;
+/** From now on a chapter read here leaves its notice, and a work that may not be told of any more takes its own along. */
+export function followRead(): void {
+  if (following) return; following = true; let timer = 0;
+  const look = async (): Promise<void> => {
+    // (Also those looked at already: they stand in the list with their name and cover.)
+    for (const r of teller().book.of(activeId())) { if (r.n.kind !== 'chapters') continue;
+      const e = libraryPort.get(r.n.key), work = e?.work ?? (r.n.items ?? []).map((i) => (i.d as LogRow | undefined)?.c).find(Boolean);
+      if (!work || !mayKeep(work, 'notify')) { await teller().forget((x) => x.id === r.id); continue; } if (!e || r.st === 'seen') continue;
+      const marks = marksIn(e.readKeys), read = new Set((r.n.items ?? []).filter((i) => isRead({ k: i.k, ...(i.n !== undefined ? { n: i.n } : {}), l: [], f: 0 }, marks)).map((i) => i.k)); if (read.size) await gone('chapters', r.n.key, read);
+    }
+  };
+  const soon = (): void => { clearTimeout(timer); timer = window.setTimeout(() => void look().catch(() => undefined), 1200); }; libraryPort.on!(soon); onPolicyChange(soon); soon();
 }
 /** New chapters not looked at yet. */
 export async function freshNow(): Promise<number> {

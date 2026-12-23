@@ -1,8 +1,8 @@
 // What was read and when (Mihon's History): the books opened, latest first, under the day they were last
 // read — today, yesterday, then dates — each with where the reading stands; a tap carries on reading, the
 // bin takes the book out of the history (the book stays in the library), and the whole history can be cleared.
-import { h, icon, iconButton, openSheet, toast, coverColors } from './dom';
-import { t, localDigits, getLang } from '../i18n';
+import { h, icon, iconButton, openSheet, toast, coverColors, confirmSheet } from './dom';
+import { t, dateLocale, formatClock, formatPercent } from '../i18n';
 import { db, type Book } from '../db';
 import { coverUrl } from '../library';
 import { navigate } from '../router';
@@ -15,7 +15,7 @@ function dayLabel(ms: number): string {
   const today = dayKey(now.getTime()), yest = dayKey(now.getTime() - 86400000);
   if (dayKey(ms) === today) return t('today');
   if (dayKey(ms) === yest) return t('yesterday');
-  return d.toLocaleDateString(getLang() === 'ar' ? 'ar' : undefined, { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+  return d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
 export async function historySheet(): Promise<void> {
@@ -40,13 +40,13 @@ export async function historySheet(): Promise<void> {
       if (k !== day) { day = k; list.append(h('h4', { class: 'history-day' }, dayLabel(b.lastOpenedAt!))); }
       const url = coverUrl(b); const [c1, c2] = coverColors(b.title);
       const pct = Math.round((b.progress?.pct ?? 0) * 100);
-      const time = new Date(b.lastOpenedAt!).toLocaleTimeString(getLang() === 'ar' ? 'ar' : undefined, { hour: 'numeric', minute: '2-digit' });
+      const time = formatClock(new Date(b.lastOpenedAt!));
       const row = h('div', { class: 'history-row' },
         h('button', { type: 'button', class: 'history-open', onclick: () => { sh.close(); navigate(`/read/${b.id}`); } },
           url ? h('img', { class: 'history-cover', src: url, alt: '' }) : h('span', { class: 'history-cover', style: { background: `linear-gradient(160deg, ${c1}, ${c2})` } }),
           h('span', { class: 'history-text' },
             h('b', { dir: 'auto' }, b.title),
-            h('small', null, h('bdi', null, time), pct ? ' · ' : '', pct ? h('bdi', null, getLang() === 'ar' ? `${localDigits(String(pct))}٪` : `${pct}%`) : '', b.author ? ' · ' : '', b.author ? h('bdi', { dir: 'auto' }, b.author) : ''))),
+            h('small', null, h('bdi', null, time), pct ? ' · ' : '', pct ? h('bdi', null, formatPercent(pct)) : '', b.author ? ' · ' : '', b.author ? h('bdi', { dir: 'auto' }, b.author) : ''))),
         iconButton('trash', t('removeFromHistory'), async () => {
           await db.updateBook(b.id, (x) => { delete x.lastOpenedAt; }); b.lastOpenedAt = undefined; draw(); toast(t('removedFromHistory'));
         }));
@@ -55,7 +55,7 @@ export async function historySheet(): Promise<void> {
   };
   find.addEventListener('input', draw);
   sh.actions.append(h('button', { type: 'button', class: 'btn text', onclick: async () => {
-    if (!confirm(t('clearHistoryConfirm'))) return;
+    if (!await confirmSheet({ title: t('clearHistory'), lines: [t('clearHistoryConfirm')], ok: t('clearHistory') })) return;
     for (const b of books.filter((x) => x.lastOpenedAt)) { await db.updateBook(b.id, (x) => { delete x.lastOpenedAt; }); b.lastOpenedAt = undefined; }
     draw(); toast(t('historyCleared'));
   } }, icon('trash'), t('clearHistory')));

@@ -222,7 +222,7 @@ final class KtMediaSession {
             s.stopSelf();
         }
         // (The app swiped away from the recent apps: nothing left to control.)
-        @Override public void onTaskRemoved(Intent i) { new Handler(Looper.getMainLooper()).post(() -> get().release()); super.onTaskRemoved(i); }
+        @Override public void onTaskRemoved(Intent i) { new Handler(Looper.getMainLooper()).post(() -> get().release()); KtCast.away(); super.onTaskRemoved(i); }
         @Override public void onDestroy() { if (running == this) running = null; super.onDestroy(); }
     }
 }

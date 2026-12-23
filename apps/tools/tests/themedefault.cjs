@@ -163,7 +163,7 @@ const T = { ...require(path.join(tmp, 'themes.js')), ...require(path.join(tmp, '
   {
     const { p, ctx } = await page({ settings: { theme: 'aurora', themeChosen: true, uiMode: 'light' }, flags: { 'kt.themeMigrated': '1', 'kt.mainTheme': '1' } }, 'light'); await start(p, '#/settings/appearance');
     await p.waitForSelector('#appearance .tg-card[data-theme]');
-    const g = await p.evaluate(() => ({ first: document.querySelector('#appearance .tg-card[data-theme]').dataset.theme, tag: document.querySelector('#appearance .tg-card[data-theme="classic"] .tg-tag')?.textContent, tags: document.querySelectorAll('#appearance .tg-tag').length, hint: document.querySelector('#appearance').textContent.includes('System (the default) follows your device') }));
+    const g = await p.evaluate(() => ({ first: document.querySelector('#appearance .tg-card[data-theme]').dataset.theme, tag: document.querySelector('#appearance .tg-card[data-theme="classic"] .tg-tag')?.textContent, tags: document.querySelectorAll('#appearance .tg-tag').length, hint: document.querySelector('#appearance').textContent.includes('System follows your device') }));
     ok('the gallery: Expressive 3 first, the only one tagged «Default»; the light/dark line explained', g.first === 'classic' && g.tag === 'Default' && g.tags === 1 && g.hint, JSON.stringify(g));
     await p.locator('#appearance .row', { hasText: 'Reset' }).locator('button').click(); await p.waitForFunction(() => document.documentElement.dataset.theme === 'classic');
     const r = await look(p); ok('Reset: Expressive 3 following the system, the choice-marker cleared', r.theme === 'classic' && r.s.theme === 'classic' && !r.s.themeChosen && r.s.uiMode === 'system', JSON.stringify(r));

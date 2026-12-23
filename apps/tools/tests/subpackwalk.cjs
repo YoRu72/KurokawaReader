@@ -85,8 +85,8 @@ const MOD = `export async function search(q) {
   const clear = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
   // (The line on screen, or — a styled track the ASS renderer draws on its canvas — the track loaded.)
   const cue = (p, re, ms = 10000) => p.waitForFunction((s) => new RegExp(s).test(document.querySelector('.kt-subs')?.textContent || '') || new RegExp(s).test(document.querySelector('.kt-player')?._kt?.subText || ''), re.source, { timeout: ms }).then(() => true, () => false);
-  const page = async (p, id) => { await p.goto(`${BASE}/#/anime/${id}`); await p.waitForSelector('.subs-btn', { timeout: 15000 }); };
-  const packSheet = async (p) => { await clear(p); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-sources'); };
+  const page = async (p, id) => { await p.goto(`${BASE}/#/anime/${id}`); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }); };
+  const packSheet = async (p) => { await clear(p); await p.click('.tv-more-btn'); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-sources'); };
   const play = async (p, e) => { await clear(p); await p.click(`.ep-row[data-ep="${e}"] button[data-icon="play"]`); await p.waitForSelector('.kt-player video.kt-video'); };
   const closePlayer = async (p) => { await clear(p); await p.click('.kt-top button[data-icon="back"]'); await p.waitForSelector('.kt-player', { state: 'detached' }); };
   const subsSheet = async (p) => { await clear(p); await p.click('.kt-top button[data-icon="subtitles"]'); await p.waitForSelector('.sheet .kt-pack'); };
@@ -210,7 +210,7 @@ const MOD = `export async function search(q) {
 
     step('the hand-over to another app');
     await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.playerWith = 'external'; s.extPlayers = { android: { local: 'out' } }; localStorage.setItem('kt.settings', JSON.stringify(s)); });
-    await page(p, 5151); await p.reload(); await p.waitForSelector('.subs-btn', { timeout: 15000 }); await clear(p); await p.click('.ep-row[data-ep="2"] .name, .ep-row[data-ep="2"] .grow').catch(() => undefined); await p.waitForSelector('.ep-sheet', { timeout: 5000 }).catch(() => undefined);
+    await page(p, 5151); await p.reload(); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }); await clear(p); await p.click('.ep-row[data-ep="2"] .name, .ep-row[data-ep="2"] .grow').catch(() => undefined); await p.waitForSelector('.ep-sheet', { timeout: 5000 }).catch(() => undefined);
     const row = await p.waitForSelector('.ep-sheet .ep-sub-row', { timeout: 8000 }).then((e) => e.textContent(), () => '');
     if (process.env.KT_DEBUG) console.log('ep sheet:', await p.evaluate(() => [...document.querySelectorAll('.sheet')].map((e) => e.className + ': ' + e.textContent.slice(0, 300))), await p.$$eval('.ep-row[data-ep="2"] *', (e) => e.slice(0, 12).map((x) => x.className?.baseVal ?? x.className)));
     ok('another app the default: the episode\'s sheet shows the subtitle it will get, with «Change»', /02\.ar\.(srt|ass)/.test(row) && !!(await p.$('.ep-sheet .ep-sub-change')), row);

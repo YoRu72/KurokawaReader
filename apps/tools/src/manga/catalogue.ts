@@ -18,7 +18,8 @@ const fault = (kind: string, m: string, later = true): Error => Object.assign(ne
 const UA = 'KurokawaTools/1.0'; const MIN = 60_000;
 const FAILS = 4, REST = 5 * MIN, REFUSED = 20 * MIN;
 
-export function makeCatalogue(name: string, base: string, queue: Queue): Catalogue {
+/** `accept`: for one that answers only when it is asked in its own words (Kitsu). */
+export function makeCatalogue(name: string, base: string, queue: Queue, accept = 'application/json'): Catalogue {
   let until = 0, fails = 0; const closed = (): number => Math.max(0, until - Date.now());
   // (Whoever is still in line when it closes is told so at once: waiting for a turn only to hear «closed» held all up.)
   const line = new Set<() => void>(); const close = (ms: number): void => { fails = 0; until = Date.now() + ms; const l = [...line]; setTimeout(() => l.forEach((f) => f()), 0); };
@@ -32,12 +33,14 @@ export function makeCatalogue(name: string, base: string, queue: Queue): Catalog
       try { return await q.run<T | null>(sent ? `${url} ${sent}` : url, async () => {
         if (closed()) throw shut();
         let r: Awaited<ReturnType<typeof request>>;
-        try { r = await request(url, { ...(sent ? { method: 'POST', body: sent } : {}), headers: { Accept: 'application/json', 'User-Agent': UA, ...(sent ? { 'Content-Type': 'application/json' } : {}) }, timeoutMs: 15_000 }); }
+        try { r = await request(url, { ...(sent ? { method: 'POST', body: sent } : {}), headers: { Accept: accept, 'User-Agent': UA, ...(sent ? { 'Content-Type': 'application/json' } : {}) }, timeoutMs: 15_000 }); }
         catch (e) { if (tries++ < 1 && !/time/i.test(String(e))) throw requeue(fault('cut', `${name}: ${String((e as Error)?.message ?? e)}`)); failed(); throw fault('cut', `${name}: ${String((e as Error)?.message ?? e)}`); }
         if (r.status === 429) {
           // (Seconds to wait, or the moment to come back at — MangaDex says the latter.)
           const at = Number(header(r, 'x-ratelimit-retry-after')), s = Number(header(r, 'retry-after')); const ms = at > 1e9 ? at * 1000 - Date.now() : s > 0 ? s * 1000 : 30_000;
-          q.pause(Math.min(10 * MIN, Math.max(1000, ms))); throw requeue(fault('busy', `${name}: busy`));
+          // (A long wait is not sat out in line: it is closed until then, and everything goes on without it.)
+          if (ms > 10 * MIN) { close(Math.min(24 * 60 * MIN, ms)); throw fault('busy', `${name}: busy`); }
+          q.pause(Math.max(1000, ms)); throw requeue(fault('busy', `${name}: busy`));
         }
         if (r.status === 404) { fails = 0; return null; }
         // (Refused: asked too much, or not wanted from here. It is left alone, never asked in another way.)

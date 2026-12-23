@@ -20,7 +20,7 @@ ok('the page address', P.trailerUrl('abcdefghijk') === 'https://www.youtube.com/
 // the arguments
 const J = (a) => JSON.stringify(a); const val = (a, f) => a[a.indexOf(f) + 1];
 const m720 = P.trailerArgs('720p', { merged: true, outName: 'trailer-abcdefghijk-720p', fragments: 4 });
-ok('joined 720p: best picture up to 720, H.264 + AAC, 30 fps, MP4', val(m720, '-f') === 'bv*+ba/b' && val(m720, '-S') === 'res:720,fps:30,vcodec:h264,acodec:m4a' && val(m720, '--merge-output-format') === 'mp4', m720);
+ok('joined 720p: best picture up to 720, H.264 + AAC, 30 fps, MP4', val(m720, '-f') === 'bv*+ba/b' && val(m720, '-S') === 'res:720,fps:30,hdr:SDR,vcodec:h264,acodec:m4a' && val(m720, '--merge-output-format') === 'mp4', m720);
 ok('…named trailer-<id>-<size>, one video, no cover, tags or chapters', val(m720, '-o') === 'trailer-abcdefghijk-720p.%(ext)s' && m720.includes('--no-playlist') && !m720.some((a) => /embed|write|sponsor/.test(a)), m720);
 const m360 = P.trailerArgs('360p', { merged: true, outName: 'trailer-abcdefghijk-360p' });
 ok('joined 360p: up to 360', val(m360, '-S').startsWith('res:360,'), m360);

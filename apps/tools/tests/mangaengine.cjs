@@ -27,7 +27,7 @@ const interfaceBody = (name) => {
 };
 const fields = (text) => new Map(text.replace(/\{[^{}]*\}/g, 'x').split(/[;\n]/).map((f) => /^\s*(\w+)(\?)?:/.exec(f)).filter(Boolean).map((m) => [m[1], !!m[2]]));
 for (const [page, engine] of [['EngineSource', 'WireSource'], ['EngineManga', 'WireManga'], ['EngineChapter', 'WireChapter'], ['EnginePage', 'WirePage'], ['EnginePref', 'WirePref'], ['EngineList', 'WireList'],
-  ['EngineRepo', 'WireRepo'], ['EngineRepoLook', 'WireLook'], ['EngineWaiting', 'WireWaiting']]) {
+  ['EngineRepo', 'WireRepo'], ['EngineRepoLook', 'WireLook'], ['EngineWaiting', 'WireWaiting'], ['EngineCheck', 'WireCheck'], ['EngineStopped', 'WireStopped']]) {
   const want = fields(interfaceBody(page));
   const body = (new RegExp(`^class ${engine}\\(([\\s\\S]*?)\\)(?: \\{)?$`, 'm').exec(wire) || [])[1] || '';
   const have = new Map([...body.matchAll(/val (\w+): ([^,=\n]+(?:<[^>]*>)?\??)/g)].map((m) => [m[1], m[2].trim().endsWith('?')]));
@@ -38,7 +38,7 @@ const repoFaults = [...(/type RepoFault = ([^;]+);/.exec(ts) || [])[1].matchAll(
 const engineFaults = [...(/enum class RepoFault[\s\S]*?\n\}/.exec(read(MAIN + 'Fault.kt')) || [''])[0].matchAll(/\("([\w-]+)"\)/g)].map((m) => m[1]).sort();
 check('the same faults of a repository', repoFaults.join() === engineFaults.join(), `page ${repoFaults} / engine ${engineFaults}`);
 const server = read(MAIN + 'http/EngineServer.kt');
-for (const m of ['sources', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'pages', 'prefs', 'setPref', 'repos', 'lookRepo', 'addRepo', 'removeRepo', 'setRepo', 'waiting', 'forgetSite']) check(`/${m} is answered`, new RegExp(`^  ${m}\\(`, 'm').test(ts) && server.includes(`/${m}"`), 'not on both sides');
+for (const m of ['sources', 'popular', 'latest', 'search', 'filters', 'details', 'chapters', 'pages', 'prefs', 'setPref', 'repos', 'lookRepo', 'addRepo', 'removeRepo', 'setRepo', 'waiting', 'stopped', 'forgetSite']) check(`/${m} is answered`, new RegExp(`^  ${m}\\??\\(`, 'm').test(ts) && server.includes(`/${m}"`), 'not on both sides');
 
 function kotlin() {
   const env = { ...process.env };

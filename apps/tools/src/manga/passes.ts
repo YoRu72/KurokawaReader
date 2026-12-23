@@ -6,10 +6,10 @@
 //   · all that wait can be gone through in one go: «1 of 3 · Skip · Stop» (`walkAll`), each page shown and passed by the reader.
 // As everywhere here nothing is done to a site's page: nothing solves, clicks, scripts, hides or times it. Pages open from
 // a tap only; calls of the app's own work can wait here, and can open nothing.
-import type { EngineError, EngineSource, EngineWaiting, MangaEngine, PageWords } from './engine';
+import type { EngineCheck, EngineError, EngineSource, EngineStopped, EngineWaiting, MangaEngine, PageWords } from './engine';
 import { sourcesAllowed } from './policy';
 import { bareHost } from './sites';
-import { noteNarrow, noteNo, notePass, noteReach, noteWaits, restsUntil, showPage, siteKeys, wantsPage, whenThrough } from './siteCheck';
+import { noteCheck, noteNarrow, noteNo, notePass, noteReach, noteWaits, restsUntil, showPage, siteKeys, wantsPage, whenThrough } from './siteCheck';
 import { letInAt } from './sourceHealth';
 
 /* ---------- what waits, by site ---------- */
@@ -21,20 +21,30 @@ export interface WaitingSite<S extends Src = EngineSource> {
   /** The sources that were refused; the page is opened for the first. */ asked: S[];
   /** Every source one pass lets in, those refused before the others. */ opens: S[];
   /** The site refuses all the same, and is left alone until then. */ rest?: number;
+  /** Which check stands there, when the engine could tell. */ check?: EngineCheck;
 }
-/** The sites that wait, the one that opens the most sources first; those that rest at the end. `sources`: only the ones the
- *  reader has and may see; a site that none of them needs is not there. */
+/** The sites that wait, the one that opens the most sources first and after it those that ask for the same, so that one
+ *  goes through them in one swing; those that rest at the end. `sources`: only the ones the reader has and may see; a site
+ *  that none of them needs is not there. */
 export function waitingSites<S extends Src>(waiting: readonly EngineWaiting[], sources: readonly S[], now = Date.now()): WaitingSite<S>[] {
   if (!waiting.length) return []; const key = siteKeys(); const by = new Map(sources.map((s) => [s.id, s])); const at = new Map<string, WaitingSite<S> & { most: number }>();
   for (const w of [...waiting].sort((a, b) => a.since - b.since)) {
     const asked = w.sourceIds.flatMap((id) => by.get(id) ?? []); if (!asked.length) continue; const k = key(w.host); const x = at.get(k);
-    if (!x) { at.set(k, { key: k, host: bareHost(w.host) || w.host, url: w.url, since: w.since, asked, opens: [], most: asked.length }); continue; }
+    if (!x) { at.set(k, { key: k, host: bareHost(w.host) || w.host, url: w.url, since: w.since, check: w.check, asked, opens: [], most: asked.length }); noteCheck(w.host, w.check); continue; }
     // (Several hosts of one site: one page, where the most were refused.)
-    if (asked.length > x.most) Object.assign(x, { host: bareHost(w.host), url: w.url, most: asked.length, asked: [...asked, ...x.asked] }); else x.asked.push(...asked);
+    if (asked.length > x.most) Object.assign(x, { host: bareHost(w.host), url: w.url, check: w.check, most: asked.length, asked: [...asked, ...x.asked] }); else x.asked.push(...asked);
   }
   if (!at.size) return []; const behind = new Map<string, S[]>(); for (const s of sources) { if (s.ownServer || !s.home) continue; const k = key(s.home); if (at.has(k)) { const l = behind.get(k); if (l) l.push(s); else behind.set(k, [s]); } }
-  return [...at.values()].map(({ most: _, ...x }) => ({ ...x, asked: [...new Set(x.asked)], opens: [...new Set([...x.asked, ...(behind.get(x.key) ?? [])])], rest: restsUntil(x.host, now) }))
-    .sort((a, b) => Number(!!a.rest) - Number(!!b.rest) || b.opens.length - a.opens.length || a.since - b.since || a.key.localeCompare(b.key));
+  const list = [...at.values()].map(({ most: _, ...x }) => ({ ...x, asked: [...new Set(x.asked)], opens: [...new Set([...x.asked, ...(behind.get(x.key) ?? [])])], rest: restsUntil(x.host, now) }));
+  const kind = (s: WaitingSite<S>): string => s.check?.asks ?? ''; const best = new Map<string, number>(); for (const s of list) if (!s.rest) best.set(kind(s), Math.max(best.get(kind(s)) ?? 0, s.opens.length));
+  return list.sort((a, b) => Number(!!a.rest) - Number(!!b.rest) || (best.get(kind(b)) ?? 0) - (best.get(kind(a)) ?? 0) || kind(a).localeCompare(kind(b)) || b.opens.length - a.opens.length || a.since - b.since || a.key.localeCompare(b.key));
+}
+/** The sites that do not answer and have nothing to pass, for the sources the reader has: each once, the one that keeps the
+ *  most sources first. One that waits for the reader is not among them. */
+export function stoppedSites<S extends Src>(stopped: readonly EngineStopped[], sources: readonly S[], waiting: readonly Pick<WaitingSite, 'key'>[] = []): (EngineStopped & { key: string; asked: S[] })[] {
+  if (!stopped.length) return []; const key = siteKeys(), by = new Map(sources.map((s) => [s.id, s])), shut = new Set(waiting.map((w) => w.key)); const at = new Map<string, EngineStopped & { key: string; asked: S[] }>();
+  for (const s of stopped) { const k = key(s.host), asked = s.sourceIds.flatMap((id) => by.get(id) ?? []); if (!asked.length || shut.has(k)) continue; const x = at.get(k); if (x) x.asked = [...new Set([...x.asked, ...asked])]; else at.set(k, { ...s, host: bareHost(s.host) || s.host, key: k, asked }); }
+  return [...at.values()].sort((a, b) => b.asked.length - a.asked.length || a.key.localeCompare(b.key));
 }
 /** For a search over many sources: does this one stand on a site that waits already? It need not be asked to know that.
  *  Nor need one that is not there for this reader (policy.ts): no search asks it. */

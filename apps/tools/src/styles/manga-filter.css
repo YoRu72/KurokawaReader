@@ -29,7 +29,7 @@ html.pc .mf-head h2 { font-size: 18px; }
 .mf-chip::before { content: ''; position: absolute; inset: -4px 0; }
 .mf-chip > svg { width: 16px; height: 16px; stroke-width: 2.2; margin-inline-start: -3px; }
 .mf-chip .mf-n { overflow: hidden; text-overflow: ellipsis; }
-.mf-chip small { font-size: 12px; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.mf-chip small { font-size: 12px; font-weight: 500; opacity: .86; overflow: hidden; text-overflow: ellipsis; }
 .mf-chip.yes { background: var(--md-primary); color: var(--md-on-primary); }
 .mf-chip.no { background: transparent; box-shadow: inset 0 0 0 1.5px var(--md-outline); }
 .mf-chip.no .mf-n { text-decoration: line-through; text-decoration-thickness: 1.5px; } html[lang='ar'] .mf-chip.no .mf-n { text-decoration-thickness: 1px; }
@@ -97,10 +97,10 @@ html.pc .mf .switch-row.mf-always { margin: 10px 0 0; padding-block: 8px; border
 .mf-field { display: flex; align-items: center; gap: 11px; height: 50px; box-sizing: border-box; padding-inline: 15px 1px; border-radius: 16px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .mf-field > svg { width: 18px; height: 18px; }
 .mf-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--md-on-surface); font: 500 15px var(--font-ui); outline: none; }
+html[dir='rtl'] .mf-field input { text-align: right; } .mf-field input:focus-visible { box-shadow: none; }
 html[dir='rtl'] .mf-field input { text-align: right; }
 /* (Its frame draws the ring: the field in it draws none, nor any shape of its own.) */
 .mf-field input, .mf-field input:focus-visible { border-radius: 0; background: none; box-shadow: none; outline: none; }
-html[dir='rtl'] .mf-field input { text-align: right; } .mf-field input:focus-visible { box-shadow: none; }
 .mf-field input::placeholder { color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; }
 .mf-field:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
 .mf-field.busy > svg { animation: mf-pulse 1s ease-in-out infinite alternate; } @keyframes mf-pulse { to { opacity: .3; } }
@@ -136,7 +136,7 @@ html.pc .mf-nh { padding-inline: 0; } html.pc .mf-nh .mf-t, html.pc .mf-val { fo
 .mf-foot { flex: none; display: flex; align-items: center; gap: 10px; }
 .mf.page:not(.drawer) .mf-foot { position: absolute; inset-inline: 0; bottom: var(--safe-bottom, 0px); padding: 0 16px 16px; }
 .mf .mf-foot .btn { height: 52px; border-radius: 26px; justify-content: center; }
-.mf .mf-foot .mf-show { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .mf-show > span { overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-short, .15s); } .mf-show.busy > span { opacity: .55; }
+.mf .mf-foot .mf-show { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .mf-show > span { overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-short, .15s); } .mf-show.busy > span { opacity: .8; }
 .mf .mf-foot .mf-save { background: var(--md-surface-container-high); color: var(--md-on-surface); } html:not(.pc) .mf .mf-foot .mf-save { width: 52px; padding: 0; } .mf .mf-save svg { width: 20px; height: 20px; }
 html.pc .mf-foot { padding: 12px 18px; border-top: 1px solid var(--md-outline-variant); } html.pc .mf .mf-foot .btn { height: 42px; border-radius: 21px; font-size: 14px; }
 

@@ -25,14 +25,15 @@ const LAST = 'kt.tmp.subsFind';
 const SLOW_MS = 6000;
 /** A result's files, fetched and unpacked (an archive's subtitle files, this episode's first). */
 export async function fetchResult(r: SubResult, query: SubQuery): Promise<{ name: string; bytes: Uint8Array }[]> {
-  const { resolveLink } = await import('./search'); const { request } = await import('../http'); const { unpackSubtitle, checkDownload } = await import('../player/subPack');
+  const { resolveLink } = await import('./search'); const { request, header } = await import('../http'); const { unpackSubtitle, checkDownload } = await import('../player/subPack');
   const { url, name } = await resolveLink(r, query); const res = await request(url, { binary: true });
   const bytes = Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0));
   // (A site's browser check in place of the file — YIFY's downloads sit behind one —: said as that, with the site to
   // open once, not as «HTTP 403» or an unreadable file.)
-  const head = new TextDecoder().decode(bytes.subarray(0, 4000));
-  if (/just a moment|cf-chl|challenge-platform/i.test(head)) throw Object.assign(new Error(`${r.site}: the site asks for a browser check`), { code: 'check', site: new URL(url).origin });
-  if (res.status >= 400) throw new Error(`${r.site}: HTTP ${res.status}`);
+  if (res.status >= 400 || bytes[0] === 0x3c || /html/i.test(header(res, 'content-type') ?? '')) {
+    const f = await (await import('../siteFault')).siteFault({ ...res, body: new TextDecoder().decode(bytes.subarray(0, 65536)) }, url, `HTTP ${res.status}`, 'picture');
+    if (f.code || res.status >= 400) throw Object.assign(f, { message: `${r.site}: ${f.message}` });
+  }
   checkDownload(bytes);
   return unpackSubtitle(name ?? `${r.title}.${r.archive ?? 'srt'}`, bytes, query.animeEpisode ?? query.episode);
 }
@@ -136,7 +137,7 @@ export function findSubsSheet(o: FindOptions): void {
     // («Save too»: downloaded into the Subtitles folder as well, and applied all the same.)
     const save = async () => { try { await saveSubtitle(r, query, title); } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); } };
     const apply = async (andSave = false) => { if (andSave) void save(); try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { (await import('./why')).loadFailed(e as Error, r.site); } };
-    const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
+    const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(r.exact ? [h('span', { class: 'chip small sub-badge exact' }, t('subsExactFile'))] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
     const preview = async () => {
       if (!pv.hidden) { pv.hidden = true; return; }
       pv.hidden = false; pv.replaceChildren(h('div', { class: 'spinner small' }));

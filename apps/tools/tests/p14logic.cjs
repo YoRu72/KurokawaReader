@@ -127,8 +127,9 @@ const ep = (s, e, rating, released = '2020-01-01T00:00:00Z') => ({ id: `x:${s}:$
   ok('unseen: the told alert is marked (the badge), listeners told', A.unseenAlerts().join() === 'k1' && pinged > 0);
   A.seenAlerts(); ok('unseen: cleared when the list is opened', A.unseenAlerts().length === 0); unsub();
   for (let i = 0; i < 13; i++) A.setAlert({ id: `c${i}`, kind: 'tv', name: `Title ${i}`, known: ['1:1'] }, true);
-  const idx = []; n = await A.checkAlerts(async (a) => (a.id.startsWith('c') ? [{ key: '1:1', label: 'S1E1' }, { key: '1:2', label: 'S1E2' }] : null), (a, f, s, i) => { idx.push(A.noticeSlot(i)); }, null);
-  ok('cap: 13 notices -> ten shown, one «more», the rest quiet', n === 13 && idx.filter((x) => x === 'show').length === 10 && idx[10] === 'more' && idx.slice(11).every((x) => x === null), idx);
+  const idx = []; n = await A.checkAlerts(async (a) => (a.id.startsWith('c') ? [{ key: '1:1', label: 'S1E1' }, { key: '1:2', label: 'S1E2' }] : null), (a) => { idx.push(a.id); }, null);
+  ok('13 titles with news: each brought once (how many notices that makes is tests/notify.cjs\'s)', n === 13 && new Set(idx).size === 13, idx);
+  const as = await A.noteOf(A.alertOf('c1'), [{ key: '2:4', label: 'S2E4' }]); ok('a series\' notice: its page, the episode, Watch and Later', as.kind === 'episodes' && as.key === 'tv:c1' && as.open === '/tv/series/c1' && as.items[0].s === 2 && as.items[0].n === 4 && as.acts.map((x) => x.id).join() === 'play,later', as);
   A.removeAlert('c0'); ok('remove: gone from the list and from the badge', !A.alertOf('c0') && !A.unseenAlerts().includes('c0'));
   for (let i = 1; i < 13; i++) A.removeAlert(`c${i}`); A.removeAlert('k1');
   // Discord / Telegram (H11-webhooks): off until set; the entries checked; one message a channel; never twice
@@ -153,6 +154,14 @@ const ep = (s, e, rating, released = '2020-01-01T00:00:00Z') => ({ id: `x:${s}:$
   const realSet = localStorage.setItem.bind(localStorage); localStorage.setItem = (k, v) => { if (k === 'kt.webhooks.sent') throw new Error('full'); realSet(k, v); };
   pr = await W.postNotes([note('w3', ['1:1'])]); localStorage.setItem = realSet;
   ok('post: the sent-state cannot be written -> nothing sent (no repeats)', pr.length === 0 && calls.length === 4);
+  // What did not arrive waits, and goes with the clock's next round; after three days it is given up.
+  let up = false; const before = calls.length; globalThis.kurokawaTools.http = async (o) => { calls.push(o); return { status: up ? 204 : 503, url: o.url, headers: {}, body: '' }; };
+  pr = await W.postNotes([note('w4', ['1:1'])]); ok('post: not arrived -> kept for later, and the clock is asked to come', pr.every((x) => !x.ok) && W.waiting().length === 2 && W.hooksCheck.every() > 0, W.waiting());
+  let pw = await W.postWaiting(); ok('post: still away -> still kept', pw.sent === 0 && W.waiting().length === 2); up = true; pw = await W.postWaiting();
+  ok('post: there again -> sent once, nothing left', pw.sent === 2 && !W.waiting().length && W.hooksCheck.every() === 0 && calls.length === before + 6, [pw, calls.length - before]);
+  up = false; await W.postNotes([note('w5', ['1:1'])]); up = true; pw = await W.postWaiting(undefined, Date.now() + 4 * 86400e3); ok('post: four days late -> given up, not sent', pw.sent === 0 && !W.waiting().length);
+  const many = []; globalThis.kurokawaTools.http = async (o) => { many.push(JSON.parse(o.body)); return { status: 204, url: o.url, headers: {}, body: '' }; };
+  await W.postItems(Array.from({ length: 13 }, (_, i) => ({ id: `m${i}`, name: `Manga ${i}`, text: 'Chapter 2', eps: ['c2'] }))); ok('post: 13 titles -> two messages a channel, ten and three', many.filter((m) => m.embeds).map((m) => m.embeds.length).join() === '10,3', many.length);
   globalThis.kurokawaTools.http = async () => ({ status: 401, url: '', headers: {}, body: '' });
   ok('test message: a refused post is told with its status', (await W.sendTest('discord')).ok === false && (await W.sendTest('discord')).status === 401);
   W.setHookConfig({ discord: '', tgToken: '', tgChat: '' }); ok('webhooks: cleared -> off', !W.webhooksOn());

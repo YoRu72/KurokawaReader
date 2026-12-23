@@ -148,16 +148,15 @@ const brief = (l) => l.map((s) => `${s.kind}${s.of ? '/' + s.of : ''}@${s.start}
   ok('…its answer read (found, results, skipType, interval, episodeLength)', gotDef.length === 2 && gotDef[0].kind === 'intro' && gotDef[1].kind === 'mixed', gotDef);
   ok('…no MAL id for the title → nothing asked', (await P.timestampsProvider({ base: () => DEF.replace(/^https:\/\/[^/]+/, BASE), fetch: fetcher, malOf: async () => undefined, online: () => true }).find(q)).length === 0 && asked.length === nShape + 1);
 
-  // ---- the older choices carried over (the player's own panel: «Skip openings» off/button/auto, «Sponsor segments», «Skip silences»)
+  // ---- the older choices carried over (the player's own panel: «Skip openings» off/button/auto, «Sponsor segments»; «Skip silences» is silence.cjs)
   const md = () => pr.skipPrefs().mode; const four = (m) => ['intro', 'recap', 'outro', 'preview'].map((k) => m[k]).join();
-  ok('nothing stored: a button for each part and sponsor stretch, silences left alone', four(md()) === 'button,button,button,button' && md().sponsor === 'button' && md().silence === 'off', md());
+  ok('nothing stored: a button for each part and sponsor stretch', four(md()) === 'button,button,button,button' && md().sponsor === 'button', md());
   pr.updatePrefs({ autoSkip: 'auto' }); ok('«Skip openings: auto» kept → every part skipped by itself', four(md()) === 'auto,auto,auto,auto', md());
   pr.updatePrefs({ autoSkip: 'off' }); ok('«Skip openings: off» kept → no buttons, no auto-skip', four(md()) === 'off,off,off,off', md());
   pr.updatePrefs({ autoSkip: 'button' }); ok('«Skip openings: a button» kept → buttons', four(md()) === 'button,button,button,button');
   pr.updatePrefs({ autoSkip: 'auto' }); pr.updateSettings({ playerSkip: { auto: { intro: false } } }); ok('a newer per-kind switch wins over the older choice', md().intro === 'button' && md().recap === 'auto', md());
   pr.updateSettings({ playerSkip: {} }); pr.updatePrefs({ autoSkip: 'button', skipSponsor: 'auto' }); ok('«Sponsor segments: auto» kept', md().sponsor === 'auto');
   pr.updatePrefs({ skipSponsor: 'off' }); ok('«Sponsor segments: off» kept', md().sponsor === 'off');
-  pr.updatePrefs({ skipSilence: true }); ok('«Skip silences» on kept → silences skipped by themselves', md().silence === 'auto');
 
   // ---- all of them merged, and kept per title and episode
   mode = 'ours'; base = BASE; const n0 = asked.length;

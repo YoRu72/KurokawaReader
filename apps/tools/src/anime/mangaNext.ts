@@ -7,6 +7,7 @@ import { navigate } from '../router';
 import { openExternal } from '../native';
 import { endCard, pillBtn, type EndCard } from '../player/endCard';
 import type { Related } from './alDetail';
+import { hasManga, mangaPath } from './mangaIn';
 import { h } from '../ui/dom';
 import css from '../styles/mangaNext.css' with { type: 'text' };
 
@@ -18,9 +19,6 @@ export function storyAfter(o: { ep?: number; all?: number; related: Pick<Related
   const from = o.adaptations.filter((r) => r.relation === 'SOURCE' && !r.upcoming); const r = from.find((x) => x.format === 'MANGA') ?? from.find((x) => x.format === 'NOVEL');
   return r ? { kind: r.format === 'NOVEL' ? 'novel' : 'manga', goes: !r.finished, id: r.id, title: r.title, cover: r.cover, url: r.url } : null;
 }
-export const hasManga = (): boolean => (getSettings().addons as string[]).includes('manga');
-/** Its page in the Manga section, by its AniList number. */
-export const mangaPath = (s: Pick<Story, 'id'>): string => `/manga/work/${encodeURIComponent(`al:${s.id}`)}`;
 
 export async function storyCard(host: HTMLElement, m: { anilistId?: number; episode?: number }, o: { gone: () => boolean; leave: () => void }): Promise<EndCard | null> {
   if (!m.anilistId || !m.episode) return null;

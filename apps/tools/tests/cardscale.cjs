@@ -97,7 +97,7 @@ async function open(br, lang, vw, vh, pc, hold) {
     // ---- the phone's base differs from the computer's at the same width
     {
       const a = await open(br, lang, 1024, 800, false, false); await a.p.goto(base); await a.p.waitForSelector('.nav, nav, .rail, body'); const b1 = await a.p.evaluate(MEASURE); await a.ctx.close();
-      const b = await open(br, lang, 1024, 800, true, false); await b.p.goto(base); await b.p.waitForSelector('body'); const b2 = await b.p.evaluate(MEASURE); await b.ctx.close();
+      const b = await open(br, lang, 1024, 800, true, false); await b.p.goto(base); await b.p.waitForSelector('html.pc'); const b2 = await b.p.evaluate(MEASURE); await b.ctx.close();
       ok(`${lang}: the same 1024 px window has its own base on the phone (${b1.base.toFixed(1)}) and on the computer (${b2.base.toFixed(1)})`, b1.pc === false && b2.pc === true && b2.base > b1.base + 5, { b1, b2 });
     }
     // ---- skeletons are the real geometry (the catalogue held back; then answered)

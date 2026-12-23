@@ -4,7 +4,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf
 import { cmapsUrl } from '../slim';
 import { buildTextLayer } from '../pdflayer';
 import type { BookMeta, TocItem } from './types';
-import { titleFromFileName, normalizeForSearch } from './types';
+import { titleFromFileName, normalizeForSearch, wordsAround } from './types';
 import { h, askPassword } from '../ui/dom';
 import { t } from '../i18n';
 
@@ -289,6 +289,7 @@ export class PdfViewer {
           const info = await nat.pdf.pdfOpen({ path: uri });
           if (this.destroyed || info.pageCount !== this.total) { void nat.pdf.pdfClose().catch(() => undefined); return; }
           {
+            if (this.drawHere) { this.aside = nat.pdf; return; }
             this.native = nat.pdf;
             // Redraw what pdf.js already painted so non-embedded Arabic fonts shape correctly.
             for (const s of this.shown.values()) { s.level = 0; this.dropTiles(s); }
@@ -739,6 +740,18 @@ export class PdfViewer {
     // 5. The text layer of the pages in view (to select and search), last.
     for (const n of vis) { const s = st(n)!; if (!s.text) return () => this.buildText(n); }
     return null;
+  }
+
+  /** The open file, for its fonts (src/fontfind/pdffonts.ts). */
+  get document(): PDFDocumentProxy | null { return this.destroyed ? null : this.doc ?? null; }
+  /** The device's own drawer draws the pages (or would, were it not put aside for a font put in here). */
+  get deviceDraws(): boolean { return !!(this.native ?? this.aside); }
+  private drawHere = false; private aside: NativePdf | null = null;
+  /** The pages drawn again; `here`: by pdf.js, which draws with the fonts put in for this file, the device's drawer put
+   *  aside for as long. */
+  redraw(here: boolean): void {
+    this.drawHere = here; if (here && this.native) { this.aside = this.native; this.native = null; } else if (!here && this.aside) { this.native = this.aside; this.aside = null; }
+    for (const s of this.shown.values()) { s.level = 0; this.dropTiles(s); } this.pump();
   }
 
   private pump(): void {
@@ -1405,11 +1418,7 @@ export class PdfViewer {
       let count = 0;
       while (idx >= 0 && count < 20) {
         const start = norm.map[idx], end = norm.map[Math.min(norm.map.length - 1, idx + q.length)];
-        // The context cut at word boundaries, about eight words each side.
-        let a = Math.max(0, start - 60); if (a > 0) { const sp = text.indexOf(' ', a); a = sp >= 0 && sp < start ? sp + 1 : a; }
-        let b = Math.min(text.length, end + 60); if (b < text.length) { const sp = text.lastIndexOf(' ', b); b = sp > end ? sp : b; }
-        const before = (a > 0 ? '… ' : '') + text.slice(a, start).replace(/\s+/g, ' ').trimStart();
-        const after = text.slice(end, b).replace(/\s+/g, ' ').trimEnd() + (b < text.length ? ' …' : '');
+        const { before, after } = wordsAround(text.slice(0, start), text.slice(end));
         // (Shown without the tatweels that stretch the page's lines.)
         const k = (x: string) => x.replace(/\u0640/g, '');
         hits.push({ page: n, excerpt: k(before + text.slice(start, end) + after), term: k(text.slice(start, end)), before: k(before), after: k(after) });
@@ -1425,6 +1434,8 @@ export class PdfViewer {
     return hits;
   }
 
+  /** The search left: its words no longer marked on any page. */
+  clearHits(): void { for (const p of this.pages) p?.querySelectorAll('.textLayer .highlight').forEach((e) => e.classList.remove('highlight')); }
   /** Highlight matches on a page's text layer (after it rendered). */
   async highlightOnPage(n: number, query: string): Promise<void> {
     this.goTo(n);
@@ -1538,7 +1549,7 @@ export class PdfViewer {
     for (const n of [...this.shown.keys()]) this.releasePage(n);
     this.pool.forEach((c) => { c.width = c.height = 0; }); this.pool = [];
     this.closeDoc();
-    void this.native?.pdfClose().catch(() => undefined);
+    void (this.native ?? this.aside)?.pdfClose().catch(() => undefined);
     this.root.remove();
   }
 }

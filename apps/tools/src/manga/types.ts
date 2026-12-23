@@ -11,8 +11,10 @@ export type Young = 'never' | 'cast';
 export interface WorkTitle { text: string; lang?: Lang; /** The same words are its name in these languages too. */ also?: Lang[]; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
-export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
+export interface SourceRef { sourceId: string; url: string; /** It holds this part of the work only: its «chapter 1» is that number. */ part?: number; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
+/** One volume as somebody sells it: when it came out ('2002-01-30', or its month only) and its number in the trade. */
+export interface VolumeBook { volume: string; lang: Lang; day?: string; isbn?: string; from: string }
 /** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
 export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string; adult?: boolean; rating?: Rating; young?: Young; /** Nobody said whether it is for adults, and it comes from a source that has both. */ mixed?: boolean }
 
@@ -53,6 +55,14 @@ export interface Work {
   resetsPerVolume?: boolean;
   chapters?: number;
   volumes?: number;
+  /** Where it was published chapter by chapter, and by whom, in its own country. */
+  magazines?: string[];
+  publishers?: string[];
+  /** The day it began and the day it ended ('2000-11-30'), or the month only. */
+  began?: string;
+  ended?: string;
+  /** Its volumes one by one, in order. (Not kept with a card: library.ts slim.) */
+  books?: VolumeBook[];
 }
 
 /** Of a work, only what decides whether it may be shown: kept beside whatever names a work without holding it (a download, a
@@ -61,7 +71,7 @@ export type Stamp = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | '
 
 /** What one catalogue or one source says of a manga: the works are made of these (works.ts). */
 export interface WorkFacts {
-  /** 'al', 'md', 'mb', or a source's id. */
+  /** 'al', 'md', 'mb', a source's id, or one of moreVoices.ts ('mu', 'kt', 'wd', 'bg', 'ma'). */
   from: string;
   /** Its key there: 'al:31706', 'md:<uuid>', 'mb:604', 'src:<source>|<address>'. */
   at: string;
@@ -116,6 +126,14 @@ export interface WorkFacts {
   resetsPerVolume?: boolean;
   chapters?: number;
   volumes?: number;
+  magazines?: string[];
+  publishers?: string[];
+  began?: string;
+  ended?: string;
+  books?: VolumeBook[];
+  /** Said by a database that was asked about one work and proved to speak of it (moreTie.ts): the keys of that work. Such a
+   *  voice adds to its card, and is never weighed against other works nor a card of its own. */
+  tie?: string[];
   /** The name of its first chapter, when known: two entries that share it are the same work. */
   firstChapter?: string;
   ref?: SourceRef;
@@ -185,7 +203,8 @@ export interface DownloadJob {
   chapterKey: ChapterKey;
   release: Release;
   stage: DownloadStage;
-  pause?: 'user' | 'wifi' | 'space' | 'limit';
+  /** 'net': the machine has no connection; 'limit': the site asked for a pause; 'adult': its source is for adults, and they are switched off. */
+  pause?: 'user' | 'wifi' | 'net' | 'space' | 'limit' | 'adult';
   error?: string;
   done: number;
   total: number;

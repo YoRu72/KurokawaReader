@@ -61,7 +61,7 @@ async function rulePart() {
   const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'src', 'browser.ts')], bundle: true, format: 'cjs', platform: 'node', write: false, external: ['./native', './downloads/*', './ui/*', './i18n'] });
   const m = { exports: {} }; try { new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, () => ({})); } catch (e) { ok('[rule] the page\'s rule loads', false, String(e)); return; }
   const ts = (x) => m.exports.addressOf ? m.exports.addressOf(x, 'S:').url : `(no addressOf)`;
-  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`${src.slice(a, b)}; return addr;`)() : null;
+  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`const A = Reflect.apply, trm = String.prototype.trim, rex = RegExp.prototype.exec, enc = encodeURIComponent, is = (r, s) => r.exec(s) !== null; ${src.slice(a, b)}; return addr;`)() : null;
   const bar = (x) => (js ? (js(x) ?? '').replace(/^https:\/\/duckduckgo\.com\/\?q=/, 'S:') : '(no addr)');
   let java = null; try { const { execFileSync } = require('node:child_process'); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-webrules-'));
     execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', d, path.join(ROOT, 'native', 'android', 'KtWebRules.java'), path.join(__dirname, 'native', 'WebT.java')], { stdio: 'pipe' });
@@ -92,8 +92,8 @@ async function pcPart(br, base, lang) {
     const u = new URL(route.request().url()); const seg = u.pathname.slice(1).split('/'); await route.fulfill({ status: 204, body: '' });
     if (seg.length !== 4 || seg[0] !== N) return; const [rid, part, total] = [seg[1], +seg[2], +seg[3]];
     // (Answered on the page that sent it: a second tab's messages wait for their own.)
-    // (A tab just opened: its first message can come before Playwright has its frame.)
-    const from = await (async () => { for (let i = 0; ; i++) { try { return route.request().frame().page(); } catch (e) { if (i > 40) throw e; await sleep(50); } } })(); if (!cdps.has(from)) cdps.set(from, await ctx.newCDPSession(from));
+    // (A new window's first message comes before the test's browser knows the window: asked again until it does.)
+    let from = null; for (let i = 0; i < 40 && !from; i++) { try { from = route.request().frame().page(); } catch { await sleep(50); } } if (!from) return; if (!cdps.has(from)) cdps.set(from, await ctx.newCDPSession(from));
     const a = (parts[rid] = parts[rid] || { n: total, got: {} }); a.got[part] = Buffer.from(u.search.slice(1).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
     if (Object.keys(a.got).length === a.n) { delete parts[rid]; got.push({ rid, head: JSON.parse(a.got[0].toString('utf8')), body: Buffer.concat(Array.from({ length: a.n - 1 }, (_, i) => a.got[i + 1])) }); const m = got[got.length - 1]; if (rid[0] === 'c' && m.head.k === CMD) { if (!shells.has(from)) shells.set(from, barLib.shell((o) => ackCdp(cdps.get(from), `window[${JSON.stringify(K)}].run(${JSON.stringify(CMD)},${JSON.stringify(o)})`), () => from.url())); void shells.get(from).cmd(m.head); } }
     // (Acknowledged as browser.rs does — an eval that is no gesture: Playwright's evaluate would count as one, and let a page's own pop-up through.)

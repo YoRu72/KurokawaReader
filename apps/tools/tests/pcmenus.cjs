@@ -128,7 +128,7 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 600000).un
     const am = () => p.evaluate(() => { const e = document.querySelector('.pcx-pop[data-pop="audio"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { titles: [...e.querySelectorAll('.pcx-track-title')].map((x) => x.textContent), note: e.querySelector('.pcx-pop-note')?.textContent ?? '', count: e.querySelector('.pcx-pop-count')?.textContent, search: !!e.querySelector('.pcx-pop-search-in'), eq: e.querySelectorAll('.pcx-eq input').length, switches: e.querySelectorAll('[role="switch"]').length, checks: e.querySelectorAll('input[type="checkbox"]').length, top: Math.round(r.top), right: Math.round(innerWidth - r.right), bottom: Math.round(r.bottom), w: Math.round(r.width), sheet: !!document.querySelector('body > .sheet') }; });
     const a1 = await am();
     ok('audio button: the menu under it (no sheet), six tracks, the search, the count', !!a1 && !a1.sheet && a1.titles.length === 6 && a1.search && a1.count === '6' && a1.right === 56 && a1.top > 40 && a1.bottom <= 800, a1);
-    ok('the sound column: ten bands, switches (no check boxes)', a1?.eq === 10 && a1.switches === 3 && a1.checks === 0, a1);
+    ok('the sound column: ten bands, switches (no check boxes)', a1?.eq === 10 && a1.switches === 4 && a1.checks === 0, a1);
     await shot(p, 'audio-menu');
     await p.fill('.pcx-pop-search-in', 'jap'); await p.waitForTimeout(100); const s1 = await am();
     await p.fill('.pcx-pop-search-in', 'العربية'); await p.waitForTimeout(100); const s2 = await am();

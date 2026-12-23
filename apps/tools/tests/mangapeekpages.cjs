@@ -7,8 +7,8 @@ const esbuild = require('esbuild'); const path = require('node:path'); let fails
 const same = (what, a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); console.log((x === y ? 'ok   ' : 'FAIL ') + what + (x === y ? '' : `  ${x} ≠ ${y}`)); if (x !== y) fails++; };
 const tick = (ms = 0) => new Promise((ok) => setTimeout(ok, ms));
 (async () => {
-  const out = await esbuild.build({ stdin: { contents: "export { PeekRun, Shelf } from './src/manga/peekPages'; export { PageError } from './src/manga/chapterPages';", resolveDir: path.join(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'error' });
-  const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); const { PeekRun, Shelf, PageError } = m.exports;
+  const out = await esbuild.build({ stdin: { contents: "export { PeekRun, Shelf, webAt } from './src/manga/peekPages'; export { PageError } from './src/manga/chapterPages';", resolveDir: path.join(__dirname, '..'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'error' });
+  const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); const { PeekRun, Shelf, webAt, PageError } = m.exports;
   const err = (kind, detail) => Object.assign(new Error(kind), { name: 'EngineError', kind, detail: detail ?? {} });
   /** An engine whose pictures come when they are let through. */
   const world = (o = {}) => {
@@ -42,6 +42,12 @@ const tick = (ms = 0) => new Promise((ok) => setTimeout(ok, ms));
     W = world(); r = W.make([at('A'), at('B')]); r.start(); await tick(); r.see([0, 1, 2, 3]); await tick(); await W.fail('source', 6); await tick(); same('not one picture comes from there: the next place', [r.place.sourceId, W.lists.at(-1)], ['B', 'B|/c']);
     W = world(); r = W.make([at('A')]); r.start(); await tick(); r.see([0, 1, 2]); await tick(); await W.pass(); await W.fail('expired'); await tick(); same('an address that grew old is asked for anew, once', [W.lists.length, W.lost], [2, []]); await W.all(); same('and the picture comes', [...W.got].sort(), [0, 1, 2]);
     W = world(); r = W.make([at('A')]); r.start(); await tick(); r.see([0, 1, 2]); await tick(); await W.pass(2); await W.fail('unreadable'); same('one page lost: it says so, the rest stands', [W.lost, r.trouble], [[2], undefined]); r.retry(2); await tick(); await W.all(); same('and it can be asked for again', W.got.at(-1), 2);
+  }
+  { // ---------- what came is no picture ----------
+    let W = world(), r = W.make([at('A')]); r.start(); await tick(); r.see([0, 1, 2]); await tick(); await W.all(); r.bad(1); same('no picture: said of that page alone', [W.lost, r.pages[1].error.why, r.trouble], [[1], 'unreadable', undefined]); const n = W.pics.length; r.retry(1); await tick(); same('asked for again it is fetched, not taken from what was kept', [W.pics.length - n, W.pics.at(-1)], [1, 'A|/c|1']); await W.all();
+    W = world(); r = W.make([at('A'), at('B')]); r.start(); await tick(); r.see([0, 1, 2]); await tick(); await W.all(); for (const i of [0, 1, 2]) r.bad(i); await tick(); same('none of them is a picture: the next place of the same upload', [r.place.sourceId, W.lists.at(-1), r.state], ['B', 'B|/c', 'ready']);
+    W = world(); r = W.make([at('A')]); r.start(); await tick(); r.see([0, 1, 2]); await tick(); await W.pass(); await W.fail('limited'); r.retry(1); await tick(); same('one page asked for again while all is stopped: it goes on, it does not wait for ever', [r.trouble, W.open.size], [undefined, 2]);
+    same('a chapter\'s page on its site: a part of an address too, and only a web address', [webAt('/read/2', 'https://a.example/x'), webAt('https://b.example/1', 'https://a.example/'), webAt('javascript:alert(1)', 'https://a.example/'), webAt('/read/2')], ['https://a.example/read/2', 'https://b.example/1', 'https://a.example/', '']);
   }
   { // ---------- what stops the rest ----------
     for (const why of ['limited', 'needs-page', 'offline', 'locked']) { const W = world(), r = W.make([at('A'), at('B')]); r.start(); await tick(); r.see([0, 1, 2, 3, 4, 5]); await tick(); await W.pass(); await W.fail(why); const n = W.pics.length; await tick(5); same(`${why}: nothing more is asked, here or elsewhere`, [r.trouble?.why, W.pics.length - n, W.open.size, W.lists.length], [why, 0, 0, 1]); r.again(); await tick(); same(`${why}: asked again by hand it goes on`, [r.trouble, W.open.size], [undefined, 2]); r.close(); }

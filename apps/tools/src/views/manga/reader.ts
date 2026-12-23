@@ -11,19 +11,24 @@ import { h, openSheet, toast } from '../../ui/dom';
 import { fetchPicture, PageError } from '../../manga/chapterPages';
 import { EngineError } from '../../manga/engine';
 import { engineNow } from '../../manga/chapterFeed';
+import { chapterOpens } from '../../manga/conductor';
 import { keptChapter } from '../../manga/keptChapter';
-import { langTag } from '../../manga/lang';
-import { finishedReading, habitOf, jobFor, onJobs, planOf, addJobs, startJobs } from '../../manga/jobs';
+import { langMatch, langTag } from '../../manga/lang';
+import { finishedReading, readOn } from '../../manga/jobHabits';
+import { habitOf, jobFor, jobsOf, onJobs, planOf, addJobs, startJobs } from '../../manga/jobs';
+import type { MangaJob } from '../../manga/jobsNative';
 import { infoOf, recount, toggleMark, type WorkInfo } from '../../manga/known';
 import { addToLibrary, chooseLang, libraryEntry, marksFor, placeOf, preferGroup, savePlace } from '../../manga/library';
 import { noteReading, ReadClock } from '../../manga/history';
 import { waysToRead, type Around } from '../../manga/nextUp';
-import { shelf } from '../../manga/peekPages';
+import { shelf, webAt } from '../../manga/peekPages';
 import { mayShow } from '../../manga/policy';
 import { readingLangs } from '../../manga/prefs';
+import { placesIn } from '../../manga/placeIn';
 import { onPassed } from '../../manga/passes';
 import { isPrivate, setPrivateWork } from '../../manga/private';
 import { errorOf, ReadRun, type RunChapter } from '../../manga/readRun';
+import type { Reached } from '../../manga/samePage';
 import { cropKey, looksLikeStrip, modeFor, onReaderPrefs, optionsOf, ownOf, readerPrefs, setOwn, setReaderPrefs, TURNS, type Own, type ReaderPrefs } from '../../manga/readerPrefs';
 import { ReadTable } from '../../manga/readTable';
 import { choicesOf, type Choice } from '../../manga/releases';
@@ -32,18 +37,19 @@ import { shownTitle } from '../../manga/titles';
 import type { ChapterTable } from '../../manga/chapters';
 import type { ChapterKey, ChapterRow, Lang, Release, Work } from '../../manga/types';
 import { unwish, watched, wishFor, type Wish } from '../../manga/updates';
-import { mirrorsOf, uploadsIn, uploadsOf, withoutGroups, type Spot, type Upload } from '../../manga/workRows';
+import { mirrorsOf, uploadsIn, uploadsOf, withoutGroups, type Mirrors, type Spot, type Upload } from '../../manga/workRows';
 import { isWhole } from '../../manga/releaseOrder';
 import { editSets, sawRead, setsOf, viewOf } from '../../manga/workStore';
 import { ComicViewer, isHorizontal, isStrip, type Mode, type Pressed } from '../../../../../shared/comic-ts/viewer';
 import { stepOf } from '../../../../../shared/comic-ts/zones';
+import { standClear, watchNotes } from '../../../../../shared/comic-ts/notes';
 import { Card, type BetweenHost } from './readerBetween';
-import { ChapterList, WaysList } from './readerList';
+import { ChapterList, sameWay, WaysList } from './readerList';
 import { pageMenu } from './readerPage';
 import { pageWhy, siteOf } from './pageWhy';
 import { MODE_NAME, modeTiles, settingsPanel, TURN_NAME, type SettingsHost } from './readerSettings';
 import { openSite, readThroughSite, siteBlock } from './sitePage';
-import { action, block, btn, chapterHead, chapterName, darkSheets, face, glyph, isPc, iso, langName, num, setGlyph, styles, type Key } from './readerUi';
+import { action, block, btn, chapterHead, chapterName, darkSheets, face, glyph, groupsLine, isPc, iso, langFact, langName, lines, num, setGlyph, styles, type Key } from './readerUi';
 
 export interface ReadAt { work: string; chapter: ChapterKey; /** A release, or one place of it («extension|address»). */ release?: string; /** From 0. Not given: where this chapter was left. */ page?: number; /** That release itself, also when another one is on the device. */ exact?: boolean }
 export const readAddress = (o: ReadAt): string => { const q = new URLSearchParams({ ...(o.release ? { release: o.release } : {}), ...(o.page !== undefined ? { page: String(o.page) } : {}) }).toString(); return `/manga/read/${encodeURIComponent(o.work)}/${encodeURIComponent(o.chapter)}${q ? `?${q}` : ''}`; };
@@ -82,11 +88,13 @@ class Reader {
 
   constructor(private at: ReadAt, private onClose?: () => void) {
     styles(); this.table = new ReadTable(at.work, { wide: isPc() }); this.build(); document.body.append(this.root); this.root.focus({ preventScroll: true });
-    this.offs.push(pushLayer({ kind: 'overlay', back: () => { this.close(); return true; }, on: () => this.root.isConnected, name: 'manga-reader' }), onReaderPrefs((_p, patch) => this.settled(patch)), onJobs(() => this.soon()), onPassed((stands) => this.letIn(stands)), this.table.on(() => this.told()));
+    this.offs.push(pushLayer({ kind: 'overlay', back: () => { this.close(); return true; }, on: () => this.root.isConnected, name: 'manga-reader' }), onReaderPrefs((_p, patch) => this.settled(patch)), onJobs(() => this.soon()), onPassed((stands) => this.letIn(stands)), this.table.on(() => this.told()), watchNotes('.toast', this.controls));
     const listen = (to: EventTarget, ev: string, f: (e: never) => void, capture = false): void => { to.addEventListener(ev, f as EventListener, capture); this.offs.push(() => to.removeEventListener(ev, f as EventListener, capture)); };
     listen(window, 'keydown', this.keys, true); listen(window, 'ktvolkey', (e: CustomEvent<number>) => { if (this.bars || !readerPrefs().volume) return; this.viewer?.scroll((e.detail < 0) !== readerPrefs().volumeSwap ? 1 : -1); });
     listen(document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') { this.note('leave'); this.clock.pause(); } else { this.clock.turn(); this.awake(); } }); listen(window, 'pagehide', () => this.note('leave'));
     if (!onClose) listen(window, 'hashchange', () => this.close());
+    // (A child's daily time runs while they read, as it does while a video plays.)
+    if (localStorage.getItem('kt.parental')) void import('../parental').then((m) => { if (this.closed) return; const time = m.attachTime(() => this.clock.running, () => this.close()); this.offs.push(() => time.close()); }).catch(() => undefined);
     this.wait(null); this.colour(); this.showBars(true); void this.table.start().then(() => this.told()); void startJobs().then((ok) => { this.keeps = ok; this.soon(); }).catch(() => undefined);
   }
 
@@ -97,9 +105,9 @@ class Reader {
   private told(): void {
     if (this.closed) return; const w = this.table.work;
     if (!w) { if (this.table.done) this.say(block('info', t('mrNoWork'), null, action(t('tryAgain'), () => { this.table.dispose(); this.table = new ReadTable(this.at.work, { wide: isPc() }); this.offs.push(this.table.on(() => this.told())); this.wait(null); void this.table.start().then(() => this.told()); }, 'primary', 'refresh'), action(t('back'), () => this.close()))); return; }
-    if (!mayShow(w, 'library')) { this.say(block('info', t('mrNoWork'), null, action(t('back'), () => this.close()))); return; }
+    if (!mayShow(w, 'library')) { this.run?.dispose(); this.viewer?.dispose(); this.viewer = null; this.say(block('info', t('mrNoWork'), null, action(t('back'), () => this.close()))); return; }
     if (!this.run) this.known(w); else this.work = w;
-    if (!this.viewer && !this.run!.opening && !this.run!.unread && !this.run!.chapters.length) this.begin(); else if (!this.viewer && this.run!.unread && !this.run!.opening) { const u = this.run!.unread, more = this.run!.waysOf(u); if (more.some((x) => !u.ways.some((y) => holds(y, x.releases[0])))) void this.open(u.row, more, this.wanted); } else if (this.viewer) { if (this.viewer.itemKind !== 'page' || this.near()) this.run!.seen(this.viewer.pagesShown, this.viewer.itemKind); this.soon(); }
+    if (!this.viewer && !this.run!.opening && !this.looking && !this.run!.unread && !this.run!.chapters.length) this.begin(); else if (!this.viewer && this.run!.unread && !this.run!.opening) { const u = this.run!.unread, more = this.run!.waysOf(u); if (more.some((x) => !u.ways.some((y) => holds(y, x.releases[0])))) void this.open(u.row, more, this.wanted); } else if (this.viewer) { this.run!.grown(); if (this.viewer.itemKind !== 'page' || this.near()) this.run!.seen(this.viewer.pagesShown, this.viewer.itemKind); this.soon(); }
   }
   private near(): boolean { const c = this.run!.cur; return !!c?.pages && this.run!.last === c && (this.run!.page + 1) / c.pages.pages.length >= 0.7; }
   private known(w: Work): void {
@@ -109,7 +117,7 @@ class Reader {
       table: () => this.rows, around: () => this.around(), ahead: () => (readerPrefs().aheadWifi && metered() ? 'few' : 'all'),
       addresses: async (id, url, signal) => { const key = `${id}|${url}`; if (this.got?.key === key) { const l = this.got.list; this.got = null; return l; } const seen = shelf.takeList(id, url); if (seen && !this.run?.chapters.some((c) => c.pieces.some((p) => p.srcs === seen))) return seen; const e = engineNow(); if (!e) throw new PageError(navigator.onLine === false ? 'offline' : 'source'); return (await e.pages(id, url, signal)).map((p) => p.src); },
       picture: (src, signal, tell, silent) => { const b = shelf.takePicture(src); return b ? Promise.resolve(b) : fetchPicture(src, signal, tell, silent); },
-      file: async (row, lang) => { const f = await keptChapter(w, row, lang), x = this.exact; return f?.releaseId && x?.key === row.key && x.release.id !== f.releaseId && !x.release.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId) ? null : f; }, run: () => this.changed(), told: () => this.soon(),
+      file: async (row, lang) => { const x = this.exact, f = await keptChapter(w, row, lang, x?.key === row.key ? x.release : undefined); return f?.releaseId && x?.key === row.key && x.release.id !== f.releaseId && !x.release.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId) ? null : f; }, run: () => this.changed(), told: () => this.soon(),
       swapped: (c, _page, by) => { this.jump = true; this.changed(); if (by === 'dead') this.hint('refresh', t('mrMovedTo', { b: iso(this.from(c)) })); this.last(c); },
       back: (p) => this.viewer?.retry(p.index), read: (c, last) => this.done(c, last), health: (id, ok) => { this.trouble.set(id, ok ? 0 : (this.trouble.get(id) ?? 0) + 1); },
     }, habitOf(w).lang ?? readingLangs()[0]);
@@ -123,29 +131,38 @@ class Reader {
   }
   /** The release he looked at before opening it. */
   private exact: { key: ChapterKey; release: Release } | null = null;
-  private wanted: number | 'end' = 0; private waitTimer = 0;
+  private wanted: number | 'end' | Reached = 0; private waitTimer = 0; private looking: object | null = null;
   private begin(): void {
     const { at, table } = this, w = this.work!, run = this.run!; const rows = this.rows, row = rows.rows.find((r) => r.key === at.chapter) ?? rows.volumes.find((r) => r.key === at.chapter) ?? table.row(at.chapter), hit = row && at.release ? spotOf(row, at.release) : null;
     // (The release asked for may still be on its way from its extension: waited for a moment.)
     if (!table.done && (!row || (at.release && !hit && Date.now() - this.since < 3000))) { this.wait(row ?? null); clearTimeout(this.waitTimer); if (row) this.waitTimer = window.setTimeout(() => this.told(), 500); return; }
-    if (!row) { this.say(block('search', t('mrNoChapter'), t(table.error ? 'mrNoChapterWhy' : 'mrNoChapterNote'), action(t('tryAgain'), () => { table.again(); this.wait(null); }, 'primary', 'refresh'), action(t('back'), () => this.close()))); return; }
+    if (!row) {
+      const off = table.unheard && !navigator.onLine, once = (): void => { window.removeEventListener('online', once); if (this.closed || this.run?.cur || this.lay.firstElementChild !== el) return; table.again(); this.wait(null); };
+      const el = block(off ? 'cloudOff' : 'search', t(off ? 'mrOffline' : 'mrNoChapter'), t(off ? 'mrOfflineNote' : table.error || table.unheard ? 'mrNoChapterWhy' : 'mrNoChapterNote'), action(t('tryAgain'), once, off ? 'tonal' : 'primary', 'refresh'), action(t('back'), () => this.close()));
+      if (off) window.addEventListener('online', once); this.say(el); return;
+    }
     const last = setsOf(w).last, own = habitOf(w), langs = [...new Set(uploadsIn(row).filter((r) => r.places.some((p) => (p.access ?? 'open') === 'open')).map((r) => r.lang))]; const near = (l?: Lang): Lang | undefined => l && langs.find((x) => langTag(x) === langTag(l) || langTag(x).split('-')[0] === langTag(l).split('-')[0]);
     const lang = hit?.release.lang ?? near(own.lang) ?? near(last?.lang) ?? readingLangs().map(near).find(Boolean) ?? langs[0] ?? own.lang ?? 'en';
     const from = hit ? { groups: hit.release.groups, edition: hit.release.edition, sourceId: hit.sourceId ?? last?.source } : { groups: last?.groups ?? [], edition: own.edition ?? 'main' as const, sourceId: last?.source };
     let ways = waysToRead(row, rows.rows, { lang, ...from }, this.around()); if (hit) ways = [...ways.filter((c) => holds(c, hit.release)), ...ways.filter((c) => !holds(c, hit.release))];
     if (!ways.length) { if (!table.done) { this.wait(row); return; } this.say(block('info', t('mrNoWays'), chapterName(row), action(t('mrChoose'), () => this.releases(null, row), 'primary'), action(t('back'), () => this.close()))); return; }
-    run.lang = lang; this.exact = hit && at.exact ? { key: row.key, release: hit.release } : null; const place = placeOf(w); void this.open(row, ways, at.page ?? (place && place.key === row.key && !place.done ? place.page : 0), hit?.sourceId);
+    run.lang = lang; this.exact = hit && at.exact ? { key: row.key, release: hit.release } : null; const place = placeOf(w); const here = place?.key === row.key && !place.done && (at.page ?? place.page) === place.page ? place : null; void this.open(row, ways, here ?? (at.page === undefined ? 'kept' : { page: at.page, ...(at.release ? { releaseId: at.release } : {}) }), hit?.sourceId);
   }
   /** Another chapter, or this one from its beginning: what is on the screen stays until its first page can be shown. */
-  private async open(row: ChapterRow, ways: Choice[], page: number | 'end', prefer?: string): Promise<void> {
-    const run = this.run!; if (!ways.length || (run.opening && run.opening.row.key === row.key && run.prefer === prefer)) return; this.note('leave'); this.wanted = page; this.wait(row); run.prefer = prefer; this.jump = true;
-    const ok = await run.open(row, ways, page); if (this.closed || (!ok && run.unread?.row !== row)) return; run.prefer = undefined; this.jump = false; if (ok) this.last(run.cur!); else this.lost(run.unread!);
+  private async open(row: ChapterRow, ways: Choice[], page: number | 'end' | 'kept' | Reached, prefer?: string): Promise<void> {
+    const run = this.run!; if (!ways.length || (run.opening && run.opening.row.key === row.key && run.prefer === prefer)) return; this.note('leave'); this.wait(row); this.looking = null;
+    // (Where he was in it, whichever copy that was: noted for the chapter.)
+    if (page === 'kept' || (typeof page === 'object' && page.pages === undefined)) { const me = (this.looking = {}), was = (await placesIn(this.work!).catch(() => null))?.get(row.key); if (this.closed || this.looking !== me) return; this.looking = null; page = page === 'kept' ? was ?? 0 : was?.page === page.page ? was : page; }
+    this.wanted = page; run.prefer = prefer; this.jump = true;
+    const there = chapterOpens(); let ok = false; try { ok = await run.open(row, ways, page); } finally { if (ok && run.cur) void run.source.size(run.indexOf(run.cur, run.page)).then(there, there); else there(); } if (this.closed || (!ok && run.unread?.row !== row)) return; run.prefer = undefined; this.jump = false; if (ok) this.last(run.cur!); else this.lost(run.unread!);
   }
   /** What was read last, to go on from there another day. */
   private last(c: RunChapter): void {
-    if (isPrivate(this.work!)) return; const whole = this.rows.rows.filter(isWhole), at = whole.findIndex((r) => r.key === c.row.key);
+    if (this.hidden(c)) return; const whole = this.rows.rows.filter(isWhole), at = whole.findIndex((r) => r.key === c.row.key);
     sawRead(this.work!, { lang: c.way.lang, groups: c.way.groups, source: this.run!.sourceOf(c) ?? '' }, { lately: whole.slice(Math.max(0, at - 2), at + 1) });
   }
+  /** Read without a trace: the app, the work, or the extension this chapter is from. */
+  private hidden(c?: RunChapter | null): boolean { return isPrivate(this.work!, c ? this.run!.sourceOf(c) : undefined) || (!!c && isPrivate(this.work!, c.way.releases[0]?.id)); }
   private from(c: RunChapter): string { const id = this.run!.sourceOf(c) ?? ''; return this.table.faces.get(id)?.name ?? id; }
 
   /** The chapters on the screen are others now. */
@@ -184,7 +201,7 @@ class Reader {
   }
   private tidy(): void {
     const run = this.run; if (this.closed || !run || !this.viewer) return; if (run.tidy()) { this.quiet++; try { this.viewer.refresh(); } finally { this.quiet--; } }
-    const live = new Set(run.chapters.map((c) => c.no)); for (const k of [...this.cards.keys()]) if (!live.has(Number(k.slice(1)))) this.cards.delete(k); for (const c of [...this.finished]) if (!run.chapters.includes(c) || (run.cur !== c && !c.back && run.chapters.indexOf(c) < run.chapters.indexOf(run.cur!))) { this.finished.delete(c); void finishedReading(this.work!, c.row.key).catch(() => undefined); }
+    const live = new Set(run.chapters.map((c) => c.no)); for (const k of [...this.cards.keys()]) if (!live.has(Number(k.slice(1)))) this.cards.delete(k); for (const c of [...this.finished]) if (!run.chapters.includes(c) || (run.cur !== c && !c.back && run.chapters.indexOf(c) < run.chapters.indexOf(run.cur!))) { this.finished.delete(c); void finishedReading(this.work!, c.row.key, c.way.lang).catch(() => undefined); }
   }
 
   /* ---------- the page between ---------- */
@@ -196,7 +213,7 @@ class Reader {
     setGoOn: (l) => { this.own = setOwn(this.work!, { goOn: l }); const run = this.run!; run.rethink(); if (l) void run.reach(1); this.draw(); },
     inLang: (row, l) => { const run = this.run!, c = run.cur!, dir = this.after(row, c.row) ? 1 : -1; void run.other(row, waysToRead(row, this.rows.rows, { lang: l, groups: c.way.groups, edition: c.way.edition }, this.around()), dir); },
     open: (row, ways) => void this.open(row, ways, 0), choose: (c) => this.releases(c), again: (dir) => this.run!.again(dir), why: (c) => this.whyOf(c), outside: (_row, c) => void openExternal(c.releases[0]?.places[0]?.url ?? ''),
-    wished: (row) => this.wishes.some((w) => w.lang === this.run!.lang && (row ? w.key === row.key : !w.key)), work: (key) => { this.close(true); navigate(`/manga/work/${encodeURIComponent(key)}`); }, leave: () => this.close(),
+    wished: (row) => this.wishes.some((w) => w.lang === this.run!.lang && (row ? w.key === row.key : !w.key)), work: (key) => { this.close(true); navigate(`/manga/work/${encodeURIComponent(key)}`); }, leave: () => this.close(), carries: (id, l) => this.mirrors.get(`${id}|${langTag(l)}`),
     wish: (row) => {
       const w = this.work!, wish: Omit<Wish, 'at'> = { lang: this.run!.lang, ...(row ? { key: row.key } : { from: Math.floor(Math.max(0, ...this.rows.rows.map((r) => r.number ?? 0))) }) }; const had = this.wishes.find((x) => x.lang === wish.lang && x.key === wish.key);
       void (had ? unwish(w.key, had) : wishFor(w, wish)).then((o) => { this.wishes = o?.wishes ?? []; this.draw(); if (!had) toast(t('mrWillTell')); }).catch(() => toast(t('mrPageFailed'), 'error'));
@@ -206,7 +223,8 @@ class Reader {
 
   /* ---------- what cannot be had ---------- */
   private words(e: PageError): { title: string; note: string | null } { return pageWhy(e, this.table.faces.get(e.detail.sourceId ?? '')?.name); }
-  private others(c: RunChapter, not?: string): number { return this.run!.waysOf(c).filter((w) => w.releases.every((r) => r.places.some((p) => p.sourceId !== not && !this.run!.waiting.has(p.sourceId)))).length; }
+  /** How many other extensions have it. */
+  private others(c: RunChapter, not?: string): number { return new Set(this.run!.waysOf(c).flatMap((w) => w.releases[0].places.map((p) => p.sourceId)).filter((id) => id !== not && !this.run!.waiting.has(id))).size; }
   private whyOf(c: RunChapter): HTMLElement {
     const e = c.why ?? new PageError('gone'), run = this.run!; const again = (): void => { if (run.unread === c) void this.open(c.row, c.ways, this.wanted); else run.again(run.wait(-1) === c ? -1 : 1); };
     if (e.why === 'needs-page' && e.detail.sourceId) { const n = this.others(c, e.detail.sourceId); return siteBlock(this.siteOf(e), () => void this.pass(c, e, again), n ? { n, take: () => this.releases(c) } : undefined); }
@@ -235,7 +253,7 @@ class Reader {
     const w = this.words(e), at = run.source.pages[page]?.at ?? page; return h('div', { class: 'mr-lost cm-lost-card' }, h('p', { dir: 'auto' }, t('mrLostPage', { n: num(at + 1) })), h('small', { dir: 'auto' }, w.note ?? w.title), h('div', { class: 'mr-acts' }, action(t('tryAgain'), all, e.why === 'offline' ? 'tonal' : 'primary', 'refresh'), c && !c.file ? action(t('mrChoose'), () => this.releases(c)) : null));
   }
   private wait(row: ChapterRow | null): void { this.say(h('div', { class: 'mr-say', role: 'status' }, h('i', { class: 'mr-spin' }), row ? h('p', { class: 'mr-say-main', dir: 'auto' }, chapterName(row)) : null, h('p', { class: 'mr-say-note' }, t(row ? 'mrGetting' : 'mrFinding')))); if (row && !this.run?.cur) this.titleEl.textContent = chapterName(row); }
-  private lost(c: RunChapter): void { const el = this.whyOf(c); el.prepend(h('p', { class: 'mr-label', dir: 'auto' }, chapterName(c.row))); const cur = this.run!.cur; if (cur && this.viewer) el.append(action(t('mrBackTo', { ch: iso(chapterHead(cur.row)) }), () => this.unlay())); this.say(el); this.draw(); }
+  private lost(c: RunChapter): void { const el = this.whyOf(c); if (this.titleEl.textContent !== chapterName(c.row)) el.prepend(h('p', { class: 'mr-label', dir: 'auto' }, chapterName(c.row))); const cur = this.run!.cur; if (cur && this.viewer) el.append(action(t('mrBackTo', { ch: iso(chapterHead(cur.row)) }), () => this.unlay())); this.say(el); this.draw(); }
   private say(el: HTMLElement): void { this.lay.replaceChildren(el); this.lay.hidden = false; this.showBars(true); }
   private unlay(): void { this.lay.hidden = true; this.lay.replaceChildren(); if (this.run) this.run.unread = null; }
 
@@ -245,12 +263,15 @@ class Reader {
    *  the history is written every few seconds and when a chapter, or the reader, is left. */
   private note(how: 'turn' | 'now' | 'leave' = 'turn'): void {
     clearTimeout(this.noteTimer); const at = Date.now(); if (how === 'turn' && at - this.noted < 400) { this.noteTimer = window.setTimeout(() => this.note('now'), 400 - (at - this.noted)); return; }
-    const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (isPrivate(w, releaseId)) return; const page = this.run!.page, pages = c.pages.pages.length; this.noted = at;
-    if (!c.done) savePlace(w, c.row, { releaseId, page, pages }); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
+    const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (this.hidden(c)) return; const page = this.run!.page, pages = c.pages.pages.length; this.noted = at;
+    if (!c.done) savePlace(w, c.row, { releaseId, page, pages }); if ((page + 1) / pages > 0.25) this.fetchNext(c); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
     quietly(noteReading(w, { key: c.row.key, number: c.row.number, title: c.row.title, lang: c.way.lang, releaseId, page, pages, seconds: this.clock.take(), ...(c.done ? { done: true } : {}) }));
   }
+  /** The chapters after this one put in the downloads, when he wants that: once for a chapter, and again when all are listed. */
+  private nextOf = '';
+  private fetchNext(c: RunChapter): void { const k = `${c.row.key} ${this.table.done}`; if (this.nextOf === k) return; this.nextOf = k; quietly(readOn(this.work!, this.rows, c.row.key, c.way.lang)); }
   private done(c: RunChapter, last: boolean): void {
-    const w = this.work!, id = c.way.releases[0].id, pages = c.pages!.pages.length; if (isPrivate(w, id)) return; this.finished.add(c); const row = this.rows.rows.find((r) => r.key === c.row.key) ?? c.row;
+    const w = this.work!, id = c.way.releases[0].id, pages = c.pages!.pages.length; if (this.hidden(c)) return; this.finished.add(c); const row = this.rows.rows.find((r) => r.key === c.row.key) ?? c.row;
     quietly(chapterFinished(w, this.rows, row, { releaseId: id, pages, last: last && this.table.done }).then(() => { const e = libraryEntry(w); return e ? recount(e, this.run!.lang, undefined, this.rows) : undefined; }));
     this.histAt = Date.now(); quietly(noteReading(w, { key: row.key, number: row.number, title: row.title, lang: c.way.lang, releaseId: id, page: pages - 1, pages, seconds: this.clock.take(), done: true }));
   }
@@ -294,8 +315,8 @@ class Reader {
     const run = this.run, c = run?.cur, b = this.b; b.left.setAttribute('aria-label', t(this.mode === 2 ? 'mrNext' : 'mrPrev')); b.right.setAttribute('aria-label', t(this.mode === 2 ? 'mrPrev' : 'mrNext')); b.left.title = b.left.getAttribute('aria-label')!; b.right.title = b.right.getAttribute('aria-label')!;
     if (b.mode) { setGlyph(b.mode, `m${this.mode}`); } const p = readerPrefs(), strip = isStrip(this.mode); b.crop?.setAttribute('aria-pressed', String(p[cropKey(this.mode)])); if (b.pairs) { b.pairs.hidden = strip; b.pairs.setAttribute('aria-pressed', String(p.dual !== 'never')); } this.root.classList.toggle('no-cut', this.phone && !p.cutout);
     const down = this.mode >= 3 && p.rail !== 'foot'; this.rail.hidden = !down || !c?.pages; this.rail.dataset.side = p.rail; this.rail.style.setProperty('--rail', String(p.railHeight)); if (!c?.pages) { this.foot.hidden = !this.viewer; return; } this.foot.hidden = false;
-    const name = chapterName(c.row); if (this.titleEl.textContent !== name) this.titleEl.textContent = name; const own = c.file ? t('mrOnDevice') : this.from(c), sub = [own, langName(c.way.lang), c.way.groups.map(iso).join(' + '), isPrivate(this.work!) ? '~' : ''].join('|');
-    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(isPrivate(this.work!) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', null, [iso(own), iso(langName(c.way.lang)), c.way.groups.map(iso).join(' + ')].filter(Boolean).join(' · '))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
+    const name = chapterName(c.row); if (this.titleEl.textContent !== name) this.titleEl.textContent = name; const own = c.file ? t('mrOnDevice') : this.from(c), sub = [own, langName(c.way.lang), groupsLine(c.way.groups, own), this.hidden(c) ? '~' : ''].join('|');
+    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(this.hidden(c) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', null, lines(own && iso(own), langFact(c.way.lang), groupsLine(c.way.groups, own)))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
     setGlyph(b.mark, this.isMarked(c.row) ? 'markOn' : 'mark'); b.mark.setAttribute('aria-pressed', String(this.isMarked(c.row)));
     const all = c.pages.pages.length, shown = (this.viewer?.pagesShown ?? []).map((i) => run!.source.pages[i]).filter((x) => x?.chapter === c.no).map((x) => x.at + 1), at = shown.length ? Math.max(...shown) : run!.page + 1, label = shown.length > 1 ? `${num(Math.min(...shown))}–${num(at)}` : num(at), rtl = this.mode === 2;
     this.sliders.forEach((s) => { s.max = String(all); s.disabled = all < 2; if (!s.classList.contains('up')) s.dir = rtl ? 'rtl' : 'ltr'; if (document.activeElement !== s || !this.slideTimer) { s.value = String(at); this.fill(s, at, all); } s.setAttribute('aria-valuetext', t('mrPageOf', { n: label, all: num(all) })); });
@@ -303,7 +324,10 @@ class Reader {
     this.pnum.hidden = this.bars || !p.number || !!this.zonesOff || this.viewer?.itemKind !== 'page' || !this.lay.hidden; this.pnum.textContent = `${label} / ${num(all)}`;
   }
   private tipTimer = 0;
-  private hint(ic: string, text: string): void { this.tip.replaceChildren(glyph(ic), h('span', { dir: 'auto' }, text)); this.tip.classList.add('in'); clearTimeout(this.tipTimer); this.tipTimer = window.setTimeout(() => this.tip.classList.remove('in'), 1800); }
+  /** What no passing note may lie on: the bars, the panel at the side, a sheet that is open. */
+  private controls = (): HTMLElement[] => { const sheets = [...document.querySelectorAll<HTMLElement>('.sheet:not(.as-menu)')]; return sheets.length ? sheets : [...document.querySelectorAll<HTMLElement>('.mr-root :is(.mr-top, .mr-foot, .mr-rail, .mr-side), .kt-minibar')]; };
+  private tipOff: (() => void) | null = null;
+  private hint(ic: string, text: string): void { this.tip.replaceChildren(glyph(ic), h('span', { dir: 'auto' }, text)); this.tip.classList.add('in'); this.tipOff?.(); this.tipOff = standClear(this.tip, () => [...this.controls(), ...document.querySelectorAll<HTMLElement>('body > .toast')], () => !this.closed && this.tip.classList.contains('in')); clearTimeout(this.tipTimer); this.tipTimer = window.setTimeout(() => this.tip.classList.remove('in'), 1800); }
 
   /* ---------- how it is read ---------- */
   private fit(): void { const v = this.viewer; if (!v) return; this.quiet++; try { v.set(this.mode, optionsOf(this.mode, readerPrefs(), this.own)); } finally { this.quiet--; } this.sizes = -1; this.draw(); }
@@ -364,56 +388,63 @@ class Reader {
   private show(kind: 'list' | 'set'): void {
     if (this.panel?.kind === kind) { this.panel.close(); return; } if (!this.work || !this.run) return;
     if (kind === 'set') { this.put('set', t('settings'), settingsPanel(this.settings), () => undefined); return; }
-    const w = this.work, run = this.run; const list = new ChapterList({
+    // (Asked for every row of a list of a thousand: the marks and the files are looked up once for all of them.)
+    const w = this.work, run = this.run; let marks = marksFor(w, this.rows), files = new Map<string, MangaJob[]>(); const look = (): void => { marks = marksFor(w, this.rows); files = new Map(); for (const j of jobsOf(w)) { const l = files.get(j.chapterKey); if (l) l.push(j); else files.set(j.chapterKey, [j]); } };
+    const list = new ChapterList({
       rows: () => this.rows.rows, volumes: () => this.rows.volumes, faces: this.table.faces, now: () => (run.cur ? { key: run.cur.row.key, lang: run.cur.way.lang, page: run.page, pages: run.cur.pages?.pages.length ?? 0 } : null), langs: () => this.langs(),
-      read: (r) => marksFor(w, this.rows).isRead(r), marked: (r) => this.isMarked(r), canKeep: this.keeps, kept: (r, l) => { const j = jobFor(w, r.key, l); return !j ? null : j.stage === 'ready' ? 'ready' : j.total ? j.done / j.total : 0; },
+      look, read: (r) => marks.isRead(r), marked: (r) => this.isMarked(r), canKeep: () => this.keeps, kept: (r, l) => { const mine = files.get(r.key)?.filter((x) => langMatch(x.release.lang, l) > 0), j = mine?.find((x) => x.stage === 'ready') ?? mine?.[0]; return !j ? null : j.stage === 'ready' ? 'ready' : j.total ? j.done / j.total : 0; },
       keep: (r, l) => { const plan = planOf(w, this.rows, [r], { title: shownTitle(w), prefs: { ...habitOf(w), lang: l } }); if (!plan.jobs.length) { toast(t('mrNoWays'), 'error'); return; } void addJobs(plan.jobs).then(() => this.soon()).catch(() => toast(t('mrPageFailed'), 'error')); },
       open: (r, l) => this.pickRow(r, l), releases: () => this.releases(), peek: (r, l) => this.peek(r, l),
     });
-    const sort = btn('sort', t('mrOrder'), () => list.flip()); this.put('list', t('mrChapters'), list.el, () => list.draw(), sort); list.draw(); requestAnimationFrame(() => list.toNow());
+    const sort = btn('sort', t('mrOrder'), () => list.flip()); this.put('list', t(this.rows.parts ? 'mwPartsList' : 'mrChapters'), list.el, () => list.draw(), sort); list.draw(); requestAnimationFrame(() => list.toNow());
   }
   private keeps = false;
+  /** Which extension shows whose uploads: worked out once for a list. */
+  private carried: { of: ChapterTable; m: Mirrors } | null = null;
+  private get mirrors(): Mirrors { const of = this.rows; if (this.carried?.of !== of) this.carried = { of, m: mirrorsOf(of) }; return this.carried.m; }
   private langs(): Lang[] {
     const n = new Map<Lang, number>(); for (const r of this.rows.rows.length ? this.rows.rows : this.rows.volumes) for (const l of new Set(uploadsIn(r).filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))) n.set(l, (n.get(l) ?? 0) + 1); const mine = [this.run!.lang, ...readingLangs()].map(langTag); const at = (l: Lang): number => { const i = mine.indexOf(l); return i < 0 ? 99 : i; };
     return [...n].sort((a, b) => at(a[0]) - at(b[0]) || b[1] - a[1]).map((x) => x[0]);
   }
   private pickRow(r: ChapterRow, lang: Lang): void {
     this.exact = null; const run = this.run!, same = langTag(lang) === langTag(run.lang), here = run.chapters.find((c) => c.row.key === r.key && langTag(c.way.lang) === langTag(lang)); if (this.phone) this.panel?.close(); if (here && this.viewer) { this.unlay(); if (here !== run.cur) this.viewer.goTo(run.indexOf(here, 0)); return; }
-    const c = run.cur; const ways = waysToRead(r, this.rows.rows, { lang, groups: same && c ? c.way.groups : [], edition: c?.way.edition ?? 'main', ...(c ? { sourceId: run.sourceOf(c) } : {}) }, this.around()); if (!ways.length) { this.releases(null, r); return; } if (!same) this.speak(lang); void this.open(r, ways, 0);
+    const c = run.cur; const ways = waysToRead(r, this.rows.rows, { lang, groups: same && c ? c.way.groups : [], edition: c?.way.edition ?? 'main', ...(c ? { sourceId: run.sourceOf(c) } : {}) }, this.around()); if (!ways.length) { this.releases(null, r); return; } if (!same) this.speak(lang, ways[0].releases[0].places[0]?.sourceId); void this.open(r, ways, 'kept');
   }
   /** A chapter's pages as small pictures, before it is opened. What is held of it already is not asked for again. */
   private peek(r: ChapterRow, lang: Lang, of?: { choice: Choice; sourceId: string }): void {
     const run = this.run!, w = this.work!, c = run.cur; const ways = [...waysToRead(r, this.rows.rows, { lang, groups: c?.way.groups ?? [], edition: c?.way.edition ?? 'main', ...(c ? { sourceId: run.sourceOf(c) } : {}) }, this.around()), ...choicesOf(r, this.around()).filter((x) => langTag(x.lang) === langTag(lang) && (x.access === 'locked' || x.access === 'external'))].filter((x) => langTag(x.lang) === langTag(of?.choice.lang ?? lang));
-    const list = uploadsOf(of && !ways.some((x) => holds(x, of.choice.releases[0])) ? [of.choice, ...ways] : ways, mirrorsOf(this.rows)); void import('./peek').then(({ openPeek, sameRelease }) => {
+    const list = uploadsOf(of && !ways.some((x) => sameWay(x, of.choice)) ? [of.choice, ...ways] : ways, this.mirrors); void import('./peek').then(({ openPeek, sameRelease }) => {
       if (this.closed) return; const u = of && list.find((x) => sameRelease(of.choice.releases, x.spots.flatMap((s) => s.choice.releases))), s = u?.spots.find((x) => x.sourceId === of!.sourceId) ?? u?.spots[0];
       for (const x of run.chapters) if (x.row.key === r.key && !x.file) for (const [i, p] of x.pieces.entries()) { shelf.keepList(p.places[p.at].sourceId, p.places[p.at].url, p.srcs); for (const n of x.pages?.pages ?? []) if (n.piece === i && n.data) shelf.keepPicture(p.srcs[n.k], n.data); }
-      openPeek({ work: w, row: r, name: chapterName(r), title: shownTitle(w), uploads: list, table: this.rows, face: (id) => this.table.faces.get(id) ?? { name: id }, ...(u && s ? { at: { upload: u, spot: s, chosen: true } } : {}), canKeep: this.keeps, dark: true, outside: (_u, x) => void openExternal(x.choice.releases[0].places[0].url), read: (x, y, page) => this.readAt(r, x, y, page, sameRelease) });
+      openPeek({ work: w, row: r, name: chapterName(r), title: shownTitle(w), uploads: list, table: this.rows, face: (id) => this.table.faces.get(id) ?? { name: id }, ...(u && s ? { at: { upload: u, spot: s, chosen: true } } : {}), canKeep: this.keeps, dark: true, outside: (y, x) => { const f = this.table.faces.get(x.sourceId), at = webAt(x.choice.releases[0].places.find((p) => p.sourceId === x.sourceId)?.url, f?.home); if (at) void (y.access === 'locked' && f ? openSite({ id: f.id, name: f.name, home: f.home ?? '' }, at).catch(() => undefined) : openExternal(at)); }, read: (x, y, page) => this.readAt(r, x, y, page, sameRelease) });
     });
   }
   private readAt(r: ChapterRow, u: Upload, s: Spot, page: number | undefined, same: (a: readonly Release[], b: readonly Release[]) => boolean): void {
     const run = this.run!; if (this.phone) document.querySelectorAll<HTMLElement & { __close?: () => void }>('.sheet.mr-sheet').forEach((x) => x.__close?.());
     const here = run.chapters.find((c) => c.row.key === r.key && same(c.way.releases, s.choice.releases)); if (here && this.viewer) { this.unlay(); if (page !== undefined || here !== run.cur) this.viewer.goTo(run.indexOf(here, page ?? 0)); return; }
-    const place = placeOf(this.work!); this.speak(u.lang); this.exact = { key: r.key, release: s.choice.releases[0] }; void this.open(r, [s.choice, ...waysToRead(r, this.rows.rows, { lang: u.lang, groups: u.groups, edition: u.edition, sourceId: s.sourceId }, this.around()).filter((x) => !same(x.releases, s.choice.releases))], page ?? (place && place.key === r.key && !place.done ? place.page : 0), s.sourceId);
+    const place = placeOf(this.work!); this.speak(u.lang, s.sourceId); this.exact = { key: r.key, release: s.choice.releases[0] }; void this.open(r, [s.choice, ...waysToRead(r, this.rows.rows, { lang: u.lang, groups: u.groups, edition: u.edition, sourceId: s.sourceId }, this.around()).filter((x) => !same(x.releases, s.choice.releases))], page ?? (place && place.key === r.key && !place.done ? place.page : 'kept'), s.sourceId);
   }
   /** From here on the work is read in this language. */
-  private speak(l: Lang): void { const run = this.run!; if (langTag(run.lang) === langTag(l)) return; run.lang = l; if (!isPrivate(this.work!)) chooseLang(this.work!, l); }
+  private speak(l: Lang, sourceId?: string): void { const run = this.run!; if (langTag(run.lang) === langTag(l)) return; run.lang = l; if (!isPrivate(this.work!, sourceId)) chooseLang(this.work!, l); }
   /** Every release of a chapter: another one is read in its place, and the page stays. */
   private releases(c: RunChapter | null = this.run?.cur ?? null, only?: ChapterRow): void {
     const run = this.run; if (!run) return; const key = c?.row.key ?? only?.key; if (!key) return; const row = (): ChapterRow => this.rows.rows.find((r) => r.key === key) ?? this.rows.volumes.find((r) => r.key === key) ?? c?.row ?? only!; const live = (): RunChapter | null => (c ? run.byNo(c.no) ?? c : null);
     const list = new WaysList({
-      faces: this.table.faces, asking: () => !this.table.done, now: () => { const x = live(); return x?.pages && !x.file ? { way: x.way, sourceId: run.sourceOf(x), lang: x.way.lang } : null; },
-      ways: () => { const r = row(), a = this.around(), all = choicesOf(r, a), tags = [...new Set(all.filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))], order = this.langs(); const x = live(); return tags.sort((p, q) => order.indexOf(p) - order.indexOf(q)).map((lang) => ({ lang, ways: [...waysToRead(r, this.rows.rows, { lang, groups: x?.way.groups ?? [], edition: x?.way.edition ?? 'main', ...(x ? { sourceId: run.sourceOf(x) } : {}) }, a).filter((w) => langTag(w.lang) === lang), ...all.filter((w) => langTag(w.lang) === lang && (w.access === 'locked' || w.access === 'external'))] })); },
+      faces: this.table.faces, asking: () => !this.table.done, now: () => { const x = live(); return x?.pages ? { way: x.way, lang: x.way.lang, ...(x.file ? { file: true } : { sourceId: run.sourceOf(x) }) } : null; },
+      ways: () => { const r = row(), a = this.around(), all = choicesOf(r, a), tags = [...new Set(all.filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))], order = this.langs(); const x = live(); return tags.sort((p, q) => order.indexOf(p) - order.indexOf(q)).map((lang) => ({ lang, ways: uploadsOf([...waysToRead(r, this.rows.rows, { lang, groups: x?.way.groups ?? [], edition: x?.way.edition ?? 'main', ...(x ? { sourceId: run.sourceOf(x) } : {}) }, a).filter((w) => langTag(w.lang) === lang), ...all.filter((w) => langTag(w.lang) === lang && (w.access === 'locked' || w.access === 'external'))], this.mirrors) })); },
       pick: (choice, sourceId) => void this.take(live(), row(), choice, sourceId), peek: (choice, sourceId) => this.peek(row(), choice.lang, { choice, sourceId }),
     });
     const bodyEl = h('div', null, h('p', { class: 'mr-note', dir: 'auto' }, chapterName(row())), list.el); this.put('ways', t('mrWays'), bodyEl, () => list.draw()); list.draw();
   }
   private async take(c: RunChapter | null, row: ChapterRow, choice: Choice, sourceId: string): Promise<void> {
     const run = this.run!, w = this.work!; this.exact = null; if (choice.access === 'external') { void openExternal(choice.releases[0].places.find((p) => p.sourceId === sourceId)?.url ?? choice.releases[0].places[0].url); return; } if (this.phone) this.panel?.close();
-    if (!isPrivate(w)) { if (choice.groups[0]) preferGroup(w, choice.groups[0]); editSets(w, { hand: choice.groups.length ? undefined : sourceId }); sawRead(w, { lang: choice.lang, groups: choice.groups, source: sourceId }, { byHand: true }); } const rest = c ? run.waysOf(c, choice.lang).filter((x) => !holds(x, choice.releases[0])) : [];
-    if (!c || !run.chapters.includes(c) || !this.viewer) { this.speak(choice.lang); await this.open(row, [choice, ...rest], c && c === run.unread ? this.wanted : 0, sourceId); return; }
+    // (The one that is read already.)
+    if (c && !c.file && this.viewer && run.chapters.includes(c) && run.sourceOf(c) === sourceId && sameWay(c.way, choice)) { this.unlay(); return; }
+    if (!isPrivate(w, sourceId)) { if (choice.groups[0]) preferGroup(w, choice.groups[0]); editSets(w, { hand: choice.groups.length ? undefined : sourceId }); sawRead(w, { lang: choice.lang, groups: choice.groups, source: sourceId }, { byHand: true }); } const rest = c ? run.waysOf(c, choice.lang).filter((x) => !sameWay(x, choice)) : [];
+    if (!c || !run.chapters.includes(c) || !this.viewer) { this.speak(choice.lang, sourceId); await this.open(row, [choice, ...rest], c && c === run.unread ? this.wanted : 0, sourceId); return; }
     this.hint('refresh', t('mrChanging', { b: iso(this.table.faces.get(sourceId)?.name ?? sourceId) })); this.tip.classList.add('in'); clearTimeout(this.tipTimer); run.prefer = sourceId; const ok = await run.swap(c, [choice], 'hand'); run.prefer = undefined; if (this.closed) return;
     if (!ok) { this.tip.classList.remove('in'); toast(t('mrNotChanged', { b: iso(this.table.faces.get(sourceId)?.name ?? sourceId) }), 'error', 5000); return; }
-    const n = run.byNo(c.no); if (n) n.ways = [choice, ...rest]; const other = langTag(run.lang) !== langTag(choice.lang); this.speak(choice.lang); if (other) run.rethink(); this.hint('check', t('mrChanged', { b: iso(n ? this.from(n) : '') })); this.note('now'); this.draw();
+    const n = run.byNo(c.no); if (n) n.ways = [choice, ...rest]; const other = langTag(run.lang) !== langTag(choice.lang); this.speak(choice.lang, sourceId); if (other) run.rethink(); this.hint('check', t('mrChanged', { b: iso(n ? this.from(n) : '') })); this.note('now'); this.draw();
   }
   private settings: SettingsHost = {
     mode: () => this.mode, setMode: (m) => this.setMode(m), own: () => this.own, setOwn: (p) => { this.own = setOwn(this.work!, p); if ('turn' in p) this.turn(); if ('shift' in p) this.fit(); }, auto: () => this.auto, setAuto: (on) => this.setAuto(on),
@@ -451,8 +482,8 @@ class Reader {
   };
 
   close(stay = false): void {
-    if (this.closed) return; if (this.phone) this.panel?.close(); this.note('leave'); this.closed = true; this.stopAuto(); for (const x of [this.noteTimer, this.drawTimer, this.tidyTimer, this.tipTimer, this.waitTimer, this.slideTimer]) clearTimeout(x); const w = this.work; if (w) { for (const c of this.finished) if (!c.back) void finishedReading(w, c.row.key).catch(() => undefined); }
-    this.zonesOff?.(); this.panel?.close(); for (const f of this.offs.splice(0)) f(); this.viewer?.dispose(); this.run?.dispose(); this.table.dispose(); this.levels?.restore(); if (this.turned) { const p = plug(); if (p?.orientation) quietly(p.orientation({ to: 'auto', release: true })); else (screen.orientation as unknown as { unlock?(): void })?.unlock?.(); }
+    if (this.closed) return; if (this.phone) this.panel?.close(); this.note('leave'); this.closed = true; this.stopAuto(); for (const x of [this.noteTimer, this.drawTimer, this.tidyTimer, this.tipTimer, this.waitTimer, this.slideTimer]) clearTimeout(x); const w = this.work; if (w) { for (const c of this.finished) if (!c.back) void finishedReading(w, c.row.key, c.way.lang).catch(() => undefined); }
+    this.zonesOff?.(); this.panel?.close(); for (const f of this.offs.splice(0)) f(); this.tipOff?.(); this.viewer?.dispose(); this.run?.dispose(); this.table.dispose(); this.levels?.restore(); if (this.turned) { const p = plug(); if (p?.orientation) quietly(p.orientation({ to: 'auto', release: true })); else (screen.orientation as unknown as { unlock?(): void })?.unlock?.(); }
     if (this.phone) quietly(plug()?.systemBars?.({ mode: 'show' })); if (nativePlatform() === 'android') quietly(plug()?.playerKeys?.({ on: false })); quietly(plug()?.keepScreen?.({ on: false })); if (this.wentFull && document.fullscreenElement) quietly(document.exitFullscreen()); this.root.remove(); if (now === this) now = null; delete (window as unknown as { __ktReader?: unknown }).__ktReader;
     (this.back as HTMLElement | null)?.focus?.({ preventScroll: true }); if (!stay) this.onClose?.();
   }

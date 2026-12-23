@@ -58,13 +58,14 @@ class Site(val dir: File, var code: Long = 106001) : Closeable {
 
     private fun classes() = entries(File(System.getProperty("kt.testext"))).filterKeys { it != "META-INF/MANIFEST.MF" }
 
-    fun publish(code: Long = this.code, extra: Map<String, ByteArray> = emptyMap()) {
+    /** [warning]: 1 for everybody, 2 mixed, 3 for adults, as its repository says. */
+    fun publish(code: Long = this.code, extra: Map<String, ByteArray> = emptyMap(), warning: Long = 2) {
         this.code = code
         val pkg = "one.example.shelf"
         val classes = classes()
         files["/shelf-$code.jar"] = KEY.signJar(linkedMapOf("AndroidManifest.xml" to manifest(pkg, code, classes = ".Factory")) + classes + extra, File.createTempFile("shelf", ".jar", dir)).readBytes()
         files["/index.pb"] = index(KEY.print) {
-            extension(pkg, code, name = "Shelf", warning = 2, jar = "$base/shelf-$code.jar", sources = listOf(Src(1, "Shelf", "en", base), Src(2, "Shelf", "ja", base), Src(3, "Old Shelf", "en", base), Src(4, "Trouble", "en", base)))
+            extension(pkg, code, name = "Shelf", warning = warning, jar = "$base/shelf-$code.jar", sources = listOf(Src(1, "Shelf", "en", base), Src(2, "Shelf", "ja", base), Src(3, "Old Shelf", "en", base), Src(4, "Trouble", "en", base)))
             extension("one.example.far", 104001, name = "Far", lib = "1.4", jar = null, apk = "$base/far.apk", sources = listOf(Src(50, "Far", "ko", "https://far.example")))
             extension("one.example.home", 106001, name = "Home", jar = "$base/home.jar", sources = listOf(Src(60, "Home", "all", "")))
             for (a in also) extension(a.pkg, a.code, name = a.pkg.substringAfterLast('.'), jar = "$base/${a.pkg}-${a.code}.jar", sources = a.sources)

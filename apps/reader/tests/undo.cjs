@@ -397,6 +397,8 @@ async function walkControls(p, tag, hist, undoBtn, redoBtn) {
     }
     const did = await until(async () => (await stored(p)) !== before, info.tag === 'TEXTAREA' ? 2500 : 1200);
     tried++;
+    // (A button that opens the Fonts window chooses nothing yet: the window, whose own test is fontfind.cjs, is closed again.)
+    if (await p.$('.ff-sheet')) { await p.click('.ff-sheet .sheet-head [aria-label]:last-child'); await p.waitForSelector('.ff-sheet', { state: 'detached' }); }
     if (!did) continue;
     changed++;
     // (Its option's arrow, there at once: the label beside it — the theme's swatches under their heading's.)

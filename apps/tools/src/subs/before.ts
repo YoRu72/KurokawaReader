@@ -11,7 +11,7 @@ export const langOf = (x: RankedSub): string => (x.r.language ?? '').toLowerCase
 
 /** The results by language: the reader's own first, in their order; then the most found; the unnamed last. */
 export function byLanguage(xs: RankedSub[], mine: string[]): LangGroup[] {
-  const groups = new Map<string, RankedSub[]>(); for (const x of xs) { const l = langOf(x); groups.set(l, [...(groups.get(l) ?? []), x]); }
+  const groups = new Map<string, RankedSub[]>(); for (const x of xs) { const l = langOf(x); const g = groups.get(l); if (g) g.push(x); else groups.set(l, [x]); }
   const at = (l: string) => { const i = mine.findIndex((m) => m.toLowerCase().slice(0, 2) === l); return l === UNKNOWN ? 9999 : i < 0 ? 999 : i; };
   return [...groups].map(([lang, items]) => ({ lang, items })).sort((a, b) => at(a.lang) - at(b.lang) || b.items.length - a.items.length);
 }

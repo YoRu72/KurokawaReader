@@ -36,13 +36,15 @@ export interface MangaJob extends DownloadJob {
   doneAt?: number;
   /** Expected size in bytes, until it is known. */
   estimate: number;
-  /** Shown, and written into the file's ComicInfo.xml. */
-  info: { number: number | null; part?: number; volume?: string; title?: string; authors?: string[]; /** Of the whole work: pages go from right to left. */ rtl?: boolean };
+  /** Where it is being had from, or was: by name, also when that extension is gone. */
+  from?: { sourceId: string; name?: string; site?: string };
+  /** Shown, and written into the file's ComicInfo.xml (what only that file needs: `genres`, `web`, `ids`). */
+  info: { number: number | null; /** A part of the work with a name of its own (chapters.ts). */ piece?: true; part?: number; volume?: string; title?: string; authors?: string[]; genres?: string[]; web?: string; ids?: Work['ids']; /** Of the whole work: pages go from right to left. */ rtl?: boolean };
   /** What policy.ts asks of the work. */
   work: Pick<Work, 'adult' | 'origin' | 'format' | 'longStrip'>;
   cover?: string;
 }
-export type JobLive = Pick<MangaJob, 'id' | 'stage' | 'pause' | 'error' | 'place' | 'tried' | 'done' | 'total' | 'bytes' | 'speed' | 'file' | 'doneAt'>;
+export type JobLive = Pick<MangaJob, 'id' | 'stage' | 'pause' | 'error' | 'place' | 'tried' | 'done' | 'total' | 'bytes' | 'speed' | 'file' | 'doneAt' | 'from'>;
 
 export interface JobOptions {
   /** Chapters at once, over all sources (each source keeps its own limit). */

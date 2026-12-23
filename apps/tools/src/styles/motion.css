@@ -19,10 +19,16 @@
    follow, the bar shows the name always. (By the page's own class, never `.view:has(…)`: with that, every change on any
    screen of the app had the whole screen styled again — a list of a thousand, scrolled, seven times the work.) */
 @supports (animation-timeline: view()) and (timeline-scope: --x) {
-  html:not(.pc) .anime-entry-view { timeline-scope: --title-name; }
-  html:not(.pc) .anime-entry-view > .body > .anime-head { overflow: clip; } /* (`hidden` would make the head the scroller the name is watched in) */
-  html:not(.pc) .anime-entry-view > .body > .anime-head:not(.head-stub) h2 { view-timeline: --title-name block; }
-  html:not(.pc) .anime-entry-view > .topbar > .title > :first-child { animation: title-in linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  .anime-entry-view { timeline-scope: --title-name; }
+  /* (The page's top runs under the bar, clear until then: its picture goes to the edges.) */
+  .anime-entry-view > .body { margin-top: calc(-1 * var(--th-bar)); padding-top: calc(var(--th-bar) + 10px); }
+  .anime-entry-view > .topbar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; transition: none; }
+  .anime-entry-view > .body > .anime-head:not(.head-stub) h2 { view-timeline: --title-name block; view-timeline-inset: var(--th-bar) 0px; }
+  .anime-entry-view > .topbar { animation: title-bar linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  .anime-entry-view > .topbar > .icon-btn { animation: title-bar-btn linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  .anime-entry-view > .topbar > .title > :first-child { animation: title-in linear both; animation-timeline: --title-name; animation-range: exit 0% exit 100%; }
+  @keyframes title-bar { from { background-color: transparent; } to { background-color: var(--md-surface); } }
+  @keyframes title-bar-btn { from { background-color: color-mix(in srgb, var(--md-surface) 52%, transparent); } to { background-color: transparent; } }
   @keyframes title-in { from { opacity: 0; transform: translateY(60%); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { @keyframes title-in { from { opacity: 0; } 99% { opacity: 0; } to { opacity: 1; } } }
 }
@@ -41,6 +47,5 @@
 .head-stub ~ .center, .head-stub ~ .net-box > .kc-grid-skel, .head-stub ~ .entry-wait, .head-stub ~ .entry-net .entry-wait { display: none; }
 .stub-rows { pointer-events: none; } .stub-rows[hidden] { display: none; }
 
-/* A phone's list of episodes (up to a hundred rows, each with a picture, words and buttons): only the rows near the screen are
-   laid out and painted; the rest keep the height they had, or about it, until they come near. */
-html:not(.pc) .ep-list:not(.ep-grid) > .ep-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+/* (No `content-visibility` on the rows of episodes: a title's page is drawn anew at each late answer, the new rows out of sight
+   then have a guessed height, and the list jumped by several episodes under the reader — tests/motion.cjs reads it.) */

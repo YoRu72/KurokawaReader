@@ -24,7 +24,7 @@ html[dir='rtl'] .ml-bar { padding: 2px var(--ml-pad) 2px 6px; }
 .ml-find { position: relative; flex: 1 1 auto; min-width: 0; height: 48px; border-radius: 24px; }
 /* (A Latin name typed in a right-to-left page stands at the field's far side: the room is that side's, whatever is typed.) */
 :is(.ml-host, .ml-sub, .ml-sheet) .mf-field input { text-overflow: ellipsis; } html:not([dir='rtl']) :is(.ml-host, .ml-sub, .ml-sheet) .mf-field input { padding-right: 12px !important; } html[dir='rtl'] :is(.ml-host, .ml-sub, .ml-sheet) .mf-field input { padding-left: 12px !important; }
-.ml-find .ml-x { width: 44px; height: 44px; }
+.ml-find .ml-x { width: 48px; height: 48px; }
 :is(.ml-host, .ml-sub, .ml-sheet) .mf-field input:focus-visible { box-shadow: none; }
 .ml-find input::-webkit-search-cancel-button { display: none; }
 .ml-filter { position: relative; } .ml.bare .ml-bar { justify-content: flex-end; } .ml.bare .ml-bar > :not(:last-child) { display: none; } /* (nothing to find, sort or check yet) */
@@ -39,14 +39,14 @@ html[dir='rtl'] .ml-bar { padding: 2px var(--ml-pad) 2px 6px; }
 html:not(.pc) .ml-tab { position: relative; isolation: isolate; height: 48px; padding: 0 15px; border: 0; border-radius: 19px; background: none; box-shadow: none; } html:not(.pc) .ml-tab::before { content: ''; position: absolute; inset: 5px 0; z-index: -1; border-radius: 19px; background: var(--md-surface-container-high); }
 html:not(.pc) .ml-tab.on::before { background: var(--md-secondary-container); } html:not(.pc) .ml-tab:focus-visible { outline: none; } html:not(.pc) .ml-tab:focus-visible::before { outline: 2px solid var(--md-primary); outline-offset: 1px; }
 .ml-tab > span { overflow: hidden; text-overflow: ellipsis; }
-.ml-tab small { font-size: 12.5px; font-weight: 500; opacity: .72; font-variant-numeric: tabular-nums; }
+.ml-tab small { font-size: 12.5px; font-weight: 500; opacity: .86; font-variant-numeric: tabular-nums; }
 .ml.wide .ml-bar { position: sticky; top: 0; z-index: 5; gap: 2px; padding: 8px 16px 8px 20px; background: var(--ml-page); }
 html[dir='rtl'] .ml.wide .ml-bar { padding: 8px 20px 8px 16px; }
 .ml.wide.moved .ml-bar { box-shadow: 0 1px 0 var(--ml-line); }
 .ml.wide .ml-tabs { flex: 1 1 auto; min-width: 0; margin-inline-end: 14px; }
 .ml.wide .ml-tab { min-height: 36px; padding: 0 14px; font-size: 13.5px; border-radius: 12px; }
 .ml.wide .ml-find { flex: 0 1 280px; min-width: 170px; height: 40px; margin-inline-end: 6px; border-radius: 12px; } .ml.wide .ml-find input { font-size: 14px; }
-.ml-find .ml-x { width: 36px; height: 36px; }
+.ml.wide .ml-find .ml-x { width: 36px; height: 36px; }
 .ml.wide .ml-filter[aria-pressed='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 
 /* what is going on: a check, its end, doubles joined */
@@ -54,7 +54,7 @@ html[dir='rtl'] .ml.wide .ml-bar { padding: 8px 20px 8px 16px; }
 .ml-strip { position: relative; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 6px 4px 16px; border-radius: 16px; overflow: hidden; background: var(--md-surface-container); font-weight: 550; box-sizing: border-box; }
 html[dir='rtl'] .ml-strip { padding: 4px 16px 4px 6px; }
 .ml-strip small { display: block; font-size: 12.5px; font-weight: 400; color: var(--md-on-surface-variant); }
-.ml-strip .btn { flex: none; } .ml-strip .ml-x { width: 44px; height: 44px; margin-inline-start: -8px; }
+.ml-strip .btn { flex: none; } .ml-strip .ml-x { width: 48px; height: 48px; margin-inline-start: -8px; }
 .ml-prog { position: absolute; inset: auto 0 0; height: 3px; background: var(--ml-fill); } .ml-prog::after { content: ''; position: absolute; inset: 0; background: var(--md-primary); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform var(--dur-med, .25s) linear; } html[dir='rtl'] .ml-prog::after { transform-origin: right; }
 .ml-float { position: fixed; z-index: 60; inset-inline: 16px; bottom: calc(92px + var(--safe-bottom, 0px)); max-width: 420px; margin-inline: auto; box-shadow: var(--el-3); background: var(--md-surface-container-high); color: var(--md-on-surface); font: 550 14px/1.4 var(--font-ui); } html.pc .ml-float { bottom: 24px; }
 

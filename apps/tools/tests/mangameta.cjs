@@ -58,7 +58,7 @@ const DB = `const j = (v) => (v instanceof Blob ? v : structuredClone(v)); expor
 
   /* ---- covers ---- */
   const parts = []; let c = await M.coversOf(w, { onPart: (x) => parts.push(x.length) });
-  ok('covers: every language of both catalogues, told as they come', c.covers.length > 60 && !c.failed.length && parts.length === 2 && new Set(c.covers.map((x) => x.lang)).size > 5 && new Set(c.covers.map((x) => x.from)).size === 2, [c.covers.length, parts]);
+  ok('covers: every language of both catalogues, told as they come', c.covers.length > 60 && !c.failed.length && parts.length === 3 && parts[2] === parts[1] /* (when both have answered) */ && new Set(c.covers.map((x) => x.lang)).size > 5 && new Set(c.covers.map((x) => x.from)).size === 2, [c.covers.length, parts]);
   const V = (k) => c.covers.filter(k); const sbr = await M.coversOf({ ids: {}, editions: [{ id: 'main', md: 'b30dfee3-9d1d-4e8d-bfbe-8fcabc3c96f6' }, { id: 'colour', md: '1044287a-73df-48d0-b0b2-5327f32dd651' }] });
   ok('… of every edition, each under its own name, the plain one first', sbr.covers.length === covers.sbr.data.length && sbr.covers[0].edition === 'main' && sbr.covers.filter((x) => x.edition === 'colour').length > 5 && M.coverFor(sbr.covers, '1', { langs: ['ja'], edition: 'colour' }).full.includes('1044287a'), sbr.covers.length); ok('… and the English first volume is there once', V((x) => x.edition === 'main' && x.volume === '1' && x.lang === 'en' && x.kind === 'front').length === 1);
   const key = (x) => [x.edition, x.volume, x.lang, x.kind].join('|'); ok('… where both have the same one, the first catalogue\'s stands', V((x) => x.from === 'mb' && V((y) => y.from === 'md' && key(y) === key(x)).length).length === 0 && V((x) => x.kind === 'back').length > 0);

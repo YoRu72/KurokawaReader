@@ -165,14 +165,6 @@ html.pc .sheet.lib-sheet.as-menu .sheet-body { padding: 8px 14px; }
 .p14-where svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
 .p14-alert { min-height: 48px; padding-block: 6px; }
 html.pc .p14-alert { min-height: 40px; }
-/* The episodes' tools — two or three (grid, random, AI find) — always one row of equal columns: where three would be cramped
-   (a phone), each puts its icon over its name instead of wrapping and leaving one alone on a second line. */
-.p14-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0; container: p14tools / inline-size; }
-.p14-tools .btn { min-width: 0; min-height: 48px; justify-content: center; }
-html.pc .p14-tools .btn { min-height: 40px; }
-@container p14tools (max-width: 460px) {
-  .p14-tools .btn:first-child:nth-last-child(3), .p14-tools .btn:first-child:nth-last-child(3) ~ .btn { flex-direction: column; gap: 2px; height: auto; min-height: 56px; padding: 6px 4px; font-size: 12.5px; line-height: 1.25; text-align: center; white-space: normal; border-radius: var(--sh-lg); }
-}
 .p14-grid { display: grid; gap: 4px; max-height: 60vh; overflow: auto; padding: 2px; }
 .p14-grid-row { display: grid; grid-template-columns: 40px repeat(var(--cols), minmax(44px, 1fr)); gap: 4px; align-items: center; }
 .p14-grid-col, .p14-grid-ep { font-size: 12px; text-align: center; color: var(--md-on-surface-variant); }
@@ -186,25 +178,7 @@ html.pc .p14-tools .btn { min-height: 40px; }
 /* ---- PC home: genre chips, picked for you */
 .p14-genre-row { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 8px; }
 .p14-genre-row .chip { min-height: 40px; padding: 0 16px; font-size: 14px; }
-/* P15: a title's actions — «Watch» first, then one grid of equal tonal buttons (two columns on a phone), «More» last. */
-.tv-actions { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; }
-html.pc .tv-actions { padding-inline-start: calc(16px + 120px + 16px); }
-.tv-actions .tv-watch-main { min-height: 48px; justify-content: center; }
-.tv-watch-row { display: flex; gap: 8px; } .tv-watch-row > .tv-watch-main { flex: 1; min-width: 0; } .tv-watch-row > .tv-watch-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tv-watch-row > .tv-watch-other { flex: none; min-width: 48px; min-height: 48px; padding: 0; justify-content: center; } html.pc .tv-watch-row { align-self: flex-start; }
 .stream-batches .stream-more { min-height: 48px; width: 100%; justify-content: center; } html.pc .stream-batches .stream-more { min-height: 36px; }
-.tv-act-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-html.pc .tv-act-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
-/* A title's actions (views/tvTitle.ts): no row left part-empty — two columns where narrow, where wide as many as split the
-   count evenly (--cols); an odd count gives the first button, «Rate», two places. */
-.tv-actions { container: tvacts / inline-size; }
-html.pc .tv-actions > .tv-act-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container tvacts (min-width: 720px) { html.pc .tv-actions > .tv-act-grid, html .tv-actions > .tv-act-grid { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); } }
-.tv-actions > .tv-act-grid.odd > .btn:first-child { grid-column: span 2; }
-.tv-act-grid .btn { min-height: 48px; min-width: 0; justify-content: center; padding-inline: 12px; }
-.tv-act-grid .btn .tv-act-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-html.pc .tv-actions .btn { min-height: 40px; }
-html.pc .tv-actions .tv-watch-main { justify-self: start; align-self: flex-start; min-width: 220px; }
 /* P15: the one reorder list (ui/reorder.ts) — collections and a computer's home rows. */
 .ro-handle { cursor: grab; touch-action: none; }
 .ro-row.dragging { position: relative; z-index: 2; background: var(--md-surface-container-highest); box-shadow: 0 6px 18px rgb(0 0 0 / .4); transition: none; }
@@ -387,7 +361,7 @@ html:not(.pc) .lib-queue { min-height: 48px; }
 html:not(.pc) .lib-top .lib-sorted { display: none; }
 html:not(.pc) .lib-top > .lib-sf, html:not(.pc) .lib-top > .lib-queue { flex-shrink: 1; min-width: 0; }
 html:not(.pc) .lib-top > .btn > span:not(.lib-badge) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-btn.on, .tv-act-grid .queue-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.queue-btn.on:not(.menu-tile) { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 /* (A phone: the name on two lines rather than cut after a few letters.) */
 html:not(.pc) .q-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.25; }
 
@@ -416,6 +390,7 @@ html.pc .alert-item > .icon-btn { width: 40px; height: 40px; }
 .alerts-empty svg { width: 20px; height: 20px; flex: none; }
 .alert-kinds .switch-row { min-height: 48px; padding-inline-start: 16px; font-size: 0.95em; }
 html.pc .alert-kinds .switch-row { min-height: 40px; }
+.menu-card .alert-kinds .switch-row { padding-inline: 48px 12px; }
 .hook-head { margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--md-outline-variant); font-size: 1rem; }
 .hook-state { font-weight: 600; }
 .hook-state.on { color: var(--md-primary); }
@@ -435,7 +410,7 @@ html:not(.pc) .hook-test { min-height: 48px; }
 /* (A card's «3 / 24» stands above its progress bar, not on it.) */
 .kc-pic:has(> .kc-bar) > .anime-badge { bottom: 18px; }
 /* A title's genres over the rows of its card's menu (views/tagTap.ts): one row to be pushed along on a phone, wrapped beside a mouse. */
-.tag-row { display: flex; gap: var(--tap-gap, 8px); min-height: var(--tap, 48px); padding: 0 16px 8px; margin: 0 -16px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tag-row { display: flex; flex: none; gap: var(--tap-gap, 8px); min-height: var(--tap, 48px); padding: 0 16px 8px; margin: 0 -16px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .tag-row::-webkit-scrollbar { display: none; }
 .tag-row > .chip { flex: none; }
 html.pc .tag-row { flex-wrap: wrap; overflow: visible; margin: 0; padding: 4px 8px 8px; }

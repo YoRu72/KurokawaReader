@@ -171,7 +171,7 @@ async function playHash(w: WatchTarget, s: StreamItem, startup?: Startup): Promi
     if (r?.ok) {
       // (The link failing to start is let go, so the next try asks the service again.)
       const up: Startup | undefined = startup && { ms: startup.ms, stub: startup.stub, fail: (why) => { R.dropPrepared(s, r.via, hint); return startup.fail(why); } };
-      await playUrl(w, { ...s, url: r.data.url, headers: undefined, filename: r.data.name, ...(r.data.size ? { videoSize: r.data.size } : {}) }, up, start);
+      await playUrl(w, { ...s, url: r.data.url, headers: undefined, filename: r.data.name, ...(r.data.size ? { videoSize: r.data.size, ...(s.videoSize && s.videoSize !== r.data.size ? { videoHash: undefined } : {}) } : {}) }, up, start);   // (another size: another file than the one the add-on's fingerprint is of)
       return;
     }
     start.close();
@@ -183,7 +183,7 @@ async function playUrl(w: WatchTarget, s: StreamItem, startup?: Startup, opened?
   const { openPlayer } = await import('../views/player'); const { openStart } = await import('../player/starting');
   const headers = s.headers ?? {}; const label = s.filename || s.release.title || w.title;
   const start = opened ?? openStart({ title: w.title, meta: w.meta, onCancel: () => undefined }); start.status(t('streamStarting'));
-  const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}) } as Task['meta'];
+  const meta = { ...(w.meta ?? {}), provider: s.sourceName, ...(s.filename ? { filename: s.filename } : {}), ...(s.videoSize ? { videoSize: s.videoSize } : {}), videoHash: s.videoHash } as Task['meta'];
   // (An add-on link that only redirects to the file: followed once here, so the player's seeks skip the add-on.)
   const url = await import('./playRedirect').then((m) => m.resolvePlayRedirect(s.url!, s.headers)).catch(() => s.url!);
   const inAppUrl = async () => { const S = await import('../anime/stream'); return S.playableUrl({ url, type: /\.m3u8(\?|$)/i.test(url) ? 'm3u8' : 'mp4' } as never, headers); };

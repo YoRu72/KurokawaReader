@@ -11,7 +11,9 @@ import { wireBars } from './barsAway';
 export function startPhoneNav(o: { view: () => HTMLElement | null; step: (dir: 1 | -1) => boolean; leaving: () => void }): void {
   const enabled = () => getSettings().swipeTabs !== false;
   wireHold(); tabSwipe({ enabled, view: o.view }); wireBars(o.view);
-  pageSwipe({ enabled, view: o.view, step: o.step, skip: (from, x) => !from.closest('.bottom-nav') && (x < EDGE || x > innerWidth - EDGE || !!tabsOf(o.view())) });
+  // (On a page with tabs the swipe is theirs; only the header over them still goes to the next place.)
+  const skip = (from: Element, x: number): boolean => !from.closest('.bottom-nav') && (x < EDGE || x > innerWidth - EDGE || (!from.closest('.topbar') && !!tabsOf(o.view())));
+  pageSwipe({ enabled, view: o.view, step: o.step, skip });
   document.addEventListener('click', (e) => { if ((e.target as Element).closest?.('.tabline > button:not(.on)')) o.leaving(); }, true);
   if (nativePlatform() === 'android') void import('./placeKeep').then((m) => m.keepPlace());
 }

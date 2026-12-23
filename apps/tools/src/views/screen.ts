@@ -65,7 +65,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
     const s = await plug()?.screenStatus?.().catch(() => null) ?? null; st = s;
     if (!s) { state.textContent = t('scrNoNative'); go.setAttribute('disabled', ''); return; }
     go.removeAttribute('disabled');
-    go.replaceChildren(icon(s.running ? 'close' : 'play'), s.running ? t('scrStop') : t('scrStart')); go.classList.toggle('danger', s.running);
+    go.replaceChildren(icon(s.running ? 'close' : 'play'), s.running ? t('scrStop') : t('scrStart')); go.classList.toggle('danger', !!s.running);
     state.textContent = !s.overlay ? t('scrNeedOverlay') : s.running ? t('scrRunning') : !engineReady(cfg) ? t('scrNeedEngine') : t('scrReady');
     steps.replaceChildren(
       step(s.overlay, t('scrStepOverlay'), t('scrStepOverlayHint'), 'overlay', true),
@@ -111,7 +111,7 @@ export function screenView(): HTMLElement & { dispose?: () => void } {
   // ---- on a computer: on or off, the shortcuts, working in the background ----
   async function refreshPc(): Promise<void> {
     const s = await desk()!.screenStatus().catch(() => null); setup.hidden = !s; if (!s) return;   // (no heading over nothing)
-    go.replaceChildren(icon(s.on ? 'close' : 'play'), s.on ? t('scrPcOff') : t('scrPcOn')); go.classList.toggle('danger', s.on);
+    go.replaceChildren(icon(s.on ? 'close' : 'play'), s.on ? t('scrPcOff') : t('scrPcOn')); go.classList.toggle('danger', !!s.on);
     state.textContent = !s.on ? t('scrPcIntroOff') : !engineReady(cfg) ? t('scrNeedEngine') : t('scrPcRunning', { key: s.keys.region?.acc ?? '' });
     const kind = { windows: t('scrOcrWindows'), vision: t('scrOcrVision'), tesseract: 'Tesseract', ai: t('scrEngineAi'), none: t('scrOcrNone') }[s.ocr] ?? s.ocr;
     steps.replaceChildren(

@@ -4,7 +4,7 @@ import { fold } from '../util/arNorm';
 import type { EngineManga, EngineSource } from './engine';
 import { guessLang, langTag, UNKNOWN } from './lang';
 import { cleanSynopsis } from './synopsis';
-import { adultGenres, forAdults, higher, ratingOfWords, sourceRating, tagIds, youngInText, youngOf } from './rated';
+import { adultGenres, forAdults, higher, olderOf, ratingOfWords, sourceRating, tagIds, youngInText, youngNamed, youngOf } from './rated';
 import { idsInCover, readAside } from './proofs';
 import { nameKeys, normTitle, readTitle, sameAuthors, splitNames } from './titles';
 import type { EditionId, Lang, Rating, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle, Young } from './types';
@@ -13,7 +13,7 @@ const num = (v: unknown): number | undefined => { const n = typeof v === 'number
 const id = (v: unknown): number | undefined => num(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : undefined);
 /** The set values only, so that two answers can be compared and stored small. */
-const tidy = <T extends object>(o: T): T => { for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined || o[k] === null || (Array.isArray(o[k]) && !(o[k] as unknown[]).length && !['titles', 'authors', 'synopses'].includes(k as string))) delete o[k]; return o; };
+export const tidy = <T extends object>(o: T): T => { for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined || o[k] === null || (Array.isArray(o[k]) && !(o[k] as unknown[]).length && !['titles', 'authors', 'synopses'].includes(k as string))) delete o[k]; return o; };
 function titles(list: (WorkTitle | null | undefined)[]): WorkTitle[] {
   const seen = new Set<string>(); const out: WorkTitle[] = [];
   for (const t of list) { const text = t?.text?.replace(/\s+/g, ' ').trim(); if (!t || !text) continue; const k = `${text.toLowerCase()}|${t.kind === 'main' ? t.lang ?? '' : ''}`; if (seen.has(k) || (t.kind === 'alt' && out.some((o) => o.text.toLowerCase() === text.toLowerCase()))) continue; seen.add(k); out.push({ ...t, text }); }
@@ -25,18 +25,26 @@ const people = (names: (string | null | undefined)[]): { names: string[]; alt: s
 const apartFrom = (artists: string | (string | null | undefined)[] | null | undefined, authors: string | (string | null | undefined)[] | null | undefined): string[] | undefined => { const d = people([artists ?? []].flat()).names, w = people([authors ?? []].flat()).names; return d.length && w.length && !d.some((x) => w.some((y) => nameKeys(x).some((k) => nameKeys(y).includes(k)))) ? d : undefined; };
 const synopsis = (raw: string | null | undefined, lang: Lang, from: string): Synopsis[] => { const text = cleanSynopsis(raw); return text ? [{ lang, text, from }] : []; };
 
+/** A day as every voice gives it here: '2000-11-30', '2000-11', or nothing (a year alone is `year`). */
+export function dayOf(y: unknown, m?: unknown, d?: unknown): string | undefined {
+  // (As written: «2000-11-30 (…)», «2001年4月». «2008年11月号» and «1973年48号» name an issue, not a day.)
+  if (typeof y === 'string' && m === undefined) { const x = /(\d{4})(?:\s*[-/.]\s*(\d{1,2})(?:\s*[-/.]\s*(\d{1,2}))?(?!\d)|\s*年\s*(\d{1,2})\s*月(?!\s*[号號])(?:\s*(\d{1,2})\s*日)?)/.exec(y); return x ? dayOf(Number(x[1]), Number(x[2] ?? x[4]), Number(x[3] ?? x[5])) : undefined; }
+  const [a, b, c] = [Number(y), Number(m), Number(d)]; if (!(a > 1860 && a < 2100) || !(b >= 1 && b <= 12)) return undefined; const two = (n: number): string => String(n).padStart(2, '0'); return `${a}-${two(b)}${c >= 1 && c <= 31 ? `-${two(c)}` : ''}`;
+}
+
 /* ---------- for adults? ---------- */
 const rated = (r: unknown): Rating | undefined => (r === 'pornographic' ? 'explicit' : r === 'erotica' || r === 'suggestive' || r === 'safe' ? r : undefined);
 const said = (r: Rating | undefined): boolean | undefined => (r ? forAdults(r) : undefined);
 /** (Read here, from every name and tag there is: a work keeps only some of them.) */
-const young = (names: readonly WorkTitle[], words: readonly string[], text: readonly Synopsis[]): Young | undefined => youngOf([...words, ...names.map((t) => t.text)]) ?? (text.some((s) => youngInText(s.text)) ? 'cast' : undefined);
-const marked = (f: WorkFacts, words: readonly string[]): WorkFacts => tidy<WorkFacts>({ ...f, tags: tagIds(words), young: young(f.titles, words, f.synopses) });
+const young = (f: WorkFacts, words: readonly string[]): Young | undefined => olderOf(youngOf(words), youngNamed([...f.titles.map((t) => t.text), ...(f.ref?.title ? [f.ref.title] : []), ...(f.about ?? [])], words)) ?? (f.synopses.some((s) => youngInText(s.text)) ? 'cast' : undefined);
+export const marked = (f: WorkFacts, words: readonly string[]): WorkFacts => tidy<WorkFacts>({ ...f, tags: tagIds(words), young: young(f, words) });
 
 /* ---------- AniList (type MANGA) ---------- */
 interface AlName { full?: string | null; native?: string | null; alternative?: (string | null)[] | null }
+interface AlDay { year?: number | null; month?: number | null; day?: number | null }
 export interface AlMedia {
   id: number; idMal?: number | null; title: { romaji?: string | null; english?: string | null; native?: string | null }; synonyms?: string[] | null; coverImage?: { large?: string | null; extraLarge?: string | null } | null; bannerImage?: string | null;
-  format?: string | null; status?: string | null; chapters?: number | null; volumes?: number | null; countryOfOrigin?: string | null; startDate?: { year?: number | null } | null; genres?: string[] | null; averageScore?: number | null; popularity?: number | null;
+  format?: string | null; status?: string | null; chapters?: number | null; volumes?: number | null; countryOfOrigin?: string | null; startDate?: AlDay | null; endDate?: AlDay | null; genres?: string[] | null; averageScore?: number | null; popularity?: number | null;
   isAdult?: boolean | null; tags?: ({ name: string; rank?: number | null } | null)[] | null; description?: string | null; staff?: { edges?: { role?: string | null; node?: { name?: AlName | null } | null }[] | null } | null;
   relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; isAdult?: boolean | null; genres?: string[] | null; title?: { userPreferred?: string | null; romaji?: string | null } | null; coverImage?: { large?: string | null } | null } | null }[] | null } | null;
 }
@@ -58,7 +66,7 @@ export function alFacts(m: AlMedia): WorkFacts {
     authors: [...new Set(makers.map((n) => n.full?.replace(/\s+/g, ' ').trim()).filter((x): x is string => !!x))], authorsAlt: [...new Set(makers.flatMap((n) => [n.native, ...(n.alternative ?? [])]).filter((x): x is string => !!x))],
     drawn: apartFrom(drew(/\bart\b|illustration/i), drew(/story|original/i)), year: m.startDate?.year ?? undefined, format: alFormat(m.format), origin, status: AL_STATUS[m.status ?? ''], genres: m.genres ?? undefined, synopses: synopsis(m.description, 'en', 'al'),
     cover: m.coverImage?.extraLarge ?? m.coverImage?.large ?? undefined, banner: m.bannerImage ?? undefined, adult: typeof m.isAdult === 'boolean' ? m.isAdult : undefined, rating, relations,
-    score: m.averageScore ?? undefined, popularity: m.popularity ?? undefined, chapters: num(m.chapters), volumes: num(m.volumes), longStrip: (m.tags ?? []).some((t) => t?.name === 'Long Strip' && (t.rank ?? 0) >= 50) || (origin === 'ko' && m.format !== 'NOVEL' && (m.startDate?.year ?? 0) >= 2013) || undefined,
+    score: m.averageScore ?? undefined, popularity: m.popularity ?? undefined, chapters: num(m.chapters), volumes: num(m.volumes), longStrip: (m.tags ?? []).some((t) => t?.name === 'Long Strip' && (t.rank ?? 0) >= 50) || (origin === 'ko' && m.format !== 'NOVEL' && (m.startDate?.year ?? 0) >= 2013) || undefined, began: dayOf(m.startDate?.year, m.startDate?.month, m.startDate?.day), ended: dayOf(m.endDate?.year, m.endDate?.month, m.endDate?.day),
   }, [...words, ...(m.tags ?? []).map((t) => t?.name ?? '').filter((n) => youngOf([n]))]);
 }
 
@@ -93,7 +101,10 @@ export function mdFacts(m: MdManga): WorkFacts {
 export interface MbSeries {
   id: number; state?: string; merged_with?: number | null; title?: string | null; native_title?: string | null; romanized_title?: string | null; titles?: { language: string; title: string }[] | null; authors?: string[] | null; artists?: string[] | null; description?: string | null; year?: number | null;
   status?: string | null; type?: string | null; original_language?: string | null; content_rating?: string | null; total_chapters?: string | number | null; final_volume?: string | number | null; genres?: string[] | null; cover?: { raw?: { url?: string | null } | null; x350?: { x1?: string | null } | null } | null; source?: Record<string, { id?: string | number | null } | null> | null;
+  published?: { start_date?: string | null; end_date?: string | null; start_date_is_estimated?: boolean | null; end_date_is_estimated?: boolean | null } | null; publishers?: ({ name?: string | null; type?: string | null } | null)[] | null;
 }
+/** Who publishes it in its own country: those who sell it elsewhere are many, and say little. */
+export const houses = (l: readonly ({ name?: string | null; type?: string | null } | null)[]): string[] => [...new Set(l.filter((p) => p?.type === 'Original').map((p) => p?.name?.trim()).filter((x): x is string => !!x))];
 export function mbFacts(s: MbSeries): WorkFacts {
   // (It has no word for a one-shot: one chapter, or no number, says nothing of which it is.)
   const origin = s.original_language ? langTag(s.original_language).split('-')[0] : undefined; const makers = people([...(s.authors ?? []), ...(s.artists ?? [])]);
@@ -104,18 +115,20 @@ export function mbFacts(s: MbSeries): WorkFacts {
     authors: makers.names, authorsAlt: makers.alt, drawn: apartFrom(s.artists, s.authors), year: s.year ?? undefined, format: s.type === 'novel' ? 'novel' : s.type && s.type !== 'other' && ((num(s.total_chapters) ?? 0) > 1 || num(s.final_volume) || STATUS[s.status ?? ''] === 'ongoing') ? 'manga' : undefined, origin, status: STATUS[s.status ?? ''], genres,
     synopses: synopsis(s.description, s.description ? guessLang(s.description, 'en') : 'en', 'mb'), cover: s.cover?.x350?.x1 ?? s.cover?.raw?.url ?? undefined, adult: said(rating), rating,
     longStrip: s.type === 'manhwa' || undefined, doujinshi: (s.genres ?? []).includes('doujinshi') || undefined, chapters: num(s.total_chapters), volumes: num(s.final_volume),
+    // (A day it only guessed is no day.)
+    began: s.published?.start_date_is_estimated ? undefined : dayOf(s.published?.start_date ?? undefined), ended: s.published?.end_date_is_estimated ? undefined : dayOf(s.published?.end_date ?? undefined), publishers: houses(s.publishers ?? []),
   }, genres ?? []);
 }
 
 /* ---------- a source of the engine ---------- */
 const ofPicture = (url: string | undefined): WorkFacts['shown'] => { const x = idsInCover(url); return x.al || x.md ? x : undefined; };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-/** `full`: from the entry's own page, not from a list of results. `held`: the number of its last chapter there. */
 /** The numbers a source gives for the catalogues. (MangaUpdates' is a long one there, and a short word in its addresses.) */
 function idsGiven(g: EngineManga['ids']): WorkFacts['ids'] {
   const mu = g?.mu?.trim().toLowerCase(), whole = (s: string | undefined): number | undefined => (/^[1-9]\d{0,9}$/.test(s ?? '') ? Number(s) : undefined);
   return tidy({ al: whole(g?.al), mal: whole(g?.mal), mb: whole(g?.mb), kt: whole(g?.kt)?.toString(), mu: mu && /^\d{10,14}$/.test(mu) ? BigInt(mu).toString(36) : mu && /^(?=.*[a-z])[0-9a-z]{5,9}$/.test(mu) ? mu : undefined });
 }
+/** `full`: from the entry's own page, not from a list of results. `held`: the number of its last chapter there. */
 export function sourceFacts(m: EngineManga, src: Pick<EngineSource, 'id' | 'lang' | 'warning' | 'home'>, o: { full?: boolean; firstChapter?: string; held?: number } = {}): WorkFacts {
   const lang = langTag(src.lang), given = people([m.author, m.artist]), read = readTitle(m.title, { authors: [...given.names, ...given.alt] }); // (Fans' works carry who made them in the title: «[Circle (Artist)] …».)
   const signed = people([...(read.artists ?? []), read.circle]); const makers = given.names.length ? given : signed; const site = src.warning === 'adult', genres = m.genres?.map((g) => g.trim()).filter(Boolean);

@@ -72,6 +72,7 @@ import * as SD from './seekDrag';
 import { waveBar } from './waveBar';
 import { attachRecovery } from './recoverHost';
 import { attachSkip, type SkipHost } from './skipHost';
+import { shownRate } from './shownRate';
 import { attachNext, type NextHost } from './nextHost';
 import { attachPauseOverlay, type PauseOverlay } from './pauseOverlay';
 import { watchedAt as watchedPoint, cardAt, preloadDue, carriedSleep } from './nextRules';
@@ -150,6 +151,8 @@ export function openPlayer(src: PlayerSource): void {
   let sourcesAsked = false; const preLead = (getSettings().addons.includes('debrid') && getSettings().streamPick?.streamDebridCached !== false ? 90_000 : Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000))) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
+  // (A look some seconds from now, dropped with the player: a timer left running would keep the whole closed player with it.)
+  const later = (fn: () => void, ms: number): void => { const id = window.setTimeout(fn, ms); offs.push(() => window.clearTimeout(id)); };
   // ---- state
   let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; /** (REX) each axis stretched alone; the picture's size on screen at 100 % (the pan's unit on the page). */ let scaleX = 1, scaleY = 1; let picW = 0, picH = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
@@ -196,7 +199,7 @@ export function openPlayer(src: PlayerSource): void {
     frameStep: (d) => frameStep(d), setVolume: (v) => setVolume(v), repeat: () => repeat, setRepeat: (m) => { repeat = m; updatePrefs({ repeat }); },
     lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
     canPip: () => nativePip() || !!mpv?.canPip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
-    cycleAspect: () => cycleAspect(), aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
+    cycleAspect: () => cycleAspect(), silence: () => { const on = !getPrefs().skipSilence; updatePrefs({ skipSilence: on }); quietNow(); flashText(t(on ? 'silenceOn' : 'silenceOff')); api.redraw(); }, aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
     aspects: () => allAspects(), aspect: () => aspect, aspectLabel: (a) => aspectName(a as PlayerPrefs['aspect']), setAspect: (a) => { aspect = a as PlayerPrefs['aspect']; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); },
     zoomLevel: () => zoom, zoomStep: (d) => panStep(d), clipLast: () => clipLast(), reload: () => reloadAt(),
     flip: (axis) => { if (axis === 'h') flipH = !flipH; else flipV = !flipV; applyTransform(); }, flipped: (axis) => (axis === 'h' ? flipH : flipV),
@@ -262,15 +265,13 @@ export function openPlayer(src: PlayerSource): void {
   {
     const m = src.task?.meta ?? src.meta;
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
-    if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
+    if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .pcx-pop, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
     // (The content advisory — advisory.ts —: off unless turned on; once the title first plays.)
     if (getPrefs().advisoryToast) void import('./advisory').then((a) => { if (!playerGone) offs.push(a.attachAdvisory({ root, video, src, gone: () => playerGone })); }).catch(() => undefined);
     nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1 || !!(qx && Q.after(qx)) || Q.stopAtEnd(), leave: () => { if (sleepEnds === 2) sleepEnds = 1; markLeft(true); goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = !qNav().next; } });
     nextEpBtn.hidden = !nextH.canNext() && !qNav().next; if (chrome.prevQBtn) chrome.prevQBtn.hidden = !qNav().prev;
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
-      chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
-      // (Silences of a local file — «Skip silences» —: jumped over quietly.)
-      silences: async () => { if (!src.localPath) return []; const { silenceMap, canMapSilence } = await import('./silence'); return canMapSilence() ? silenceMap(src.localPath) : []; },
+      chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => later(() => r([]), 8000))]),
       query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath, imdbId: m?.imdbId, season: m?.season }) });
     // (The intro and credits found by sound — introFind.ts —: drawn on the seek bar like the other parts.)
     // (Every known part — the file's chapters, the shared skip-times source, the sound prints, a silence — drawn on the
@@ -449,7 +450,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   async function redownload(tk: Task) {
     const E = await import('../engine'); const name = E.displayName(tk);
-    const { confirmSheet } = await import('../ui/undo'); if (!(await confirmSheet(t('redownload'), [t('confirmRedownload', { name })], t('redownload'), false))) return;
+    const { confirmSheet } = await import('../ui/askFirst'); if (!(await confirmSheet(t('redownload'), [t('confirmRedownload', { name })], t('redownload'), false))) return;
     try { const eng = E.getEngine(); goingOn = true; close(); await eng.remove(tk.id, true); await eng.add({ source: tk.source, dir: tk.dir, name: tk.kind === 'http' ? name : undefined, meta: tk.meta }); toast(t('taskAdded', { name })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   }
   // Waiting (torrentplayer's honest status): after a moment, why — what the swarm gives now, from how many peers.
@@ -552,7 +553,7 @@ export function openPlayer(src: PlayerSource): void {
     const now = fmtTime(c); if (now !== painted.now) { painted.now = now; timeNow.textContent = now; }
     // (The time left — seekDrag.ts remaining —: at the playback speed and up to the A/B loop's B, «Remaining time at the
     // playback speed»; else the file's own.)
-    if (d) { const left = (adjust: boolean) => SD.remaining({ pos: c, duration: d, speed: video.playbackRate || 1, adjust, loopEnd: abLoops && abA !== null ? abB : null });
+    if (d) { const left = (adjust: boolean) => SD.remaining({ pos: c, duration: d, speed: shownRate(video) || 1, adjust, loopEnd: abLoops && abA !== null ? abB : null });
       // («Ends at» is a clock: always at the speed.)
       const end = endsAt ? t('endsAt', { t: new Date(Date.now() + left(true) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime(left(getPrefs().speedRemaining))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
     const pct = d ? `${Math.round(((chrome.pcSeek ? chrome.pcSeek.shownAt(c) : c) / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
@@ -717,7 +718,7 @@ export function openPlayer(src: PlayerSource): void {
   let sheets: import('./thumbs').PreviewSource | null = null;
   const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chrome.pcSeek ? chrome.pcSeek.chapterLine : chapterName); bar.parentElement!.append(preview.el); } return preview; };
   // (An HDR picture — mpv says PQ or HLG — tone-mapped in its previews, or they come out grey and washed.)
-  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; if (src.localPath) { const sp = new SpriteSheets(src.localPath, video.duration, hdr); sheets = sp; void sp.start(video.currentTime, mayMakeNow); } else if (Number.isFinite(video.duration)) { const { StreamFrames } = await import('./streamFrames'); if (playerGone || sheets) return; const sf = new StreamFrames(src.url, src.headers, video.duration, hdr, mayMakeNow); sheets = sf; sf.onReady(() => { if (hoverX !== null && !playerGone) previewAt(hoverX); }); } if (preview) { preview.dispose(); preview = null; } }, 2000), { once: true });
+  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; if (src.localPath) { const sp = new SpriteSheets(src.localPath, video.duration, hdr); sheets = sp; void sp.start(video.currentTime, mayMakeNow); } else if (Number.isFinite(video.duration)) { const m = await import('./streamFrames').catch(() => null); if (!m || playerGone || sheets) return; const sf = new m.StreamFrames(src.url, src.headers, video.duration, hdr, mayMakeNow); sheets = sf; sf.onReady(() => { if (hoverX !== null && !playerGone) previewAt(hoverX); }); } if (preview) { preview.dispose(); preview = null; } }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
   // (A stream's frames are asked for on hover: until one is made — and when none can be — the time alone, as before, in
   // the pill (a computer) or the bubble; a made picture then swaps in where the pointer or the finger still is.)
@@ -965,7 +966,7 @@ export function openPlayer(src: PlayerSource): void {
    *  moment: on the side opposite the finger (a physical side, not mirrored in Arabic; REX Player's place), at the
    *  screen's edge, 56 px wide and vertically centred, clear of the centre buttons (0.27.1). `right`: drawn at the right edge. */
   function showLevel(kind: 'vol' | 'bright', v: number, right = true, maxIn?: number, note?: string) {
-    const fixed = kind === 'bright' && !!devBright?.here && devBright.fixed !== null; levelAuto.hidden = !fixed; level.classList.remove('auto');
+    const fixed = kind === 'bright' && !!devBright?.here && devBright.fixed !== null; levelAuto.hidden = !fixed; level.classList.toggle('with-auto', fixed); level.classList.remove('auto');
     const max = maxIn ?? (kind === 'vol' ? volMax() : 1.6); const shown = video.muted && kind === 'vol' ? 0 : v;
     levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = note ?? `${localDigits(Math.round(shown * 100))}%`;
     levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
@@ -1076,9 +1077,18 @@ export function openPlayer(src: PlayerSource): void {
   const titleKey = titleKeyOf(src); const tAudio = titleAudio(titleKey); let delayNow = tAudio?.delay ?? P.audioDelay; let mpvAf = ''; let mpvChan = mpvChannels(P.audioChannels); let mpvVolMax = phoneVolumeMax(P.volumeBoost);
   const others = () => { const p = getPrefs(); return p.eqOn || p.normalize || p.mono || p.balance !== 0 || delayNow > 0; };
   const soundNeeded = () => graphNeeded({ preset: getPrefs().audioPreset ?? 'normal', gain: boost, others: others() });
+  // («Skip silences» — silence.ts —: loaded once the switch is on; `quietAf`: mpv asked to measure the level.)
+  let quiet: import('./silence').SilencePlay | null = null; let quietAsked = false; let quietAf = false;
+  const holding = (): boolean => pressing || hold.on || speedLocked;
+  function quietNow(): void {
+    if (quiet) { quiet.refresh(); return; } if (!getPrefs().skipSilence || quietAsked || playerGone) return; quietAsked = true;
+    void import('./silence').then((m) => { if (playerGone) return; quiet = m.playSilences({ root, video, get: mpv ? (n) => mpv.get(n) : null, path: src.localPath, speed: () => speed, held: holding, scrubbing: () => scrubbing || gesture === 'seek', before: memoryOf(key)?.quietSaved,
+      track: () => { const a = audioTracks(); if (a) for (let k = 0; k < a.length; k++) if (a[k].enabled) return k; return 0; }, level: (on) => { if (on === quietAf) return; quietAf = on; applySound(); },
+      jump: (to) => { if (skipH) skipH.jump(to); else video.currentTime = to; }, marks: (q) => skipH?.setSilences(q), none: () => toast(`${t('skipSilence')}: ${t('silenceNone')}`) }); }).catch(() => { quietAsked = false; });
+  }
   function applySound() {
     const p = getPrefs();
-    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance, swap: channelsOf(p.audioChannels) === 'swap' }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow);
+    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance, swap: channelsOf(p.audioChannels) === 'swap', level: quietAf }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow);
       // (The channels and — the phone — the boost's ceiling, live: set only when they change, mpv opens its output again for the first.)
       const ch = mpvChannels(p.audioChannels); if (ch !== mpvChan) { mpvChan = ch; mpv.set('audio-channels', ch); }
       if (!nativePlatformIs('desktop')) { const vm = phoneVolumeMax(p.volumeBoost); if (vm !== mpvVolMax) { mpvVolMax = vm; mpv.set('volume-max', vm); if (video.volume * 100 > vm) setVolume(vm / 100); } }
@@ -1532,6 +1542,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
+  quietNow(); // (Here, not with the sound: it asks playerGone.)
   let replaced = false; // (Another app handed in a new video — player/handedIn.ts —: this one goes quietly, its caller's answer is the new one's.)
   const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom(), api, ...(pcUi ? { anchor: () => anchorOf('subs-menu') ?? anchorOf('subs') } : {}) }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
@@ -1547,7 +1558,7 @@ export function openPlayer(src: PlayerSource): void {
     const c = await import('./compat'); if (mpv || !c.compatHere() || playerGone) return;
     // (Whatever ffprobe says: a video playing a few seconds with not one frame drawn has a picture this view cannot decode.)
     const pic = () => { if (playerGone || converted) return; void import('./transcode').then((T) => { if (T.noPicture(video)) void noPictureHere(); }); };
-    window.setTimeout(pic, 5000); window.setTimeout(pic, 11000);
+    later(pic, 5000); later(pic, 11000);
     tracksFound = await c.probe(src.url).catch(() => null); if (playerGone) return;
     // (A picture this web view will not decode: the computer's ffmpeg turns it, sound and all, into one it does.)
     const T = await import('./transcode'); const why = T.pictureProblem(tracksFound?.video);
@@ -1559,7 +1570,7 @@ export function openPlayer(src: PlayerSource): void {
     }
     // (No answer from ffprobe: a video playing for a few seconds with no sound decoded is taken as one.)
     const check = () => { if (playerGone || beside) return; const n = (video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount; if (n === 0 && video.currentTime > 3 && !video.paused) void startBeside(0, ''); };
-    window.setTimeout(check, 6000); window.setTimeout(check, 12000);
+    later(check, 6000); later(check, 12000);
   }
   // ---- a picture the web view cannot decode: converted by the computer's ffmpeg (./transcode), or mpv on a phone
   let converted: import('./transcode').Converted | null = null; let pictureTried = false;
@@ -1618,7 +1629,7 @@ export function openPlayer(src: PlayerSource): void {
       balS.el];
   }
   /** Every sound setting back to its start, with Undo. */
-  function resetSound() { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal' }); setDelay(0); }; flat(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); }, flat, { scope: 'player' }); }
+  function resetSound() { const p0 = getPrefs(); const was = { eqOn: p0.eqOn, eq: [...p0.eq] as typeof p0.eq, eqPreamp: p0.eqPreamp, eqPreset: p0.eqPreset, normalize: p0.normalize, mono: p0.mono, balance: p0.balance, audioPreset: p0.audioPreset, skipSilence: p0.skipSilence, silenceWay: p0.silenceWay, silenceSpeed: p0.silenceSpeed, silenceDb: p0.silenceDb, silenceMin: p0.silenceMin }; const wasDelay = delayNow; const flat = () => { updatePrefs({ eqOn: false, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: 0, eqPreset: 'flat', normalize: false, mono: false, balance: 0, audioPreset: 'normal', skipSilence: false, silenceWay: 'fast', silenceSpeed: 2.5, silenceDb: -30, silenceMin: 1.5 }); setDelay(0); quietNow(); }; flat(); offerUndo(t('soundReset'), () => { updatePrefs({ ...was, eq: [...was.eq] as typeof was.eq }); setDelay(wasDelay); quietNow(); }, flat, { scope: 'player' }); }
   /** A track ffprobe found: played by the browser, or turned into sound beside the picture. */
   function pickProbed(x: import('./compat').Probe['audio'][number]) { const a = audioTracks(); if (converted) { converted.setTrack(x.index); return; } void import('./compat').then((c) => { if (c.audioPlayable(x.codec) && !beside && a && a.length > x.index) { for (let k = 0; k < a.length; k++) a[k].enabled = k === x.index; } else if (beside) beside.restart(x.index); else void startBeside(x.index, x.codec); }); }
   /** A track the browser lists, kept for this title. */
@@ -1635,6 +1646,7 @@ export function openPlayer(src: PlayerSource): void {
     tracks: audioRows,
     select: (id) => { const n = Number(id.slice(1)); if (id[0] === 'p') { const x = tracksFound?.audio.find((y) => y.index === n); if (x) pickProbed(x); } else pickTrack(n); },
     delay: () => delayNow, setDelay: (v) => setDelay(v), setPreset: (v) => setPreset(v), applySound: () => applySound(), resetSound: () => resetSound(),
+    silence: { changed: () => { quietNow(); api.redraw(); }, now: () => ({ saved: quiet?.saved() ?? memoryOf(key)?.quietSaved ?? 0, none: root.dataset.silenceBy === 'none' }) },
     // (mpv: the channels live, an audio file added and remembered, the delay made the default — audioExtras.ts.)
     extras: mpv ? { delay: () => delayNow, setDelay: (v) => setDelay(v), channels: () => channelsOf(getPrefs().audioChannels), setChannels: (c) => { updatePrefs({ audioChannels: c }); applySound(); },
       addAudio: async () => (await import('./extTracks')).addAudioFile(mpv, key), setDefaultDelay: () => updatePrefs({ audioDelay: delayNow }) } : undefined,
@@ -2121,6 +2133,7 @@ export function openPlayer(src: PlayerSource): void {
       if (keys.includes('seekStyle')) wave.restyle();
       if (keys.includes('repeat')) repeat = getPrefs().repeat;
       if (keys.includes('ambient')) ambientTick();
+      if (keys.includes('skipSilence') || keys.some((k) => /^silence/.test(k))) { quietNow(); drawTools(); }
       if (keys.includes('pitchCorrection')) video.preservesPitch = getPrefs().pitchCorrection;
     })));
   }
@@ -2205,11 +2218,15 @@ export function openPlayer(src: PlayerSource): void {
   function canOpenWith() { return !!window.kurokawaTools || !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.(); }
   /** A television (src/cast): the video handed over where it is with the subtitle on screen, this player closed. */
   function castTv() {
+    // (A message of this player's with a button — «Subtitle added … Change» — would lie over the televisions and outlive it.)
+    const quiet = () => document.querySelectorAll('.toast.with-action:not(.undo-snack)').forEach((e) => e.remove()); quiet();
     void Promise.all([import('../cast/devices'), import('../cast/subs')]).then(([D, U]) => D.castSheet((d) => {
       if (playerGone) return; const m = src.task?.meta ?? src.meta; const cur = S.current; const tr = S.tracks.filter((x) => x.cues.length); const sid = cur ? 0 : mpv?.sid() ?? 0;
-      const s = { src, at: video.ended ? 0 : video.currentTime, dur: video.duration, watched: watchedSent, segs: skipH?.segments() ?? [], subDelay: S.subDelay,
-        had: { list: tr.map((x) => U.tvSub(x, S.subDelay)), on: cur ? tr.indexOf(cur) : -1, stream: sid ? mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid)?.ffIndex : undefined } };
-      const at = location.hash; goingOn = true; handingOver = true; close();
+      const s = { src, at: video.ended || video.duration === Infinity ? 0 : video.currentTime, dur: video.duration, watched: watchedSent, segs: skipH?.segments() ?? [], subDelay: S.subDelay,
+        // (None at all here — or not read yet, a server's still on their way —: looked for as the television is told.)
+        had: S.tracks.length || mpv?.tracks().some((x) => x.type === 'sub') ? { list: tr.map((x) => U.tvSub(x, S.subDelay)), on: cur ? tr.indexOf(cur) : -1, stream: sid ? mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid)?.ffIndex : undefined } : undefined };
+      const at = location.hash; goingOn = true; handingOver = true; close(); quiet();
+      document.querySelector('.toast.with-action:not(.undo-snack)')?.remove(); // (Its «Change» is this player's, gone now.)
       void import('../cast/run').then((R) => R.castTo(d, s)); void import('./returnTo').then((r) => r.playerClosed({ watched: s.watched, meta: m, at }));
     }));
   }
@@ -2312,6 +2329,7 @@ export function openPlayer(src: PlayerSource): void {
     rec.stop(!goingOn);
     scr?.close(); scr = null; srvRep?.close(); srvRep = null;
     curf?.close(); curf = null;
+    if (quiet) { quiet.stop(); if (quiet.saved() >= 1) remember(key, { quietSaved: Math.round(quiet.saved()) }); quiet = null; }
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); topRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off(); if (qx) Q.setPlaying(null, history());

@@ -33,7 +33,7 @@ const S = { mode: 'ok', lat: 100, log: [] };
 async function route(r) {
   const req = r.request(); let q = null; try { q = req.method() === 'POST' ? JSON.parse(req.postData() || '{}') : null; } catch { q = null; }
   const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
-  if (!q || typeof q.query !== 'string') { S.log.push({ k: 'other', at: Date.now() }); return r.fulfill({ status: 503, headers: cors, body: '{}' }).catch(() => undefined); }
+  if (!q || typeof q.query !== 'string' || !/graphql\.anilist\.co/.test(req.url())) { S.log.push({ k: 'other', at: Date.now() }); return r.fulfill({ status: 503, headers: cors, body: '{}' }).catch(() => undefined); }
   const k = kindOf(q.query); S.log.push({ k, at: Date.now() }); await sleep(S.lat);
   if (S.mode === 'fail' && k !== 'viewer') return r.fulfill({ status: 500, headers: cors, body: JSON.stringify({ errors: [{ message: 'Internal Server Error', status: 500 }] }) }).catch(() => undefined);
   return r.fulfill({ status: 200, headers: cors, body: JSON.stringify({ data: alAnswer(q.query, q.variables || {}) }) }).catch(() => undefined);

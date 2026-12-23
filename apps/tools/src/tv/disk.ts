@@ -22,7 +22,7 @@ interface Hand { titles: Record<string, Match | 'out'>; /** One file by its path
 type Entry = { name: string; path: string; dir: boolean; size: number; mtime: number };
 
 const VIDEO = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|ogm)$/i; const SUB = /\.(srt|ass|ssa|vtt|sub)$/i;
-const MIN_SIZE = 20 << 20; const MAX_FILES = 6000; const MAX_DEPTH = 6; const FRESH = 6 * 3600e3;
+const MIN_SIZE = 20 << 20; const MAX_FILES = 20000; const MAX_DEPTH = 6; const FRESH = 6 * 3600e3;
 const IX = 'tv.disk.index', MX = 'tv.disk.match', HX = 'tv.disk.hand';
 const clean = (d: string) => d.replace(/[\\/]+$/, '');
 const inside = (p: string, d: string) => p === d || p.startsWith(`${d}/`) || p.startsWith(`${d}\\`);
@@ -47,63 +47,78 @@ let index: Index | null = null; let matches: Record<string, Match | { none: numb
 const load = (): Promise<void> => (loaded ??= Promise.all([db.getMeta<Index>(IX), db.getMeta<typeof matches>(MX), db.getMeta<Hand>(HX)]).then(([i, m, h]) => { index = i?.v === 1 ? i : null; matches = m ?? {}; hand = h ?? hand; }).catch(() => undefined));
 const changed = () => window.dispatchEvent(new CustomEvent('kt-tv-disk'));
 
-/** The videos and what lies beside them, folder by folder. */
-async function walk(dirs: string[], live: () => boolean, onDir: (n: number) => void): Promise<{ e: Entry; rel: string[]; root: string; near: Entry[]; ups: { dir: string; files: Entry[] }[] }[]> {
-  const out: { e: Entry; rel: string[]; root: string; near: Entry[]; ups: { dir: string; files: Entry[] }[] }[] = []; let seen = 0;
-  const go = async (d: string, rel: string[], root: string, ups: { dir: string; files: Entry[] }[]): Promise<void> => {
-    if (!live() || out.length >= MAX_FILES) return; let es: Entry[]; try { es = await list(d); } catch { return; }
-    onDir(++seen); const files = es.filter((e) => !e.dir && !e.name.startsWith('.')); const here = [{ dir: d, files }, ...ups];
-    for (const e of files) if (VIDEO.test(e.name) && e.size >= MIN_SIZE && !isExtra([...rel, e.name])) out.push({ e, rel: [...rel, e.name], root, near: files, ups: here });
+/** The videos and what lies beside them, folder by folder. (`near`: the folder's files and its subtitles' own folder.) */
+interface Found { e: Entry; rel: string[]; root: string; near: Entry[]; ups: Entry[][] }
+async function walk(dirs: string[], onDir: (n: number) => void): Promise<Found[]> {
+  const out: Found[] = []; let seen = 0;
+  const go = async (d: string, rel: string[], root: string, ups: Entry[][]): Promise<void> => {
+    if (out.length >= MAX_FILES) return; let es: Entry[]; try { es = await list(d); } catch { return; }
+    onDir(++seen); const files = es.filter((e) => !e.dir && !e.name.startsWith('.')); const near = [...files]; const here = [files, ...ups];
+    for (const e of files) if (VIDEO.test(e.name) && e.size >= MIN_SIZE && !isExtra([...rel, e.name])) out.push({ e, rel: [...rel, e.name], root, near, ups: here });
     // (Subtitles in a folder of their own beside the video: «Subs», «Subtitles», one folder a language or an episode.)
     if (rel.length < MAX_DEPTH) for (const e of es) if (e.dir && !/^[.$@]|^(?:System Volume Information|node_modules|Android)$/i.test(e.name)) {
-      if (/^sub(?:s|titles?)?$/i.test(e.name)) { const more: Entry[] = []; const take = async (p: string, deep: boolean) => { try { for (const x of await list(p)) { if (x.dir) { if (deep) await take(x.path, false); } else if (SUB.test(x.name)) more.push(x); } } catch { /* unreadable */ } }; await take(e.path, true); for (const o of out) if (o.near === files) o.near = [...files, ...more]; continue; }
+      if (/^sub(?:s|titles?)?$/i.test(e.name)) { const take = async (p: string, deep: boolean) => { try { for (const x of await list(p)) { if (x.dir) { if (deep) await take(x.path, false); } else if (SUB.test(x.name)) near.push(x); } } catch { /* unreadable */ } }; await take(e.path, true); continue; }
       await go(e.path, [...rel, e.name], root, here);
     }
   };
   for (const d of dirs) await go(d, [], d.split(/[\\/]/).pop() ?? '', []);
   return out;
 }
+/** What a folder holds, read once however many videos are in it: how many videos, its .nfo files by name, and the
+ *  subtitles by the video they go with. */
+interface Folder { videos: number; big: number; nfo: Map<string, Entry>; subs: Entry[]; of: Map<string, Entry[]> }
+const folders = new WeakMap<Entry[], Folder>(); const stemOf = (n: string): string => n.replace(/\.[^.]+$/, '').toLowerCase();
+function folder(es: Entry[]): Folder {
+  let f = folders.get(es); if (f) return f; const vs = es.filter((x) => VIDEO.test(x.name)); const stems = new Set(vs.map((x) => stemOf(x.name))); const subs = es.filter((x) => SUB.test(x.name)); const of = new Map<string, Entry[]>();
+  const put = (k: string, x: Entry) => { const l = of.get(k); if (!l) of.set(k, [x]); else if (l[l.length - 1] !== x) l.push(x); };
+  for (const x of subs) { const n = x.name.toLowerCase(); for (let i = 1; i < n.length; i++) if ('._ -'.includes(n[i]) && stems.has(n.slice(0, i))) put(n.slice(0, i), x); const up = x.path.toLowerCase().split(/[\\/]/).slice(-2, -1)[0]; if (up && stems.has(up)) put(up, x); }
+  f = { videos: vs.length, big: vs.filter((x) => x.size >= MIN_SIZE).length, nfo: new Map(es.filter((x) => /\.nfo$/i.test(x.name)).map((x) => [x.name.toLowerCase(), x])), subs, of }; folders.set(es, f); return f;
+}
 /** The subtitles that go with a video: all of the folder's when it holds one video only, else those that begin with its
  *  name (or lie in a folder named after it). (Harbor's rule, local_lib.rs; MIT, NOTICE.md.) */
 export function subsBeside(video: Entry, near: Entry[]): string[] {
-  const subs = near.filter((x) => SUB.test(x.name)); if (!subs.length) return [];
-  if (near.filter((x) => VIDEO.test(x.name) && x.size >= MIN_SIZE).length === 1) return subs.map((x) => x.path).slice(0, 60);
-  const stem = video.name.replace(/\.[^.]+$/, '').toLowerCase();
-  return subs.filter((x) => { const n = x.name.toLowerCase(); return (n.startsWith(stem) && /^[._ -]/.test(n.slice(stem.length))) || x.path.toLowerCase().split(/[\\/]/).slice(-2, -1)[0] === stem; }).map((x) => x.path).slice(0, 60);
+  const f = folder(near); return (f.big === 1 ? f.subs : f.of.get(stemOf(video.name)) ?? []).slice(0, 60).map((x) => x.path);
 }
 async function readNfo(path: string): Promise<Nfo | null> { try { const { readLocal } = await import('../player/files'); const b = await readLocal(path); return b && b.length < 2 << 20 ? parseNfo(new TextDecoder().decode(b)) : null; } catch { return null; } }
 
 export type Step = { at: 'folders'; n: number } | { at: 'titles'; n: number; of: number };
-let running: Promise<void> | null = null;
-/** The folders read again and what is new matched. One at a time; the titles found so far show as they come (kt-tv-disk). */
-export function scan(onStep: (s: Step) => void = () => undefined, live: () => boolean = () => true): Promise<void> {
-  return (running ??= (async () => {
-    await load(); const dirs = await scanDirs(); let tasks: Task[] = []; try { tasks = await getEngine().list(); } catch { /* none */ }
-    const found = await walk(dirs, live, (n) => onStep({ at: 'folders', n })); if (!live()) return;
-    const had = new Map((index?.files ?? []).map((f) => [f.path, f])); const nfos = new Map<string, Promise<Nfo | null>>(); const nfo = (p: string) => { let x = nfos.get(p); if (!x) { x = readNfo(p); nfos.set(p, x); } return x; };
-    // (A download still coming is not on the disk yet; one that is done says by itself which title it is.)
-    const roots = tasks.filter((x) => x.dir && !x.dir.startsWith('content:')).map((x) => ({ x, root: `${clean(x.dir!)}/${x.name}` })); const taskOf = (p: string) => roots.find((r) => inside(p.replace(/\\/g, '/'), r.root.replace(/\\/g, '/')))?.x;
-    const files: DiskFile[] = [];
-    for (const f of found) {
-      const task = taskOf(f.e.path); if (task && task.state !== 'done') continue; const tm = task?.meta as { imdbId?: string; anilistId?: number; season?: number; episode?: number } | undefined; if (tm?.anilistId) continue;
-      const n = readName(f.rel, f.root); const stem = f.e.name.replace(/\.[^.]+$/, '').toLowerCase();
-      // (Its own .nfo, its folder's movie.nfo — a lone film's folder: whatever .nfo it holds —, the show's tvshow.nfo above it.)
-      const alone = f.ups[0].files.filter((x) => VIDEO.test(x.name)).length === 1;
-      const own = f.near.find((x) => x.name.toLowerCase() === `${stem}.nfo`) ?? (n.episode !== undefined ? undefined : f.rel.length > 1 && f.near.find((x) => x.name.toLowerCase() === 'movie.nfo') || (alone ? f.near.find((x) => /\.nfo$/i.test(x.name)) : undefined)); const show = f.ups.map((u) => u.files.find((x) => x.name.toLowerCase() === 'tvshow.nfo')).find(Boolean);
-      const stamp = (own?.mtime ?? 0) + (show?.mtime ?? 0); const old = had.get(f.e.path); const subs = subsBeside(f.e, f.near);
-      if (old && old.size === f.e.size && old.mtime === f.e.mtime && (old.nfo ?? 0) === stamp && !tm?.imdbId) { files.push({ ...old, ...(subs.length ? { subs } : { subs: undefined }) }); continue; }
-      const [a, b] = await Promise.all([own ? nfo(own.path) : null, show ? nfo(show.path) : null]);
-      const said = b && (n.episode !== undefined || a?.of === 'episode') ? b : a && a.of !== 'episode' && !(a.of === 'movie' && n.episode !== undefined) ? a : null;
-      if (n.fansub && !said && !n.imdb) continue;
-      const season = a?.of === 'episode' ? a.season ?? n.season : n.season; const episode = a?.of === 'episode' ? a.episode ?? n.episode : n.episode;
-      const ids = said?.imdb || said?.tmdb ? { imdb: said.imdb, tmdb: said.tmdb, from: 'nfo' as const } : tm?.imdbId ? { imdb: tm.imdbId, from: 'task' as const } : n.imdb || n.tmdb ? { imdb: n.imdb, tmdb: n.tmdb, from: 'name' as const } : {};
-      const title = said?.title || (b?.title ?? (a?.of === 'episode' ? a.title : undefined)) || n.title; const year = said?.year ?? n.year;
-      const g = { title, year, season, episode, ...ids };
-      files.push({ path: f.e.path, name: f.e.name, size: f.e.size, mtime: f.e.mtime, key: titleKey(g), ...JSON.parse(JSON.stringify({ ...g, episodeEnd: n.episodeEnd, part: n.part, subs: subs.length ? subs : undefined, nfo: stamp || undefined })) as Omit<DiskFile, 'path' | 'name' | 'size' | 'mtime' | 'key'> });
-    }
-    if (!live()) return; index = { v: 1, at: Date.now(), files }; await db.setMeta(IX, index).catch(() => undefined); changed();
-    await matchAll((n, of) => onStep({ at: 'titles', n, of }), live);
-  })().finally(() => { running = null; }));
+let running: Promise<void> | null = null; let reading = ''; const hears = new Set<(s: Step) => void>(); const tell = (s: Step): void => hears.forEach((f) => f(s));
+const breath = (): Promise<void> => new Promise((r) => setTimeout(r));
+/** The folders read again and what is new matched; the titles found so far show as they come (kt-tv-disk). One at a time:
+ *  whoever asks while it runs waits for the same one and hears its steps, and it goes on when its page is left. Folders
+ *  chosen meanwhile are read after it. */
+export async function scan(onStep: (s: Step) => void = () => undefined): Promise<void> {
+  hears.add(onStep);
+  try { for (;;) { await (running ??= readAll().finally(() => { running = null; })); if (reading === (await scanDirs()).join('\n')) return; } } finally { hears.delete(onStep); }
+}
+async function readAll(): Promise<void> {
+  await load(); const dirs = await scanDirs(); reading = dirs.join('\n'); let tasks: Task[] = []; try { tasks = await getEngine().list(); } catch { /* none */ }
+  const found = await walk(dirs, (n) => tell({ at: 'folders', n }));
+  const had = new Map((index?.files ?? []).map((f) => [f.path, f])); const nfos = new Map<string, Promise<Nfo | null>>(); const nfo = (p: string) => { let x = nfos.get(p); if (!x) { x = readNfo(p); nfos.set(p, x); } return x; };
+  // (A download still coming is not on the disk yet; one that is done says by itself which title it is.)
+  const roots = tasks.filter((x) => x.dir && !x.dir.startsWith('content:')).map((x) => ({ x, root: `${clean(x.dir!)}/${x.name}`.replace(/\\/g, '/') })); const taskOf = (p0: string) => { const p = p0.replace(/\\/g, '/'); return roots.find((r) => inside(p, r.root))?.x; };
+  const files: DiskFile[] = [];
+  let at = 0;
+  for (const f of found) {
+    if (++at % 200 === 0) await breath();
+    const task = taskOf(f.e.path); if (task && task.state !== 'done') continue; const tm = task?.meta as { imdbId?: string; anilistId?: number; season?: number; episode?: number } | undefined; if (tm?.anilistId) continue;
+    const n = readName(f.rel, f.root); const stem = stemOf(f.e.name);
+    // (Its own .nfo, its folder's movie.nfo — a lone film's folder: whatever .nfo it holds —, the show's tvshow.nfo above it.)
+    const by = folder(f.near).nfo; const alone = folder(f.ups[0]).videos === 1;
+    const own = by.get(`${stem}.nfo`) ?? (n.episode !== undefined ? undefined : f.rel.length > 1 && by.get('movie.nfo') || (alone ? by.values().next().value : undefined)); const show = f.ups.map((u) => folder(u).nfo.get('tvshow.nfo')).find(Boolean);
+    const stamp = (own?.mtime ?? 0) + (show?.mtime ?? 0); const old = had.get(f.e.path); const subs = subsBeside(f.e, f.near);
+    if (old && old.size === f.e.size && old.mtime === f.e.mtime && (old.nfo ?? 0) === stamp && !tm?.imdbId) { files.push({ ...old, ...(subs.length ? { subs } : { subs: undefined }) }); continue; }
+    const [a, b] = await Promise.all([own ? nfo(own.path) : null, show ? nfo(show.path) : null]);
+    const said = b && (n.episode !== undefined || a?.of === 'episode') ? b : a && a.of !== 'episode' && !(a.of === 'movie' && n.episode !== undefined) ? a : null;
+    if (n.fansub && !said && !n.imdb) continue;
+    const season = a?.of === 'episode' ? a.season ?? n.season : n.season; const episode = a?.of === 'episode' ? a.episode ?? n.episode : n.episode;
+    const ids = said?.imdb || said?.tmdb ? { imdb: said.imdb, tmdb: said.tmdb, from: 'nfo' as const } : tm?.imdbId ? { imdb: tm.imdbId, from: 'task' as const } : n.imdb || n.tmdb ? { imdb: n.imdb, tmdb: n.tmdb, from: 'name' as const } : {};
+    const title = said?.title || (b?.title ?? (a?.of === 'episode' ? a.title : undefined)) || n.title; const year = said?.year ?? n.year;
+    const g = { title, year, season, episode, ...ids };
+    files.push({ path: f.e.path, name: f.e.name, size: f.e.size, mtime: f.e.mtime, key: titleKey(g), ...JSON.parse(JSON.stringify({ ...g, episodeEnd: n.episodeEnd, part: n.part, subs: subs.length ? subs : undefined, nfo: stamp || undefined })) as Omit<DiskFile, 'path' | 'name' | 'size' | 'mtime' | 'key'> });
+  }
+  index = { v: 1, at: Date.now(), files }; await db.setMeta(IX, index).catch(() => undefined); changed();
+  await matchAll((n, of) => tell({ at: 'titles', n, of }));
 }
 export const scanning = (): boolean => !!running;
 
@@ -118,17 +133,20 @@ async function find(f: DiskFile): Promise<Match | null> {
   const c = (await ask(f.title, f.year)) ?? (f.year ? await ask(`${f.title} ${f.year}`) : null);
   return c?.ids.imdb && c.kind !== 'anime' ? { id: c.ids.imdb, type: c.kind, name: c.title, poster: c.cover, ...(c.year ? { year: String(c.year) } : {}), by: 'search', at: Date.now() } : null;
 }
-async function matchAll(onStep: (n: number, of: number) => void, live: () => boolean): Promise<void> {
+async function matchAll(onStep: (n: number, of: number) => void): Promise<void> {
   const firsts = new Map<string, DiskFile>(); for (const f of index?.files ?? []) if (!firsts.has(f.key)) firsts.set(f.key, f);
   // (One not found is asked again after three days; a page once found stays, until it is corrected.)
   const todo = [...firsts.values()].filter((f) => { const m = matches[f.key]; return !hand.titles[f.key] && !(m && ('id' in m || Date.now() - m.none < 3 * 86400e3)); });
-  let at = 0, done = 0, failed = 0; const one = async (): Promise<void> => { while (at < todo.length && live() && failed < 6) { const f = todo[at++]; try { matches[f.key] = (await find(f)) ?? { none: Date.now() }; failed = 0; } catch { failed++; /* the net: asked again next time */ } onStep(++done, todo.length); if (done % 8 === 0) { await db.setMeta(MX, matches).catch(() => undefined); changed(); } } };
+  let at = 0, done = 0, failed = 0; const one = async (): Promise<void> => { while (at < todo.length && failed < 6) { const f = todo[at++]; try { matches[f.key] = (await find(f)) ?? { none: Date.now() }; failed = 0; } catch { failed++; /* the net: asked again next time */ } onStep(++done, todo.length); if (done % 8 === 0) { await db.setMeta(MX, matches).catch(() => undefined); changed(); } } };
   await Promise.all([one(), one(), one(), one()]);
-  for (const k of Object.keys(matches)) if (!firsts.has(k)) delete matches[k];
+  // (What is not there now may be on a drive that is unplugged: its page is remembered, up to a few thousand of them.)
+  const gone = Object.keys(matches).filter((k) => !firsts.has(k)); let spare = Object.keys(matches).length - 5000; for (const k of gone) if ('none' in matches[k] || spare-- > 0) delete matches[k];
   await db.setMeta(MX, matches).catch(() => undefined); changed();
 }
 /** Read again in the background when the last look is old (only once folders were looked at before). */
 export async function refreshStale(): Promise<void> { await load(); if (index && canScan() && Date.now() - index.at > FRESH) await scan().catch(() => undefined); }
+/** A file found gone when it was to be played: not offered again. */
+export async function forget(paths: string[]): Promise<void> { await load(); if (!index) return; const out = new Set(paths); index = { ...index, files: index.files.filter((f) => !out.has(f.path)) }; await db.setMeta(IX, index).catch(() => undefined); changed(); }
 export async function scannedAt(): Promise<number> { await load(); return index?.at ?? 0; }
 
 /** Every title on the disk: the files of one page together, whatever their names say. */
@@ -149,7 +167,7 @@ export async function filesOf(id: string, tasks: Task[] = []): Promise<DiskFile[
 }
 /** A show's files by «season:episode», each episode's versions the best first; a double episode under both. */
 export function byEpisode(files: DiskFile[]): Map<string, DiskFile[]> {
-  const m = new Map<string, DiskFile[]>(); for (const f of files) if (f.episode !== undefined) for (let e = f.episode; e <= Math.min(f.episodeEnd ?? f.episode, f.episode + 9); e++) { const k = `${f.season ?? 1}:${e}`; m.set(k, [...(m.get(k) ?? []), f]); }
+  const m = new Map<string, DiskFile[]>(); for (const f of files) if (f.episode !== undefined) for (let e = f.episode; e <= Math.min(f.episodeEnd ?? f.episode, f.episode + 9); e++) { const k = `${f.season ?? 1}:${e}`; const l = m.get(k); if (l) l.push(f); else m.set(k, [f]); }
   for (const [k, v] of m) m.set(k, sortVersions(v)); return m;
 }
 export const versionsOf = (files: DiskFile[]): DiskFile[] => sortVersions(files.filter((f) => !f.part || f.part === 1));

@@ -29,6 +29,9 @@
       { "op": "visited", "url": "https://b.example/", "title": "Bee", "again": true }, { "op": "visited", "url": "https://b.example/", "title": "" }, { "op": "visited", "url": "https://c.example/", "title": "C" },
       { "op": "forget", "url": "https://c.example/" }, { "op": "forgetSite", "site": "a.example" } ],
     "want": { "history": [ { "url": "https://b.example/", "title": "Bee", "at": 1000, "n": 2 } ] } },
+  { "name": "history taken away and put back: what came since stays, an address once, by its time", "ops": [ { "op": "visited", "url": "https://a.example/", "title": "A" }, { "op": "clearHistory" }, { "op": "visited", "url": "https://b.example/", "title": "B" },
+      { "op": "putHistory", "list": [ { "url": "https://c.example/", "title": "C", "at": 2000, "n": 1 }, { "url": "https://b.example/", "title": "old", "at": 900, "n": 4 }, { "url": "https://a.example/", "title": "A", "at": 800, "n": 2 }, { "url": "" } ] } ],
+    "want": { "history": [ { "url": "https://c.example/", "title": "C", "at": 2000, "n": 1 }, { "url": "https://b.example/", "title": "B", "at": 1000, "n": 1 }, { "url": "https://a.example/", "title": "A", "at": 800, "n": 2 } ] } },
   { "name": "closed tabs: the last first, one opened again", "ops": [
       { "op": "closed", "tab": { "url": "https://a.example/", "title": "A" } }, { "op": "closed", "tab": { "url": "https://b.example/", "title": "B" } }, { "op": "closed", "tab": { "url": "https://c.example/", "title": "C" } }, { "op": "closed", "tab": { "url": "" } },
       { "op": "reopened", "i": 1 }, { "op": "reopened", "i": 9 } ],

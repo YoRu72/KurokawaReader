@@ -333,12 +333,12 @@ async function page() {
       await p.reload(); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__calls = []; });
       await streamFrom(p, 'Made-up Clip.mkv'); await p.waitForSelector('.kt-player video.kt-video', { timeout: 15000 });
       await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 2.2, null, { timeout: 15000 });
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.keyboard.press('Escape');
       await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });
       await p.waitForFunction(() => document.querySelector('.kt-video').currentTime > 2, null, { timeout: 10000 });
       ok('chooser cancelled from inside the app\'s player: it reopens where it was, the stream not let go', !(await p.evaluate(() => window.__calls.some((c) => c[0] === 'streamDone'))));
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.click('.ext-chooser [data-way="out"]');
       await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'extPlayerStart'), null, { timeout: 10000 });
       const atStart = await p.evaluate(() => window.__calls.map((c) => c[0]));
@@ -352,7 +352,7 @@ async function page() {
       await p.waitForSelector('.kt-player', { state: 'detached' }).catch(() => undefined);
       await p.goto(base); await p.waitForSelector('.task-card'); await p.evaluate(() => { window.__calls = []; window.__failStart = true; });
       await streamFrom(p, 'Made-up Clip.mkv'); await p.waitForSelector('.kt-player video.kt-video', { timeout: 15000 });
-      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('button', { name: OPENWITH }).click();
+      await p.click('.kt-top button[data-icon="more"]'); await p.getByRole('menuitem', { name: OPENWITH }).click();
       await p.waitForSelector('.ext-chooser [data-way="out"]'); await p.click('.ext-chooser [data-way="out"]');
       await p.waitForSelector('.ext-error', { timeout: 10000 }); await p.click('.ext-error .btn.primary');
       await p.waitForSelector('.kt-player video.kt-video', { timeout: 10000 });

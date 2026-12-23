@@ -1265,8 +1265,26 @@ impl Engine {
             ("addUri", vec![json!([link]), opts])
         };
         self.call("removeDownloadResult", vec![json!(id)])?;
-        self.call(method, params)?;
+        if let Err(e) = self.call(method, params.clone()) {
+            // (Refused with what it had: added with its place alone — it is off aria2's list by now, and would be gone.)
+            let mut plain = params;
+            if let Some(Value::Object(o)) = plain.last_mut() {
+                o.retain(|k, _| matches!(k.as_str(), "gid" | "dir" | "out" | "continue" | "header"));
+            }
+            self.call(method, plain).map_err(|_| e)?;
+        }
         Ok(())
+    }
+
+    /// Every download aria2 knows; None when it does not answer.
+    fn statuses(&self) -> Option<Vec<ec::Status>> {
+        let mut out = Vec::new();
+        for (m, p) in [("tellActive", vec![]), ("tellWaiting", vec![json!(0), json!(1000)]), ("tellStopped", vec![json!(0), json!(1000)])] {
+            if let Value::Array(xs) = self.call(m, p).ok()? {
+                out.extend(xs.iter().map(status_of));
+            }
+        }
+        Some(out)
     }
 
     pub fn remove(&self, id: &str, delete_files: bool) -> Result<(), String> {
@@ -1298,15 +1316,14 @@ impl Engine {
         let _ = self.call("removeDownloadResult", vec![json!(id)]);
         if delete_files {
             if let Some(s) = &st {
-                for f in s.files.iter() {
-                    if f.path.is_empty() {
-                        continue;
-                    }
-                    let p = Path::new(&f.path);
+                // (A torrent may be here twice, for different files of it: what the other one took stays.)
+                let others = if s.info_hash.is_some() { self.statuses() } else { Some(Vec::new()) };
+                for path in ec::files_to_delete(s, others.as_deref()) {
+                    let p = Path::new(&path);
                     if p.exists() {
                         let _ = fs::remove_file(p);
                     }
-                    let a = PathBuf::from(format!("{}.aria2", f.path));
+                    let a = PathBuf::from(format!("{}.aria2", path));
                     if a.exists() {
                         let _ = fs::remove_file(&a);
                     }

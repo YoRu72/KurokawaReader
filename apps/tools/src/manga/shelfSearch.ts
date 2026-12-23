@@ -6,15 +6,17 @@
 // Apache License 2.0 (NOTICE.md). Added: words folded (accents, Arabic forms and digits), more fields, ranges, a limit
 // to how deep brackets go.
 import { fold } from '../util/arNorm';
+import { hanForms } from './han';
 import type { ShelfRow } from './shelf';
 import { kindsNamed } from './shelf';
+import { heard } from './sound';
 
 type Test = (r: ShelfRow) => boolean;
 const FIELDS: Record<string, string> = { title: 'title', author: 'author', artist: 'author', description: 'desc', desc: 'desc', synopsis: 'desc', genre: 'tag', tag: 'tag', source: 'source', src: 'source', notes: 'note', note: 'note', language: 'lang', lang: 'lang', source_id: 'sourceId', sourceid: 'sourceId', src_id: 'sourceId', srcid: 'sourceId', type: 'kind', status: 'status', category: 'cat', cat: 'cat' };
 const COUNTS: Record<string, string> = { id: 'id', added: 'added', fetchinterval: 'every', fi: 'every', interval: 'every', nextupdate: 'next', nu: 'next', next: 'next', unread: 'unread', read: 'read', total: 'total', chapters: 'total', year: 'year', score: 'score', downloaded: 'downloaded', checked: 'checked', opened: 'opened' };
 const DATES = new Set(['added', 'next', 'checked', 'opened']);
 
-type Token = { t: '(' | ')' | '-' | '||' | '&&' } | { t: 'word'; v: string } | { t: 'field'; f: string; op: string; v: string };
+type Token = { t: '(' | ')' | '-' | '||' | '&&' } | { t: 'word'; v: string; /** Between quotes. */ q?: true } | { t: 'field'; f: string; op: string; v: string };
 const LEX = /(\()|(\))|(-(?![\s,،]))|(\|\|)|(&&)|([A-Za-z_][A-Za-z0-9_]*)(>=|<=|>|<|=|:)(?:"([^"]*)"|'([^']*)'|([^\s,،()]+))|"([^"]*)"|'([^']*)'|([^\s,،()]+)|[\s,،]+/gu;
 export const QUERY_MAX = 500; const DEPTH = 20;
 function lex(q: string): Token[] {
@@ -22,7 +24,7 @@ function lex(q: string): Token[] {
   for (const m of q.slice(0, QUERY_MAX).matchAll(LEX)) {
     if (m[1]) out.push({ t: '(' }); else if (m[2]) out.push({ t: ')' }); else if (m[3]) out.push({ t: '-' }); else if (m[4]) out.push({ t: '||' }); else if (m[5]) out.push({ t: '&&' });
     else if (m[6]) out.push({ t: 'field', f: m[6], op: m[7], v: m[8] ?? m[9] ?? m[10] ?? '' });
-    else { const v = m[11] ?? m[12] ?? m[13]; if (v) out.push({ t: 'word', v }); }
+    else { const v = m[11] ?? m[12] ?? m[13]; if (v) out.push({ t: 'word', v, ...(m[13] ? {} : { q: true as const }) }); }
   }
   return out;
 }
@@ -45,8 +47,14 @@ export function shelfQuery(q: string): Test | null {
   return parts.length ? (r) => parts.every((f) => f(r)) : null;
 }
 
+/** The same words by their sound (sound.ts), for works that `shelfQuery` did not find: only when nothing but plain words
+ *  was typed. What stands between quotes is wanted letter for letter. */
+export function shelfSound(q: string): Test | null {
+  const ts = lex(q); if (!ts.every((t) => t.t === 'word' && !t.q)) return null; const f = heard(ts.map((t) => (t.t === 'word' ? t.v : '')).join(' ')); return f && ((r) => f(r.sounds()));
+}
+
 /** A plain word: in a name, an author, a tag, the kind, a source's name, the note, the synopsis. */
-function word(v: string): Test | null { const w = fold(v); return w ? (r) => r.words().includes(w) || r.synopsis().includes(w) : null; }
+function word(v: string): Test | null { const w = hanForms(fold(v)); return w[0] ? (r) => w.some((x) => r.words().includes(x) || r.synopsis().includes(x)) : null; }
 function field(name: string, op: string, v: string): Test | null {
   const key = name.toLowerCase(); const cmp = op !== ':';
   if (!cmp && FIELDS[key]) return text(FIELDS[key], v);
@@ -54,11 +62,11 @@ function field(name: string, op: string, v: string): Test | null {
   return word(`${name}${op}${v}`);
 }
 function text(f: string, v: string): Test | null {
-  const w = fold(v); if (!w) return null; const has = (xs: readonly string[]): boolean => xs.some((x) => fold(x).includes(w));
+  const w = fold(v); if (!w) return null; const forms = hanForms(w), has = (xs: readonly string[]): boolean => xs.some((x) => { const l = hanForms(fold(x)); return forms.some((f) => l.some((y) => y.includes(f))); });
   switch (f) {
     case 'title': return (r) => has(r.entry.work.titles.map((t) => t.text));
     case 'author': return (r) => has(r.entry.work.authors);
-    case 'desc': return (r) => r.synopsis().includes(w);
+    case 'desc': return (r) => forms.some((f) => r.synopsis().includes(f));
     // (A tag is named whole, as in the filters: «art» is not «martial arts».)
     case 'tag': return (r) => (r.entry.work.genres ?? []).some((g) => fold(g) === w);
     case 'source': return (r) => has(r.sourceNames);

@@ -117,15 +117,15 @@ const fakeMpv = (props = {}) => { const log = []; return { log, props, set: (k, 
   const kt = read('native/android/KtMpv.java'); const packs = read('native/android/KtPacks.java'); const plug = read('native/android/KtPlugin.java'); const ov = read('native/android/overlay.mjs');
   ok('KtMpv: the profile and Vulkan taken when mpv is made (KtMpvPure; Vulkan only with a 1.3 driver)', /KtMpvPure\.profile\(opt\.optString\("kt-profile", "fast"\)\)/.test(kt) && /KtMpvPure\.gpuContext\(opt\.optBoolean\("kt-vulkan", false\), Build\.VERSION\.SDK_INT, [^\n]*FEATURE_VULKAN_HARDWARE_VERSION, 0x403000\)\)/.test(kt) && /ensure\(a, opt\)/.test(kt));
   ok('KtPacks: «shaders» valid, unpacked into files/, no youtubedl-android side', /SHADERS\.equals\(name\)/.test(packs) && /KtMpvPure\.unpackShaders\(in, shaderDir\(ctx\)\)/.test(packs) && /if \(own\(name\)\) return;/.test(packs));
-  ok('KtPlugin: the shaders pack\'s state and folder; the codec list', /KtPacks\.SHADERS \}\)/.test(plug) && /o\.put\("dir", KtPacks\.shaderDir/.test(plug) && /@PluginMethod public void mpvCodecs/.test(plug));
+  ok('KtPlugin: the shaders pack\'s state and folder; the codec list', /for \(String n : new String\[\] \{[^}]*\bKtPacks\.SHADERS\b[^}]*\}\)[^\n]*KtPacks\.installed\(getContext\(\), n\)/.test(plug) && /o\.put\("dir", KtPacks\.shaderDir/.test(plug) && /@PluginMethod public void mpvCodecs/.test(plug));
   ok('the overlay ships KtMpvPure.java', /'KtMpvPure\.java'/.test(ov));
   ok('the computer\'s shell allows audio-add (and still no script)', /"audio-add", "audio-remove"\]/.test(read('core/kt-core/src/mpvrules.rs')));
-  ok('packs: the phone lists the shaders pack', /'mpv', \.\.\.\(gifPackHere\(\) \? \['gif' as PackName\] : \[\]\), 'shaders'\]/.test(read('src/packs.ts')));
+  ok('packs: the phone lists the shaders pack', /plug\(\) \? \['python', 'ffmpeg', 'mpv',[^\n]*: \[\]\), 'shaders'[,\]]/.test(read('src/packs.ts')));
   // ---- strings
   const langs = ['en', 'ar', 'ja', 'ko', 'zh'].map((l) => [l, read(`src/i18n/${l}.ts`)]);
   const need = ['audioChannelsAll', 'audioChannelsMono', 'audioChannelsSwap', 'audioAddFile', 'audioAdded', 'audioAddFailed', 'setAsDefault', 'audioDelayDefaultSet', 'syncAssist', 'syncAssistHint', 'syncHeard', 'syncSpotted', 'debandNone', 'debandCpu', 'debandGpu', 'deband_debandIterations', 'deband_debandGrain', 'a4kOff', 'a4kLight', 'a4kBalanced', 'a4kHigh', 'a4kTooBig', 'hdrTone', 'hdrGamut', 'hdrTone_reinhard', 'hdrGamut_jedypod', 'mpvProfile', 'mpvProfile_low_latency', 'decVulkan', 'codecsTitle', 'codecsHwOnly', 'inputConf', 'inputConfHintPc', 'luaOn', 'luaRun', 'luaOffNext', 'shGroupHintPhone'];
   const missing = langs.flatMap(([l, s]) => need.filter((k) => !new RegExp(`[{ ,]${k}: "`).test(s)).map((k) => `${l}:${k}`));
   ok('every new string in en, ar, ja, ko and zh', missing.length === 0, missing);
-  ok('no credit or mention of the other player in the strings', !langs.some(([, s]) => /REX|mpvex/i.test(s.slice(s.indexOf('Audio menu and mpv engine options')))));
+  ok('no credit or mention of the other player in the strings', !langs.some(([, s]) => [...s.matchAll(/"((?:[^"\\]|\\.)*)"/g)].some((m) => /\brex\b|mpvex/i.test(m[1]))));
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

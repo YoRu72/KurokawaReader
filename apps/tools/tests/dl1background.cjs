@@ -27,8 +27,8 @@ const LABEL = { en: 'Keep running in the background', ar: 'العمل في ال�
         window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
         return;
       }
-      const b = { platform: 'desktop', available: true, os: o.os, list: async () => tasks, defaultDir: async () => '/home/w/Downloads', freeSpace: async () => 5e11, onTasks: (cb) => { cb(tasks); return () => {}; }, on: () => () => {},
-        desktopPrefs: async (x) => { window.__prefs.push(x); return {}; }, onShell: (cb) => { window.__shell = cb; return () => {}; },
+      const shell = []; const b = { platform: 'desktop', available: true, os: o.os, list: async () => tasks, defaultDir: async () => '/home/w/Downloads', freeSpace: async () => 5e11, onTasks: (cb) => { cb(tasks); return () => {}; }, on: () => () => {},
+        desktopPrefs: async (x) => { window.__prefs.push(x); return {}; }, onShell: (cb) => { shell.push(cb); window.__shell = (m) => shell.forEach((f) => f(m)); return () => {}; }, // (as bridge.js: every listener hears — src/check/all.ts listens too)
         pause: async (id) => { window.__eng.push(['pause', id]); }, resume: async (id) => { window.__eng.push(['resume', id]); } };
       window.kurokawaTools = new Proxy(b, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : async () => undefined) });
     }, { o, lang });

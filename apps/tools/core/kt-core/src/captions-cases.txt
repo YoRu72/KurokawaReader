@@ -1,0 +1,7 @@
+# Automatic captions whose lines roll (each cue says the last line again): the cues in, the cues out. The computer's
+# (captions.rs) and the phone's (KtVideoFiles.java) both run these. A cue: start ms - end ms : line / line. «_»: an empty line. «=»: left alone.
+0-2000:_ / hello there ; 2000-2010:hello there / _ ; 2010-4000:hello there / this is a test ; 4000-4010:this is a test / _ ; 4010-6000:this is a test / of the captions | 0-2010:hello there ; 2010-4010:this is a test ; 4010-6000:of the captions
+0-1000:one ; 1000-2000:one / two ; 2000-3000:two / three ; 3000-4000:three / four ; 4000-5000:four / five | 0-1000:one ; 1000-2000:two ; 2000-3000:three ; 3000-4000:four ; 4000-5000:five
+0-1000:مرحبا ; 1000-2000:مرحبا / بكم ; 2000-3000:بكم / جميعا ; 3000-4000:جميعا / اليوم ; 9000-9500:اليوم | 0-1000:مرحبا ; 1000-2000:بكم ; 2000-3000:جميعا ; 3000-4000:اليوم ; 9000-9500:اليوم
+0-1000:No. ; 1500-2000:No. ; 3000-4000:Why not? ; 5000-6000:Because. ; 7000-8000:I see. ; 9000-9900:Good. | =
+0-1000:A line / and another ; 1200-2000:Something else ; 2500-3000:The end of it | =

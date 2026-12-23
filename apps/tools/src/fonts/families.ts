@@ -2,9 +2,9 @@
 // scripts, weights, size, when it was last drawn), searched by every name it has, narrowed by kind, script and place,
 // and sorted; the copies that can go and the fetched ones nobody has drawn for long. Pure; tests/fontspagelogic.cjs.
 import type { ShelfFont, ShelfPlace } from '../player/fontNet/shelf';
-import type { ScriptName } from '../player/fontNet/facts';
-import type { AnyKind, Hand, Look } from '../player/fontNet/kind';
-import { isBlocked } from '../player/fontNet/normalise';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
+import type { AnyKind, Hand, Look } from '../../../../shared/font-ts/kind';
+import { isBlocked } from '../../../../shared/font-ts/normalise';
 
 export interface Family {
   key: string; name: string; /** Every name any of its files goes by. */ names: string[]; /** Lightest upright first. */ files: ShelfFont[];

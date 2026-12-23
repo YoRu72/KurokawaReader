@@ -120,7 +120,7 @@ function modelTranslate(system, text) {
   ok('the mis-picked term shown as not written in Arabic', /Not written in Arabic/.test(await p.textContent('.gloss-row[data-id="tk-ar"]')));
   await p.fill('.gloss-search', 'Old Gate'); await p.waitForSelector('.gloss-hit[data-id="old1"]');   // (the search: the whole folder; a result opens its row)
   await p.click('.gloss-hit[data-id="old1"]'); await p.waitForSelector('.gloss-row[data-id="old1"]');
-  ok('the old term shown with its language not set', /Language not set/.test(await p.$eval('.gloss-row[data-id="old1"] .gloss-lang', (e) => e.selectedOptions[0]?.textContent)));
+  ok('the old term shown with its language not set', /Language not set/.test(await p.$eval('.gloss-row[data-id="old1"] .gloss-lang', (e) => e.textContent)));
   await p.click('.gloss-back'); await p.click('.gloss-file[data-kind="person"]'); await p.waitForSelector('.gloss-row[data-id="tk-ar"]');
   await p.click('.gloss-row[data-id="tk-ar"] button[aria-label="Retranslate this entry"]');
   await p.waitForSelector('.gloss-retr-sheet .gloss-retr-prompt');

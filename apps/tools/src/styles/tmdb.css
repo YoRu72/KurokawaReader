@@ -1,5 +1,5 @@
 /* The film and series database's extras (views/tvTmdb.ts and its pages): cast cards,
-   view, where to watch, scores, the person and episode pages, Discover's rows for you and the discovery queue. */
+   where to watch, scores, the person and episode pages, Discover's rows for you and the discovery queue. */
 
 /* ---- people: a photo, the name, the part; sideways on a phone, the same row on a computer */
 .tm-people-row { display: flex; gap: 12px; overflow-x: auto; padding-block: 4px 8px; scroll-snap-type: x proximity; }
@@ -29,9 +29,6 @@ html.pc .tm-face { width: 96px; height: 96px; }
 .tm-score.t-mid { background: color-mix(in srgb, var(--md-on-surface-variant) 22%, transparent); }
 .tm-score.t-poor { background: color-mix(in srgb, #d33b3b 26%, transparent); }
 
-/* ---- the episode order (arcs) */
-.tm-order { align-items: center; gap: 6px; margin-block: 4px; }
-.tm-order .label { margin: 0; margin-inline-end: 4px; }
 
 /* ---- a person's page */
 .tm-page { padding-bottom: 32px; }

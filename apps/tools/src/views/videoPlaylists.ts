@@ -12,6 +12,7 @@ import { t, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import { ktPlugin } from '../native';
 import { pk } from '../library/profiles';
+import { isVideoHost } from '../video/ytdlp';
 import * as P from '../video/playlists';
 import * as Big from '../video/bigLists';
 import type { PlItem, Playlist } from '../video/playlists';
@@ -191,11 +192,11 @@ function autoSheet(): void {
   sh.body.append(sw(t('plRecentlyAdded'), t('plRecentlyAddedHint'), on.recent, (x) => P.setAutoOn({ recent: x })), sw(t('plMostPlayed'), t('plMostPlayedHint'), on.most, (x) => P.setAutoOn({ most: x })));
 }
 
-/** «Add to playlist»: one of the person's lists, or a new one. */
-export function addToPlaylistSheet(items: PlItem[], at?: Event): void {
+/** «Add to playlist»: one of the person's lists, or a new one. `done`: once they are in it (a sheet only closed calls nothing). */
+export function addToPlaylistSheet(items: PlItem[], at?: Event, done?: () => void): void {
   const sh = openSheet(t('plAddTo'), t('close'), { at });
   const mine = P.playlists().filter((p) => p.kind === 'user');
-  const put = (p: Playlist) => { const n = P.addToPlaylist(p.id, items); toast(n ? t('plAdded', { name: p.name }) : t('plAlready', { name: p.name })); };
+  const put = (p: Playlist) => { const n = P.addToPlaylist(p.id, items); toast(t(P.addedSay(n, items.length), { name: p.name, n: localDigits(n), m: localDigits(items.length - n), of: localDigits(items.length) })); done?.(); };
   sh.body.append(h('div', { class: 'dest-list' },
     ...mine.map((p) => h('button', { type: 'button', class: 'dest-row pl-add-row', onclick: () => { sh.close(); put(p); } }, icon('list'), h('span', { class: 'grow', dir: 'auto' }, p.name), h('small', { class: 'src' }, localDigits(p.items.length)))),
     h('button', { type: 'button', class: 'dest-row pl-new-row', onclick: () => { sh.close(); nameSheet(t('plNew'), '', (n) => { const p = P.createPlaylist(n); put(p); }); } }, icon('plus'), h('span', { class: 'grow' }, t('plNew')))));
@@ -228,7 +229,10 @@ async function refreshM3u(p: Playlist): Promise<void> {
 }
 
 /* ---------- «Play a link» ---------- */
+const linkKind = (u: string) => P.linkKind(u, isVideoHost);
 async function playLink(u: string): Promise<void> {
+  // (A video site's page is never played, only downloaded: the owner's rule.)
+  if (linkKind(u) === 'page') { const { addSheet } = await import('./add'); addSheet(u, { video: true }); return; }
   P.pushLink(u);
   const { openPlayer } = await import('./player'); await openPlayer(u, P.linkName(u));
 }
@@ -236,16 +240,22 @@ export function playLinkSheet(): void {
   const sh = openSheet(t('plLink'), t('close'));
   const input = h('input', { type: 'url', dir: 'ltr', class: 'pl-link-in', placeholder: 'https://… · rtsp://… · .m3u8', autocapitalize: 'off', spellcheck: 'false', 'aria-label': t('plLinkUrl') }) as HTMLInputElement;
   const mark = h('span', { class: 'pl-link-mark', role: 'img' });
-  const go = h('button', { type: 'button', class: 'btn primary', disabled: true, onclick: () => { const u = input.value.trim(); if (!P.linkValid(u)) return; sh.close(); void playLink(u); } }, icon('play'), t('play')) as HTMLButtonElement;
-  const check = () => { const u = input.value.trim(); const ok = P.linkValid(u); go.disabled = !ok; mark.replaceChildren(u ? icon(ok ? 'check' : 'alert') : h('span')); mark.className = 'pl-link-mark' + (u ? (ok ? ' ok' : ' bad') : ''); mark.setAttribute('aria-label', u ? t(ok ? 'plLinkOk' : 'plLinkBad') : ''); note.textContent = u && !ok ? t('plLinkBad') : ''; };
+  const go = h('button', { type: 'button', class: 'btn primary', disabled: true, onclick: () => { const u = input.value.trim(); if (!P.linkValid(u)) return; sh.close(); void playLink(u); } }) as HTMLButtonElement;
   const note = h('small', { class: 'src pl-link-note', 'aria-live': 'polite' });
+  const check = () => {
+    const u = input.value.trim(); const kind = u ? linkKind(u) : null; const ok = kind === 'play', page = kind === 'page', bad = kind === 'bad';
+    go.disabled = !ok && !page; go.replaceChildren(icon(page ? 'download' : 'play'), t(page ? 'addStart' : 'play'));
+    mark.replaceChildren(ok || bad ? icon(ok ? 'check' : 'alert') : h('span')); mark.className = 'pl-link-mark' + (ok ? ' ok' : bad ? ' bad' : ''); mark.setAttribute('aria-label', ok ? t('plLinkOk') : bad ? t('plLinkBad') : '');
+    note.textContent = bad ? t('plLinkBad') : page ? t('plLinkPage') : ''; note.classList.toggle('page', page);
+  };
+  check();
   input.addEventListener('input', check); input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
   const paste = h('button', { type: 'button', class: 'btn text small pl-paste', onclick: async () => { try { const x = (await navigator.clipboard.readText()).trim(); if (x) { input.value = x; check(); } } catch { input.focus(); } } }, icon('paste'), t('paste'));
   const recent = h('div', { class: 'dest-list pl-recent' });
   const drawRecent = () => {
     const ls = P.recentLinks();
     recent.replaceChildren(...(ls.length ? [h('div', { class: 'row pl-recent-head' }, h('b', { class: 'grow' }, t('plRecentLinks')), h('button', { type: 'button', class: 'btn text small danger', onclick: () => { const was = ls; P.clearLinks(); drawRecent(); offerUndo(t('plLinksCleared'), () => { [...was].reverse().forEach(P.pushLink); drawRecent(); }); } }, t('plClearAll'))),
-      ...ls.map((u) => h('div', { class: 'dest-row pl-recent-row' }, icon('link'), h('button', { type: 'button', class: 'grow plain', dir: 'ltr', onclick: () => { sh.close(); void playLink(u); } }, h('span', { class: 'name' }, P.linkName(u)), h('small', { class: 'src' }, u)),
+      ...ls.map((u) => h('div', { class: 'dest-row pl-recent-row' }, icon(linkKind(u) === 'page' ? 'download' : 'link'), h('button', { type: 'button', class: 'grow plain', dir: 'ltr', onclick: () => { sh.close(); void playLink(u); } }, h('span', { class: 'name' }, P.linkName(u)), h('small', { class: 'src' }, u)),
         iconButton('close', t('plLinkForget'), () => { P.removeLink(u); drawRecent(); })))] : [h('p', { class: 'hint' }, t('plLinkHint'))]));
   };
   drawRecent();

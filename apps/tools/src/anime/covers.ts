@@ -41,7 +41,7 @@ export const coverFor = (id: number | undefined, kept?: string): string | undefi
 /** A film's or a series' card drawn before the pictures were read: its own put in when it is there. */
 export function ownLater(id: string, box: HTMLElement | null): void {
   if (!box || urls.has(id) || !coverIndex()[id]) return;
-  void coversReady().then(() => { const src = urls.get(id); if (!src) return; const im = box.querySelector('img'); if (im) im.src = src; else { const n = document.createElement('img'); n.src = src; n.alt = ''; box.querySelector('svg')?.replaceWith(n); } });
+  void coversReady().then(() => { const src = urls.get(id); if (!src) return; if (box.classList.contains('dc-land-pic')) box.classList.add('cover'); const im = box.querySelector('img'); if (im) im.src = src; else { const n = document.createElement('img'); n.src = src; n.alt = ''; box.querySelector('svg')?.replaceWith(n); } });
 }
 
 /** What a picture's first bytes say it is (the formats a web view draws; no SVG). */

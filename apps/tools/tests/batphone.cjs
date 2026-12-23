@@ -207,7 +207,7 @@ function fake({ lang, mode }) {
     // Settings on Android: the card in the phone's words.
     await p.waitForSelector('#battery', { state: 'attached' });
     const hint = await p.textContent('#battery .hint');
-    check('Settings on Android: «Device battery» listed in the phone\'s words', hint === (AR ? 'مستوى الشحن في سماعات البلوتوث ومكبرات الصوت وأيدي التحكم والساعات، كما يبلّغ عنه أندرويد.' : 'How full your Bluetooth headphones, earbuds, speakers, controllers and watches are, as Android reports them.'), hint);
+    check('Settings on Android: «Device battery» listed in the phone\'s words', hint === (AR ? 'مستوى الشحن في سماعات البلوتوث ومكبرات الصوت وأيدي التحكم والساعات.' : 'The battery of your Bluetooth headphones, speakers, controllers and watches.'), hint);
     await ctx.close();
   }
   // ---- Bluetooth off, none on the device, nothing paired.

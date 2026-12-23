@@ -8,8 +8,8 @@
 import COMIC_CSS from '../../../../shared/comic-ts/comic.lazy.css' with { type: 'text' };
 import { ensureStyle } from '../ui/lazycss';
 ensureStyle('kr-comic-css', COMIC_CSS as string);
-import { h, icon, iconButton, toast, askText } from '../ui/dom';
-import { t } from '../i18n';
+import { h, icon, iconButton, toast, askText, type IconName } from '../ui/dom';
+import { t, localDigits } from '../i18n';
 import { db, uid, stampAfter, type Book, type Bookmark, type Locator, FAV_TAG } from '../db';
 import { getSettings, onSettingsChange, updateSettings, applySettings, applyOrientation, type VisualSettings } from '../settings';
 import { SidePanel } from '../ui/panel';
@@ -23,7 +23,7 @@ import { offerPutBack } from '../undoitems';
 import { readingKeys } from '../readkeys';
 import { onBack, arrowBack } from '../ui/backstack';
 import { setImmersive, keepAwake, toggleFullscreen, leaveFullscreen, isFullscreen, nativePlatform, canDeviceBrightness, getDeviceBrightness, setDeviceBrightness } from '../native';
-import { onPhone, fits } from '../platform';
+import { onPhone } from '../platform';
 import { touchBook, shareBooks } from '../library';
 import { navigate } from '../router';
 import { nextVolume, prevVolume } from '../series';
@@ -38,6 +38,7 @@ import type { Edge } from '../../../../shared/comic-ts/crop';
 import { comicModeFields, comicGeneralFields, comicColourFields, modeName } from '../comic/settingsui';
 import { oddZip } from '../comic/oddzip';
 import { stepOf } from '../../../../shared/comic-ts/zones';
+import { watchNotes } from '../../../../shared/comic-ts/notes';
 
 type OnDispose = (fn: () => void) => void;
 interface Op { placed(): void; shown(): void; failed(why: string): void; size(k: 'pages' | 'paras' | 'bytes', v: number): void }
@@ -46,7 +47,7 @@ const ZONES_SEEN = 'kr.comicZonesSeen';
 const ENTER = 'kr.comicEnter';
 const enterAt = (id: string, at: 'start' | 'end') => { try { sessionStorage.setItem(ENTER, JSON.stringify({ id, at })); } catch { /* at its own place */ } };
 const enteredAt = (id: string): 'start' | 'end' | null => { try { const v = JSON.parse(sessionStorage.getItem(ENTER) ?? 'null') as { id: string; at: 'start' | 'end' } | null; sessionStorage.removeItem(ENTER); return v?.id === id ? v.at : null; } catch { return null; } };
-const MODE_ICON: Record<Mode, string> = { 1: 'modeLtr', 2: 'modeRtl', 3: 'modeVertical', 4: 'modeStrip', 5: 'modeGap' };
+const MODE_ICON: Record<Mode, IconName> = { 1: 'modeLtr', 2: 'modeRtl', 3: 'modeVertical', 4: 'modeStrip', 5: 'modeGap' };
 
 /** The mode a book is read in: its own, else the default. */
 export function comicModeOf(book: Book, s: VisualSettings = getSettings()): Mode {
@@ -55,7 +56,7 @@ export function comicModeOf(book: Book, s: VisualSettings = getSettings()): Mode
 }
 /** The arrow of the button to another volume: the way reading goes on (left in a book read right to left, down in the vertical
  *  modes) for the next volume, the opposite way for the one before. */
-export const volumeArrow = (mode: Mode, next: boolean): string => (mode === 3 || mode === 4 || mode === 5 ? (next ? 'arrowDown' : 'arrowUp') : (mode === 2) === next ? 'arrowLeft' : 'arrowRight');
+export const volumeArrow = (mode: Mode, next: boolean): IconName => (mode === 3 || mode === 4 || mode === 5 ? (next ? 'arrowDown' : 'arrowUp') : (mode === 2) === next ? 'arrowLeft' : 'arrowRight');
 const optionsOf = (mode: Mode, s: VisualSettings, book?: Book): ViewerOptions => {
   const strip = isStrip(mode);
   return {
@@ -79,11 +80,13 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const t0 = performance.now();
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t(book.source ? 'linkedFileMissing' : 'openError', { title: book.title, error: '' }), 'error', 5000); navigate('/', true); return; }
-  const source: PageSource = await openPages(file, book.format === 'image' ? 'image' : 'cbz', book.fileName, { get: () => db.getMeta(`comic:${book.id}`), set: (v) => db.setMeta(`comic:${book.id}`, v) }, oddZip);
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
+  let source: PageSource;
+  try { source = await openPages(file, book.format === 'image' ? 'image' : 'cbz', book.fileName, { get: () => db.getMeta(`comic:${book.id}`), set: (v) => db.setMeta(`comic:${book.id}`, v) }, oddZip); }
+  catch (err) { if (gone()) return; console.error(err); op?.failed('file damaged'); diagLeaveIntent('error'); toast(t('fileDamaged'), 'error', 5000); navigate('/', true); return; }
   if (gone()) { source.dispose(); return; }
   onDispose(() => source.dispose());
-  if (!source.pages.length) { toast(t('openError', { title: book.title, error: '' }), 'error', 5000); navigate('/', true); return; }
+  if (!source.pages.length) { toast(t('archNoPictures'), 'error', 5000); navigate('/', true); return; }
   const total = source.pages.length;
   if (book.pageCount !== total) { book.pageCount = total; void db.updateBook(book.id, (b) => { b.pageCount = total; }); }
 
@@ -175,6 +178,8 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   queueMicrotask(syncComfort);
   // (The page number stands above the page bar while it is shown: its room measured.)
   { const ro = new ResizeObserver(() => { const r = bar.getBoundingClientRect(); root.style.setProperty('--cm-bar-room', `${Math.max(0, Math.round(innerHeight - r.top))}px`); }); ro.observe(bar); onDispose(() => ro.disconnect()); }
+  // (No passing note on the bars' buttons. A sheet that is open places the note itself, and a note with a button is ui/pill.ts's.)
+  onDispose(watchNotes('.toast:not(.has-action)', () => (document.querySelector('.sheet') ? null : [topbar, bar, ...root.querySelectorAll<HTMLElement>('.read-status, .tr-pill, .tr-mini')])));
 
   // The pages between volumes: the end («Finished», the next volume) and, when there is one, the volume before.
   let nextBook: Book | null = null, prevBook: Book | null = null, queued = false;
@@ -218,9 +223,9 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   const onChange = (st: { page: number; kind: string; shown: number; shownEnd: number; shownTotal: number }) => {
     const n = st.page + 1;
     // (The count is of the pieces shown: a wide page split in two counts two, two pages side by side count two.)
-    const shown = st.shown === st.shownEnd ? String(st.shown) : `${st.shown}-${st.shownEnd}`;
-    slider.max = String(Math.max(1, st.shownTotal)); slider.value = String(st.shown); count.textContent = `${shown} / ${st.shownTotal}`;
-    pnum.textContent = `${shown} / ${st.shownTotal}`; pnum.hidden = !getSettings().comicPageNumber || st.kind !== 'page';
+    const shown = localDigits(st.shown === st.shownEnd ? st.shown : `${st.shown}-${st.shownEnd}`);
+    slider.max = String(Math.max(1, st.shownTotal)); slider.value = String(st.shown); count.textContent = `${shown} / ${localDigits(st.shownTotal)}`;
+    pnum.textContent = count.textContent; pnum.hidden = !getSettings().comicPageNumber || st.kind !== 'page';
     readBar.set({ title: book.title, bookPage: n, bookPages: total, bookPct: Math.round((n / total) * 100), page: n, pages: total, chapterPct: Math.round((n / total) * 100), chapter: chapterAt(st.page) });
     tracker.advance(0, n / total);
     // (No page between volumes: at the last page the next volume is offered as a PDF offers it.)
@@ -270,7 +275,7 @@ export async function mountComic(root: HTMLElement, book: Book, onDispose: OnDis
   onDispose(() => { savePlace(); viewer.dispose(); delete (window as unknown as { __krComic?: unknown }).__krComic; });
   setSliderDir();
   // The slider: the page's number shown as it is dragged, the page turned to when it is let go.
-  slider.addEventListener('input', () => { seek.hidden = false; seek.textContent = `${slider.value} / ${slider.max}`; });
+  slider.addEventListener('input', () => { seek.hidden = false; seek.textContent = `${localDigits(slider.value)} / ${localDigits(slider.max)}`; });
   slider.addEventListener('change', () => { seek.hidden = true; viewer.goToDisplay(Number(slider.value)); });
   slider.addEventListener('pointerup', () => { seek.hidden = true; });
 

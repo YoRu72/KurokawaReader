@@ -33,6 +33,8 @@ class ExtensionStore(
     private val verifier: Verifier = Verifier(),
     /** What the host itself has against a file, for reasons only that machine has. */
     private val hostCheck: (File) -> Why? = { null },
+    /** Whether it is left alone for what it did here. */
+    private val marked: (ExtensionEntry) -> Boolean = { false },
 ) {
     @Serializable private class Refused(val code: Long, val why: String)
     /** An entry of manga-refused.json: [repo] and [code] say which file was looked at. [clean]: from this number on a file was looked at again and is welcome. */
@@ -61,10 +63,15 @@ class ExtensionStore(
     private val locks = HashMap<String, Any>()
     /** Updates that could not be had, by file, and when. */
     private val failed = HashMap<String, Long>()
+    /** Files that were not what their key had signed, and when: every question would fetch them again otherwise. */
+    private val unsigned = HashMap<String, Long>()
+
+    /** The lists are asked for anew by hand: a file that was not as it should be may have been put right. */
+    fun lookAgain() = synchronized(unsigned) { unsigned.clear() }
 
     init {
         dir.mkdirs()
-        dir.listFiles().orEmpty().forEach { d -> d.listFiles().orEmpty().filter { it.name.endsWith(".part") }.forEach { it.drop() } }
+        dir.listFiles().orEmpty().forEach { d -> d.listFiles().orEmpty().filter { it.name.endsWith(".part") || isPast(it) }.forEach { it.drop() } }
     }
 
     /** A repository's copy of a package. */
@@ -82,6 +89,8 @@ class ExtensionStore(
         if (!Libs.runs(e.lib)) return Why.LIB
         if (!e.left && formats.none { address(e, it) != null }) return Why.PHONE_ONLY
         synchronized(this) { state.refused[e.of()]?.takeIf { it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
+        if (lately(unsigned, e)) return Why.UNTRUSTED
+        if (marked(e)) return Why.CRASHES
         // By its name alone: another repository's copy is the same extension, and a higher number says nothing about what is
         // in it. Some of these cannot be told by [Contents], so only a file that was looked at for a release lifts it.
         return KNOWN[e.pkg]?.takeIf { it.clean == null || e.code < it.clean }?.let { Why.of(it.why) }
@@ -137,7 +146,10 @@ class ExtensionStore(
     }
 
     /** Its update was tried a moment ago and could not be had: until it is tried again the file that is here is the newest there is. */
-    fun isBehind(e: ExtensionEntry): Boolean = synchronized(failed) { failed["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
+    fun isBehind(e: ExtensionEntry): Boolean = lately(failed, e)
+
+    private fun lately(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
+    private fun note(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"] = System.nanoTime() }
 
     /**
      * A checked file of [e], fetched first when it is not here or an update is out. An older file from the list than the
@@ -153,8 +165,9 @@ class ExtensionStore(
         try {
             fetch(e)
         } catch (x: Exception) {
-            if (here == null || !here.file.exists() || (x as? Fault)?.kind in ABOUT_ITSELF) throw x
-            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }.also { synchronized(failed) { failed["${e.of()} ${e.code}"] = System.nanoTime() } }
+            // (Only where there is no older one that goes on: that one is as good as before.)
+            if (here == null || !here.file.exists() || (x as? Fault)?.kind in ABOUT_ITSELF) { if ((x as? Fault)?.kind == FaultKind.UNTRUSTED) note(unsigned, e); throw x }
+            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }.also { note(failed, e) }
         }
     }
 
@@ -179,10 +192,26 @@ class ExtensionStore(
             part.drop()
         }
         // Another repository's copy stays: it may be in no list any more, and he may go back to it.
-        home(e.pkg).listFiles().orEmpty().filter { it != file && it.name.startsWith("${e.repo.id}-") }.forEach { it.drop() }
+        setAside(e, home(e.pkg).listFiles().orEmpty().filter { it != file && it.name.startsWith("${e.repo.id}-") })
         // The same as was checked, now in its place.
         return checked(file, e, e.code)
     }
+
+    /**
+     * The version before the one just fetched stays for [KEPT] days, and only that one: a repository mostly has its newest
+     * file alone, so what is deleted here cannot be had again. Under its name nothing finds it, so it is never used by itself.
+     */
+    private fun setAside(e: ExtensionEntry, others: List<File>) {
+        fun code(f: File) = (FILE.matchEntire(f.name.removeSuffix(OLD))?.groupValues?.get(2)?.toLong() ?: -1).takeIf { it in 0 until e.code && whyNot(e.copy(code = it)) == null }
+        val last = others.filter { code(it) != null }.maxWithOrNull(compareBy({ code(it) }, { it.name.endsWith(OLD) }))
+        others.forEach { if (it != last) it.drop() }
+        if (last == null || last.name.endsWith(OLD)) return
+        // (Windows changes neither the name nor the date of a read-only file.)
+        runCatching { last.setWritable(true); last.setLastModified(System.currentTimeMillis()); File("${last.path}$OLD").let { last.moveOver(it); it.setReadOnly() } }.onFailure { last.drop() }
+    }
+
+    /** Set aside too long ago, or, by a clock that was wrong, some day to come. */
+    private fun isPast(f: File): Boolean = f.name.endsWith(OLD) && System.currentTimeMillis() - f.lastModified() !in -TimeUnit.DAYS.toMillis(1)..TimeUnit.DAYS.toMillis(KEPT)
 
     private fun checked(file: File, e: ExtensionEntry, code: Long): Verified {
         val bytes = try { file.readBytes() } catch (x: IOException) { throw unread(e, x) }
@@ -203,18 +232,21 @@ class ExtensionStore(
     /** The disk's trouble, not the signer's: the file stays, and is read again the next time. */
     private fun unread(e: ExtensionEntry, x: IOException) = Fault(FaultKind.NETWORK, "${e.pkg}: its file could not be read (${x.message ?: x.javaClass.simpleName})", cause = x)
 
-    /** Files of a repository that is not here any more. */
+    /** Files of a repository that is not here any more, and those set aside long enough. */
     fun tidy(repos: Set<String>) = dir.listFiles().orEmpty().filter { it.isDirectory }.forEach { d ->
-        d.listFiles().orEmpty().filter { f -> FILE.matchEntire(f.name)?.let { it.groupValues[1] !in repos } == true }.forEach { it.drop() }
+        d.listFiles().orEmpty().filter { f -> isPast(f) || FILE.matchEntire(f.name.removeSuffix(OLD))?.let { it.groupValues[1] !in repos } == true }.forEach { it.drop() }
     }
 
     fun remove(pkg: String) = synchronized(lock(pkg)) { home(pkg).listFiles().orEmpty().forEach { it.drop() }; home(pkg).delete() }
 
     companion object {
         /** Raised when the marks in [Contents] or what a host can do change. */
-        const val RULES = 5
-        /** Minutes until an update that could not be had is tried again. */
+        const val RULES = 6
+        /** Minutes until an update that could not be had, or a file that was not signed as it should be, is tried again. */
         private const val AGAIN = 10L
+        /** Days that the version before stays, and what its name ends in meanwhile. */
+        private const val KEPT = 14L
+        private const val OLD = ".old"
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val FILE = Regex("([a-z0-9]+)-(\\d+)\\.(jar|apk)")
@@ -226,6 +258,6 @@ class ExtensionStore(
         }
 
         fun refusal(e: ExtensionEntry, why: Why): Fault =
-            Fault(if (why == Why.OWN_SOLVER) FaultKind.OWN_SOLVER else FaultKind.UNSUPPORTED, "${e.name}: ${why.wire}")
+            Fault(when (why) { Why.OWN_SOLVER -> FaultKind.OWN_SOLVER; Why.UNTRUSTED -> FaultKind.UNTRUSTED; else -> FaultKind.UNSUPPORTED }, "${e.name}: ${why.wire}")
     }
 }

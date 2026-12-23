@@ -5,6 +5,7 @@ import { formatDate, getLang, localDigits, t } from '../../i18n';
 import { h, icon } from '../../ui/dom';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { pictureSrc } from '../../manga/covers';
+import { nParts } from './partUi';
 import type { LangSpan } from '../../manga/workRows';
 import { showCover } from './coverView';
 import type { Lang, Work } from '../../manga/types';
@@ -35,8 +36,8 @@ export function langName(tag: Lang): string {
 export function langHere(tag: Lang): string { try { return new Intl.DisplayNames([getLang()], { type: 'language' }).of(langTag(tag).split('-')[0]) ?? langName(tag); } catch { return langName(tag); } }
 export const bdiLang = (tag: Lang): HTMLElement => h('bdi', { lang: langTag(tag) }, langName(tag));
 
-export const spanText = (s: Pick<LangSpan, 'first' | 'last' | 'volumes' | 'count'>, small = false): string =>
-  s.first === undefined || s.last === undefined ? nChapters(s.count) : s.first === s.last ? t(s.volumes ? 'mwVolumeN' : 'mwChapterN', { n: num(s.first) }) : t(s.volumes ? 'mwVolSpan' : small ? 'mwSpanShort' : 'mwSpan', { a: num(s.first), b: num(s.last) });
+export const spanText = (s: Pick<LangSpan, 'first' | 'last' | 'volumes' | 'count'>, small = false, parts = false): string => (parts && !s.volumes ? (s.first === undefined || s.last === undefined ? nParts(s.count) : t(s.first === s.last ? 'mwPartN' : 'mwPartsSpan', { n: num(s.first), a: num(s.first), b: num(s.last) })) :
+  s.first === undefined || s.last === undefined ? nChapters(s.count) : s.first === s.last ? t(s.volumes ? 'mwVolumeN' : 'mwChapterN', { n: num(s.first) }) : t(s.volumes ? 'mwVolSpan' : small ? 'mwSpanShort' : 'mwSpan', { a: num(s.first), b: num(s.last) }));
 
 const HUES = [212, 258, 292, 330, 186, 158, 232, 312];
 /** An extension's picture, or the first letter of its name on a tile of its own colour. */

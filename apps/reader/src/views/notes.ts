@@ -3,7 +3,7 @@
 import { h, icon, iconButton, toast } from '../ui/dom';
 import { fits } from '../platform';
 import { buildIndex, filterIndex, marked, matchStart, otherTitleHits, foldKey, type BookEntries } from '../notessearch';
-import { t, formatDate, localDigits, countItems } from '../i18n';
+import { t, formatDate, localDigits, countItems, iso } from '../i18n';
 import { db, stampAfter, type Book } from '../db';
 import { listBooks, coverUrl } from '../library';
 import { navigate, back } from '../router';
@@ -131,7 +131,7 @@ export function notesView(): HTMLElement {
       if (qf) { if (now) shut.delete(book.id); else shut.add(book.id); } else if (now) open.add(book.id); else open.delete(book.id);
       if (now) fill();
       section.classList.toggle('folded', !now); head.setAttribute('aria-expanded', String(now));
-    } }, cover, h('div', { class: 'grow' }, h('div', { class: 'bt', dir: 'auto' }, ...mk(book.title)), ...otherTitleHits(book, qf).map((x) => h('div', { class: 'sub ns-also', dir: 'auto' }, ...marked(t('alsoTitle', { x }), qf, mark))), h('div', { class: 'sub' }, [book.author, countItems(n)].filter(Boolean).join(' · '))), icon('chevronDown'));
+    } }, cover, h('div', { class: 'grow' }, h('div', { class: 'bt', dir: 'auto' }, ...mk(book.title)), ...otherTitleHits(book, qf).map((x) => h('div', { class: 'sub ns-also', dir: 'auto' }, ...marked(t('alsoTitle', { x }), qf, mark))), h('div', { class: 'sub' }, [book.author && iso(book.author), countItems(n)].filter(Boolean).join(' · '))), icon('chevronDown'));
     section.append(h('div', { class: 'notes-head-row' }, head, iconButton('library', t('continueReading'), () => navigate(`/read/${book.id}`)), iconButton('copy', t('copyAllNotes'), () => void copyText(listedNotesMarkdown(book, filter)))), items);
     return section;
   }

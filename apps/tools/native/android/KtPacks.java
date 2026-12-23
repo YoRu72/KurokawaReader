@@ -25,13 +25,17 @@ final class KtPacks {
     static File dir(Context ctx, String name) { return new File(ctx.getNoBackupFilesDir(), "youtubedl-android/packages/" + name); }
     private static File marker(Context ctx, String name) { return new File(dir(ctx, name), ".kurokawa-pack"); }
     private static String prefKey(String name) { return "python".equals(name) ? "pythonLibVersion" : "ffmpegLibVersion"; }
-    static boolean valid(String name) { return "python".equals(name) || "ffmpeg".equals(name) || "mpv".equals(name) || GIF.equals(name) || SHADERS.equals(name); }
+    static boolean valid(String name) { return "python".equals(name) || "ffmpeg".equals(name) || "mpv".equals(name) || GIF.equals(name) || SHADERS.equals(name) || MANGA.equals(name); }
+    /** «manga»: the Manga section's engine (core/kt-manga/engine-android; its zip: engine.jar, lib/<abi>/, licences/), run
+     *  in a process of its own by KtMangaService. */
+    static final String MANGA = "manga";
+    static File mangaJar(Context ctx) { return new File(dir(ctx, MANGA), "engine.jar"); }
     /** «shaders»: mpv's GLSL shaders (Anime4K, hdr-toys…) — desktop/shaders-pack.cjs's gzipped JSON, unpacked into files/
      *  by KtMpvPure; nothing in it runs but in mpv's renderer. */
     static final String SHADERS = "shaders";
     static File shaderDir(Context ctx) { return new File(dir(ctx, SHADERS), "files"); }
     /** Packs with no youtubedl-android side (no library version to tell it). */
-    private static boolean own(String name) { return GIF.equals(name) || SHADERS.equals(name); }
+    private static boolean own(String name) { return GIF.equals(name) || SHADERS.equals(name) || MANGA.equals(name); }
     /** Tools 0.24: «gif», the High-quality GIF add-on — a separate program (its zip: bin/gif-encoder, LICENSE,
      *  SOURCE.txt; built from its own source by .github/workflows/pack-gif.yml), run by gifCommand, never loaded into the app. */
     static final String GIF = "gif";
@@ -39,7 +43,7 @@ final class KtPacks {
 
     /** The version of an installed pack, or null. */
     static String installed(Context ctx, String name) {
-        File m = marker(ctx, name); if (!m.isFile() || !(GIF.equals(name) ? gifBin(ctx).isFile() : SHADERS.equals(name) ? shaderDir(ctx).isDirectory() : new File(dir(ctx, name), "usr/lib").isDirectory())) return null;
+        File m = marker(ctx, name); if (!m.isFile() || !(GIF.equals(name) ? gifBin(ctx).isFile() : SHADERS.equals(name) ? shaderDir(ctx).isDirectory() : MANGA.equals(name) ? mangaJar(ctx).isFile() : new File(dir(ctx, name), "usr/lib").isDirectory())) return null;
         try (InputStream in = new java.io.FileInputStream(m)) { return new String(readAll(in), java.nio.charset.StandardCharsets.UTF_8).trim(); } catch (Exception e) { return null; }
     }
     static long sizeOnDisk(Context ctx, String name) { return du(dir(ctx, name)); }
@@ -106,11 +110,14 @@ final class KtPacks {
             try (InputStream in = new java.io.FileInputStream(tmp)) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) md.update(buf, 0, n); }
             StringBuilder hex = new StringBuilder(); for (byte b : md.digest()) hex.append(String.format("%02x", b));
             if (sha256 != null && !sha256.isEmpty() && !hex.toString().equalsIgnoreCase(sha256)) throw new java.io.IOException("checksum");
+            if (MANGA.equals(name)) KtManga.end(ctx, false);
             File d = dir(ctx, name); deleteTree(d); d.mkdirs();
             if (SHADERS.equals(name)) { try (InputStream in = new java.io.FileInputStream(tmp)) { if (KtMpvPure.unpackShaders(in, shaderDir(ctx)) == 0) throw new java.io.IOException("the pack has no shaders"); } }
             else com.yausername.youtubedl_common.utils.ZipUtils.INSTANCE.unzip(tmp, d);
             // (The GIF add-on's program: readable and executable by this app only; it is started through the linker.)
             if (GIF.equals(name)) { File b = gifBin(ctx); if (!b.isFile()) throw new java.io.IOException("the pack has no program"); b.setReadable(true, true); b.setExecutable(true, true); }
+            // (Android 14 runs no code from a file that can still be written to.)
+            if (MANGA.equals(name)) { if (!mangaJar(ctx).isFile()) throw new java.io.IOException("the pack has no engine"); readOnly(d); }
             try (OutputStream m = new FileOutputStream(marker(ctx, name))) { m.write((version == null ? "1" : version).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
             // (What youtubedl-android compares with the size of the bundle in the APK — none there, so 0.)
             if (!own(name)) { ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().putString(prefKey(name), "0").apply(); KtVideo.reset(); }
@@ -118,11 +125,13 @@ final class KtPacks {
     }
     static void remove(Context ctx, String name) {
         if (!valid(name)) return;
+        if (MANGA.equals(name)) try { KtManga.end(ctx, false); } catch (Exception ignored) { /* it goes with its files */ }
         deleteTree(dir(ctx, name));
         if (own(name)) return;
         ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).edit().remove(prefKey(name)).apply();
         KtVideo.reset();
     }
+    private static void readOnly(File f) { File[] k = f.listFiles(); if (k != null) for (File x : k) if (x.isDirectory()) readOnly(x); else x.setReadOnly(); }
     static void removeTree(File f) { deleteTree(f); }
     private static void deleteTree(File f) { boolean link = isLink(f); if (!link && !f.exists()) return; if (!link && f.isDirectory()) { File[] k = f.listFiles(); if (k != null) for (File x : k) deleteTree(x); } f.delete(); }
     private static byte[] readAll(InputStream in) throws java.io.IOException { java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); return b.toByteArray(); }

@@ -177,6 +177,22 @@ fn the_whole_way() {
     std::thread::sleep(Duration::from_millis(150));
     assert!(net::request("GET", &Url::parse(&served).unwrap(), &[], "", Duration::from_secs(1)).is_err());
 
+    // Stopped, and at once another video for the same television: a casting of its own, not lost with the old one.
+    call("cast.load", &args(&d, &url, 0.0)).unwrap();
+    let old = until("playing once more", |s| is(s, "playing")).get("session").unwrap().number();
+    let hold = tv.lock().unwrap();
+    let stop = std::thread::spawn(|| call("cast.stop", &J::Null).unwrap());
+    std::thread::sleep(Duration::from_millis(100));
+    let (d3, u3) = (d.clone(), url.clone());
+    let load = std::thread::spawn(move || call("cast.load", &args(&d3, &u3, 0.0)).unwrap());
+    std::thread::sleep(Duration::from_millis(100));
+    drop(hold);
+    stop.join().unwrap();
+    load.join().unwrap();
+    let s = until("the one after the stop", |s| is(s, "playing"));
+    assert!(s.get("session").unwrap().number() > old, "{}", s.to_json());
+    call("cast.stop", &J::Null).unwrap();
+
     // One that will not take it.
     let (d2, _) = fake(true);
     call("cast.load", &args(&d2, &url, 0.0)).unwrap();

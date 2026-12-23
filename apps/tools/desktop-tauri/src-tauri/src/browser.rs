@@ -106,8 +106,9 @@ impl Way {
         self.steps.came(url, how);
         self.before = Some((url.to_string(), was));
     }
-    /// The page's word: how (new, same, moved, load — a load of a kind the web view does not tell —), by how many, its history's length.
-    fn told(&mut self, url: &str, how: &str, by: i64, len: u64, tapped: bool) {
+    /// The page's word: how (new, same, moved, load — a load of a kind the web view does not tell —), by how many, its history's length;
+    /// `stay`: the page only changed its own address, and is still the one the user touched.
+    fn told(&mut self, url: &str, how: &str, by: i64, len: u64, tapped: bool, stay: bool) {
         if let Some((u, was)) = self.before.take() {
             if u == url {
                 self.steps = was;
@@ -124,6 +125,9 @@ impl Way {
             _ => Came::New,
         };
         self.steps.came(url, how);
+        if stay && tapped {
+            self.steps.touch();
+        }
         self.len = len;
     }
 }
@@ -191,6 +195,8 @@ struct Tab {
     title: String,
     /// When it was last shown (ms).
     at: u64,
+    /// Who opened it, until its window is made: the user (every redirect goes) or a link of a page's (each looked at).
+    chain: Chain,
     win: Option<Arc<Win>>,
 }
 struct Tabs {
@@ -215,6 +221,8 @@ static UA: Mutex<String> = Mutex::new(String::new());
 static SAID: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 /// (Self-test) what was handed to the app, last first.
 static HANDED: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+/// The history as it was before the last thing taken out of it, for «Undo».
+static GONE: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     match m.lock() {
@@ -496,7 +504,12 @@ fn judge(app: &AppHandle, win: &Arc<Win>, kind: Kind, to: &str, tapped: bool, li
     let to_site = popguard::site_of_url(to);
     let mut g = lock(&win.guard);
     let from = if kind == Kind::Hop { g.hop.clone() } else { g.page.clone() };
-    let (rt, rf, list) = store(app, |s| (s.rule(&to_site), s.rule(&popguard::site_of_url(&from)), s.adblock()));
+    // (A page whose site is allowed to open others: a redirect on the way is not asked about either.)
+    let page = popguard::site_of_url(&g.page);
+    let (rt, rf, list) = store(app, |s| {
+        let rf = if kind == Kind::Hop && s.rule(&page) == "allow" { "allow".to_string() } else { s.rule(&popguard::site_of_url(&from)) };
+        (s.rule(&to_site), rf, s.adblock())
+    });
     let f = Facts { tapped, link, visited: g.visited.contains(&to_site), refused: g.refused.contains(&target(to)), rule_to: &rt, rule_from: &rf, list };
     let mut v = popguard::decide(kind, &from, to, f);
     if v == Verdict::Ask {
@@ -551,12 +564,24 @@ fn asked(app: &AppHandle, win: &Arc<Win>, o: &Value) {
         return;
     }
     match judge(app, win, kind, &to, b("tap"), b("link"), b("popup")) {
-        Verdict::Go => let_go(app, win, &to, Chain::Link),
+        Verdict::Go => {
+            // (A tab's own first address, gone to by its blank page: whoever opened the tab still counts.)
+            let chain = {
+                let g = lock(&win.guard);
+                if g.page.is_empty() && g.under_way() == Chain::App { Chain::App } else { Chain::Link }
+            };
+            let_go(app, win, &to, chain)
+        }
         Verdict::Tab => {
-            let _ = open_tab(app, &to, win.private, Some(win.tab.clone()));
+            let _ = open_tab(app, &to, win.private, Some(win.tab.clone()), page_chain(app, win));
         }
         _ => {}
     }
+}
+/// Whose a tab opened by this page is: a site allowed to open others is trusted with its redirects too.
+fn page_chain(app: &AppHandle, win: &Win) -> Chain {
+    let site = popguard::site_of_url(&lock(&win.guard).page);
+    if store(app, |s| s.rule(&site)) == "allow" { Chain::App } else { Chain::Link }
 }
 fn let_go(app: &AppHandle, win: &Win, to: &str, chain: Chain) {
     {
@@ -594,7 +619,7 @@ fn answered(app: &AppHandle, win: &Arc<Win>, how: &str) {
             lock(&win.guard).popup = Some(a.to.clone());
             tell(app, win, json!({ "op": "popup", "url": a.to }));
         }
-        "tab" => open_behind(app, &a.to, win),
+        "tab" => open_behind(app, &a.to, win, Chain::App),
         "app" => open_app(app, win, &a.to),
         _ => {
             if how == "block" {
@@ -603,6 +628,12 @@ fn answered(app: &AppHandle, win: &Arc<Win>, how: &str) {
             let mut g = lock(&win.guard);
             g.refused.insert(target(&a.to));
             g.count(if a.kind == Kind::Open { "open" } else { "leave" }, &a.to);
+            let bare = g.page.is_empty();
+            drop(g);
+            // (A tab whose first page was not let through has nothing to show: back to the page that opened it.)
+            if bare && lock(&TABS).list.iter().any(|x| x.id == win.tab && x.opener.is_some()) {
+                drop_tab(app, &win.tab);
+            }
         }
     }
     tell_state(app);
@@ -631,6 +662,15 @@ fn gate(app: &AppHandle, win: &Arc<Win>, url: &str) -> bool {
         }
         match g.under_way() {
             Chain::App if is_web(url) => {
+                // (A site blocked is not come to by a redirect either.)
+                let site = popguard::site_of_url(url);
+                if site != popguard::site_of_url(&g.hop) && store(app, |s| s.rule(&site)) == "block" {
+                    g.count("leave", url);
+                    g.chain = Chain::None;
+                    let app = app.clone();
+                    std::thread::spawn(move || tell_state(&app));
+                    return false;
+                }
                 g.hop = url.to_string();
                 return true;
             }
@@ -830,7 +870,16 @@ fn hand_download(app: &AppHandle, win: Option<Arc<Win>>, url: String, name: Stri
     let app = app.clone();
     std::thread::spawn(move || {
         let win = win.or_else(current);
-        let referer = win.as_ref().map(|w| lock(&w.guard).page.clone()).filter(|p| is_web(p)).unwrap_or_else(|| current_url(&app));
+        let page = win.as_ref().map(|w| lock(&w.guard).page.clone()).unwrap_or_default();
+        // (A tab opened for the file itself has no page: the one that opened it is where the file comes from.)
+        let bare = win.as_ref().filter(|_| page.is_empty() && is_web(&url)).map(|w| w.tab.clone());
+        let opener = bare.as_ref().and_then(|id| {
+            let t = lock(&TABS);
+            let o = t.list.iter().find(|x| x.id == *id).and_then(|x| x.opener.clone())?;
+            t.list.iter().find(|x| x.id == o).map(|x| x.url.clone())
+        });
+        // (A start page is no page a file comes from.)
+        let referer = if is_web(&page) { page } else { Some(opener.unwrap_or_else(|| current_url(&app))).filter(|u| is_web(u)).unwrap_or_default() };
         if let Some(w) = &win {
             lock(&w.guard).chain = Chain::None;
         }
@@ -850,6 +899,10 @@ fn hand_download(app: &AppHandle, win: Option<Arc<Win>>, url: String, name: Stri
             if !c.is_empty() {
                 o["cookie"] = json!(c);
             }
+        }
+        // (Kept, it would stay blank, and send the file again each time the browser is opened.)
+        if let Some(id) = bare {
+            drop_tab(&app, &id);
         }
         to_app(&app, o);
     });
@@ -1008,7 +1061,7 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
         "halt" => lock(&win.way).going = None,
         "touch" => lock(&win.way).steps.touch(),
         "came" => {
-            lock(&win.way).told(&s("url"), &s("how"), o["by"].as_i64().unwrap_or(0), o["len"].as_u64().unwrap_or(0), o["tap"].as_bool().unwrap_or(false));
+            lock(&win.way).told(&s("url"), &s("how"), o["by"].as_i64().unwrap_or(0), o["len"].as_u64().unwrap_or(0), o["tap"].as_bool().unwrap_or(false), o["stay"].as_bool().unwrap_or(false));
             tell_state(app);
         }
         "suggest" => suggest(app, win, s("q").trim()),
@@ -1022,15 +1075,17 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
         "tab" => {
             let site = popguard::site_of_url(&s("url"));
             if is_web(&s("url")) && store(app, |x| x.rule(&site)) != "block" {
+                // (`own`: from the user's own bookmarks and history, not from the page.)
+                let chain = if o["own"].as_bool().unwrap_or(false) { Chain::App } else { page_chain(app, win) };
                 if o["behind"].as_bool().unwrap_or(false) {
-                    open_behind(app, &s("url"), win);
+                    open_behind(app, &s("url"), win, chain);
                 } else {
-                    let _ = open_tab(app, &s("url"), win.private, Some(win.tab.clone()));
+                    let _ = open_tab(app, &s("url"), win.private, Some(win.tab.clone()), chain);
                 }
             }
         }
         "new" => {
-            let _ = open_tab(app, START, o["private"].as_bool().unwrap_or(false), None);
+            let _ = open_tab(app, START, o["private"].as_bool().unwrap_or(false), None, Chain::App);
         }
         // (`leave`: from a start page, which has done its work.)
         "show" => {
@@ -1089,7 +1144,7 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
         "lists" => tell_lists(app, win, o),
         // (The book's own changes, by the names browserstore.rs knows them by.)
         k @ ("unmark" | "putMark" | "editMark" | "moveMark" | "addFolder" | "renameFolder" | "dropFolder" | "forget" | "forgetSite" | "clearHistory" | "pref") => {
-            let was = store(app, |x| x.list("bookmarks"));
+            let (was, seen) = store(app, |x| (x.list("bookmarks"), x.list("history")));
             let mut c = o.clone();
             c["op"] = json!(if k == "putMark" { "mark" } else { k });
             store(app, |x| x.change(&c, 0));
@@ -1097,10 +1152,23 @@ fn command(app: &AppHandle, win: &Arc<Win>, o: &Value) {
                 zoom_all(app);
             }
             tell_lists(app, win, &json!({}));
+            let gone = seen.len().saturating_sub(store(app, |x| x.count("history")));
+            if gone > 0 {
+                *lock(&GONE) = seen;
+                let word = if k == "clearHistory" { ("cleared", "Cleared") } else { ("removed", "Removed") };
+                return offer(app, word, UNDO, None, json!({ "act": "historyBack" }));
+            }
             match was.iter().position(|x| x["url"].as_str() == Some(s("url").as_str())) {
                 Some(i) if k == "unmark" => offer(app, ("removed", "Removed"), UNDO, None, json!({ "act": "putMark", "url": was[i]["url"], "title": was[i]["title"], "folder": was[i]["folder"], "at": i })),
                 _ => tell_state(app),
             }
+        }
+        // (What was just taken out of the history, back in it.)
+        "historyBack" => {
+            let l = std::mem::take(&mut *lock(&GONE));
+            store(app, |x| x.change(&json!({ "op": "putHistory", "list": l }), 0));
+            tell_lists(app, win, &json!({}));
+            tell_state(app);
         }
         "site" => {
             let n = cookies_here(app, win, false);
@@ -1268,7 +1336,7 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
     };
     match there {
         Some(id) => show(app, &id),
-        None => open_tab(app, if u.is_empty() { START } else { &u }, false, None),
+        None => open_tab(app, if u.is_empty() { START } else { &u }, false, None, Chain::App),
     }
 }
 
@@ -1283,7 +1351,7 @@ fn restore(app: &AppHandle) {
     for x in l {
         let url = x["url"].as_str().unwrap_or("").to_string();
         if is_web(&url) {
-            t.list.push(Tab { id: format!("t{}", SEQ.fetch_add(1, Ordering::SeqCst)), private: false, opener: None, url, title: x["title"].as_str().unwrap_or("").to_string(), at: x["at"].as_u64().unwrap_or(0), win: None });
+            t.list.push(Tab { id: format!("t{}", SEQ.fetch_add(1, Ordering::SeqCst)), private: false, opener: None, url, title: x["title"].as_str().unwrap_or("").to_string(), at: x["at"].as_u64().unwrap_or(0), chain: Chain::App, win: None });
         }
     }
     // (Past the last one: the start page was on screen.)
@@ -1305,7 +1373,7 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-fn new_tab(url: &str, private: bool, opener: Option<String>) -> Result<String, String> {
+fn new_tab(url: &str, private: bool, opener: Option<String>, chain: Chain) -> Result<String, String> {
     if url != START && (url.parse::<tauri::Url>().is_err() || !is_web(url)) {
         return Err("Bad address".to_string());
     }
@@ -1316,18 +1384,21 @@ fn new_tab(url: &str, private: bool, opener: Option<String>) -> Result<String, S
     while opener.is_some() && t.list.get(at).map(|x| x.opener == opener).unwrap_or(false) {
         at += 1;
     }
-    t.list.insert(at, Tab { id: id.clone(), private, opener, url: url.to_string(), title: String::new(), at: 0, win: None });
+    t.list.insert(at, Tab { id: id.clone(), private, opener, url: url.to_string(), title: String::new(), at: 0, chain, win: None });
     Ok(id)
 }
-fn open_tab(app: &AppHandle, url: &str, private: bool, opener: Option<String>) -> Result<(), String> {
-    let id = new_tab(url, private, opener)?;
+fn open_tab(app: &AppHandle, url: &str, private: bool, opener: Option<String>, chain: Chain) -> Result<(), String> {
+    let id = new_tab(url, private, opener, chain)?;
     show(app, &id)
 }
 /// A link opened in a tab behind the page: it loads there, the page stays, the way there is offered.
-fn open_behind(app: &AppHandle, url: &str, win: &Win) {
-    if let Ok(id) = new_tab(url, win.private, Some(win.tab.clone())) {
-        if let Ok(w) = make(app, &id, url, win.private) {
-            set_tab(&id, |t| t.win = Some(w));
+fn open_behind(app: &AppHandle, url: &str, win: &Win, chain: Chain) {
+    if let Ok(id) = new_tab(url, win.private, Some(win.tab.clone()), chain) {
+        if let Ok(w) = make(app, &id, url, win.private, chain) {
+            set_tab(&id, |t| {
+                t.win = Some(w);
+                t.chain = Chain::App;
+            });
         }
         keep_tabs(app);
         offer(app, ("openedTab", "Opened in a new tab"), ("goTo", "Go to it"), None, json!({ "act": "show", "id": id }));
@@ -1343,7 +1414,7 @@ fn reopen(app: &AppHandle, i: usize, n: usize) {
             x
         });
         let Some(x) = x else { break };
-        if let Ok(id) = new_tab(x["url"].as_str().unwrap_or(""), false, None) {
+        if let Ok(id) = new_tab(x["url"].as_str().unwrap_or(""), false, None, Chain::App) {
             let mut t = lock(&TABS);
             if let Some(p) = t.list.iter().position(|y| y.id == id) {
                 let mut y = t.list.remove(p);
@@ -1362,7 +1433,7 @@ fn reopen(app: &AppHandle, i: usize, n: usize) {
 /// The other tabs closed, or every one: the private and the others each by themselves.
 fn close_many(app: &AppHandle, win: &Win, keep: bool) {
     let gone: Vec<String> = lock(&TABS).list.iter().filter(|x| x.private == win.private && !(keep && x.id == win.tab)).map(|x| x.id.clone()).collect();
-    if gone.is_empty() || !keep && open_tab(app, START, false, None).is_err() {
+    if gone.is_empty() || !keep && open_tab(app, START, false, None, Chain::App).is_err() {
         return;
     }
     let mut n = 0;
@@ -1408,18 +1479,21 @@ fn show(app: &AppHandle, id: &str) -> Result<(), String> {
         let max = w.is_maximized().unwrap_or(false);
         *lock(&PLACE) = Some(Place { pos: w.outer_position().ok(), size: w.inner_size().ok(), max });
     }
-    let (win, url, private) = {
+    let (win, url, private, chain) = {
         let t = lock(&TABS);
         match t.list.iter().find(|x| x.id == id) {
-            Some(x) => (x.win.clone().filter(|w| app.get_webview_window(&w.label).is_some()), x.url.clone(), x.private),
+            Some(x) => (x.win.clone().filter(|w| app.get_webview_window(&w.label).is_some()), x.url.clone(), x.private, x.chain),
             None => return Err("no such tab".to_string()),
         }
     };
     let win = match win {
         Some(w) => w,
         None => {
-            let w = make(app, id, &url, private)?;
-            set_tab(id, |t| t.win = Some(w.clone()));
+            let w = make(app, id, &url, private, chain)?;
+            set_tab(id, |t| {
+                t.win = Some(w.clone());
+                t.chain = Chain::App;
+            });
             w
         }
     };
@@ -1457,6 +1531,19 @@ fn show(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 fn close_tab(app: &AppHandle, id: &str) {
+    take_tab(app, id, true);
+}
+/// A tab that never had a page of its own (a file's, one not let through) closed: nothing to come back to, so no word of it.
+fn drop_tab(app: &AppHandle, id: &str) {
+    {
+        let mut said = lock(&SAID);
+        if said.as_ref().map(|(_, w)| w["do"]["id"].as_str() == Some(id)).unwrap_or(false) {
+            *said = None;
+        }
+    }
+    take_tab(app, id, false);
+}
+fn take_tab(app: &AppHandle, id: &str, note: bool) {
     let (gone, next, at) = {
         let mut t = lock(&TABS);
         let i = match t.list.iter().position(|x| x.id == id) {
@@ -1469,7 +1556,7 @@ fn close_tab(app: &AppHandle, id: &str) {
         let next = if was { back.or_else(|| t.list.get(i.min(t.list.len().saturating_sub(1))).map(|y| y.id.clone())) } else { None };
         (x, next, i)
     };
-    let kept = note_closed(app, &gone, at);
+    let kept = note && note_closed(app, &gone, at);
     let w = gone.win.and_then(|w| app.get_webview_window(&w.label));
     if let (Some(w), true) = (&w, next.is_some()) {
         *lock(&PLACE) = Some(Place { pos: w.outer_position().ok(), size: w.inner_size().ok(), max: w.is_maximized().unwrap_or(false) });
@@ -1507,13 +1594,13 @@ fn leave(app: &AppHandle) {
 }
 
 /// A tab's window, not shown yet.
-fn make(app: &AppHandle, tab: &str, url: &str, private: bool) -> Result<Arc<Win>, String> {
+fn make(app: &AppHandle, tab: &str, url: &str, private: bool, chain: Chain) -> Result<Arc<Win>, String> {
     keep_profile(app);
     let watched = url != START && crate::mediawatch::watch_built();
     let win = new_win(tab, private, url, watched);
     {
         let mut g = lock(&win.guard);
-        g.begin(Chain::App, url);
+        g.begin(chain, url);
         if url == START {
             g.page = START.to_string();
         }
@@ -1650,9 +1737,9 @@ fn new_window(app: &AppHandle, win: &Arc<Win>, to: &str, sized: bool) -> bool {
     match judge(app, win, Kind::Open, to, tapped, false, sized) {
         Verdict::Tab | Verdict::Go if sized => true,
         Verdict::Tab | Verdict::Go => {
-            let (app, to, private, tab) = (app.clone(), to.to_string(), win.private, win.tab.clone());
+            let (app, to, win) = (app.clone(), to.to_string(), win.clone());
             std::thread::spawn(move || {
-                let _ = open_tab(&app, &to, private, Some(tab));
+                let _ = open_tab(&app, &to, win.private, Some(win.tab.clone()), page_chain(&app, &win));
             });
             false
         }

@@ -164,9 +164,9 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.click('.video-row[data-path*="E010"]'); await p.waitForSelector('.kt-player', { timeout: 8000 }); await p.waitForTimeout(800);
   const q = await p.evaluate(() => document.querySelector('.kt-player') && 1);
   // (The phone player's ⋯ menu → Playlist. The top tools are capsules of the phone layout now; ⋯ is found by its icon.)
-  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top button[data-icon="more"]'); b?.click(); }); await p.waitForTimeout(500);
+  await p.evaluate(() => { const b = document.querySelector('.kt-player .kt-top button[data-icon="more"]'); b?.click(); }); await p.waitForFunction(() => [...document.querySelectorAll('.sheet .dest-row, .sheet button')].some((x) => /^Playlist/.test(x.textContent.trim())), null, { timeout: 8000 }).catch(() => undefined);
   await p.evaluate(() => { const r = [...document.querySelectorAll('.sheet .dest-row, .sheet button')].find((x) => /^Playlist/.test(x.textContent.trim())); r?.click(); });
-  await p.waitForTimeout(800);
+  await p.waitForSelector('[data-menu="playlist"]', { timeout: 8000 }).catch(() => undefined);
   let plOpen = !!(await p.$('[data-menu="playlist"]'));
   if (!plOpen) { await p.keyboard.press('Escape'); }
   check('LIB-03: the player opened with the folder as its queue', !!q);

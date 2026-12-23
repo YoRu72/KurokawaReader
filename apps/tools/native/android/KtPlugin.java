@@ -82,21 +82,32 @@ public class KtPlugin extends Plugin {
     private volatile boolean visible = true, behind = false;
     @Override protected void handleOnPause() { super.handleOnPause(); visible = KtFileService.appShown = false; }
     @Override protected void handleOnDestroy() { visible = false; if (self == this) self = null; stopTurnWatch(); try { KtMediaSession.get().release(); } catch (Throwable ignored) {} super.handleOnDestroy(); }
-    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
+    @Override protected void handleOnResume() { super.handleOnResume(); visible = KtFileService.appShown = true; KtMangaJobs.watch(getContext()); if (behind) { behind = false; JSObject ev = new JSObject(); try { ev.put("tasks", new JSArray(lastTasks.toString())); } catch (Exception ignored) {} notifyListeners("tasksChanged", ev); }
         // (0.21 P2: back from the «Nearby devices» dialog — the device battery page told the answer.)
         if (KtBattery.askPending) { KtBattery.askPending = false; final android.app.Activity a = getActivity(); bg.execute(() -> batteryEvent(KtBattery.state(getContext(), a))); } }
     private static volatile KtPlugin self;
     /** The engine when the app made it (for the notification's and the tile's buttons). */
     static KtEngine engineIfAny() { return engine; }
+    /** The page told that something waits for it (what: it asks itself); nothing while no page runs. */
+    static void tell(String event) { KtPlugin p = self; if (p == null) return; try { p.notifyListeners(event, new JSObject()); } catch (Exception ignored) {} }
+    /** The id of the download that has just ended, by its name (the newest of that name in that state), or null. */
+    static String taskNamed(String name, boolean ok) {
+        KtEngine e = engineIfAny(); if (e == null || name == null) return null; String id = null; long at = -1; try { JSONArray l = e.list(); for (int i = 0; i < l.length(); i++) { JSONObject t = l.optJSONObject(i); if (t == null || !name.equals(t.optString("name")) || ok == "failed".equals(t.optString("state"))) continue; long x = Math.max(t.optLong("doneAt"), t.optLong("addedAt")); if (x >= at) { at = x; id = t.optString("id"); } } } catch (Throwable ignored) {} return id;
+    }
+    /** (The browser brought back by Android alone, the app's own page not yet made again: what it hands over waits for that.) */
+    private static final java.util.List<JSONObject> EARLY = new java.util.ArrayList<>();
+    /** The browser's names are asked as chosen, also when Android brought the browser back without the app's page (load). */
+    static void browserAlone(android.content.Context c) { if (self != null) return; wireDoh(); dohChosen(c); }
+    private static void dohChosen(android.content.Context c) { try { android.content.SharedPreferences sp = c.getSharedPreferences("kt", android.content.Context.MODE_PRIVATE); KrDoh.provider = sp.getString("doh", "off"); KrDoh.browserProvider = sp.getString("dohBrowser", "off"); KrDoh.split = sp.getString("dohSplit", "auto"); KrDoh.allowSystem = sp.getBoolean("dohSystem", false); } catch (Exception ignored) {} }
     /** From the app's browser: a link to add, or the links of a page to pick from (event «browser»). */
-    static void browserEvent(JSONObject o) { KtPlugin p = self; if (p == null) return; try { p.notifyListeners("browser", JSObject.fromJSONObject(o), true); } catch (Exception ignored) {} }
+    static void browserEvent(JSONObject o) { KtPlugin p = self; if (p == null) { synchronized (EARLY) { if (EARLY.size() < 20) EARLY.add(o); } return; } try { p.notifyListeners("browser", JSObject.fromJSONObject(o), true); } catch (Exception ignored) {} }
     @PluginMethod public void browse(PluginCall call) {
         Intent i = new Intent(getContext(), KtBrowserActivity.class); i.putExtra(KtBrowserActivity.EXTRA_URL, call.getString("url", "")); JSObject rp = call.getObject("replay", null); if (rp != null) i.putExtra("replay", rp.toString()); JSObject words = call.getObject("words", null); if (words != null) try { i.putExtra(KtBrowserActivity.EXTRA_DRESS, new JSONObject().put("words", words).put("look", call.getObject("look", new JSObject())).toString()); } catch (Exception ignored) {} i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i); call.resolve();
     }
     /** What the app's browser keeps — the choices for sites, the ad list's switch, bookmarks, history —, read or changed (KtBrowserStore.op). */
     @PluginMethod public void browserData(PluginCall call) { try { call.resolve(JSObject.fromJSONObject(KtBrowserStore.op(getContext(), call.getData()))); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
-    @Override public void load() { wireDoh(); self = this; applyPickerDefault(); KtBattery.sink = this::batteryEvent; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} try { android.content.SharedPreferences sp = getContext().getSharedPreferences("kt", android.content.Context.MODE_PRIVATE); KrDoh.provider = sp.getString("doh", "off"); KrDoh.browserProvider = sp.getString("dohBrowser", "off"); KrDoh.split = sp.getString("dohSplit", "auto"); KrDoh.allowSystem = sp.getBoolean("dohSystem", false); } catch (Exception ignored) {}
+    @Override public void load() { wireDoh(); self = this; KtMangaJobs.appHere(getContext()); applyPickerDefault(); KtBattery.sink = this::batteryEvent; try { KtBattery.reset(getContext()); } catch (Throwable ignored) {} dohChosen(getContext()); java.util.List<JSONObject> early; synchronized (EARLY) { early = new java.util.ArrayList<>(EARLY); EARLY.clear(); } for (JSONObject o : early) browserEvent(o);
         // (0.21 P9: no automatic DoH probe on a metered connection.)
         try { final android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE); if (cm != null) KrDoh.metered = cm::isActiveNetworkMetered; } catch (Throwable ignored) {} bg.execute(KtPlugin::applyDohProxy); bg.execute(this::engine); rustCore(); }
     /** The Rust core (stage M0–M1, KtCore): its state in the log, «Rust core: 0.1.0» or «Rust core: absent»; on a
@@ -142,15 +153,8 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void pauseAll(PluginCall call) { run(call, () -> { engine().pauseAll(); call.resolve(); }); }
     @PluginMethod public void resumeAll(PluginCall call) { run(call, () -> { engine().resumeAll(); call.resolve(); }); }
     /** A finished file handed to Android's share sheet (another app, a chat, Nearby Share). */
-    /** Files shared over Wi-Fi: a page another device opens; its address (null when the phone has no network). */
-    @PluginMethod public void shareWifi(PluginCall call) {
-        try {
-            java.util.List<String> paths = new java.util.ArrayList<>(), names = new java.util.ArrayList<>();
-            JSArray a = call.getArray("paths"); for (int i = 0; i < a.length(); i++) paths.add(a.getString(i));
-            JSArray b = call.getArray("names"); if (b != null) for (int i = 0; i < b.length(); i++) names.add(b.getString(i));
-            String url = KtShare.get().start(paths, names); JSObject r = new JSObject(); r.put("url", url); r.put("files", KtShare.get().fileCount()); call.resolve(r);
-        } catch (Exception e) { call.reject(e.getMessage()); }
-    }
+    /** Files shared over Wi-Fi: a page another device opens; its address (null when the phone has no network). KtShare.ask. */
+    @PluginMethod public void shareWifi(PluginCall call) { run(call, () -> call.resolve(KtShare.get().ask(getContext(), call.getData(), engine().defaultDir()))); }
     /** A video handed in by another app (MainActivity handMedia, KtHanded): taken by the page — at its start, before its
      *  first screen, and on each «kt:handed» event. */
     @PluginMethod public void takePlay(PluginCall call) { try { call.resolve(new JSObject(KtHanded.take())); } catch (org.json.JSONException e) { call.resolve(); } }
@@ -189,7 +193,7 @@ public class KtPlugin extends Plugin {
         JSObject r = new JSObject(); r.put("id", id); r.put("name", name == null ? "Android" : name.trim()); r.put("plat", "android"); r.put("ver", ver == null ? "" : ver); call.resolve(r);
     }
     @PluginMethod public void shareWifiStop(PluginCall call) { KtShare.get().stop(); call.resolve(); }
-    @PluginMethod public void shareWifiStatus(PluginCall call) { KtShare s = KtShare.get(); JSObject r = new JSObject(); r.put("running", s.running()); r.put("url", s.url()); r.put("sent", s.sentBytes()); r.put("hits", s.hitCount()); call.resolve(r); }
+    @PluginMethod public void shareWifiStatus(PluginCall call) { call.resolve(KtShare.get().status()); }
     @PluginMethod public void shareFile(PluginCall call) {
         try {
             File f = new File(call.getString("path", "")); if (!f.isFile()) { call.reject("notFound"); return; }
@@ -319,7 +323,7 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void progressNote(PluginCall call) {
         try {
             android.content.Context c = getContext(); KtService.channels(c);
-            int nid = 0x4b5400 + (call.getString("id", "job").hashCode() & 0xffff); int pct = call.getInt("percent", -1); boolean done = Boolean.TRUE.equals(call.getBoolean("done", false)); boolean failed = Boolean.TRUE.equals(call.getBoolean("failed", false));
+            int nid = 0x4b5400 + (call.getString("id", "job").hashCode() & 0xffff); if (Boolean.TRUE.equals(call.getBoolean("gone", false))) { androidx.core.app.NotificationManagerCompat.from(c).cancel(nid); call.resolve(); return; } int pct = call.getInt("percent", -1); boolean done = Boolean.TRUE.equals(call.getBoolean("done", false)); boolean failed = Boolean.TRUE.equals(call.getBoolean("failed", false));
             Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
             android.app.PendingIntent pi = open == null ? null : android.app.PendingIntent.getActivity(c, nid, open, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
             androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(c, done ? KtService.CH_DONE : KtService.CH_RUN)
@@ -332,6 +336,18 @@ public class KtPlugin extends Plugin {
             call.resolve();
         } catch (SecurityException e) { call.resolve(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
     }
+    /* ---------- the app's notices (KtNotify) and what looks for news while it is closed (KtUpdateJob) ---------- */
+    @PluginMethod public void noteShow(PluginCall call) { KtNotify.show(getContext(), call.getData(), call::resolve); }
+    @PluginMethod public void noteGone(PluginCall call) { KtNotify.gone(getContext(), call.getArray("ids", new JSArray()), call::resolve); }
+    @PluginMethod public void noteLater(PluginCall call) { run(call, () -> { KtNotify.later(getContext(), call.getArray("list", new JSArray())); call.resolve(); }); }
+    @PluginMethod public void noteTake(PluginCall call) { run(call, () -> call.resolve(obj(KtNotify.take(getContext())))); }
+    @PluginMethod public void noteWords(PluginCall call) { run(call, () -> { KtNotify.said(getContext(), call.getData()); call.resolve(); }); }
+    @PluginMethod public void noteState(PluginCall call) { run(call, () -> call.resolve(obj(KtNotify.state(getContext())))); }
+    @PluginMethod public void noteSettings(PluginCall call) { KtNotify.settings(getContext(), call.getString("kind", null)); call.resolve(); }
+    /** What to look after while the app is closed (`watch`), or nothing any more. */
+    @PluginMethod public void lookPlan(PluginCall call) { run(call, () -> { KtUpdateJob.watch(getContext(), call.getObject("watch", null)); call.resolve(); }); }
+    @PluginMethod public void lookTake(PluginCall call) { run(call, () -> call.resolve(obj(KtUpdateJob.take(getContext())))); }
+    @PluginMethod public void lookState(PluginCall call) { run(call, () -> call.resolve(obj(KtUpdateJob.state(getContext())))); }
     @PluginMethod public void notifyAccess(PluginCall call) {
         android.content.Context c = getContext(); boolean on = androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled();
         if (!on && Boolean.TRUE.equals(call.getBoolean("ask", false))) {
@@ -1040,6 +1056,7 @@ public class KtPlugin extends Plugin {
         // (0.21 P9: the system's DNS when every resolver failed — the reader's choice, off by default.)
         Boolean sys = call.getBoolean("allowSystem", null); if (sys != null) { KrDoh.allowSystem = sys; getContext().getSharedPreferences("kt", android.content.Context.MODE_PRIVATE).edit().putBoolean("dohSystem", sys).apply(); }
         if (p != null) bg.execute(KtPlugin::applyDohProxy);
+        if (p != null || sp != null || sys != null) KtManga.reachChanged();
         final String test = call.getString("test", null); JSObject r = new JSObject(); r.put("provider", KrDoh.provider);
         if (test == null) { call.resolve(r); return; }
         bg.execute(() -> { try { java.net.InetAddress[] ips = KrDoh.resolve(test); org.json.JSONArray a = new org.json.JSONArray(); for (java.net.InetAddress ip : ips) a.put(ip.getHostAddress()); r.put("ips", a); call.resolve(r); } catch (Exception e) { call.reject("DoH: " + e.getMessage(), e); } });
@@ -1380,6 +1397,11 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void systemBars(PluginCall call) {
         final String mode = call.getString("mode", "show");
         getActivity().runOnUiThread(() -> { try { android.view.Window w = getActivity().getWindow(); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, "show".equals(mode)); androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); if ("show".equals(mode)) c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()); else { c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); c.hide("status".equals(mode) ? androidx.core.view.WindowInsetsCompat.Type.statusBars() : androidx.core.view.WindowInsetsCompat.Type.systemBars()); } } catch (Throwable e) { android.util.Log.w("KtPlugin", "bars: " + e); } call.resolve(); });
+    }
+    /** The system's bars in the page's own ground, their icons dark on a light one (else the theme's grey and black stay over every page). */
+    @PluginMethod public void barColors(PluginCall call) {
+        final String to = call.getString("color", "");
+        getActivity().runOnUiThread(() -> { try { int c = android.graphics.Color.parseColor(to) | 0xFF000000; android.view.Window w = getActivity().getWindow(); w.setStatusBarColor(c); w.setNavigationBarColor(c); boolean light = androidx.core.graphics.ColorUtils.calculateLuminance(c) > 0.4; androidx.core.view.WindowInsetsControllerCompat k = androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()); k.setAppearanceLightStatusBars(light); k.setAppearanceLightNavigationBars(light); w.getDecorView().setBackgroundColor(c); } catch (Throwable e) { android.util.Log.w("KtPlugin", "bar colours: " + e); } call.resolve(); });
     }
     @PluginMethod public void dedupeStats(PluginCall call) { run(call, () -> call.resolve(JSObject.fromJSONObject(KtDedupe.stats(getContext())))); }
     @PluginMethod public void appsList(PluginCall call) { final boolean system = Boolean.TRUE.equals(call.getBoolean("system", false)); bg.execute(() -> { try { JSObject r = new JSObject(); r.put("apps", new JSArray(KtApps.list(getContext(), system).toString())); /* (JSArray.from takes a Java array only: given a JSONArray it gave null, and the list came empty) */ call.resolve(r); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }); }
@@ -2110,16 +2132,32 @@ public class KtPlugin extends Plugin {
     }
     /* ---------- yt-dlp (the video add-on): what a page offers, its version, and updating it ---------- */
     @PluginMethod public void videoInfo(PluginCall call) {
-        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", ""), items = call.getString("items", "");
-        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token, items)); if (!playlist) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
+        final String url = call.getString("url", ""); final boolean playlist = Boolean.TRUE.equals(call.getBoolean("playlist", false)); final String jar = call.getString("cookieJar", ""); final String token = call.getString("token", ""), items = call.getString("items", ""); final boolean upcoming = Boolean.TRUE.equals(call.getBoolean("upcoming", false));
+        bg.execute(() -> { try { JSObject r = new JSObject(); r.put("json", KtVideo.info(getContext(), url, playlist, jar, token, items, upcoming)); if (!playlist && !upcoming) r.put("infoId", KtVideo.infoId(url, false, jar)); call.resolve(r); } catch (Throwable e) { call.reject(KtVideo.lastError(e.getMessage())); } });
     }
     /** The look under the page's token stopped (the Add sheet moved on, or «Try again»). */
     @PluginMethod public void videoInfoCancel(PluginCall call) { JSObject r = new JSObject(); r.put("cancelled", KtVideo.cancelInfo(call.getString("token", ""))); call.resolve(r); }
     /** The Add sheet opened: yt-dlp's runtime made ready beforehand (the packs checked, youtubedl-android set up — no
      *  Python process is started, so nothing is held in memory), so the first link does not wait for it. */
     @PluginMethod public void videoWarm(PluginCall call) { bg.execute(() -> { JSObject r = new JSObject(); long t0 = System.currentTimeMillis(); try { KtVideo.init(getContext()); r.put("ready", true); } catch (Throwable e) { r.put("ready", false); } r.put("ms", System.currentTimeMillis() - t0); call.resolve(r); }); }
-    @PluginMethod public void videoVersion(PluginCall call) { bg.execute(() -> { JSObject r = new JSObject(); String v = KtVideo.version(getContext()); r.put("version", v == null ? JSObject.NULL : v); r.put("ready", v != null); call.resolve(r); }); }
-    @PluginMethod public void videoUpdate(PluginCall call) { bg.execute(() -> { try { String v = KtVideo.update(getContext()); JSObject r = new JSObject(); r.put("version", v == null ? JSObject.NULL : v); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    /** yt-dlp's version, its day, nightly or not, when it was looked for, and the one «Go back» goes to (KtVideo.status). */
+    @PluginMethod public void videoVersion(PluginCall call) { bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtVideo.status(getContext()))); } catch (Throwable e) { JSObject r = new JSObject(); r.put("version", JSObject.NULL); r.put("ready", false); call.resolve(r); } }); }
+    /** The newest looked for now; `changed`: a page failed the way it does when the site has changed (a nightly may be taken). */
+    @PluginMethod public void videoUpdate(PluginCall call) { bg.execute(() -> { try { String v = KtVideo.update(getContext(), Boolean.TRUE.equals(call.getBoolean("changed", false))); JSObject r = new JSObject(); r.put("version", v == null ? JSObject.NULL : v); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    /** The videos downloaded before: { op: 'list' | 'add' | 'remove' | 'clear', keys?, items?: [[key, at, title]] } → { items }. */
+    @PluginMethod public void videoArchive(PluginCall call) { bg.execute(() -> { try {
+        File f = KtEngine.archive(getContext()); String op = call.getString("op", "list"); java.util.List<KtVideoArchive.Entry> xs;
+        if (op.equals("add")) { java.util.List<KtVideoArchive.Entry> more = new java.util.ArrayList<>(); JSArray a = call.getArray("items", new JSArray()); for (int i = 0; i < a.length(); i++) { JSONArray e = a.optJSONArray(i); if (e != null) more.add(new KtVideoArchive.Entry(e.optString(0), e.optLong(1, System.currentTimeMillis()), e.optString(2))); } xs = KtVideoArchive.add(f, more); }
+        else if (op.equals("remove")) { java.util.List<String> keys = new java.util.ArrayList<>(); JSArray a = call.getArray("keys", new JSArray()); for (int i = 0; i < a.length(); i++) keys.add(a.optString(i)); xs = KtVideoArchive.remove(f, keys); }
+        else { if (op.equals("clear")) KtVideoArchive.clear(f); xs = KtVideoArchive.all(f); }
+        JSArray out = new JSArray(); for (KtVideoArchive.Entry e : xs) out.put(new JSONArray().put(e.key).put(e.at).put(e.title)); JSObject r = new JSObject(); r.put("items", out); call.resolve(r);
+    } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    /** Subtitles for a finished video: { id, langs, args } → { ok }. */
+    @PluginMethod public void videoSubs(PluginCall call) { bg.execute(() -> { try {
+        java.util.List<String> langs = new java.util.ArrayList<>(); JSArray a = call.getArray("langs", new JSArray()); for (int i = 0; i < a.length(); i++) langs.add(a.optString(i));
+        JSObject r = new JSObject(); r.put("ok", engine().videoSubs(call.getString("id", ""), langs, call.getArray("args", null))); call.resolve(r);
+    } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    @PluginMethod public void videoRollback(PluginCall call) { bg.execute(() -> { try { JSObject r = new JSObject(); r.put("version", KtVideo.goBack(getContext())); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
     @PluginMethod public void ffmpegCancel(PluginCall call) { Process p = ffJobs.remove(call.getString("id", "")); if (p != null) p.destroy(); call.resolve(); }
     @PluginMethod public void ffprobe(PluginCall call) {
         bg.execute(() -> {
@@ -2131,10 +2169,26 @@ public class KtPlugin extends Plugin {
             } catch (Exception e) { call.reject(e.getMessage()); }
         });
     }
+    /* ---------- the Manga section's engine and its downloads (KtManga, KtMangaJobs; src/manga/shellAndroid.ts) ---------- */
+    @PluginMethod public void mangaStart(PluginCall call) { manga.execute(() -> KtManga.start(getContext(), call)); }
+    @PluginMethod public void mangaStop(PluginCall call) { manga.execute(() -> KtManga.stop(getContext(), call)); }
+    @PluginMethod public void mangaPage(PluginCall call) { if (!KtManga.here()) { call.reject("tooOld"); return; } startActivityForResult(call, KtManga.page(getContext(), call), "mangaPageDone"); }
+    @ActivityCallback private void mangaPageDone(PluginCall call, ActivityResult result) { if (call != null) call.resolve(KtManga.saw(result.getData())); }
+    @PluginMethod public void mangaPageClose(PluginCall call) { KtManga.closePage(); call.resolve(); }
+    @PluginMethod public void mangaJobAdd(PluginCall call) { manga.execute(() -> KtMangaJobs.add(getContext(), call)); }
+    @PluginMethod public void mangaJobPause(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "pause")); }
+    @PluginMethod public void mangaJobResume(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "resume")); }
+    @PluginMethod public void mangaJobRemove(PluginCall call) { manga.execute(() -> KtMangaJobs.tell(getContext(), call, "remove")); }
+    @PluginMethod public void mangaJobList(PluginCall call) { manga.execute(() -> KtMangaJobs.list(getContext(), call)); }
+    /** (Asked one after the other, on a thread of their own: the first may wait while the engine starts.) */
+    private final java.util.concurrent.ExecutorService manga = java.util.concurrent.Executors.newSingleThreadExecutor();
+    static void mangaJobs(JSONObject e) { KtPlugin p = self; if (p != null) try { p.notifyListeners("mangaJob", JSObject.fromJSONObject(e)); } catch (Exception ignored) {} }
+    static boolean pageSeen() { KtPlugin p = self; return p != null && p.visible; }
+
     /* ---------- packs: the heavy native parts, downloaded when an add-on needs them ---------- */
     private final java.util.Map<String, java.util.concurrent.atomic.AtomicBoolean> packJobs = new java.util.concurrent.ConcurrentHashMap<>();
     @PluginMethod public void packStatus(PluginCall call) {
-        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
+        bg.execute(() -> { JSObject r = new JSObject(); for (String n : new String[] { "python", "ffmpeg", "mpv", KtPacks.GIF, KtPacks.SHADERS, KtPacks.MANGA }) { JSObject o = new JSObject(); String v = KtPacks.installed(getContext(), n); o.put("version", v == null ? JSObject.NULL : v); o.put("size", v == null ? 0 : KtPacks.sizeOnDisk(getContext(), n)); if (KtPacks.SHADERS.equals(n) && v != null) o.put("dir", KtPacks.shaderDir(getContext()).getAbsolutePath()); r.put(n, o); } r.put("abi", android.os.Build.SUPPORTED_ABIS[0]); call.resolve(r); });
     }
     @PluginMethod public void packInstall(PluginCall call) {
         final String name = call.getString("name", ""); final String url = call.getString("url", ""); final String sha = call.getString("sha256", ""); final String ver = call.getString("version", "1");

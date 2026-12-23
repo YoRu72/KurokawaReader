@@ -22,11 +22,14 @@ async function audit(p, o, kinds) {
   const res = await p.evaluate(`(${AUDIT})(${JSON.stringify(cfg)})`);
   return res.out.filter((f) => KINDS.includes(f.rule)).map((f) => ({ kind: f.rule, ctl: f.ctl, info: f.info }));
 }
+/** Waits until what fades and slides has come to rest (one that runs on for ever, a spinner, is not waited for; 3 s at
+ *  the most): a colour or a place on its way is not what the reader is left with. */
+async function rests(p) { const go = Date.now(); while (Date.now() - go < 3000 && await p.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity))) await sleep(40); }
 /** Every hunt kind but slider-fill: scrollers under a header scrolled a little first, the inset pass at 34 px. */
 async function run(p, o = {}) {
   const want = (o.kinds || KINDS).filter((k) => k !== 'slider-fill');
-  const moved = want.includes('scroll-cut') ? await p.evaluate((scope) => { const out = []; for (const sc of document.querySelectorAll('*')) { if (scope && !sc.closest(scope)) continue; const s = getComputedStyle(sc); if (!/(auto|scroll)/.test(s.overflowY) || sc.scrollHeight <= sc.clientHeight + 40 || sc.scrollTop > 0) continue; const hd = sc.previousElementSibling; if (!hd) continue; const r = sc.getBoundingClientRect(); if (r.height < 40 || Math.abs(hd.getBoundingClientRect().bottom - r.top) > 2) continue; sc.scrollTop = 60; out.push(sc); } window.__uiMoved = out; return out.length; }, o.scope || '') : 0;
-  if (moved) await sleep(220);
+  await rests(p); const moved = want.includes('scroll-cut') ? await p.evaluate((scope) => { const out = []; for (const sc of document.querySelectorAll('*')) { if (scope && !sc.closest(scope)) continue; const s = getComputedStyle(sc); if (!/(auto|scroll)/.test(s.overflowY) || sc.scrollHeight <= sc.clientHeight + 40 || sc.scrollTop > 0) continue; const hd = sc.previousElementSibling; if (!hd) continue; const r = sc.getBoundingClientRect(); if (r.height < 40 || Math.abs(hd.getBoundingClientRect().bottom - r.top) > 2) continue; sc.scrollTop = 60; out.push(sc); } window.__uiMoved = out; return out.length; }, o.scope || '') : 0;
+  if (moved) { await sleep(220); await rests(p); }
   const found = await audit(p, o, want.filter((k) => k !== 'safe-area'));
   if (moved) await p.evaluate(() => { for (const sc of window.__uiMoved || []) sc.scrollTop = 0; });
   if (want.includes('safe-area') && !o.pc) {

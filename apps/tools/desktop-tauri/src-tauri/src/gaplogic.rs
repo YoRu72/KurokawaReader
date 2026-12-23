@@ -64,34 +64,6 @@ pub fn xml_escape(s: &str) -> String {
     o
 }
 
-/// A Windows notice that opens `launch` when clicked (protocol activation: no COM server needed, and it works after
-/// the app was closed too).
-pub fn toast_xml(title: &str, body: &str, launch: &str) -> String {
-    toast_xml_as(title, body, launch, true)
-}
-
-/// (The original system) the same notice, its click either a protocol activation (`protocol`: Windows starts the
-/// program with `launch`) or a foreground one (the running program's Activated event gets it, in-process — no second
-/// launch; `launch` is then only its argument).
-pub fn toast_xml_as(title: &str, body: &str, launch: &str, protocol: bool) -> String {
-    let mut x = format!("<toast{} launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text>", if protocol { " activationType=\"protocol\"" } else { "" }, xml_escape(launch), xml_escape(title));
-    if !body.is_empty() {
-        x.push_str(&format!("<text>{}</text>", xml_escape(body)));
-    }
-    x.push_str("</binding></visual></toast>");
-    x
-}
-
-/// Windows PowerShell 5.1 (it alone projects WinRT) showing the notice in KT_TOAST_XML under the AppUserModelID in
-/// KT_TOAST_APP. Its exit code: 0 shown, 3 the system says this app's notices are off, 4 any error.
-pub const TOAST_PS: &str = "$ErrorActionPreference='Stop';try{\
-$null=[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];\
-$null=[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime];\
-$x=New-Object Windows.Data.Xml.Dom.XmlDocument;$x.LoadXml($env:KT_TOAST_XML);\
-$n=[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:KT_TOAST_APP);\
-$s='Enabled';try{$s=[string]$n.Setting}catch{};if($s -ne 'Enabled'){exit 3};\
-$n.Show((New-Object Windows.UI.Notifications.ToastNotification $x));exit 0}catch{exit 4}";
-
 /// `reg query <key> /ve` answered → whether its default value runs `exe` (the kurokawatools: handler is this program).
 pub fn reg_runs(reg_output: &str, exe: &str) -> bool {
     let want = exe.trim().to_ascii_lowercase().replace('/', "\\");
@@ -515,13 +487,6 @@ pub const ADOPT_STATE: &str = "programs-adopted.json";
 
 /* ---------- 5. the original system (PORTING.md «The original Rust system — piece by piece») ---------- */
 
-/// (Windows, wintoast.rs) the group every toast of this app is shown in, and each one's tag: «kt» and a number — at
-/// most 16 characters, what Windows before the Creators Update took.
-pub const TOAST_GROUP: &str = "kt";
-pub fn toast_tag(seq: u64) -> String {
-    format!("kt{}", seq % 100_000_000_000_000)
-}
-
 /// (Windows) at most this many shown toasts kept alive in-process (their Activated handler lives with them); the
 /// oldest let go first — its click then reaches nothing in-process (the Action Center's copy is re-posted or removed
 /// at exit only while kept).
@@ -695,13 +660,8 @@ mod tests {
     }
 
     #[test]
-    fn toast() {
-        let x = toast_xml("a <b> & \"c\"", "1.2 GB", "kurokawatools://task?id=1&x");
-        assert!(x.starts_with("<toast activationType=\"protocol\" launch=\"kurokawatools://task?id=1&amp;x\">"));
-        assert!(x.contains("<text>a &lt;b&gt; &amp; &quot;c&quot;</text><text>1.2 GB</text>"));
-        assert!(!toast_xml("t", "", "l").contains("<text></text>"));
-        assert_eq!(xml_escape("a\u{1}b"), "a b");
-        assert!(TOAST_PS.contains("$env:KT_TOAST_XML") && TOAST_PS.contains("$env:KT_TOAST_APP"));
+    fn escaped() {
+        assert_eq!(xml_escape("a <b> & \"c\"\u{1}"), "a &lt;b&gt; &amp; &quot;c&quot; ");
     }
 
     #[test]
@@ -878,11 +838,6 @@ mod tests {
 
     #[test]
     fn original_toast() {
-        let f = toast_xml_as("t", "b", "kurokawatools://task?id=1", false);
-        assert!(f.starts_with("<toast launch=\"kurokawatools://task?id=1\">") && !f.contains("activationType"));
-        assert!(toast_xml("t", "b", "l").contains("activationType=\"protocol\""));
-        assert_eq!(toast_tag(7), "kt7");
-        assert!(toast_tag(u64::MAX).len() <= 16);
         let mut r: Ring<u32> = Ring::default();
         assert_eq!(r.push(1, 2), None);
         assert_eq!(r.push(2, 2), None);

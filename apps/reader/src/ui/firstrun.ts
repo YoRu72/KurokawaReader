@@ -72,7 +72,7 @@ export function showFirstRun(o: { find?: () => Promise<Found | null> } = {}): HT
   const seg = <T extends string>(label: string, opts: [T, string][], value: T, on: (v: T) => void, dirAuto = false) =>
     h('div', { class: 'fr-field' }, h('span', { class: 'fr-label' }, label),
       h('div', { class: 'segmented fr-seg', role: 'radiogroup', 'aria-label': label }, ...opts.map(([id, text]) =>
-        h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === value), 'aria-pressed': String(id === value), dir: dirAuto ? 'auto' : undefined, onclick: () => on(id) }, text))));
+        h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === value), 'aria-pressed': String(id === value), onclick: () => on(id) }, dirAuto ? h('bdi', null, text) : text))));   // (the word's own direction, not the button's: its round end is the row's)
 
   /** The hand-over's offer in the tile (made once: its progress and result survive a change of look; a change of
    *  language re-renders the rest of the screen around it). */

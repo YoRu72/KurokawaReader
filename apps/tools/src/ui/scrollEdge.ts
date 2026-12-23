@@ -1,7 +1,9 @@
 // The edge where a scrolled page or sheet passes under its header (UIHUNT2 «scroll-cut»): once the scroller under a
 // header has moved, the header shows the app's divider (styles/base.css `.scrolled`), so text is never cut hard under it.
 // One listener for the whole app (scroll does not bubble: caught on its way down), for every header and its scroller.
-const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs';
+const HEADS = '.sheet-head, .topbar, .filter-chips, .af-summary, .sheet-tabs, .mgd-top, .mgd-under, .ml-phead';
+/** A header with nothing in it (folded away, or empty for now) is not the one that is seen above the scroller. */
+const away = (e: Element | null): boolean => !!e && (!!(e as HTMLElement).hidden || !(e as HTMLElement).offsetHeight);
 /** The bottom edge: a sheet's scroller with more below fades out there (.more-below); read on scroll and when it changes size. */
 export function edgeBelow(sc: HTMLElement): void { const on = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1; if (sc.classList.contains('more-below') !== on) sc.classList.toggle('more-below', on); }
 let wired = false;
@@ -16,9 +18,9 @@ export function wireScrollEdges(): void {
   const look = (sc: HTMLElement) => {
     if (sc.closest('.sheet')) edgeBelow(sc);
     // (a header right above the scroller; or, for columns scrolling side by side in one box, the header above that box)
-    let hd = sc.previousElementSibling; let on = sc.scrollTop > 0; while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;
+    let hd = sc.previousElementSibling; let on = sc.scrollTop > 0; while (hd && away(hd)) hd = hd.previousElementSibling;
     if ((!hd || !hd.matches(HEADS)) && sc.parentElement && Math.abs(sc.parentElement.getBoundingClientRect().top - sc.getBoundingClientRect().top) < 2) { hd = sc.parentElement.previousElementSibling; on = [...sc.parentElement.children].some((c) => c.scrollTop > 0); }
-    while (hd && (hd as HTMLElement).hidden) hd = hd.previousElementSibling;   // (a header folded away: the one above it)
+    while (hd && away(hd)) hd = hd.previousElementSibling;   // (a header folded away: the one above it)
     if (!hd || !hd.matches(HEADS)) return;
     if (hd.classList.contains('scrolled') !== on) hd.classList.toggle('scrolled', on);
   };

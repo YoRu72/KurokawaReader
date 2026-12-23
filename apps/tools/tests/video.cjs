@@ -23,13 +23,13 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
   // (The video add-on off: a video site link sets it up by itself — no offer to tap — and its qualities follow.)
   await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
-  const setup = await p.waitForFunction(() => /video downloader|yt-dlp/i.test(document.querySelector('.video-panel')?.innerText || '') || !!document.querySelector('.video-choices'), null, { timeout: 4000 }).then(() => true, () => false);
-  await p.waitForSelector('.video-choices', { timeout: 8000 }); if (!setup || await p.$('.video-card.offer')) errors.push('the video add-on set up by itself');
+  const setup = await p.waitForFunction(() => /video downloader|yt-dlp/i.test(document.querySelector('.video-panel')?.innerText || '') || !!document.querySelector('.vp-rows'), null, { timeout: 4000 }).then(() => true, () => false);
+  await p.waitForSelector('.vp-rows', { timeout: 8000 }); if (!setup || await p.$('.video-card.offer')) errors.push('the video add-on set up by itself');
   console.log('panel:', (await p.$eval('.video-panel', (e) => e.innerText)).replace(/\n+/g, ' | '));
   await p.screenshot({ path: path.join(__dirname, `shot-video-${lang}.png`) });
-  await p.click('.video-choices .chip:has-text("720")');
+  await p.click('.vp-row:has-text("720")');
   // Only a part: 1:00 to 2:30
-  await p.click('.video-part input[type=checkbox]'); const ins = await p.$$('.video-part-range input'); await ins[0].fill('1:00'); await ins[1].fill('2:30');
+  await p.click('[data-k="fold:cut"]'); await p.click('[data-k="cut:part"]'); for (const [k, v] of [['start', '1:00'], ['end', '2:30']]) { await p.fill(`[data-k="t:${k}"]`, v); await p.press(`[data-k="t:${k}"]`, 'Tab'); }
   await p.click('.sheet .btn.primary'); await p.waitForFunction(() => window.__added.length === 1);
   const added0 = await p.evaluate(() => window.__added[0]); console.log('added:', JSON.stringify(added0));
   if (added0.video.section !== '1:00-2:30' || added0.video.chapters !== true) { console.log('FAILED: part or chapters missing'); process.exit(1); }

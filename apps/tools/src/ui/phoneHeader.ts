@@ -41,18 +41,22 @@ export function tabLine<T extends HTMLElement>(bar: T, sc: HTMLElement): T {
   return bar;
 }
 
-/** The places in the app's history whose search was opened by the button: a section is drawn anew with each of its tabs. */
-const byButton = new Set<string>(); const entry = (): string => `${routerInternals.stack.length}|${sectionOf(location.hash.slice(1) || '/')}`;
+/** The places in the app's history whose search was opened by the button, each with the tab it was opened over: a section
+ *  is drawn anew with each of its tabs. */
+const byButton = new Map<string, string>(); const tabNow = (): string => new URLSearchParams(location.hash.split('?')[1] ?? '').get('tab') ?? '';
+const entry = (): string => `${routerInternals.stack.length}|${sectionOf(location.hash.slice(1) || '/')}`;
 /** The bar's search button of a section whose search is a page of its own: opens it, and closes it again (its × and
- *  Back). `draw()` after every change of the page; `dispose()` with the view. `linked`: the search stands in the address
- *  too — one opened by a link (the search of the whole app, a shared address) is a page like any other, left by Back. */
-export function searchButton(open: () => boolean, toggle: (on: boolean) => void, linked = false): { el: HTMLButtonElement; draw(): void; dispose(): void } {
-  const el = iconButton('search', t('search'), () => { const on = !open(); if (on) byButton.add(entry()); else byButton.delete(entry()); toggle(on); }); el.classList.add('hd-search');
+ *  Back), onto the tab it covered (`over`). `draw()` after every change of the page; `dispose()` with the view.
+ *  `linked`: the search stands in the address too — one opened by a link (the search of the whole app, a shared
+ *  address) is a page like any other, left by Back. */
+export function searchButton(open: () => boolean, toggle: (on: boolean, over?: string) => void, linked = false): { el: HTMLButtonElement; draw(): void; dispose(): void } {
+  const shut = () => { const over = byButton.get(entry()) || undefined; byButton.delete(entry()); toggle(false, over); };
+  const el = iconButton('search', t('search'), () => { const on = !open(); if (on) { byButton.set(entry(), tabNow()); toggle(true); } else shut(); }); el.classList.add('hd-search');
   const draw = () => {
     const on = open(); const label = t(on ? 'close' : 'search'); if (el.getAttribute('aria-label') === label) return;
     el.replaceChildren(icon(on ? 'close' : 'search')); el.dataset.icon = on ? 'close' : 'search'; el.title = label; el.setAttribute('aria-label', label); el.classList.toggle('on', on);
   };
-  const off = pushLayer({ kind: 'search', name: 'section search', on: () => el.isConnected && open() && (!linked || byButton.has(entry())), back: () => { byButton.delete(entry()); toggle(false); return true; } });
+  const off = pushLayer({ kind: 'search', name: 'section search', on: () => el.isConnected && open() && (!linked || byButton.has(entry())), back: () => { shut(); return true; } });
   return { el, draw, dispose: off };
 }
 

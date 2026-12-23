@@ -1,11 +1,11 @@
 // What runs in the background from the start: the clipboard monitor (a copied link offered for download when the app
-// comes to the front) and the scheduler (downloads marked «later» run in the hours set, each download's own clock,
-// the followed channels' looks).
+// comes to the front) and the scheduler (downloads marked «later» run in the hours set, each download's own clock).
 import { clipboardText } from '../native';
 import { getEngine, parseSources } from '../engine';
 import { getSettings, onSettingsChange } from '../settings';
 import type { Task } from '../engine/types';
 import { metaOf } from './rules';
+import { soonAt } from '../video/live';
 
 /* ---------- the clipboard monitor ---------- */
 let lastClip = ''; let clipWired = false;
@@ -43,7 +43,6 @@ export function startScheduler(): void {
   const tick = async () => {
     // (Each download's own clock first — a start or a stop time of its own —, then the global window.)
     try { const { tickClocks } = await import('./rules'); await tickClocks(); } catch { /* none */ }
-    try { if (getSettings().addons.includes('video')) { const { tick } = await import('../video/follow'); await tick(); } } catch { /* none */ }
     if (!getSettings().schedule.enabled) return; const eng = getEngine(); let tasks; try { tasks = await eng.list(); } catch { return; }
     const open = inWindow(); const { setTaskMeta, metaOf } = await import('./rules');
     for (const x of tasks) {
@@ -60,12 +59,12 @@ export function startScheduler(): void {
     }
   };
   // (No minute tick: one timer for the next moment something is due — the window opening or closing, a download's own
-  // clock, a followed channel's next look —, and none at all when nothing is scheduled. Planned again when the
-  // settings, the downloads or the follows change.)
+  // clock —, and none at all when nothing is scheduled. Planned again when the settings or the downloads change.
+  // The followed channels have their place in the one clock: video/followCheck.ts.)
   const plan = async (given?: Task[]) => {
     window.clearTimeout(schedTimer); schedTimer = 0;
     const tasks = given ?? await getEngine().list().catch(() => [] as Task[]); const now = Date.now();
-    const at = [nextBoundary(now), ...clocksOf(tasks), ...(await nextFollow())].filter((t): t is number => typeof t === 'number' && t > 0);
+    const at = [nextBoundary(now), ...clocksOf(tasks)].filter((t): t is number => typeof t === 'number' && t > 0);
     if (!at.length) return;
     const due = Math.min(...at); const wait = Math.max(1000, Math.min(due - now + 500, 6 * 3600e3));
     schedTimer = window.setTimeout(() => void tick().finally(() => void plan()), wait);
@@ -75,21 +74,15 @@ export function startScheduler(): void {
     // (A progress push changes no clock: planned again only when the downloads' clocks are not what they were.)
     let clocks = ''; getEngine().onChange((ts: Task[]) => { const sig = clocksOf(ts).join(','); if (sig !== clocks) { clocks = sig; void plan(ts); } });
     onSettingsChange(again); window.addEventListener('kt:clocks', again);
-    void import('../video/follow').then((f) => f.onFollowsChange(again)).catch(() => undefined);
   }
   void tick().finally(() => void plan());
 }
 /** The downloads' own start and stop times. */
-const clocksOf = (tasks: Task[]): number[] => (Array.isArray(tasks) ? tasks : []).flatMap((x) => { if (x.state === 'done') return []; const m = metaOf(x) as { startAt?: number; stopAt?: number }; return [m.startAt, m.stopAt].filter((t): t is number => typeof t === 'number'); }).sort((a, b) => a - b);
+const clocksOf = (tasks: Task[]): number[] => (Array.isArray(tasks) ? tasks : []).flatMap((x) => { if (x.state === 'done') return []; const m = metaOf(x) as { startAt?: number; stopAt?: number }; return [m.startAt, m.stopAt, soonAt(x)].filter((t): t is number => typeof t === 'number'); }).sort((a, b) => a - b);
 /** The next time the «later» window opens or closes (null when the window is off). */
 function nextBoundary(now: number): number | null {
   const s = getSettings().schedule; if (!s.enabled) return null;
   const out: number[] = [];
   for (const hm of [s.start, s.stop]) { const [h, m] = hm.split(':').map(Number); const d = new Date(now); d.setHours(h, m, 0, 0); if (d.getTime() <= now) d.setDate(d.getDate() + 1); out.push(d.getTime()); }
   return Math.min(...out);
-}
-/** The next followed channel's look (the Video add-on), none when nothing is followed. */
-async function nextFollow(): Promise<number[]> {
-  if (!getSettings().addons.includes('video')) return [];
-  try { const f = await import('../video/follow'); const now = Date.now(); return f.follows().map((x) => (x.lastAt || x.triedAt ? f.dueAt(x, now) : now + 60000)); } catch { return []; }
 }

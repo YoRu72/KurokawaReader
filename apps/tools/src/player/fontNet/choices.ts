@@ -5,8 +5,8 @@
 // and clips. The fonts the app itself draws in the place of missing ones (like.ts) are kept apart, outside backups:
 // the real font is still searched for, and takes its place back. Tested alone (tests/fontnetchoice.cjs).
 import { normName, resolveFonts, type FontFile, type FontPick, type FontReport } from '../fontResolve';
-import { faceKey, faceMark, sameMark } from './sfnt';
-import { isBlocked } from './normalise';
+import { faceKey, faceMark, sameMark } from '../../../../../shared/font-ts/sfnt';
+import { isBlocked } from '../../../../../shared/font-ts/normalise';
 
 const KEY = 'kt.sub.fontChoices'; const NOT = 'kt.sub.fontNot'; const LIKE = 'kt.cache.fontLike';
 /** `family`: the font drawn (a name it has itself); `computer`: it is one of the computer's own; `source`: where it was

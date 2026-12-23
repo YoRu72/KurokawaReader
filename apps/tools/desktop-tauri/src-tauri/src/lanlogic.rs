@@ -1,14 +1,13 @@
-// Stage P8: the rules of the app's two small servers and of the antivirus check, without a socket or a process
-// (lanshare.rs does those) — desktop/wifishare.cjs (files shared over Wi-Fi: every interface, a random key in the
-// address, the shared files by number only, ranges), desktop/localapi.cjs (127.0.0.1 only, a token on every request:
-// add downloads, read the queue, pause / resume / remove) and desktop/antivirus.cjs (Defender, ClamAV or the user's own
-// command). Std only, checked alone with `rustc --edition 2021 --test lanlogic.rs`; hostile inputs in the tests.
+// Stage P8: the rules of the app's small servers and of the antivirus check, without a socket or a process
+// (lanshare.rs does those) — what «Share over Wi-Fi» (sharelogic.rs has its own rules) and the local API share
+// (heads, ranges, names in addresses), desktop/localapi.cjs (127.0.0.1 only, a token on every request: add downloads,
+// read the queue, pause / resume / remove) and desktop/antivirus.cjs (Defender, ClamAV or the user's own command). Std
+// only, checked alone with `rustc --edition 2021 --test lanlogic.rs`; hostile inputs in the tests.
 //
-// Safety, by construction: a request names a shared file only by its number in the list the app made (never a path,
-// so no traversal or link can reach anything else); the key and the token are compared in constant time; a request's
-// head is at most HEAD_MAX bytes, a local API body at most BODY_MAX; nothing is listed but the shared files.
+// Safety, by construction: the token is compared in constant time; a request's head is at most HEAD_MAX bytes, a local
+// API body at most BODY_MAX.
 
-/// The most bytes of a request's head (request line + headers) either server reads.
+/// The most bytes of a request's head (request line + headers) a server reads.
 pub const HEAD_MAX: usize = 16 * 1024;
 /// The most bytes of a local API request's body (localapi.cjs: 1 MiB).
 pub const BODY_MAX: usize = 1 << 20;
@@ -139,101 +138,6 @@ pub fn esc_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
-/// wifishare.cjs's human().
-pub fn human(b: u64) -> String {
-    if b < 1024 {
-        return format!("{} B", b);
-    }
-    let mut v = b as f64 / 1024.0;
-    let u = ["KB", "MB", "GB", "TB"];
-    let mut i = 0;
-    while v >= 1024.0 && i < u.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    if v >= 100.0 {
-        format!("{:.0} {}", v, u[i])
-    } else {
-        format!("{:.1} {}", v, u[i])
-    }
-}
-
-/// wifishare.cjs's MIME table.
-pub fn mime_of(name: &str) -> &'static str {
-    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    match ext.as_str() {
-        "mp4" => "video/mp4",
-        "mkv" => "video/x-matroska",
-        "webm" => "video/webm",
-        "mp3" => "audio/mpeg",
-        "m4a" => "audio/mp4",
-        "flac" => "audio/flac",
-        "pdf" => "application/pdf",
-        "zip" => "application/zip",
-        "apk" => "application/vnd.android.package-archive",
-        "jpg" | "jpeg" => "image/jpeg",
-        "png" => "image/png",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "txt" => "text/plain",
-        "srt" => "application/x-subrip",
-        "epub" => "application/epub+zip",
-        _ => "application/octet-stream",
-    }
-}
-
-/// What a Wi-Fi share request asks for.
-#[derive(Debug, PartialEq)]
-pub enum ShareRoute {
-    /// Not under the key (or broken): 404, not counted.
-    NotFound,
-    /// The list page.
-    Index,
-    /// The shared file of this number (whatever name follows it).
-    File(usize),
-    /// Under the key but nothing there: 404.
-    Missing,
-}
-
-/// wifishare.cjs's routing: /<key>/ or /<key>/index.html → the list; /<key>/d/<n>/<name> → file n. The key compared
-/// in constant time; the query ignored; «..» or a second slash anywhere refused.
-pub fn share_route(target: &str, key: &str, count: usize) -> ShareRoute {
-    let path = target.split(['?', '#']).next().unwrap_or("");
-    let path = match pct_decode(path) {
-        Some(p) => p,
-        None => return ShareRoute::NotFound,
-    };
-    let rest = match path.strip_prefix('/') {
-        Some(r) => r,
-        None => return ShareRoute::NotFound,
-    };
-    let (k, after) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i + 1..]),
-        None => return ShareRoute::NotFound,
-    };
-    if key.is_empty() || !ct_eq(k.as_bytes(), key.as_bytes()) {
-        return ShareRoute::NotFound;
-    }
-    if after.is_empty() || after == "index.html" {
-        return ShareRoute::Index;
-    }
-    if after.split('/').any(|s| s == ".." || s == ".") || after.contains("//") || after.contains('\\') {
-        return ShareRoute::Missing;
-    }
-    let mut seg = after.split('/');
-    if seg.next() != Some("d") {
-        return ShareRoute::Missing;
-    }
-    let n = seg.next().unwrap_or("");
-    if n.is_empty() || n.len() > 6 || !n.bytes().all(|c| c.is_ascii_digit()) || seg.next().is_none() {
-        return ShareRoute::Missing;
-    }
-    match n.parse::<usize>() {
-        Ok(i) if i < count => ShareRoute::File(i),
-        _ => ShareRoute::Missing,
-    }
-}
-
 /// What a Range header asks of a file of `size` bytes (wifishare.cjs's rule): None → the whole file (200);
 /// Some(Ok((a, b))) → bytes a..=b (206); Some(Err(())) → 416.
 pub fn range_of(h: Option<&str>, size: u64) -> Option<Result<(u64, u64), ()>> {
@@ -267,15 +171,6 @@ pub fn range_of(h: Option<&str>, size: u64) -> Option<Result<(u64, u64), ()>> {
         return Some(Err(()));
     }
     Some(Ok((x, y)))
-}
-
-/// The list page (wifishare.cjs's, its HTML as it is): (name, size) of each shared file.
-pub fn index_html(files: &[(String, u64)]) -> String {
-    let mut rows = String::new();
-    for (i, (name, size)) in files.iter().enumerate() {
-        rows.push_str(&format!("<a href='d/{}/{}' download><span>{}</span><small>{}</small></a>", i, pct_encode(name), esc_html(name), human(*size)));
-    }
-    format!("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Kurokawa Tools</title><style>body{{font-family:system-ui,sans-serif;margin:0;background:#141218;color:#e6e0e9}}h1{{font-size:18px;padding:18px 20px;margin:0;background:#211f26}}a{{display:flex;justify-content:space-between;gap:12px;padding:14px 20px;color:#d0bcff;text-decoration:none;border-bottom:1px solid #2b2930}}a:hover{{background:#1d1b20}}small{{color:#cac4d0}}p{{padding:10px 20px;color:#cac4d0;font-size:13px}}</style></head><body><h1>Kurokawa Tools</h1>{}<p>{} file(s)</p></body></html>", rows, files.len())
 }
 
 /// The computer's address to show: a private IPv4 (10/8, 172.16/12, 192.168/16) first, else another non-loopback
@@ -491,29 +386,6 @@ mod tests {
     }
 
     #[test]
-    fn share_routes() {
-        let k = "a1b2c3d4e5f6";
-        assert_eq!(share_route("/a1b2c3d4e5f6/", k, 2), ShareRoute::Index);
-        assert_eq!(share_route("/a1b2c3d4e5f6/index.html", k, 2), ShareRoute::Index);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/1/x%20y.mkv?z", k, 2), ShareRoute::File(1));
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/2/x", k, 2), ShareRoute::Missing);
-        // (Hostile: a wrong or empty key, traversal plain and encoded, backslashes, a number too long, no name, NUL.)
-        assert_eq!(share_route("/a1b2c3d4e5f7/", k, 2), ShareRoute::NotFound);
-        assert_eq!(share_route("/a1b2c3d4e5f6", k, 2), ShareRoute::NotFound);
-        assert_eq!(share_route("//", "", 2), ShareRoute::NotFound);
-        assert_eq!(share_route("/a1b2c3d4e5f6/../../etc/passwd", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/0/..%2F..%2Fsecret", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/%2e%2e/x", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/0\\..\\x", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/99999999999999999999/x", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/0", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/0/a%00b", k, 2), ShareRoute::NotFound);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/0/%zz", k, 2), ShareRoute::NotFound);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/-1/x", k, 2), ShareRoute::Missing);
-        assert_eq!(share_route("/a1b2c3d4e5f6/d/+1/x", k, 2), ShareRoute::Missing);
-    }
-
-    #[test]
     fn ranges() {
         assert_eq!(range_of(None, 100), None);
         assert_eq!(range_of(Some("bytes=0-9"), 100), Some(Ok((0, 9))));
@@ -534,15 +406,6 @@ mod tests {
 
     #[test]
     fn page_and_names() {
-        let h = index_html(&[("a<b>&\"c'.mkv".to_string(), 1536), ("ü x.mp4".to_string(), 5)]);
-        assert!(h.contains("<span>a&lt;b&gt;&amp;&quot;c&#39;.mkv</span><small>1.5 KB</small>"));
-        assert!(h.contains("href='d/1/%C3%BC%20x.mp4'"));
-        assert!(h.contains("<p>2 file(s)</p>"));
-        assert!(!h.contains("<b>"));
-        assert_eq!(human(1000), "1000 B");
-        assert_eq!(human(150 * 1024 * 1024), "150 MB");
-        assert_eq!(mime_of("A.MKV"), "video/x-matroska");
-        assert_eq!(mime_of("noext"), "application/octet-stream");
         assert_eq!(pct_decode("a%2Fb%C3%BC").as_deref(), Some("a/bü"));
         assert_eq!(pct_decode("%"), None);
         assert_eq!(pct_decode("%4"), None);

@@ -154,7 +154,7 @@ const serve = () => http.createServer((req, res) => {
     await p.waitForTimeout(1500);
     const tl = await p.evaluate(() => { const w = [...document.querySelectorAll('.sheet .cut-win-t')].map((e) => e.textContent); const a = document.querySelector('.sheet .cut-h.a').style.left; return { w, a, cells: document.querySelectorAll('.sheet .cut-thumb').length, pics: document.querySelectorAll('.sheet .cut-thumb canvas').length, op: document.querySelector('.sheet [data-act="op"]')?.disabled, ed: document.querySelector('.sheet [data-act="ed"]')?.disabled }; });
     console.log('timeline:', JSON.stringify(tl));
-    check('clipper: the timeline zoomed around A and B (not the whole 12 s), A inside it, the video\'s pictures along it', tl.w[0] === '00:00.000' && tl.w[1] === '00:10.000' && parseFloat(tl.a) > 10 && tl.cells >= 4 && tl.pics >= 2);
+    check('clipper: the timeline zoomed around A and B (not the whole 12 s), A inside it; no picture grabbed from a second video on Android', tl.w[0] === '00:00.000' && tl.w[1] === '00:10.000' && parseFloat(tl.a) > 10 && tl.cells >= 4 && tl.pics === 0);
     check('clipper: Opening and Ending offered, not pressable with none found', tl.op === true && tl.ed === true);
     await p.click('.sheet [data-act="whole"]'); check('clipper: the whole video at a tap', /^00:00\.000,00:12\.\d+$/.test(await p.$$eval('.sheet .cut-win-t', (e) => e.map((x) => x.textContent).join())));
     if (process.env.CUT_SHOTS) await p.screenshot({ path: process.env.CUT_SHOTS });

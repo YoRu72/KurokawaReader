@@ -25,7 +25,8 @@ async function fileOf(x: RankedSub, q: SubQuery, videoName: string): Promise<Pic
   return { name: f.name, bytes: f.bytes, lang: x.r.language };
 }
 
-export function chooseBefore(o: { meta: Meta; name: string }): Promise<PickedSubs | undefined> {
+/** `wait`: seconds after which it closes by itself, when nobody touches it (the next episode on a television). */
+export function chooseBefore(o: { meta: Meta; name: string; wait?: number }): Promise<PickedSubs | undefined> {
   return new Promise((resolve) => {
     const { meta } = o; const show = meta.anilistId ? `al:${meta.anilistId}` : `tt:${meta.imdbId}`; const same = last?.show === show && meta.episode !== undefined ? last.pick : undefined; const mine = getSettings().subLangs ?? [];
     let settled = false; const end = (v: PickedSubs | undefined) => { if (settled) return; settled = true; clearInterval(tick); resolve(v); };
@@ -72,5 +73,6 @@ export function chooseBefore(o: { meta: Meta; name: string }): Promise<PickedSub
     // (The same show again: it starts by itself with the language chosen for the last episode.)
     const again = () => { if (!same || touched || settled || tick || (same !== OFF && (!chosen || chosen === OFF))) return; left = AGAIN_S; paintGo(); tick = window.setInterval(() => { left--; if (left > 0) { paintGo(); return; } clearInterval(tick); tick = 0; void start(); }, 1000); };
     sh.body.append(h('p', { class: 'src sb-where', dir: 'auto' }, where), chips, list, msg); sh.actions.append(off, go); sh.el.addEventListener('pointerdown', () => { if (tick) hands(); }); draw(); if (same === OFF) again(); void search();
+    if (o.wait) window.setTimeout(() => { if (!settled && !touched && !go.disabled) { end(undefined); sh.close(); } }, o.wait * 1000);
   });
 }

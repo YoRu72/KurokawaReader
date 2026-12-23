@@ -20,8 +20,8 @@ export const safeName = (s: string): string => s.replace(/[\\/:*?"<>|\u0000-\u00
 const pad = (v: string): string => (/^\d+(?:\.\d+)?$/.test(v) ? v.replace(/^\d+/, (n) => n.padStart(2, '0')) : safeName(v));
 /** «Title v01 (ar)», the way scans are named everywhere; two in the same place are told apart by a number. */
 export function coverName(title: string, c: Cover, all: readonly Cover[]): string {
-  const spot = (x: Cover): string => [x.volume === undefined ? 'cover' : `${x.kind === 'chapter' ? 'c' : 'v'}${pad(x.volume)}`, x.kind === 'back' ? 'back' : '', x.edition ?? '', x.lang === UNKNOWN ? '' : `(${x.lang})`].filter(Boolean).join(' ');
-  const mine = spot(c); const same = all.filter((x) => spot(x) === mine); const i = same.findIndex((x) => x.id === c.id); return `${safeName(title)} ${mine}${i > 0 ? ` ${i + 1}` : ''}`;
+  const spot = (x: Cover): string => [x.volume === undefined ? (x.parts?.length ? `c${pad(String(x.parts[0]))}${x.parts.length > 1 ? `-${pad(String(x.parts[x.parts.length - 1]))}` : ''}` : 'cover') : `${x.kind === 'chapter' ? 'c' : 'v'}${pad(x.volume)}`, x.kind === 'back' ? 'back' : '', x.edition ?? '', x.lang === UNKNOWN ? '' : `(${x.lang})`].filter(Boolean).join(' ');
+  const mine = spot(c); const same = all.filter((x) => spot(x) === mine); const i = same.findIndex((x) => x.id === c.id); return `${safeName(title)} ${mine.replace(/[\\/:*?"<>|]+/g, ' ')}${i > 0 ? ` ${i + 1}` : ''}`;
 }
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/bmp': 'bmp' };
 async function bytesOf(c: Cover, signal?: AbortSignal): Promise<Blob> {

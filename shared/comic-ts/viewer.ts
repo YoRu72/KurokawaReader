@@ -399,7 +399,7 @@ export class ComicViewer {
    *  right to left. The second page is drawn as tall as the first. */
   private layoutParts(box: HTMLElement, it: PageItem): void {
     const els = [...box.querySelectorAll<HTMLElement>(':scope > .cm-part')];
-    const sizes = it.parts.map((part) => this.partSize(part));
+    const sizes = it.parts.map((part) => this.partSize(part, it.parts.length > 1));
     const wTot = sizes.length === 2 ? sizes[0].w + sizes[1].w * (sizes[0].h / (sizes[1].h || 1)) : 1;
     const f0 = sizes.length === 2 ? sizes[0].w / (wTot || 1) : 1;
     const spans = sizes.length === 2 ? [[0, f0], [f0, 1]] : [[0, 1]];
@@ -424,15 +424,17 @@ export class ComicViewer {
     el.classList.toggle('cm-rotated', !!rot);
     img.style.width = `${100 / cw}%`; img.style.height = `${100 / ch}%`; img.style.left = `${(-cx * 100) / cw}%`; img.style.top = `${(-cy * 100) / ch}%`;
   }
-  private partSize(part: Part): { w: number; h: number } {
+  private partSize(part: Part, pair = false): { w: number; h: number } {
     const pg = this.host.source.pages[part.page]; const W = this.el.clientWidth || 1, H = this.el.clientHeight || 1;
+    // (Not known, or never to be: beside another page it takes the shape the pages have, alone the screen's.)
+    if (pair && !(pg.width && pg.height)) return { w: 1000, h: 1000 * this.estimate() };
     const sz = pieceSize(part.piece, { w: pg.width || W, h: pg.height || H });
     return { w: sz.w || W, h: sz.h || H };
   }
   /** An item's own size in pixels: one piece's, or two side by side at the first's height. */
   private itemNat(it: PageItem): { w: number; h: number } {
-    const a = this.partSize(it.parts[0]); if (it.parts.length < 2) return a;
-    const b = this.partSize(it.parts[1]); return { w: a.w + b.w * (a.h / (b.h || 1)), h: a.h };
+    const a = this.partSize(it.parts[0], it.parts.length > 1); if (it.parts.length < 2) return a;
+    const b = this.partSize(it.parts[1], true); return { w: a.w + b.w * (a.h / (b.h || 1)), h: a.h };
   }
   private relayoutPage(p: number, refill = false): void {
     if (this.strip) {

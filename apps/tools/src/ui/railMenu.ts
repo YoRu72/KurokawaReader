@@ -7,13 +7,17 @@ import { getSettings, updateSettings } from '../settings';
 import { offerUndo } from './undo';
 import { menuCards } from '../views/menuCards';
 import { navPlacesAll, hiddenPlaces } from './navPlaces';
+import { placesIn, placeLabel } from './placeEnv';
 
-/** The pages inside a place, as its own tabs name them. */
+/** The pages inside a place: the table every menu of them reads (ui/placeTabs.ts); Settings' own few. */
 export function pagesOf(id: string): [icon: string, label: string, path: string][] {
-  if (id === 'anime') return [['star', t('tvDiscover'), '/anime?tab=discover'], ['calendar', t('animeSeason'), '/anime?tab=season'], ['clock', t('animeSchedule'), '/anime?tab=schedule'], ['bookmark', t('animeMyList'), '/anime?tab=list']];
-  if (id === 'tv') return [['star', t('tvDiscover'), '/tv?tab=discover'], ['grid', t('tvBrowse'), '/tv?tab=browse'], ['clock', t('animeSchedule'), '/tv?tab=schedule'], ['bookmark', t('tvWatchlist'), '/tv?tab=watchlist']];
   if (id === 'settings') return [['puzzle', t('addons'), '/addons'], ['moon', t('setBandAppearance'), '/settings/appearance'], ['keyboard', t('akShowKeys'), '/settings/shortcuts']];
-  return [];
+  return placesIn(id).map((x) => [x.icon, placeLabel(x), x.path]);
+}
+/** `id` a step up or down among the places shown (`own`), those not shown (hidden, locked) kept where they are in `order`. */
+export function railOrder(order: string[], own: string[], id: string, d: number): string[] {
+  const other = own[own.indexOf(id) + d]; if (!other) return order;
+  return order.map((x) => (x === id ? other : x === other ? id : x));
 }
 /** `ids`: the places as the sidebar shows them, in order (Settings last). */
 export function railMenu(id: string, ids: string[], e: Event): void {
@@ -23,7 +27,9 @@ export function railMenu(id: string, ids: string[], e: Event): void {
   const edit = m.card(undefined, 'edit');
   if (id !== 'settings') {
     const own = ids.filter((x) => x !== 'settings'); const i = own.indexOf(id); const was = { navOrder: getSettings().navOrder, navHidden: getSettings().navHidden };
-    const move = (d: number): void => { const next = [...own]; [next[i], next[i + d]] = [next[i + d], next[i]]; updateSettings({ navOrder: next }); };
+    const all = navPlacesAll(getSettings()).map((x) => x[0]).filter((x) => x !== 'settings'); const kept = getSettings().navOrder ?? [];
+    const rank = (x: string): number => { const n = kept.indexOf(x); return n < 0 ? 100 + all.indexOf(x) : n; };
+    const move = (d: number): void => { updateSettings({ navOrder: railOrder([...all].sort((a, b) => rank(a) - rank(b)), own, id, d) }); };
     if (i > 0) edit.row('arrowUp', t('moveUp'), () => move(-1)); if (i >= 0 && i < own.length - 1) edit.row('arrowDown', t('moveDown'), () => move(1));
     if (own.length > 1) edit.row('eyeOff', t('railHide'), () => { const next = { navHidden: [...new Set([...hiddenPlaces(getSettings()), id])] }; updateSettings(next); offerUndo(t('railHidden', { name }), () => updateSettings(was), () => updateSettings(next)); });
   }

@@ -17,19 +17,20 @@ export type PcHost = {
   root: HTMLElement; body: HTMLElement; listEl: HTMLElement; side?: 'a' | 'b'; dual: boolean; peer: () => { focusPc?: () => void } | null;
   at: () => string; go: (p: string, how?: 'push' | 'replace') => void; goUp: () => void; /** One place back inside the page, false where it is left. */ back: () => boolean; /** Still where a link opened the page. */ visit: () => boolean; upOf: () => string | null; load: () => void; roots: () => PcRoot[];
   shown: () => Entry[]; entries: () => Entry[]; picked: Set<string>; setSel: (paths: string[]) => void;
-  open: (e: Entry) => void; itemMenu: (e: Entry, ev: Event) => void; rowOf: (p: string) => HTMLElement | undefined; ensure: (p: string) => void; redraw: () => void;
+  open: (e: Entry) => void; /** Quick look (Space), and the same beside the list. */ peek: (e: Entry) => void; preview: () => Promise<{ el: HTMLElement; show(e: Entry): void; say(title: string, sub: string): void; dispose(): void }>; itemMenu: (e: Entry, ev: Event) => void; rowOf: (p: string) => HTMLElement | undefined; ensure: (p: string) => void; redraw: () => void;
   listDir: (p: string) => Promise<{ exists: boolean; entries: Entry[] }>; stat: (p: string) => Promise<{ exists: boolean; dir: boolean } | null>; rename: (dir: string, from: string, to: string) => Promise<void>; err: (m: string) => string;
   del: (paths: string[]) => void; forever: (paths: string[]) => void; paste: () => void; hasClip: () => boolean; newFolder: () => void; props: (e: Entry) => void;
   /** What a folder holds, where that is known. */ sizeText: (e: Entry) => string;
+  /** The pages that are no folder: a `page://…` address's name, and whether Home and the storage page are there. */ pageName: (p: string) => string; hasHome: () => boolean; hasStorage: () => boolean;
   filterShut: () => boolean; setView: (v: 'list' | 'grid' | 'gallery') => void;
 };
 export type PcCtl = {
-  details(): boolean; row(e: Entry, ic: HTMLElement): HTMLElement; header(): HTMLElement; sync(list: Entry[]): void; sel(): void; at(p: string): void; bar(): void;
+  details(): boolean; /** `own`: a page's own name (its marked letters) and a line under it (the folder it is in). */ row(e: Entry, ic: HTMLElement, own?: { name?: HTMLElement; sub?: string }): HTMLElement; header(): HTMLElement; sync(list: Entry[]): void; sel(): void; at(p: string): void; bar(): void;
   key(ev: KeyboardEvent): boolean; sortSet(): SortSet; adopt(): void; focus(): void; dispose(): void;
 };
 
 const LS = 'kt.files.pc'; const BOOKMARKS = 'kt.files.bookmarks'; const RECENT = 'kt.files.recent';
-type Saved = { cols?: Record<string, number>; hide?: string[]; nav?: boolean; navW?: number };
+type Saved = { cols?: Record<string, number>; hide?: string[]; nav?: boolean; navW?: number; pane?: boolean };
 const readSaved = (): Saved => { try { return JSON.parse(localStorage.getItem(LS) ?? '{}') as Saved; } catch { return {}; } };
 const writeSaved = (s: Saved) => { try { localStorage.setItem(LS, JSON.stringify(s)); } catch { /* none */ } };
 const COLS = ['size', 'type', 'mod'] as const; type Col = 'name' | (typeof COLS)[number];
@@ -104,7 +105,7 @@ export function mount(host: PcHost): PcCtl {
   const topbar = root.querySelector(':scope > .topbar') as HTMLElement | null;
   const fitTop = () => { const h0 = topbar?.offsetHeight ?? 56; root.style.setProperty('--pcx-tb', `${h0}px`); root.style.setProperty('--pcx-bar', `${h0 + bar.offsetHeight}px`); };
   // (A narrow page — two panes side by side — drops Type, then Modified, rather than running out of its column.)
-  const fitW = () => { const w = root.clientWidth - (hasNav && navOpen ? nav.offsetWidth + 4 : 0); if (w <= 0) return; const was = vis().join(); wMain = w; if (vis().join() !== was) { paintHead(); host.redraw(); } };
+  const fitW = () => { const w = root.clientWidth - (hasNav && navOpen ? nav.offsetWidth + 4 : 0) - (paneOn ? pane.offsetWidth : 0); if (w <= 0) return; const was = vis().join(); wMain = w; if (vis().join() !== was) { paintHead(); host.redraw(); } };
   let ro: ResizeObserver | null = null; if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => { fitTop(); fitW(); }); if (topbar) ro.observe(topbar); ro.observe(bar); ro.observe(root); } fitTop();
   const setNavW = (w: number, keep = true) => { const v = Math.max(180, Math.min(360, Math.round(w))); root.style.setProperty('--pcx-nav-w', `${v}px`); if (keep) { st.navW = v; writeSaved(st); } };
   setNavW(st.navW ?? 240, false);
@@ -117,6 +118,18 @@ export function mount(host: PcHost): PcCtl {
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up);
   });
   sep.addEventListener('keydown', (ev) => { const e = ev as KeyboardEvent; if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const d = (e.key === 'ArrowRight' ? 1 : -1) * (rtl(root) ? -1 : 1) * 16; setNavW(nav.getBoundingClientRect().width + d); });
+
+  // ---- the preview pane: what is chosen, seen beside the list (views/filesPeek.ts); not beside a second pane, where there is no room for it
+  let paneOn = !host.dual && !!st.pane; const pane = h('aside', { class: 'pcx-pane', 'aria-label': t('fpPane') }) as HTMLElement; let view: Awaited<ReturnType<PcHost['preview']>> | null = null; let paneT = 0; let paneFor = '';
+  const paintPane = () => {
+    if (!paneOn || dead) return; if (!view) { void host.preview().then((v) => { if (dead) { v.dispose(); return; } if (view) return; view = v; pane.replaceChildren(v.el); paneFor = ''; fitW(); paintPane(); }); return; }
+    const all = host.entries(); const e = host.picked.size === 1 ? all.find((x) => host.picked.has(x.path)) : undefined; const n = host.picked.size; const key = e ? `${e.path}:${e.mtime}` : `#${n}`; if (key === paneFor) return; paneFor = key;
+    if (e) view.show(e); else view.say(n ? countItems(n) : t('fpPeekPick'), '');
+  };
+  const paneSoon = () => { window.clearTimeout(paneT); if (paneOn) paneT = window.setTimeout(paintPane, 90); };
+  const setPane = (on: boolean) => { paneOn = on; root.classList.toggle('pcx-pane-on', on); paneBtn.setAttribute('aria-pressed', String(on)); if (on) { if (!pane.isConnected) root.append(pane); paneSoon(); } else { window.clearTimeout(paneT); view?.dispose(); view = null; paneFor = ''; pane.replaceChildren(); pane.remove(); fitW(); } };
+  const togglePane = () => { if (host.dual) return; st.pane = !paneOn; writeSaved(st); setPane(!paneOn); };
+  const paneBtn = iconButton('paneEnd', t('fpPane'), togglePane); paneBtn.classList.add('pcx-panebtn'); paneBtn.hidden = host.dual;
 
   // ---- history, the address bar
   // (A folder entered makes a new page — the router draws it afresh —, so what must outlive it, the history and the open tree, lives in the module.)
@@ -136,11 +149,12 @@ export function mount(host: PcHost): PcCtl {
     moving = hs.hist[hs.hi]; host.go(moving, 'replace'); paintBar();
   };
   const paintBar = () => { fwdB.disabled = host.dual ? hs.hi >= hs.hist.length - 1 : !canGoAhead(); upB.disabled = !host.upOf(); };
-  bar.append(navBtn, backB, fwdB, upB, addr, refB); paintNavOpen();
+  bar.append(navBtn, backB, fwdB, upB, addr, refB, paneBtn); paintNavOpen(); if (paneOn) queueMicrotask(() => { if (!dead) setPane(true); });
   // (One toolbar row: the page's old top bar — drawer, back, title — gives way; its search, filter, view, sort and ⋮ come into this row.)
   const topEl = root.querySelector(':scope > .topbar'); const acts = topEl?.querySelector(':scope > .topbar-actions') ?? null; if (acts) bar.append(acts);
   const driveOf = (p: string): PcRoot | null => host.roots().filter((r) => r.readable !== false && (p === r.path || p.startsWith(r.path.replace(/\/+$/, '') + '/'))).sort((a, b) => a.path.length - b.path.length)[0] ?? null;
   const crumbsOf = (p: string): { label: string; path: string }[] => {
+    if (p.startsWith('page://')) return [{ label: host.pageName(p), path: p }];
     // (Inside an archive: the folder that holds it, then the archive's own parts — decoded, never «%2Fstorage%2F…».)
     if (isArc(p)) { const { archive, inner } = parseArc(p); const out = crumbsOf(archive); let acc = ''; for (const seg of inner.split('/').filter(Boolean)) { acc += (acc ? '/' : '') + seg; out.push({ label: seg, path: arcPath(archive, acc) }); } return out; }
     const sch = /^[a-z]+:\/\/[^/]*/.exec(p); if (sch && !/^file:/.test(p)) { const out = [{ label: decodeURIComponent(sch[0]).replace(/\/\/$/, '//'), path: sch[0] }]; let acc = sch[0]; for (const seg of p.slice(sch[0].length).split('/').filter(Boolean)) { acc += `/${seg}`; out.push({ label: seg, path: acc }); } return out; }
@@ -155,7 +169,7 @@ export function mount(host: PcHost): PcCtl {
   };
   const paintAddr = () => {
     const cs = crumbsOf(host.at()); const parts: HTMLElement[] = [];
-    cs.forEach((c, i) => { parts.push(h('button', { type: 'button', class: 'pcx-crumb' + (i === cs.length - 1 ? ' last' : ''), title: c.path, onclick: () => host.go(c.path) }, h('bdi', null, c.label)));
+    cs.forEach((c, i) => { if (c.path.startsWith('page://')) { parts.push(h('span', { class: 'pcx-crumb last' }, h('bdi', null, c.label))); return; } parts.push(h('button', { type: 'button', class: 'pcx-crumb' + (i === cs.length - 1 ? ' last' : ''), title: c.path, onclick: () => host.go(c.path) }, h('bdi', null, c.label)));
       const chev = h('button', { type: 'button', class: 'pcx-chev', 'aria-haspopup': 'menu', 'aria-label': t('pcSubs', { x: c.label }), onclick: (ev: Event) => { ev.stopPropagation(); void subMenu(c.path, chev as HTMLElement); } }, icon('chevronRight')); parts.push(chev as HTMLElement); });
     parts.push(h('span', { class: 'pcx-fill' })); addr.replaceChildren(...parts); addr.classList.remove('editing');
   };
@@ -163,7 +177,7 @@ export function mount(host: PcHost): PcCtl {
   const cleanPath = (s: string): string => { let v = s.trim().replace(/^["'“”]+|["'“”]+$/g, '').trim(); if (/^[A-Za-z]:\\|\\\\/.test(v) || (v.includes('\\') && !v.includes('/'))) v = v.replace(/\\/g, '/'); return /^(\/|[A-Za-z]:(\/|$))/.test(v) ? resolvePath(v) : v.length > 1 ? v.replace(/\/+$/, '') || '/' : v; };
   const edit = () => {
     if (addr.classList.contains('editing')) { (addr.querySelector('input') as HTMLInputElement | null)?.select(); return; }
-    const inp = h('input', { type: 'text', class: 'pcx-input', value: host.at(), dir: 'ltr', spellcheck: 'false', autocomplete: 'off', 'aria-label': t('pcAddress') }) as HTMLInputElement;
+    const inp = h('input', { type: 'text', class: 'pcx-input', value: host.at().startsWith('page://') ? '' : host.at(), dir: 'ltr', spellcheck: 'false', autocomplete: 'off', 'aria-label': t('pcAddress') }) as HTMLInputElement;
     addr.replaceChildren(inp); addr.classList.add('editing'); inp.focus(); inp.select(); let done = false;
     const leave = () => { if (done) return; done = true; showErr(false); paintAddr(); };
     inp.addEventListener('paste', (ev) => { const txt = ev.clipboardData?.getData('text'); if (txt === undefined || txt === null) return; ev.preventDefault(); inp.setRangeText(cleanPath(txt), 0, inp.value.length, 'end'); });
@@ -203,6 +217,7 @@ export function mount(host: PcHost): PcCtl {
   const paintNav = () => {
     if (!hasNav || dead) return; const keepTop = nav.scrollTop; const act = document.activeElement as HTMLElement | null; const hadFocus = act && nav.contains(act) ? act.dataset.p : null; const at = host.at(); const roots = host.roots();
     const sec = (title: string, xs: HTMLElement[]): HTMLElement[] => (xs.length ? [h('div', { class: 'nv-h', role: 'presentation' }, title), ...xs] : []);
+    const pages = [...(host.hasHome() ? [item({ p: 'page://home', label: t('filesHome'), ic: 'home' })] : []), ...(host.hasStorage() ? [item({ p: 'page://storage', label: t('filesStoragePage'), ic: 'chart' })] : [])];
     const quick = QUICK.flatMap((k) => roots.filter((r) => r.kind === k)).map((r) => item({ p: r.path, label: r.name, ic: RI[r.kind] ?? 'folder' }));
     const favs = readList(BOOKMARKS).map((b) => item({ p: b.path, label: b.name || baseOf(b.path), ic: 'bookmark' }));
     const recent = readList(RECENT).slice(0, 6).map((b) => item({ p: b.path, label: baseOf(b.path), ic: 'history' }));
@@ -213,7 +228,7 @@ export function mount(host: PcHost): PcCtl {
     const dr = driveOf(at); const tree: HTMLElement[] = [];
     if (dr) { const walk = (p: string, name: string, lvl: number, parent: string) => { const isOpen = open.has(p); tree.push(item({ p, label: name, ic: lvl === 1 ? 'storage' : 'folder', level: lvl, twisty: isOpen ? 'open' : 'shut', parent })); if (isOpen && !kids.has(p) && p !== at) ensureKids(p); if (isOpen) for (const k of kids.get(p) ?? []) walk(k.path, k.name, lvl + 1, p); };
       const nm = dr.path.replace(/\/+$/, '') ? baseOf(dr.path) : '/'; walk(dr.path, nm, 1, ''); }
-    nav.replaceChildren(h('div', { class: 'nv-scroll', role: 'tree', 'aria-label': t('pcNavPane') }, ...sec(t('pcNavQuick'), quick), ...sec(t('pcNavFav'), favs), ...sec(t('pcNavRecent'), recent), ...sec(t('pcNavDrives'), drives), ...sec(t('pcNavFolders'), tree)));
+    nav.replaceChildren(h('div', { class: 'nv-scroll', role: 'tree', 'aria-label': t('pcNavPane') }, ...pages, ...sec(t('pcNavQuick'), quick), ...sec(t('pcNavFav'), favs), ...sec(t('pcNavRecent'), recent), ...sec(t('pcNavDrives'), drives), ...sec(t('pcNavFolders'), tree)));
     nav.scrollTop = keepTop; if (hadFocus !== null && hadFocus !== undefined) (nav.querySelector(`.nv-item[data-p="${CSS.escape(hadFocus)}"]`) as HTMLElement | null)?.focus({ preventScroll: true });
     if (!nav.querySelector('.nv-item[tabindex="0"]')) (nav.querySelector('.nv-item') as HTMLElement | null)?.setAttribute('tabindex', '0');
   };
@@ -254,11 +269,11 @@ export function mount(host: PcHost): PcCtl {
     else if (ev.ctrlKey || ev.metaKey) { const s = new Set(host.picked); if (s.has(e.path)) s.delete(e.path); else s.add(e.path); host.setSel([...s]); anchor = e.path; }
     else { host.setSel([e.path]); anchor = e.path; } cur = e.path;
   };
-  const rowFor = (e: Entry, ic: HTMLElement): HTMLElement => {
+  const rowFor = (e: Entry, ic: HTMLElement, own?: { name?: HTMLElement; sub?: string }): HTMLElement => {
     const c = vis(); ic.classList.remove('thumb'); ic.removeAttribute('data-thumb');
     const el = h('div', { class: 'files-row d-row' + (host.picked.has(e.path) ? ' picked' : '') + (e.hidden ? ' hidden-file' : ''), role: 'row', tabindex: '-1', 'aria-selected': String(host.picked.has(e.path)), 'data-p': e.path,
       onclick: (ev: Event) => pick(e, ev as MouseEvent), ondblclick: (ev: Event) => { ev.preventDefault(); host.open(e); }, oncontextmenu: (ev: Event) => { ev.preventDefault(); if (!host.picked.has(e.path)) { host.setSel([e.path]); anchor = cur = e.path; } host.itemMenu(e, ev); } },
-      h('span', { class: 'd-name files-main', role: 'gridcell' }, ic, nameEl(e.name, e.dir)),
+      h('span', { class: 'd-name files-main', role: 'gridcell' }, ic, ...(own ? [h('span', { class: 'd-two' }, own.name ?? nameEl(e.name, e.dir), h('small', { class: 'src', dir: 'auto' }, own.sub ?? ''))] : [nameEl(e.name, e.dir)])),
       ...c.slice(1).map((k) => h('span', { class: `d-${k}`, role: 'gridcell' }, k === 'size' ? (e.dir ? host.sizeText(e) : e.size >= 0 ? formatBytes(e.size) : '') : k === 'type' ? typeWord(e) : whenOf(e.mtime)))) as HTMLElement;
     if (host.dual) { el.draggable = true; el.addEventListener('dragstart', (ev) => { const ps = host.picked.has(e.path) ? [...host.picked] : [e.path]; ev.dataTransfer?.setData('text/kt-paths', JSON.stringify(ps)); ev.dataTransfer?.setData('text/plain', ps.join('\n')); if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copyMove'; }); }
     return el;
@@ -296,7 +311,7 @@ export function mount(host: PcHost): PcCtl {
       { label: t('refresh'), ic: 'refresh', run: () => host.load() }, { label: t('properties'), ic: 'info', run: () => host.props(here()) }]);
   };
   const empty = (tg: EventTarget | null): boolean => { const el = tg as HTMLElement | null; return !!el && !el.closest('.files-row, .pcx-head, .pcx-status, .files-fab, .files-clipbar, .files-job, .files-state, .files-section, .files-subres, .topbar, .pcx-bar, .files-strip, .files-search') && (el === body || el === listEl || body.contains(el) || el.classList.contains('files-chunk')); };
-  const onCtx = (ev: MouseEvent) => { if (!empty(ev.target)) return; ev.preventDefault(); host.setSel([]); emptyMenu(ev.clientX, ev.clientY); };
+  const onCtx = (ev: MouseEvent) => { if (!empty(ev.target) || host.at().startsWith('page://')) return; ev.preventDefault(); host.setSel([]); emptyMenu(ev.clientX, ev.clientY); };
   const onDown = (ev: PointerEvent) => {
     if (ev.button !== 0 || !details() || !empty(ev.target)) return; const base = ev.ctrlKey || ev.metaKey || ev.shiftKey ? new Set(host.picked) : new Set<string>(); const x0 = ev.clientX, y0 = ev.clientY; let band: HTMLElement | null = null;
     if (!base.size) host.setSel([]); (listEl as HTMLElement).focus({ preventScroll: true });
@@ -311,7 +326,7 @@ export function mount(host: PcHost): PcCtl {
     const up = () => { move.flush(); document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('scroll', drop, true); band?.remove(); };
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('scroll', drop, { capture: true, passive: true });
   };
-  const onMouse = (ev: MouseEvent) => { if (covered()) return; if (ev.button === 3) { ev.preventDefault(); step(-1); } else if (ev.button === 4) { ev.preventDefault(); step(1); } };
+  const onMouse = (ev: MouseEvent) => { if (ev.defaultPrevented || covered()) return; /* (defaultPrevented: the press just closed a menu over the list, ui/backnav.ts — one press, one step) */ if (ev.button === 3) { ev.preventDefault(); step(-1); } else if (ev.button === 4) { ev.preventDefault(); step(1); } };
   body.addEventListener('contextmenu', onCtx); body.addEventListener('pointerdown', onDown); root.addEventListener('mouseup', onMouse); root.addEventListener('auxclick', (ev) => { if (ev.button === 3 || ev.button === 4) ev.preventDefault(); });
 
   // ---- the keys
@@ -326,16 +341,18 @@ export function mount(host: PcHost): PcCtl {
     if (taken.has(ev) && (ev.key === 'F6' || ev.key === 'Tab')) return false; // (the other pane's page took it first: focus moves once)
     const k = ev.key; const mod = ev.ctrlKey || ev.metaKey; const lk = k.toLowerCase(); const yes = (f: () => void): boolean => { ev.preventDefault(); if (k === 'F6' || k === 'Tab') taken.add(ev); f(); return true; };
     if (k === 'Backspace' && !mod && !ev.altKey && !ev.shiftKey) return yes(() => step(-1));
-    if (ev.altKey && !mod) { if (k === 'ArrowLeft') return yes(() => step(-1)); if (k === 'ArrowRight') return yes(() => step(1)); if (k === 'Enter') { const o = oneEntry() ?? here(); return yes(() => host.props(o)); } if (lk === 'd') return yes(edit); }
+    const paged = host.at().startsWith('page://');
+    if (ev.altKey && !mod) { if (k === 'ArrowLeft') return yes(() => step(-1)); if (k === 'ArrowRight') return yes(() => step(1)); if (k === 'Enter') { const o = oneEntry() ?? (paged ? null : here()); return o ? yes(() => host.props(o)) : false; } if (lk === 'd') return yes(edit); if (lk === 'p' && !host.dual) return yes(togglePane); }
     if ((mod && !ev.shiftKey && !ev.altKey && lk === 'l') || k === 'F4') return yes(edit);
     if (mod && !ev.shiftKey && !ev.altKey && lk === 'b') return yes(toggleNav);
-    if (mod && ev.shiftKey && lk === 'n') return yes(() => host.newFolder());
+    if (mod && ev.shiftKey && lk === 'n' && !paged) return yes(() => host.newFolder());
     if (k === 'F5' && !mod) return yes(refresh);
     if (k === 'F6') return yes(() => { const p = host.peer(); if (p?.focusPc) p.focusPc(); else edit(); });
     if (k === 'Tab' && !ev.shiftKey && !mod && host.dual && host.peer()?.focusPc) return yes(() => host.peer()!.focusPc!());
     if (k === 'Delete' && ev.shiftKey && host.picked.size) return yes(() => host.forever([...host.picked]));
     if (k === 'F2' && host.picked.size === 1) { const o = oneEntry(); if (o && details() && host.rowOf(o.path)) return yes(() => renameInline(o)); }
     if (k === 'Escape' && host.filterShut()) return yes(() => undefined);
+    if (k === ' ' && !mod && !ev.altKey && !(buf && Date.now() - bufAt < 1000) && !(ev.target as HTMLElement).closest?.('button, a, input')) { const o = oneEntry(); if (o) return yes(() => host.peek(o)); }
     if (!details() || ev.altKey || (mod && !ev.shiftKey && lk === 'a')) return false;
     if (k === 'Enter' && !mod) { const o = oneEntry(); if (o) return yes(() => host.open(o)); return false; }
     const ix = curIdx(); const page = Math.max(1, Math.floor(innerHeight / 40) - 3); /* (the details rows: 40 px) */
@@ -354,21 +371,21 @@ export function mount(host: PcHost): PcCtl {
   const ctl: PcCtl = {
     details, row: rowFor, header: () => hdr,
     sync(list) {
-      lastList = list; lastN = list.length; root.classList.toggle('pcx-details', details()); paintViews(); paintCols(); stCount.textContent = countItems(lastN); paintSel();
-      const here0 = host.at(); const ents = host.entries(); if (ents.length || here0) kids.set(here0, ents.filter((e) => e.dir).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
+      lastList = list; lastN = list.length; root.classList.toggle('pcx-details', details()); paintViews(); paintCols(); stCount.textContent = countItems(lastN); paintSel(); paneSoon();
+      const here0 = host.at(); const ents = host.entries(); if (!here0.startsWith('page://') && (ents.length || here0)) kids.set(here0, ents.filter((e) => e.dir).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })));
       if (pendingSel && list.some((x) => x.path === pendingSel)) { const p = pendingSel; pendingSel = ''; host.setSel([p]); cur = anchor = p; host.ensure(p); }
       paintNav();
     },
-    sel() { paintSel(); for (const r of listEl.querySelectorAll('.d-row')) r.setAttribute('aria-selected', String(host.picked.has((r as HTMLElement).dataset.p ?? ''))); },
+    sel() { paintSel(); paneSoon(); for (const r of listEl.querySelectorAll('.d-row')) r.setAttribute('aria-selected', String(host.picked.has((r as HTMLElement).dataset.p ?? ''))); },
     bar() { paintBar(); },
     at(p) { if (!p) return; if (moving && moving === p) moving = ''; else if (hs.hist[hs.hi] !== p) { hs.hist = hs.hist.slice(0, hs.hi + 1); hs.hist.push(p); hs.hi = hs.hist.length - 1; if (hs.hist.length > 100) { hs.hist.shift(); hs.hi--; } } reveal(p); paintAddr(); paintBar(); paintNav(); showErr(false); void lastList; },
     key, sortSet: () => sortS, adopt() { sortS = { sort: prefs.sort, desc: prefs.desc, ff: prefs.foldersFirst !== false }; saveSort(); paintHead(); },
     focus() { (listEl as HTMLElement).focus(); },
     dispose() {
-      dead = true; ro?.disconnect(); openMenu?.shut(); body.removeEventListener('contextmenu', onCtx); body.removeEventListener('pointerdown', onDown); root.removeEventListener('mouseup', onMouse); pending.clear();
+      dead = true; ro?.disconnect(); window.clearTimeout(paneT); view?.dispose(); openMenu?.shut(); body.removeEventListener('contextmenu', onCtx); body.removeEventListener('pointerdown', onDown); root.removeEventListener('mouseup', onMouse); pending.clear();
       // (Unmounted — the window turned to the phone's layout, or the page left —: the page's own parts as they were.)
-      if (acts && topEl) topEl.append(acts); for (const x of [bar, errEl, status, nav, sep]) x.remove();
-      root.classList.remove('pcx', 'pcx-solo', 'pcx-nav-off', 'pcx-details'); root.style.removeProperty('--pcx-cols');
+      if (acts && topEl) topEl.append(acts); for (const x of [bar, errEl, status, nav, sep, pane]) x.remove();
+      root.classList.remove('pcx-pane-on', 'pcx', 'pcx-solo', 'pcx-nav-off', 'pcx-details'); root.style.removeProperty('--pcx-cols');
     },
   };
   return ctl;

@@ -102,9 +102,9 @@ function sounds(name: string): string[] | null {
   const ws = f.split(WORDS).filter(Boolean); return ws.map((w) => sound(s === 'kana' ? romaji(w) : s === 'hangul' ? korean(w) : s === 'cyrillic' ? [...w].map((c) => CYR[c] ?? c).join('') : w)).filter(Boolean);
 }
 /** The consonants of an Arabic spelling: vowels are written or left out at will, and each hand has its own letter for a
- *  sound Arabic lacks (g: غ ج ق ك). The same of a Latin one, to compare with it. */
-const bones = (s: string): string => fold(s).replace(/(^| )ال/g, '$1').replace(/[اويهءعىحخ]|[^\p{L} ]/gu, '').replace(/[غقكجگچ]/g, 'k').replace(/[تطدض]/g, 't').replace(/[سصشزذظث]/g, 's').replace(/[بپ]/g, 'b').replace(/[فڤ]/g, 'f').replace(/[رل]/g, 'r').replace(/م/g, 'm').replace(/ن/g, 'n').replace(/(.)\1+/g, '$1');
-const latinBones = (s: string): string => fold(s).replace(/['’`-]/g, '').replace(/[^a-z ]/g, '').replace(/sh/g, 's').replace(/t?ch/g, 'ts').replace(/th/g, 's').replace(/ph|v/g, 'f').replace(/[aeiouhwy]/g, '').replace(/[gkqcj]/g, 'k').replace(/d/g, 't').replace(/[zx]/g, 's').replace(/p/g, 'b').replace(/l/g, 'r').replace(/(.)\1+/g, '$1');
+ *  sound Arabic lacks (g: غ ج ق ك). The same of a Latin one, to compare with it (c is s before e, i and y: Piece). */
+export const bones = (s: string): string => fold(s).replace(/(^| )ال/g, '$1').replace(/[اويهءعىحخ]|[^\p{L} ]/gu, '').replace(/[غقكجگچ]/g, 'k').replace(/[تطدض]/g, 't').replace(/[سصشزذظث]/g, 's').replace(/[بپ]/g, 'b').replace(/[فڤ]/g, 'f').replace(/[رل]/g, 'r').replace(/م/g, 'm').replace(/ن/g, 'n').replace(/(.)\1+/g, '$1');
+export const latinBones = (s: string): string => fold(s).replace(/['’`-]/g, '').replace(/[^a-z ]/g, '').replace(/c(?=[eiy])/g, 's').replace(/sh/g, 's').replace(/t?ch/g, 'ts').replace(/th/g, 's').replace(/ph|v/g, 'f').replace(/[aeiouhwy]/g, '').replace(/[gkqcj]/g, 'k').replace(/d/g, 't').replace(/[zx]/g, 's').replace(/p/g, 'b').replace(/l/g, 'r').replace(/(.)\1+/g, '$1');
 function arabicAlike(x: string, y: string): boolean | null {
   const a = x.split(' ').filter(Boolean), b = y.split(' ').filter(Boolean).join(''), n = Math.min(a.join('').length, b.length); if (n < 3) return null; let best = 99;
   for (let i = 0; i < Math.max(1, a.length); i++) { const t = [...a.slice(i), ...a.slice(0, i)].join(''); for (let m = 0; m < best && m < 5; m++) if (!apart(t, b, m)) best = m; } return best <= (n > 5 ? 1 : 0) ? true : best > n / 2 ? false : null;

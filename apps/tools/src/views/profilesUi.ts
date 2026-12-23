@@ -5,7 +5,8 @@
 import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
 import { pushLayer } from '../ui/backstack';
 import { t, localDigits } from '../i18n';
-import { offerUndo, confirmSheet } from '../ui/undo';
+import { offerUndo } from '../ui/undo';
+import { confirmSheet } from '../ui/askFirst';
 import * as P from '../library/profiles';
 import type { Profile } from '../library/profiles';
 
@@ -118,7 +119,7 @@ export function manageSheet(changed?: () => void): void {
   const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e: Event) => {
     const f = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = ''; if (!f) return;
     const r = P.importProfile(f.size > P.PROFILE_FILE_MAX ? 'x'.repeat(P.PROFILE_FILE_MAX + 1) : await f.text());
-    if (!r.ok) { toast(t(r.why === 'full' ? 'profileMax' : 'profileImportBad', { n: localDigits(P.MAX_PROFILES) }), 'error', 5000); return; }
+    if (!r.ok) { toast(t(r.why === 'full' ? 'profileMax' : r.why === 'room' ? 'bgErrStore' : 'profileImportBad', { n: localDigits(P.MAX_PROFILES) }), 'error', 5000); return; }
     after(); toast(t('profileImported', { name: wrap(nameOf(r.profile)) }));
   } }) as HTMLInputElement;
   const exp = async () => { const { saveText } = await import('../native'); await saveText(`profile-${new Date().toISOString().slice(0, 10)}.json`, P.exportProfile(P.activeId()), 'application/json'); };

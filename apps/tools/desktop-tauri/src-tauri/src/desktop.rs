@@ -468,10 +468,22 @@ extern "system" {
     fn SetThreadExecutionState(es: u32) -> u32;
 }
 
+/// A television fetches its video from this computer (castlink.rs): kept awake for it, whatever the downloads do.
+static CASTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn awake_for_cast(on: bool) {
+    CASTING.store(on, std::sync::atomic::Ordering::SeqCst);
+    let downloads = {
+        let d = desk();
+        d.prefs.keep_awake && d.last_moving > 0
+    };
+    set_awake(downloads);
+}
+
 /// Electron's powerSaveBlocker 'prevent-app-suspension': on → the system kept from sleeping (the screen may sleep);
 /// off → let go. Windows: SetThreadExecutionState on a thread of its own that holds it; a Mac: caffeinate; Linux:
 /// systemd-inhibit — each child ends by itself when the app does.
 fn set_awake(on: bool) {
+    let on = on || CASTING.load(std::sync::atomic::Ordering::SeqCst);
     let mut d = desk();
     if on == d.awake.is_some() {
         return;
@@ -652,28 +664,13 @@ pub fn on_tasks(app: &AppHandle, tasks: &Value) {
     // (Tray calls on the main thread.)
     let a2 = app.clone();
     let _ = app.run_on_main_thread(move || tray_update(&a2));
-    notify(app, &step.notify);
+    crate::notices::tasks(app, tasks, &step.notify);
 }
 
-fn notify(app: &AppHandle, list: &[(String, String, String)]) {
-    if list.is_empty() {
-        return;
-    }
-    let front = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
-    // (The hybrid: the system's own notice with its click wired where it can — notifier.rs —, else the plugin's with
-    // the stand-in for its click. Off this thread: the native way may wait for the system's answer.)
-    for (id, title, body) in list.iter().cloned() {
-        let app = app.clone();
-        let _ = std::thread::Builder::new().name("kt-notify".into()).spawn(move || {
-            if crate::notifier::show(&app, &id, &title, &body).is_ok() {
-                return;
-            }
-            use tauri_plugin_notification::NotificationExt;
-            if app.notification().builder().title(&title).body(&body).show().is_ok() {
-                desk().notice.told(&id, now_ms(), front);
-            }
-        });
-    }
+/// (notices.rs) a download's notice shown by the plugin, which gives no click: the window brought to the front soon after
+/// stands in for it.
+pub fn notice_told(id: &str) {
+    desk().notice.told(id, now_ms(), false);
 }
 
 /// main.cjs's whenAllDone: quit after 3 s; sleep or shut down after 5 s.
@@ -1124,6 +1121,9 @@ pub fn queue(app: &AppHandle, args: &[String], cwd: &Path) {
     // nothing handed to the page as a link. At a cold start the page is not listening yet: the app just opens.)
     let mut rest: Vec<String> = Vec::with_capacity(args.len());
     for a in args.iter() {
+        if crate::notices::address(app, a) {
+            continue;
+        }
         match crate::gaplogic::task_link_id(a) {
             Some(id) => crate::notifier::clicked(app, &id),
             None => rest.push(a.clone()),
@@ -1167,7 +1167,8 @@ pub fn second_launch(app: &AppHandle, argv: Vec<String>, cwd: String) {
     queue(app, &args, Path::new(&cwd));
     // (A start with the system — --hidden: the screen translator's entry and device battery's each launch one — never
     // brings the window up.)
-    if !kt_battery::autostart::wants_hidden(&args) {
+    // (Nor does a notice's button whose work needs no window.)
+    if !kt_battery::autostart::wants_hidden(&args) && !crate::notices::in_place(&args) {
         show_main(app);
     }
 }

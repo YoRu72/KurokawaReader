@@ -12,6 +12,7 @@ const world = ({ K, ZIP, APK, pc }) => {
   localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files', 'archives', 'anime', 'tv'] }));
   const T = 1760000000000; const http = (id, name, size) => ({ id, kind: 'http', name, state: 'done', done: size, total: size, downSpeed: 0, upSpeed: 0, dir: K, addedAt: T - Number(id.slice(1)) * 60000, engine: 'native', source: { url: `https://example.invalid/${id}` }, files: [{ index: 0, path: name, size, done: size, priority: 1 }] });
   const tasks = [...Array(22).keys()].map((i) => http(`t${i}`, i === 15 ? APK : i === 16 ? ZIP : i === 17 ? 'Song.mp3' : `Made up file ${i}.bin`, 1e6 + i));
+  Object.assign(tasks[18], { kind: 'video', name: 'Lantern list', files: [{ index: 0, path: 'Sub/in.txt', size: 10, done: 10, priority: 1 }] });
   if (pc) return;
   window.__put(`${K}/${APK}`, false, 5e7); for (let i = 0; i < 40; i++) window.__put(`${K}/A${String(i).padStart(2, '0')}.txt`, false, 10);
   const pl = window.Capacitor.Plugins.KurokawaTools; window.__sys = 0;
@@ -34,6 +35,7 @@ async function phone(browser, port, z, lang) {
   const scrollTo = async (sel) => { await p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await wait(300); };
   const card = (id) => `.task-card[data-id="${id}"]`;
   const menuText = async (id, re) => { await p.evaluate((s) => document.querySelector(`${s} .task-actions [data-icon="more"]`).click(), card(id)); await p.waitForSelector('.sheet .dest-row'); await wait(250); await p.locator('.sheet .dest-row', { hasText: re }).first().click(); await wait(800); };
+  const songSeen = () => p.evaluate(() => { const r = [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Song.mp3')?.getBoundingClientRect(); return !!r && r.top > 0 && r.bottom < innerHeight; });
   const W = lang === 'ar' ? { show: 'إظهار في المجلد', look: 'تصفح الأرشيف' } : { show: 'Show in folder', look: 'Browse the archive' };
   await p.goto(`http://localhost:${port}/#/`); await p.waitForSelector('.task-card'); await until(p, () => typeof window.__back === 'function'); await wait(900);
 
@@ -44,13 +46,22 @@ async function phone(browser, port, z, lang) {
   await until(p, () => { const r = [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Song.mp3')?.getBoundingClientRect(); return r && r.top > 0 && r.bottom < innerHeight; });
   const found = await p.evaluate(() => { const r = [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Song.mp3')?.getBoundingClientRect(); return r && { t: r.top, b: r.bottom, h: innerHeight }; });
   ok(L('the file itself is on the screen, not somewhere below'), !!found && found.t > 0 && found.b < found.h, found); await shot('2-in-folder');
+  await p.evaluate(() => document.querySelector('.files-row').scrollIntoView({ block: 'center' })); await wait(300); const away = await songSeen();
   s = await back(); ok(L('Back: the list, scrolled as it was'), same(s, was), { was, s }); await shot('3-back');
 
   // ---- 2. deeper from there: each folder once, then the list again; the Files tab keeps a place of its own
-  await menuText('t17', W.show); await p.evaluate(() => [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Sub').querySelector('.files-main').click()); await wait(700);
+  // (A page put away and asked for again is on the screen at once, and stays: being given back is not a press of Back.)
+  await p.evaluate(() => { window.__exits = 0; const A = window.Capacitor.Plugins.App; const x = A.exitApp; A.exitApp = (...a) => { window.__exits++; return x?.(...a); }; });
+  await menuText('t17', W.show); s = await st(); ok(L('the same file shown again: Files, and it stays'), s.h.startsWith(`/files?p=${K}&f=`) && s.stack === 2 && !!(await p.$('.files-row')), s);
+  await until(p, () => { const r = [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Song.mp3')?.getBoundingClientRect(); return r && r.top > 0 && r.bottom < innerHeight; });
+  ok(L('…with the file in view again, though the page was left scrolled away from it'), !away && await songSeen(), away);
+  await p.evaluate(() => [...document.querySelectorAll('.files-row')].find((x) => x.querySelector('.files-name')?.title === 'Sub').querySelector('.files-main').click()); await wait(700);
   s = await st(); ok(L('a folder opened there'), s.h === `/files?p=${K}/Sub`, s);
   s = await back(); ok(L('Back: the folder shown first'), s.h.startsWith(`/files?p=${K}&f=`), s);
   s = await back(); ok(L('Back: the list — never above the folder shown first'), same(s, was), s);
+
+  await menuText('t18', W.show); s = await st(); ok(L('a file one folder below the download\'s: shown in the folder it is in'), s.h === `/files?p=${K}/Sub&f=in.txt`, s); await back();
+  await scrollTo(card('t17')); was = await st();
 
   // ---- 3. from the download's own page: that page, then the list
   await p.evaluate((x) => document.querySelector(`${x} .task-main`).click(), card('t17')); await wait(800); const page = await st(); ok(L('the download\'s page'), page.h === '/task/t17', page);
@@ -100,10 +111,18 @@ async function phone(browser, port, z, lang) {
 
   // ---- 8. the gesture followed: the page gives way under the finger and comes back
   await tab('settings'); await p.evaluate(() => { for (const d of [{ on: 'start', p: 0 }, { on: 'move', p: 0.5, right: false }]) window.dispatchEvent(new CustomEvent('ktback', { detail: d })); }); await wait(400);
-  await p.evaluate(() => { for (const d of [{ on: 'start', p: 0 }, { on: 'move', p: 0.5, right: false }]) window.dispatchEvent(new CustomEvent('ktback', { detail: d })); }); await until(p, () => Number(document.querySelector('#app > .view').style.scale || 1) < 1);
-  const pulled = await p.evaluate(() => { const v = document.querySelector('#app > .view'); return [v.style.scale, v.style.translate]; }); ok(L('the Back gesture drawn: the page gives way'), Number(pulled[0]) < 1 && parseFloat(pulled[1]) > 0, pulled); await shot('6-gesture');
+  await p.evaluate(() => { for (const d of [{ on: 'start', p: 0 }, { on: 'move', p: 0.5, right: false }]) window.dispatchEvent(new CustomEvent('ktback', { detail: d })); }); await until(p, () => Number(document.querySelector('#app .view > .topbar').style.scale || 1) < 1);
+  const pulled = await p.evaluate(() => { const v = document.querySelector('#app .view > .topbar'); return [v.style.scale, v.style.translate]; }); ok(L('the Back gesture drawn: the page gives way'), Number(pulled[0]) < 1 && parseFloat(pulled[1]) > 0, pulled); await shot('6-gesture');
   await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktback', { detail: { on: 'cancel', p: 0 } }))); await wait(400);
-  ok(L('drawn back: the page as it was, nothing left'), await p.evaluate(() => { const v = document.querySelector('#app > .view'); return !v.style.scale && !v.style.translate && location.hash === '#/settings'; }));
+  ok(L('drawn back: the page as it was, nothing left'), await p.evaluate(() => { return [...document.querySelectorAll('#app .view, #app .view > *')].every((v) => !v.style.scale && !v.style.translate && !v.style.transformOrigin) && location.hash === '#/settings'; }));
+  {
+    // (A long folder scrolled down: what is on the screen gives way toward its middle, and the round button stays at the screen's edge.)
+    await p.evaluate((h) => { location.hash = h; }, `#/files?p=${encodeURIComponent(`${K}/Many`)}`); await p.waitForSelector('.files-row'); await wait(500); await p.evaluate(() => { window.scrollTo(0, 2400); }); await wait(500);
+    const look = () => p.evaluate(() => { const row = window.__row ??= [...document.querySelectorAll('.files-row')].find((x) => x.getBoundingClientRect().top > 120); const f = document.querySelector('.files-fab').getBoundingClientRect(); return { row: row.getBoundingClientRect().top, fab: f.top, x: f.left, h: document.querySelector('.view').scrollHeight }; });
+    const a = await look(); await p.evaluate(() => { for (const d of [{ on: 'start', p: 0 }, { on: 'move', p: 1, right: false }]) window.dispatchEvent(new CustomEvent('ktback', { detail: d })); }); await wait(200); const b = await look(); await shot('7-gesture-long');
+    ok(L('the gesture in a long list: the rows keep their place on the screen'), a.h > 3000 && b.row !== a.row && Math.abs(b.row - a.row) < 30, { a, b }); ok(L('and the round button does not move'), a.fab === b.fab && a.x === b.x, { a, b });
+    await p.evaluate(() => window.dispatchEvent(new CustomEvent('ktback', { detail: { on: 'done', p: 0 } }))); s = await back(); ok(L('let go: the page before'), s.h === '/settings', s);
+  }
 
   // ---- 9. a long walk, tabs and links mixed, then Back to the very end: every press moves, no place twice, then out
   for (const h of ['#/search', '#/anime', '#/anime/101', '#/tv', '#/tv/series/tt0000001', '#/settings/downloads', `#${arc('Fonts')}`, '#/task/t3']) { await p.evaluate((x) => { location.hash = x; }, h); await wait(500); }
@@ -112,6 +131,7 @@ async function phone(browser, port, z, lang) {
   ok(L('the walk back is as long as the way in, and ends at the start'), steps === 9 && new Set(seen).size === seen.length, seen);
   await back(); ok(L('at the start: a warning first'), (await p.evaluate(() => window.__min || 0)) === min0 && !!(await p.$('.toast'))); await p.evaluate(() => window.__back()); await wait(300); ok(L('and again: out of the app'), (await p.evaluate(() => window.__min || 0)) === min0 + 1);
   const left = await p.evaluate(() => window.__ktBack.layers.filter((l) => { try { return l.kind !== 'drill' && (l.on ? l.on() : false); } catch { return false; } }).map((l) => l.name)); ok(L('nothing left open behind'), !left.length, left);
+  ok(L('the app never left by itself'), !(await p.evaluate(() => window.__exits)));
   const errs = watchErrors(errors); ok(L('no page errors'), !errs.length, errs); await p.close();
 }
 
@@ -128,6 +148,10 @@ async function pc(browser, port, z, lang) {
     await go(`#/files?p=${encodeURIComponent(K)}`); await p.waitForSelector('.files-row'); await p.locator('.files-row:has(.files-name[title="Sub"])').first().dispatchEvent('dblclick'); await wait(700); const deep = await at();
     await f(); await wait(); const one = await at(); await f(); await wait(); const two = await at();
     ok(L(`${n}: the folder before, then the page Files was opened from`), deep.endsWith('/Sub') && one === `/files?p=${K}` && two === '/search', { deep, one, two });
+  }
+  {
+    await go(`#/files?p=${encodeURIComponent(K)}`); await p.waitForSelector('.files-row'); await p.click('.pcx-head', { button: 'right', position: { x: 300, y: 10 } }); await p.waitForSelector('.pcx-menu'); await mouse(3, '.files-list'); await wait(); const kept = await at();
+    ok(L('the mouse\'s back button over an open menu: the menu closes, the folder stays'), kept === `/files?p=${K}` && !(await p.$('.pcx-menu')), kept); await mouse(3, '.files-list'); await wait();
   }
   await p.keyboard.press('Alt+ArrowRight'); await wait(); ok(L('Alt+→: forward again'), (await at()) === `/files?p=${K}`, await at());
   await p.keyboard.press('Escape'); await wait(300); ok(L('Escape never leaves a page'), (await at()) === `/files?p=${K}`, await at());

@@ -134,8 +134,9 @@ jobs:
       - name: "M3: the director (simulated swarm) and the phone's torrent rules — rustc alone"
         run: |
           d="$RUNNER_TEMP/m3-tests"; mkdir -p "$d"
-          for f in tordirector tormobile; do rustc --edition 2021 -O --test "apps/tools/core/kt-core/src/$f.rs" -o "$d/$f"; done
+          for f in tordirector tormobile torstall; do rustc --edition 2021 -O --test "apps/tools/core/kt-core/src/$f.rs" -o "$d/$f"; done
           "$d/tormobile"
+          "$d/torstall"
           "$d/tordirector" --nocapture | tee "$d/sim.txt"
           { echo "### Stage M3 — the director against plain sequential and Java's rules (simulated swarm, 5 seeds each; 400 s = never in the run)"; echo; grep '^|' "$d/sim.txt"; echo; } >> "$GITHUB_STEP_SUMMARY"
       - name: "M3: the torrent library's std part (stand-in backend) and its Java door from a JVM"
@@ -153,6 +154,8 @@ jobs:
           f=""; cargo build --release || { echo "::warning::librqbit (every call) did not build for the computer — the proven calls only"; f="--no-default-features"; cargo build --release $f; }
           ls -la target/release/libkt_torrent.so
           cargo test --release $f --test loopback -- --nocapture 2>&1 | tee "$RUNNER_TEMP/m3-loopback.txt"
+          # (A download that stood one piece short of the end, made to happen on purpose; it needs librqbit's own pause.)
+          [ -n "$f" ] || cargo test --release --test stall -- --nocapture 2>&1 | grep -v '^  {' | tee -a "$RUNNER_TEMP/m3-loopback.txt"
           sh jvmtest/torrent.sh target/release/libkt_torrent.so ../kt-android/target/release/libkt_android.so real
       - name: "M3: libkt_torrent.so for Android — three ABIs or none (a try)"
         id: m3android

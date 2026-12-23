@@ -175,7 +175,7 @@ const sets = (id) => mal.filter((x) => x.set === id);
   check('a card opens the show\'s page (its AniList id found)', await until(() => p.evaluate(() => location.hash.startsWith('#/anime/101'))));
 
   // ================= the show page =================
-  await p.goto(`${BASE}/#/anime/101`); await p.waitForSelector('.mal-track .mal-st', { timeout: 15000 });
+  await p.goto(`${BASE}/#/anime/101`); await p.click('.wl-btn.on'); await p.waitForSelector('.mal-track .mal-st', { timeout: 15000 });
   check('the show page: MyAnimeList\'s row with the status', (await p.textContent('.mal-track .mal-st')).includes('Watching'));
   const before = sets(501).length;
   await p.click('.mal-track .mal-st'); await pick(p, 'On hold'); await until(() => sets(501).length > before);
@@ -185,17 +185,19 @@ const sets = (id) => mal.filter((x) => x.set === id);
   await p.screenshot({ path: path.join(SHOTS, 'mal-show-phone-en.png') });
   // (H18c) progress lowered on AniList: MyAnimeList's lowered with it when ahead
   show501 = { status: 'watching', score: 8, num_episodes_watched: 5, is_rewatching: false }; alEntry.progress = 5;
-  await p.goto(`${BASE}/#/anime/101?x=1`); await p.waitForSelector('.anime-track .progress-ctl');
+  await p.keyboard.press('Escape'); await p.waitForSelector('.track-sheet', { state: 'detached' });
+  await p.goto(`${BASE}/#/anime/101?x=1`); await p.click('.wl-btn.on'); await p.waitForSelector('.track-sheet .progress-ctl');
   let n = sets(501).length;
-  await p.click('.anime-track .track-row .progress-ctl .icon-btn >> nth=0');
+  await p.click('.track-sheet .track-row .progress-ctl .icon-btn >> nth=0');
   check('lowered on AniList: MyAnimeList lowered to 4 too', await until(() => sets(501).slice(n).some((x) => x.f.num_watched_episodes === '4')), sets(501).slice(n));
   show501 = { status: 'completed', score: 8, num_episodes_watched: 12, is_rewatching: false };
   n = sets(501).length; await p.waitForTimeout(500);
-  await p.click('.anime-track .track-row .progress-ctl .icon-btn >> nth=0'); await p.waitForTimeout(1500);
+  await p.click('.track-sheet .track-row .progress-ctl .icon-btn >> nth=0'); await p.waitForTimeout(1500);
   check('a completed MyAnimeList entry left alone', !sets(501).slice(n).length, sets(501).slice(n));
   // removed from the show page (Undo window over)
   show501 = { status: 'watching', score: 8, num_episodes_watched: 4, is_rewatching: false };
-  await p.goto(`${BASE}/#/anime/101?x=2`); await p.waitForSelector('.mal-track .icon-btn');
+  await p.keyboard.press('Escape'); await p.waitForSelector('.track-sheet', { state: 'detached' });
+  await p.goto(`${BASE}/#/anime/101?x=2`); await p.click('.wl-btn.on'); await p.waitForSelector('.mal-track .icon-btn');
   await p.waitForTimeout(300); await p.click('.mal-track .icon-btn');
   check('the show page: removed, then «Add to MyAnimeList»', await until(() => mal.some((x) => x.del === 501), 15000) && !!(await p.waitForSelector('.mal-track .mal-add', { timeout: 5000 }).catch(() => null)));
   await p.click('.mal-track .mal-add'); await until(() => sets(501).at(-1)?.f.status === 'plan_to_watch');
@@ -211,7 +213,7 @@ const sets = (id) => mal.filter((x) => x.set === id);
   await q.goto(`${BASE}/#/anime?tab=discover`); await q.waitForSelector('.mal-rail[data-mal="watching"] .dc-poster', { timeout: 15000 });
   await q.evaluate(() => document.querySelector('.mal-rail[data-mal="watching"]').scrollIntoView({ block: 'start' })); await q.waitForTimeout(600);
   await q.screenshot({ path: path.join(SHOTS, 'mal-home-pc-en.png') });
-  await q.goto(`${BASE}/#/anime/101`); await q.waitForSelector('.mal-track .mal-st', { timeout: 15000 });
+  await q.goto(`${BASE}/#/anime/101`); await q.waitForSelector('.th-side .mal-track .mal-st', { timeout: 15000 });
   await q.evaluate(() => document.querySelector('.anime-track').scrollIntoView({ block: 'center' })); await q.waitForTimeout(400);
   await q.screenshot({ path: path.join(SHOTS, 'mal-show-pc-en.png') });
   check('PC: no page errors', !q.errors.length, q.errors);

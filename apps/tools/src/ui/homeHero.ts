@@ -20,7 +20,7 @@ export interface HeroItem {
   /** The title's key (the same `data-key` its card carries in the rows, so the hero can follow that card). */ key?: string;
   image?: string; /** tried in turn when `image` fails (ui/artChain.ts) */ fallbacks?: (string | undefined)[]; logo?: string; title: string; facts: string[]; chips?: HeroChip[]; text?: string; color?: string;
   /** The whole hero clicked (the phone), and «Details». */ onClick: () => void;
-  /** The primary button: «Play» when it can start at once, else «Open». */ play?: { label?: string; run: () => void };
+  /** The primary button, when there is something to play or go on with (its label). */ play?: { label?: string; run: () => void };
   /** «Add to list»: `on` once it is there; `run` adds it and answers whether it is there now. */ list?: { on: boolean; run: () => boolean | Promise<boolean> };
   /** (Older callers: one button.) */ action?: { label: string; icon: string; run: () => void };
 }
@@ -136,14 +136,15 @@ function textOf(it: HeroItem): HTMLElement {
     b.addEventListener('click', (e) => { e.stopPropagation(); b.disabled = true; void Promise.resolve().then(() => it.list!.run()).then((on) => { it.list!.on = on; paint(on); }, () => { b.disabled = false; }); });
     return b;
   })() : null;
-  const play = it.play ?? (it.action ? { label: it.action.label, run: it.action.run } : null);
+  // (Nothing to play or go on with: «Details» alone, the main button — not «Open» beside it, which leads to the same page.)
+  const play = it.play?.label ? it.play : it.action ? { label: it.action.label, run: it.action.run } : null;
   return h('div', { class: 'dc-hero-text' }, h('div', { class: 'dc-hero-name' }, logo),
     it.facts.length ? h('p', { class: 'dc-hero-facts' }, ...it.facts.flatMap((f, k) => (k ? [h('span', { class: 'dot', 'aria-hidden': 'true' }, '•'), h('span', { dir: 'auto' }, f)] : [h('span', { dir: 'auto' }, f)]))) : null,
     it.chips?.length ? h('p', { class: 'dc-hero-chips' }, ...it.chips.map(chipOf).map((c) => h('span', { class: `dc-chip k-${c.kind}`, dir: 'auto', role: c.kind === 'rating' ? 'img' : null, 'aria-label': c.kind === 'rating' ? t('ratingAria', { n: c.text }) : null }, c.kind === 'rating' || c.kind === 'score' ? icon('star') : null, c.text))) : null,
     it.text ? h('p', { class: 'dc-hero-desc', dir: 'auto' }, it.text) : null,
     h('div', { class: 'dc-hero-btns' },
-      play ? h('button', { type: 'button', class: 'btn primary dc-hero-btn dc-hero-play', onclick: stop(play.run) }, icon('play'), h('span', null, play.label ?? t('heroOpen'))) : null,
-      h('button', { type: 'button', class: 'btn dc-hero-btn dc-hero-details', onclick: stop(it.onClick) }, icon('info'), h('span', null, t('heroDetails'))),
+      play ? h('button', { type: 'button', class: 'btn primary dc-hero-btn dc-hero-play', onclick: stop(play.run) }, icon('play'), h('span', null, play.label!)) : null,
+      h('button', { type: 'button', class: `btn dc-hero-btn dc-hero-details${play ? '' : ' primary'}`, onclick: stop(it.onClick) }, icon('info'), h('span', null, t('heroDetails'))),
       listBtn));
 }
 

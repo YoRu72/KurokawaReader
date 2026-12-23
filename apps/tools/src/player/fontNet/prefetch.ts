@@ -7,7 +7,7 @@
 // only then.
 import type { Task } from '../../engine/types';
 import type { FontState } from './index';
-import { normFamily } from './normalise';
+import { normFamily } from '../../../../../shared/font-ts/normalise';
 
 const SUB = /\.(ass|ssa)$/i; const FONT = /\.(ttf|otf|ttc|otc)$/i;
 const VIDEO = /\.(mkv|mka|mks)$/i; const PLAYABLE = /\.(mkv|mp4|m4v|webm|avi|mov|ts|ass|ssa|srt|vtt)$/i;
@@ -31,7 +31,7 @@ export interface PrefetchDeps {
 
 const defaults = (): PrefetchDeps => ({
   read: async (p) => (await import('../files')).readLocal(p),
-  missing: async (text) => (await import('./normalise')).missingFor(text),
+  missing: async (text) => (await import('./missing')).missingFor(text),
   fontsUsed: () => [], familyNames: () => [],
   attached: async (p) => { try { const E = await import('../embedded'); if (!E.canReadEmbedded()) return []; return (await E.attachedFontFiles(p)).flatMap((a) => a.names); } catch { return []; } },
   ensure: async (f, o) => (await import('./index')).ensureFonts(f, o),

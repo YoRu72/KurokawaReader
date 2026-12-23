@@ -202,33 +202,38 @@ const STATES = ['off', 'on', 'locked', 'kids\' profile'];
   /* ---------- nothing is asked for ---------- */
   let asked = 0; const net = async () => { asked++; throw new Error('no network here'); }; const cov = await M.coversOf(work['children + adult: a tag'], { net }); ok('the covers of what is never shown are not even asked for', cov.covers.length === 0 && asked === 0);
   register();
+  await require('./helpers/mangaChildDoors.cjs')({ ok, same });
   console.log(failed ? `\n${failed} failed` : `\nall passed (${cells} cells)`); process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
 
 /* ---------- the register ---------- */
 // Every function of src/manga that gives out works, or something that names them. Whoever adds one: let it ask policy.ts,
 // or write it down here with the reason why its answer is not for a screen as it is.
-const GIVES = /\b(?:Work|WorkFacts|WorksOut|LibraryEntry|Reading|AlMangaItem|MangaPage|DownloadJob|EngineManga|EngineList|EngineSource|EngineField|Cover|CoversOut|MdCover|MbImage|MangaCategory|SavedSearch|WorkRelation|Maybe|NamePage)\b/;
+const GIVES = /\b(?:Work|WorkFacts|WorksOut|LibraryEntry|Reading|AlMangaItem|MangaPage|DownloadJob|EngineManga|EngineList|EngineSource|EngineField|Cover|MoreCover|CoversOut|MdCover|MbImage|MangaCategory|SavedSearch|WorkRelation|Maybe|NamePage)\b/;
 const GATES = ['mayShow', 'shown', 'visible', 'coverOf', 'relationsShown', 'pairsShown', 'asksShown', 'sourcesAllowed', 'itemsShown', 'fieldsShown', 'choicesNow', 'queryNow', 'jobsShown', 'recentNow', 'savedNow', 'adultOn', 'here', 'hiddenCat'];
 const FACTS_ = 'facts for WorkPool: what is known of a work must be complete before anybody can say whether it may be shown';
 const RAW = {
+  'parts.tieParts': 'puts the works it was given beside the parts of a book: whoever asks gives it what is shown',
   'backupPlan.homeless': 'asks mayShow through its own `show`', 'proofs.idsInCover': 'numbers in a catalogue, read from a cover\'s address',
   'backupPlan.entryFacts': FACTS_, 'backupPlan.cardOf': FACTS_, 'backupOwn.cleanWork': 'one work read back from a file of our own: planBackup asks for it', 'backupOwn.histCard': 'the work it was given, for its history record',
   'alManga.searchManga': FACTS_, 'alManga.mangaById': FACTS_, 'alManga.mangaByIds': FACTS_, 'alManga.mangaByNames': FACTS_, 'alManga.mangaRows': FACTS_, 'alManga.myManga': FACTS_, 'facts.alFacts': FACTS_, 'facts.mdFacts': FACTS_, 'facts.mbFacts': FACTS_, 'facts.sourceFacts': FACTS_,
+  'facts.marked': FACTS_, 'bangumi.bgFacts': FACTS_, 'mediaarts.maFacts': FACTS_, 'wikidata.wdFacts': FACTS_, 'mangaupdates.muFacts': FACTS_, 'kitsu.ktFacts': FACTS_, 'moreVoices.filled': 'the work of the page that is open, with what its card had: the page asks mayShow',
+  'moreVoices.moreCovers': 'covers for coversOf and coverSet.ts; asks mayShow through its own `mayAsk`', 'covers.fromMore': 'part of coversOf',
   'mangabaka.mbSearch': FACTS_, 'mangabaka.mbById': FACTS_, 'mangabaka.mbOf': FACTS_, 'mangadex.mdSearch': FACTS_, 'mangadex.mdById': FACTS_, 'mangadex.mdByIds': FACTS_, 'mangadex.mdOf': FACTS_,
   'mangabaka.mbImages': 'covers for covers.ts coversOf', 'mangadex.mdCovers': 'covers for covers.ts coversOf', 'covers.fromMd': 'part of coversOf', 'covers.fromMb': 'part of coversOf', 'covers.mergeCovers': 'part of coversOf', 'covers.coverFor': 'picks from what coversOf gave',
-  'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
+  'works.buildWorks': 'the cards of a pool: shown() is asked for what is drawn', 'works.WorkPool.out': 'as buildWorks', 'works.WorkPool.works': 'as buildWorks (without what is never shown)', 'works.WorkPool.get': 'as buildWorks', 'works.WorkPool.whole': 'as buildWorks: workLoad.ts asks it only to tell an open page that its work is gone', 'works.WorkPool.factsOf': FACTS_, 'works.WorkPool.add': 'the pool itself', 'works.WorkPool.link': 'the pool itself',
   'library.fullWork': 'one work by its key: its page asks mayShow', 'library.libraryEntry': 'the entry of a work somebody already holds', 'library.addToLibrary': 'the entry of the work it was given', 'library.addCategory': 'the one just made', 'query.savedSearches': 'policy.ts savedNow asks it',
   'askName.fill': 'filters on their way to a source: they are not drawn', 'askName.askName': 'one source\'s rows: whoever asks draws them through itemsShown, or as works through shown',
-  'chapterFeed.factsOfWork': FACTS_, 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given', 'renewFacts.renewed': 'an entry he has, with newer facts: it is written down, and the shelf asks before it shows one',
+  'chapterFeed.factsOfWork': FACTS_, 'chapterFeed.sourcesNow': 'only which extensions are here, for listsNow to know whose kept lists count; nothing of it is shown', 'coverSet.byVolume': 'puts the covers it was given in order', 'doubles.suspects': 'picks from the entries it was given; the page of doubles asks for each pair', 'follow.newWorks': 'asks through its own `show` (gate.ts mayKeep)', 'shelf.Picked.of': 'picks from the entries it was given', 'renewFacts.renewed': 'an entry he has, with newer facts: it is written down, and the shelf asks before it shows one',
   'passes.waitsToo': 'says yes or no of a source it is handed',
   'releaseOrder.homeAfter': 'how a work is read (language, group, extension), not which one',
-  'twins.joined': 'the work already held, with the other one\'s places', 'twins.TwinFinder.same': 'what the library holds, for the plan of a backup, which asks for each',
+  'twins.agesOf': 'who a work already held is for, not the work', 'twins.joined': 'the work already held, with the other one\'s places', 'twins.TwinFinder.same': 'what the library holds, for the plan of a backup, which asks for each',
   'people.worksOf': 'what somebody made as it is remembered for the next look (nothing that is never shown); follow.ts asks before it tells of one', 'askAll.filtersOf': 'the fields of one source for its own request: nothing of it is drawn',
+  'alManga.mangaByNames': FACTS_,
 };
 /** What a file outside asks of a raw giver, and what it has to ask policy.ts for with it. */
 const RULES = [
-  [/\b(?:searchManga|mangaByIds?|mangaByNames|mangaRows|myManga|alFacts|mdFacts|mbFacts|sourceFacts|mbSearch|mbById|mbOf|mdSearch|mdByIds?|mdOf|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
+  [/\b(?:searchManga|mangaByIds?|mangaByNames|mangaRows|myManga|alFacts|mdFacts|mbFacts|sourceFacts|mbSearch|mbById|mbOf|mdSearch|mdByIds?|mdOf|bgFacts|maFacts|wdFacts|muFacts|ktFacts|askMore|moreCovers|buildWorks|WorkPool)\b/, ['shown', 'mayShow', 'visible']],
   [/\.(?:popular|latest)\(|\bengine\w*(?:\(\))?\.search\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\bengine\w*(?:\(\))?\.sources\(/, ['sourcesAllowed', 'choicesNow']], [/\bengine\w*(?:\(\))?\.filters\(/, ['fieldsShown']],
   [/\bDownloadJob\b/, ['jobsShown', 'visible', 'mayShow']], [/\.relations\b/, ['relationsShown']], [/(?<!\.)\.maybe\b/, ['pairsShown']], [/\baskName\(/, ['itemsShown', 'shown', 'mayShow', 'visible']], [/\b(?:findTags|learnedTags|findNames|listNames|letters|repoCounts|lookCounts)\(/, ['adultOn']], [/\bout\(\)\.ask\b/, ['asksShown']],
 ];
@@ -239,8 +244,24 @@ const MINE = new Set(['library.libraryEntry', 'library.addToLibrary', 'library.a
 const EXCUSED = {
   'views/manga/waitingSheet.ts uses .popular(': 'asked only whether the site lets the reader through: nothing of the answer is drawn',
   'views/manga/doubles.ts uses .maybe': 'each pair is asked of mayShow before it is drawn',
+  'views/manga/waitingSheet.ts uses .popular(': 'only to learn whether the site lets one in: its answer is not looked at',
   'views/manga/work.ts uses .maybe': 'an extension\'s own entries of a like name: chapterFeed.ts asks for each', 'views/manga/workSheets.ts uses .maybe': 'the same',
 };
+/** What the chapters of a work are called says of it what its names say (chapterRule.ts). Where chapters are laid out, or read
+ *  back from what is kept, one of these is asked. (Whoever adds such a place: ask, or write it down with the reason.) */
+const CHAPTERS = [
+  [/\bbuildChapters(?:Later)?\(|\b(?:engine|e|E)!?\.chapters\(/, ['listsShown', 'chaptersShown', 'wouldGo']], [/\bupdatesLog\(/, ['rowsShown', 'updateDays', 'freshCount' /* (updateDays, counted) */]], [/\ballHistory\(/, ['chaptersShown', 'historyDays', 'historyLines', 'mangaStats']], [/\bmangaJobList\(/, ['chapterShown']],
+  [/\bj\.info\.title\b/, ['chapterShown', 'jobShown']], // (a download, by its chapter's name)
+  [/(?<!\.)\.pages\(/, ['mayShow', 'chapterShown', 'chaptersShown']], // (the reader; a look into a chapter)
+];
+const TOLD = {
+  'manga/lastPlaces.ts': 'only asks whether a chapter he has is still listed: nothing of the lists is drawn or kept',
+  'manga/chapters.ts': 'makes the lists it is given', 'manga/jobsNative.ts': 'hands the call on: jobs.ts looks at every one', 'manga/backupBring.ts': 'planBackup has read their names, and left such works out',
+};
+const chapterFaults = (file, text) => { const s = bare(text); return TOLD[file] ? [] : CHAPTERS.filter(([re, gates]) => re.test(s) && !gates.some((g) => new RegExp(`\\b${g}\\b`).test(s))).map(([re, gates]) => `${file} uses ${s.match(re)[0]} and does not ask ${gates.join(' or ')}`); };
+/** `never` is what a card says by itself. Whoever decides over a work asks isNever or barred, which know what anybody said of it. */
+const ALONE = { 'manga/nameFeed.ts': 'one answer of a catalogue, before it is a work', 'manga/nameLearn.ts': 'one row of an extension, before it is a work', 'manga/covers.ts': 'the work as it would be with a cover for adults', 'manga/migrate.ts': 'two works as they would be together', 'manga/rated.ts': 'where it is', 'manga/chapterRule.ts': 'beside barred' };
+const aloneFaults = (file, text) => (/\bimport \{[^}]*(?<!as )\bnever\b[^}]*\} from/.test(bare(text)) && !ALONE[file] ? [`${file} asks never(): isNever of policy.ts knows more`] : []);
 const bare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
 function functionsOf(text) { // [name, return type, body] of every exported function, arrow function and public method of an exported class
   const s = bare(text), out = []; const close = (i) => { let d = 0; for (; i < s.length; i++) { if ('([{'.includes(s[i])) d++; else if (')]}'.includes(s[i]) && !--d) return i; } return s.length; };
@@ -263,6 +284,9 @@ function register() {
   const inside = mods.flatMap((f) => insideFaults(path.basename(f, '.ts'), fs.readFileSync(f, 'utf8'))); ok(`the register: every function of src/manga that gives out works asks the policy, or says why not (${mods.length} files)`, !inside.length, inside);
   const known = new Set(mods.flatMap((f) => functionsOf(fs.readFileSync(f, 'utf8')).map(([n]) => `${path.basename(f, '.ts')}.${n}`))); const gone = Object.keys(RAW).filter((k) => !known.has(k)); ok('… and nothing stands in it that is no more', !gone.length, gone);
   const others = files(SRC).filter((f) => !f.startsWith(MANGA + path.sep)), outside = others.flatMap((f) => outsideFaults(path.relative(SRC, f).replace(/\\/g, '/'), fs.readFileSync(f, 'utf8'))); ok('every screen that asks for works asks the policy too', !outside.length, outside);
+  const every = files(SRC).map((f) => [path.relative(SRC, f).replace(/\\/g, '/'), fs.readFileSync(f, 'utf8')]).filter(([f]) => f !== 'manga/policy.ts'); same('… where chapters are laid out or read back, their names are asked about', every.flatMap(([f, x]) => chapterFaults(f, x)), []); same('… and whoever decides over a work asks what anybody said of it, not its card alone', every.flatMap(([f, x]) => aloneFaults(f, x)), []);
+  ok('… nothing stands there that is no more', [...Object.keys(TOLD), ...Object.keys(ALONE)].every((f) => every.some(([x]) => x === f)));
+  same('… it would see a new list of chapters that does not', [chapterFaults('views/manga/peek.ts', 'const list = await engine!.chapters(id, url); draw(list);').length, chapterFaults('views/manga/peek.ts', 'draw(listsShown(w, [{ sourceId: id, chapters: await engine!.chapters(id, url) }]));').length, chapterFaults('views/manga/look.ts', 'const five = (await engine.pages(id, url)).slice(0, 5);').length, chapterFaults('views/manga/look.ts', 'if (chapterShown(w, c.name)) five = (await engine.pages(id, url)).slice(0, 5);').length, chapterFaults('manga/soon.ts', 'export async function soon() { return (await updatesLog()).slice(0, 5); }').length, aloneFaults('views/manga/x.ts', "import { never } from '../../manga/policy'; if (!never(w)) draw(w);").length, aloneFaults('views/manga/x.ts', "import { isNever as never } from '../../manga/policy';").length], [1, 0, 1, 0, 1, 1, 0]);
   // (The register itself: it must see what it is for.)
   same('… it would see a list that does not', [insideFaults('people', 'export async function madeBy(name: string): Promise<Work[]> { return ask(name); }').length, insideFaults('people', 'export const madeBy = (name: string): Work[] => shown(ask(name));').length, insideFaults('people', 'export function madeBy(name: string) { return ask(name); }').length], [1, 0, 1]);
   same('… and a screen that does not', [outsideFaults('views/manga/x.ts', "import { WorkPool } from '../../manga/works'; const p = new WorkPool(); draw(p.works());").length, outsideFaults('views/manga/x.ts', "import { WorkPool } from '../../manga/works'; import { shown } from '../../manga/policy'; draw(shown(new WorkPool().works()));").length, outsideFaults('views/home.ts', "const { mangaPrefs } = await import('../manga/prefs'); if (mangaPrefs().adult) row();").length, outsideFaults('views/home.ts', 'const works = [];').length, outsideFaults('views/manga/y.ts', "import { cardOf } from '../../manga/backupPlan'; draw(cardOf(l));").length], [1, 0, 1, 0, 1]);

@@ -1,7 +1,7 @@
 // Things a bar shows, each switched on or off, in an order, at one of three places along the bar (its start, its
 // centre or its end — mirrored in a right-to-left interface). The reading bar's items use it (src/ui/readbar.ts); the
 // model and its editor know nothing of what the items are, so another bar's can use them too.
-import { h, icon } from './dom';
+import { h, icon, type IconName } from './dom';
 import { t } from '../i18n';
 
 export type ItemPlace = 'start' | 'center' | 'end';
@@ -46,7 +46,7 @@ export function placedItemsEditor(items: readonly PlacedItem[], label: (id: stri
     list.replaceChildren(...vis.map((it, i) => {
       const name = label(it.id); const sample = opts.sample?.(it.id);
       return h('div', { class: 'placed-row' + (it.on ? ' on' : ''), role: 'listitem', dataset: { id: it.id } },
-        h('label', { class: 'placed-name' },
+        h('label', { class: 'placed-name check-row' },
           h('input', { type: 'checkbox', checked: it.on, onchange: (e: Event) => { it.on = (e.target as HTMLInputElement).checked; commit(); } }),
           h('span', null, name, sample ? h('small', { dir: 'auto' }, sample) : null)),
         h('div', { class: 'placed-at', role: 'group', 'aria-label': t('placeOnBar') }, ...places.map(([p, pl]) => h('button', { type: 'button', 'aria-pressed': String(it.at === p), title: pl, 'aria-label': `${name}: ${pl}`, disabled: !it.on, onclick: () => { it.at = p; commit(); } },
@@ -69,13 +69,13 @@ export interface PlaceChoice<P extends string> { id: P; label: string; glyph: ()
 export function groupedPlacesEditor<P extends string>(items: readonly { id: string; at: P }[], o: {
   places: PlaceChoice<P>[];
   label: (id: string) => string;
-  icon?: (id: string) => string;
+  icon?: (id: string) => IconName;
   /** The places an item may take (all by default). */
   allowed?: (id: string, at: P) => boolean;
   /** Items taken out rather than hidden (a separator): a remove button in place of the choice. */
   removable?: (id: string) => boolean;
   /** Rows that cannot be moved, shown in a group (the back arrow, «More»…). */
-  fixed?: (at: P) => { icon: string; label: string; note: string }[];
+  fixed?: (at: P) => { icon: IconName; label: string; note: string }[];
   /** Something more at a group's foot (add a separator). */
   extra?: (at: P, add: (id: string) => void) => HTMLElement | null;
   onChange: (items: { id: string; at: P }[]) => void;

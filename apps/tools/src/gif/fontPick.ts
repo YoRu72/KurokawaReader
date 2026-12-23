@@ -8,7 +8,7 @@ import { fontCss, loadFont } from './draw';
 const SAMPLE = 'أبجد Abc 123';
 export async function pickFont(cur: string, done: (font: string) => void): Promise<void> {
   const sh = openSheet(t('subFont'), t('close'), { stack: true }); sh.el.classList.add('gif-fonts'); const list = h('div', { class: 'dest-list', role: 'listbox', 'aria-label': t('subFont') }); const q = h('input', { type: 'search', class: 'search-input small', dir: 'auto', placeholder: t('fontsSearch'), 'aria-label': t('fontsSearch'), oninput: () => void draw() }) as HTMLInputElement;
-  const F = await import('../player/fonts'); const SF = await import('../player/subFont'); const SP = await import('../player/subFontPick'); const R = await import('../player/fontResolve'); const { isBlocked } = await import('../player/fontNet/normalise'); await SF.refreshPlaceholder().catch(() => undefined);
+  const F = await import('../player/fonts'); const SF = await import('../player/subFont'); const SP = await import('../player/subFontPick'); const R = await import('../player/fontResolve'); const { isBlocked } = await import('../../../../shared/font-ts/normalise'); await SF.refreshPlaceholder().catch(() => undefined);
   const file = h('input', { type: 'file', multiple: true, hidden: true, ...(ktPlugin() ? {} : { accept: '.ttf,.otf,.ttc,.otc' }), onchange: async (e: Event) => {
     const fs: File[] = []; for (const f of Array.from((e.target as HTMLInputElement).files ?? [])) if (await SP.woffFile(f)) toast(t('subFontWoffNo', { name: f.name }), 'error'); else fs.push(f); if (!fs.length) return;
     const r = await F.addFontsReport(fs); await F.toastAddReport(r); const fam = r.added[0]?.families[0]; if (fam) take(fam); else void draw();

@@ -60,6 +60,8 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   };
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  // (A pretend internet: a machine with no network of its own must not have the page say «You're offline».)
+  await p.addInitScript(() => Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true }));
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const outside = []; const privateHits = [];
   await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => { outside.push(r.request().url()); return r.fulfill({ status: 404, headers: cors, body: '' }); });
@@ -84,7 +86,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.fill('.repo-add input', 'plugrepo.test/repo'); await p.click('.repo-add button');
   await p.waitForSelector('.plugin-warn', { timeout: 15000 });
   const warn = await p.$eval('.plugin-warn', (e) => e.innerText);
-  ok('the warning sheet says what will happen, in plain words', /restricted sandbox/.test(warn) && /trust/.test(warn) && /Sandbox test plugins/.test(warn), warn);
+  ok('the warning sheet says what will happen, in plain words', /sandbox that cannot reach your files/.test(warn) && /trust/.test(warn) && /Sandbox test plugins/.test(warn), warn);
   await p.click('.plugin-warn .sheet-actions .btn.text'); await p.waitForSelector('.plugin-warn', { state: 'detached' });
   ok('Cancel: nothing added', !(await p.$('.plugin-row')));
   await p.click('.repo-add button'); await p.waitForSelector('.plugin-warn'); await p.click('.plugin-warn .sheet-actions .btn.primary');
@@ -96,7 +98,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.evaluate(() => { globalThis.__ktPluginLimitMs = 4000; });
   await p.evaluate(() => { location.hash = '#/tv/movie/tt0000603'; }); await p.waitForSelector('.tv-movie', { timeout: 15000 });
   const t0 = Date.now();
-  await p.locator('.tv-movie .btn.text').first().click();
+  await p.click('.tv-more-btn'); await p.click('.th-choose');
   await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 }).catch(() => undefined);
   const firstAt = Date.now() - t0;
   // (Each source is its own group, shown as it answers: the good plugin's rows come first, the hanging one's group stays
@@ -105,7 +107,8 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.waitForFunction(() => !document.querySelector('.stream-group.s-loading'), null, { timeout: 20000 }).catch(() => undefined);
   const took = Date.now() - t0;
   const groups = await p.$$eval('.stream-group', (es) => es.map((e) => e.className + ' ' + e.innerText.replace(/\s+/g, ' ')));
-  ok('the failing plugins\' groups say why', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin/.test(g) && /boom from plugin/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin/.test(g) && /timed out/.test(g)), groups);
+  // (Why, in the user's words — src/streams/sourceReason.ts —; the plugin's own message stays on its page, looked at under «health».)
+  ok('the failing plugins\' groups say why, each its own reason, in plain words', groups.some((g) => /s-failed/.test(g) && /Throwing Plugin couldn't be read\. Try again/.test(g)) && groups.some((g) => /s-failed/.test(g) && /Hanging Plugin didn't answer in time/.test(g)) && !groups.some((g) => /boom from plugin|timed out/.test(g)), groups);
   // (The «Recommended» group on top repeats the best rows of the others; the sources' own groups are counted here.)
   const list = await p.$$eval('.torrent-list .stream-group:not(.stream-rec) .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
   const recList = await p.$$eval('.torrent-list .stream-rec .result-row', (es) => es.map((e) => e.innerText.replace(/\s+/g, ' ')));
@@ -128,7 +131,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   // The «Ask for streams from» setting: «installed add-ons only» leaves the plugins out.
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.pluginScope = 'addons'; localStorage.setItem('kt.settings', JSON.stringify(s)); });
   await p.reload(); await p.evaluate(() => { location.hash = '#/tv/movie/tt0000603'; }); await p.waitForSelector('.tv-movie');
-  const before = siteHits.length; await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.torrent-list .empty, .torrent-list .result-row', { timeout: 15000 });
+  const before = siteHits.length; await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.torrent-list .empty, .torrent-list .result-row', { timeout: 15000 });
   ok('«Installed add-ons only»: no plugin asked', siteHits.length === before && !(await p.$('.torrent-list .result-row')));
   await p.screenshot({ path: path.join(__dirname, 'shot-plugins.png') });
   console.log(errors.length ? 'page errors ' + JSON.stringify(errors) : '', fails ? `${fails} FAILED` : 'all passed');
