@@ -58,14 +58,14 @@ for (let i = 0; i < M.TITLES.length; i += 2) M.TITLES[i] = LONG.slice(0, 200 - S
       ok(`${tag}: nothing wider than the window`, m.over <= 1, m.over);
       await shot(p, `downloads-${items ? 'items' : 'empty'}-${w}-${lang}`);
       if (!pc && items && w === 360) {
-        // (More: Select, the browser first; Select there works as the bar's did.)
+        // (More: Select first, and there it works as the bar's did. The browser stands in the + menu: «Browse the web».)
+        await p.click('.downloads-view > .fab'); await p.click('.fab-item[data-act=globe]'); await p.waitForSelector('.sheet .browse-will', { state: 'attached' }); await p.click('.sheet .sheet-actions .btn:not(.primary)'); await sleep(300);
+        ok(`${tag}: + → «Browse the web» → the browser opens with no address`, (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));
         await p.click('.downloads-view > .topbar .topbar-actions > button:last-child'); await p.waitForSelector('.sheet .dest-row[data-act]');
         const rows = await p.$$eval('.sheet .dest-row[data-act]', (r) => r.map((x) => x.dataset.act));
-        ok(`${tag}: More starts with Select and the browser`, rows[0] === 'check' && rows[1] === 'globe', rows);
+        ok(`${tag}: More starts with Select`, rows[0] === 'check', rows);
         if (lang === 'en') await shot(p, 'downloads-more-360-en');
-        await p.click('.sheet .dest-row[data-act=globe]'); await sleep(300);
-        ok(`${tag}: More → the browser opens with no address`, (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));
-        await p.click('.downloads-view > .topbar .topbar-actions > button:last-child'); await p.waitForSelector('.sheet .dest-row[data-act=check]'); await p.click('.sheet .dest-row[data-act=check]');
+        await p.click('.sheet .dest-row[data-act=check]');
         ok(`${tag}: More → Select: the selection bar`, !!(await p.waitForSelector('.select-bar:not([hidden])', { timeout: 3000 }).catch(() => null)));
       }
       ok(`${tag}: no page errors`, !errs.length, errs); await ctx.close();

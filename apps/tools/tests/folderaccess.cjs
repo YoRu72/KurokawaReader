@@ -30,8 +30,8 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   // (Since the cards' plain reasons (D4, src/downloads/errors.ts failureOf): «The folder can’t be written», as for EPERM / EACCES.)
   check('the card says the folder cannot be written, not EPERM', /The folder can’t be written|تعذرت الكتابة في المجلد/.test(card) && !/EPERM|noFolderAccess/.test(card));
   // The app's browser, no address needed.
-  // (A phone's bar keeps Search, Options and More: the browser is More's second row.)
-  await p.click('.downloads-view > .topbar .topbar-actions > button:last-child'); await p.click('.sheet .dest-row[data-act=globe]'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'browse'), null, { timeout: 3000 }).catch(() => undefined);
+  // (On a phone it stands in the + menu: «Browse the web», whose sheet opens it as it is.)
+  await p.click('.downloads-view > .fab'); await p.click('.fab-item[data-act=globe]'); await p.waitForSelector('.sheet .browse-will', { state: 'attached' }); await p.click('.sheet .sheet-actions .btn:not(.primary)'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'browse'), null, { timeout: 3000 }).catch(() => undefined);
   check('the browser opened from Downloads with no address', (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));
   // The fix from the download's page.
   await p.goto(`http://127.0.0.1:${port}/#/task/t1`); await p.waitForSelector('.plan-note.bad button');
