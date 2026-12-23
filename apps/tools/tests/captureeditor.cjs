@@ -307,7 +307,7 @@ async function run(br, port, lang, kind) {
   ok(`${L}: two segments joined into one MP4${pc ? ' (1:1)' : ' (software encoder)'}`, jDone && mp4s.length === 1 && Math.abs(lenOf(mp4s[0]) - want) < 0.4 && (!pc || dims(mp4s[0]).w === dims(mp4s[0]).h), mp4s.map((f) => [path.basename(f), lenOf(f)]));
   // Cancel: nothing left behind.
   await exportPanel();
-  await pickSeg(p, 'join', 'each'); slow = 2500; const before = walk(clipsDir).length;
+  await pickSeg(p, 'join', 'each'); slow = 9000; /* (longer than a slow machine takes for the picture below: a part finished before the cancel would rightly stay) */ const before = walk(clipsDir).length;
   await p.click('[data-act="export"]');
   await until(p, () => !!document.querySelector('.cap-ed-queue [data-act="cancel-export"]'), null, 15000);
   await shot(p, `queue-${kind}-${lang}`);
