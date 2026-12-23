@@ -220,6 +220,8 @@ export function openSheet(title: string, closeLabel: string, opts: { stack?: boo
   else dragToClose(el, scrim, close);
   return { body, actions, close, el };
 }
+/** An event's own button is the event's only while it is handled: kept, for a menu that opens once its code is there. */
+export const keepEvent = (e?: Event): void => { if (e) Object.defineProperty(e, 'currentTarget', { value: e.currentTarget }); };
 /** A sheet as a computer's menu: beside the pointer (or under the button that opened it), kept on the screen. */
 function placeMenu(el: HTMLElement, scrim: HTMLElement, at: { x: number; y: number } | Event): void {
   el.classList.add('as-menu'); scrim.classList.add('menu-scrim');

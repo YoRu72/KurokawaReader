@@ -5,7 +5,7 @@ import { queuePlaces } from '../video/queue';
 import { missedSubs, missedText, missedButton } from '../downloads/subsMissed';
 import { swipeable } from '../ui/swipe';
 import { canBrowse, openBrowser } from '../browser';
-import { h, icon, iconButton, toast, openSheet, debounce } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, debounce, keepEvent } from '../ui/dom';
 import { t, formatBytes, localDigits, countNum, countLabel } from '../i18n';
 import { isStalled, phaseShort, steadyEta, retryLine } from '../downloads/live';
 import { getEngine, onEngineChange, displayName, isVideo, platformEngineProblem, retryPlatformEngine } from '../engine';
@@ -43,8 +43,6 @@ export function removeWithUndo(xs: Task[], label: string): void {
 const addSheet = (...a: Parameters<typeof import('./add').addSheet>): void => { void import('./add').then((m) => m.addSheet(...a)); };
 /** A download's own menu and the sheets the page opens (views/downloadsMenu.ts): fetched on the first tap that opens one. */
 const menu = () => import('./downloadsMenu');
-// (The event that opened a menu kept as it was while the menu's code arrives: placeMenu reads its button — ui/dom.ts.)
-const keepEvent = (e?: Event): void => { if (e) Object.defineProperty(e, 'currentTarget', { value: e.currentTarget }); };
 const isMedia = (n: string): boolean => /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp|mp3|m4a|flac|ogg|opus|wav|aac)$/i.test(n);
 
 export const ACTIVE: TaskState[] = ['queued', 'metadata', 'downloading', 'checking', 'seeding'];
