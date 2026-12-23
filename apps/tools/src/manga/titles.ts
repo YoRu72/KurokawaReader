@@ -97,7 +97,9 @@ export function partOf(title: string): { n: number; series: string } | null {
 const NOBODY = new Set(['', 'unknown', 'n/a', 'none', 'updating', 'various', 'author', 'artist', 'anonymous', 'غير معروف', 'مجهول', 'pending', 'tba', '不明', '未知', '작자미상'].map(normTitle));
 /** One written name as the people it names: «A, B», «Chugong (추공)» — the second in both spellings. */
 export function splitNames(s: string | undefined): { names: string[]; alt: string[] } {
-  const names: string[] = [], alt: string[] = [];
+  const names: string[] = [], alt: string[] = []; const turned = /^\s*(\p{L}[\p{L}'’-]*)\s*,\s*(\p{L}[\p{L}'’-]*)\s*$/u.exec(s ?? '');
+  // («Araki, Hirohiko» may be one person as well as two.)
+  if (turned) alt.push(`${turned[1]} ${turned[2]}`);
   // (A comma between two Japanese halves is one name: «藤本,タツキ».)
   const whole = /^[^\x00-\x7f]{1,6},[^\x00-\x7f]{1,8}$/u.test((s ?? '').trim()) ? [(s ?? '').replace(',', '')] : (s ?? '').split(/\s*(?:[,;/|、،]|\s&\s|\sand\s|\sx\s|\sو\s)\s*/i);
   for (const part of whole) {

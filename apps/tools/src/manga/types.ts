@@ -6,7 +6,7 @@ export type EditionId = 'main' | 'colour' | 'fan-colour' | 'other';
 export interface WorkTitle { text: string; lang?: Lang; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
-export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user' }
+export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
 /** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
 export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string }
@@ -66,10 +66,14 @@ export interface WorkFacts {
   banner?: string;
   /** Said to be for adults, or said not to be; unset when nothing was said. */
   adult?: boolean;
+  /** Only its source as a whole is for adults: this counts unless a catalogue says the work is not. */
+  adultSite?: boolean;
   edition?: EditionId;
   editionLabel?: string;
   /** Keys of the same work's other editions, as the catalogue links them. */
   editionOf?: string[];
+  /** Asked for in full (a search answer often lacks the author and the other names). */
+  full?: boolean;
   doujinshi?: boolean;
   longStrip?: boolean;
   relations?: WorkRelation[];
