@@ -22,6 +22,7 @@ internal class Memory(private val dir: File) {
     @Serializable private class Kept(val url: String, val title: String, val memo: JsonObject, val chapters: List<Chapter>)
     @Serializable private class Chapter(val url: String, val name: String, val number: String? = null, val memo: JsonObject)
 
+    // Copies in the app's own classes: a source's would keep its whole extension in memory.
     private val works = Lru<String, SManga>(3000)
     private val chapters = Lru<String, SChapter>(30_000)
     private val opened = HashSet<Long>()
@@ -41,15 +42,15 @@ internal class Memory(private val dir: File) {
     @Synchronized fun isChapter(source: Long, url: String): Boolean { read(source); return "$source|$url" in chapters && "$source|$url" !in works }
 
     /** Seen in a list. Only what is opened goes to the disk. */
-    @Synchronized fun seen(source: Long, work: SManga) { works["$source|${work.url}"] = work }
+    @Synchronized fun seen(source: Long, work: SManga) { works["$source|${work.url}"] = work.copy() }
 
     @Synchronized fun keep(source: Long, url: String, work: SManga) {
-        works["$source|$url"] = work
+        works["$source|$url"] = work.copy()
         if (work.memo.isNotEmpty()) write(source, url)
     }
 
     @Synchronized fun keep(source: Long, url: String, list: List<SChapter>) {
-        for (c in list) chapters["$source|${c.url}"] = c
+        for (c in list) chapters["$source|${c.url}"] = SChapter.create().also { it.copyFrom(c) }
         if (list.any { it.memo.isNotEmpty() } || works["$source|$url"]?.memo?.isNotEmpty() == true) write(source, url, list)
     }
 
