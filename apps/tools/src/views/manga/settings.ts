@@ -102,9 +102,9 @@ export function mangaSettings(box: HTMLElement): () => void {
       actRow(t('mgsOwnReader'), t('mgsOwnReaderHint', { n: num(own) }), t('mgsReset'), () => { const back = resetReaders(); draw(); offerUndo(t('mgsCleared'), () => { back(); draw(); }); }, 'readers', !own),
       mangaEngine() ? actRow(t('mgsSites'), t('mgsSitesHint'), t('mgsClear'), () => void forgetSites(), 'sites') : null,
       mangaEngine()?.wipe ? actRow(t('mgsWipe'), t('mgsWipeHint'), t('mgsReset'), () => void wipe(), 'wipe') : null,
-      goRow(t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
+      goRow('shield', t('mgsPrivacy'), t('mgsPrivacyHint'), () => navigate('/settings/privacy'), 'privacy'));
     host.replaceChildren(...[
-      goRow(t('mgsLangs'), readingLangs(p).map((l) => iso(langName(l))).join(' · '), () => langSheet(draw), 'langs'),
+      goRow('globe', t('mgsLangs'), readingLangs(p).map((l) => iso(langName(l))).join(' · '), () => langSheet(draw), 'langs'),
       h('div', { class: 'row', 'data-set': 'titles' }, text(t('animeTitleLang')), pickButton(t('animeTitleLang'), [['preferred', t('mgsTitlesApp')], ['english', t('titleEnglish')], ['romaji', t('titleRomaji')], ['native', t('titleNative')]], p.titles, (v) => setMangaPrefs({ titles: v }), t('close'))),
       linked() ? switchRow(t('mgsAl'), t('mgsAlHint'), p.autoProgress, (on) => setMangaPrefs({ autoProgress: on }), 'al') : null,
       hasSwitch() ? switchRow(t('mgsAdult'), t('mgsAdultHint'), adultOn(), (on) => { setAdult(on); draw(); }, 'adult') : null,
