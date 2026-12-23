@@ -85,6 +85,10 @@
       "name": "capturebench.cjs",
       "reason": "A benchmark, not a pass/fail check of the app: Capture's speed on this machine's own ffmpeg over a made-up 360 s 1080p clip; needs ffmpeg with libx264 and takes minutes. Run by hand when Capture's work changes.",
       "run": false
+    },
+    {
+      "name": "mangaengine.cjs",
+      "reason": "The manga engine's own Kotlin tests need Gradle and Java 21 and fetch their libraries the first time (one to three minutes); without them only the shapes are compared. Belongs in the job that builds the engine, once there is one."
     }
   ]
 }

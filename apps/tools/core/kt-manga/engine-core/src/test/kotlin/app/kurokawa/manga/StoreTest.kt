@@ -1,0 +1,121 @@
+package app.kurokawa.manga
+
+import app.kurokawa.manga.index.ExtensionEntry
+import app.kurokawa.manga.store.Downloader
+import app.kurokawa.manga.store.ExtensionStore
+import app.kurokawa.manga.store.Facts
+import app.kurokawa.manga.store.Format
+import app.kurokawa.manga.verify.Why
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okio.Buffer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+
+class StoreTest {
+    @TempDir lateinit var dir: File
+    private val web = MockWebServer()
+    private val files = HashMap<String, ByteArray>()
+    private lateinit var downloader: Downloader
+
+    @BeforeEach fun up() {
+        web.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = files[request.url.encodedPath]?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
+        }
+        web.start()
+        downloader = Downloader(File(dir, "cache"), local = true)
+    }
+
+    @AfterEach fun down() { downloader.close(); web.close() }
+
+    private fun publish(code: Long, key: Key = VerifierTest.mine, manifestCode: Long = code, extra: Map<String, ByteArray> = emptyMap()): ExtensionEntry {
+        files["/one-$code.jar"] = key.signJar(VerifierTest.parts(manifestCode) + extra, File(dir, "made.jar")).readBytes()
+        return VerifierTest.entry(VerifierTest.mine, code = code).copy(jar = "http://127.0.0.1:${web.port}/one-$code.jar", apk = null)
+    }
+
+    private fun store(check: (File) -> Why? = { null }) = ExtensionStore(File(dir, "extensions"), listOf(Format.JAR), downloader, hostCheck = check)
+    private fun kind(run: () -> Unit) = assertThrows(Fault::class.java) { run() }.kind
+    private fun here() = File(dir, "extensions/a.b.one").list().orEmpty().sorted()
+
+    @Test fun `fetched once, updated, never put back`() {
+        val five = publish(106005)
+        assertEquals("one-106005.jar", store().ready(five).file.name)
+        assertFalse(File(dir, "extensions/a.b.one/one-106005.jar").canWrite() && System.getProperty("user.name") != "root")
+        store().ready(five)
+        assertEquals(1, web.requestCount)
+        val six = publish(106006)
+        assertEquals(106006, store().ready(six).code); assertEquals(listOf("one-106006.jar"), here())
+        // A list that offers the older one again does not bring it back.
+        assertEquals(106006, store().ready(five).code); assertEquals(2, web.requestCount)
+    }
+
+    @Test fun `a bad update leaves the working one`() {
+        store().ready(publish(106005))
+        val bad = publish(106006, key = VerifierTest.theirs)
+        assertEquals(106005, store().ready(bad).code)
+        files.clear()
+        assertEquals(106005, store().ready(bad.copy(code = 106007)).code)
+        assertEquals(listOf("one-106005.jar"), here())
+    }
+
+    @Test fun `nothing unsigned is ever kept`() {
+        assertEquals(FaultKind.UNTRUSTED, kind { store().ready(publish(106005, key = VerifierTest.theirs)) })
+        assertEquals(FaultKind.UNTRUSTED, kind { store().ready(publish(106005, manifestCode = 106001)) })
+        assertEquals(emptyList<String>(), here())
+        files.clear(); assertEquals(FaultKind.NETWORK, kind { store().ready(VerifierTest.entry(VerifierTest.mine).copy(jar = "http://127.0.0.1:${web.port}/none.jar")) })
+        assertEquals(FaultKind.UNTRUSTED, kind { store().ready(VerifierTest.entry(VerifierTest.mine).copy(jar = "http://one.example/one.jar")) })
+        assertThrows(IllegalArgumentException::class.java) { store().ready(publish(106005).copy(pkg = "../../etc")) }
+    }
+
+    @Test fun `a file changed on the disk is fetched again`() {
+        val e = publish(106005)
+        val file = store().ready(e).file
+        file.setWritable(true); file.writeBytes(file.readBytes().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
+        assertEquals(106005, store().ready(e).code); assertEquals(2, web.requestCount)
+        file.setWritable(true); file.writeBytes(ByteArray(10)); files.clear()
+        assertEquals(FaultKind.NETWORK, kind { store().ready(e) })
+    }
+
+    @Test fun `one that passes checks by itself is refused, and says so from then on`() {
+        val e = publish(106005, extra = mapOf("a/b/Solve.class" to "https://challenges.cloudflare.com/turnstile/v0/".toByteArray()))
+        assertNull(store().whyNot(e))
+        assertEquals(FaultKind.OWN_SOLVER, kind { store().ready(e) }); assertEquals(1, web.requestCount); assertEquals(emptyList<String>(), here())
+        assertEquals(Why.OWN_SOLVER, store().whyNot(e)); assertEquals(FaultKind.OWN_SOLVER, kind { store().ready(e) }); assertEquals(1, web.requestCount)
+        // A later version without it is welcome.
+        val next = publish(106006)
+        assertNull(store().whyNot(next)); assertEquals(106006, store().ready(next).code)
+    }
+
+    @Test fun `why an extension is left out before anybody tries`() {
+        val e = VerifierTest.entry(VerifierTest.mine)
+        assertEquals(Why.PHONE_ONLY, store().whyNot(e.copy(jar = null))); assertEquals(Why.LIB, store().whyNot(e.copy(lib = "1.7"))); assertNull(store().whyNot(e.copy(lib = "1.4")))
+        val known = e.copy(pkg = "eu.kanade.tachiyomi.extension.ru.puremanga", repo = e.repo.copy(id = "keiyoushi"), code = 1)
+        assertEquals(Why.OWN_SOLVER, store().whyNot(known)); assertNull(store().whyNot(known.copy(code = Long.MAX_VALUE)))
+        val p = publish(106005)
+        assertEquals(FaultKind.UNSUPPORTED, kind { store { Why.NEEDS_BROWSER }.ready(p) }); assertEquals(Why.NEEDS_BROWSER, store().whyNot(p))
+    }
+
+    @Test fun `what was learned is kept`() {
+        val e = publish(106005)
+        assertNull(store().facts(e, 1))
+        store().learn(e, mapOf(1L to Facts(filters = true, prefs = false, latest = true)))
+        assertEquals(Facts(true, false, true), store().facts(e, 1)); assertNull(store().facts(e, 2))
+    }
+
+    @Test fun `too large to be an extension`() {
+        files["/big"] = ByteArray(5000)
+        val to = File(dir, "big.jar.part")
+        assertEquals(FaultKind.UNTRUSTED, kind { downloader.file("http://127.0.0.1:${web.port}/big", to, most = 4999) })
+        downloader.file("http://127.0.0.1:${web.port}/big", to, most = 5000); assertTrue(to.length() == 5000L)
+    }
+}
