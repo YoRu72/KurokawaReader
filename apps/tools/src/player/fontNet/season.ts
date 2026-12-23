@@ -59,9 +59,11 @@ const baseOf = (p: string): string => p.replace(/^.*[\\/]/, ''); const stemOf = 
 const titleKey = (s?: string): string => (s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const breath = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
 
+/** A download's files that are all here (one still coming is not read: half a subtitle would be remembered as the whole). */
+const hereOf = (x: Task): SeasonFile[] => wholeFiles(x.state === 'done' ? x : { ...x, files: x.files.map((f) => (f.size > 0 && f.done >= f.size ? f : { ...f, priority: 0 })) });
 /** The files to read, from wherever it is asked. */
 async function filesOf(from: SeasonFrom, D: SeasonDeps, stop: () => boolean): Promise<SeasonFile[]> {
-  if ('files' in from) return from.files.filter((f) => ANY.test(f.path)); if ('task' in from) return wholeFiles(from.task).filter((f) => ANY.test(f.path));
+  if ('files' in from) return from.files.filter((f) => ANY.test(f.path)); if ('task' in from) return hereOf(from.task).filter((f) => ANY.test(f.path));
   const out: SeasonFile[] = []; const walk = async (dir: string, depth: number): Promise<void> => {
     if (stop() || out.length >= MAX_FILES) return; const es = await D.list(dir).catch(() => []); for (const e of es) if (!e.dir && ANY.test(e.name) && !e.name.startsWith('.') && out.length < MAX_FILES) out.push({ path: e.path, size: e.size, mtime: e.mtime });
     if (depth < 3) for (const e of es) if (e.dir && !e.name.startsWith('.')) await walk(e.path, depth + 1);
@@ -85,8 +87,9 @@ async function readOne(f: SeasonFile, D: SeasonDeps): Promise<Said | null> {
 function videosOf(sub: string, videos: string[], D: SeasonDeps): string[] {
   const s = stemOf(sub); const by = videos.filter((v) => s.startsWith(stemOf(v))); if (by.length) return by; const p = D.parse(baseOf(sub)); return p.episode === undefined ? [] : videos.filter((v) => { const q = D.parse(baseOf(v)); return q.episode === p.episode && titleKey(q.title) === titleKey(p.title); });
 }
-/** A short subtitle naming each family with its own letters: how the engine learns the scripts each one needs. */
-export const sampleText = (l: { family: string; letters: string }[]): string => `[V4+ Styles]\nFormat: Name, Fontname\n${l.map((x, i) => `Style: k${i},${x.family.replace(/,/g, ' ')}`).join('\n')}\n\n[Events]\nFormat: Layer, Style, Text\n${l.map((x, i) => (x.letters ? `Dialogue: 0,k${i},${x.letters.replace(/[{}\\\r\n]/g, '')}` : '')).filter(Boolean).join('\n')}\n`;
+/** A short subtitle naming each family with its own letters: how the engine learns the scripts each one needs (one whose
+ *  letters are not known is left out: then those of the whole season stand for it). */
+export const sampleText = (all: { family: string; letters: string }[]): string => { const l = all.filter((x) => x.letters); return `[V4+ Styles]\nFormat: Name, Fontname\n${l.map((x, i) => `Style: k${i},${x.family.replace(/,/g, ' ')}`).join('\n')}\n\n[Events]\nFormat: Layer, Style, Text\n${l.map((x, i) => `Dialogue: 0,k${i},${x.letters.replace(/[{}\\\r\n]/g, '')}`).join('\n')}\n`; };
 
 export interface SeasonOpts { signal?: AbortSignal; gone?: () => boolean; on?: (s: Season) => void; /** The missing ones asked of the sources too (else only the list). */ ask?: boolean; /** …in the background, after whatever a playing video waits for. */ low?: boolean; /** …those asked in vain lately as well (the user's «try again»). */ force?: boolean }
 /** The fonts of a season: read, listed, and — with `ask` — the missing ones fetched, told as they come. */
@@ -142,13 +145,13 @@ function stateNow(s: FamilyState | undefined): { state: SeasonState; host?: stri
 const ahead = new Set<string>();
 /** (Tests) */
 export const _forgetAhead = (): void => { ahead.clear(); };
-export interface Playing { /** The file playing, when it is one on the device. */ path?: string; /** What plays after it, when the queue knows (a file on the device). */ next?: string; /** The download it plays from (its next episode may have come already). */ task?: Task }
+export interface Playing { /** The file playing, when it is one on the device; its name otherwise. */ path?: string; name?: string; /** What plays after it, when the queue knows (a file on the device). */ next?: string; /** The download it plays from (its next episode may have come already). */ task?: Task }
 /** The files of the episode after the one playing: the video and the subtitles named after it, with the fonts beside. */
 async function nextFiles(p: Playing, D: SeasonDeps): Promise<SeasonFile[]> {
-  const at = p.path ?? p.next; const pool: SeasonFile[] = p.task ? wholeFiles(p.task) : []; if (at) for (const f of await D.list(dirOf(at)).catch(() => [])) { if (!f.dir) { if (!pool.some((x) => x.path === f.path)) pool.push({ path: f.path, size: f.size, mtime: f.mtime }); } else if (/^(fonts?|attachments?|subs?|subtitles?)$/i.test(f.name)) for (const g of await D.list(f.path).catch(() => [])) if (!g.dir) pool.push({ path: g.path, size: g.size, mtime: g.mtime }); }
+  const at = p.path ?? p.next; const pool: SeasonFile[] = p.task ? hereOf(p.task) : []; if (at) for (const f of await D.list(dirOf(at)).catch(() => [])) { if (!f.dir) { if (!pool.some((x) => x.path === f.path)) pool.push({ path: f.path, size: f.size, mtime: f.mtime }); } else if (/^(fonts?|attachments?|subs?|subtitles?)$/i.test(f.name)) for (const g of await D.list(f.path).catch(() => [])) if (!g.dir) pool.push({ path: g.path, size: g.size, mtime: g.mtime }); }
   let test: (f: SeasonFile) => boolean;
   if (p.next) { const s = stemOf(p.next); const n = D.parse(baseOf(p.next)); test = (f) => f.path === p.next || stemOf(f.path).startsWith(s) || (SUB.test(f.path) && n.episode !== undefined && same(D.parse(baseOf(f.path)), n.title, n.episode)); }
-  else { const me = D.parse(baseOf(p.path ?? '')); if (me.episode === undefined || !titleKey(me.title)) return []; test = (f) => same(D.parse(baseOf(f.path)), me.title, me.episode! + 1); }
+  else { const me = D.parse(baseOf(p.path ?? p.name ?? '')); if (me.episode === undefined || !titleKey(me.title)) return []; test = (f) => same(D.parse(baseOf(f.path)), me.title, me.episode! + 1); }
   const mine = pool.filter((f) => (SUB.test(f.path) || VIDEO.test(f.path)) && test(f)); return mine.length ? [...mine, ...pool.filter((f) => FONT.test(f.path) && mine.some((m) => D.reaches(f.path, m.path))).slice(0, 60)] : [];
 }
 const same = (a: { title?: string; episode?: number }, title: string | undefined, ep: number): boolean => a.episode === ep && titleKey(a.title) === titleKey(title);
