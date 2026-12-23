@@ -118,10 +118,10 @@ export const SECTIONS: { key: SectionKey; patterns: string[]; warning?: boolean 
   { key: 'player', patterns: ['kt.player', 'kt.sub', 'kt.playerPacksAsked', 'kt.clip.', 'kt.stream.', 'kt.streams.', 'kt.stillwatch', 'kt.watchPick', 'kt.silence.', 'kt.mediaSnap'] },
   { key: 'shortcuts', patterns: ['kt.player.keys', 'kt.app.keys'] },
   { key: 'addons', patterns: ['kt.addon', 'kt.rustSwitch', 'kt.ipaInstaller', 'kt.videoArchive', 'kt.archive.', 'kt.video.', 'kt.aria2.', 'kt.http.'] },
-  { key: 'lists', patterns: ['kt.anime.', 'kt.tv.', 'kt.al.', 'kt.cw', 'kt.collections', 'kt.follows', 'kt.courses', 'kt.lib.', 'kt.videos.', 'kt.watchedTasks', 'kt.resume.', 'kt.stats', 'kt.trails', 'kt.meta.'] },
+  { key: 'lists', patterns: ['kt.anime.', 'kt.tv.', 'kt.al.', 'kt.cw', 'kt.collections', 'kt.follows', 'kt.courses', 'kt.lib.', 'kt.videos.', 'kt.watchedTasks', 'kt.resume.', 'kt.stats', 'kt.trails', 'kt.meta.', 'kt.manga.'] },
   { key: 'trackers', patterns: ['kt.trackers', 'kt.sync.', 'kt.anilist.', 'kt.mal.', 'kt.session'] },
   { key: 'files', patterns: ['kt.files.', 'kt.capture.', 'kt.grab.', 'kt.dl.', 'kt.recorder', 'kt.browser.tasks', 'kt.trash', 'kt.extract.', 'kt.relink', 'kt.autoRelink'] },
-  { key: 'searches', patterns: ['kt.searchHistory.', 'kt.anime.search', 'kt.files.searches', 'kt.fsearch.', 'kt.al.recentUsers', 'kt.browser.recent'] },
+  { key: 'searches', patterns: ['kt.searchHistory.', 'kt.anime.search', 'kt.files.searches', 'kt.fsearch.', 'kt.al.recentUsers', 'kt.browser.recent', 'kt.manga.search.'] },
   { key: 'other', patterns: [] },
   { key: 'signins', patterns: [], warning: true },
 ];
