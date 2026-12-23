@@ -156,6 +156,8 @@
 html.pc .sheet-actions .cut-burn { min-height: 40px; }
 .cut-burn.disabled { opacity: .6; }
 .row-actions.wrap { flex-wrap: wrap; }
+/* (Watched episodes on a phone: a button to a line, or «Delete the watched ones» broke over three.) */
+html:not(.pc) .kt-ep-dels > .btn { flex-basis: 200px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 html[dir='rtl'] .season-head .icon-btn svg, html[dir='rtl'] .ep-ranges svg { transform: scaleX(-1); }
 .list-status { margin-bottom: 12px; }
@@ -1640,7 +1642,7 @@ html:not(.pc) .kt-next-btn { min-height: 48px; margin-block: -6px; }
 @media (max-width: 480px) { html:not(.pc) .kt-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Settings → Player → Skipping: «Forget found intros» on a line of its own, at the start. */
-.kt-skip-rows .kt-found-row { display: flex; margin: 4px 0 8px; }
+.kt-skip-rows .kt-found-row { display: flex; margin: 8px 0; }
 .kt-skip-rows .kt-found-forget { min-height: 48px; min-width: 12em; justify-content: center; }
 html.pc .kt-skip-rows .kt-found-forget { min-height: 40px; }
 /* P15: the stream picker — one filter row (a phone's scrolls sideways, a computer's sits inline), the order and refresh
