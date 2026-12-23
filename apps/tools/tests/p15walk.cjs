@@ -77,7 +77,7 @@ async function titleWalk(br, base, lang) {
     const tag = `${lang} ${vp.n} title`; const { ctx, p } = await openPage(br, { ...vp, lang }); const min = vp.pc ? 40 : 48;
     await p.addInitScript(() => localStorage.setItem('kt.tv.seen', JSON.stringify({ 'tt3000001:1:1': Date.now() - 9e6, 'tt3000001:1:2': Date.now() - 8e6, 'tt3000001:1:3': Date.now() - 7e6 })));
     await p.goto(`${base}#/tv/series/tt3000001`); await p.waitForSelector('.tv-entry .ep-row'); await p.waitForTimeout(500);
-    const first = await p.$eval('.tv-actions', (e) => ({ first: e.firstElementChild?.className ?? '', txt: e.firstElementChild?.textContent ?? '' })).catch(() => null);
+    const first = await p.$eval('.tv-actions', (e) => { const b = e.firstElementChild?.matches('.tv-watch-row') ? e.firstElementChild.firstElementChild : null; return { first: b?.className ?? '', txt: b?.textContent ?? '' }; }).catch(() => null); // (its line: «Watch», then «Another source»)
     ok(`${tag}: «Watch» (the next episode) comes first`, !!first && /tv-watch-main/.test(first.first) && /S1E4|S١E٤/.test(first.txt), first);
     ok(`${tag}: one primary «Watch» on the page (none left in the episodes card's head)`, (await p.$$('.anime-episodes > .card-head .btn')).length === 0);
     const g = await boxes(p, '.tv-act-grid > .btn');

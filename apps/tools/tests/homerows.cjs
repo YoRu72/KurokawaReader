@@ -86,8 +86,10 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
       await p.keyboard.press('Escape'); await p.waitForFunction(() => location.hash.includes('tab=') && !location.hash.includes('tab=search'), null, { timeout: 4000 }).catch(() => null);
       ok(`${tag}: Esc in the field returns to the previous tab`, !(await p.evaluate(() => location.hash)).includes('tab=search') && await p.evaluate(() => !!document.querySelector('.filter-chips .chip.on')));
       await p.goto(`${base}#/tv?tab=discover`); await p.waitForSelector('.dc-search input');
-      await p.fill('.dc-search input', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'); await p.press('.dc-search input', 'Enter'); await p.waitForFunction(() => location.hash.startsWith('#/add'));
-      ok(`${tag}: a pasted magnet goes to «Add a download»`, true);
+      await p.fill('.dc-search input', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'); await p.press('.dc-search input', 'Enter');
+      // (Asked over the page: the sheet is there with the magnet in it, the home stays under it — its address is never «#/add».)
+      const ad = await p.waitForFunction(() => { const x = document.querySelector('.sheet .add-input'); return x ? { v: x.value, hash: location.hash, home: !!document.querySelector('.dc-page') } : null; }, null, { timeout: 8000 }).then((x) => x.jsonValue(), () => null);
+      ok(`${tag}: a pasted magnet goes to «Add a download», over the home`, !!ad && ad.v === 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' && ad.hash === '#/tv?tab=discover' && ad.home, ad);
       ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();
     }
@@ -127,7 +129,7 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
         await p.locator('.lib-menu [role="menuitem"], .lib-menu button').filter({ hasText: lang === 'ar' ? /كمُشاهَد/ : /mark all watched/i }).first().click(); await land('.dc-land.kc-watched-on'); const b = await see();
         ok(`${tag}: marked from its card, a title keeps its place, with its mark`, b.first[0] === 'tt300002' && b.marked, b);
         await p.evaluate(() => { location.hash = '#/tv?tab=browse'; }); await p.waitForFunction(() => !document.querySelector('.dc-rail[data-row="series:top"]')); await p.evaluate(() => { location.hash = '#/tv?tab=discover'; }); await land(); const c = await see();
-        ok(`${tag}: …and is gone the next time the page is drawn`, c.first[0] === 'tt300003' && c.badge === '#4', c);
+        ok(`${tag}: …and is gone the next time the page is drawn`, c.first[0] === 'tt300003' && c.badge === '#4' && c.hero.length > 2 && !c.hero.includes('tt300002'), c);
       }
       ok(`${tag}: the page raised no error`, p.errs.length === 0, p.errs);
       await ctx.close();

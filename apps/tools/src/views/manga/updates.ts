@@ -19,6 +19,7 @@ import { offerUndo } from '../../ui/undo';
 import { DayList } from './dayList';
 import { actMenu, ago, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
 import { openReader } from './reader';
+import { passSite } from './sitePage';
 import { openWork } from './work';
 
 export const UPDATES = '/manga/updates';
@@ -133,7 +134,7 @@ export function render(host: HTMLElement): () => void {
     const again = (id: string): void => { sheet.close(); void begin(id); };
     for (const x of by.values()) {
       const opens = x.why === 'needs-page' && !!x.url;
-      sheet.body.append(h('div', { class: 'mgd-trouble' }, h('span', { class: 'grow' }, h('b', { class: 'mgd-cut' }, h('bdi', null, sourceName(x.sourceId)!.name), h('small', null, nManga(x.works.length))), h('small', null, t(WHY[x.why] ?? 'mgdWhyError'))), button(t(opens ? 'mgdOpenSite' : 'tryAgain'), () => { if (!opens) { again(x.sourceId); return; } void engineReady().then((g) => g.openPage(x.sourceId, x.url!)).then(() => again(x.sourceId)).catch(() => toast(t('mgdCheckFail'), 'error', 4000)); }, { cls: 'tonal small' })));
+      sheet.body.append(h('div', { class: 'mgd-trouble' }, h('span', { class: 'grow' }, h('b', { class: 'mgd-cut' }, h('bdi', null, sourceName(x.sourceId)!.name), h('small', null, nManga(x.works.length))), h('small', null, t(WHY[x.why] ?? 'mgdWhyError'))), button(t(opens ? 'mgdOpenSite' : 'tryAgain'), () => { if (!opens) { again(x.sourceId); return; } void engineReady().then((g) => passSite({ id: x.sourceId, name: sourceName(x.sourceId)!.name, home: x.url! }, x.url, g)).then((shown) => { if (shown) again(x.sourceId); }).catch(() => toast(t('mgdCheckFail'), 'error', 4000)); }, { cls: 'tonal small' })));
     }
   }
 

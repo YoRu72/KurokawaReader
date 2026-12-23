@@ -13,6 +13,23 @@ const SOURCES = [
 const tap = (p, x, y = 0.5) => { const v = p.viewportSize(); return p.touchscreen.tap(v.width * x, v.height * y); }; const settle = (p, ms = 380) => p.waitForTimeout(ms);
 const bars = (p, on) => p.waitForFunction((o) => document.querySelector('.mr-root').classList.contains('immersive') !== o, on, { timeout: 5000 }); const pick = (p, s) => p.locator(s).first();
 /** Jumps to a page of the chapter on the screen (0-based; −1: the last). */
+/** The tall picture (800 x 10,000 of readerPage's `png`) as it stands on the screen between two heights, read from the screen's own pixels: its
+ *  frame dark at both sides in every row, white between, its line across at every 500th row of the picture and nowhere else. */
+const tall = async (p, y, height) => {
+  await p.waitForFunction(() => { const s = [...document.querySelectorAll('.comic-stage .cm-slice')].filter((e) => { const r = e.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; }); return s.length && s.every((e) => e.querySelector('canvas')?.width); }, null, { timeout: 15000 }).catch(() => undefined);
+  const box = await p.evaluate(() => { const r = [...document.querySelectorAll('.comic-stage .cm-sliced')].map((e) => e.getBoundingClientRect()).sort((a, b) => b.height - a.height)[0]; return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; }); if (!box) return { high: 0 };
+  const shot = (await p.screenshot({ clip: { x: 0, y, width: p.viewportSize().width, height } })).toString('base64');
+  return p.evaluate(async ([b64, box, y]) => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data;
+    const dark = (x, row) => { const o = (row * c.width + Math.floor(box.x + x / 800 * box.w)) * 4; return Math.max(d[o], d[o + 1], d[o + 2]) < 110; }; const out = { high: Math.round(box.h), from: 1e9, to: 0, rows: 0, lines: 0, wrong: 0, at: [] }; let on = false;
+    for (let row = 0; row < c.height; row++) {
+      const at = (y + row + 0.5 - box.y) / box.h * 10000; if (at < 72 || at > 9928 || Math.abs(at - Math.round(at / 4096) * 4096) < 4) continue; /* outside the frame; where two slices meet */ out.rows++; out.from = Math.min(out.from, Math.round(at)); out.to = Math.max(out.to, Math.round(at));
+      const k = at % 500, line = k > 1 && k < 5, free = k > 10 && k < 496; const mid = [400, 600, 700].map((x) => dark(x, row)); if (line && !on) out.lines++; on = line;
+      if (!dark(66, row) || !dark(734, row) || (line && mid.includes(false)) || (free && mid.includes(true))) { out.wrong++; if (out.at.length < 5) out.at.push(Math.round(at)); }
+    }
+    return out;
+  }, [shot, box, y]);
+};
 const jump = (p, page) => p.evaluate((n) => { const r = window.__ktReader, c = r.run.cur; r.viewer.goTo(r.run.indexOf(c, n < 0 ? 1e9 : n)); }, page); const kept = (p) => p.evaluate((w) => { const x = window.__mr.placeOf(w); return x && [x.key, x.page]; }, WORK());
 
 const PARTS = {
@@ -103,8 +120,9 @@ const PARTS = {
     await upTo(20); await settle(p, 900); const a = await now(); same('two hundred chapters on end', await upTo(200), 200); await settle(p, 900); const b = await now(); console.log('     memory at chapter 20 and at 200:', JSON.stringify(a), JSON.stringify(b)); ok('… and nothing grows: pictures, page parts, chapters held, memory', b.held <= 3 && b.urls <= a.urls + 4 && b.nodes <= a.nodes + 40 && b.cards <= 6 && b.mb < a.mb + 12, { a, b }); same('no errors', p.errs, []); await p.ctx.close();
     const STRIP = [src('strip', 'One Strip', 'en', [[1, 2]], { group: 'S', pages: { 1: 300, 2: 1 } })]; S.size = (_id, url) => (url.endsWith('/2') ? [800, 10000] : [400, 640]); const q = await open(br, S, { lang, sources: STRIP }); await q.read(WORK({ origin: 'ko' }), 'n:1', { page: 0 }); await q.shown(); same('a work from Korea: a long strip', (await q.at()).mode, 4);
     const peak = await q.evaluate(async () => { const r = window.__ktReader; let imgs = 0, blobs = 0; for (let i = 0; i < 300; i += 6) { r.viewer.goTo(i); await new Promise((k) => setTimeout(k, 60)); imgs = Math.max(imgs, document.querySelectorAll('.comic-stage img[src]').length); blobs = Math.max(blobs, r.run.source.pages.filter((p) => p.state === 'ready').length); } return { imgs, blobs, page: r.run.page }; }); console.log('     300 slices, at most:', JSON.stringify(peak)); ok('three hundred slices: only those near are drawn', peak.imgs <= 40 && peak.page >= 290, peak);
-    await jump(q, -1); await q.until(() => window.__ktReader.run.chapters.length === 2, null, 20000); await q.evaluate(() => { const r = window.__ktReader; r.viewer.goTo(r.run.indexOf(r.run.chapters[1], 0)); }); await q.until(() => window.__ktReader.run.cur.row.number === 2); await q.until(() => window.__ktReader.run.cur.pages.pages[0].state === 'ready'); const shot = async () => (await q.screenshot({ clip: { x: 0, y: 200, width: 412, height: 500 } })).length;
-    const v = []; for (let i = 0; i < 5; i++) { await settle(q, 500); v.push(await shot()); await q.evaluate(() => { for (let k = 0; k < 10; k++) window.__ktReader.viewer.creep(100); }); } ok('a picture 10,000 px high on a phone: drawn from its top to its foot', v.every((n) => n > 2300) && await q.evaluate(() => { const r = [...document.querySelectorAll('.comic-stage *')].map((e) => e.getBoundingClientRect().height); return Math.max(...r) > 5000; }), v); same('no errors', q.errs, []); await q.ctx.close(); S.size = () => [340, 500];
+    await jump(q, -1); await q.until(() => window.__ktReader.run.chapters.length === 2, null, 20000); await q.evaluate(() => { const r = window.__ktReader; r.viewer.goTo(r.run.indexOf(r.run.chapters[1], 0)); }); await q.until(() => window.__ktReader.run.cur.row.number === 2); await q.until(() => window.__ktReader.run.cur.pages.pages[0].state === 'ready'); 
+    const v = []; for (let i = 0; i < 5; i++) { await settle(q, 500); v.push(await tall(q, 200, 500)); await q.evaluate(() => { for (let k = 0; k < 10; k++) window.__ktReader.viewer.creep(100); }); }
+    ok('a picture 10,000 px high on a phone: drawn from its top to its foot', v.every((s) => s.high > 5000 && s.wrong === 0 && s.rows >= 450 && s.lines >= 1) && v[0].from < 1000 && v[4].to > 8500, v); same('no errors', q.errs, []); await q.ctx.close(); S.size = () => [340, 500];
   },
 };
 (async () => {

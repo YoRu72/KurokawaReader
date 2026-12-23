@@ -11,8 +11,8 @@
 //   · the layout's row names (cleaned, reset by the own name), numerals, hero rows (four at most), «Reset» keeping the
 //     anime switch;
 //   · «Hide what I have watched» (library/hideSeen.ts, anime/homeMore.ts, tv/tmdbSeen.ts): what counts as finished, the
-//     hero, a title marked from its card kept in place until the next drawing, a short row's next pages (two at most),
-//     an empty row, places kept.
+//     hero, a title marked from its card kept in place until the next drawing, a home come back to filled again
+//     when one of its titles was finished meanwhile, a short row's next pages (two at most), an empty row, places kept.
 const path = require('node:path'); const esb = require('esbuild');
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0, passes = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '').slice(0, 500)); if (c) passes++; else fails++; };
@@ -147,6 +147,20 @@ const ids = (xs) => xs.map((x) => x.id).join(',');
     ok('…and leaves with the next drawing', H.leftOut('tv')({ id: 'tt2' }));
     const e = { id: 21, entry: { status: 'CURRENT' } }; const a1 = H.leftOut('anime'); a1(e); e.entry = { status: 'COMPLETED' }; H.sameDrawing(); const a2 = H.leftOut('anime');
     ok('…an anime the same', !a2(e) && H.leftOut('anime')(e));
+    // a home put away under a page opened from it, and come back to
+    {
+      const was = globalThis.window; const bus = new EventTarget(); globalThis.window = bus; const body = { isConnected: true }; const back = () => bus.dispatchEvent(new Event('kt:back')); let again = 0;
+      put('kt.tv.seen', { tt1: now }); let d = H.leftOut('tv'); d({ id: 'tt1' }); d({ id: 'tt2' }); const stop = H.whenBack('tv', body, () => { again++; d = H.leftOut('tv'); d({ id: 'tt1' }); d({ id: 'tt2' }); });
+      back(); ok('come back to with nothing finished meanwhile: the home stays as it was', again === 0, again);
+      put('kt.tv.seen', { tt1: now, tt2: now }); body.isConnected = false; back(); ok('…another place come back to: nothing done', again === 0, again);
+      body.isConnected = true; back(); ok('a title finished on its own page: gone from the home come back to', again === 1 && d({ id: 'tt2' }), again);
+      back(); ok('…once', again === 1, again); put('kt.tv.seen', { tt2: now }); back(); ok('a mark taken off: the title back', again === 2 && !d({ id: 'tt1' }) && d({ id: 'tt2' }), again);
+      H.sameDrawing(); const held = H.leftOut('tv'); held({ id: 'tt1' }); put('kt.tv.seen', { tt1: now, tt2: now }); H.sameDrawing(); H.leftOut('tv')({ id: 'tt1' }); let left = 0; const stop2 = H.whenBack('tv', body, () => { left++; H.leftOut('tv')({ id: 'tt1' }); }); stop(); back();
+      ok('…one kept in place for its mark leaves when the home is come back to', left === 1 && H.leftOut('tv')({ id: 'tt1' }), left);
+      stop2(); put('kt.tv.seen', {}); back(); ok('the home closed: nothing more', left === 1 && again === 2, [left, again]);
+      const show = { id: 31, entry: { status: 'CURRENT' } }; H.leftOut('anime')(show); let seen = 0; const stop3 = H.whenBack('anime', body, () => { seen++; }); put('kt.anime.library', { items: { 31: { status: 'COMPLETED', src: 'app' } } }); back(); stop3(); ok('an anime the same', seen === 1, seen);
+      globalThis.window = was;
+    }
     // short and empty rows
     const N = (a, b) => Array.from({ length: b - a }, (_, i) => ({ id: a + i })); const pager = (pages) => { const asked = []; return { asked, next: async (n) => { asked.push(n); const x = pages[n - 1]; if (x instanceof Error) throw x; return x ?? []; } }; };
     const run = async (gone, pages) => { const pg = pager(pages); const all = await H.enough(N(0, 20), (xs) => xs.filter((x) => !gone(x.id)), pg.next); return { all, left: all.filter((x) => !gone(x.id)).length, asked: pg.asked.join() }; };

@@ -10,8 +10,8 @@ const LIST = 'query ($user: Int) { MediaListCollection(userId: $user, type: ANIM
 
 export const titleOfAnime = (a: al.Anime): L.LibTitle => ({ id: a.id, name: a.title, cover: a.cover, year: a.seasonYear ?? a.startDate?.year ?? undefined, eps: a.episodes ?? undefined, format: a.format });
 const remoteOf = (e: RawEntry): L.Remote | null => (e?.media?.id ? { id: e.media.id, name: e.media.title?.userPreferred || e.media.title?.english || e.media.title?.romaji || '', cover: e.media.coverImage?.extraLarge ?? e.media.coverImage?.large, year: e.media.seasonYear ?? e.media.startDate?.year ?? undefined, eps: e.media.episodes ?? undefined, format: e.media.format, status: e.status, progress: e.progress ?? 0, score: e.score, at: (e.updatedAt ?? 0) * 1000 } : null);
-async function wholeList(user: number): Promise<{ remote: L.Remote[]; raw: Map<number, RawEntry> }> {
-  const d = await al.gql<{ MediaListCollection: { lists: ({ entries: RawEntry[] } | null)[] | null } | null }>(LIST, { user });
+async function wholeList(user: number, net?: al.Net): Promise<{ remote: L.Remote[]; raw: Map<number, RawEntry> }> {
+  const d = await al.gql<{ MediaListCollection: { lists: ({ entries: RawEntry[] } | null)[] | null } | null }>(LIST, { user }, true, false, net);
   // (No list at all in the answer is no answer: never read as «everything was deleted there».)
   if (!Array.isArray(d.MediaListCollection?.lists)) throw new Error('AniList: no list');
   const raw = new Map<number, RawEntry>(); const remote: L.Remote[] = [];
@@ -34,12 +34,12 @@ const sig = (x: { id: number; status: string; progress: number }): string => `${
 
 let last = 0;
 /** One whole sync. False when there is no account. Throws what AniList answered when the list cannot be read. */
-export function sync(): Promise<boolean> {
+export function sync(net?: al.Net): Promise<boolean> {
   return serial(async () => {
     const u = al.user(); if (!al.linked() || !u) return false;
     // (Changes made on a title's page and episodes watched while away go first: the list read next has them.)
     await al.flushPending(); await import('./progress').then((p) => p.flushWatched()).catch(() => undefined);
-    const from = L.moment(); const { remote: list, raw } = await wholeList(u.id);
+    const from = L.moment(); const { remote: list, raw } = await wholeList(u.id, net);
     // (Changed here while the list was being read — an episode just watched: the list is older than that, and its own
     // entry is asked for instead.)
     const remote = list.filter((r) => { const old = !!L.entry(r.id) && L.changedSince(r.id, from); if (old) raw.delete(r.id); return !old; });
@@ -57,7 +57,9 @@ export function sync(): Promise<boolean> {
   }).catch((e) => { if (L.unsent() && al.isLater(e)) retry.soon(); throw e; });
 }
 /** A sync unless one went through a short while ago. */
-export async function syncIfOld(maxAgeMs = 10 * 60_000): Promise<void> { if (Date.now() - last >= maxAgeMs) await sync().catch(() => undefined); }
+export async function syncIfOld(maxAgeMs = 10 * 60_000, net?: al.Net): Promise<void> { if (Date.now() - last >= maxAgeMs) await sync(net).catch(() => undefined); }
+/** (Nobody waits for the list read by the app itself: behind whatever the open screen asks.) */
+const BEHIND: al.Net = { prio: 2 };
 
 /** One title made the same on both sides, its entry read first. True when the account had none and has one now. */
 async function one(id: number): Promise<boolean> {
@@ -95,9 +97,9 @@ let started = false;
 /** At the app's start: a sync shortly after it, then when it comes back to the front, online, or to another account. */
 export function startLibrarySync(): void {
   if (started) return; started = true;
-  setTimeout(() => void syncIfOld(), Math.max(30, 4000 * ((globalThis as unknown as { __ktRetryScale?: number }).__ktRetryScale ?? 1)));
+  setTimeout(() => void syncIfOld(undefined, BEHIND), Math.max(30, 4000 * ((globalThis as unknown as { __ktRetryScale?: number }).__ktRetryScale ?? 1)));
   void import('../engine').then(({ getEngine }) => { const e = getEngine(); e.onChange(noteDownloads); void e.list().then(noteDownloads).catch(() => undefined); });
-  window.addEventListener('online', () => void syncIfOld(60_000));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncIfOld(); });
+  window.addEventListener('online', () => void syncIfOld(60_000, BEHIND));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void syncIfOld(undefined, BEHIND); });
   window.addEventListener('kt-al-account', () => { last = 0; if (al.linked()) void sync().catch(() => undefined); });
 }

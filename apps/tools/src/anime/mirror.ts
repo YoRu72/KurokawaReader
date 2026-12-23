@@ -32,9 +32,10 @@ const later = (m: string, kind: string) => Object.assign(new Error(m), { later: 
 const cache = new Map<string, { at: number; v: unknown }>();
 export async function get<T>(path: string, o: { signal?: AbortSignal; prio?: number; ttl?: number } = {}): Promise<T> {
   const url = API + path; const had = cache.get(url); if (had && Date.now() - had.at < (o.ttl ?? 15 * 60000)) return had.v as T;
-  const v = await mirrorQueue.run(url, async () => {
+  const v = await mirrorQueue.run(url, async (me) => {
     let r: Awaited<ReturnType<typeof request>>;
-    try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); } catch (e) { throw later(String((e as Error)?.message ?? e), navigator.onLine === false ? 'offline' : 'cut'); }
+    try { r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 12000 }); }
+    catch (e) { const m = `${(e as Error)?.name ?? ''} ${(e as Error)?.message ?? e}`; const off = navigator.onLine === false; me.lost = off || !/time(d)?[\s_-]?out|abort/i.test(m); throw later(m.trim(), off ? 'offline' : 'cut'); }
     if (r.status === 429) { const ra = Number(header(r, 'retry-after')); mirrorQueue.pause((isFinite(ra) && ra > 0 ? ra : 2) * 1000); throw requeue(later('Mirror: busy', 'busy')); }
     if (r.status >= 500 || r.status === 0) throw later(`Mirror: HTTP ${r.status}`, 'server');
     if (r.status >= 400) throw Object.assign(new Error(`Mirror: HTTP ${r.status}`), { kind: 'bad' });

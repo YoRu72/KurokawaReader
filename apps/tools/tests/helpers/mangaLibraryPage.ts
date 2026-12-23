@@ -3,7 +3,7 @@
 import { applyDocumentLang, getLang, loadLang, t } from '../../src/i18n';
 import { h } from '../../src/ui/dom';
 import { wireBack, wirePcBack } from '../../src/ui/backnav';
-import { onRoute, parseRoute } from '../../src/router';
+import { onRoute } from '../../src/router';
 import { addCategory, libraryPort } from '../../src/manga/library';
 import { infoKey, infoOf, knownKey } from '../../src/manga/known';
 import { keep, type LibraryChange, type Op } from '../../src/manga/keep';
@@ -35,7 +35,8 @@ void (async () => {
   if (w.__seed && !libraryPort.all().length) await seed(w.__seed);
   const app = h('div', { id: 'app' }); document.body.append(app); let off: (() => void) | null = null;
   const show = (): void => {
-    const r = parseRoute(); const at = r.name === 'manga' ? r.at ?? '' : ''; off?.(); const from = performance.now();
+    // (Read from the address itself: how the router names the section's pages is the section's own matter.)
+    const at = /^#\/manga\/?(.*)$/.exec(location.hash)?.[1] ?? ''; off?.(); const from = performance.now();
     // (The library itself stands under the section's bar and tabs; the doubles and the move have the whole window.)
     const tab = at === 'library'; const host = h('div', { class: tab ? 'body anime-body' : 'view manga-host', 'data-at': at }); app.replaceChildren(!tab ? host : h('div', { class: 'view anime-view manga-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', { role: 'heading' }, getLang() === 'ar' ? 'المانجا' : 'Manga'))), h('div', { class: `chips filter-chips${pc ? '' : ' one-line tabline'}` }, ...(['tvDiscover', 'animeLibrary', 'navDownloads'] as const).map((k) => h('button', { type: 'button', class: `chip${k === 'animeLibrary' ? ' on' : ''}` }, t(k)))), host));
     off = /^library/.test(at) ? library(host, at) : /^migrate/.test(at) ? move(host) : null; document.documentElement.dataset.drawn = String(Math.round(performance.now() - from));

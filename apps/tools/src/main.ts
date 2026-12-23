@@ -283,10 +283,12 @@ function mountInner(route: Route): void {
   closeSheets();
   // (Files kept while it was choosing: the bottom bar it hides belongs to the place in front now, and hides again with it.)
   document.documentElement.classList.remove('files-selecting');
-  const back = [kept, under].find((m) => m.get(dest)?.path === path)?.get(dest);
+  // (A tab chosen in the page itself — a chip, a row's «See all» — is drawn as it was just asked for, never the page put
+  // away under a link, which shows what was chosen then.)
+  const back = how === 'replace' && prevRoute?.name === route.name ? undefined : [kept, under].find((m) => m.get(dest)?.path === path)?.get(dest);
   if (back) {
     for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
-    drop(kept, dest); current = back.el; app.appendChild(current);
+    drop(kept, dest); current = back.el; app.appendChild(current); window.dispatchEvent(new Event('kt:back'));
     if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
     requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
     markNav(route); return;

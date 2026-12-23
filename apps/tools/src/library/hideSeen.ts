@@ -57,7 +57,7 @@ export function animeDone(): (a: AnimeLike) => boolean {
 /* ---------- one drawing of a home ---------- */
 // (Marked from a card's menu, a title keeps its place while the page is drawn again for its mark, and leaves with the
 // page's next drawing: what was judged before the tap stands.)
-interface Drawing { done: (x: never) => boolean; hold: boolean }
+interface Drawing { done: (x: never) => boolean; hold: boolean; changed: () => boolean }
 const drawings = new Map<HomePage, Drawing>(); const AGAIN_MS = 2000; let again = 0;
 /** The page is about to be drawn again because of a card's own menu. */
 export const sameDrawing = (): void => { again = Date.now(); };
@@ -67,10 +67,18 @@ export function leftOut(page: 'anime'): (x: AnimeLike) => boolean;
 export function leftOut(page: HomePage): (x: never) => boolean {
   const had = drawings.get(page); const same = Date.now() - again < AGAIN_MS; again = 0;
   if (had && same) { had.hold = true; return had.done; }
-  const judge = (!hideSeenOn() ? () => false : page === 'tv' ? tvDone() : animeDone()) as (x: { id: string | number }) => boolean;
-  const said = new Map<string | number, boolean>();
-  const d: Drawing = { hold: false, done: ((x: { id: string | number }) => { const was = said.get(x.id); if (d.hold && was !== undefined) return was; const v = judge(x); said.set(x.id, v); return v; }) as Drawing['done'] };
+  const hiding = hideSeenOn(); const judge = (page === 'tv' ? tvDone() : animeDone()) as (x: { id: string | number }) => boolean;
+  const said = new Map<string | number, { x: { id: string | number }; v: boolean }>();
+  const d: Drawing = { hold: false, done: ((x: { id: string | number }) => { const was = said.get(x.id); const v = d.hold && was ? was.v : judge(x); if (!was || was.v !== v) said.set(x.id, { x, v }); return hiding && v; }) as Drawing['done'],
+    changed: () => { const now = (page === 'tv' ? tvDone() : animeDone()) as typeof judge; return [...said.values()].some(({ x, v }) => now(x) !== v); } };
   drawings.set(page, d); return d.done;
+}
+/** A home put away under the page opened from it and come back to (main.ts) stays as it was — but when one of its titles
+ *  has been finished since, or is no longer: `again` fills it anew, for what it leaves out and for the marks on its
+ *  cards. Answers how to stop. */
+export function whenBack(page: HomePage, body: Element, again: () => void): () => void {
+  let mine = drawings.get(page); const on = (): void => { if (body.isConnected && mine?.changed()) { again(); mine = drawings.get(page); } };
+  window.addEventListener('kt:back', on); return () => window.removeEventListener('kt:back', on);
 }
 
 /* ---------- rows left short, and places ---------- */

@@ -489,7 +489,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const warmSequel = (m: Anime): void => {
     if (sequelWarm) return; sequelWarm = true;
     const sq = m.relations?.find((r) => r.relation === 'SEQUEL' && !['MANGA', 'NOVEL', 'ONE_SHOT'].includes(r.format ?? ''));
-    if (sq) idleWarm([() => al.halfFree() && al.warmMedia(sq.id, ctl.signal)], ctl.signal);
+    if (sq) idleWarm(root, [() => al.halfFree() && al.warmMedia(sq.id, ctl.signal)], ctl.signal);
   };
   // (Asked for once with the page; what hangs on the show's names and numbers — its files, its filler episodes — again
   // when a later answer changed them. The other seasons: once, from an answer that has them.)

@@ -64,7 +64,8 @@ export function render(host: HTMLElement, at?: string): () => void {
     if (focus) list.querySelector<HTMLElement>(`[data-group="${CSS.escape(focus)}"] .mx-head`)?.focus({ preventScroll: true });
   }
   let typing = 0; const search = (): void => { kept.q = find.value; host.scrollTop = Math.min(host.scrollTop, Math.max(0, bar.offsetTop - 8)); drawList(); };
-  find.addEventListener('input', () => { clearTimeout(typing); typing = window.setTimeout(search, 90); });
+  // (Kept at once: the page can be left before the list has followed.)
+  find.addEventListener('input', () => { kept.q = find.value; clearTimeout(typing); typing = window.setTimeout(search, 90); });
   find.addEventListener('keydown', (e) => { if (e.key === 'Escape' && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ''; search(); } });
 
   /* ----- repositories ----- */
@@ -126,11 +127,13 @@ export function render(host: HTMLElement, at?: string): () => void {
   }
   async function waits(): Promise<void> { const w = await mangaEngine()?.waiting().catch(() => []) ?? []; if (gone) return; s.waits = sitesWaiting(w, s.sources).filter((x) => !x.rest).length; drawWait(); }
   const onWait = (): void => void waits(); const onRepo = (): void => void load();
-  const off = onPolicyChange(() => {
+  const follow = (): void => {
     if (gone || !s.repos) return; if (look() !== last) { settle(); void waits(); return; }
     // (Only something switched on or off: the rows here follow, nothing moves.)
     const p = mangaPrefs(); const by = new Map(s.exts.map((e) => [e.pkg, e])); list.querySelectorAll<HTMLElement>('.mx-extension').forEach((el) => { const e = by.get(el.dataset.pkg!); const i = el.querySelector<HTMLInputElement>('.mx-switch'); if (e && i) { i.checked = isOn(e, p.off); i.toggleAttribute('checked', i.checked); } }); void waits();
-  });
+  };
+  // (The policy tells only what may be seen: what is switched off or pinned, and the languages, are told by themselves.)
+  const off = onPolicyChange(follow); window.addEventListener('kt-manga-prefs', follow);
   window.addEventListener(MANGA_WAITING, onWait); window.addEventListener(REPOS_CHANGED, onRepo);
   // (Ctrl+F on a computer: this list's own search, wherever in the section one is.)
   const view = host.closest<HTMLElement>('.view') ?? host; const onKey = (e: KeyboardEvent): void => { if (e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && find.isConnected) { e.preventDefault(); find.focus(); find.select(); } };
@@ -143,5 +146,5 @@ export function render(host: HTMLElement, at?: string): () => void {
   else root.append(h('div', { class: 'mx-in' }, note, wait, toRepos, bar, list));
   toRepos.hidden = true; host.append(root); drawList(); drawRepos(); void load();
   if (wantFind && !onRepos) requestAnimationFrame(() => { bar.scrollIntoView({ block: 'start' }); find.focus({ preventScroll: true }); });
-  return () => { gone = true; clearTimeout(typing); off(); window.removeEventListener(MANGA_WAITING, onWait); view.removeEventListener('keydown', onKey); window.removeEventListener(REPOS_CHANGED, onRepo); root.remove(); };
+  return () => { gone = true; clearTimeout(typing); off(); window.removeEventListener('kt-manga-prefs', follow); window.removeEventListener(MANGA_WAITING, onWait); view.removeEventListener('keydown', onKey); window.removeEventListener(REPOS_CHANGED, onRepo); root.remove(); };
 }

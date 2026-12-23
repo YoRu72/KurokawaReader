@@ -4,7 +4,7 @@
 import { h, icon, openSheet, toast } from '../../ui/dom';
 import { confirmSheet } from '../../ui/undo';
 import { t } from '../../i18n';
-import { mangaEngine, type EngineSource, type MangaEngine, type PageWords } from '../../manga/engine';
+import { EngineError, mangaEngine, type EngineSource, type MangaEngine, type PageWords } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
 import { goOn } from '../../manga/passes';
 import { forgetKnown, noteWaits, restsUntil, showPage, through, wantsPage } from '../../manga/siteCheck';
@@ -48,6 +48,13 @@ export function readThroughSite<T>(o: { source: Src; error: unknown; call: () =>
   });
 }
 
+/** A site's page from a list that asks again by itself afterwards (a work's extensions, the last check, the downloads).
+ *  False when it could not be shown, or was not because the site rests: then that is said. */
+export async function passSite(source: Src, url = source.home, engine = mangaEngine()): Promise<boolean> {
+  if (!engine) return false; const full = /^https?:/i.test(url), at = full ? url : source.home, site = hostOf(at) || source.name;
+  if (restsUntil(at)) { await readThroughSite({ source, error: new EngineError('needs-page', '', { url: at }), call: async () => null, engine }); return false; }
+  try { const r = await showPage(engine, source.id, url, words(site)); if (r?.passed) await goOn(at, { on: r.on }); return !!r; } catch { toast(t('mangaLookNoAnswer', { host: iso(site) }), 'error', 5000); return false; }
+}
 /** «Open the site» in an extension's menu: to sign in, to say one's age, or to pass its check beforehand. */
 export async function openSite(source: Src, url = source.home): Promise<void> {
   const engine = mangaEngine(); if (!engine || !url) return; const site = hostOf(url); forgetKnown(site);

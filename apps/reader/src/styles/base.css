@@ -2831,8 +2831,9 @@ html[dir='rtl'] [data-icon='back'] > svg,
 html[dir='rtl'] :is(.lb-bar, .rsvp-controls, .pdf-bar:not([data-layout='side']) .pdf-bar-nav:not(.cm-bar-nav)) > [data-icon^='chevron'] > svg { transform: scaleX(-1); }
 
 /* A phone on its side, about 400 px high: a sheet takes nearly all of it — at 72% its fields were a slot between its
-   head and its buttons —, and the library's heading and tools leave room for a row of books. */
-@media (max-height: 520px) {
+   head and its buttons —, and the library's heading and tools leave room for a row of books. (Its width asked too: an
+   upright phone with its keyboard open is as low, and the library jumped as its search was tapped.) */
+@media (max-height: 520px) and (min-width: 560px) {
   html:not(.pc) .sheet:not(.as-menu) { max-height: 94vh; max-height: 94dvh; }
   html:not(.pc) .sheet:not(.as-menu)::before { margin-top: 7px; }
   html:not(.pc) .sheet-head { padding-block: 0; }

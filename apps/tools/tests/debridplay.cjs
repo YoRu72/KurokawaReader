@@ -14,6 +14,8 @@ const STUBS = {
   i18n: `export const t = (k, v) => k + (v ? JSON.stringify(v) : ''); export const localDigits = (n) => String(n);`,
   settings: `export const getSettings = () => ({ playerWith: 'app' });`,
   engine: `export const getEngine = () => ({ streamUrl: 'x', list: async () => globalThis.__tasks ?? [] });`,
+  // (The batch in use: its own test is batchuse.cjs.)
+  'streams/batch': `export const goOnInBatch = async () => false; export const noteStream = (w, s) => { (globalThis.__noted ??= []).push([w.episode, s.infoHash]); };`,
   'anime/stream': `export const playableUrl = async () => '';`,
   'streams/gather': `export const gather = async () => { throw new Error('no gather here'); };`,
   'views/player': `export const canPlayExternally = () => false; export const openPlayer = async (...a) => { globalThis.__players.push(a); }; export const playTaskFile = async (...a) => { globalThis.__local.push(a); };`,
@@ -114,7 +116,9 @@ const svc = (id, o = {}) => {
   let pl = globalThis.__players.pop();
   ok('Watch now: a cached hash (checked at once) goes to the HTTP player with the service\'s link, not peer to peer', pl && pl[2].origin.url === `https://torbox.example/${H(20)}.mkv` && !Object.keys(pl[2].origin.headers).length && pl[1] === `${H(20)}.mkv` && wt.torrents.length === 0 && a.plays[0].hint.episode === 2, pl && pl[2].origin);
   // (Kept as the last link only once the player shows its picture: a stream that never starts is not reused.)
-  const keep = M.HK.takeStreamStarted(); const before = (globalThis.__saved ?? []).length; keep?.();
+  const keep = M.HK.takeStreamStarted(); const before = (globalThis.__saved ?? []).length; const noted0 = (globalThis.__noted ?? []).length; keep?.();
+  await new Promise((res) => setTimeout(res, 20));
+  ok('… and its torrent noted as the one to go on in, only then too', noted0 === 0 && JSON.stringify(globalThis.__noted) === JSON.stringify([[2, H(20)]]), globalThis.__noted);
   ok('the last link is kept when the player starts, not when the stream is chosen', before === 0 && typeof keep === 'function' && globalThis.__saved?.[0] === H(20) && M.HK.takeStreamStarted() === null, [before, globalThis.__saved]);
   const st = globalThis.__starts.at(-1);
   ok('the start screen says where the link comes from, and the player takes it over', st.lines.some((l) => l.startsWith('streamDebridLink') && l.includes('TORBOX')) && pl[2].start === st && !st.closed, st.lines);

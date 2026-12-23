@@ -80,6 +80,15 @@ function player(w) {
     await w.run(1000); const pg = ask('page', () => al.media(2, {})); const sv = ask('save', () => al.saveOrQueue(3, { status: 'CURRENT', progress: 4, score: 0 }, null)); await w.run(3000);
     ok(`two background requests that hang hold up neither the page opened nor a save (${pg.took}, ${sv.took} ms)`, pg.took < 1000 && sv.took < 1000 && sv.v && sv.v.sent, [pg, sv]);
   }
+  // ------------------------------------------------ a bad connection, no connection, a mirror with nothing
+  {
+    const t = async (w, p) => { const r = { at: w.now() }; p.then((v) => { r.v = v; }, (e) => { r.err = w.al.faultKind(e); }); await w.wait(p); return { ...r, ms: w.now() - r.at }; };
+    { const w = await world({ source: 'auto' }); w.down = true; const tries = []; for (const gap of [1000, 2000, 0]) { tries.push(await t(w, w.al.discover(false))); await w.run(gap); }
+      ok(`cut: Discover asked three times in four seconds: each fails at once, for its own reason (${tries.map((x) => x.ms)} ms)`, tries.every((x) => x.ms < 500 && x.err === 'cut') && w.al.heldFor() === 0, tries);
+      w.down = false; const back = await t(w, w.al.discover(false)); ok(`cut: … and the connection back, it is not held by the app's own pace (${back.ms} ms)`, back.ms < 1000 && back.v?.trending.length === 20, back); }
+    { const w = await world({ source: 'auto', other: () => 'hang' }); w.down = true; w.online = false; const r = await t(w, w.al.discover(false)); ok(`offline: said at once, the mirror not waited for (${r.ms} ms)`, r.ms < 100 && r.err === 'offline', r); }
+    { const w = await world({ source: 'auto', other: () => ({ ms: 50, body: '{"data":[],"pagination":{"has_next_page":false}}' }) }); w.al.alQueue.pause(9000); const r = await t(w, w.al.airing(0, 1e10)); ok(`AniList held, the mirror with an empty schedule: AniList's own is waited for, not «no results» (${r.ms} ms)`, r.v?.length === 20 && r.ms >= 9000, [r.ms, r.v?.length, r.err]); }
+  }
   // ------------------------------------------------ pages left quickly
   {
     const w = await world({ lat: 1500 }); const { al } = w; const n0 = w.log.length;

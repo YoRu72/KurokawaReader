@@ -98,8 +98,10 @@ const budget = (): number => Math.max(60, scaled(BUDGET_MS));
  *  time, the same query asked twice at once sent once, a 429 holding the whole queue for its Retry-After (in the
  *  background) — the cause of the old «asked us to wait» was each screen and each show asking on its own and every
  *  caller retrying by itself, so one busy minute multiplied. (The pace and the burst here only until AniList has said
- *  its limit: its own count is followed from then on — anime/rateQueue.ts.) */
-export const alQueue = makeQueue({ name: 'AniList', perMin: 60, burst: 15, concurrency: 2, maxTries: 4 });
+ *  its limit: its own count is followed from then on — anime/rateQueue.ts. The burst is its lowest limit: requests are
+ *  paid for at what AniList counts them, and with less, one Discover asked three times on a bad connection used it up —
+ *  the page then waited for the app's own pace, and said that AniList was busy.) */
+export const alQueue = makeQueue({ name: 'AniList', perMin: 60, burst: 30, concurrency: 2, maxTries: 4 });
 // (What AniList says with every answer: its limit now — X-RateLimit-Limit: 90, or 30 when it is degraded — and how many
 // are left of it.)
 const pace = (r: { headers: Record<string, string> }, me: Sent): void => { const lim = Number(header(r, 'x-ratelimit-limit')); if (!isFinite(lim) || lim <= 0) return;
@@ -141,7 +143,7 @@ export async function gql<T>(query: string, variables: Record<string, unknown> =
     try { r = await post(headers, JSON.stringify({ query, variables }), creates); }
     // (A cut connection is tried once more; a time-out is not — it has already cost the whole budget, and the screen
     // has its kept copy or the mirror to show meanwhile.)
-    catch (e) { const k = faultKind(e); if (!creates && k === 'cut' && tries++ < 1) throw requeue(e as Error); throw e; }
+    catch (e) { const k = faultKind(e); me.lost = k === 'cut' || k === 'offline'; if (!creates && k === 'cut' && tries++ < 1) throw requeue(e as Error); throw e; }
     const ra = Number(header(r, 'retry-after')); pace(r, me);
     if (r.status === 429) { alQueue.setRate(25); alQueue.pause(Math.min(120, isFinite(ra) && ra > 0 ? ra : 60) * 1000); throw requeue(later('AniList: busy', ra || 60, false, 'busy')); }
     if ((r.status >= 500 || r.status === 0) && !creates && tries++ < 1) throw requeue(later(`AniList: HTTP ${r.status}`, undefined, false, 'server'));
@@ -194,6 +196,7 @@ export async function link(tk: string, net?: Net): Promise<AlUser> {
  *  mirror's last answer for the same list, merged again when AniList answers, so a gap it filled stays filled. */
 export interface HybridNet extends Net { /** (A show's page) its further facts asked for with it — moreOf. */ whole?: boolean; /** What `part` just painted is a kept copy. */ onKept?: () => void; part?: (v: never) => void; onSource?: (s: 'anilist' | 'mirror') => void; have?: boolean; mirrorSeed?: unknown }
 const fallsBack = (e: unknown): boolean => { const k = faultKind(e); return k === 'busy' || k === 'server' || k === 'timeout' || k === 'cut' || isLater(e); };
+const nothing = (v: unknown): boolean => { const xs = Array.isArray(v) ? v : (v as { media?: unknown } | null)?.media; return Array.isArray(xs) && !xs.length; };
 /** How long AniList is given before the mirror is asked beside it (ms). */
 export const MIRROR_AFTER_MS = 1500;
 export async function hybrid<T>(o: { al: (net: Net) => Promise<T>; mi?: ((signal?: AbortSignal) => Promise<T>) | null; merge?: (a: T, m: T | null) => T; net?: HybridNet }): Promise<T> {
@@ -203,12 +206,14 @@ export async function hybrid<T>(o: { al: (net: Net) => Promise<T>; mi?: ((signal
   if (mode === 'mirror') { const v = await o.mi!(net.signal); await cv; net.onSource?.('mirror'); return v; }
   if (mode === 'anilist') { const v = await o.al(net); net.onSource?.('anilist'); return v; }
   let alDone = false; let mv: T | null = (net.mirrorSeed as T | undefined) ?? null; let miP: Promise<T | null> | null = null; let tm = 0;
-  const startMi = () => (miP ??= o.mi!(net.signal).then((v) => { mv = v; if (!alDone && part) { try { part(v); net.onSource?.('mirror'); } catch { /* the screen's */ } } return v; }, () => null));
+  // (A list with nothing in it is not the mirror's answer: shown, it said «no results» for half a minute while AniList had some.)
+  const startMi = () => (miP ??= o.mi!(net.signal).then((v) => { if (nothing(v)) return null; mv = v; if (!alDone && part) { try { part(v); net.onSource?.('mirror'); } catch { /* the screen's */ } } return v; }, () => null));
   if (!net.have) { if (heldFor() > MIRROR_AFTER_MS) void startMi(); else tm = window.setTimeout(() => { if (!alDone) void startMi(); }, scaled(MIRROR_AFTER_MS)); }
   try { const a = await o.al({ ...net, quick: true }); alDone = true; window.clearTimeout(tm); net.onSource?.('anilist'); return o.merge ? o.merge(a, mv) : a; }
   catch (e) {
     window.clearTimeout(tm);
-    if (faultKind(e) === 'cancelled' || !fallsBack(e)) throw e;
+    // (Offline the mirror is no nearer: waited for, it kept the reason — and the asking again once back online — for later.)
+    if (faultKind(e) === 'cancelled' || faultKind(e) === 'offline' || !fallsBack(e)) throw e;
     if (!net.have) { const m = await startMi(); if (m !== null) { net.onSource?.('mirror'); return m; } }
     if (heldFor() > 0 || isLimited(e)) { const a = await o.al({ ...net, quick: false }); alDone = true; net.onSource?.('anilist'); return o.merge ? o.merge(a, mv) : a; }
     throw e;

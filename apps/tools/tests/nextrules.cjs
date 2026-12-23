@@ -54,10 +54,10 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   // ---- the preload: asked once per episode (the stream search and the catalogue stubbed)
   const gathered = [];
   const stub = { name: 'stubs', setup(b) {
-    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\.\/tv\/cinemeta$|^\.\.\/settings$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onResolve({ filter: /^\.\/gather$|^\.\/pick$|^\.\/resolve$|^\.\/ahead$|^\.\.\/tv\/cinemeta$|^\.\.\/settings$/ }, (a) => ({ path: a.path, namespace: 'stub' }));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ loader: 'js', contents: a.path === './gather' ? 'exports.gather = async (t) => { globalThis.__gathered.push(t); return {}; };'
       : a.path === './pick' ? 'exports.pickPrefs = () => ({ preloadNextEpisodeSources: true, streamAutoPlayTimeoutSeconds: 3, streamDebridCached: true });'
-      : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
+      : a.path === './resolve' ? 'exports.warmSession = async () => {};' : a.path === './ahead' ? 'exports.warm = async (id, s, e) => { (globalThis.__warmed ||= []).push([id, s, e]); return globalThis.__inBatch === true; };' : a.path === '../settings' ? 'exports.getSettings = () => ({ addons: globalThis.__addons || [] });'
       : 'exports.meta = async () => { if (globalThis.__metaFail) { globalThis.__metaFail = false; throw new Error("blip"); } return ({ id: "tt9", videos: [1, 2, 3].map((e) => ({ id: "tt9:1:" + e, season: 1, episode: e })) }); }; exports.aired = () => true;' })); } };
   globalThis.__gathered = gathered;
   const PL = await load('streams/preload.ts', [stub]);
@@ -69,6 +69,8 @@ const load = async (f, plugins = []) => { const out = await esb.build({ entryPoi
   globalThis.__metaFail = true; await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 }).catch(() => undefined); const nFail = gathered.length;
   await PL.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 2 });
   ok('…the title\'s request failing once: tried again the next time (S01E03 asked then)', nFail === 1 && gathered.length === 2 && gathered[1].episode === 3, gathered);
+  globalThis.__inBatch = true; const PB = await load('streams/preload.ts', [stub]); globalThis.__warmed = []; await PB.preloadNextSources({ imdbId: 'tt9', season: 1, episode: 1 });
+  ok('preload: the batch in use holds the next episode → its link made ready, no other source asked', gathered.length === 2 && JSON.stringify(globalThis.__warmed) === JSON.stringify([['tt9', 1, 2]]), [gathered.length, globalThis.__warmed]);
 
   // ---- in a browser
   let chromium; try { ({ chromium } = require('playwright')); } catch { console.log('skip the browser part (no playwright)'); end(); return; }

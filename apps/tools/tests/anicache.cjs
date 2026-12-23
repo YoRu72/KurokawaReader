@@ -234,7 +234,7 @@ async function settings(lang, pc) {
     const want = lang === 'ar' ? [/مصدر الفهرس/, /تلقائي/, /AniList/, /للقراءة فحسب/] : [/Catalogue source/, /Automatic/, /read-only/];
     ok(`${lang}${pc ? ' pc' : ''}: Settings → Anime shows the source choice and its hint (${txt.replace(/\s+/g, ' ').slice(0, 90)})`, want.every((r) => r.test(txt)), txt);
     await shot(p, `settings-source-${pc ? 'pc' : 'phone'}-${lang}`);
-    await p.evaluate(() => document.querySelector('.anime-source button').click()); await sleep(400);
+    await p.evaluate(() => document.querySelector('.anime-source .pick-btn').click()); await sleep(400); // (a phone's long hint has a «More» of its own before it)
     const opts = await p.evaluate(() => document.body.innerText);
     ok(`${lang}${pc ? ' pc' : ''}: the three choices offered`, lang === 'ar' ? /من AniList وحده/.test(opts) && /من الرديف وحده/.test(opts) : /AniList only/.test(opts) && /Mirror only/.test(opts), opts.slice(-300));
     await shot(p, `settings-source-open-${pc ? 'pc' : 'phone'}-${lang}`);

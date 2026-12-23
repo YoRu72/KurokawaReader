@@ -101,7 +101,7 @@ export function forget(): void {
 /* ---- how long a kept list is new enough to be shown again without asking (Tools 0.26.7) ---- */
 // (Coming back to a tab a little later shows what it had, with no request and no mark; past the window it is shown at
 // once and refreshed in the background. The user's own list is short-lived, and is made old by every change he saves.)
-const WINDOW: [string, number][] = [['season:', 30 * 60000], ['discover:', 30 * 60000], ['studio:', 30 * 60000], ['search:', 30 * 60000], ['schedule:', 10 * 60000], ['list:', 5 * 60000]];
+const WINDOW: [string, number][] = [['season:', 30 * 60000], ['discover:', 30 * 60000], ['studio:', 30 * 60000], ['search:', 30 * 60000], ['schedule:', 10 * 60000], ['list:', 5 * 60000], ['foryou:', 24 * 3600e3]];
 const staleAt = new Map<string, number>();
 /** The window a list of this name stays new in (ms). */
 export const freshFor = (key: string): number => (WINDOW.find(([p]) => key.startsWith(p))?.[1] ?? 15 * 60000);

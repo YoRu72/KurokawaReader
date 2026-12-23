@@ -4,7 +4,7 @@
 //   each row's state from the index — a single download, a batch with each file's own progress (done, 40 %, waiting,
 //   left out), paused, two versions («2 copies», v2 played), a file deleted outside the app («Download again»), a
 //   file found on the disk only, extras apart —; the header's count and the episode downloads menu (the season's
-//   missing count, «Choose episodes…» → the range sheet); the filters; the row's menu; the batch picker ticking only
+//   missing count, «Choose episodes…» → the adding sheet); the filters; the row's menu; the batch picker ticking only
 //   the missing episodes and saying how many were skipped; the pictures in their order (the episode host's, a
 //   streaming picture only by its own number, a local frame, the number tile), lazy, blurred with «Hide spoilers»;
 //   one line per row (row height ≤ picture + 24 px at 360/412, no stray icon on a line of its own), the docked
@@ -145,15 +145,17 @@ const MOD = `export default { async test() { return true; }, async single() { re
     await shot(p, `menu-${name}`);
     await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
     // The episode downloads menu (the old loose buttons gone): the season's 5 missing, no «only unwatched» (the same
-    // five), «Choose episodes…» → the range sheet from the next unwatched (3) to the last (12), every switch offered.
+    // five), «Choose episodes…» → the adding sheet: the next to watch that is not here (5), a range from it to the last (12),
+    // the unwatched, all; what is here or coming never counted.)
     ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.anime-episodes .ep-dl-menu')).length === 1);
     await p.click('.ep-dl-menu'); await p.waitForSelector('.ep-menu-dl .dest-row');
     const mrows = await p.$$eval('.ep-menu-dl .sheet-body > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
     ok(`${name}: menu — the season (5), choose; no unwatched row (the same), no switch (finished)`, mrows.length === 2 && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
-    await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row input');
-    const nums = await p.$$eval('.sheet .num-row input', (e) => e.map((x) => Number(x.value))); const swAll = await p.$$eval('.sheet .switch-row', (e) => e.length);
+    await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet.stg-add .stg-opt[data-kind=part]'); await p.click('.stg-add .stg-opt[data-kind=part]');
+    const nums = await p.$$eval('.stg-add .stg-nums input', (e) => e.filter((x) => x.offsetParent).map((x) => x.value)).then((x) => x.map((y) => Number(digits(y))));
+    const adds = await p.$$eval('.stg-add .stg-opt', (e) => e.map((x) => [x.dataset.kind, x.querySelector('.c').textContent])).then((x) => x.map(([k, c]) => `${k} ${/\d+/.exec(digits(c))?.[0]}`));
     await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-    ok(`${name}: «Choose episodes…» → 3 to 12, with «skip what is here»`, JSON.stringify(nums) === '[3,12]' && swAll >= 4, { nums, swAll });
+    ok(`${name}: «Choose episodes…» → episode 5, or 5 to 12, only what is not here counted (5)`, JSON.stringify(nums) === '[5,12]' && JSON.stringify(adds) === '["one 1","part 5","new 5","all 5"]', { nums, adds });
     if (name === 'phone412' || name === 'pc') {
       // The batch picker: only the missing episodes ticked, the rest said. (The stand-in source installed as a user would.)
       await p.click('.anime-episodes .card-head .btn.tonal'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' ' + await p.evaluate(() => document.querySelector('.sheet')?.textContent?.slice(0, 400))); });

@@ -117,8 +117,8 @@ export class ChapterFeed {
   use(): void { const off = new Set(setsOf(this.work).off ?? []); for (const s of this.all.values()) if (!off.has(s.id) && !this.lists.has(s.id) && this.state.get(s.id) === 'none' && !this.none[s.id] && !this.fresh.has(s.id)) { this.asked.delete(s.id); this.queue.push(s); this.done = false; } this.later(); this.pump(); }
   /** One extension, or every one of them, asked once more. */
   again(id?: string): void { for (const s of this.all.values()) { if (id ? s.id !== id : this.queue.includes(s) || this.second.includes(s) || this.state.get(s.id) === 'asking') continue; delete this.none[s.id]; this.tried.delete(s.id); this.extra.delete(s.id); this.asked.delete(s.id); this.state.set(s.id, this.lists.has(s.id) ? 'ok' : 'waiting'); if (id) this.queue.unshift(s); else this.queue.push(s); } this.done = false; this.tell(); this.pump(); }
-  /** The site's page shown to the reader; afterwards the extension is asked again, once. */
-  async openPage(id: string): Promise<void> { const s = this.all.get(id); if (!s) return; await this.o.engine.openPage(id, this.extra.get(id)?.page ?? s.home); if (!this.stopper.signal.aborted) this.again(id); }
+  /** The site's page shown to the reader (`show`: views/manga/sitePage.ts); afterwards the extension is asked again, once. */
+  async letIn(id: string, show: (url: string) => Promise<unknown>): Promise<void> { const s = this.all.get(id); if (!s) return; if ((await show(this.extra.get(id)?.page ?? s.home)) !== false && !this.stopper.signal.aborted) this.again(id); }
   /** «Yes, it is this one» (or not): remembered, and its chapters come in. */
   joined(): void { this.pool.link(handLinks()); for (const [id, s] of this.state) if (s === 'maybe') this.again(id); this.later(); }
   /** An entry that could not be told is asked again once what others have said since proves it. */

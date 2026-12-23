@@ -6,7 +6,7 @@ import type { Strings } from '../../i18n/en';
 import { clear, h, icon, iconButton, openSheet, pickButton, pickSheet, toast } from '../../ui/dom';
 import { reorderList } from '../../ui/reorder';
 import { offerUndo } from '../../ui/undo';
-import { mangaEngine, type EngineSource } from '../../manga/engine';
+import type { EngineSource } from '../../manga/engine';
 import type { LibraryChange } from '../../manga/keep';
 import { NOTE_MAX, setNote, setOwnInterval } from '../../manga/known';
 import { addCategory, categories, libraryPort, orderCategories, removeCategory, renameCategory, setCategories } from '../../manga/library';
@@ -16,6 +16,7 @@ import type { LibraryEntry, Work } from '../../manga/types';
 import { mangaUpdates } from '../../manga/updateRun';
 import { EVERY, updatePrefs, updatesLog, type LogRow, type UpdatePrefs, type Why } from '../../manga/updates';
 import { askText, button, counted, cover, everyDays, everyHours, face, iso, menu, nChapters, num, nWorks, segmented, stateBlock, switchRow, titleOf, triChip } from './libraryUi';
+import { passSite } from './sitePage';
 
 type Key = keyof Strings;
 
@@ -87,7 +88,7 @@ export function resultsSheet(o: Results): void {
     const at = tab; if (at === 'new') {
       const log = await updatesLog().catch((): LogRow[] => []); if (tab !== at) return; const by = new Map<string, LogRow[]>(); for (const r of log) if (r.f >= s.at) { const l = by.get(r.w); if (l) l.push(r); else by.set(r.w, [r]); } const list = [...by].map(([k, l]) => ({ w: o.entry(k)?.work ?? l[0].c, l })).filter((x): x is { w: Work; l: LogRow[] } => here(x.w));
       body.replaceChildren(list.length ? more(list, (x) => { const ns = [...new Set(x.l.map((r) => r.n).filter((n): n is number => n !== undefined))].sort((a, b) => a - b); return row(x.w, titleOf(x.w), `${nChapters(x.l.length)}${ns.length ? ` · ${ns.slice(0, 6).map((n) => num(n)).join(t('mlComma'))}${ns.length > 6 ? '…' : ''}` : ''}`, () => o.open(x.w)); }) : stateBlock('check', t('mlNothingNew'), null));
-    } else if (at === 'bad') body.replaceChildren(bad.length ? h('div', { class: 'ml-rows' }, ...bad.map((x) => { const src = o.source(x.sourceId), name = src?.name ?? t('mlSrcGone'), page = x.why === 'needs-page' && (x.url ?? src?.home); return h('div', { class: 'ml-bad' }, face(name, src?.icon), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, name), h('small', null, `${reasonOf(x.why as Why)} · ${nWorks(x.works.length)}`)), page ? button(t('mlOpenSite'), () => { void mangaEngine()?.openPage(x.sourceId, page).then(() => { sh.close(); o.again(x.sourceId); }, () => undefined); }, { small: true, id: 'site' }) : button(t('retry'), () => { sh.close(); o.again(x.sourceId); }, { small: true, id: 'again' })); })) : stateBlock('check', t('mlNoBad'), null));
+    } else if (at === 'bad') body.replaceChildren(bad.length ? h('div', { class: 'ml-rows' }, ...bad.map((x) => { const src = o.source(x.sourceId), name = src?.name ?? t('mlSrcGone'), page = x.why === 'needs-page' && (x.url ?? src?.home); return h('div', { class: 'ml-bad' }, face(name, src?.icon), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, name), h('small', null, `${reasonOf(x.why as Why)} · ${nWorks(x.works.length)}`)), page ? button(t('mlOpenSite'), () => { void passSite({ id: x.sourceId, name, home: page }).then((shown) => { if (shown) { sh.close(); o.again(x.sourceId); } }); }, { small: true, id: 'site' }) : button(t('retry'), () => { sh.close(); o.again(x.sourceId); }, { small: true, id: 'again' })); })) : stateBlock('check', t('mlNoBad'), null));
     else { const by = new Map<string, string[]>(); for (const x of left) { const l = by.get(x.why); if (l) l.push(x.key); else by.set(x.why, [x.key]); } body.replaceChildren(by.size ? h('div', null, ...[...by].sort((a, b) => b[1].length - a[1].length).map(([why, keys]) => { const box = h('details', { class: 'ml-left' }, h('summary', null, h('span', { class: 'grow' }, t(`mlSkip_${why}` as Key)), h('small', null, num(keys.length)), icon('chevronDown'))); box.addEventListener('toggle', () => { if (box.open && box.childElementCount === 1) box.append(more(keys, (k) => { const w = o.entry(k)!.work; return row(w, titleOf(w), w.authors[0] ?? '', () => o.open(w)); }, 20)); }); return box; })) : stateBlock('check', t('mlNoLeft'), null)); }
   };
   sh.body.append(segmented<Tab>(t('mlLastCheck'), [{ id: 'new', label: `${t('mlResNew')} ${num(s.chapters)}` }, { id: 'bad', label: `${t('mlResBad')} ${num(bad.length)}` }, { id: 'left', label: `${t('mlResLeft')} ${num(left.length)}` }], tab, (x) => { tab = x; void draw(); }), body); void draw();

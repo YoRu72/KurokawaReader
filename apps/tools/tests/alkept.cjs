@@ -9,7 +9,8 @@
 //   an answer asked for before a save never brings the old entry back, on the page or in the kept copy;
 //   the merge itself, case by case;
 //   the kept lists: a store that refuses to open once costs nothing, and is read a little later; another account's
-//   lists are let go at once.
+//   lists are let go at once;
+//   what a page fetches ahead waits while the page is put aside (anime/idleWarm.ts).
 // node tests/alkept.cjs
 const path = require('node:path'); const { world } = require('./helpers/alnode.cjs');
 let fails = 0; const ok = (what, cond, x) => { if (!cond) fails++; console.log((cond ? 'ok   ' : 'FAIL ') + what + (cond || x === undefined ? '' : '   ' + JSON.stringify(x).slice(0, 500))); };
@@ -96,6 +97,15 @@ const asked = (w) => w.log.filter((x) => x.q && !x.mutation);
     await w.run(9000); ok('… and is read a little later', w.lists.cached('discover:v2:0')?.v.a === 1 && w.lists.cached('list:CURRENT')?.v[0] === 1, [s.opened, w.localStorage.getItem('kt.cache.animeIdx')]);
     w.localStorage.setItem('kt.anilist.user', JSON.stringify({ id: 9002, name: 'Another', scoreFormat: 'POINT_10' })); w.window.dispatchEvent(new Event('kt-al-account')); await w.run(100);
     ok('another account signed in: the first one’s lists let go at once, Discover kept', !w.lists.cached('list:CURRENT') && !!w.lists.cached('discover:v2:0') && !s.data.has('list:CURRENT'), [...s.data.keys()]);
+  }
+  // ------------------------------------------------ what a page fetches ahead of need, and the page put aside
+  {
+    const w = await world({ entry: `export * as al from './anilist'; export * as ahead from './anime/idleWarm';` }); const page = { isConnected: true }; const stop = new AbortController(); const ran = [];
+    w.ahead.idleWarm(page, [() => ran.push(w.now()), () => ran.push(w.now())], stop.signal); w.ahead.whenShown(page, 5000, stop.signal, () => ran.push('row'));
+    await w.run(4000); page.isConnected = false; await w.run(60000); ok('a page put aside after four seconds: nothing fetched ahead for it, however long', !ran.length, ran);
+    const at = w.now(); page.isConnected = true; await w.run(5500); ok('… back on screen, its time begins again: what waits five seconds not before them', !ran.includes('row'), ran);
+    await w.run(9000); ok('… and then it goes on', ran.includes('row') && ran.filter((x) => x !== 'row').length > 0 && ran.every((x) => x === 'row' || x > at + 8000), [at, ran]);
+    stop.abort(); const n = ran.length; await w.run(30000); ok('the page left for good: what is left is not fetched', ran.length === n, ran);
   }
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

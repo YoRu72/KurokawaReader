@@ -7,6 +7,7 @@
 // As everywhere here nothing is done to a site's page: nothing solves, clicks, scripts, hides or times it. Pages open from
 // a tap only; calls of the app's own work can wait here, and can open nothing.
 import type { EngineError, EngineSource, EngineWaiting, MangaEngine, PageWords } from './engine';
+import { sourcesAllowed } from './policy';
 import { bareHost } from './sites';
 import { noteNarrow, noteNo, notePass, noteReach, restsUntil, showPage, siteKeys, wantsPage, whenThrough } from './siteCheck';
 
@@ -34,9 +35,10 @@ export function waitingSites<S extends Src>(waiting: readonly EngineWaiting[], s
   return [...at.values()].map(({ most: _, ...x }) => ({ ...x, asked: [...new Set(x.asked)], opens: [...new Set([...x.asked, ...(behind.get(x.key) ?? [])])], rest: restsUntil(x.host, now) }))
     .sort((a, b) => Number(!!a.rest) - Number(!!b.rest) || b.opens.length - a.opens.length || a.since - b.since || a.key.localeCompare(b.key));
 }
-/** For a search over many sources: does this one stand on a site that waits already? It need not be asked to know that. */
-export function waitsToo(waiting: readonly Pick<EngineWaiting, 'host' | 'sourceIds'>[]): (s: Pick<EngineSource, 'id' | 'home'>) => boolean {
-  const key = siteKeys(); const ids = new Set(waiting.flatMap((w) => w.sourceIds)), shut = new Set(waiting.map((w) => key(w.host))); return (s) => ids.has(s.id) || (!!s.home && shut.has(key(s.home)));
+/** For a search over many sources: does this one stand on a site that waits already? It need not be asked to know that.
+ *  Nor need one that is not there for this reader (policy.ts): no search asks it. */
+export function waitsToo(waiting: readonly Pick<EngineWaiting, 'host' | 'sourceIds'>[]): (s: EngineSource) => boolean {
+  const key = siteKeys(); const ids = new Set(waiting.flatMap((w) => w.sourceIds)), shut = new Set(waiting.map((w) => key(w.host))); return (s) => ids.has(s.id) || (!!s.home && shut.has(key(s.home))) || !sourcesAllowed([s]).length;
 }
 
 /* ---------- calls that wait for a site ---------- */

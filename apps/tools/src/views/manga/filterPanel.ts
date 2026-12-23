@@ -114,8 +114,8 @@ function panel(q0: MangaQuery, o: FilterOptions, done: (q: MangaQuery | null) =>
   };
   const tagGroup = (id: string, title: string, list: string[], g: Partial<GroupOpts> & { open?: boolean }): HTMLElement => group(id, { title, badge: badge(() => list, list.length), body: () => [row(title, list.map((x) => word(x)))], ...g });
   const field = (label: string, name: string): { el: HTMLElement; input: HTMLInputElement; clear: () => void } => {
-    const input = h('input', { type: 'text', placeholder: label, 'aria-label': label, enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', dir: 'auto', 'data-field': name }) as HTMLInputElement;
-    const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); }; const x = iconButton('close', t('tagFieldClear'), () => { clear(); input.focus(); }); x.hidden = true; input.addEventListener('input', () => { x.hidden = !input.value; });
+    const input = h('input', { type: 'text', placeholder: label, 'aria-label': label, enterkeyhint: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'data-field': name }) as HTMLInputElement;
+    const clear = () => { input.value = ''; input.dispatchEvent(new Event('input')); }; const x = iconButton('close', t('tagFieldClear'), () => { clear(); input.focus(); }); x.hidden = true; input.addEventListener('input', () => { x.hidden = !input.value; if (input.value) input.dir = 'auto'; else input.removeAttribute('dir'); });
     return { el: h('div', { class: 'mf-field' }, icon('search'), input, x), input, clear };
   };
 
@@ -155,6 +155,8 @@ function panel(q0: MangaQuery, o: FilterOptions, done: (q: MangaQuery | null) =>
       const opt = (x: NameHit, label: string, ic: string) => { const b = h('button', { type: 'button', class: 'mf-name', onclick: () => pick(x, 1) }, icon(ic), h('span', { class: 'mf-n', dir: 'auto' }, label), x.other ? h('small', { dir: 'auto' }, x.other) : null); onLongPress(b, () => pick(x, -1)); return b; };
       list.replaceChildren(...ok.map((x) => opt(x, x.name, x.mine ? 'history' : kind === 'people' ? 'user' : kind === 'groups' ? 'translate' : 'books')), ...(typed && !same && toLink(put(emptyQuery(), { name: typed }, 1)) !== toLink(emptyQuery()) ? [opt({ name: typed }, t('mfUseName', { name: typed }), 'plus')] : []));
       list.hidden = !list.children.length;
+      // (The names come into sight under the field: over the big button, and a phone's keyboard.)
+      if (!list.hidden && wrap.contains(document.activeElement)) { const top = wrap.getBoundingClientRect().top - body.getBoundingClientRect().top; if (!pc) body.scrollTop += top - 12; else list.scrollIntoView({ block: 'nearest' }); }
     };
     const later = debounce((typed: string) => { ask?.abort(); const c = (ask = new AbortController()); f.el.classList.add('busy'); void namesFound(kind, typed, (hits) => { if (!c.signal.aborted) show(hits, typed); }, { signal: c.signal, adult: adultOn() }).then((ok) => { if (c.signal.aborted) return; f.el.classList.remove('busy'); note.hidden = ok; note.textContent = ok ? '' : t('mfNamesFail'); }); }, 300);
     const look = () => { const typed = f.input.value.trim(); ask?.abort(); f.el.classList.remove('busy'); note.hidden = true; show(namesHere(kind, typed, { adult: adultOn() }), typed); if (typed) later(typed); };
@@ -270,9 +272,11 @@ function panel(q0: MangaQuery, o: FilterOptions, done: (q: MangaQuery | null) =>
     showB.classList.toggle('busy', busy); showB.toggleAttribute('aria-busy', busy); const none = !busy && total?.n === 0 && !total.more; showB.disabled = none;
     showB.replaceChildren(h('span', null, none ? t('mfNone') : total && (total.n || total.more) ? t('mfShow', { n: `\u2066${localDigits(total.n.toLocaleString('en-US'))}${total.more ? '+' : ''}\u2069` }) : t('mfShowAny')));
   };
+  // (The same question is never asked twice running: a chip tapped round and back costs nothing.)
+  let answered = ''; const question = (): string => `${toLink(q)}|${JSON.stringify(out)}|${adultOn()}`;
   function recount(wait = 400): void {
-    clearTimeout(timer); counting?.abort(); const c = (counting = new AbortController()); drawCount(true);
-    timer = window.setTimeout(() => { const mine = q; o.count(mine, c.signal).then((r) => r, () => null).then((r) => { if (c.signal.aborted || closed) return; const first = total === undefined; total = r; drawCount(false); if (r && !first) say(showB.textContent ?? ''); }); }, wait);
+    clearTimeout(timer); counting?.abort(); if (total && question() === answered) { drawCount(false); return; } const c = (counting = new AbortController()); drawCount(true);
+    timer = window.setTimeout(() => { const mine = q; const asked = question(); o.count(mine, c.signal).then((r) => r, () => null).then((r) => { if (c.signal.aborted || closed) return; const first = total === undefined; total = r; answered = asked; drawCount(false); if (r && !first) say(showB.textContent ?? ''); }); }, wait);
   }
 
   /* ---------- keys, and closing ---------- */

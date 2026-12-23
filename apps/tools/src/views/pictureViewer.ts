@@ -159,6 +159,9 @@ export function openPictures(o: PictureViewerOpts): PictureViewer {
   /* ---------- fingers and the mouse ---------- */
   const pts = new Map<number, [number, number]>(); let tr: Track | null = null; let from = 0; let pan0: [number, number] = [0, 0]; let pinch: { d: number; z: number } | null = null; let many = false; let tap = { at: 0, x: 0, y: 0 }; let touch = false; let moved = false; let mouse: PointerEvent | null = null;
   const theirs = (e: Event): boolean => !!(e.target as Element).closest?.('button, video, [data-own]');
+  // (The finger is the picture's alone, and the browser is told so: a flick it was not told about goes on inside it as a scroll nobody sees,
+  // and the next tap — on a button of the page the picture was pulled away from — only stops that.)
+  stage.addEventListener('touchmove', (e) => { if (e.cancelable && !theirs(e)) e.preventDefault(); }, { passive: false });
   stage.addEventListener('pointerdown', (e) => {
     if (theirs(e) || (e.pointerType === 'mouse' && e.button)) return; touch = e.pointerType !== 'mouse'; try { stage.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer has */ }
     pts.set(e.pointerId, [e.clientX, e.clientY]); cancelAnimationFrame(frame); slides.get(at)?.pic.classList.remove('ease');

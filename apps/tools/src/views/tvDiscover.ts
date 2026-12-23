@@ -21,7 +21,7 @@ import { newEpisodesRow } from './newEpisodes';
 import { offerUndo as undoOffer } from '../ui/undo';
 import { layout, isRanked, heroRowsOf, arrange, isHidden } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
-import { leftOut, enough, noteSeries, placesOf } from '../library/hideSeen';
+import { leftOut, enough, noteSeries, placesOf, whenBack, MIN_LEFT } from '../library/hideSeen';
 import { withoutAnime, detect as detectAnime } from '../tv/animeHide';
 import { genreLog } from '../tv/alerts';
 import { pickedForYou, hasTrackers } from '../tv/extras';
@@ -63,7 +63,7 @@ function heroItem(m: TvMeta): HeroItem {
 export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: (p: { type: TvKind; cat: cm.Catalog; genre: string }) => void }): () => void {
   // («Hide what I have watched»: what this drawing of the page leaves out — library/hideSeen.ts. A catalogue left short
   // by it gives its next pages too.)
-  const done = leftOut('tv'); const left = (ms: TvMeta[]) => visible(ms).filter((m) => !done(m));
+  let done = leftOut('tv'); const left = (ms: TvMeta[]) => visible(ms).filter((m) => !done(m));
   const titlesOf = async (type: TvKind, cat: cm.Catalog, genre?: string): Promise<{ metas: TvMeta[] }> => {
     let r = await cm.catalog(type, cat, genre); let skip = r.metas.length;
     return { metas: await enough(r.metas, left, async () => { if (!r.more) return []; r = await cm.catalog(type, cat, genre, skip); skip += r.metas.length; return r.metas; }) };
@@ -179,11 +179,16 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
       .catch((e) => { if (!o.live()) return; if (x.key === 'anim') x.r.el.hidden = true; else x.r.fail(netReason(e), e); });
     x.r.reload = ask; ask();
   }
+  // (Come back to with one of its titles finished meanwhile: the hero and the rows filled again, in place.)
+  const stopBack = whenBack('tv', body, () => {
+    if (!o.live()) return; done = leftOut('tv'); pickHero(); if (heroAsked) renderHero(); drawPicked(); drawRows();
+    for (const x of titleRows) if (got.has(x.key) && left(got.get(x.key)!).length < MIN_LEFT) x.r.reload?.();
+  });
   // ---- «Surprise me» (views/surprise.ts): a title picked at random among the popular ones the profile has not got yet
   const surprise = h('div', { class: 'dc-surprise-box' }); void import('./surprise').then((m) => { if (o.live()) surprise.replaceChildren(m.tvSurprise({ hide: (ms) => visible(ms) })); });
   rows[1].r.el.after(surprise); homeRows.splice(homeRows.findIndex((r) => r.key === rows[1].key) + 1, 0, { key: 'surprise', el: surprise, label: t('hlSurprise') }); layoutNow();
   // ---- with the reader's own database key: the discovery queue, trending, the day's moods, their genres and languages (views/tvFeed.ts)
-  if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live, done); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
+  if (getSettings().pluginTmdbKey) void import('./tvFeed').then((F) => { if (!o.live()) return; const el = F.feedRows(o.live, (m) => done(m)); rows[0].r.el.after(el); homeRows.splice(homeRows.findIndex((r) => r.key === rows[0].key) + 1, 0, { key: 'tmdb', el, label: t('tmForYou') }); layoutNow(); }).catch(() => undefined);
 
   // ---- continue watching (the profile's choices: on or off, the share watched, «Next episode up», what was taken off):
   // what the player left part-watched, the next episode after one finished, then the next episode of the series being
@@ -275,7 +280,7 @@ export function tvDiscover(body: HTMLElement, o: { live: () => boolean; browse: 
     }
     drawCats(addonTiles);
   }).catch(() => undefined);
-  return () => { io?.disconnect(); aio?.disconnect(); stopScrub(); };
+  return () => { io?.disconnect(); aio?.disconnect(); stopScrub(); stopBack(); };
 }
 const browseType = (): TvKind => { try { return (JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as { type?: TvKind }).type ?? 'series'; } catch { return 'series'; } };
 /** A genre's name in the app's language (the catalogue's own names otherwise). */

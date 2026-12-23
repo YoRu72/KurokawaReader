@@ -106,7 +106,10 @@ const cls = (p) => p.evaluate(() => +window.__cls.toFixed(4));
       ok(`again ${at}: first open filled`, n >= 100, n);
       ok(`again ${at}: the account's own mark shown`, await watched() > 0);
       const y = await p.evaluate(() => { let r = document.querySelector('.dc-page'); while (r && !/(auto|scroll)/.test(getComputedStyle(r).overflowY)) r = r.parentElement; const e = r || document.scrollingElement; e.scrollTop = 400; return e.scrollTop; });
-      await sleep(1500); await p.evaluate(() => { location.hash = '#/anime/1000'; }); await sleep(800);
+      // (The first open's own requests out of the way first — the tiles' pictures one after another, the library's list a
+      // few seconds after the start —: whatever is asked past this point is asked by going to the show and back.)
+      { let last = S.n, at = Date.now(); const t1 = at; while ((Date.now() - at < 2500 || Date.now() - t1 < 7500) && Date.now() - t1 < 30000) { await sleep(100); if (S.n !== last) { last = S.n; at = Date.now(); } } }
+      await p.evaluate(() => { location.hash = '#/anime/1000'; }); await sleep(800);
       const sent = S.n; await p.evaluate(() => history.back()); await sleep(60);
       ok(`again ${at}: back from a show, cards there at once`, await cards() >= 100);
       await sleep(400);

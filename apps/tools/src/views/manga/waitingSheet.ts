@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import { mangaEngine, MANGA_WAITING, type EngineSource, type EngineWaiting, type PageWords } from '../../manga/engine';
 import { langTag, UNKNOWN } from '../../manga/lang';
 import { waitingSites, walkAll, type StepState, type WaitingSite, type Walk, type WalkView } from '../../manga/passes';
-import { sourcesAllowed } from '../../manga/policy';
+import { itemsShown, sourcesAllowed } from '../../manga/policy';
 import { mangaPrefs } from '../../manga/prefs';
 import { faultBlock, iso, num, some, styles, waitBlock } from './extUi';
 
@@ -44,7 +44,7 @@ export function waitingSheet(sources: () => readonly EngineSource[]): void {
   };
   const go = (sites: Site[]): void => {
     if (walk || !sites.length) return; for (const s of sites) states.delete(s.key);
-    const mine = walk = walkAll<EngineSource>({ engine, sites, words, probe: (s) => engine.popular(s.asked[0].id, 1), on: (v) => {
+    const mine = walk = walkAll<EngineSource>({ engine, sites, words, probe: (s) => engine.popular(s.asked[0].id, 1).then((l) => itemsShown(l.items, s.asked[0]).length), on: (v) => {
       view = v; for (const x of v.steps) if (x.state === 'next') states.delete(x.site.key); else states.set(x.site.key, x.state);
       // (One alone that was closed: the list is before the reader again, there is nothing to choose.)
       if (v.at === 'choose' && v.of === 1) { queueMicrotask(() => mine.stop()); return; } if (walk) draw();

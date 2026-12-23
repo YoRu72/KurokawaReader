@@ -65,7 +65,7 @@ export function chosenRow(q0: MangaQuery, change: (q: MangaQuery) => void, o: { 
       const el = e.currentTarget as HTMLElement; const keys = el.matches(':focus-visible'); const i = [...bar.children].indexOf(el); change(c.off(q));
       // (The keyboard's place goes to the next one.)
       if (keys && !bar.contains(document.activeElement)) (bar.children[Math.min(i, bar.children.length - 1)] as HTMLElement | undefined)?.focus();
-    } }, icon(c.state === 1 ? 'check' : 'minus'), h('span', { class: 'mf-n', dir: 'auto' }, c.label), icon('close'));
+    } }, icon(c.state === 1 ? 'check' : 'minus'), h('span', { class: 'mf-n', dir: 'auto' }, c.label));
   let was = '';
   bar.update = (next) => {
     q = next; const list = chosenOf(q, o.sourceName); bar.hidden = !list.length; const now = JSON.stringify(list.map((c) => [c.id, c.label, c.state])); if (now === was) return; was = now;

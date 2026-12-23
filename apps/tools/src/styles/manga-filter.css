@@ -2,7 +2,7 @@
    drawn 40 px high on a phone and 32 on a computer; its ::before makes what a finger or a mouse hits 48 and 40. */
 .mf { --mf-card: var(--md-surface-container-low); display: flex; flex-direction: column; min-height: 0; background: var(--md-surface); color: var(--md-on-surface); font: 400 14px/1.4 var(--font-ui); outline: none; }
 .mf [hidden], .mf-sheet [hidden], .mf-chosen[hidden] { display: none !important; }
-.mf.page { position: fixed; inset: 0; z-index: 62; padding-top: var(--safe-top, 0px); animation: mf-in var(--dur-med, .25s) var(--ease-emph-decel, ease-out); }
+.mf.page { position: fixed; inset: 0; z-index: 62; box-sizing: border-box; padding-block: var(--safe-top, 0px) var(--safe-bottom, 0px); animation: mf-in var(--dur-med, .25s) var(--ease-emph-decel, ease-out); }
 @keyframes mf-in { from { transform: translateY(32px); opacity: 0; } }
 .mf.side, .mf.drawer { --mf-card: var(--md-surface-container); background: var(--md-surface-container-low); border-inline-start: 1px solid var(--md-outline-variant); }
 .mf.side { width: 452px; max-width: 100%; height: 100%; box-sizing: border-box; }
@@ -18,10 +18,9 @@
 .mf-head .mf-reset:disabled { visibility: hidden; }
 html.pc .mf-head { padding-inline: 18px 10px; min-height: 58px; gap: 4px; }
 html.pc .mf-head h2 { font-size: 18px; }
-.mf-chosen { flex: none; display: flex; align-items: center; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 16px 12px; border-bottom: 1px solid var(--md-outline-variant); }
+.mf-chosen { flex: none; display: flex; align-items: center; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 4px 16px 12px; }
 .mf-chosen::-webkit-scrollbar { display: none; }
-.mf-chosen.wrap { flex-wrap: wrap; overflow: visible; padding: 0; border: 0; }
-.mf-chosen .mf-chip > svg:last-child { width: 14px; height: 14px; opacity: .7; }
+.mf-chosen.wrap { flex-wrap: wrap; overflow: visible; padding: 0; }
 
 /* a chip */
 .mf-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: none; box-sizing: border-box; max-width: 100%; min-width: 48px; height: 40px; margin: 0; padding: 0 13px; border: 0; border-radius: 13px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font: 600 14px/1.2 var(--font-ui); white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color var(--dur-short, .15s), color var(--dur-short, .15s); }
@@ -39,7 +38,8 @@ html.pc .mf-chip { height: 32px; min-width: 40px; padding: 0 11px; border-radius
 html.pc .mf-chip > svg { width: 14px; height: 14px; }
 
 /* the page's parts */
-.mf-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px calc(112px + var(--safe-bottom, 0px)); scroll-padding-block: 12px 112px; }
+.mf-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 112px; scroll-padding-block: 12px 112px; border-top: 1px solid var(--md-outline-variant); }
+.mf.page:not(.drawer) .mf-body { -webkit-mask-image: linear-gradient(#000 calc(100% - 128px), transparent calc(100% - 58px)); mask-image: linear-gradient(#000 calc(100% - 128px), transparent calc(100% - 58px)); }
 html.pc .mf-body { padding: 4px 18px 24px; scroll-padding-block: 8px 16px; }
 .mf-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .mf-gh { display: flex; align-items: center; gap: 9px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 4px; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
@@ -47,7 +47,7 @@ html.pc .mf-body { padding: 4px 18px 24px; scroll-padding-block: 8px 16px; }
 .mf-t { font: 700 15.5px/1.3 var(--font-ui); }
 .mf-gh small { font-size: 13px; line-height: 1.35; color: var(--md-on-surface-variant); }
 .mf-hint { margin: 0 4px 10px; font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
-.mf-badge { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 2px 8px; border-radius: 9px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 11.5px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mf-badge { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 2px 8px; border-radius: 9px; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 12px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; }
 .mf-badge.has { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .mf-badge svg { width: 12px; height: 12px; stroke-width: 2.6; } .mf-badge svg:not(:first-child) { margin-inline-start: 5px; }
 .mf-type .mf-gh { padding: 0; min-height: 34px; flex-wrap: wrap; row-gap: 0; }
@@ -94,6 +94,7 @@ html.pc .mf .switch-row.mf-always { margin: 10px 0 0; padding-block: 8px; border
 .mf-field { display: flex; align-items: center; gap: 11px; height: 50px; box-sizing: border-box; padding-inline: 15px 1px; border-radius: 16px; background: var(--md-surface-container); color: var(--md-on-surface-variant); }
 .mf-field > svg { width: 18px; height: 18px; }
 .mf-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--md-on-surface); font: 500 15px var(--font-ui); outline: none; }
+html[dir='rtl'] .mf-field input { text-align: right; } .mf-field input:focus-visible { box-shadow: none; }
 .mf-field input::placeholder { color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; }
 .mf-field:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
 .mf-field.busy > svg { animation: mf-pulse 1s ease-in-out infinite alternate; } @keyframes mf-pulse { to { opacity: .3; } }
@@ -126,7 +127,7 @@ html.pc .mf-nh { padding-inline: 0; } html.pc .mf-nh .mf-t, html.pc .mf-val { fo
 
 /* the foot */
 .mf-foot { flex: none; display: flex; align-items: center; gap: 10px; }
-.mf.page:not(.drawer) .mf-foot { position: absolute; inset-inline: 0; bottom: 0; padding: 44px 16px calc(16px + var(--safe-bottom, 0px)); background: linear-gradient(transparent, var(--md-surface) 46%); pointer-events: none; } .mf.page .mf-foot > * { pointer-events: auto; }
+.mf.page:not(.drawer) .mf-foot { position: absolute; inset-inline: 0; bottom: var(--safe-bottom, 0px); padding: 0 16px 16px; }
 .mf .mf-foot .btn { height: 52px; border-radius: 26px; justify-content: center; }
 .mf .mf-foot .mf-show { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .mf-show > span { overflow: hidden; text-overflow: ellipsis; transition: opacity var(--dur-short, .15s); } .mf-show.busy > span { opacity: .55; }
 html:not(.pc) .mf .mf-foot .mf-save { width: 52px; padding: 0; background: var(--md-surface-container-high); color: var(--md-on-surface); } .mf .mf-save svg { width: 20px; height: 20px; }

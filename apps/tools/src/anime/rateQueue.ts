@@ -17,7 +17,7 @@
 // nobody waits for any more (its page was left) gives its place back even while it still runs.
 export interface QueueState { pausedFor: number; waiting: number; running: number }
 /** One request as it was started: handed to it, and back to limit() with its answer. */
-export interface Sent { at: number; n: number; /** When it ended (0: still running). */ end: number }
+export interface Sent { at: number; n: number; /** When it ended (0: still running). */ end: number; /** Set by the request: it never got there (no connection), so it is not paid for out of the bucket. */ lost?: boolean }
 export interface RunOpts { signal?: AbortSignal; /** Do not wait (a pause, a minute that is used up): fail at once with a «limited» error. */ quick?: boolean; /** 0 the user's own actions, 1 a screen, 2 background. */ prio?: number; /** Tries at most (the queue's own number otherwise). */ maxTries?: number; /** What the service counts it as (1). */ cost?: number;
   /** Told how long this request still waits, whatever holds it (ms; 0 once it goes). */ onWait?: (ms: number) => void }
 export interface Queue {
@@ -105,7 +105,7 @@ export function makeQueue(o: { name: string; perMin: number; burst: number; conc
     const probing = cap > 0 && probe === 'due' && pauseLeft() === 0; if (probing) probe = 'out';
     // (An answer that says nothing of what is left: the service said by the pause when it is free again, so what was
     // started before it is not held against it a second time.)
-    const ended = () => { me.end = Date.now(); active.delete(j); if (probing && probe === 'out') { probe = ''; spent = spent.filter((x) => x.at >= me.at); } };
+    const ended = () => { me.end = Date.now(); active.delete(j); if (me.lost && !cap) { refill(); tokens = Math.min(o.burst, tokens + j.cost); } if (probing && probe === 'out') { probe = ''; spent = spent.filter((x) => x.at >= me.at); } };
     j.fn(me).then((v) => { ended(); if (j.key) live.delete(j.key); j.ok(v); }, (e) => {
       ended();
       if ((e as { requeue?: boolean })?.requeue && ++j.tries < j.max && j.refs > 0) {

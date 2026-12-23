@@ -2,7 +2,7 @@
 // titles, tags (spoilers marked), how its watchers rate and keep it, its related works with covers (the anime apart
 // from the manga and novels), its characters with their voice actors (names only — no pictures of real people), and
 // what AniList's users recommend beside it. Its discussion threads and their comments are read on demand.
-import { gql, moreOf, myList, type Anime, type Net } from '../anilist';
+import { gql, moreOf, type Anime, type Net } from '../anilist';
 
 export interface TitleRow { kind: 'native' | 'romaji' | 'english' | 'synonyms'; value: string }
 export interface DetailTag { name: string; rank: number; spoiler: boolean }
@@ -143,17 +143,9 @@ export function seedsOf(list: { id: number; entry?: { status: string; score: num
     .sort((a, b) => (b.entry!.score - a.entry!.score) || (when(b.entry!.completedAt) - when(a.entry!.completedAt)) || (a.entry!.status === 'CURRENT' ? -1 : 1))
     .slice(0, 40).map((a) => a.id);
 }
-let forYouP: Promise<Rec[]> | null = null;
-/** What AniList's users recommend beside the shows on the signed-in user's list, weighed together; nothing already on
- *  the list (any state). Once a session. `mine`: the list, when the page asks for it anyway. */
-export function forYou(adult = false, mine?: () => Promise<Anime[]>): Promise<Rec[]> {
-  forYouP ??= (async () => {
-    const list = await (mine?.() ?? myList(undefined, { prio: 2 })); const ids = seedsOf(list); if (!ids.length) return [];
-    const d = await gql<{ Page: { media: RawDetail[] } }>(SEED_QUERY, { ids }, true, false, { prio: 2 });
-    return weighRecs(d.Page?.media ?? [], new Set(list.map((a) => a.id)), adult).slice(0, 24);
-  })();
-  const p = forYouP; p.catch(() => { if (forYouP === p) forYouP = null; });
-  return p;
+/** What AniList's users recommend beside the shows of the signed-in user's list, weighed together; nothing already on it. */
+export async function forYou(adult: boolean, list: Anime[]): Promise<Rec[]> {
+  const ids = seedsOf(list); if (!ids.length) return [];
+  const d = await gql<{ Page: { media: RawDetail[] } }>(SEED_QUERY, { ids }, true, false, { prio: 2 });
+  return weighRecs(d.Page?.media ?? [], new Set(list.map((a) => a.id)), adult).slice(0, 24);
 }
-// (Another account: its own list's.)
-if (typeof window !== 'undefined') window.addEventListener('kt-al-account', () => { forYouP = null; });

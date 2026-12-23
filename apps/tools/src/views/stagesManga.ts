@@ -20,7 +20,7 @@ const FAILED: Partial<Record<JobError, () => string>> = { gone: () => t('stgWhyG
 const whyOf = (j: MangaJob): WaitWhy => (j.error === 'needs-page' ? 'site' : j.error === 'space' || j.pause === 'space' ? 'space' : j.error ? 'failed' : j.pause === 'user' ? 'user' : j.pause === 'wifi' ? 'wifi' : 'turn');
 
 export function mangaSource(): StageSource {
-  const hidden = { waiting: 0, downloading: 0, ready: 0 }; const names = new Map<string, string>(); const extra = new Set<() => void>(); let off: (() => void) | null = null;
+  const hidden = { waiting: 0, downloading: 0, ready: 0 }; const names = new Map<string, string>(), homes = new Map<string, string>(); const extra = new Set<() => void>(); let off: (() => void) | null = null;
   const item = (j: MangaJob, read: (j: MangaJob) => boolean): StageItem => {
     const why = j.stage === 'waiting' ? whyOf(j) : undefined; const own = j.info.number !== null && j.info.title; const text = why === 'failed' ? (FAILED[j.error!] ?? (() => t('stgWhyCannot')))() : undefined;
     return { id: j.id, stage: j.stage, group: j.workKey, title: j.workTitle, ...(j.cover ? { cover: j.cover } : {}), name: chapterName(j) + (own ? ` · ${j.info.title}` : ''), ...(j.stage === 'ready' && j.place > 0 ? { sub: t('stgOther') } : {}), ...(why ? { why } : {}), ...(text ? { whyText: text } : {}),
@@ -28,7 +28,7 @@ export function mangaSource(): StageSource {
       order: (j.info.number ?? 1e6) + (j.info.part ?? 0) / 100, ...(j.info.number !== null && !j.chapterKey.startsWith('vol:') ? { no: j.info.number } : {}), ...(j.doneAt ? { at: j.doneAt } : {}), ...(why === 'site' ? { site: sourceOf(j) } : {}) };
   };
   return {
-    async start() { const ok = await startJobs(); if (ok) void engine()?.sources().then((xs) => { for (const s of xs) names.set(s.id, s.name); extra.forEach((f) => f()); }).catch(() => undefined); return ok; },
+    async start() { const ok = await startJobs(); if (ok) void engine()?.sources().then((xs) => { for (const s of xs) { names.set(s.id, s.name); homes.set(s.id, s.home); } extra.forEach((f) => f()); }).catch(() => undefined); return ok; },
     items() {
       hidden.waiting = hidden.downloading = hidden.ready = 0; const marks = new Map<string, ReturnType<typeof marksOf>>(); const out: StageItem[] = [];
       const read = (j: MangaJob): boolean => { let m = marks.get(j.workKey); if (!m) { const w = libraryEntry(j.workKey)?.work ?? { key: j.workKey, ids: {}, titles: [], authors: [], format: 'manga' as const, synopses: [], adult: false, editions: [], sourceRefs: [] }; m = marksOf(w); marks.set(j.workKey, m); } return m.isRead({ key: j.chapterKey, number: j.info.number, ...(j.info.volume ? { volume: j.info.volume } : {}), ...(j.info.part ? { part: j.info.part } : {}), releases: [], order: 0 }); };
@@ -40,7 +40,7 @@ export function mangaSource(): StageSource {
     async edge(ids, front) { const w = mangaJobs().filter((j) => j.stage === 'waiting' && !ids.includes(j.id)); await moveJobs(ids, front ? w[0]?.id ?? null : null); },
     open(x) { const j = mangaJobs().find((y) => y.id === x.id); if (j) void import('./manga/reader').then((m) => m.openReader({ work: j.workKey, chapter: j.chapterKey, release: placesOf(j)[j.place]?.release.id ?? j.release.id })); },
     page: (g) => `/manga/work/${encodeURIComponent(g.items[0].group)}`,
-    async openSite(site) { const j = mangaJobs().find((y) => y.error === 'needs-page' && sourceOf(y) === site); if (!j) return; const e = engine(); if (e) await e.openPage(site, placesOf(j)[j.place]?.url ?? ''); await siteOpened(site); },
+    async openSite(site) { const j = mangaJobs().find((y) => y.error === 'needs-page' && sourceOf(y) === site); if (!j) return; const e = engine(); if (e && !(await (await import('./manga/sitePage')).passSite({ id: site, name: names.get(site) ?? site, home: homes.get(site) ?? '' }, placesOf(j)[j.place]?.url ?? '', e))) return; await siteOpened(site); },
     siteName: (id) => names.get(id) ?? '',
     options: (e) => optionsSheet(e),
     free: freeSpace,

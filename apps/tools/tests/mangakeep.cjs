@@ -7,7 +7,7 @@ const file = zlib.gzipSync(Buffer.concat(Array.from({ length: 40 }, (_, i) => ra
 
 (async () => {
   const js = (await esbuild.build({ stdin: { contents: "export * as keep from './manga/keep'; export * as known from './manga/known'; export * as history from './manga/history'; export * as plan from './manga/backupPlan'; export * as bring from './manga/backupBring'; export * as out from './manga/mihonExport'; export * as library from './manga/library'; export * as profiles from './library/profiles';", resolveDir: path.join(__dirname, '..', 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M', logLevel: 'error', loader: { '.css': 'empty', '.woff2': 'empty', '.ttf': 'empty' } })).outputFiles[0].text;
-  const web = http.createServer((q, r) => { r.setHeader('content-type', q.url === '/m.js' ? 'text/javascript' : 'text/html'); r.end(q.url === '/m.js' ? js : '<!doctype html><script src="/m.js"></script>'); }).listen(0); const at = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
+  const web = http.createServer((q, r) => { r.setHeader('content-type', q.url === '/m.js' ? 'text/javascript' : 'text/html'); r.end(q.url === '/m.js' ? js : '<!doctype html><meta charset="utf-8"><script src="/m.js"></script>'); }).listen(0); const at = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
   try {
     const page = await br.newPage(); page.on('pageerror', (e) => ok('no error on the page', false, String(e))); await page.goto(at);
     const a = await page.evaluate(async (b64) => {

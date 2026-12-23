@@ -22,7 +22,7 @@ import { markWatched, progressBar, skeletonGrid, skeletonRows } from '../ui/card
 import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { netLoad, scope, reasonOf, failBlock, notice, restFor, refreshedOk, reaskIn, moreWaits, slowFault, SLOW_MS } from './animeNet';
 import { tabLine, oneLine, searchButton } from '../ui/phoneHeader';
-import { cached, keep, warmed, ready } from '../anime/listCache';
+import { cached, keep, warmed, ready, stale } from '../anime/listCache';
 import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
 import { hoverWarm } from '../anime/hoverWarm';
 import { putPlate } from '../ui/discover';
@@ -120,7 +120,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
     root.classList.toggle('dc-on', current === 'discover');
     idleCtl.abort(); idleCtl = new AbortController(); const ahead: (() => unknown)[] = [() => import('./animeEntry')];
     if (current !== 'discover') ahead.push(() => import('./animeDiscover').then((m) => m.prefetchDiscover()));
-    idleWarm(ahead, idleCtl.signal);
+    idleWarm(root, ahead, idleCtl.signal);
     if (current === 'discover') {
       part(import('./animeDiscover'), my, (m) => m.animeDiscover(body, { live: () => my === token, signal: sc.next(), retry: () => draw(), goTab: (k) => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); body.scrollTop = 0; } }));
     } else if (current === 'search') {
@@ -362,7 +362,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   // (The kept lists read into memory first — a moment, once a session —, so the tab is painted from them in one go.)
   if (warmed()) draw(); else { const was = token; drawChips(); body.replaceChildren(spinner()); void ready().then(() => { if (token === was) draw(); }); }
   // (Pulled down at the top: the open tab read again.)
-  const unPull = pullToRefresh(root, () => { const y = body.scrollTop; draw(); body.scrollTop = y; }, { scroller: () => body });
+  const unPull = pullToRefresh(root, () => { const y = body.scrollTop; stale(`${current}:`); if (current === 'discover') stale('list:'); draw(); body.scrollTop = y; }, { scroller: () => body });
   root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); find?.dispose(); };
   return root;
 }

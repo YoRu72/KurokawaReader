@@ -102,8 +102,11 @@ const away = (p) => p.mouse.move(5, 5);
       ok(`${tag}: a series link opens its page`, (await p.evaluate(() => location.hash)) === '#/tv/series/tt300005', await p.evaluate(() => location.hash));
       await p.goto(`${base}#/add?u=${encodeURIComponent('kurokawatools://title/anime/104')}`); await p.waitForFunction(() => location.hash.startsWith('#/anime/'), null, { timeout: 8000 }).catch(() => undefined);
       ok(`${tag}: an anime link opens its page`, (await p.evaluate(() => location.hash)) === '#/anime/104', await p.evaluate(() => location.hash));
+      // (Read over the page that is open: another place first, so that what opens is seen.)
+      await p.goto(`${base}#/downloads`); await p.waitForFunction(() => !document.querySelector('.anime-entry-view')); await p.evaluate(() => { window.__under = document.querySelector('#app > .view'); document.querySelectorAll('.toast').forEach((x) => x.remove()); });
       await p.goto(`${base}#/add?u=${encodeURIComponent('kurokawatools://title/anime/<script>')}`); await p.waitForTimeout(1200);
-      ok(`${tag}: a bad link is said so, nothing opened`, !(await p.evaluate(() => location.hash)).startsWith('#/anime/') && await p.evaluate(() => !!document.querySelector('.toast.error, .toast[data-kind=error], .toast')), await p.evaluate(() => location.hash));
+      const bad = await p.evaluate(() => ({ hash: location.hash, toast: !!document.querySelector('.toast'), same: !!window.__under && window.__under.isConnected, sheet: !!document.querySelector('.sheet') }));
+      ok(`${tag}: a bad link is said so, nothing opened`, bad.hash === '#/downloads' && bad.toast && bad.same && !bad.sheet, bad);
       // anime: without an account, then with one
       await p.goto(`${base}#/anime?tab=discover`); await p.waitForSelector('.dc-k-land .dc-land'); await p.waitForTimeout(500);
       r = await menuOf(p, '.dc-k-land >> nth=0 >> .dc-land >> nth=0');

@@ -24,7 +24,7 @@ import { offerUndo } from '../ui/undo';
 import { isRanked, heroRowsOf, arrange, isHidden, layout } from '../library/homeLayout';
 import { dedupeRows } from '../ui/rowDedupe';
 import { dedupeFranchises, franchiseKey } from '../anime/franchise';
-import { leftOut } from '../library/hideSeen';
+import { leftOut, whenBack } from '../library/hideSeen';
 import { homeMore } from '../anime/homeMore';
 import { newBadge, animeNewEps, animeResurfaces } from '../library/cwMore';
 import { framesFor } from '../library/cwFrames';
@@ -152,7 +152,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
   // made one, so its next season stands for it; a row left short has more of its list asked for — anime/homeMore.ts —;
   // a ranked row's numbers are the places in the whole list.)
   type Show = Anime & { sequel?: boolean }; let places: Partial<Record<RowKey, Map<string, number>>> = {};
-  const done = leftOut('anime'); const unseen = (xs: Show[]) => xs.filter((a) => !done(a));
+  let done = leftOut('anime'); const unseen = (xs: Show[]) => xs.filter((a) => !done(a));
   const oneEach = (k: RowKey, xs: Show[]) => dedupeFranchises(xs, k === 'trending' || k === 'airing');
   const more = homeMore({ adult, signal: o.signal, left: (k, xs) => out(oneEach(k, unseen(xs))), drawn: () => { if (lastData && o.live()) try { fillFrom(lastData); } catch { /* drawn as it was */ } } });
   /** A card's corner: its place when the row shows the numerals (each row's own look), else what the row says of it. */
@@ -195,15 +195,20 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     // (Nothing left of a row and more of it on the way: its placeholders, not a row that goes and comes back.)
     for (const x of titleRows) if (more.waits(x.key) && !rowOf(x.key).length) { x.r.el.hidden = false; x.r.loading(); }
   };
+  // (Come back to with one of its shows finished meanwhile: the hero and the rows filled again, in place.)
+  o.signal.addEventListener('abort', whenBack('anime', body, () => { if (!lastData || !o.live()) return; done = leftOut('anime'); try { fillFrom(lastData); } catch { /* as it was */ } }), { once: true });
   // (The rows placed once the page's rows and fillFrom exist: a layout change can draw them again at once.)
   layoutNow();
   // (H18d) The MyAnimeList list's rows, under Continue watching, when signed in there (views/animeMal.ts).
   if (malOn()) void import('./animeMal').then((m) => { if (o.signal.aborted) return; const mr = m.malRails({ live: o.live, signal: o.signal, goTab: o.goTab }); if (!mr.length) return; homeRows.splice(1, 0, ...mr); let at: HTMLElement = cont.el; for (const r of mr) { at.after(r.el); at = r.el; } layoutNow(); });
   void collectionRows().then((cr) => { if (o.signal.aborted || !cr.length) return; homeRows.splice(1, 0, ...cr); cr.forEach((r) => cont.el.after(r.el)); layoutNow(); });
   // (Signed in: «Recommended for you», from the list's shows — a module of its own, after the page. The list is asked
-  // for once, for this row and for «Continue watching».)
-  let listP: Promise<Anime[]> | null = null; const myShows = (): Promise<Anime[]> => (listP ??= al.myList(undefined, { signal: o.signal }).catch((e) => { listP = null; throw e; }));
-  if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(o.signal, myShows)).then((r) => { if (!r || o.signal.aborted) return; homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); }).catch(() => undefined);
+  // for once, for this row and for «Continue watching», and kept like the user's other lists: the page opened again a
+  // short while later does not ask, unless something was saved to the list since.)
+  const contKey = `list:${uid()}:cont`;
+  let listP: Promise<Anime[]> | null = null; const myShows = (): Promise<Anime[]> => (listP ??= (restFor(contKey) ? Promise.resolve(cached<Anime[]>(contKey)!.v)
+    : al.myList(undefined, { signal: o.signal }).then((xs) => { keep(contKey, xs); return xs; })).catch((e) => { listP = null; throw e; }));
+  if (al.linked()) void import('./animeForYou').then((m) => m.forYouRow(body, o.signal, myShows, (r) => { homeRows.splice(1, 0, r); cont.el.after(r.el); layoutNow(); })).catch(() => undefined);
   if (isPc()) body.append(customizeButton(() => homeLayoutSheet('anime', homeRows.map((r) => { const x = titleRows.find((y) => y.key === r.key); return { key: r.key, label: r.label, ...(x ? { titles: { ranked: x.ranked } } : {}) }; }), 'cont', layoutNow)));
   // (The page's own request: the last good page painted at once with the quiet «refreshing» mark; AniList asked without
   // waiting on a pause, the mirror beside it only when AniList is held, failed or slow (anilist.ts hybrid). A rate
@@ -277,7 +282,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     if (cards.length && o.live()) cont.fill(cards);
     let shown = cards.length;
     if (!al.linked()) { if (o.live()) { cont.fill(cards); markContSeen(shown > 0); } return; }
-    const ck = `cont:${al.user()?.id ?? 0}`; const keptList = cached<Anime[]>(ck)?.v;
+    const keptList = cached<Anime[]>(contKey)?.v;
     const fill = (items: Anime[]) => { const out = [...cards]; fillCont(items, out, had, gone, removed); shown = out.length; if (o.live()) cont.fill(out);
       // («New episodes»: from the list, the episodes aired past its progress since the show was last played here.)
       if (o.live()) newEps.show(items.filter((a) => a.entry?.status === 'CURRENT' || a.entry?.status === 'REPEATING').flatMap((a) => animeNewEps({ id: a.id, title: titleOf(a), image: customCover(a.id) ?? a.banner ?? a.cover, progress: a.entry!.progress, next: a.nextAiring ?? undefined }, lastAt.get(a.id) ?? 0))); };
@@ -286,7 +291,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     else if (!cards.length) window.setTimeout(() => { if (o.live() && cont.el.dataset.state === 'loading') cont.fill([]); }, al.scaled(SLOW_MS));
     const list = await myShows().catch(() => null); if (!o.live()) return;
     if (!list) { if (!shown) cont.fill([]); return; }
-    keep(ck, list); fill(list); markContSeen(shown > 0);
+    if (list !== keptList || !list.length) fill(list); markContSeen(shown > 0);
   })().catch(() => { if (o.live() && cont.el.dataset.state === 'loading') cont.el.hidden = true; });
   function fillCont(list: Anime[], cards: HTMLElement[], had: Set<number>, gone = new Set<number>(), removed: Record<string, number> = {}): void {
     if (!cwPrefs().nextUp) return;
