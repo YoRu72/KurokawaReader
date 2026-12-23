@@ -119,6 +119,8 @@ class EngineTest {
         assertEquals(FaultKind.NEEDS_PAGE, f.kind); assertEquals("${site.base}/api/popular?page=1&lang=en", f.url); assertEquals("Test/1.0", f.ua)
         assertEquals(1, site.asked.count { it.url.encodedPath == "/api/popular" }) // Asked once: nothing is tried on it.
         assertEquals(FaultKind.NEEDS_PAGE, fault { engine.search(4, "swallow", 1, null) }.kind)
+        site.other["/api/popular"] = { MockResponse.Builder().code(403).addHeader("Server", "ddos-guard").build() }
+        assertEquals(FaultKind.NEEDS_PAGE, fault { engine.popular(1, 1) }.kind)
         // An ordinary refusal is not a check.
         site.other["/api/popular"] = { MockResponse(code = 403) }
         assertEquals(FaultKind.SOURCE_ERROR, fault { engine.popular(1, 1) }.kind)

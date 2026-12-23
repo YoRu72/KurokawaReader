@@ -31,8 +31,13 @@ class CloudflareInterceptor(private val refusals: Refusals) : Interceptor {
     companion object {
         private val SERVERS = setOf("cloudflare", "cloudflare-nginx")
 
-        /** The mark the service documents for telling its check from the site's own answer. */
-        fun isCheck(response: Response): Boolean =
-            response.header("cf-mitigated").equals("challenge", ignoreCase = true) && response.header("Server")?.lowercase() in SERVERS
+        /**
+         * The first service documents a mark that tells its check from the site's own answer. The other has none: what it
+         * refuses is shown too, and the reader sees whether there is something to pass.
+         */
+        fun isCheck(response: Response): Boolean {
+            val server = response.header("Server")?.lowercase()
+            return (server in SERVERS && response.header("cf-mitigated").equals("challenge", ignoreCase = true)) || (server == "ddos-guard" && response.code == 403)
+        }
     }
 }
