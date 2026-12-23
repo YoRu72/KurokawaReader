@@ -70,6 +70,8 @@ html.pc:not([data-menu='rail']) .nav-rail .rail-fab:focus-visible { outline: 2px
 
 /* ---------- the title bar: the frame's tone; the title, its count beside it, the tools in one group ---------- */
 html.pc:not([data-menu='rail']) .view > .topbar { height: var(--desk-top); background: var(--desk-frame); box-shadow: none; }
+/* (A page scrolled under it: the edge every header has, styles/base.css.) */
+html.pc:not([data-menu='rail']) .view > .topbar.scrolled { box-shadow: 0 1px 0 var(--md-outline-variant); }
 html.pc:not([data-glass]):not([data-menu='rail']) .view > .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (Glass: the bar frosted over the theme's own backdrop, as everywhere in glass.) */
 html.pc[data-glass]:not([data-menu='rail']) .view > .topbar { background: transparent; }
