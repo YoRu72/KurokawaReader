@@ -3,6 +3,7 @@
 import { applyDocumentLang, getLang, loadLang, t } from '../../src/i18n';
 import { h } from '../../src/ui/dom';
 import { wireBack, wirePcBack } from '../../src/ui/backnav';
+import { wireScrollEdges } from '../../src/ui/scrollEdge';
 import { onRoute } from '../../src/router';
 import { addCategory, libraryPort } from '../../src/manga/library';
 import { infoKey, infoOf, knownKey } from '../../src/manga/known';
@@ -32,7 +33,7 @@ async function seed(s: Seed): Promise<void> {
   await keep().write(ops);
 }
 void (async () => {
-  const pc = new URLSearchParams(location.search).has('pc'); document.documentElement.classList.toggle('pc', pc); await loadLang(getLang()); applyDocumentLang(); wireBack(); wirePcBack(); setMangaPrefs({ languages: ['en', 'ar'] });
+  const pc = new URLSearchParams(location.search).has('pc'); document.documentElement.classList.toggle('pc', pc); await loadLang(getLang()); applyDocumentLang(); wireBack(); wirePcBack(); wireScrollEdges(); setMangaPrefs({ languages: ['en', 'ar'] });
   if (w.__seed && !libraryPort.all().length) await seed(w.__seed);
   const app = h('div', { id: 'app' }); document.body.append(app); let off: (() => void) | null = null;
   const show = (): void => {
