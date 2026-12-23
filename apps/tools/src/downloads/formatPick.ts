@@ -19,11 +19,16 @@ const FAMILIES = Object.keys(FAMILY) as CodecFamily[];
 /** A picture any phone shows without a hardware decoder's help. */
 const EASY = 1920;
 
-export interface Want { height: number; container: 'mp4' | 'mkv' | 'webm'; codec: 'compat' | 'small'; fps60: boolean }
+export interface Want { height: number; container: 'mp4' | 'mkv' | 'webm'; codec: 'compat' | 'small'; fps60: boolean; /** HDR taken when the page has it (else ordinary colours: HDR looks grey on a screen without it). */ hdr?: boolean; /** «Small file»: at this height the picture that weighs least, in a codec this device has a decoder for. */ least?: boolean }
 /** What `-f` and `-S` say for a video choice. A height that was chosen is that height; «Best» (0) is the tallest picture
  *  this device plays (`res` first: without it the codec won over the size, and «Best» ended at 1080p). */
 export function videoPlan(o: Want, device?: DeviceVideo | null): Plan {
-  const sort = [o.height ? `res:${o.height}` : 'res', o.fps60 ? 'fps' : 'fps:30'];
+  const sort = [o.height ? `res:${o.height}` : 'res', o.fps60 ? 'fps' : 'fps:30', o.hdr ? 'hdr' : 'hdr:SDR'];
+  if (o.least) {
+    // (The picture's weight alone, `+vbr`: the sound stays the good one — the lightest of a page is a telephone's.)
+    const none = device ? FAMILIES.filter((f) => !(device[f] ?? 0)) : [];
+    return { sort: [...sort, '+vbr', o.container === 'webm' ? 'acodec:opus' : 'acodec:m4a'], levels: none.length && none.length < FAMILIES.length ? [{ not: none, side: EASY }] : [] };
+  }
   if (o.container === 'webm') sort.push(o.codec === 'small' ? 'vcodec:av01' : 'vcodec:vp9', 'acodec:opus');
   else sort.push(o.codec === 'small' ? 'vcodec:av01' : 'vcodec:h264', o.codec === 'small' ? 'acodec:opus' : 'acodec:m4a');
   const levels: Plan['levels'] = [];
@@ -41,6 +46,12 @@ export function videoPlan(o: Want, device?: DeviceVideo | null): Plan {
     }
   }
   return { sort, levels };
+}
+/** The very streams shown, asked for by their ids; a second read of the page may name them otherwise — then the plan's own order takes over. */
+export function exactOf(g: { video?: Stream; audio?: Stream } | null | undefined): string {
+  const at = (kind: string, s: Stream) => `${kind}[format_id='${s.id}']`; const ids = [g?.video, g?.audio].filter((x): x is Stream => !!x);
+  if (!g || !ids.length || ids.some((s) => !/^[\w.+:-]{1,80}$/.test(s.id))) return '';
+  return g.video && g.audio ? `${at('bv*', g.video)}+${at('ba', g.audio)}/` : `${at('b*', ids[0])}/`;
 }
 /** The plan as yt-dlp's `-f`. */
 export function formatOf(p: Plan): string {
@@ -96,6 +107,12 @@ function compare(user: string[], site: string[]): (a: Stream, b: Stream) => numb
 }
 
 export interface Picked { video?: Stream; audio?: Stream; /** The short side: 1080 for 1920×1080, and for an upright 1080×1920. */ height: number; fps?: number; /** Bytes, when the page tells them for every part. */ size?: number }
+/** A choice's bytes: what the page tells, else bitrate × length (`about`); none when it says neither. */
+export function weigh(g: Picked | null, seconds?: number): { bytes: number; about: boolean } | null {
+  const parts = g ? [g.video, g.audio].filter((x): x is Stream => !!x) : []; if (!parts.length) return null; let sum = 0; let about = false;
+  for (const s of parts) { if (s.size) { sum += s.size; continue; } about = true; const n = s.about || (s.tbr && seconds ? Math.round(s.tbr * 125 * seconds) : 0); if (!n) return null; sum += n; }
+  return { bytes: sum, about };
+}
 const bytes = (s: Stream | undefined): number => (s ? s.size ?? s.about ?? 0 : 0);
 export const shortSide = (s: { w?: number; h?: number } | undefined): number => (s ? Math.min(...[s.w, s.h].filter((x): x is number => !!x)) || 0 : 0);
 const finite = (n: number) => (Number.isFinite(n) ? n : 0);

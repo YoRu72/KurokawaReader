@@ -265,7 +265,7 @@ async function settingsGroup(br, port, lang, kind) {
 /** The ids of the app's sources (read from its definitions: their names are never written here). */
 let SOURCE_IDS = [];
 (async () => {
-  { const out = require('esbuild').buildSync({ stdin: { contents: "export { SOURCES } from './sources';", resolveDir: path.join(__dirname, '..', 'src', 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); SOURCE_IDS = m.exports.SOURCES.map((d) => d.id); }
+  { const out = require('esbuild').buildSync({ stdin: { contents: "export { SOURCES } from '../../../../../shared/font-ts/sources';", resolveDir: path.join(__dirname, '..', 'src', 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } }); const m = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require); SOURCE_IDS = m.exports.SOURCES.map((d) => d.id); }
   const web = serve().listen(0); const port = web.address().port; const br = await chromium.launch();
   for (const lang of LANGS) for (const kind of KINDS) { await player(br, port, lang, kind); await settingsGroup(br, port, lang, kind); }
   await br.close(); web.close();

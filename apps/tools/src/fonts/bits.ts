@@ -1,9 +1,9 @@
 // The small pieces the parts of the Fonts page are made of: the framed search field, the user's sample line, a sample
 // drawn in its font, a font's menu, the button that uses it.
-import { h, icon, iconButton, openSheet, toast } from '../ui/dom';
+import { h, icon, iconButton, keepEvent, openSheet, toast } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import type { ShelfFont } from '../player/fontNet/shelf';
-import type { ScriptName } from '../player/fontNet/facts';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
 import { faceAttrs } from './faces';
 import { lineFor, typed, type Samples, type Written } from './samples';
 import { faceOf, isDamaged, type Family } from './families';
@@ -55,7 +55,7 @@ export async function removeFamily(c: Ctx, l: ShelfFont[], name: string): Promis
 
 /** Everything that can be done with a font, in a small menu at the pointer (a sheet's rows on a phone). */
 export async function familyMenu(c: Ctx, f: Family, e: Event, o: { select?: () => void; opened?: boolean } = {}): Promise<void> {
-  const own = f.files.filter((x) => x.id); const use = A.usesOf(f); const at = c.mode === 'windows' ? await A.installedOf(own) : []; const path = f.files.find((x) => x.path)?.path;
+  keepEvent(e); const own = f.files.filter((x) => x.id); const use = A.usesOf(f); const at = c.mode === 'windows' ? await A.installedOf(own) : []; const path = f.files.find((x) => x.path)?.path;
   const { menuCards } = await import('../views/menuCards'); const m = openSheet(f.name, t('close'), { stack: true, at: e, menu: true }); m.el.classList.add('fp-menu'); const M = menuCards(m);
   const first = M.card(); if (!o.opened) first.row('eye', t('open'), () => c.open({ key: f.key }), { act: 'fp-open' });
   if (!o.opened && !f.damaged) {

@@ -126,7 +126,7 @@ const BASE = `(() => { const pr = document.createElement('i'); pr.style.cssText 
         ok(`${tag}: what was watched is out of the rows and the hero; a series begun stays; the numbers stay the titles' own`, a.first.join() === 'tt300002,tt300003,tt300004' && a.badge === '#3' && a.hero.length > 2 && !a.hero.some((k) => k === 'tt300000' || k === 'tt300001' || k.startsWith('tt31')), a);
         ok(`${tag}: a row with nothing left is not shown`, a.films.every((x) => !x), a.films);
         await p.click('.dc-rail[data-row="series:top"] .dc-land >> nth=0', { button: 'right' }); await p.waitForSelector('.lib-menu'); await p.waitForFunction(() => !document.querySelector('.lib-menu-wait'));
-        await p.locator('.lib-menu [role="menuitem"], .lib-menu button').filter({ hasText: lang === 'ar' ? /كمُشاهَد/ : /mark all watched/i }).first().click(); await land('.dc-land.kc-watched-on'); const b = await see();
+        await p.locator('.lib-menu [role="menuitem"], .lib-menu button').filter({ hasText: lang === 'ar' ? /كمشاهَد/ : /mark all watched/i }).first().click(); await land('.dc-land.kc-watched-on'); const b = await see();
         ok(`${tag}: marked from its card, a title keeps its place, with its mark`, b.first[0] === 'tt300002' && b.marked, b);
         await p.evaluate(() => { location.hash = '#/tv?tab=browse'; }); await p.waitForFunction(() => !document.querySelector('.dc-rail[data-row="series:top"]')); await p.evaluate(() => { location.hash = '#/tv?tab=discover'; }); await land(); const c = await see();
         ok(`${tag}: …and is gone the next time the page is drawn`, c.first[0] === 'tt300003' && c.badge === '#4' && c.hero.length > 2 && !c.hero.includes('tt300002'), c);

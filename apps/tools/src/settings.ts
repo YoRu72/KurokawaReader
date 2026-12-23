@@ -237,7 +237,7 @@ export interface Settings {
   spoilerParts?: { thumb?: boolean; title?: boolean; desc?: boolean; skipNext?: boolean };
   /** Episode lists oldest or newest first (anime and series pages). */
   epSort?: 'oldest' | 'newest';
-  /** An episode list opened at the next episode to watch (on unless turned off). */
+  /** An episode list opened at the next episode to watch (off unless turned on). */
   epAutoScroll?: boolean;
   /** Where an episode's note goes when Send is pressed on AniList: an activity, the list entry's notes, or nowhere. */
   animeNotesMode?: 'local' | 'activity' | 'notes';

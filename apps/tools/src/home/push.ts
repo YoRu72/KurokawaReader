@@ -25,7 +25,7 @@ async function gather(): Promise<{ part: TileItem[]; next: TileItem[]; today: Ti
   const part = half.map((m): TileItem => ({ show: showOf(m), season: m.season, episode: m.episode, title: m.show ?? '', sub: [label(showOf(m), m.season, m.episode), t('timeLeft', { t: countMinutes(Math.max(1, Math.round((m.duration - m.pos) / 60))) })].filter(Boolean).join(' · '), pic: pics.get(m.key) ?? m.cover, pct: Math.round((m.pos / m.duration) * 100) }));
   const next: TileItem[] = []; const today: TileToday[] = []; const done = es.filter((x) => x.kind === 'next').map((x) => x.m); const now = Date.now() / 1000;
   const [{ onDevice }, L, al, { titleOf }] = await Promise.all([import('../local/onDevice'), import('../anime/listCache'), import('../anilist'), import('../views/anime')]); await L.ready().catch(() => undefined);
-  const dev = await onDevice({ quick: true }).catch(() => []); const list = al.linked() ? L.cached<import('../anilist').Anime[]>(`cont:${al.user()?.id ?? 0}`)?.v ?? [] : [];
+  const dev = await onDevice({ quick: true }).catch(() => []); const list = al.linked() ? L.cached<import('../anilist').Anime[]>(`list:${al.user()?.id ?? 0}:cont`)?.v ?? [] : [];
   for (const m of done) {
     const show = showOf(m); const here = dev.filter((e) => e.show === show && !e.watched && (m.anilistId ? (e.episode ?? 0) > (m.episode ?? 0) : (e.season ?? 1) > (m.season ?? 1) || ((e.season ?? 1) === (m.season ?? 1) && (e.episode ?? 0) > (m.episode ?? 0)))).sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || (a.episode ?? 0) - (b.episode ?? 0))[0];
     if (here) { next.push({ show, season: here.season, episode: here.episode, title: m.show ?? here.title, sub: label(show, here.season, here.episode), pic: m.cover ?? here.cover }); continue; }

@@ -17,6 +17,9 @@ const page = (): string => wifiPage({ lang: getLang(), rtl: getLang() === 'ar', 
 /** A folder as the user knows it: without the phone's /storage/emulated/0/. */
 const dirText = (d: string): string => d.replace(/^\/storage\/emulated\/\d+\//, '').replace(/^\\\\\?\\/, '');
 
+/** The most files one share takes (KtShareServer.java, sharelogic.rs FILES_MAX): the rest is left out, which is said. */
+const FILES_MAX = 5000;
+
 let shown: (() => void) | null = null;
 
 export async function wifiSheet(items: ShareItem[]): Promise<void> {
@@ -41,17 +44,17 @@ export async function wifiSheet(items: ShareItem[]): Promise<void> {
       if (gone) { if (!s.running) return; toast(t('wifiSendGoesOn'), 'info', 5000, { label: t('wifiSendStop'), run: () => void a.shareWifiStop() }); return; }
       if (!s.url) { await a.shareWifiStop().catch(() => undefined); fail(t('wifiShareNoNetwork')); return; }
       show(s);
-    } catch (e) { const m = String((e as Error)?.message ?? e); if (!gone) fail(/no files/.test(m) ? t('wifiSendCant') : m); }
+    } catch (e) { const m = String((e as Error)?.message ?? e); if (gone) return; if (add && /ended/.test(m)) { await start(list); return; } /* (it stopped meanwhile: a new one of them) */ fail(/no files/.test(m) ? t('wifiSendCant') : m); }
   };
   const ended = (s: WifiShare | null) => { fail(s?.idle ? t('wifiSendEndedIdle') : t('wifiSendEnded')); if (items.length) sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn primary', onclick: () => void start() }, icon('wifi'), t('wifiSendAgain'))); };
 
   const show = (first: WifiShare, fresh: ShareItem[] = []) => {
     live = true; const url = first.url ?? '';
     const qr = h('div', { class: 'qr-box' }); if (url) qr.innerHTML = qrSvg(url, 208);
-    const files = h('p', { class: 'ws-line' }), stat = h('p', { class: 'ws-line ws-dim' });
+    const files = h('p', { class: 'ws-line' }), most = h('p', { class: 'ws-line ws-dim', hidden: true }, t('wifiSendMost', { n: localDigits(FILES_MAX) })), stat = h('p', { class: 'ws-line ws-dim' });
     const sw = h('input', { type: 'checkbox', role: 'switch', checked: first.upload, onchange: () => { const on = sw.checked; void a.shareWifi({ upload: on }).then((s) => { sw.checked = s.upload; }, () => { sw.checked = !on; }); } }) as HTMLInputElement;
     const paint = (s: WifiShare) => {
-      files.textContent = t('wifiSendFiles', { n: localDigits(s.files), size: formatBytes(s.bytes) });
+      files.textContent = t('wifiSendFiles', { n: localDigits(s.files), size: formatBytes(s.bytes) }); most.hidden = s.files < FILES_MAX;
       stat.textContent = t('wifiSendStats', { n: localDigits(s.hits), sent: formatBytes(s.sent) }) + (s.got ? ` · ${t('wifiSendNoteGot', { n: localDigits(s.got) })}` : '');
     };
     paint(first);
@@ -60,7 +63,7 @@ export async function wifiSheet(items: ShareItem[]): Promise<void> {
     sh.body.replaceChildren(...(other ? [other] : []), ...(url ? [
       h('p', { class: 'hint' }, t('wifiSendHint')), qr,
       h('button', { type: 'button', class: 'ws-url', title: t('copyLink'), 'aria-label': `${t('copyLink')}: ${url}`, onclick: () => void navigator.clipboard?.writeText(url).then(() => toast(t('copied')), () => undefined) }, h('code', { dir: 'ltr' }, url.replace(/[^/]*\/$/, ''), h('wbr'), /[^/]*\/$/.exec(url)?.[0] ?? ''), icon('copy')),
-    ] : [h('p', { class: 'hint' }, t('wifiShareNoNetwork'))]), files, stat,
+    ] : [h('p', { class: 'hint' }, t('wifiShareNoNetwork'))]), files, most, stat,
       h('label', { class: 'switch-row ws-up' }, h('span', null, t('wifiSendUpload'), h('small', { class: 'src' }, t('wifiSendUploadHint'), ' ', h('bdi', { dir: 'ltr' }, dirText(first.into)))), sw));
     sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn primary', onclick: () => { live = false; sh.close(); void a.shareWifiStop().then(() => toast(t('wifiSendEnded')), () => undefined); } }, icon('close'), t('wifiShareStop')));
     clearInterval(timer); timer = window.setInterval(async () => { const s = await a.shareWifiStatus().catch(() => null); if (!s || gone || !live) return; if (!s.running) { ended(s); return; } paint(s); }, 1500);

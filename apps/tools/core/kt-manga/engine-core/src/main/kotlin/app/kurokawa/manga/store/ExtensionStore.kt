@@ -66,6 +66,9 @@ class ExtensionStore(
     /** Files that were not what their key had signed, and when: every question would fetch them again otherwise. */
     private val unsigned = HashMap<String, Long>()
 
+    /** The lists are asked for anew by hand: a file that was not as it should be may have been put right. */
+    fun lookAgain() = synchronized(unsigned) { unsigned.clear() }
+
     init {
         dir.mkdirs()
         dir.listFiles().orEmpty().forEach { d -> d.listFiles().orEmpty().filter { it.name.endsWith(".part") || isPast(it) }.forEach { it.drop() } }

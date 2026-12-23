@@ -1,4 +1,4 @@
-// Settings → Notifications: the list of release alerts (with its badge), and «Send to Discord or Telegram» — the user's
+// Settings → Updates and notifications: «Send to Discord or Telegram» — the user's
 // own Discord webhook address, or a Telegram bot's token and chat id (tv/webhooks.ts); off until one is entered, each
 // with «Send a test». Loaded with the card.
 import { h, icon, toast } from '../ui/dom';
@@ -8,7 +8,7 @@ import { getSettings } from '../settings';
 const row = (label: string, control: Node, hint?: string | Node) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 
 export async function notificationRows(): Promise<HTMLElement> {
-  const W = await import('../tv/webhooks'); const M = await import('./alertsManager');
+  const W = await import('../tv/webhooks');
   const box = h('div', { class: 'hook-rows' });
   // (Built once and updated in place: a redraw would take the focus from the next field while typing.)
   const state = (): HTMLElement => h('span', { class: 'hook-state' });
@@ -27,7 +27,6 @@ export async function notificationRows(): Promise<HTMLElement> {
   };
   const draw = (): void => {
     box.replaceChildren(
-      row(t('alertsTitle'), (() => { const b = M.alertsBell(); b.classList.add('row-go'); return b; })(), t('alertsHint')),
       h('h4', { class: 'hook-head' }, t('webhookSection')), h('p', { class: 'hint' }, t('webhookHint')),
       row(t('webhookDiscord'), input('discord', 'url', 'https://discord.com/api/webhooks/…'), dState),
       h('div', { class: 'row-actions hook-actions' }, dTest),

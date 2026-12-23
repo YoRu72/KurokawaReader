@@ -3,7 +3,7 @@
 // Settings → Player → Subtitles (the switch, the sources in order, Wi-Fi only on a phone, the
 // fetched fonts and their size). Loaded only when one of them opens; nothing here is in the start-up code. The engine's
 // states come through subscribe(); each screen lets go of its listeners when it closes.
-import { h, icon, iconButton, openSheet, toast } from '../../ui/dom';
+import { h, icon, iconButton, keepEvent, openSheet, toast } from '../../ui/dom';
 import { t, localDigits, formatBytes } from '../../i18n';
 import { getSettings, updateSettings } from '../../settings';
 import { fontRowsOf, foundOf, fontLabel, type FontPlace, type FontReport } from '../fontResolve';
@@ -105,7 +105,7 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
   const check = async (name: string, host: string) => { await (await import('../../fonts/check')).passCheck(host, name, () => others(name)); };
   // (What the user may say of a row, without leaving the video — the Fonts page's own choices, fonts/pick.ts.)
   const saying = async (x: { name: string; place: FontPlace; chosen?: string; like?: string }, kept: StoredFont | undefined, e: Event) => {
-    const P = await import('../../fonts/pick'); const choice = Ch.choiceFor(x.name); const missing = x.place === 'missing'; const text = o.text?.(); const opts = { letters: text ? (await import('./normalise')).lettersOf(text, x.name) ?? undefined : undefined, done: () => soon() };
+    keepEvent(e); const P = await import('../../fonts/pick'); const choice = Ch.choiceFor(x.name); const missing = x.place === 'missing'; const text = o.text?.(); const opts = { letters: text ? (await import('../../../../../shared/font-ts/normalise')).lettersOf(text, x.name) ?? undefined : undefined, done: () => soon() };
     const { menuCards } = await import('../../views/menuCards'); const m = openSheet(x.name, t('close'), { stack: true, at: e, menu: true }); m.el.classList.add('kt-fn-menu'); const M = menuCards(m);
     const [say, file, end] = [M.card(), M.card(), M.card()]; const into = (c: typeof say, danger = false) => (ic: string, label: string, act: string, run: () => unknown): void => void c.row(ic, label, () => void run(), { act, danger }); const row = into(say);
     if (choice) row('undo', t('fpTakeBack'), 'fp-c-back', () => P.takeBack(x.name, opts.done));

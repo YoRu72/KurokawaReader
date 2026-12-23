@@ -61,6 +61,9 @@ export function coverFor(list: readonly Cover[], volume: string | null, o: { lan
   for (const l of [...(o.langs ?? []), ...(o.origin ? [o.origin] : [])]) for (const near of [2, 1]) { const hit = from.find((c) => langMatch(c.lang, l) === near); if (hit) return hit; }
   return from[0];
 }
+const nth = (v: string): number => (Number.isNaN(Number(v)) ? 1e6 : Number(v));
+/** The volumes there are pictures of, in order. (A picture of one chapter carries the chapter's number, not a volume's.) */
+export const volumesIn = (list: readonly Pick<Cover, 'volume' | 'kind'>[]): string[] => [...new Set(list.filter((c) => c.kind !== 'chapter').map((c) => c.volume).filter((v): v is string => !!v))].sort((a, b) => nth(a) - nth(b));
 export interface CoversOut { covers: Cover[]; /** Catalogues that could not be asked: there may be more. */ failed: string[] }
 /** Every cover the catalogues have of a work. `onPart`: told as soon as one of them has answered; `both`: MangaDex and
  *  MangaBaka have, and only the databases of moreVoices.ts may still add volumes that neither of them has. */

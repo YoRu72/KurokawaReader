@@ -38,6 +38,12 @@ const load = (f) => { const out = path.join(dir, path.basename(f) + '.cjs'); bui
   ok('six kept from before: the first five', N.phoneSplit(s(['files', 'settings', 'anime', 'tv', 'downloads', 'subs']), places).main.length === 5);
   ok('one of three gone with its add-on: the next stands in', ids(N.phoneSplit(s(['tv', 'files', 'downloads']), places.filter((p) => p[0] !== 'tv')))[0] === 'files,downloads,search');
   ok('few places: all on the bar, no menu', N.phoneSplit({ addons: [] }, N.navPlacesAll({ addons: ['anime', 'files'] })) === null);
+  // (Few places, arranged: his order stands, what he put in the menu stays there, what came since is on the bar.)
+  { const few = N.navPlacesAll({ addons: ['anime', 'files'] }); const sp = (navMain, navOrder) => ids(N.phoneSplit({ addons: [], navMain, navOrder }, few));
+    ok('five places, one dragged into the menu: it stays there', JSON.stringify(sp(['downloads', 'search', 'files', 'settings'], ['downloads', 'search', 'files', 'settings', 'anime'])) === '["downloads,search,files,settings","anime"]', sp(['downloads', 'search', 'files', 'settings'], ['downloads', 'search', 'files', 'settings', 'anime']));
+    ok('five places in another order, none in the menu', JSON.stringify(sp(['settings', 'files', 'downloads', 'search', 'anime'], ['settings', 'files', 'downloads', 'search', 'anime'])) === '["settings,files,downloads,search,anime",""]');
+    ok('a place that came since stands on the bar', JSON.stringify(sp(['files', 'downloads', 'settings'], ['files', 'downloads', 'settings'])) === '["files,downloads,settings,search,anime",""]');
+    ok('never fewer than three on the bar', sp(['files'], few.map((x) => x[0]))[0].split(',').length === 3); }
   const mv = (b, m, k, to) => { const r = N.barMove(b.split(''), m.split(''), k, to); return `${r.bar.join('')}|${r.menu.join('')}`; };
   ok('dragged within the bar', mv('abcd', 'ef', 'd', 0) === 'dabc|ef');
   ok('dragged into the bar, and out of it', mv('abcd', 'ef', 'e', 1) === 'aebcd|f' && mv('abcd', 'ef', 'a', 5) === 'bcd|eaf', [mv('abcd', 'ef', 'e', 1), mv('abcd', 'ef', 'a', 5)]);
@@ -56,6 +62,7 @@ const load = (f) => { const out = path.join(dir, path.basename(f) + '.cjs'); bui
   const go = [...xml.matchAll(/android:data="kurokawatools:\/\/go\/(\w+)"/g)].map((m) => m[1]); const taken = /matches\("\/\(([\w|]+)\)"\)/.exec(main)?.[1].split('|');
   ok('four places, each one the app takes', go.length === 4 && go.every((g) => taken?.includes(g)) && new RegExp(`\\^\\\\/\\(${taken.join('\\|')}\\)\\$`).test(fs.readFileSync(path.join(T, 'src/main.ts'), 'utf8')), { go, taken });
   ok('each with a picture and a name in the five languages', go.every((g) => fs.existsSync(path.join(res, `drawable/kt_go_${g}.xml`)) && ['', '-ar', '-ja', '-ko', '-zh'].every((l) => new RegExp(`name="kt_go_${g}">[^<]{2,}<`).test(fs.readFileSync(path.join(res, `values${l}/kt_shortcuts.xml`), 'utf8')))));
+  ok('a page that crashed is not where the start goes by itself', /revived = savedInstanceState != null && !\(renderGoneAt > 0 && renderGoneCrash\);/.test(main));
   const M = await import(path.join(T, 'native/android/manifest.mjs')); const base = '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:icon="x"><activity android:name=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" />\n </intent-filter></activity></application></manifest>';
   const once = M.patchManifest(base); ok('named on the launcher\'s activity, once', (once.match(/android\.app\.shortcuts/g) ?? []).length === 1 && once.indexOf('android.app.shortcuts') < once.indexOf('</activity>') && (M.patchManifest(once).match(/android\.app\.shortcuts/g) ?? []).length === 1);
   fs.rmSync(dir, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

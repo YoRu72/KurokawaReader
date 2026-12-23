@@ -9,6 +9,7 @@
 // source shows by its own list that nothing came is not asked for; a finished series is still asked for until its
 // translation is finished too; a first look only learns what is there; a chapter is told once, whoever brings it.
 import { infosFor } from './adopt';
+import { bellOf, joinDue, official, sort, type DueRow } from './bell';
 import type { SourceList, ChapterTable } from './chapters';
 import { buildChapters, oneshot } from './chapters';
 import { inParts, partOfRef, partsKept, partsKnown } from './partPlace';
@@ -20,6 +21,7 @@ import { choice, keep, obj, oneOf, strings, type Keep, type LibraryPort, type Op
 import { chaptersIn, counted, infoKey, isRead, joinKnown, knownKey, marksIn, tidy, toKnown, unsaid, type KnownChapter, type WorkInfo } from './known';
 import { langMatch } from './lang';
 import { heardIds, heardList, idsQuiet, judged, looked, readList, type Heard, type Ids, type Sig } from './latest';
+import { sourceMarks } from './releaseMarks';
 import { shownTitle } from './titles';
 import type { ChapterKey, ChapterRow, Lang, LibraryEntry, Release, SourceRef, Work } from './types';
 import { dayOf, dayStart, expectNext, inCategories, liveCats, notYet, type InOut } from './upcoming';
@@ -129,12 +131,12 @@ export type Said = Record<ChapterKey, [day: number, lang: Lang]>;
 const SAID_MAX = 300; export const saidKey = (work: string): string => `told:${work}`;
 /** What of a work is found and not told yet: written together with what is known of it, so that neither is there without
  *  the other whenever the app is closed; whoever tells it takes it away. `work`: one that is not in the library. */
-export interface Due { at: number; rows: LogRow[]; wishes: Wish[]; work?: Work }
+export interface Due { at: number; rows: DueRow[]; wishes: Wish[]; work?: Work }
 export const dueKey = (work: string): string => `due:${work}`;
 export const dues = (k: Keep = keep()): Promise<Map<string, Due>> => k.many<Due>('due:');
 
 interface Lists { lists: SourceList[]; failed: string[]; /** Every place it has was asked, and answered. */ all: boolean; /** It moved after this moment, as a list says. */ since?: number }
-export interface Learned { known: KnownChapter[]; info: WorkInfo; rows: LogRow[]; /** Told before in another language: only its row in Updates changes. */ now: LogRow[]; told: Wish[]; said: Said }
+export interface Learned { known: KnownChapter[]; info: WorkInfo; rows: LogRow[]; /** Told before in another language: only its row in Updates changes. */ now: LogRow[]; told: Wish[]; said: Said; /** To be told, or only downloaded, by his choice for the work. */ due: DueRow[] }
 /** The language a work is read in, as far as its chapters say: his own word for it, else the first of his that has it, unless
  *  a later one is well ahead. */
 function ownLang(c: Candidate, old: readonly KnownChapter[], langs: readonly Lang[]): Lang {
@@ -142,7 +144,7 @@ function ownLang(c: Candidate, old: readonly KnownChapter[], langs: readonly Lan
 }
 /** What the answers mean for one work: its chapters as they are known now, and what of them is news. */
 export function learn(c: Candidate, x: Lists, old: readonly KnownChapter[], langs: readonly Lang[], now: number, before: Said = {}): Learned {
-  const lists = listsShown(c.work, x.lists); if (x.lists.length && !lists.length) return { known: [...old], info: c.info, rows: [], now: [], told: [], said: before };
+  const lists = listsShown(c.work, x.lists); if (x.lists.length && !lists.length) return { known: [...old], info: c.info, rows: [], now: [], told: [], said: before, due: [] };
   const table: ChapterTable = buildChapters({ lists, resets: c.work.resetsPerVolume, oneshot: oneshot(c.work), languages: langs, parts: partsKnown(c.work) }); const marks = marksIn(c.entry?.readKeys ?? []); const fresh = toKnown(table.rows, table.volumes, now, c.info.groupsOut);
   const keepKeys = new Set<ChapterKey>([...(c.info.marks ?? []), ...(c.entry?.readKeys ?? [])]); const known = joinKnown(old, fresh, x.all && !x.failed.length, keepKeys);
   const rank = (ls: readonly Lang[]): number => { let b = langs.length; for (const l of ls) langs.forEach((w, i) => { if (i < b && langMatch(l, w) > 0) b = i; }); return b; };
@@ -151,31 +153,34 @@ export function learn(c: Candidate, x: Lists, old: readonly KnownChapter[], lang
   const named = [...old, ...fresh].some((k) => rank(k.l) < langs.length); const mayRead = (ls: readonly Lang[]): boolean => rank(ls) < langs.length || (!named && unsaid(ls));
   const reads = ownLang(c, old, langs), own = (ls: readonly Lang[]): boolean => unsaid(ls) || ls.some((l) => langMatch(l, reads) > 0);
   // (Another language of his speaks only where the one it is read in has said nothing for two months.)
-  const silent = !old.some((k) => own(k.l) && now - (k.at ?? k.f) < HOW.silent * DAY);
+  const silent = !old.some((k) => own(k.l) && now - (k.at ?? k.f) < HOW.silent * DAY), bell = bellOf(c.info), far = new Set<ChapterKey>(), after = (c.info.checkedAt ?? 0) - HOW.just * DAY;
   const was = new Map(old.map((k) => [k.k, k])), topOf = (f: (ls: readonly Lang[]) => boolean): number => Math.max(-1, ...old.filter((k) => k.n !== undefined && f(k.l)).map((k) => k.n!)), top = { own: topOf(own), any: topOf(mayRead) }; const from0 = c.info.from ?? {};
   const byKey = new Map<ChapterKey, ChapterRow>([...table.rows, ...table.volumes].map((r) => [r.key, r])); const rows: LogRow[] = [], again: LogRow[] = [], joined: LogRow[] = []; const out = new Set(c.info.groupsOut);
   const offered = (row: ChapterRow): Release[] => [...row.releases, ...(row.parts ?? []).flatMap((p) => p.releases)].filter((q) => q.access !== 'gone' && !(q.groups.length && q.groups.every((g) => out.has(g)))).sort((a, b) => Number(own([b.lang])) - Number(own([a.lang])) || rank([a.lang]) - rank([b.lang]));
+  // (Who waits for the official ones hears of those in any language of his.)
+  const off: Parameters<typeof sort>[0]['off'] = new Map(bell !== 'official' ? [] : fresh.flatMap((k) => { const row = byKey.get(k.k), q = row && offered(row).find((r) => official(r) && mayRead([r.lang])); return q ? [[k.k, { n: k.n, read: isRead(k, marks), row: () => line(c, k, row, q, q.places[0], now) }] as const] : []; }));
   // (A work never looked at is only learned, except what came since its source's list was read before.)
   const since = c.info.checkedAt ? (old.length ? 0 : Infinity) : (x.since ?? Infinity) - DAY / 2;
   if (since < Infinity) for (const k of fresh) {
-    const mine = own(k.l), o = was.get(k.k), told = before[k.k]; if ((since && !(k.at && k.at > since)) || !mayRead(k.l) || isRead(k, marks) || (o && own(o.l)) || (told && (!mine || own([told[1]]))) || (!mine && (o || !silent))) continue;
+    const mine = own(k.l), o = was.get(k.k), told = before[k.k]; if ((since && !(k.at && k.at > since)) || !mayRead(k.l) || isRead(k, marks) || (o && own(o.l)) || (told && (!mine || own([told[1]]))) || (!mine && (o || !(silent || bell === 'all' || off.has(k.k))))) continue; if (!mine && !silent) far.add(k.k);
     const row = byKey.get(k.k); const rel = row && offered(row); if (!rel?.length) continue; if (told) { again.push(line(c, k, row!, rel[0], rel[0].places[0], now)); continue; }
     // (A source only just linked brings its whole list: of that only what goes further than before is new, and if that is much, only what came lately.)
     if (since) { rows.push(line(c, k, row!, rel[0], rel[0].places[0], now)); continue; }
     const usual = rel.find((q) => (!mine || own([q.lang])) && q.places.some((p) => from0[p.sourceId]?.at)); if (usual) { rows.push(line(c, k, row!, usual, usual.places[0], now)); continue; }
     if (k.n === undefined || k.n <= (mine ? top.own : top.any)) continue; joined.push(line(c, k, row!, rel[0], rel[0].places[0], now));
   }
-  rows.push(...(joined.length <= HOW.joined ? joined : joined.filter((r) => r.at !== undefined && r.at > (c.info.checkedAt ?? 0) - HOW.just * DAY)));
-  const told: Wish[] = []; for (const w of c.wishes) {
-    const hit = fresh.filter((k) => comes(k, w)).sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity))[0]; if (!hit) continue; told.push(w); if (rows.some((x) => x.k === hit.k)) continue; const row = byKey.get(hit.k)!;
+  rows.push(...(joined.length <= HOW.joined ? joined : joined.filter((r) => r.at !== undefined && r.at > after)));
+  const told: Wish[] = [], wished = new Set<ChapterKey>(); for (const w of c.wishes) {
+    const hit = fresh.filter((k) => comes(k, w)).sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity))[0]; if (!hit) continue; told.push(w); wished.add(hit.k); if (rows.some((x) => x.k === hit.k)) continue; const row = byKey.get(hit.k)!;
     const q = offered(row).find((x) => !w.lang || langMatch(x.lang, w.lang) > 0); if (q) rows.push(line(c, hit, row, q, q.places[0], now));
   }
+  const news = sort({ bell, rows, foreign: far, now: again.filter((a) => !rows.some((r) => r.k === a.k)), wished, offTop: c.info.offTop, off, since: after, few: HOW.joined });
   const lang = c.entry?.lang ?? langs.find((l) => known.some((k) => rank(k.l) === langs.indexOf(l))) ?? langs[0]; const mine = chaptersIn(known, lang); const found = rows.length > 0;
   const next = mine.length ? expectNext(mine.map((k) => ({ at: k.at, seen: k.f })), { now, own: c.info.own, expected: c.info.next, found, changedAt: c.info.foundAt }) : undefined;
-  const from: NonNullable<WorkInfo['from']> = { ...from0 }, lags = x.lists.length > 1 ? lagsOf(table.rows) : new Map<string, number>(); for (const l of x.lists) { const has = table.rows.filter((r) => r.number !== null && r.releases.some((q) => q.places.some((p) => p.sourceId === l.sourceId) && (!lang || unsaid([q.lang]) || langMatch(q.lang, lang) > 0))), lag = lags.get(l.sourceId) ?? from0[l.sourceId]?.lag; from[l.sourceId] = { n: x.lists.reduce((n, y) => n + (y.sourceId === l.sourceId ? y.chapters.length : 0), 0), ...(has.length ? { top: Math.max(...has.map((r) => r.number!)) } : {}), at: now, ...(lag !== undefined ? { lag } : {}) }; } for (const id of x.failed) from[id] = { ...(from[id] ?? { n: 0 }), at: from[id]?.at ?? 0, fails: (from[id]?.fails ?? 0) + 1 };
-  const info = tidy({ ...c.info, ...counted(known, marks, lang), checkedAt: now, ...(found ? { foundAt: now } : {}), next: next?.next, every: next?.every, paused: next?.paused, guess: next?.guess, from });
+  const from: NonNullable<WorkInfo['from']> = { ...from0 }, lags = x.lists.length > 1 ? lagsOf(table.rows) : new Map<string, number>(); for (const l of x.lists) { const has = table.rows.filter((r) => r.number !== null && r.releases.some((q) => q.places.some((p) => p.sourceId === l.sourceId) && (!lang || unsaid([q.lang]) || langMatch(q.lang, lang) > 0))), lag = lags.get(l.sourceId) ?? from0[l.sourceId]?.lag; from[l.sourceId] = { n: x.lists.reduce((n, y) => n + (y.sourceId === l.sourceId ? y.chapters.length : 0), 0), ...(has.length ? { top: Math.max(...has.map((r) => r.number!)) } : {}), at: now, ...(lag !== undefined ? { lag } : {}), ...(l.marks?.includes('publisher') ? { p: 1 as const } : {}) }; } for (const id of x.failed) from[id] = { ...(from[id] ?? { n: 0 }), at: from[id]?.at ?? 0, fails: (from[id]?.fails ?? 0) + 1 };
+  const info = tidy({ ...c.info, ...counted(known, marks, lang), checkedAt: now, ...(found ? { foundAt: now } : {}), next: next?.next, every: next?.every, paused: next?.paused, guess: next?.guess, from, offTop: news.top });
   const day = dayOf(now), here = new Set(known.map((k) => k.k)); const said: Said = { ...before }; for (const k of old) if (!here.has(k.k) && !said[k.k]) said[k.k] = [day, k.l[0]]; for (const r of [...rows, ...again]) said[r.k] = [day, r.l];
-  const all = Object.entries(said); return { known, info, rows, now: again.filter((a) => !rows.some((r) => r.k === a.k)), told, said: all.length > SAID_MAX ? Object.fromEntries(all.sort((a, b) => b[1][0] - a[1][0]).slice(0, SAID_MAX)) : said };
+  const all = Object.entries(said); return { known, info, rows, now: again.filter((a) => !rows.some((r) => r.k === a.k)), told, said: all.length > SAID_MAX ? Object.fromEntries(all.sort((a, b) => b[1][0] - a[1][0]).slice(0, SAID_MAX)) : said, due: news.due };
 }
 const line = (c: Candidate, k: KnownChapter, row: ChapterRow, q: Release, p: { sourceId: string; url: string }, now: number): LogRow => ({ ...(c.entry ? {} : { c: card(c.work) }), w: c.key, k: k.k, ...(k.n !== undefined ? { n: k.n } : {}), ...(row.title ? { t: row.title.slice(0, 120) } : {}), l: q.lang, ...(q.groups.length ? { g: q.groups.slice(0, 4) } : {}), s: p.sourceId, u: p.url, ...(k.at ? { at: k.at } : {}), f: now });
 
@@ -358,7 +363,7 @@ export class Updates {
           this.count(at); const list = await orStopped(engine.chapters(id, j.ref.url, c.signal), c.signal); if (stop.aborted) return; const had = j.w.c.info.from?.[id];
           // (Nothing, where there was something: a site in trouble far more often than a work taken down. Believed the fourth time.)
           if (!list.length && had?.n && (had.fails ?? 0) < 3) { fail(j, 'empty'); return; } inRow.delete(at); inRow.delete(id); const lang = this.sources.get(id)?.lang;
-          j.w.lists.push({ sourceId: id, edition: j.ref.edition, title: j.ref.title, ...partOfRef(j.ref), chapters: list, ...(lang && lang !== 'all' && lang !== 'multi' ? { lang } : {}) }); j.w.asked.push(j.ref);
+          j.w.lists.push({ sourceId: id, edition: j.ref.edition, title: j.ref.title, ...partOfRef(j.ref), chapters: list, ...(lang && lang !== 'all' && lang !== 'multi' ? { lang } : {}), marks: sourceMarks(this.sources.get(id) ?? {}) }); j.w.asked.push(j.ref);
           await this.more(id, j.w, c.signal, (ref) => { j.w.waiting++; put({ ref, w: j.w, tries: 0 }, true); }); if (stop.aborted) return;
           // (It is behind what is known of the work already: one that was never asked may be further.)
           const more = j.w.waiting === 1 && Math.max(0, ...list.map((x) => x.number ?? 0)) < (j.w.c.info.top ?? 0) ? j.w.next.findIndex((r) => !closed(r.sourceId) && !j.w.c.info.from?.[r.sourceId]) : -1; if (more >= 0) { j.w.waiting++; stand(j.w, j.w.next.splice(more, 1)[0]); } part(j);
@@ -400,7 +405,7 @@ export class Updates {
         const info = (is.get(INFO) ?? {}) as WorkInfo, before = is.get(SAID) as Said | undefined; let r: Learned; try { r = learn({ ...w.c, info, entry }, { ...w, all: w.asked.length >= refsOf(w.c.work) }, (is.get(KNOWN) ?? []) as KnownChapter[], w.langs, now, before); } catch (e) { bad = e; return null; }
         if (w.looked) r.info.looked = { ...info.looked, ...Object.fromEntries(w.looked.map((id) => [id, now])) }; const ops: Op[] = [[KNOWN, r.known], [INFO, r.info]]; if (Object.keys(r.said).length && JSON.stringify(r.said) !== JSON.stringify(before ?? {})) ops.push([SAID, r.said]); const o = is.get(WATCH) as Watched | undefined;
         if (r.told.length && o) { const wishes = o.wishes.filter((x) => !r.told.some((y) => sameWish(x, y))); ops.push([WATCH, wishes.length ? { ...o, wishes } : undefined]); if (!wishes.length && !entry) ops.splice(0, ops.length, [KNOWN, undefined], [INFO, undefined], [SAID, undefined], [WATCH, undefined]); }
-        if (r.rows.length || r.told.length) { const due = is.get(DUE) as Due | undefined, has = new Set(r.rows.map((x) => x.k)); ops.push([DUE, { at: now, rows: [...(due?.rows ?? []).filter((x) => !has.has(x.k)), ...r.rows].slice(-100), wishes: [...(due?.wishes ?? []), ...r.told], ...(entry ? {} : { work: card(w.c.work) }) } satisfies Due]); }
+        if (r.due.length || r.told.length) { const due = is.get(DUE) as Due | undefined; ops.push([DUE, { at: now, rows: joinDue(due?.rows ?? [], r.due).slice(-100), wishes: [...(due?.wishes ?? []), ...r.told], ...(entry ? {} : { work: card(w.c.work) }) } satisfies Due]); }
         if (!r.rows.length && !r.now.length) await k.write(ops); else await k.together(['lognew'], async (l) => { const last = intoLog((l.get('lognew') ?? []) as LogRow[], r.rows, now); await k.write([...ops, ...(r.now.length || last.length > NEW_MAX ? await this.folded(last, r.now) : [['lognew', last] satisfies Op])]); }); return r;
       });
       if (!r) { console.error(bad); this.trouble(w.lists[0].sourceId, 'source-error', key); this.over(key); await this.save(false); return; }

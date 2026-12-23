@@ -29,6 +29,8 @@ export async function readOn(known: Known, next: (known: Known) => number[], ask
 
 const SERIES = ['TV', 'TV_SHORT', 'ONA'];
 export const isSeries = (format?: string | null): boolean => SERIES.includes(format ?? '');
+/** (A web extra of one episode — a film cut short, an advertisement — is no season, whatever AniList ties it to.) */
+const isSeason = (n: Node | null | undefined): boolean => isSeries(n?.format) && !(n!.format === 'ONA' && n!.episodes === 1);
 /** The seasons before and after a show, nearest link first (films, specials and side stories left out), and the ends whose
  *  own relations are not read yet. */
 export function chainOf(known: Known, root: number, max = 12): { before: Node[]; after: Node[]; open: number[] } {
@@ -37,7 +39,7 @@ export function chainOf(known: Known, root: number, max = 12): { before: Node[];
     const out: Node[] = []; let at = root;
     while (out.length < max) {
       const l = known.get(at); if (!l) { if (!open.includes(at)) open.push(at); break; }
-      const n = l.find((e) => e.relationType === rel && isSeries(e.node?.format) && !seen.has(e.node!.id))?.node; if (!n) break;
+      const n = l.find((e) => e.relationType === rel && isSeason(e.node) && !seen.has(e.node!.id))?.node; if (!n) break;
       seen.add(n.id); out.push(n); at = n.id;
     }
     return out;

@@ -15,7 +15,7 @@ import type { AlMangaEntry } from '../../manga/alManga';
 import { phoneTooOld } from '../../manga/phoneAge';
 import { ChapterFeed, engineNow, type Feed, type FeedSource } from '../../manga/chapterFeed';
 import type { ChapterTable } from '../../manga/chapters';
-import { coverFor, coversOf, type Cover } from '../../manga/covers';
+import { coverFor, coversOf, volumesIn, type Cover } from '../../manga/covers';
 import { allSaid, KeptIn } from '../../manga/lastPlaces';
 import { markedRead } from '../../manga/jobHabits';
 import { addJobs, habitOf, jobFor, jobsOf, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
@@ -53,6 +53,7 @@ import { tagChip } from '../tagTap';
 import { mangaWords } from './tagRoad';
 import { ageActs, veil } from './veil';
 import { spanDays, volumeDay } from './volumeDay';
+import { bellName, bellOn, bellSaid, bellSheet } from './bellSheet';
 import { everySheet, extensionSheet, goSheet, groupsSheet, librarySheet, menu, statusName, viewSheet } from './workSheets';
 import { partYears } from '../../manga/partPlace';
 import { nParts, packOf, PartHeights, partHead, partName, partsHere, partSub, tile } from './partUi';
@@ -174,17 +175,17 @@ class WorkPage {
 
   /* ---------- the buttons ---------- */
   private drawActs(): void {
-    const w = this.work; if (!w) return; const mine = libraryEntry(w), follows = mine ? !this.info.paused : this.told, state = statusName(this.entry?.status);
+    const w = this.work; if (!w) return; const mine = libraryEntry(w), follows = mine ? bellOn(this.info) : this.told, state = statusName(this.entry?.status);
     const act = (ic: string, label: string, run: (e: MouseEvent) => void, o: { on?: boolean; long?: string; id: string }): HTMLElement => h('button', { type: 'button', class: `mw-act ${o.on ? 'on' : ''}`, 'data-act': o.id, 'data-key': o.id, 'aria-label': o.long ?? label, title: o.long ?? label, ...(o.on !== undefined ? { 'aria-pressed': String(o.on) } : {}), onclick: run }, icon(ic), h('span', null, label));
     patchKids(this.acts, [act(mine ? 'bookmark' : 'bookmarkAdd', mine ? state || t('mwIn') : t('mwAdd'), () => this.toLibrary(), { id: 'lib', on: !!mine, long: mine ? `${t('mwIn')}${state ? `: ${state}` : ''}` : t('mwAddLong') }), act('download', t('download'), () => { if (this.table.rows.length || this.table.volumes.length) openAdd({ work: w, table: this.table }); else toast(t(this.feed?.done === false || !this.feed ? 'mwLooking' : 'mangaNoChapters')); }, { id: 'dl' }),
-      act('bell', t(follows ? 'mwFollowing' : 'mwFollow'), () => void this.follow(!follows), { id: 'follow', on: follows }), act('share', t('share'), () => void this.share(), { id: 'share' }), act('more', t('more'), (e) => this.moreMenu(e), { id: 'more' })]);
+      mine ? act(follows ? 'bell' : 'bellOff', bellName(this.info), (e) => bellSheet(w, this.title(), this.info, (i) => { this.info = i; this.drawActs(); }, e), { id: 'follow', on: follows, long: `${t('mbTitle')}: ${bellSaid(w, this.info)}` }) : act('bell', t(follows ? 'mwFollowing' : 'mwFollow'), () => void this.follow(!follows), { id: 'follow', on: follows }), act('share', t('share'), () => void this.share(), { id: 'share' }), act('more', t('more'), (e) => this.moreMenu(e), { id: 'more' })]);
   }
   private toLibrary(): void {
     const w = this.work!; if (libraryEntry(w)) { librarySheet({ work: w, title: this.title(), entry: () => this.entry, table: () => this.from ?? undefined, onEntry: (e) => { this.entry = e; this.drawActs(); }, changed: () => this.library() }); return; }
     addToLibrary(w); this.library(); const ask = categories().length || (linked() && w.ids.al); toast(t('mwAdded'), 'info', ask ? 5000 : 2200, ask ? { label: t(linked() && w.ids.al ? 'mwRate' : 'mwCats'), run: () => this.toLibrary() } : { label: t('undo'), run: () => { removeFromLibrary(w); this.library(); } }); void import('./doubles').then((m) => m.askTwin(w)).catch(() => undefined);
   }
   private async follow(on: boolean): Promise<void> {
-    const w = this.work!; if (libraryEntry(w)) this.info = await editInfo(w.key, { paused: !on || undefined }); else { this.told = on; if (on) await wishFor(w, {}); else await unwish(w.key); } this.drawActs(); toast(t(on ? 'mwFollowed' : 'mwUnfollowed'));
+    const w = this.work!; this.told = on; if (on) await wishFor(w, {}); else await unwish(w.key); this.drawActs(); toast(t(on ? 'mwFollowed' : 'mwUnfollowed'));
   }
   private link(): string { const w = this.work!, s = this.feed?.sources.find((x) => x.url); return w.ids.al ? `https://anilist.co/manga/${w.ids.al}` : w.ids.md?.length ? `https://mangadex.org/title/${w.ids.md[0]}` : w.ids.mal ? `https://myanimelist.net/manga/${w.ids.mal}` : w.ids.mb ? `https://mangabaka.org/${w.ids.mb}` : s ? this.pageOf(s) : ''; }
   private pageOf(s: FeedSource): string { return webAddress(s.url, s.source.home); }
@@ -198,8 +199,8 @@ class WorkPage {
   /* ---------- volume covers ---------- */
   private async covers(): Promise<void> {
     const w = this.work!; if (!w.ids.al && !w.ids.md?.length && !w.ids.mb) return; if (w.format !== 'oneshot' && !this.coverList) this.list.steady(() => this.coverRow.replaceChildren(h('h2', null, t('mwCovers')), h('div', { class: 'mw-vols' }, ...Array.from({ length: isPc() ? 4 : 5 }, () => h('span', { class: 'mw-vol' }, h('i', { class: 'mw-bone' }))))));
-    const nth = (v: string): number => (Number.isNaN(Number(v)) ? 1e6 : Number(v)); let got = 0, drawn = ''; const put = (list: Cover[], done: number): void => {
-      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = [...new Set(list.map((c) => c.volume).filter((v): v is string => !!v))].sort((a, b) => nth(a) - nth(b)); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done === 3) this.list.steady(() => this.coverRow.replaceChildren()); return; } if (done <= got) return; got = done; const sig = list.map((c) => c.full).join('\n'); if (sig === drawn) return; drawn = sig;
+    let got = 0, drawn = ''; const put = (list: Cover[], done: number): void => {
+      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = volumesIn(list); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done === 3) this.list.steady(() => this.coverRow.replaceChildren()); return; } if (done <= got) return; got = done; const sig = list.map((c) => c.full).join('\n'); if (sig === drawn) return; drawn = sig;
       const pc = isPc(), show = pc ? vols.slice(0, 12) : vols, langs = readingLangs(), title = this.title(); const open = (at?: string) => (): void => openCovers(this.work!, { ...(at ? { at } : {}), title, feed: () => this.feedOf?.now() ?? null }); const row = h('div', { class: 'mw-vols' }, ...show.map((v) => { const c = coverFor(list, v, { langs, origin: w.origin }); return h('button', { type: 'button', class: 'mw-vol', 'aria-label': t('mwVol', { n: v }), onclick: open(v) }, art(c?.small, 'fill'), h('small', null, t('mwVol', { n: num(v) }))); }));
       this.list.steady(() => this.coverRow.replaceChildren(h('header', null, h('h2', null, t('mwCovers')), h('button', { type: 'button', class: 'mw-all', onclick: open() }, t('mwAllN', { n: num(vols.length) }), icon('chevronRight'))), row)); if (!pc) fadeEdges(row);
     };

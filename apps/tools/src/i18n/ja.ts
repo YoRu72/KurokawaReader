@@ -2,7 +2,7 @@ import type { Strings } from './en';
 export const ja: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "アカウントと設定", setBandPlayback: "再生", setBandLanguages: "言語", setBandAddons: "アドオンとソース", setBandDownloads: "ダウンロード", setBandAppearance: "外観", setBandDevices: "操作とデバイス", setBandSystem: "システム", setBandUpdates: "アップデートとバックアップ", setBandHelp: "ヘルプと情報",
-  setCapYou: "あなたとライブラリ", setCapPlay: "再生と言語", setCapSources: "ソースとダウンロード", setCapLook: "外観と操作", setCapSystem: "システムと情報", setSumSetup: "一般、プロフィール、ライブラリ、同期、AniList", setSumPlayback: "プレーヤー、ジェスチャー、字幕、ストリーミング", setSumLanguages: "優先する字幕の言語", setSumAddons: "アドオン、アニメ、TV、動画、AI モデル", setSumDownloads: "フォルダ、接続、aria2、ウイルス対策", setSumAppearance: "テーマ、サウンド、通知", setSumDevices: "ショートカット、コントローラー、画面、バッテリー", setSumSystem: "ストレージ、プライバシー、詳細設定", setSumUpdates: "アプリの更新、バックアップ、ほかのアプリ", setSumHelp: "バージョン、ライセンス、ヘルプ", optLayout: "レイアウト", optFields: "表示項目", fmFolderSizes: "フォルダのサイズ",
+  setCapYou: "あなたとライブラリ", setCapPlay: "再生と言語", setCapSources: "ソースとダウンロード", setCapLook: "外観と操作", setCapSystem: "システムと情報", setSumSetup: "一般、プロフィール、ライブラリ、同期、AniList", setSumPlayback: "プレーヤー、ジェスチャー、字幕、ストリーミング", setSumLanguages: "優先する字幕の言語", setSumAddons: "アドオン、アニメ、TV、動画、AI モデル", setSumDownloads: "フォルダ、接続、aria2、ウイルス対策", setSumAppearance: "テーマ、サウンド", setSumDevices: "ショートカット、コントローラー、画面、バッテリー", setSumSystem: "ストレージ、プライバシー、詳細設定", setSumUpdates: "通知、アプリの更新、バックアップ", setSumHelp: "バージョン、ライセンス、ヘルプ", optLayout: "レイアウト", optFields: "表示項目", fmFolderSizes: "フォルダのサイズ",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "タイミング",
   wsTranslation: "翻訳",
@@ -9524,9 +9524,9 @@ export const ja: Partial<Strings> = {
   ntFailOne: "ダウンロードに失敗しました", ntFailN: "失敗したダウンロード: {n}", ntSiteText: "先にサイトの確認を済ませてください。", ntUnsent: "未送信の変更: {n}",
   ntAppNew: "バージョン {v} をインストールできます", ntAppFound: "バージョン {v} が公開されました", ntHiddenNew: "ライブラリの新着: {n}", ntRead: "読む",
   ntWatch: "見る", ntOpen: "開く", ntLater: "あとで", ntKinds: "通知する内容",
-  ntHide: "通知に作品名を表示しない", ntHideHint: "件数だけを表示します。", ntLock: "ロック画面に作品名を表示しない", ntDigest: "新しい話とエピソードを1日1回通知",
-  ntDigestHint: "選んだ時刻にまとめて届きます。", ntTime: "時刻", ntQuiet: "静かな時間帯", ntQuietHint: "音もポップアップもなしで届きます。",
-  ntFrom: "開始", ntTo: "終了", ntBackground: "アプリを閉じている間も確認する", ntBackgroundHint: "時刻は端末が決めます。通常は数時間ごとで、バッテリー残量が少ないときや、あまりアプリを開かないときは遅くなります。",
+  ntHide: "通知に作品名を表示しない", ntHideHint: "件数だけを表示します。", ntLock: "ロック画面に作品名を表示しない", ntDigest: "1日1回",
+  ntDigestHint: "新しい話とエピソードを、選んだ時刻にまとめて通知します。", ntTime: "時刻", ntQuiet: "静かな時間帯", ntQuietHint: "音もポップアップもなしで届きます。",
+  ntFrom: "開始", ntTo: "終了", ntBackground: "アプリを閉じている間も確認する", ntBackgroundHint: "端末が許すとき、通常は数時間ごとです。",
   ntBackLast: "閉じている間の前回: {when}", ntBackNever: "閉じている間はまだ確認していません", ntBackNoManga: "この端末では、漫画の話はアプリを開いている間だけ確認します。", ntTray: "アプリを開いている間と、通知領域に残っている間に新着を確認します。",
   ntSystem: "システムの通知設定", ntToSettings: "設定を開く", ntBlocked: "システムの設定でオフになっています", ntNoAccess: "通知が許可されていません",
   ntNoAccessHint: "新着はベルの一覧で確認できます。", ntRefused: "通知が許可されていません。新着はベルの一覧で確認できます。", ntRecent: "最近", ckHookManga: "漫画の新しい話も",
@@ -9536,4 +9536,15 @@ export const ja: Partial<Strings> = {
   stgKeepN: "最後の{n}話を残す", stgDelMarked: "既読にしたとき", stgDelMarkedHint: "自分で既読にした章。", stgAllCats: "すべてのカテゴリ",
   stgNoCats: "なし",
   netGap: "一部を読み込めませんでした：{what}。", srcSlow: "{name} から時間内に応答がありませんでした。", srcBroken: "{name} を読み取れませんでした。もう一度試すか、別のソースを選んでください。", srcNoVideo: "{name} にこのエピソードの動画はありません。別のソースを選んでください。",
+  tvWatchlistEmptyTap: "映画やシリーズを長押しして「ライブラリに追加」を選びます。", libEmptyTap: "作品を長押しして「ライブラリに追加」を選びます。ファイルを削除しても作品はここに残ります。",
+  alRoleStoryboard: "絵コンテ", alRoleEpDirector: "演出",
+  wifiSendMost: "共有されるのは最初の {n} 個のファイルだけです。",
+  unTitle: "更新と通知", unNotices: "お知らせ", unNoticesN: "新着 {n}", unNoticesOld: "最近のお知らせ",
+  unNone: "新しいお知らせはありません", unNoneNote: "新しい話、エピソード、完了したダウンロードがここに並びます。", unEarlier: "以前", unClear: "消去: {name}",
+  unClearAll: "すべて消去", unCleared: "お知らせを消去しました", unWhen: "タイミングと表示", unElse: "ほかの場所",
+  unAlerts: "通知する作品", mbTitle: "新しい話の通知", mbItem: "通知", mbOn: "オン",
+  mbAll: "すべて", mbAllLong: "読むすべての言語", mbLangIn: "{lang}のみ", mbLangNote: "2か月間新しい話がなければ、ほかの言語も通知",
+  mbLangOne: "新しい話すべて", mbOfficial: "公式", mbOfficialLong: "公式版のみ", mbOfficialNote: "出版社の公開、または公式の印があるもの",
+  mbNone: "オフ", mbNoneLong: "通知しない", mbNoneNote: "新しい話は「更新」に並びます", mbOff: "新しい話の通知はすべてのマンガでオフです",
+  mbTurnOn: "オンにする",
 };

@@ -121,6 +121,15 @@ export class Teller {
       if (!change.length) return; this.book.put(...change); await this.redraw(ids, again); this.plan();
     });
   }
+  /** Off the list, and out of the system: what was told is still known, and is not told again. Gives back how they were. */
+  clear(ids: readonly string[]): Promise<Rec[]> {
+    return this.turn(async () => {
+      const was = this.mine().filter((r) => ids.includes(r.id) && !r.x); if (!was.length) return []; this.book.put(...was.map((r): Rec => ({ ...r, st: 'seen', x: 1, sys: undefined, until: undefined, later: undefined })));
+      const sys = was.filter((r) => r.sys); if (sys.length) await this.redraw(sys.map((r) => r.id), new Set(sys.map((r) => r.n.kind))); this.plan(); return was;
+    });
+  }
+  /** … and back on it (not into the system). One told anew meanwhile stays as it is. */
+  restore(was: readonly Rec[]): Promise<void> { return this.turn(async () => { const l = was.filter((r) => this.book.get(r.id)?.x || !this.book.get(r.id)); if (l.length) this.book.put(...l.map((r): Rec => ({ ...r, sys: undefined }))); this.plan(); }); }
   /** Told of no more, and not even kept: made private, for adults only while those are hidden, another person's. */
   forget(f: (r: Rec) => boolean): Promise<void> {
     return this.turn(async () => { const out = this.book.drop(f); const was = out.filter((r) => r.sys); if (was.length) await this.redraw(was.map((r) => r.id), new Set(was.map((r) => r.n.kind))); if (out.length) this.plan(); });

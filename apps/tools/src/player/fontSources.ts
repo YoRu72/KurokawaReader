@@ -102,8 +102,8 @@ const inAss = new Map<string, Uint8Array>();
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
   const b = await rawBytes(ref); if (!b || b.length < 12) return b; const web = b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46;
   const had = plainOf.get(ref); if (had?.from === b.length) return had.bytes;
-  let p = web ? await (await import('./fontNet/webfont')).toSfnt(b) : b; if (!p) return b;
-  if (p.length < 4 << 20) p = (await import('./fontNet/oldArabic')).withArabicMap(p) ?? p;
+  let p = web ? await (await import('../../../../shared/font-ts/webfont')).toSfnt(b) : b; if (!p) return b;
+  if (p.length < 4 << 20) p = (await import('../../../../shared/font-ts/oldArabic')).withArabicMap(p) ?? p;
   if (p === b) { remade.delete(ref); return b; } remade.add(ref);
   if (plainOf.size > 5) plainOf.delete([...plainOf.keys()][0]); plainOf.set(ref, { from: b.length, bytes: p }); return p;
 }
@@ -127,7 +127,7 @@ const underAsked = new Map<string, boolean>();
  *  renamed to it (its weight and slant kept). One rule for the page, mpv and ffmpeg. */
 export async function drawnBytes(ref: string, asked: string): Promise<{ bytes: Uint8Array; renamed: boolean } | null> {
   const k = `${ref}\n${normName(asked)}`; const b = await fontBytes(ref); if (!b) return null; const other = remade.has(ref); if (underAsked.get(k) === false) return { bytes: b, renamed: other };
-  const S = await import('./fontSet'); const names = S.libassNames(b); const want = normName(asked);
+  const S = await import('../../../../shared/font-ts/fontSet'); const names = S.libassNames(b); const want = normName(asked);
   const c = names.length && !names.some((n) => normName(n) === want) ? S.asFamily(b, asked.trim().replace(/^@/, '')) : null;
   underAsked.set(k, !!c); return { bytes: c ?? b, renamed: !!c || other };
 }
@@ -200,7 +200,7 @@ export async function rendererFonts(ass: string, ctx: FontContext, made: string[
 }
 /** Two faces as one family named as the first (TrueType / OpenType only; null when the first is not): their addresses. */
 async function fallbackSet(first: import('./subFallback').FallbackFace, second: import('./subFallback').FallbackFace, made: string[]): Promise<string[] | null> {
-  const S = await import('./fontSet');
+  const S = await import('../../../../shared/font-ts/fontSet');
   const bytesOf = (fb: import('./subFallback').FallbackFace): Promise<Uint8Array | null> => (fb.ref === 'bundled' ? bundledFileBytes() : fb.ref === 'latin' ? latinFileBytes() : fontBytes(fb.ref));
   const a = await bytesOf(first); const b = first.family === second.family ? null : await bytesOf(second).catch(() => null); if (!a) return null;
   const box = first.ref === 'bundled' && second.ref === 'latin' ? S.lineBox(a) : null;

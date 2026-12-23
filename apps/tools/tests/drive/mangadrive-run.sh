@@ -32,6 +32,7 @@ code=$?; echo $code > "$OUT/code"
 adb shell dumpsys activity services "$PKG" > "$OUT/services-at-end.txt" 2>&1 || true
 adb shell dumpsys activity exit-info "$PKG" > "$OUT/processes-ended.txt" 2>&1 || true
 # (The app's own notes of a crash, if any — MainActivity.catchCrashes.)
-adb shell run-as "$PKG" sh -c 'ls -R files/packs no_backup 2>/dev/null | head -n 80; cat files/*crash* 2>/dev/null | tail -n 80' > "$OUT/app-files.txt" 2>&1 || true
+# (One string: adb joins its words, and what is after the pipe would run outside the app.)
+adb shell "run-as $PKG sh -c 'ls -R files/packs no_backup 2>/dev/null | head -n 80; cat files/kt/*crash* 2>/dev/null | tail -n 80'" > "$OUT/app-files.txt" 2>&1 || true
 kill $LP 2>/dev/null || true
 exit $code

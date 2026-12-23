@@ -4,7 +4,7 @@
 const { makeFont, ARABIC, load, checks, bytes } = require('./fontfake.cjs');
 (async () => {
   const { ok, end } = checks();
-  const M = await load("export * from '../../fonts/families'; export * as S from '../../fonts/samples'; export * as A from '../../fonts/asked'; export { factsOf } from './facts'; export { resolveFonts } from '../fontResolve';");
+  const M = await load("export * from '../../fonts/families'; export * as S from '../../fonts/samples'; export * as A from '../../fonts/asked'; export { factsOf } from '../../../../../shared/font-ts/facts'; export { resolveFonts } from '../fontResolve';");
   const DAY = 86_400_000; const now = 100 * DAY; let n = 0;
   const f = (family, o = {}) => { const b = bytes(makeFont(family, o.font ?? {})); const facts = o.facts === null ? null : { ...M.factsOf(b), ...(o.facts ?? {}) }; return { ref: o.ref ?? `db:${++n}`, file: `${family}.ttf`, place: 'added', size: b.length, families: [family], facts, id: o.place === 'folder' || o.place === 'computer' ? undefined : `${n}`, ...o, font: undefined }; };
 

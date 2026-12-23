@@ -26,8 +26,10 @@ const chip = (label: string | Node, on: boolean, onclick: () => void, sub?: stri
 const block = (label: string, ...kids: (Node | null)[]) => h('div', { class: 'video-choices' }, h('span', { class: 'label' }, label), ...kids.filter((x): x is Node => !!x));
 const check = (label: string, on: boolean, set: (v: boolean) => void, hint?: string) => h('label', { class: 'check-row' }, h('input', { type: 'checkbox', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null));
 const sizeText = (n?: number) => (n ? `~${formatBytes(n)}` : undefined);
-const FORMATS: AudioFormat[] = ['mp3', 'm4a', 'opus', 'flac', 'wav'];
-const HINT: Record<AudioFormat, 'vcHintMp3' | 'vcHintM4a' | 'vcHintOpus' | 'vcHintFlac' | 'vcHintWav'> = { mp3: 'vcHintMp3', m4a: 'vcHintM4a', opus: 'vcHintOpus', flac: 'vcHintFlac', wav: 'vcHintWav' };
+const FORMATS: AudioFormat[] = ['original', 'mp3', 'm4a', 'opus', 'flac', 'wav'];
+const HINT: Record<AudioFormat, 'vcHintMp3' | 'vcHintM4a' | 'vcHintOpus' | 'vcHintFlac' | 'vcHintWav'> = { original: 'vcHintOpus', mp3: 'vcHintMp3', m4a: 'vcHintM4a', opus: 'vcHintOpus', flac: 'vcHintFlac', wav: 'vcHintWav' };
+
+const audioName = (f: AudioFormat): string => (f === 'original' ? t('mcOriginal') : f.toUpperCase());
 
 /** The heights this video has (the standard ones, and any other), tallest first, with the approximate size of each (the stream with sound added). */
 export function heightsOf(info: VideoInfo | PlaylistInfo): { h: number; size?: number }[] {
@@ -37,7 +39,7 @@ export function heightsOf(info: VideoInfo | PlaylistInfo): { h: number; size?: n
 }
 /** A short line for what is chosen: «MP4 · 1080p», «MP3 · 320 kbps» — with the page read, the size «Best» comes to. */
 export function summary(o: VideoOptions, got?: Picked | null): string {
-  if (o.mode === 'audio') return [o.audio.toUpperCase(), o.audio === 'mp3' ? (o.mp3Rate === 'vbr' ? 'VBR' : `${localDigits(o.mp3Rate)} kbps`) : ''].filter(Boolean).join(' · ');
+  if (o.mode === 'audio') return [audioName(o.audio), o.audio === 'mp3' ? (o.mp3Rate === 'vbr' ? 'VBR' : `${localDigits(o.mp3Rate)} kbps`) : ''].filter(Boolean).join(' · ');
   return [o.container.toUpperCase(), sizeName(got ?? null, localDigits) || (o.height ? `${localDigits(o.height)}p` : t('videoBest'))].join(' · ');
 }
 /** The qualities, each with what it really fetches: «Best» with its true size first, «1080p, plays everywhere» one tap
@@ -70,7 +72,7 @@ export function chooser(c: ChooserCtx): HTMLElement {
 
   // Presets: the four built in, and the reader's own (a name over saved options).
   const mine = presetsList(); let naming = false;
-  const apply = (p: Partial<VideoOptions>) => { Object.assign(o, normaliseOptions({ ...o, ...p, playlist: o.playlist, range: o.range, subs: p.subs ?? o.subs })); c.change(); c.redraw(); };
+  const apply = (p: Partial<VideoOptions>) => { Object.assign(o, normaliseOptions({ ...o, ...p, playlist: o.playlist, range: o.range, subs: p.subs ?? (p.mode === 'audio' ? { ...o.subs, on: false } : o.subs) })); c.change(); c.redraw(); };
   const nameRow = h('div', { class: 'video-preset-name', hidden: true }, h('input', { type: 'text', 'aria-label': t('vcPresetName'), placeholder: t('vcPresetName'), maxlength: '40', dir: 'auto' }), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const i = nameRow.querySelector('input')!; if (!i.value.trim()) return; savePreset(i.value, o); c.redraw(); } }, t('save')));
   const presets = h('div', { class: 'chip-row wrap video-presets' }, ...BUILT_IN.map((p) => h('button', { type: 'button', class: 'chip small', onclick: () => apply(p.opts) }, icon(p.icon), ' ', t(p.label))),
     ...mine.map((p) => h('span', { class: 'chip small preset-own' }, h('button', { type: 'button', class: 'plain', onclick: () => apply(p.opts) }, icon('bookmark'), ' ', p.name), h('button', { type: 'button', class: 'plain', 'aria-label': t('remove'), onclick: () => { /* (undo-redo) */ const was = [...(getSettings().videoPresets ?? [])]; deletePreset(p.name); c.redraw(); offerUndo(t('presetRemoved', { name: p.name }), () => { updateSettings({ videoPresets: was }); c.redraw(); }, () => { deletePreset(p.name); c.redraw(); }); } }, icon('close')))),
@@ -90,7 +92,7 @@ export function chooser(c: ChooserCtx): HTMLElement {
   } else {
     const got = v ? pickFor(o, v) : null; const a0 = got?.size ? { size: got.size } : v?.audio[0];
     body = [
-      block(t('vcAudioFormat'), h('div', { class: 'chip-row wrap' }, ...FORMATS.map((f) => chip(f === 'm4a' ? 'M4A' : f.toUpperCase(), o.audio === f, set(() => { o.audio = f; }), f === 'm4a' || f === 'opus' ? t('vcAsIsShort') : undefined))), h('small', { class: 'src video-hint' }, t(HINT[o.audio]), a0?.size ? ` · ${t('vcApprox', { size: formatBytes(a0.size) })}` : '')),
+      block(t('vcAudioFormat'), h('div', { class: 'chip-row wrap' }, ...FORMATS.map((f) => chip(audioName(f), o.audio === f, set(() => { o.audio = f; }), f === 'original' || f === 'm4a' || f === 'opus' ? t('vcAsIsShort') : undefined))), h('small', { class: 'src video-hint' }, o.audio === 'original' ? '' : t(HINT[o.audio]), a0?.size ? ` · ${t('vcApprox', { size: formatBytes(a0.size) })}` : '')),
       o.audio === 'mp3' ? block(t('vcMp3Rate'), h('div', { class: 'chip-row wrap' }, ...(['320', '256', '192', '128', 'vbr'] as const).map((r) => chip(r === 'vbr' ? t('vcVbr') : `${localDigits(r)} kbps`, o.mp3Rate === r, set(() => { o.mp3Rate = r; }))))) : null,
       check(t('vcEmbedCover'), o.embedThumb, (x) => { o.embedThumb = x; c.change(); c.redraw(); }, o.audio === 'wav' ? t('vcNoCoverWav') : undefined),
       check(t('vcEmbedMeta'), o.embedMeta, (x) => { o.embedMeta = x; c.change(); c.redraw(); }),

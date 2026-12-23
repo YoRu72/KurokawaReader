@@ -6,7 +6,7 @@ import { t, localDigits, formatBytes } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import * as N from '../player/fontNet';
 import type { StoredFont } from '../player/fontNet/store';
-import { GROUPS, groupOf, type Group } from '../player/fontNet/source';
+import { GROUPS, groupOf, type Group } from '../../../../shared/font-ts/source';
 import { keepMode } from '../player/fontNet/keepNative';
 import { installAndSay, saveFonts, sourceName } from '../player/fontNet/ui';
 import { btn, ring, searchField } from './bits';

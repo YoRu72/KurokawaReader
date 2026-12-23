@@ -5,12 +5,13 @@
 // the app), the computer's installed fonts, the fonts the app ships — else the DEFAULT font, and the name reported as
 // missing. Matching is exact on a font's family, full or PostScript name (any case): never «the closest» font a
 // browser or a system would guess. Pure: the places are read elsewhere (fontSources.ts) and handed in. Tested alone.
+import { normName, UTHMAN_LABEL } from '../../../../shared/font-ts/normalise';
 
 /** The app's own Arabic subtitle font, Uthman Taha Naskh (src/assets/fonts/UthmanTN1.woff2): only the stopgap while
  *  the main one (PLACEHOLDER_AR) is not on the device — offline, its fetch failed, removed by hand or its switch off. */
 export const UTHMAN_SUB_FONT = 'KFGQPC Uthman Taha Naskh';
 /** Its name as the user reads it (the family name's «KFGQPC» prefix left out). */
-export const UTHMAN_LABEL = 'Uthman Taha Naskh';
+export { UTHMAN_LABEL };
 /** A family as the user reads it. */
 export const fontLabel = (fam: string): string => (fam.trim().toLowerCase() === UTHMAN_SUB_FONT.toLowerCase() ? UTHMAN_LABEL : fam);
 /** The MAIN Arabic subtitle font: Bahij Nassim — never shipped with the app (its licence does not allow it), fetched
@@ -45,8 +46,7 @@ export interface FontReport {
   asked?: string[];
 }
 
-/** A font name as a subtitle writes it, made comparable: a vertical «@» dropped, spaces trimmed, any case. */
-export const normName = (n: string): string => n.trim().replace(/^@/, '').trim().toLowerCase();
+export { normName };
 /** A face's weight/slant guessed from its names (for the regular face first within a family). */
 const styleRank = (names: string[]): number => { const s = names.join(' ').toLowerCase(); return (/\b(bold|black|heavy|semibold|demibold)\b/.test(s) ? 1 : 0) + (/\b(italic|oblique)\b/.test(s) ? 2 : 0); };
 

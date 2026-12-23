@@ -7,8 +7,8 @@ import { CREW_FIELDS } from './staff';
 const VA = 'id name { full native }';
 export const MORE_FIELDS = `tags { name rank isMediaSpoiler isGeneralSpoiler isAdult }
   stats { statusDistribution { status amount } scoreDistribution { score amount } }
-  relations { edges { relationType(version: 2) node { id type format status seasonYear averageScore siteUrl title { userPreferred romaji english native } coverImage { large } startDate { year }
-    relations { edges { relationType(version: 2) node { id type format status seasonYear startDate { year } title { userPreferred romaji english native } } } } } } }
+  relations { edges { relationType(version: 2) node { id type format episodes status seasonYear averageScore siteUrl title { userPreferred romaji english native } coverImage { large } startDate { year }
+    relations { edges { relationType(version: 2) node { id type format episodes status seasonYear startDate { year } title { userPreferred romaji english native } } } } } } }
   characters(sort: [ROLE, RELEVANCE, ID], perPage: 25) { edges { role node { id siteUrl favourites name { full native } image { large medium } } ja: voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) { ${VA} } en: voiceActors(language: ENGLISH, sort: [RELEVANCE, ID]) { ${VA} } } }
   recommendations(sort: [RATING_DESC, ID], perPage: 16) { nodes { rating mediaRecommendation { id type isAdult format seasonYear averageScore title { userPreferred romaji } coverImage { large color } } } }
   ${CREW_FIELDS}`;

@@ -2,7 +2,7 @@ import type { Strings } from './en';
 export const ko: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "계정 및 설정", setBandPlayback: "재생", setBandLanguages: "언어", setBandAddons: "애드온 및 소스", setBandDownloads: "다운로드", setBandAppearance: "모양", setBandDevices: "조작 및 기기", setBandSystem: "시스템", setBandUpdates: "업데이트 및 백업", setBandHelp: "도움말 및 정보",
-  setCapYou: "나와 라이브러리", setCapPlay: "재생 및 언어", setCapSources: "소스 및 다운로드", setCapLook: "모양 및 조작", setCapSystem: "시스템 및 정보", setSumSetup: "일반, 프로필, 라이브러리, 동기화, AniList", setSumPlayback: "플레이어, 제스처, 자막, 스트리밍", setSumLanguages: "선호하는 자막 언어", setSumAddons: "애드온, 애니메이션, TV, 동영상, AI 모델", setSumDownloads: "폴더, 연결, aria2, 바이러스 검사", setSumAppearance: "테마, 소리, 알림", setSumDevices: "단축키, 컨트롤러, 화면, 배터리", setSumSystem: "저장공간, 개인정보, 고급 설정", setSumUpdates: "앱 업데이트, 백업, 다른 앱", setSumHelp: "버전, 라이선스, 도움말", optLayout: "레이아웃", optFields: "표시 항목", fmFolderSizes: "폴더 크기",
+  setCapYou: "나와 라이브러리", setCapPlay: "재생 및 언어", setCapSources: "소스 및 다운로드", setCapLook: "모양 및 조작", setCapSystem: "시스템 및 정보", setSumSetup: "일반, 프로필, 라이브러리, 동기화, AniList", setSumPlayback: "플레이어, 제스처, 자막, 스트리밍", setSumLanguages: "선호하는 자막 언어", setSumAddons: "애드온, 애니메이션, TV, 동영상, AI 모델", setSumDownloads: "폴더, 연결, aria2, 바이러스 검사", setSumAppearance: "테마, 소리", setSumDevices: "단축키, 컨트롤러, 화면, 배터리", setSumSystem: "저장공간, 개인정보, 고급 설정", setSumUpdates: "알림, 앱 업데이트, 백업", setSumHelp: "버전, 라이선스, 도움말", optLayout: "레이아웃", optFields: "표시 항목", fmFolderSizes: "폴더 크기",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "타이밍",
   wsTranslation: "번역",
@@ -9524,9 +9524,9 @@ export const ko: Partial<Strings> = {
   ntFailOne: "다운로드 실패", ntFailN: "실패한 다운로드: {n}", ntSiteText: "먼저 사이트의 확인을 통과해야 합니다.", ntUnsent: "보내지 못한 변경: {n}",
   ntAppNew: "{v} 버전을 설치할 수 있습니다", ntAppFound: "{v} 버전이 나왔습니다", ntHiddenNew: "라이브러리의 새 항목: {n}", ntRead: "읽기",
   ntWatch: "보기", ntOpen: "열기", ntLater: "나중에", ntKinds: "알릴 내용",
-  ntHide: "알림에서 제목 숨기기", ntHideHint: "개수만 표시합니다.", ntLock: "잠금 화면에서 제목 숨기기", ntDigest: "새 화와 에피소드를 하루 한 번 알림",
-  ntDigestHint: "선택한 시각에 한꺼번에 옵니다.", ntTime: "시각", ntQuiet: "조용한 시간", ntQuietHint: "소리와 팝업 없이 도착합니다.",
-  ntFrom: "시작", ntTo: "종료", ntBackground: "앱이 닫혀 있을 때도 확인", ntBackgroundHint: "시각은 휴대전화가 정합니다. 보통 몇 시간마다이며, 배터리가 부족하거나 앱을 자주 열지 않으면 늦어집니다.",
+  ntHide: "알림에서 제목 숨기기", ntHideHint: "개수만 표시합니다.", ntLock: "잠금 화면에서 제목 숨기기", ntDigest: "하루 한 번",
+  ntDigestHint: "새 화와 에피소드를 선택한 시각에 한꺼번에 알립니다.", ntTime: "시각", ntQuiet: "조용한 시간", ntQuietHint: "소리와 팝업 없이 도착합니다.",
+  ntFrom: "시작", ntTo: "종료", ntBackground: "앱이 닫혀 있을 때도 확인", ntBackgroundHint: "휴대전화가 허용할 때, 보통 몇 시간마다 확인합니다.",
   ntBackLast: "닫혀 있을 때 마지막 확인: {when}", ntBackNever: "닫혀 있을 때는 아직 확인하지 않았습니다", ntBackNoManga: "이 휴대전화에서는 앱이 열려 있을 때만 만화 화를 확인합니다.", ntTray: "앱이 열려 있거나 알림 영역에 남아 있는 동안 새 소식을 확인합니다.",
   ntSystem: "시스템 알림 설정", ntToSettings: "설정 열기", ntBlocked: "시스템 설정에서 꺼져 있음", ntNoAccess: "알림이 허용되지 않음",
   ntNoAccessHint: "새 소식은 종 모양 목록에서 볼 수 있습니다.", ntRefused: "알림이 허용되지 않았습니다. 새 소식은 종 모양 목록에서 볼 수 있습니다.", ntRecent: "최근", ckHookManga: "만화 새 화도",
@@ -9536,4 +9536,15 @@ export const ko: Partial<Strings> = {
   stgKeepN: "마지막 {n}화 남기기", stgDelMarked: "읽음으로 표시할 때", stgDelMarkedHint: "직접 읽음으로 표시한 화입니다.", stgAllCats: "모든 카테고리",
   stgNoCats: "없음",
   netGap: "일부를 불러오지 못했습니다: {what}.", srcSlow: "{name}에서 제때 응답하지 않았습니다.", srcBroken: "{name}에서 읽지 못했습니다. 다시 시도하거나 다른 소스를 선택하세요.", srcNoVideo: "{name}에 이 에피소드의 동영상이 없습니다. 다른 소스를 선택하세요.",
+  tvWatchlistEmptyTap: "영화나 시리즈를 길게 누른 다음 ‘라이브러리에 추가’를 선택하세요.", libEmptyTap: "작품을 길게 누른 다음 ‘라이브러리에 추가’를 선택하세요. 파일을 삭제해도 작품은 여기에 남습니다.",
+  alRoleStoryboard: "콘티", alRoleEpDirector: "에피소드 연출",
+  wifiSendMost: "처음 {n}개 파일만 공유됩니다.",
+  unTitle: "업데이트 및 알림", unNotices: "알림 목록", unNoticesN: "새 알림 {n}", unNoticesOld: "앱이 최근에 알린 내용",
+  unNone: "새 알림이 없습니다", unNoneNote: "새 화, 새 에피소드, 완료된 다운로드가 여기에 표시됩니다.", unEarlier: "이전", unClear: "지우기: {name}",
+  unClearAll: "모두 지우기", unCleared: "알림을 지웠습니다", unWhen: "시간과 방식", unElse: "다른 곳",
+  unAlerts: "알림을 받는 작품", mbTitle: "새 화 알림", mbItem: "알림", mbOn: "켬",
+  mbAll: "전체", mbAllLong: "내 모든 언어", mbLangIn: "{lang}만", mbLangNote: "두 달 동안 새 화가 없으면 다른 언어도 알림",
+  mbLangOne: "새 화 모두", mbOfficial: "공식", mbOfficialLong: "공식 버전만", mbOfficialNote: "출판사에서 올렸거나 공식 표시가 있는 것",
+  mbNone: "끔", mbNoneLong: "알리지 않음", mbNoneNote: "새 화는 ‘업데이트’에 계속 표시됩니다", mbOff: "모든 만화의 새 화 알림이 꺼져 있습니다",
+  mbTurnOn: "켜기",
 };

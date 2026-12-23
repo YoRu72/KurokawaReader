@@ -20,6 +20,8 @@ import { jumpBack } from '../ui/jumpback';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
 import { t, getLang, localDigits, countMinutes, formatPercent } from '../i18n';
+import { setOpenBook, looksByItself } from '../fontfind/open';
+import { fontsSync } from '../fonts';
 import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, type Book, type Locator, type Bookmark, type Highlight, FAV_TAG } from '../db';
 import { flowHandlerFor } from '../formats';
 import type { FlowRender, ImageRef, TocItem } from '../formats/types';
@@ -1601,6 +1603,11 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   updateChrome();
   onDispose(() => { window.clearTimeout(saveTimer); void saveProgress(); docs.forEach((d) => d.render?.dispose()); });
 
+  /* ---------- the book's own fonts (src/fontfind) ---------- */
+  onDispose(setOpenBook({ kind: 'text', books: docs.map((d) => d.book), root: reader, file: (b) => db.getFile(b.id).then((f) => f ?? null) }));
+  const seeFonts = () => { if (!gone() && getSettings().publisherStyles && docs.some((d) => d.book.format === 'epub')) void import('../fontfind/missing').then((m) => m.atOpening()).catch(() => undefined); };
+  window.setTimeout(seeFonts, 1200);
+
   /* ---------- settings ---------- */
   let typoOn = getSettings().bookFormat || getSettings().smartTypography;
   onDispose(onSettingsChange((s) => {
@@ -1625,6 +1632,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     allImages = docs.flatMap((d) => d.render?.images ?? []);
     applyLayoutMode();
     if (cur) scrollToLocator(cur.loc);
+    seeFonts();
   });
   applyLayoutMode();
 
@@ -2689,11 +2697,12 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     book.progress = loc; void db.updateBook(book.id, (b) => { b.progress = loc; b.progressAt = stampAfter(b.progressAt); });
     if (sync) scheduleSync();
   };
+  let pageFonts: (() => void) | undefined;
   viewer = new PdfViewer({
     container: reader,
     invert: getSettings().pdfInvert,
     crop: { enabled: () => getSettings().pdfAutoCrop, get: () => db.getMeta<unknown>(`crop:${book.id}`).then((v) => v ?? null), set: (store) => db.setMeta(`crop:${book.id}`, store) },
-    onPageRender: (n) => { op?.shown(); renderHighlights(n); ink?.render(n); strip?.sync(); },
+    onPageRender: (n) => { op?.shown(); renderHighlights(n); ink?.render(n); strip?.sync(); pageFonts?.(); },
     onPageChange: (page, total) => {
       slider.max = String(total); slider.value = String(page); pageInput.max = String(total); pageInput.placeholder = String(page);
       count.textContent = t('pageOf', { n: page, total });
@@ -2720,6 +2729,9 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   await viewer.load(file, book.id, book.source?.uri);
   if (gone()) { viewer.destroy(); return; }
   op?.size('pages', viewer.total);
+  // (The fonts the file names and does not hold: a matching one of the reader's own put in, or looked for when that is on.)
+  onDispose(setOpenBook({ kind: 'pdf', books: [book], root: reader, viewer, file: () => Promise.resolve(file) }));
+  window.setTimeout(() => { if (!gone() && (fontsSync().length || looksByItself())) void import('../fontfind/missing').then((m) => { pageFonts = m.pageDrawn; return m.atOpening(); }).catch(() => undefined); }, 1500);
   // (The outline read once for the bar: its top entries with a page, in page order — all entries when it has one top.)
   void viewer.outline().then((o) => {
     const withPage = o.filter((x) => x.page && x.page > 0); const top = withPage.filter((x) => x.depth === 0);

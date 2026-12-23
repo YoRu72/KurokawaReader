@@ -77,7 +77,7 @@ const ASS = ['[Script Info]', 'ScriptType: v4.00+', '', '[V4+ Styles]', 'Format:
         mpvAvailable: async () => ({ available: true }), mpvOpen: async (o) => { window.__calls.push(['open', o.url]); }, mpvSet: async (o) => { window.__calls.push(['set', o.name, o.value]); }, mpvCommand: async (o) => { window.__calls.push(['cmd', ...o.args]); }, mpvClose: async () => undefined,
         httpRequest: http({}), ffmpeg, ffmpegCancel, writeTemp: async (o) => ({ path: await writeTemp(o.name) }), ffprobe: async () => ({ json: JSON.stringify({ streams: [{ index: 0, codec_type: 'video', codec_name: 'hevc' }, { index: 1, codec_type: 'audio', codec_name: 'aac' }, { index: 2, codec_type: 'subtitle', codec_name: 'ass' }, { index: 3, codec_type: 'subtitle', codec_name: 'hdmv_pgs_subtitle' }] }) }),
         siblings: async () => ({ paths: [] }),
-        localUrl: async (o) => (files.has(o.path) ? { url: URL.createObjectURL(new Blob([files.get(o.path)])) } : { url: `${base}/media/clip.webm` }) },
+        localUrl: async (o) => (files.has(o.path) ? { url: URL.createObjectURL(new Blob([files.get(o.path)])) } : { url: o.path.startsWith("/tmp/") ? `${base}/none` : `${base}/media/clip.webm` }) },
       { get: (t, x) => (x in t ? t[x] : x === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] };
     }

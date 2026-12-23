@@ -289,6 +289,7 @@ export class PdfViewer {
           const info = await nat.pdf.pdfOpen({ path: uri });
           if (this.destroyed || info.pageCount !== this.total) { void nat.pdf.pdfClose().catch(() => undefined); return; }
           {
+            if (this.drawHere) { this.aside = nat.pdf; return; }
             this.native = nat.pdf;
             // Redraw what pdf.js already painted so non-embedded Arabic fonts shape correctly.
             for (const s of this.shown.values()) { s.level = 0; this.dropTiles(s); }
@@ -739,6 +740,18 @@ export class PdfViewer {
     // 5. The text layer of the pages in view (to select and search), last.
     for (const n of vis) { const s = st(n)!; if (!s.text) return () => this.buildText(n); }
     return null;
+  }
+
+  /** The open file, for its fonts (src/fontfind/pdffonts.ts). */
+  get document(): PDFDocumentProxy | null { return this.destroyed ? null : this.doc ?? null; }
+  /** The device's own drawer draws the pages (or would, were it not put aside for a font put in here). */
+  get deviceDraws(): boolean { return !!(this.native ?? this.aside); }
+  private drawHere = false; private aside: NativePdf | null = null;
+  /** The pages drawn again; `here`: by pdf.js, which draws with the fonts put in for this file, the device's drawer put
+   *  aside for as long. */
+  redraw(here: boolean): void {
+    this.drawHere = here; if (here && this.native) { this.aside = this.native; this.native = null; } else if (!here && this.aside) { this.native = this.aside; this.aside = null; }
+    for (const s of this.shown.values()) { s.level = 0; this.dropTiles(s); } this.pump();
   }
 
   private pump(): void {
@@ -1538,7 +1551,7 @@ export class PdfViewer {
     for (const n of [...this.shown.keys()]) this.releasePage(n);
     this.pool.forEach((c) => { c.width = c.height = 0; }); this.pool = [];
     this.closeDoc();
-    void this.native?.pdfClose().catch(() => undefined);
+    void (this.native ?? this.aside)?.pdfClose().catch(() => undefined);
     this.root.remove();
   }
 }

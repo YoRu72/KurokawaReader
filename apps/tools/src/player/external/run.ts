@@ -327,7 +327,7 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
       // (The fonts the user chose for a name, and the look-alikes, as copies under those names: a folder of their own per
       // set of them, so one taken back is not there the next time.)
       const own = await FS.otherCopies().catch(() => []); let last = '';
-      if (own.length) { const { hashBytes } = await import('../fontNet/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
+      if (own.length) { const { hashBytes } = await import('../../../../../shared/font-ts/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
       if (last) dirs.push(last.replace(/[\\/][^\\/]*$/, ''));
     }
   } catch { /* without the default font file: mpv's own then */ }

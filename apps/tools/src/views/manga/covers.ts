@@ -163,7 +163,9 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
     const sig = JSON.stringify([cs.map((c) => [c.id, veil(c), banner(c), cap(c), nameOf(c), under(c)]), cs[0].kind === 'chapter' ? null : books(cs[0].volume)?.textContent]), was = kept.get(name); const stays = was?.sig === sig && was.el.parentNode === grid && cs.every((c) => card(c).el.closest('.mc-sec') === was.el);
     const el = stays ? was.el : build(name, cs, cap, extra); keeping.set(name, { sig, el }); return el;
   };
-  const build = (name: string, cs: Cover[], cap: (c: Cover) => Cap, extra: Record<string, string>): HTMLElement => h('section', { class: 'mc-sec', style: { containIntrinsicBlockSize: `auto ${46 + Math.ceil(cs.length / cols) * (rowH() + (cs[0].volume === undefined ? 17 : 0) + GAP)}px` }, ...extra }, h('h2', { class: 'mc-h' }, h('span', { dir: 'auto' }, name), h('small', null, covers(cs.length))), cs[0].kind === 'chapter' ? null : books(cs[0].volume), gridOf(cs, cap));
+  const build = (name: string, cs: Cover[], cap: (c: Cover) => Cap, extra: Record<string, string>): HTMLElement => h('section', { class: 'mc-sec', style: { containIntrinsicBlockSize: `auto ${46 + tall(cs)}px` }, ...extra }, h('h2', { class: 'mc-h' }, h('span', { dir: 'auto' }, name), h('small', null, covers(cs.length))), cs[0].kind === 'chapter' ? null : books(cs[0].volume), gridOf(cs, cap));
+  /** How high the cards will stand, said before they are drawn: what comes below must not move when they are. */
+  const tall = (cs: Cover[]): number => { const flat = cs.filter(banner).length; return Math.ceil((cs.length - flat) / cols) * (rowH() + (cs[0].volume === undefined ? 17 : 0) + GAP) + flat * ((grid.clientWidth || 380) * 5 / 16 + 49 + GAP); };
   const rowH = (): number => ((grid.clientWidth || 380) - GAP * (cols - 1)) / cols * 1.5 + 32;
   const skeleton = (n: number): HTMLElement => h('div', { class: 'mc-grid mc-skel', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('span', { class: 'mc-card' }, h('span', { class: 'mc-pic' }), h('span', { class: 'mc-cap' }))));
   function draw(): void {
@@ -197,7 +199,9 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
     marks(); if (held.id === c.id) return; held.id = c.id; held.free?.(); held.free = undefined; const b = big; b.box.classList.remove('ready', 'near', 'fail'); b.img.removeAttribute('src'); b.low.removeAttribute('src'); const thumb = cards.get(c.id)?.img; if (thumb?.getAttribute('src')) b.low.src = thumb.src;
     void addressOf(c, 'big').then((u) => { if (held.id !== c.id || gone) return; if (u) b.img.src = u; else b.box.classList.add('fail'); });
   };
-  const pick = (id: string, reveal = false): void => { at = id; picked = true; drawSide(); if (reveal) cards.get(id)?.el.scrollIntoView({ block: 'nearest', behavior: 'auto' }); };
+  /** Into sight, and once more when the sections there have been drawn: until then their height is a guess. */
+  const bring = (el?: HTMLElement): void => { const to = (): void => { if (!gone && el?.isConnected) el.scrollIntoView({ block: 'nearest', behavior: 'auto' }); }; to(); requestAnimationFrame(() => requestAnimationFrame(to)); };
+  const pick = (id: string, reveal = false): void => { at = id; picked = true; drawSide(); if (reveal) bring(cards.get(id)?.el); };
   const go = (d: number): void => { const cs = list(); const i = cs.findIndex((c) => c.ids.includes(at)); const to = Math.max(0, Math.min(cs.length - 1, d === Infinity ? cs.length - 1 : d === -Infinity ? 0 : i + d)); if (to !== i && cs[to]) pick(cs[to].id, true); };
 
   /* ---------- full screen ---------- */
@@ -214,7 +218,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
     const cs = list(); const start = cs.findIndex((c) => c.ids.includes(id)); if (start < 0 || viewer) return; had = cs.map((c) => c.id).join();
     viewer = openPictures({
       items: cs.map(pictureOf), start, label: t('mcCovers'), name: 'manga covers', cls: 'mc-viewer', load: (p, size) => { const c = find(p.id); return c ? addressOf(c, size) : null; }, actions: actions(), more: more(),
-      onShow: (p) => { at = p.id; picked = true; }, onClose: () => { viewer = null; if (gone) return; if (pc) drawSide(); else marks(); const el = cards.get(at)?.el; el?.scrollIntoView({ block: 'nearest' }); el?.focus({ preventScroll: true }); },
+      onShow: (p) => { at = p.id; picked = true; }, onClose: () => { viewer = null; if (gone) return; if (pc) drawSide(); else marks(); const el = cards.get(at)?.el; bring(el); el?.focus({ preventScroll: true }); },
     });
   }
   /** The set grew, or two became one, while the full screen is open: its list follows, the shown one stays. */

@@ -49,10 +49,10 @@ export async function libraryTab(body: HTMLElement, alive: () => boolean): Promi
     chips.hidden = !all.length;
     // (What the account has not been told yet, or that there is none to tell.)
     const n = al.linked() ? L.unsent() : 0;
-    note.replaceChildren(...(al.linked() ? (n ? [h('p', { class: 'hint' }, icon('clock'), t('libWaiting', { n: localDigits(n) }))] : []) : [h('p', { class: 'hint' }, t('libSignIn'), ' ', h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, t('anilistSignInWith')))]));
+    note.replaceChildren(...(al.linked() ? (n ? [h('p', { class: 'hint' }, icon('clock'), t('libWaiting', { n: localDigits(n) }))] : []) : [h('p', { class: 'hint lib-signin' }, h('span', null, t('libSignIn')), h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, t('anilistSignInWith')))]));
     const shown = all.filter((e) => which === 'ALL' || e.status === which).sort((a, b) => b.at - a.at || a.name.localeCompare(b.name)).map((e) => asAnime(e, media.get(e.id)));
     const was = box.firstElementChild as VGridEl<Anime> | null;
-    if (!shown.length) box.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('library')), h('h2', null, t('libEmptyTitle')), h('p', null, t('libEmpty')), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => navigate('/anime?tab=search') }, icon('search'), t('search')))));
+    if (!shown.length) box.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('library')), h('h2', null, t('libEmptyTitle')), h('p', null, t(isPc() ? 'libEmpty' : 'libEmptyTap')), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => navigate('/anime?tab=search') }, icon('search'), t('search')))));
     else if (was?.vg) was.vg.set(shown, card); else box.replaceChildren(vgrid(shown, { cls: 'anime-grid kc-grid', card }));
     // What to go on with: titles being watched whose next episode is on the device.
     const go = all.filter((e) => files.has(e.id) && (e.status === 'CURRENT' || e.status === 'REPEATING' || e.status === 'PAUSED' || (e.status === 'PLANNING' && e.src !== 'al'))).sort((a, b) => b.at - a.at).flatMap((e) => {

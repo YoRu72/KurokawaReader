@@ -203,6 +203,10 @@ public class KurokawaPlugin extends Plugin {
         final String body = call.getString("body", null);
         final JSObject headers = call.getObject("headers", new JSObject());
         final boolean binary = call.getBoolean("binary", false);
+        // (`noRedirect`: a 3xx handed back as it is, the page looks at the next host itself; `maxBytes`: the body read
+        // only that far, the rest never downloaded; `timeoutMs`: the longest wait for an answer.)
+        final boolean noRedirect = Boolean.TRUE.equals(call.getBoolean("noRedirect", false));
+        final int maxBytes = Math.max(0, call.getInt("maxBytes", 0)), waitMs = Math.max(0, call.getInt("timeoutMs", 0));
         new Thread(() -> {
             try {
                 // (With DNS over HTTPS the redirects are followed here, each by its own name; else by the connection.)
@@ -210,9 +214,9 @@ public class KurokawaPlugin extends Plugin {
                 java.net.HttpURLConnection conn; int code;
                 for (int hop = 0; ; hop++) {
                     conn = KrDoh.open(at);
-                    if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
+                    if (noRedirect) conn.setInstanceFollowRedirects(false); else if (!KrDoh.on()) conn.setInstanceFollowRedirects(true);
                     conn.setRequestMethod(verb);
-                    conn.setConnectTimeout(20000); conn.setReadTimeout(60000);
+                    conn.setConnectTimeout(waitMs > 0 ? Math.min(waitMs, 20000) : 20000); conn.setReadTimeout(waitMs > 0 ? waitMs : 60000);
                     boolean hasUa = false, hasCookie = false;
                     java.util.Iterator<String> it = headers.keys();
                     // (Compression is the connection's own business: a caller naming an encoding would get raw gzip back.)
@@ -230,7 +234,7 @@ public class KurokawaPlugin extends Plugin {
                     final String here = at.toString();
                     try { java.util.List<String> set = conn.getHeaderFields().get("Set-Cookie"); if (set != null) { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); for (String c : set) cm.setCookie(here, c); cm.flush(); } } catch (Exception ignored) {}
                     String loc = code >= 300 && code < 400 ? conn.getHeaderField("Location") : null;
-                    if (loc == null || !KrDoh.on() || hop >= 9) break;
+                    if (loc == null || noRedirect || !KrDoh.on() || hop >= 9) break;
                     java.net.URL next = new java.net.URL(at, loc);
                     // (Never from https down to http: the redirect itself is handed back.)
                     if (!next.getProtocol().equalsIgnoreCase("https") && !(next.getProtocol().equalsIgnoreCase("http") && at.getProtocol().equalsIgnoreCase("http"))) break;
@@ -240,9 +244,14 @@ public class KurokawaPlugin extends Plugin {
                 }
                 InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) bos.write(buf, 0, n); }
+                boolean truncated = false;
+                if (in != null) { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) {
+                    if (maxBytes > 0 && n > maxBytes - bos.size()) { bos.write(buf, 0, maxBytes - bos.size()); truncated = true; break; }
+                    bos.write(buf, 0, n); } }
+                if (truncated) { try { in.close(); } catch (Exception ignored) {} conn.disconnect(); }
                 JSObject ret = new JSObject();
                 ret.put("status", code);
+                if (truncated) ret.put("truncated", true);
                 byte[] bytes = bos.toByteArray();
                 if (binary) putBinaryBody(ret, bytes); else ret.put("body", new String(bytes, charsetOf(conn.getContentType(), bytes)));
                 JSObject hs = new JSObject();

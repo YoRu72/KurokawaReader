@@ -29,7 +29,7 @@ html.pc .mf-head h2 { font-size: 18px; }
 .mf-chip::before { content: ''; position: absolute; inset: -4px 0; }
 .mf-chip > svg { width: 16px; height: 16px; stroke-width: 2.2; margin-inline-start: -3px; }
 .mf-chip .mf-n { overflow: hidden; text-overflow: ellipsis; }
-.mf-chip small { font-size: 12px; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.mf-chip small { font-size: 12px; font-weight: 500; opacity: .86; overflow: hidden; text-overflow: ellipsis; }
 .mf-chip.yes { background: var(--md-primary); color: var(--md-on-primary); }
 .mf-chip.no { background: transparent; box-shadow: inset 0 0 0 1.5px var(--md-outline); }
 .mf-chip.no .mf-n { text-decoration: line-through; text-decoration-thickness: 1.5px; } html[lang='ar'] .mf-chip.no .mf-n { text-decoration-thickness: 1px; }

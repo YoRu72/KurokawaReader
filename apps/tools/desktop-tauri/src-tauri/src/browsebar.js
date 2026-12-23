@@ -117,7 +117,9 @@ hold(bk,true);hold(fw,false);add(f,bk,fw,rl,fld,gb,tb,mn);
 /* ---- a page on its way: a line under the bar, «Stop» in the place of «Reload» */
 var busy=false,busyT=0,coming=false;function load(o){busy=o;coming=false;A(sa,f,['class',o?'busy':'']);empty(rl);add(rl,icon(o?'close':'reload'));var t=o?w('stop','Stop'):w('reload','Reload');A(sa,rl,['title',t]);A(sa,rl,['aria-label',t]);A(cT,W,[busyT]);if(o)busyT=A(sT,W,[function(){if(D.readyState==='complete')load(false);},9000]);}
 function halt(){try{A(wst,W,[]);}catch(e){}S.free();load(false);cmd('halt');}
-on(W,'beforeunload',function(){load(true);});on(W,'load',function(){load(false);});on(W,'pageshow',function(){if(D.readyState==='complete')load(false);});
+on(W,'beforeunload',function(){load(true);});on(W,'load',function(){load(false);});
+/* (The bar's own messages leave as navigations: one sent while the page still loads can cost it its load event.) */
+on(D,'readystatechange',function(){if(D.readyState==='complete')load(false);});on(W,'pageshow',function(){if(D.readyState==='complete')load(false);});
 /* ---- typed in the address field: what fits it (browser.rs finds it), the search last */
 var home=null,found2=[],foundQ=null,pick=-1,own='';
 function q(){return A(trm,getVal(a),[]);}
@@ -180,7 +182,7 @@ if(slid)slide(false);function ans(h){return function(){if(h&&now()-askT<450)retu
 var r1=el('div','w'),r2=el('div','w');if(!app||q.back)add(r1,word(w('openHere','Open here'),ans('here')));add(r1,app?word(w('openApp','Open the app'),ans('app')):word(w('openTab','Open in a new tab'),ans('tab')));add(r2,word(w('copy','Copy'),function(){cmd({act:'copy',url:q.to});say(w('copied','Copied'));}),word(w('dontOpen','Don’t open'),ans('')  ,'pri'));add(askB,r1,r2);
 var b=app?q.page:s;if(b)add(askB,row('shield',fill(w('blockSite','Block {site}'),'site','\u2068'+b+'\u2069'),'',ans('block')));if(!app&&q.page)add(askB,row('sites',fill(w('allowSite','Always allow on {site}'),'site','\u2068'+q.page+'\u2069'),'',ans('allow')));setHid(askB,false);}
 /* ---- the shell's word */
-S.bar=function(t,o){if(t!==CMD)return;o=pure(o);S.free();if(o.op==='ask')drawAsk(o.ask);else if(o.op==='go')go(o.url);else if(o.op==='popup')A(wo,W,[o.url,'_blank','popup,width=520,height=680']);else if(o.op==='say')say(w(o.word,o.en));else if(o.op==='step'){load(true);A(hgo,hist,[o.by]);}else if(o.op==='found'){if(o.q===(fresh()?'':q())){found2=o.list;foundQ=o.q;if(what==='find')draw();}}else if(o.op==='steps'){st.steps=o.list;if(o.list.length)show('steps',o.back?'back':'');}
+S.bar=function(t,o){if(t!==CMD)return;o=pure(o);S.free();if(o.op==='ask')drawAsk(o.ask);else if(o.op==='go')go(o.url);else if(o.op==='popup')A(wo,W,[o.url,'_blank','popup,width=520,height=680']);else if(o.op==='say')say(w(o.word,o.en));else if(o.op==='step'){if(o.by){load(true);A(hgo,hist,[o.by]);}else halt();}else if(o.op==='found'){if(o.q===(fresh()?'':q())){found2=o.list;foundQ=o.q;if(what==='find')draw();}}else if(o.op==='steps'){st.steps=o.list;if(o.list.length)show('steps',o.back?'back':'');}
 else if(o.op==='paste'){var to=addr(o.text,st.engine);if(to){shut();A(blu,a,[]);load(true);cmd({act:'go',url:to});}else say(w('nothingToPaste','The clipboard holds no link'));}else if(o.op==='state'){for(var k in o)st[k]=o[k];if('home' in o)setHome(o.home);paint();if(what&&!is(/^(edit|folder|entry|steps|find)$/,what)&&!dragging())draw();
 if(o.snack&&o.snack.id!==snackId){snackId=o.snack.id;var n=o.snack;say(n.n===undefined?w(n.word,n.en):fill(w(n.word,n.en),'n',num(n.n)),w(n.act,n.actEn),function(){cmd(n.do);});}}};
 function paint(){var kin=0,l=st.tabs||[];for(var i=0;i<l.length;i++)if(l[i].private===st.private)kin++;setText(tn,num(kin||1));var tt=fill(w('tabsN','Open tabs: {n}'),'n',num(kin||1));A(sa,tb,['title',tt]);A(sa,tb,['aria-label',tt]);setDis(bk,!st.back);setDis(fw,!st.fwd);setDis(gb,!!home);setHid(rl,!!home);

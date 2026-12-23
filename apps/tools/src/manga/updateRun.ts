@@ -3,6 +3,7 @@
 // the reader's choices.)
 import type { Check, Ran } from '../check/clock';
 import { poke, register } from '../check/clock';
+import { toGet, toTell, type DueRow } from './bell';
 import { EngineError, mangaEngine, type EngineSource, type MangaEngine } from './engine';
 import { isRead, knownOf, marksIn } from './known';
 import { keep } from './keep';
@@ -14,7 +15,7 @@ import { mangaPrefs, readingLangs } from './prefs';
 import { isPhone } from '../player/prefs';
 import { pace, resting, siteOfSource } from './sourceHealth';
 import type { Work } from './types';
-import { dueKey, dues, updatePrefs, Updates, type Due, type Found, type UpdateDeps } from './updates';
+import { dueKey, dues, updatePrefs, Updates, type Due, type Found, type LogRow, type UpdateDeps } from './updates';
 
 const extra: Partial<UpdateDeps> = {};
 /** What other parts add to it: who is told of what was found, works by people followed, facts asked for again. */
@@ -58,7 +59,7 @@ export async function untold(): Promise<{ found: Found[]; /** It was told: never
 }
 let telling: Promise<void> | null = null;
 /** Told once, also when the app was closed between the finding and the telling. */
-export function tellDue(): Promise<void> { return (telling ??= untold().then(async (u) => { if (u.found.length) { void import('./jobHabits').then((m) => m.foundNew(u.found)).catch(() => undefined); await (await import('../views/manga/updateNotice')).tellNew(u.found); } await u.done(); }).catch((e) => console.warn('manga', e)).finally(() => { telling = null; })); }
+export function tellDue(): Promise<void> { return (telling ??= untold().then(async (u) => { if (u.found.length) { const of = (pick: (rows: readonly DueRow[]) => LogRow[]): Found[] => u.found.map((f) => ({ ...f, rows: pick(f.rows) })).filter((f) => f.rows.length || f.told.length); void import('./jobHabits').then((m) => m.foundNew(of(toGet))).catch(() => undefined); await (await import('../views/manga/updateNotice')).tellNew(of(toTell)); } await u.done(); }).catch((e) => console.warn('manga', e)).finally(() => { telling = null; })); }
 
 /* ---------- by itself ---------- */
 const HOUR = 36e5;

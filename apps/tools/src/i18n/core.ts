@@ -159,7 +159,7 @@ export function countNum(n: number): string { return current === 'ar' ? localDig
 /** A count standing alone (a list's header): «العدد: 20» in Arabic, «20 items» elsewhere. */
 export function countLabel(n: number): string { return current === 'ar' ? `العدد: ${localDigits(n)}` : itemsPlain(n); }
 
-const DATE_LOCALE: Record<Lang, string> = { ar: 'ar-SA-u-ca-gregory', en: 'en-GB', ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR' };
+export const DATE_LOCALE: Record<Lang, string> = { ar: 'ar-SA-u-ca-gregory', en: 'en-GB', ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR' };
 /** The locale dates are written in for the current language (Arabic: with the digits the interface uses;
  *  a civil date is data, a Hijri one prose). */
 export const dateLocale = (ctx: 'data' | 'prose' = 'data'): string => {

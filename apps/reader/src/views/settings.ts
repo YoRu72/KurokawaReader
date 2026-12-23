@@ -9,7 +9,7 @@ import { db } from '../db';
 import { renderOptions } from '../ui/options';
 import { colorField } from '../ui/colorpicker';
 import { getSettings, updateSettings, applyOrientation, isDefault, resetSetting, type VisualSettings, type UiMode, type Accent, type Orientation } from '../settings';
-import { listFonts, listSystemFonts, canListSystemFonts, addFontFromFile, addFontFromUrl, removeFont, setFontScript, type FontScript } from '../fonts';
+import { fontsSync, listFonts, listSystemFonts, canListSystemFonts, addFontFromFile, addFontFromUrl } from '../fonts';
 import { renderUpdateCard, APP_VERSION } from '../updates';
 import { canSetAppName, setAppName, appIconWay, appIconNow, setAppIcon, appIconHint } from '../native';
 import { decksCard } from '../ui/decks';
@@ -115,7 +115,7 @@ export function settingsView(): HTMLElement {
   });
   const renderFonts = async () => {
     Array.from(fontsCard.children).forEach((c) => { if (!c.matches('h3.card-title')) c.remove(); });
-    const fonts = await listFonts();
+    await listFonts(); const fonts = fontsSync();
     const url = h('input', { type: 'text', placeholder: t('fontUrlPlaceholder'), style: { flex: '1' }, dir: 'ltr' }) as HTMLInputElement;
     if (!fontsCard.querySelector('h3.card-title')) fontsCard.prepend(h('h3', null, t('fonts')));
     fontsCard.append(h('p', null, t('fontsBody')),
@@ -123,15 +123,16 @@ export function settingsView(): HTMLElement {
       h('p', { class: 'sample ar' }, 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ — خطُّ عثمان طه للنصِّ العربيِّ، وسلطانُ للواجهة.'),
       h('h3', null, t('customFonts')), h('p', null, t('customFontsBody')),
       h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+        h('button', { class: 'btn small primary', 'data-act': 'find-font', onclick: () => openFonts('find') }, icon('search'), t('ffFindFont')),
+        fonts.length ? h('button', { class: 'btn small', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fonts.length)}`) : null,
         h('button', { class: 'btn small', onclick: () => fileInput.click() }, icon('import'), t('addFontFile')), fileInput,
-        h('button', { class: 'btn small', onclick: () => fontSitesSheet() }, icon('external'), t('browseFonts')),
+        h('button', { class: 'btn small', onclick: () => fontSitesSheet() }, icon('external'), t('ffSites')),
         canListSystemFonts() ? h('button', { class: 'btn small', onclick: () => void systemFontsSheet() }, icon('type'), t('systemFontsPick')) : null),
       h('form', { style: { display: 'flex', alignItems: 'center', gap: '8px' }, onsubmit: async (e: Event) => { e.preventDefault(); if (!url.value.trim()) return; try { const font = await addFontFromUrl(url.value.trim()); toast(t('fontAdded', { name: font.name })); url.value = ''; void renderFonts(); } catch (err) { toast(navigator.onLine ? String((err as Error).message ?? err) : t('offlineService'), 'error', 4000); } } }, url, h('button', { class: 'btn small tonal', type: 'submit' }, icon('download'), t('addFontUrl'))),
-      fonts.length ? h('ul', { class: 'plain-list' }, ...fonts.map((f) => h('li', null,
-        h('span', { style: { flex: '1', fontFamily: `'${f.family}'`, fontSize: '18px', padding: '8px 10px' }, dir: 'auto' }, f.name, h('span', { class: 'meta' }, formatBytes(f.size))),
-        h('div', { class: 'segmented', style: { flex: '0 0 auto' } }, ...(['latin', 'arabic', 'cjk'] as FontScript[]).map((sc) => h('button', { type: 'button', style: { height: '34px', padding: '0 10px' }, 'aria-pressed': String(f.script === sc), onclick: async () => { await setFontScript(f.id, sc); void renderFonts(); } }, sc === 'latin' ? t('fontForLatin') : sc === 'arabic' ? t('fontForArabic') : t('fontForCjk')))),
-        h('button', { type: 'button', class: 'del', 'aria-label': t('delete'), onclick: async () => { await removeFont(f.id); toast(t('fontRemoved')); void renderFonts(); } }, icon('trash'))))) : h('p', { style: { fontSize: '13px' } }, t('noCustomFonts')));
+      ...(fonts.length ? [] : [h('p', { style: { fontSize: '13px' } }, t('noCustomFonts'))]));
   };
+  // (Found by name, tried and managed in their own sheet: src/fontfind.)
+  const openFonts = (tab: 'find' | 'mine') => void import('../fontfind/sheet').then((m) => m.fontSheet(tab, { onClose: () => void renderFonts() }));
   void renderFonts();
   body.append(fontsCard);
 

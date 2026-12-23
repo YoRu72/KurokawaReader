@@ -91,6 +91,7 @@ html:not(.pc) .kc-row > .kc-skel:nth-child(n + 5).kc-pic::after, html:not(.pc) .
 .kc-offline > .btn { flex: none; min-height: var(--card-target); min-width: var(--card-target); }
 .kc-row > .kc-offline > .btn { margin-inline-start: auto; }
 .kc-fail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; color: var(--md-on-surface-variant); }
+.kc-row > .kc-fail { flex: 0 1 auto; max-width: 100%; box-sizing: border-box; scroll-snap-align: none; }
 .kc-fail > .btn { min-height: var(--card-target); }
 /* (In a row that scrolls sideways: as wide as the screen, the words in as many lines as they need, never off its edge.) */
 .kc-row > .kc-fail { flex: 1 0 100%; box-sizing: border-box; width: 100%; scroll-snap-align: none; } .kc-row > .kc-fail > span { flex: 0 1 auto; min-width: 0; max-width: 100%; }

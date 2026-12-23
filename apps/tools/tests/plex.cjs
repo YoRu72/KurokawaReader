@@ -207,7 +207,7 @@ async function inApp(lang, vp, phone, tag) {
   await go('#/tv/movie/tt0000001'); await p.waitForSelector('.srv-card', { timeout: 10000 });
   const card = await p.$eval('.srv-card', (e) => e.innerText.replace(/\s+/g, ' '));
   ok(`${tag}: a film's page: on my server, resume`, (en ? /On my server/i.test(card) && /Resume from my server/.test(card) && /Left at 10:00/.test(card) : /على خادمي/.test(card)) && /Den/.test(card), card);
-  ok(`${tag}: the card right under the title's head`, await p.evaluate(() => document.querySelector('.srv-card')?.previousElementSibling?.classList.contains('anime-head')));
+  ok(`${tag}: the card right under the title's head`, await p.evaluate(() => { let e = document.querySelector('.srv-card')?.previousElementSibling; while (e && !e.getBoundingClientRect().height) e = e.previousElementSibling; return !!e?.classList.contains('anime-head'); })); // (the empty place of «Where were you?» between them does not count)
   if (phone) { const bh = await p.$eval('.srv-card .srv-play', (b) => b.getBoundingClientRect().height); ok(`${tag}: its button 48 px`, bh >= 48, bh); }
   await shot('plex-film');
   await p.click('.srv-card .srv-play'); await p.waitForSelector('.kt-player video', { timeout: 10000 });

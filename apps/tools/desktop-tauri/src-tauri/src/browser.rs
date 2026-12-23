@@ -421,16 +421,18 @@ fn suggest(app: &AppHandle, win: &Win, q: &str) {
 fn step(app: &AppHandle, win: &Arc<Win>, by: Option<i64>, back: bool) {
     match by {
         Some(by) => {
-            let to = {
+            let (all, to) = {
                 let mut w = lock(&win.way);
                 let all = w.under_way() + by;
-                w.going = Some((all, Instant::now()));
+                w.going = Some((all, Instant::now())).filter(|_| all != 0);
                 w.steps.touch();
-                w.steps.at(all)
+                (all, w.steps.at(all))
             };
             // (The user's own way back, wherever it leads: not asked about.)
             lock(&win.guard).begin(Chain::App, &to);
-            tell(app, win, json!({ "op": "step", "by": by }));
+            // (Counted from the page that stands: the engine does so too, so a second press before the first page came
+            // asks for the one behind it. Back and forward again at once: 0, the page stays.)
+            tell(app, win, json!({ "op": "step", "by": all }));
         }
         None if back => {
             let opened = {

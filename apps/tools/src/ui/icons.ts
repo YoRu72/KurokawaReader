@@ -87,6 +87,7 @@ export const PATHS: Record<string, string> = {
   empty: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="m9 8 3 3 3-3"/><path d="M12 11v5"/>',
   plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
   bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  bellOff: '<path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.7 4.7 0 0 1 .3-1.7"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="m2 2 20 20"/>',
   puzzle: '<path d="M14 7h3a2 2 0 0 1 2 2v3h-1.5a1.5 1.5 0 0 0 0 3H19v3a2 2 0 0 1-2 2h-3v-1.5a1.5 1.5 0 0 0-3 0V20H8a2 2 0 0 1-2-2v-3h1.5a1.5 1.5 0 0 0 0-3H6V9a2 2 0 0 1 2-2h3V5.5a1.5 1.5 0 0 1 3 0z"/>',
   up: '<polyline points="6 15 12 9 18 15"/>',
   down: '<polyline points="6 9 12 15 18 9"/>',

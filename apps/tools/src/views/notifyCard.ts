@@ -1,16 +1,18 @@
-// Settings → Notifications: whether the system lets the app notify at all, a switch for each kind, once a day, the quiet
-// hours, what may be seen on the lock screen, and what a phone does while the app is closed. Loaded with the card; the
-// alerts' bell and Discord / Telegram (webhookRows.ts) follow below it.
-import css from '../styles/notices.css' with { type: 'text' };
+// Settings → Updates and notifications: the list of notices, whether the system lets the app notify at all, a switch for
+// each kind, once a day, the quiet hours, what may be seen on the lock screen; then what the app looks for by itself
+// (checksCard.ts), what a phone does while the app is closed, and the rest. Loaded with the card; Discord and Telegram
+// (webhookRows.ts) follow below it.
 import { t } from '../i18n';
 import type { Strings } from '../i18n/en';
-import { access, notePrefs, onNotePrefs, openSystem, sendTest, setNotePrefs, wantAccess, type Kind } from '../notify/notify';
+import { access, notePrefs, onNotePrefs, onTold, openSystem, sendTest, setNotePrefs, wantAccess, type Kind } from '../notify/notify';
 import { out } from '../notify/out';
 import { getSettings } from '../settings';
 import { h, icon, toast } from '../ui/dom';
+import { checkRows, near } from './checksCard';
+import { noticeStyle } from './noticeStyle';
+import { freshCount } from './noticesBadge';
 
 type Key = keyof Strings;
-export function noticeStyle(): void { if (!document.getElementById('kt-notices-css')) document.head.append(h('style', { id: 'kt-notices-css' }, css)); }
 const row = (label: string, control: Node, hint?: string, cls = ''): HTMLElement => h('div', { class: `row ${cls}`.trim() }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 const sw = (id: string, label: string, on: boolean, set: (on: boolean) => void, hint?: string): HTMLElement => h('label', { class: 'row switch-row', 'data-id': id }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }));
 const btn = (label: string, ic: string, run: () => void, cls = ''): HTMLElement => h('button', { type: 'button', class: `btn tonal small ${cls}`.trim(), onclick: run }, icon(ic), label);
@@ -29,23 +31,26 @@ export async function notifyRows(): Promise<HTMLElement> {
     if (on && !acc.granted) void wantAccess().then(fresh); else if (on && acc.kinds.includes(k)) void openSystem(k);
   };
   const fresh = async (): Promise<void> => { acc = await access(); if (box.isConnected) draw(); };
+  // (Drawn once: they follow what goes on by themselves.)
+  const checks = checkRows(!phone), alerts = has('anime') || has('tv') ? (await import('./alertsManager')).alertsBell() : null; alerts?.classList.add('row-go');
+  const list = h('button', { type: 'button', class: 'btn tonal small nt-list row-go', onclick: (e: Event) => void import('./noticesList').then((m) => m.noticesList(e)) }); const counts = (): void => { const n = freshCount(); list.replaceChildren(icon('bell'), h('span', null, t('open')), ...(n ? [h('span', { class: 'alerts-badge', 'aria-label': t('unNoticesN', { n }) }, n)] : [])); }; counts();
   const draw = (): void => {
     const p = notePrefs(), set = (patch: Parameters<typeof setNotePrefs>[0]): void => { setNotePrefs(patch); draw(); }; const focus = (document.activeElement as HTMLElement | null)?.closest('[data-id]')?.getAttribute('data-id');
     box.replaceChildren(...[
       acc.granted ? null : row(t('ntNoAccess'), btn(acc.settings ? t('ntToSettings') : t('notifyAllow'), 'bell', () => void wantAccess().then((ok) => (ok || !acc.settings ? undefined : openSystem())).then(fresh), 'nt-allow'), t('ntNoAccessHint'), 'nt-no'),
-      h('h4', { class: 'hook-head' }, t('ntKinds')), ...kinds.map(([k, name]) => sw(k, t(name), isOn(k), (on) => turn(k, on), acc.granted && acc.kinds.includes(k) && isOn(k) ? t('ntBlocked') : undefined)),
-      ...(manga || has('anime') || has('tv') ? [sw('digest', t('ntDigest'), p.digest.on, (on) => set({ digest: { ...p.digest, on } }), t('ntDigestHint')), p.digest.on ? h('div', { class: 'nt-times' }, time(t('ntTime'), 'digestAt', p.digest.at, (at) => set({ digest: { on: true, at } }))) : null] : []),
+      row(t('unNotices'), list, t('unNoticesOld')), h('h4', { class: 'hook-head' }, t('ntKinds')), ...kinds.map(([k, name]) => sw(k, t(name), isOn(k), (on) => turn(k, on), acc.granted && acc.kinds.includes(k) && isOn(k) ? t('ntBlocked') : undefined)),
+      h('h4', { class: 'hook-head' }, t('unWhen')), ...(manga || has('anime') || has('tv') ? [sw('digest', t('ntDigest'), p.digest.on, (on) => set({ digest: { ...p.digest, on } }), t('ntDigestHint')), p.digest.on ? h('div', { class: 'nt-times' }, time(t('ntTime'), 'digestAt', p.digest.at, (at) => set({ digest: { on: true, at } }))) : null] : []),
       sw('quiet', t('ntQuiet'), p.quiet.on, (on) => set({ quiet: { ...p.quiet, on } }), t('ntQuietHint')), p.quiet.on ? h('div', { class: 'nt-times' }, time(t('ntFrom'), 'quietFrom', p.quiet.from, (from) => set({ quiet: { ...p.quiet, from } })), time(t('ntTo'), 'quietTo', p.quiet.to, (to) => set({ quiet: { ...p.quiet, to } }))) : null,
       sw('hide', t('ntHide'), p.hide, (on) => set({ hide: on }), t('ntHideHint')), phone && !p.hide ? sw('lock', t('ntLock'), p.lock, (on) => set({ lock: on })) : null,
-      ...(phone ? [sw('closed', t('ntBackground'), p.closed, (on) => set({ closed: on }), t('ntBackgroundHint')), p.closed ? h('p', { class: 'hint nt-look' }, h('span', null, look?.last ? t('ntBackLast', { when: nearly(look.last) }) : t('ntBackNever')), manga && look && !look.manga ? h('span', null, t('ntBackNoManga')) : null) : null] : out().name === 'desk' ? [h('p', { class: 'hint nt-look nt-tray' }, t('ntTray'))] : []),
+      h('h4', { class: 'hook-head' }, t('ckTitle')), checks, phone ? sw('closed', t('ntBackground'), p.closed, (on) => set({ closed: on }), [p.closed ? (look?.last ? t('ntBackLast', { when: near(look.last) }) : t('ntBackNever')) : '', p.closed && manga && look && !look.manga ? t('ntBackNoManga') : ''].filter(Boolean).join(' · ') || t('ntBackgroundHint')) : null,
+      h('h4', { class: 'hook-head' }, t('more')), alerts ? row(t('unAlerts'), alerts, t('alertsHint')) : null,
       phone ? row(t('ntSystem'), btn(t('ntToSettings'), 'external', () => void openSystem(), 'nt-system')) : null,
       row(t('alertTest'), h('button', { type: 'button', class: 'btn tonal small notify-test', onclick: async (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; try { if (!(await sendTest()) && acc.granted) toast(t('alertDenied'), 'info', 5000); await fresh(); } finally { b.disabled = false; } } }, icon('bell'), t('sendNow')), t('alertTestHint')),
     ].filter((x): x is HTMLElement => !!x));
     if (focus) box.querySelector<HTMLElement>(`[data-id="${focus}"] input, input[data-id="${focus}"]`)?.focus();
   };
-  let nearly = (at: number): string => new Date(at).toLocaleString();
-  const back = (): void => { if (!box.isConnected && seen) { document.removeEventListener('visibilitychange', back); off(); return; } seen ||= box.isConnected; if (!document.hidden) void fresh(); }; let seen = false; const off = onNotePrefs(() => { if (seen && !box.isConnected) off(); });
+  const back = (): void => { if (!box.isConnected && seen) { document.removeEventListener('visibilitychange', back); off(); return; } seen ||= box.isConnected; if (!document.hidden) void fresh(); }; let seen = false; const offs = [onNotePrefs(() => { if (seen && !box.isConnected) off(); }), onTold(counts)], off = (): void => { for (const f of offs) f(); };
   document.addEventListener('visibilitychange', back); draw(); setTimeout(() => { seen = box.isConnected; }, 1000);
-  if (phone) void Promise.all([import('../notify/look'), import('./checksCard')]).then(async ([L, C]) => { nearly = C.near; look = await L.lookState(); if (box.isConnected || !seen) draw(); }).catch(() => undefined);
+  if (phone) void import('../notify/look').then(async (L) => { look = await L.lookState(); if (box.isConnected || !seen) draw(); }).catch(() => undefined);
   return box;
 }

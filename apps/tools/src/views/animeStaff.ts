@@ -10,7 +10,7 @@ import { whenNearEnd } from '../ui/vgrid';
 import { hoverWarm } from '../anime/hoverWarm';
 import { openExternal } from '../native';
 import { staffWorks, roleOf, type Credit, type PersonWorks } from '../anime/staff';
-import { roleLabel, jobLabel } from './animeCrew';
+import { jobLabel } from './animeCrew';
 import { infoCss } from './animeInfo';
 
 const SORTS: [string, string][] = [['POPULARITY_DESC', 'sortPopular'], ['SCORE_DESC', 'sortScore'], ['START_DATE_DESC', 'sortNewest'], ['START_DATE', 'dcOldest']];
@@ -27,12 +27,14 @@ export function animeStaffView(id: number, name?: string, voice = false): HTMLEl
     ...SORTS.map(([k, l]) => h('button', { type: 'button', class: 'chip small' + (sort === k ? ' on' : ''), 'aria-pressed': String(sort === k), onclick: () => { sort = k; drawChips(); load(); } }, t(l as 'sortPopular'))));
   const box = h('div');
   // (What they did there, two roles at most: the ones with a name in the app's language first.)
-  const did = (c: Credit) => { const xs = voice ? c.did : [...c.did].sort((x, y) => Number(!!roleOf(y)) - Number(!!roleOf(x))).map((r) => { const k = roleOf(r); return k ? roleLabel(k) : r; }); const s = [...new Set(xs)].slice(0, 2).join(' · '); return s ? h('span', { class: 'staff-did', dir: 'auto' }, s) : null; };
+  const did = (c: Credit) => { const xs = voice ? c.did : [...c.did].sort((x, y) => Number(!!roleOf(y)) - Number(!!roleOf(x))).map(jobLabel); const s = [...new Set(xs)].slice(0, 2).join(' · '); return s ? h('span', { class: 'staff-did', dir: 'auto' }, s) : null; };
+  // (Each part in its own direction: a Latin job beside an Arabic one swept the number after it along.)
+  const line = (p: PersonWorks['person']): (HTMLElement | string)[] => { const jobs = [...new Set(p.jobs.map(jobLabel))].slice(0, 3).flatMap((x, i) => [...(i ? [t('listSep')] : []), h('bdi', null, x)]); return [...jobs, ...(p.favourites ? [...(jobs.length ? [' · '] : []), h('bdi', null, `♥ ${localDigits(p.favourites)}`)] : [])]; };
   const paint = (r: PersonWorks, first: boolean) => {
     if (first) {
       title.textContent = r.person.name; head.hidden = false;
       head.replaceChildren(...(r.art ? [h('img', { class: 'studio-art', src: r.art, alt: '' })] : []), h('div', { class: 'studio-shade' }),
-        h('div', { class: 'studio-text' }, h('h2', { dir: 'auto' }, r.person.name), r.person.native && r.person.native !== r.person.name ? h('p', { dir: 'auto' }, r.person.native) : null, h('p', null, [[...new Set(r.person.jobs.map(jobLabel))].slice(0, 3).join(document.documentElement.lang === 'ar' ? '، ' : ', '), r.person.favourites ? `♥ ${localDigits(r.person.favourites)}` : ''].filter(Boolean).join(' · '))));
+        h('div', { class: 'studio-text' }, h('h2', { dir: 'auto' }, r.person.name), r.person.native && r.person.native !== r.person.name ? h('p', { dir: 'auto' }, r.person.native) : null, h('p', null, ...line(r.person))));
       if (both !== (r.makes && r.voices)) { both = r.makes && r.voices; drawChips(); }
     }
     // (The same show over two pages of roles: what they did in it put together.)

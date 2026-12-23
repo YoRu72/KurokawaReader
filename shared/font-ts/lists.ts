@@ -16,11 +16,6 @@ export const RENEW_MS = 7 * 86_400_000; export const OLD_MS = 45 * 86_400_000;
 export const PAGE_MS = 7 * 86_400_000;
 export interface KeptList { at: number; items?: Offered[]; url?: string; body?: string }
 export interface ListStore { get(id: string): Promise<KeptList | undefined>; set(id: string, v: KeptList): Promise<void>; drop(id: string): Promise<void> }
-/** Kept in the app's own database (kt.fontList:<source>), not in its settings nor in a backup: it can be fetched again. */
-export const dbListStore: ListStore = {
-  get: async (id) => (await import('../../db')).db.getMeta<KeptList>(`fontList:${id}`), set: async (id, v) => (await import('../../db')).db.setMeta(`fontList:${id}`, v), drop: async (id) => (await import('../../db')).db.deleteMeta(`fontList:${id}`),
-};
-
 /** The one address a source is first asked at whatever the name, or null. */
 export function samePage(def: SourceDef): string | null {
   if (def.kind !== 'index' || def.table) return null;
@@ -51,8 +46,8 @@ export interface Lists {
   kept(): { id: string; label: string; at: number; fonts?: number }[];
   forget(): Promise<void>;
 }
-export function makeLists(o: { defs: () => SourceDef[]; origins: () => Record<string, string>; clock: Pick<Clock, 'now'>; store?: ListStore }): Lists {
-  const store = o.store ?? dbListStore; const mem = new Map<string, KeptList>(); let loading: Promise<void> | null = null; let same: Map<string, SourceDef> | null = null; const memo = new Map<string, 'has' | 'lacks'>();
+export function makeLists(o: { defs: () => SourceDef[]; origins: () => Record<string, string>; clock: Pick<Clock, 'now'>; /** The app's database: not its settings nor a backup, a list can be fetched again. */ store: ListStore }): Lists {
+  const store = o.store; const mem = new Map<string, KeptList>(); let loading: Promise<void> | null = null; let same: Map<string, SourceDef> | null = null; const memo = new Map<string, 'has' | 'lacks'>();
   const base = (d: SourceDef): string => o.origins()[d.id] ?? d.origin; const abs = (d: SourceDef, a: string): string => new URL(a, base(d)).href;
   /** Address → the source whose every name starts there. */
   const pages = (): Map<string, SourceDef> => { if (!same) { same = new Map(); for (const d of o.defs()) { const p = samePage(d); if (p) same.set(abs(d, p), d); } } return same; };

@@ -45,6 +45,8 @@ static ENDING: AtomicBool = AtomicBool::new(false);
 
 static JOBS: OnceLock<Arc<Jobs>> = OnceLock::new();
 static SEQ: AtomicU64 = AtomicU64::new(0);
+/// Between two subtitle languages: sites limit these first.
+const SUBS_PAUSE_MS: u64 = 2500;
 /// aria2's list as last pushed (main.cjs lastAria), so a video's change goes out with it.
 static ARIA: Mutex<Option<Value>> = Mutex::new(None);
 /// One push at a time: the list is read and sent under it, so an older list never overtakes a newer one.
@@ -350,6 +352,10 @@ pub fn add(o: &Value) -> Result<Value, String> {
     for k in ["chapters", "template", "section"] {
         set(&mut meta, k, pick(k));
     }
+    // (Its name in the archive of what was downloaded; the subtitles to fetch once the video is there, and the list they are asked with.)
+    for k in ["vkey", "subsLater", "subsArgs"] {
+        set(&mut meta, k, pick(k));
+    }
     // (A page this shell read moments ago, by its id — never a path from the page.)
     set(&mut meta, "infoId", s_of(o, "infoId").filter(|i| vt::info_id_ok(i)).map(Value::String));
     let name = match o.get("title") {
@@ -601,6 +607,8 @@ impl Jobs {
             return;
         }
         let mut bilingual: Option<(PathBuf, String)> = None;
+        let mut later = false;
+        let mut got: Option<(String, String)> = None;
         self.edit(id, |m| {
             let s = m.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if s == "paused" || s == "removed" || code != Some(0) {
@@ -631,6 +639,14 @@ impl Jobs {
                 }
                 m.insert("doneAt".into(), json!(now_ms()));
                 m.insert("downSpeed".into(), json!(0));
+                got = s_of(&meta, "vkey").map(|k| (k, s_of(&Value::Object(m.clone()), "name").unwrap_or_default()));
+                // (Subtitles beside the video come after it, one by one: a site that refuses them no longer holds the video up.)
+                let langs = names_in(m.get("meta"), "subsLater");
+                if !langs.is_empty() {
+                    set_meta(m, "subsLater", None);
+                    set_meta(m, "subsMissed", Some(json!(langs)));
+                    later = true;
+                }
                 if let Some(pair) = meta.get("bilingual").filter(|b| truthy(Some(b))) {
                     let pair = match pair {
                         Value::String(s) => s.clone(),
@@ -643,13 +659,21 @@ impl Jobs {
         if let Some((out, pair)) = bilingual {
             let _ = merge_bilingual(&out, &pair);
         }
+        if let Some((k, title)) = got {
+            crate::vtarchive::finished(&k, &title);
+        }
         self.save();
         push(&self.app);
         self.pump();
+        if later {
+            let (me, id2) = (self.clone(), id.to_string());
+            tauri::async_runtime::spawn(async move { me.subs_again(&id2).await });
+        }
     }
 
     /// The subtitles a site refused a finished video, asked for once more — they alone, beside it; the video is not
-    /// touched and stays «done» whatever comes of it (kt-core subs_job). `meta.subsTrying` while it runs.
+    /// touched and stays «done» whatever comes of it (kt-core subs_job). One language at a time with a breath between them;
+    /// a site that says «too many» is asked no more, the rest stay to be asked for later. `meta.subsTrying` while it runs.
     async fn subs_again(self: &Arc<Self>, id: &str) {
         let t = match self.task(id) {
             Some(t) => t,
@@ -672,18 +696,41 @@ impl Jobs {
             let (me, id2) = (self.clone(), id.to_string());
             left = vtools::blocking(move || {
                 vtools::check_js();
-                let base = vt::subs_job(&job_meta(&meta), &dir, &url, &vtools::common_args(), &langs, &main);
-                let ck = vtools::cookie_file_for(&url).map(|p| p.to_string_lossy().into_owned());
-                let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
-                if let Ok(run) = vtproc::spawn_lines(&vtools::bin_path(), &args, 20_000, |_| {}) {
-                    me.lock().procs.insert(id2.clone(), run.pid);
-                    if me.task(&id2).is_none() {
-                        vtproc::kill_tree(run.pid);
-                    }
-                    let _ = run.wait();
+                let mut how = job_meta(&meta);
+                if let Some(own) = job_meta(&json!({ "args": meta.get("subsArgs") })).args.filter(|a| vt::vet_args(a).is_some()) {
+                    how.args = Some(own);
                 }
                 let out = Path::new(&dir).join(&main);
-                let left = vf::subs_absent(vf::stem(vf::split_rel(&main).1), &langs, &folder_names(out.parent().unwrap_or(Path::new(&dir))));
+                let folder = out.parent().unwrap_or(Path::new(&dir)).to_path_buf();
+                let stem = vf::stem(vf::split_rel(&main).1).to_string();
+                for (i, l) in langs.iter().enumerate() {
+                    if i > 0 {
+                        std::thread::sleep(Duration::from_millis(SUBS_PAUSE_MS));
+                    }
+                    let one = [l.clone()];
+                    let base = vt::subs_job(&how, &dir, &url, &vtools::common_args(), &one, &main);
+                    let ck = vtools::cookie_file_for(&url).map(|p| p.to_string_lossy().into_owned());
+                    let args = vt::with_shell_inputs(&base, ck.as_deref(), None);
+                    let mut said = String::new();
+                    if let Ok(run) = vtproc::spawn_lines(&vtools::bin_path(), &args, 20_000, |_| {}) {
+                        me.lock().procs.insert(id2.clone(), run.pid);
+                        if me.task(&id2).is_none() {
+                            vtproc::kill_tree(run.pid);
+                        }
+                        said = run.wait().1;
+                    }
+                    if me.task(&id2).is_none() {
+                        break;
+                    }
+                    let srt = folder.join(format!("{}.{}.srt", stem, l));
+                    if let Some(t) = std::fs::read_to_string(&srt).ok().and_then(|t| kt_core::captions::clean_srt(&t)) {
+                        let _ = std::fs::write(&srt, t);
+                    }
+                    if said.contains("429") || said.contains("Too Many Requests") {
+                        break;
+                    }
+                }
+                let left = vf::subs_absent(&stem, &langs, &folder_names(&folder));
                 if let Some(pair) = s_of(&meta, "bilingual").filter(|p| left.is_empty() && p.contains(',')) {
                     let _ = merge_bilingual(&out, &pair);
                 }
@@ -818,6 +865,26 @@ pub fn resume(id: &str) {
             }
         }
     }
+}
+
+/// Subtitles for a finished video, chosen now: `langs`, asked for with `args` (the page's list, vetted when it is run).
+pub fn subs(id: &str, langs: Vec<String>, args: Option<Value>) -> bool {
+    let j = match get() {
+        Some(j) => j,
+        None => return false,
+    };
+    let langs: Vec<String> = langs.into_iter().filter(|l| !l.is_empty() && l.len() <= 40 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).take(12).collect();
+    let done = j.task(id).map(|t| s_of(&t, "state").as_deref() == Some("done")).unwrap_or(false);
+    if !done || langs.is_empty() || j.lock().procs.contains_key(id) {
+        return false;
+    }
+    j.edit(id, |m| {
+        set_meta(m, "subsMissed", Some(json!(langs)));
+        set_meta(m, "subsArgs", args.filter(|a| a.is_array()));
+    });
+    let id2 = id.to_string();
+    tauri::async_runtime::spawn(async move { j.subs_again(&id2).await });
+    true
 }
 
 /// ytdlp.cjs remove(id, deleteFiles): its own files removed too when asked — the video, what it left beside it, the parts

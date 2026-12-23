@@ -51,7 +51,7 @@ export function gifView(): HTMLElement & { dispose?: () => void } {
     try {
       if (!(await engine())) { if (alive && my === turn) start(); return; }
       const got = await reading(a.files, a.name); if (!alive || my !== turn) { void got.drop(); return; } got.src.name = a.name;
-      let p = newProject(`g${Date.now().toString(36)}`, got.src, getSettings().capture?.gifLook as undefined, phone, a.a ?? 0); if (got.src.kind === 'frames' && !got.src.apart) p.look = { ...p.look, fps: rateFor(got.src.ms![0], p.look.fps) }; if (a.a !== undefined && a.b !== undefined) p = withRange(p, a.a, a.b, phone); kept = { p, from: a.files.length > 1 ? '' : a.files[0], open: got, cues: a.cues }; edit();
+      let p = newProject(`g${Date.now().toString(36)}`, got.src, getSettings().capture?.gifLook as undefined, phone, a.a ?? 0); if (got.src.kind === 'frames' && !got.src.apart) p.look = { ...p.look, fps: rateFor(got.src.ms![0], p.look.fps) }; if (a.a !== undefined && a.b !== undefined) p = withRange(p, a.a, a.b, phone); kept = { p, from: a.files.length > 1 ? '' : a.files[0], open: got, cues: a.cues }; edit(true);
     } catch (e) {
       if (!alive || my !== turn) return; const why = e instanceof SourceError ? e.why : 'unreadable';
       say('alert', t(why === 'still' ? 'gifStill' : 'gifUnreadable'), a.name, why === 'still' ? null : btn('gif-again', 'refresh', t('retry'), true, () => void open(a)), btn('gif-other', 'folder', t('gifOther'), why === 'still', () => void pick('any')), btn('gif-back', 'back', t('back'), false, () => start()));
@@ -70,7 +70,7 @@ export function gifView(): HTMLElement & { dispose?: () => void } {
       if (!alive || my !== turn) return; say('alert', t('gifFileGone'), r.name, btn('gif-find-file', 'folder', t('gifFindFile'), true, () => void pick(p?.src.kind === 'frames' && !r.from ? 'pictures' : 'any', (fs) => void reopen(r, fs))), dropBtn(r), btn('gif-back', 'back', t('back'), false, () => start()));
     }
   }
-  function edit(): void { const k = kept!; ed = gifEditor(k.p, { onProject: (p) => { k.p = p; }, from: k.from, cues: k.cues }); head(k.p.src.name); body.replaceChildren(ed.el); if (!root.isConnected) ed.rest(); }
+  function edit(fresh = false): void { const k = kept!; ed = gifEditor(k.p, { fresh, onProject: (p) => { k.p = p; }, from: k.from, cues: k.cues }); head(k.p.src.name); body.replaceChildren(ed.el); if (!root.isConnected) ed.rest(); }
   /** What another part of the app asked to open. */
   const asked = (): boolean => { if (!installed('gif') || io.kind === 'web') return false; const a = takeGifAsk(); if (!a) return false; void open(a); return true; };
   // (A computer: a file dropped anywhere on the section.)

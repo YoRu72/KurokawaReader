@@ -15,6 +15,7 @@
 .vl-shorts.plays :is(.vl-short-side, .vl-short-text, .vl-live-ui) { z-index: 1; }
 .vl-shorts.plays .vl-short-side { bottom: 46px; }
 .vl-shorts.plays .vl-short-text { bottom: 104px; }
+[dir=rtl] .vl-shorts.plays .vl-short-text b { text-align: right; }
 .vl-live-ui { position: absolute; inset: 0; pointer-events: none; }
 .vl-live-ui > * { pointer-events: auto; }
 .vl-live-ui > .icon-btn { position: absolute; top: 8px; inset-inline-end: 8px; width: 48px; height: 48px; min-width: 48px; border-radius: 50%; background: rgb(0 0 0 / .45); color: #fff; }

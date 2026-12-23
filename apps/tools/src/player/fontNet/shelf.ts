@@ -1,8 +1,8 @@
 // Every font on the device with its facts (facts.ts): what the app fetched, what the user added, his fonts folder and —
 // asked for — the computer's own; the same font kept twice; the files that are damaged. Each file is read once and what
 // it says is kept, so the page opens at once the next time. Loaded with the page that shows it.
-import { duplicatesOf, factsOf, isBroken, type FontFacts } from './facts';
-import { lookOfFile, lookOfName, type Look } from './kind';
+import { duplicatesOf, factsOf, isBroken, type FontFacts } from '../../../../../shared/font-ts/facts';
+import { lookOfFile, lookOfName, type Look } from '../../../../../shared/font-ts/kind';
 import { sha256 as sha256Of } from './store';
 
 export type ShelfPlace = 'fetched' | 'added' | 'folder' | 'computer';

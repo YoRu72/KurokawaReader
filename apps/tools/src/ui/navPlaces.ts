@@ -31,9 +31,15 @@ export const SHORT: Record<string, string> = { downloads: 'navDownloadsShort', s
 
 /** A phone's bar: three to five places of the reader's choosing (four until chosen), the rest in its «≡» menu. */
 export const BAR_MIN = 3; export const BAR_MAX = 5; const BAR_FIRST = 4;
-/** The phone's bar split, from the places shown in the reader's order (Settings last): null when all fit on the bar. */
+/** The phone's bar split, from the places shown in the reader's order (Settings last): null when all fit on the bar and the
+ *  reader arranged none of it. Arranged: his order, and out of it only what he put in the menu himself (`navOrder` names
+ *  it) — a place that came since stands on the bar while there is room; an empty menu needs no «≡». */
 export function phoneSplit<T extends [string, ...unknown[]]>(s: Settings, shown: T[]): { main: T[]; menu: T[] } | null {
-  if (shown.length <= BAR_FIRST + 1) return null;
+  if (shown.length <= BAR_FIRST + 1) {
+    if (!s.navMain) return null; const own = s.navMain.flatMap((id, i, all) => (all.indexOf(id) === i ? shown.filter((d) => d[0] === id) : [])); const left = shown.filter((d) => !own.includes(d));
+    const out = left.filter((d) => s.navOrder?.includes(d[0])); const main = [...own, ...left.filter((d) => !out.includes(d))]; while (main.length < BAR_MIN && out.length) main.push(out.shift()!);
+    return { main, menu: out };
+  }
   const rest = shown.filter((d) => d[0] !== 'settings');
   const ids = s.navMain ? s.navMain.filter((id, i, all) => all.indexOf(id) === i && shown.some((d) => d[0] === id)).slice(0, BAR_MAX) : rest.slice(0, BAR_FIRST).map((d) => d[0]);
   // (A place gone — its add-on taken out, hidden, locked —: the next one stands in, never a bar of one or two.)

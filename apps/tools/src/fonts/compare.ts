@@ -4,7 +4,7 @@ import { h, icon, iconButton, openSheet } from '../ui/dom';
 import { t } from '../i18n';
 import { watchFaces } from './faces';
 import { btn, sampleBar, sampleIn, sampleOf, toggleSubs } from './bits';
-import type { ScriptName } from '../player/fontNet/facts';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
 import { SIDES, type Ctx } from './ctx';
 
 /** The fonts waiting to be compared, along the bottom of the page. */

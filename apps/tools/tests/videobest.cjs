@@ -13,7 +13,7 @@ const names = (g) => (g ? [g.video?.id, g.audio?.id].filter(Boolean).join('+') :
 // 1. The app's answer is yt-dlp's, page by page.
 let same = 0; const other = [];
 for (const [k, said] of Object.entries(FX.said)) {
-  const w = k.split(' '); const i = page(w[0]); const got = w[1] === 'audio' ? P.pickAudio(i.streams, w[2], i.sortBy)?.id ?? null : names(P.pickVideo(i.streams, P.videoPlan({ height: Number(w[2]), container: w[3], codec: w[4], fps60: w[3] !== 'webm' }, FX.devices[w[1]]), i.sortBy));
+  const w = k.split(' '); const i = page(w[0]); const got = w[1] === 'audio' ? P.pickAudio(i.streams, w[2], i.sortBy)?.id ?? null : names(P.pickVideo(i.streams, P.videoPlan({ height: Number(w[2]), container: w[3], codec: w[4] === 'small' ? 'small' : 'compat', fps60: w[3] !== 'webm' && w[4] !== 'least', hdr: w[4] === 'hdr', least: w[4] === 'least' }, FX.devices[w[1]]), i.sortBy));
   if (got === said) same++; else other.push([k, got, said]);
 }
 ok(`what the app says it fetches is what yt-dlp takes (${same} choices over ${Object.keys(FX.pages).length} pages)`, same > 150 && !other.length, other.slice(0, 5));

@@ -39,7 +39,7 @@ function makeZip(entries) {
 
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
-  const out = await esb.build({ stdin: { contents: "export * as Fx from './fetcher'; export * as Src from './source'; export * as Defs from './sources'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * as Fx from '../../../../../shared/font-ts/fetcher'; export * as Src from '../../../../../shared/font-ts/source'; export * as Defs from '../../../../../shared/font-ts/sources'; export { familyNames } from '../fonts'; export { libassNames } from '../../../../../shared/font-ts/fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
   const D = Object.fromEntries(M.Defs.SOURCES.map((s) => [s.id, s]));
 

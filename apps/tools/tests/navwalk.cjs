@@ -29,6 +29,8 @@ const al = (q, v) => {
 const AR = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/i18n/ar.ts'), 'utf8'); const said = (k) => new RegExp(`\\b${k}: ?(['"])(.*?)\\1`).exec(AR)[2];
 const first = (e) => `${String(e.message ?? e).split('\n')[0]}  (${/navwalk\.cjs:(\d+):\d+\)?\s*(?:\n|$)(?![\s\S]*navwalk\.cjs:\1)/.exec(String(e.stack))?.[0].trim() ?? ''})`;
 const TASKS = Array.from({ length: 34 }, (_, i) => ({ id: `t${i}`, kind: 'http', name: i === 0 ? 'Harbor of Small Lights - 08.mkv' : `recording ${String(i).padStart(2, '0')}.zip`, source: { url: `https://x.example/${i}` }, dir: F.K, state: i < 2 ? 'downloading' : i === 2 ? 'failed' : 'done', done: 5e8, total: 1e9, downSpeed: i < 2 ? 1e6 : 0, upSpeed: 0, files: [], addedAt: 1.76e12 - i * 1e6, engine: 'native' }));
+// (A trailer fetched to be watched is no download of the reader's: never found as one.)
+TASKS.push({ ...TASKS[3], id: 'tr', name: 'Trailer of Small Lights.mp4', meta: { kind: 'trailer' } });
 const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
 
 (async () => {
@@ -42,7 +44,7 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
     await ctx.addInitScript(F.phone, { z, lang, K: F.K, P: F.P, SD: F.SD, ZIP: F.ZIP, many: 0 });
     await ctx.addInitScript(({ tasks, set, addons, more, lang }) => {
       if (sessionStorage.getItem('walk')) localStorage.setItem('kt.settings', localStorage.getItem('walk.set') ?? ''); else sessionStorage.setItem('walk', '1'), localStorage.setItem('kt.settings', JSON.stringify({ addons, ...set }));
-      localStorage.setItem('kr.lang', sessionStorage.getItem('walk.lang') ?? lang); localStorage.setItem('kt.onboard', 'done'); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
+      localStorage.setItem('kr.lang', sessionStorage.getItem('walk.lang') ?? lang); localStorage.setItem('kt.onboard', 'done'); if (!localStorage.getItem('kt.cache.animeIdx')) localStorage.setItem('kt.cache.animeLists', JSON.stringify({ 'list:0:CURRENT': { at: Date.now(), v: [{ id: 555, title: 'Lanterns Over Kanda', synonyms: ['Kanda no Akari'], seasonYear: 2024 }] } })); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
       localStorage.setItem('kt.player.memory', JSON.stringify({ '/v/a.mkv': { pos: 700, duration: 1500, at: Date.now() - 1000, anilistId: 103, episode: 4, show: 'Salt Wind Diaries' } }));
       // (The fixture writes its own settings at every load: the page's last ones are put back over them.)
       const keep = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { keep.call(this, k, v); if (k === 'kt.settings') keep.call(localStorage, 'walk.set', v); }; keep.call(localStorage, 'walk.set', localStorage.getItem('kt.settings'));
@@ -150,12 +152,13 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
         const find = async (q, ms = 900) => { await p.fill('.find-input', q); await sleep(ms); return p.evaluate(() => { const o = {}; let k = ''; for (const e of document.querySelector('.find-list').children) if (e.matches('.find-head')) k = e.textContent; else if (e.matches('.lk-card')) o[k] = [...e.querySelectorAll('.find-row b')].map((x) => x.textContent); return o; }); };
         const S = rtl ? { sched: said('animeSchedule'), set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: said('findWatched') } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
         let f = await find(S.sched); ok(L('a place inside a place'), (f[S.places] ?? []).length >= 1, f);
-        f = await find('small lights'); ok(L('a download by its name'), f[S.dl]?.[0]?.startsWith('Harbor'), f);
+        f = await find('small lights'); ok(L('a download by its name, a trailer left out'), f[S.dl]?.length === 1 && f[S.dl][0].startsWith('Harbor'), f);
+        f = await find('kanda no', 1500); ok(L('a title of the reader\'s list, by another of its names'), Object.values(f).some((l) => l[0]?.startsWith?.('Lanterns Over Kanda')), f);
         f = await find('salt wind'); ok(L('what was watched'), f[S.watched]?.[0] === 'Salt Wind Diaries', f);
         ok(L('the words carried over to each section\'s own search'), (Object.values(f).pop() ?? []).length >= 3 && Object.values(f).pop().every((x) => x.includes('salt wind')), f);
         await p.locator('.find-list > .lk-card').last().locator('.find-row').first().tap(); await sleep(1200); const own = decodeURIComponent(await T.hash()); await T.back();
         ok(L('one tapped: that search, and Back to the results'), own === '#/anime?tab=search&q=salt wind' && decodeURIComponent(await T.hash()) === '#/find?q=salt wind' && (await p.inputValue('.find-input')) === 'salt wind', [own, await T.hash()]);
-        f = await find('deep', 1400); ok(L('a file of the phone'), (f[S.files] ?? []).some((x) => /^deep/i.test(x)), f);
+        f = await find('deep', 1400); ok(L('a file of the phone'), (f[S.files] ?? []).some((x) => /^deep/i.test(x)), f); ok(L('looked for on the card too'), await p.evaluate((sd) => window.__calls.includes(`search:deep@${sd}`), F.SD));
         f = await find(S.set, 2200); ok(L('a setting'), (f[S.settings] ?? []).length >= 1, f);
         await p.locator('.find-row', { hasText: f[S.settings]?.[0] ?? '-' }).first().tap(); await sleep(1600);
         const at = await p.evaluate(() => { const r = document.querySelector('.settings-view .kset-jumped') ?? [...document.querySelectorAll('#general .switch-row')].find((e) => e.getClientRects().length); const b = r?.getBoundingClientRect(); return { h: location.hash, seen: !!b && b.top > 0 && b.bottom < innerHeight - 60, text: r?.textContent }; });

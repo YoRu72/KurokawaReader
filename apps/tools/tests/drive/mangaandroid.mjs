@@ -87,8 +87,9 @@ async function repos() {
   await R.step('2', 'the six built-in repositories are read', async () => {
     let last = null; await until(async () => { const r = await ask('repos', true); last = r.ok ?? last; return r.ok && r.ok.length >= 6 && r.ok.every((x) => x.extensions > 0 || x.error); }, 180000, 4000); must(last, 'no list of them');
     const src = (await ask('sources')).ok ?? []; await go('#/manga/extensions/repos'); await page.seen('.mx-reporow', 60000); await sleep(1500);
-    const rows = await ev(() => document.querySelectorAll('.mx-reporow').length);
-    return { ok: last.length >= 6 && last.every((r) => !r.error) && rows >= 6 && src.length > 1000, note: `${src.length} sources; ${last.map((r) => `${r.name}: ${r.error ? `NOT READ (${r.error.kind ?? JSON.stringify(r.error)})` : r.extensions}`).join(', ')}`, shot: R.shot('repositories') };
+    // (One with nothing but what is for adults is read too, and not on the page while that is switched off.)
+    const rows = await ev(() => document.querySelectorAll('.mx-reporow').length), hidden = (r) => r.extensions > 0 && r.extensions === r.adult, due = last.filter((r) => !hidden(r)).length;
+    return { ok: last.length >= 6 && last.every((r) => !r.error) && rows === due && src.length > 1000, note: `${src.length} sources; ${last.map((r) => `${hidden(r) ? 'one for adults only, not on the page' : r.name}: ${r.error ? `NOT READ (${r.error.kind ?? JSON.stringify(r.error)})` : r.extensions}`).join(', ')}; ${rows} on the page`, shot: R.shot('repositories') };
   });
 }
 
@@ -190,7 +191,7 @@ async function downloads() {
   await R.step('5', 'each file is whole, and packed as one', async () => {
     const said = []; let good = true;
     for (const j of await jobs()) {
-      const f = path.join(R.out, `chapter-${j.info?.number}.cbz`); adbRaw(['pull', j.file, f], { timeout: 60000 }); if (!fs.existsSync(f)) { good = false; said.push(`${j.file} is not there`); continue; }
+      const f = path.join(R.out, `chapter-${j.info?.number}.cbz`); adbRaw(['pull', j.file, f], { timeout: 60000 }); if (!fs.existsSync(f)) { const b = adbRaw(['exec-out', `run-as ${PKG} cat '${j.file}'`], { timeout: 60000, bin: true }).stdout; if (b?.length > 1000) fs.writeFileSync(f, b); } if (!fs.existsSync(f)) { good = false; said.push(`${j.file} is not there`); continue; }
       const names = execFileSync('unzip', ['-Z1', f], { encoding: 'utf8' }).trim().split('\n'), pics = names.filter((n) => /\.(png|jpe?g|webp|avif)$/i.test(n)).sort(); let same = 0;
       pics.forEach((n, i) => { const b = execFileSync('unzip', ['-p', f, n], { maxBuffer: 64 << 20 }); if (sha(b) === sha(draw(1080, 1536, `${j.info.number}-${i + 1}`, [0xffffff, 0x101418, 0x8a949e], 3))) same++; });
       good &&= pics.length === 24 && same === 24; said.push(`${path.posix.basename(path.posix.dirname(j.file))}/${path.posix.basename(j.file)}: ${pics.length} pages, ${same} exactly as the site has them, ${(fs.statSync(f).size / 1e6).toFixed(1)} MB${names.includes('ComicInfo.xml') ? ', ComicInfo.xml' : ''}`); fs.rmSync(f);
@@ -204,22 +205,23 @@ async function downloads() {
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 /* ---------- 6: a site that wants to see its reader ---------- */
-// (Its button, by its words or, where the web view tells nobody of them, by its colour.)
-const button = async () => (await find('I am a reader', 15000)) ?? until(() => patch(0x1d4e6b), 15000, 1500);
+// (Its button, by its words or, where the web view tells nobody of them, by its colour. Not looked for at once: adb is waited
+// for, and meanwhile the made-up site, which is this program's too, cannot give the page.)
+const button = async () => { await sleep(3000); return (await find('I am a reader', 15000)) ?? until(() => patch(0x1d4e6b), 15000, 1500); };
 async function guarded() {
   await R.step('6', 'a site that asks for its reader is not passed by the app itself', async () => {
-    const t0 = Date.now(); await go('#/manga/search?q=Qoppa&on=21'); await page.seen('.mgs-said .mgs-wait, .mgs-wait', 90000); await sleep(8000); const s = R.shot('site-waits');
+    const t0 = Date.now(); await go('#/manga/search?q=Qoppa&on=21'); await page.seen('.mgs-none .mgs-wait-b', 90000); await sleep(8000); const s = R.shot('site-waits');
     const refused = site.log.filter((x) => x.refused && x.at >= t0).length, door = site.hits(/\/guarded\/door/).length;
-    return { ok: refused > 0 && refused <= 3 && door === 0 && onTop().startsWith(`${PKG}/`) && !/Page/.test(onTop()), note: `asked ${refused} time(s), refused, and left alone; «${await page.text('.mgs-wait')}»`, shot: s };
+    return { ok: refused > 0 && refused <= 3 && door === 0 && onTop().startsWith(`${PKG}/`) && !/Page/.test(onTop()), note: `asked ${refused} time(s), refused, and left alone; «${await page.text('.mgs-none .mgs-wait-b')}»`, shot: s };
   });
   await R.step('6', 'its page is shown, and Back from it changes nothing', async () => {
-    await hand.tap('.mgs-wait'); await page.seen('.mx-waits', 10000); await sleep(900); const list = R.shot('sites-that-wait'); await hand.tap('.mx-waits .mx-open, .mx-waits [data-key="all"]');
+    await hand.tap('.mgs-none .mgs-wait-b'); await page.seen('.mx-waits', 10000); await sleep(900); const list = R.shot('sites-that-wait'); await hand.tap('.mx-waits .mx-open, .mx-waits [data-key="all"]');
     must(await until(() => /MangaPage/.test(onTop()), 20000, 700), `no page of the site: ${onTop()}`); must(await button(), 'the site’s page has no button on the screen'); const s = R.shot('site-page');
     await sleep(6000); const alone = site.hits(/\/guarded\/door/).length; key(BACK); const back = await until(() => !/MangaPage/.test(onTop()), 10000, 500); await sleep(800);
     return { ok: alone === 0 && !!back && onTop().startsWith(PKG), note: `${list}; nobody touched it for 6 s and nothing was sent; closed by Back`, shot: s };
   });
   await R.step('6', 'passed by a tap on it, the engine asks once more and goes on', async () => {
-    if (!(await page.has('.mx-waits'))) { await go('#/manga/search?q=Qoppa&on=21'); await page.seen('.mgs-wait', 60000); await hand.tap('.mgs-wait'); await page.seen('.mx-waits', 10000); await sleep(600); }
+    if (!(await page.has('.mx-waits'))) { await go('#/manga/search?q=Qoppa&on=21'); await page.seen('.mgs-none .mgs-wait-b', 60000); await hand.tap('.mgs-none .mgs-wait-b'); await page.seen('.mx-waits', 10000); await sleep(600); }
     await hand.tap('.mx-waits .mx-open, .mx-waits [data-key="all"]'); must(await until(() => /MangaPage/.test(onTop()), 20000, 700), 'no page of the site'); const b = must(await button(), 'the site’s page has no button on the screen');
     const t = Date.now(); tap(b.x, b.y); const shut = await until(() => !/MangaPage/.test(onTop()), 30000, 400); const t1 = Date.now(); must(shut, 'the page stayed after the site had let its reader in'); await sleep(1500); if (await page.has('.mx-waits')) { R.shot('site-passed'); key(BACK); await sleep(900); }
     const ok = await until(async () => (await ev((s) => document.querySelectorAll(s).length, cards)) >= 3, 40000); const asked = site.hits(/\/guarded\/api\//, t).filter((x) => !x.refused), agents = new Set(site.log.filter((x) => x.path.includes('/guarded/')).map((x) => x.agent));
@@ -230,15 +232,15 @@ async function guarded() {
 
 /* ---------- 7: what is refused ---------- */
 async function refused() {
-  const no = (name, pkg, source, kinds) => R.step('7', name, async () => {
+  const no = (name, pkg, source, kinds, words) => R.step('7', name, async () => {
     const t0 = Date.now(); let r = await ask('popular', source, 1); if (!r.ok) r = await ask('popular', source, 1); const asked = site.hits(new RegExp(`^repo:/apk/${pkg}`), t0).length; await go('#/manga/extensions'); await page.seen('.mx-q', 30000); await ev((q) => { const i = document.querySelector('.mx-q'); i.value = q; i.dispatchEvent(new Event('input', { bubbles: true })); }, `${pkg[0].toUpperCase()}${pkg.slice(1)} Shelf`);
     let said = ''; const row = `.mx-extension[data-pkg="one.example.shelf.${pkg}"] .mx-open`; if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); await sleep(700); said = (await page.text('.mx-ext .mx-note, .mx-ext .mx-fault p')) ?? ''; }
-    const s = R.shot(`refused-${pkg}`); key(BACK); await sleep(600); return { ok: !r.ok && kinds.includes(r.kind) && asked <= 1 && said.length > 10, note: `${r.kind ?? 'IT ANSWERED'}: ${r.message ?? ''}; asked twice, the file fetched ${asked} time(s); its sheet says «${said}»`, shot: s };
+    const s = R.shot(`refused-${pkg}`); key(BACK); await sleep(600); return { ok: !r.ok && kinds.includes(r.kind) && asked <= 1 && words.test(said), note: `${r.kind ?? 'IT ANSWERED'}: ${r.message ?? ''}; asked twice, the file fetched ${asked} time(s); its sheet says «${said}»`, shot: s };
   });
-  await no('an extension signed with another key is not loaded', 'stranger', '31', ['untrusted']);
-  await no('an extension changed after signing is not loaded', 'bent', '32', ['untrusted']);
-  await no('one that passes sites’ checks by itself is not loaded', 'solving', '41', ['own-solver', 'unsupported']);
-  await no('one that opens web pages of its own is not loaded', 'paging', '42', ['unsupported']);
+  await no('an extension signed with another key is not loaded', 'stranger', '31', ['untrusted'], /signature/);
+  await no('an extension changed after signing is not loaded', 'bent', '32', ['untrusted'], /signature/);
+  await no('one that passes sites’ checks by itself is not loaded', 'solving', '41', ['own-solver', 'unsupported'], /checks by itself/);
+  await no('one whose own web page would run a site’s check unseen is not loaded', 'paging', '42', ['own-solver', 'unsupported'], /checks by itself/);
 }
 
 /* ---------- 3, for real: a few sources of the built-in repositories ---------- */

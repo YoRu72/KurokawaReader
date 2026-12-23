@@ -1,9 +1,9 @@
 // node tests/notifywalk.cjs [en|ar] [--shots <dir>] : the app's notices walked in the app (dist/), with made-up works and
 // stand-ins for the phone's plugin and the computer's shell (nothing real is told, nothing leaves this machine):
-//   Settings → Notifications (phone, computer, browser): a switch for each kind, once a day and the quiet hours with their
+//   Settings → Updates and notifications (phone, computer, browser): a switch for each kind, once a day and the quiet hours with their
 //   times, names hidden, the phone's own part (while the app is closed, on the lock screen, the phone's settings), the
 //   permission asked for only when something is switched on, a refusal said once with the way to the phone's settings;
-//   the list behind the bell: what was told, its buttons, seen once opened;
+//   the list of notices: what was told, its buttons, seen once opened, one cleared, all cleared and brought back;
 //   what the phone found while closed is taken over and not told again; a button pressed there leads to the work, and Back
 //   from it to the new chapters; in the browser the list of works found is one notice, not one each.
 const { chromium } = require('playwright'); const fs = require('node:fs'); const path = require('node:path'); const F = require('./homefix.cjs'); const DC = require('./dialogcheck.cjs'); const A = require('./uiaudit.cjs');
@@ -56,8 +56,9 @@ const seed = (recs) => { if (!localStorage.getItem('kt.tmp.notes')) localStorage
       ok(`${tag}: nothing asked by opening the settings`, !(await p.evaluate(() => window.__log.some(([k, v]) => k === 'ask' && v?.ask))));
       const rows = await p.$$eval('#notifications .nt-rows .switch-row', (l) => l.map((x) => ({ id: x.dataset.id, on: x.querySelector('input').checked, role: x.querySelector('input').getAttribute('role'), h: x.getBoundingClientRect().height })));
       ok(`${tag}: a switch for each kind and choice, 48px`, ['chapters', 'episodes', 'done', 'failed', 'site', 'lists', 'app', 'digest', 'quiet', 'hide', 'lock', 'closed'].every((x) => rows.some((r) => r.id === x)) && rows.every((r) => r.role === 'switch' && r.h >= 47), rows);
+      ok(`${tag}: what the app looks for by itself: a row each, one button of 48px`, await p.$$eval('#notifications .ck-row', (l) => l.length >= 1 && l.every((r) => { const b = r.querySelector('.ck-go').getBoundingClientRect(), t = r.getBoundingClientRect(); return b.height >= 47 && b.width >= 47 && t.height < 110; })));
       ok(`${tag}: not allowed: said on top with the way to the phone's settings`, await p.$eval('#notifications .nt-no .nt-allow', (b) => b.getBoundingClientRect().height >= 40));
-      ok(`${tag}: when the phone looked last by itself, and what it cannot`, /3|٣/.test(await p.$eval('#notifications .nt-look', (x) => x.textContent)), await p.$eval('#notifications .nt-look', (x) => x.textContent));
+      ok(`${tag}: when the phone looked last by itself, and what it cannot`, /3|٣/.test(await p.$eval('#notifications [data-id=closed] small', (x) => x.textContent)), await p.$eval('#notifications [data-id=closed]', (x) => x.textContent));
       await shot(p, `settings-phone${w}-${lang}`, '#notifications');
       await p.click(SWITCH('app')); await p.waitForTimeout(300); ok(`${tag}: switched off: nothing asked`, !(await p.evaluate(() => window.__log.some(([k, v]) => k === 'ask' && v?.ask)))); await p.click(SWITCH('app'));
       await p.waitForFunction(() => window.__log.some(([k, v]) => k === 'ask' && v?.ask), null, { timeout: 15000 }); await p.waitForSelector('.toast', { timeout: 20000 });
@@ -69,15 +70,18 @@ const seed = (recs) => { if (!localStorage.getItem('kt.tmp.notes')) localStorage
       await p.click(SWITCH('hide')); await p.waitForTimeout(300); ok(`${tag}: names hidden everywhere: the lock screen's own switch is not needed`, (await p.$$(SWITCH('lock'))).length === 0); await p.click(SWITCH('hide')); await p.waitForTimeout(300);
       const bad = await A.run(p, { pc: false, rtl: AR, scope: '#notifications', kinds: ['overflow-label', 'off-screen', 'contrast', 'tiny-text', 'missing-label', 'empty-icon', 'row-misaligned'] }); ok(`${tag}: nothing cut, off the screen or too small`, !bad.length, bad.slice(0, 5));
       ok(`${tag}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)); await shot(p, `choices-phone${w}-${lang}`, SWITCH('digest'));
-      // the list behind the bell
-      await p.waitForSelector('.toast', { state: 'detached', timeout: 15000 }); const bell = await p.$eval('#notifications .alerts-bell .alerts-badge', (x) => x.textContent).catch(() => ''); ok(`${tag}: the bell counts what was not looked at`, /2|٢/.test(bell), bell);
-      await p.click('#notifications .alerts-bell'); await p.waitForSelector('.alerts-sheet .nt-item'); await p.waitForTimeout(500);
-      const items = await p.$$eval('.alerts-sheet .nt-item', (l) => l.map((x) => ({ id: x.dataset.id, told: x.classList.contains('told'), text: x.querySelector('.nt-text').textContent.replace(/[\u2068\u2069]/g, ''), acts: [...x.querySelectorAll('.nt-acts .btn')].map((b) => [b.dataset.act, b.getBoundingClientRect().height]) })));
+      // the list of notices
+      await p.waitForSelector('.toast', { state: 'detached', timeout: 15000 }); const bell = await p.$eval('#notifications .nt-list .alerts-badge', (x) => x.textContent).catch(() => ''); ok(`${tag}: its row counts what was not looked at`, /3|٣/.test(bell), bell); ok(`${tag}: a dot on «≡»`, (await p.$$('.bottom-nav .nav-more .nl-dot')).length === 1);
+      await p.click('#notifications .nt-list'); await p.waitForSelector('.nl-sheet .nl-item'); await p.waitForTimeout(500);
+      const items = await p.$$eval('.nl-sheet .nl-item', (l) => l.map((x) => ({ id: x.dataset.id, told: x.classList.contains('new'), text: x.querySelector('.nl-line').textContent.replace(/[\u2068\u2069]/g, ''), acts: [...x.querySelectorAll('.nl-acts .btn')].map((b) => [b.dataset.act, b.getBoundingClientRect().height]) })));
       ok(`${tag}: what was told: the numbers in words, the buttons, the new ones marked`, items.length === 4 && /12–14|١٢–١٤/.test(items[0].text) && items[0].acts.map((a) => a[0]).join() === 'read,markRead,download' && items.every((i) => i.acts.every((a) => a[1] >= 47)) && items[0].told && !items[3].told, items);
-      await DC.surface(p, ok, tag, '.alerts-sheet', 'the list', { wait: 700 }); await shot(p, `bell-phone${w}-${lang}`);
-      const bad2 = await A.run(p, { pc: false, rtl: AR, scope: '.alerts-sheet', kinds: ['overflow-label', 'off-screen', 'contrast', 'tiny-text', 'missing-label', 'empty-icon'] }); ok(`${tag}: the list: nothing cut or off the screen`, !bad2.length, bad2.slice(0, 5));
+      await DC.surface(p, ok, tag, '.nl-sheet', 'the list', { wait: 700 }); await shot(p, `bell-phone${w}-${lang}`);
+      const bad2 = await A.run(p, { pc: false, rtl: AR, scope: '.nl-sheet', kinds: ['overflow-label', 'off-screen', 'contrast', 'tiny-text', 'missing-label', 'empty-icon'] }); ok(`${tag}: the list: nothing cut or off the screen`, !bad2.length, bad2.slice(0, 5));
       ok(`${tag}: looked at: seen`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.tmp.notes')).every((r) => r.st === 'seen')));
-      await p.click('.alerts-sheet .nt-item .alert-open'); await p.waitForTimeout(900); ok(`${tag}: a tap opens the work`, /#\/manga\/work\/al/.test(p.url()), p.url()); ok(`${tag}: no error on the page`, !p.errs.length, p.errs); await ctx.close();
+      ok(`${tag}: looked at: no dot any more`, (await p.$$('.bottom-nav .nl-dot')).length === 0);
+      await p.click('.nl-item >> nth=3 >> .icon-btn'); await p.waitForFunction(() => document.querySelectorAll('.nl-item').length === 3); ok(`${tag}: one cleared`, await p.evaluate(() => JSON.parse(localStorage.getItem('kt.tmp.notes')).filter((r) => r.x).length === 1));
+      await p.click('.nl-all'); await p.waitForSelector('.nl-none'); ok(`${tag}: all cleared: said so in the list`, (await p.$$('.nl-item')).length === 0); await p.locator('.toast .toast-act').last().click(); await p.waitForFunction(() => document.querySelectorAll('.nl-item').length === 3); ok(`${tag}: … and brought back`, true);
+      await p.click('.nl-item .nl-open'); await p.waitForTimeout(900); ok(`${tag}: a tap opens the work`, /#\/manga\/work\/al/.test(p.url()), p.url()); ok(`${tag}: no error on the page`, !p.errs.length, p.errs); await ctx.close();
     }
     // ---- a notice pressed while the app was closed, and what the phone found by itself
     { const tag = `${lang} from closed`, found = [{ id: 'episodes.x', kind: 'episodes', key: 'anime:900001', at: NOW - 2 * HOUR, title: 'Paper Comets', open: '/anime/900001', items: [{ k: '1:9', n: 9, s: 1 }] }];
@@ -88,7 +92,7 @@ const seed = (recs) => { if (!localStorage.getItem('kt.tmp.notes')) localStorage
       ok(`${tag}: what the phone found and told is in the list, not told again; one of another profile is left alone`, l.length === 1 && l[0].id === found[1].id && l[0].sys === 1 && !(await p.evaluate(() => window.__log.some(([k]) => k === 'show'))), l); ok(`${tag}: no error`, !p.errs.length, p.errs); await ctx.close(); }
     // ---- a computer with the shell
     { const tag = `${lang} computer`, { ctx, p } = await page({ pc: true, w: 1440, h: 900, dpr: 1, lang, recs: RECS }, DESK, { front: true }); await settings(p);
-      ok(`${tag}: nothing to allow, no switches of the phone's, and it says that it looks from the tray`, (await p.$$('#notifications .nt-no, #notifications [data-id=closed], #notifications [data-id=lock], #notifications .nt-system')).length === 0 && (await p.$$('#notifications .nt-look')).length === 1);
+      ok(`${tag}: nothing to allow, no switches of the phone's, and it says that it looks from the tray`, (await p.$$('#notifications .nt-no, #notifications [data-id=closed], #notifications [data-id=lock], #notifications .nt-system')).length === 0 && (await p.$eval('#notifications .ck-when', (x) => x.hidden ? '' : x.textContent)).length > 5);
       await p.click(SWITCH('failed')); await p.waitForTimeout(400); const w = await p.evaluate(() => window.__words); ok(`${tag}: the shell has the words, the choices and the clock`, !!w && w.off.includes('failed') && typeof w.tz === 'number' && w.rtl === AR && !!w.words.folder && !!w.names.done, w); await p.click(SWITCH('failed'));
       const bad = await A.run(p, { pc: true, rtl: AR, scope: '#notifications', kinds: ['overflow-label', 'off-screen', 'contrast', 'tiny-text', 'missing-label', 'empty-icon', 'row-misaligned'] }); ok(`${tag}: nothing cut, off the screen or too small`, !bad.length, bad.slice(0, 5));
       await shot(p, `settings-shell-${lang}`, '#notifications [data-id=quiet]'); ok(`${tag}: no error on the page`, !p.errs.length, p.errs); await ctx.close(); }
@@ -104,7 +108,7 @@ const seed = (recs) => { if (!localStorage.getItem('kt.tmp.notes')) localStorage
       ok(`${tag}: no switches of the phone's`, (await p.$$('#notifications [data-id=closed], #notifications [data-id=lock], #notifications .nt-system')).length === 0); await shot(p, `settings-${pc ? 'pc' : 'web'}-${lang}`, '#notifications');
       await p.click('#notifications .notify-test'); await p.waitForTimeout(1200); const notes = await p.evaluate(() => window.__notes); ok(`${tag}: the test asks, then tells once`, notes.length === 1 && (await p.evaluate(() => window.__asked)) === 1, notes);
       const bad = await A.run(p, { pc, rtl: AR, scope: '#notifications', kinds: ['overflow-label', 'off-screen', 'contrast', 'tiny-text', 'missing-label', 'empty-icon', 'row-misaligned'] }); ok(`${tag}: nothing cut, off the screen or too small`, !bad.length, bad.slice(0, 5));
-      if (pc) { await p.click('#notifications .alerts-bell'); await p.waitForSelector('.alerts-sheet .nt-item'); await shot(p, `bell-pc-${lang}`); } ok(`${tag}: no error on the page`, !p.errs.length, p.errs); await ctx.close();
+      if (pc) { await p.click('.rail-notices'); await p.waitForSelector('.nl-sheet.as-menu .nl-item'); await shot(p, `bell-pc-${lang}`); } ok(`${tag}: no error on the page`, !p.errs.length, p.errs); await ctx.close();
     }
   }
   await br.close(); web.close(); console.log(`\n${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);

@@ -6,7 +6,7 @@ import { missedSubs, missedText, missedButton, extrasNote } from '../downloads/s
 import { personStep, takeStep } from '../downloads/failStep';
 import { swipeable } from '../ui/swipe';
 import { canBrowse, openBrowser } from '../browser';
-import { h, icon, iconButton, toast, debounce } from '../ui/dom';
+import { h, icon, iconButton, toast, debounce, keepEvent } from '../ui/dom';
 import { t, formatBytes, localDigits, countNum, countLabel } from '../i18n';
 import { isStalled, phaseShort, steadyEta, retryLine } from '../downloads/live';
 import { getEngine, onEngineChange, displayName, isVideo, platformEngineProblem, retryPlatformEngine } from '../engine';
@@ -44,8 +44,6 @@ export function removeWithUndo(xs: Task[], label: string): void {
 const addSheet = (...a: Parameters<typeof import('./add').addSheet>): void => { void import('./add').then((m) => m.addSheet(...a)); };
 /** A download's own menu and the sheets the page opens (views/downloadsMenu.ts): fetched on the first tap that opens one. */
 const menu = () => import('./downloadsMenu');
-// (The event that opened a menu kept as it was while the menu's code arrives: placeMenu reads its button — ui/dom.ts.)
-const keepEvent = (e?: Event): void => { if (e) Object.defineProperty(e, 'currentTarget', { value: e.currentTarget }); };
 const isMedia = (n: string): boolean => /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp|mp3|m4a|flac|ogg|opus|wav|aac)$/i.test(n);
 
 export const ACTIVE: TaskState[] = ['queued', 'metadata', 'downloading', 'checking', 'seeding'];
@@ -311,7 +309,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // (D4b: each part of the line kept whole — the state, the sizes, the speed are never cut or eaten by an ellipsis; when
   // they do not fit on one line the line wraps between parts. The first part of a failure — its reason — may wrap itself.)
   const fillLine = (el: HTMLElement, x: Task) => {
-    const parts = line2(x); const why = x.state === 'failed' || el.closest('.waiting') !== null;
+    let parts = line2(x); const why = x.state === 'failed' || el.closest('.waiting') !== null;
+    // (A computer's row has one place for what has no column of its own — the pieces, the phase, a note —: they share it.)
+    if (document.documentElement.classList.contains('pc')) { const rest = parts.filter((p, i) => i > 0 && !kinds.has(p)); if (rest.length > 1) parts = parts.filter((p) => !rest.includes(p) || p === rest[0]).map((p, i) => (i > 0 && p === rest[0] ? rest.join(' · ') : p)); }
     // (The speed's changed digits roll to the new ones.)
     const M = rolling(x) ? motion() : null; const was = M ? el.querySelector('[data-k="sp"]')?.textContent : null;
     el.replaceChildren(...parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: (i === 0 && why) || p.length > 28 ? 'lp why' : 'lp', 'data-k': i ? kinds.get(p) ?? 'x' : 'st' }, ...(was && kinds.get(p) === 'sp' ? M!.rollNodes(p, was) : [p]))]));
@@ -341,7 +341,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const rowKey = (x: Task): string => { const m = x.meta ?? {}; const P = dlPrefs(); return [x.state, x.state === 'failed' && videoWordsReady(), x.done, x.total, x.downSpeed, x.upSpeed, x.eta, displayName(x), x.error, x.heldBy, x.peers, x.seeds, x.readyFile, m.phase, m.frag, m.frags, m.dhtFallback, m.subsMissed?.join(), m.subsTrying, m.extrasMissed, noteOf(x.id), places.get(x.id), x.state === 'downloading' && isStalled(x), JSON.stringify(P.show), P.look, x.retryAt ? Math.ceil((x.retryAt - Date.now()) / 1000) : 0, x.retryWhy, Math.round((steadyEta(x) ?? -1) / 5)].join('|'); };
   const update = (el: HTMLElement, x: Task) => {
     const key = rowKey(x); const was = seen.get(el); if (was && was.key === key) return;
-    const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}${fail?.noRetry ? '!' : ''}|${missedSubs(x).join()}${x.meta?.subsTrying ?? ''}`;
+    const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}${fail?.noRetry || fail?.own ? '!' : ''}|${missedSubs(x).join()}${x.meta?.subsTrying ?? ''}`;
     { const hst = historyOf(x); const old = el.querySelector('.kt-spark'); const sp = x.state === 'downloading' ? sparkline(hst) : null; if (sp) { if (old) old.replaceWith(sp); else el.querySelector('.task-text')?.append(sp); } else old?.remove(); }
     { const keep = ['swiping', 'swipe-r', 'swipe-l', 'armed'].filter((c) => el.classList.contains(c)); el.className = `task-card state-${x.state}`; el.classList.add(...keep); el.classList.toggle('waiting', !!retryLine(x, fmtEta)); }
     setName(el.querySelector('.task-name') as HTMLElement, displayName(x));
@@ -355,8 +355,8 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     const eng = getEngine();
     if (ACTIVE.includes(x.state) && eng.can.pause) acts.append(iconButton('pause', t('pause'), (e) => { e.stopPropagation(); void eng.pause(x.id).catch((er) => toast(String(er.message ?? er), 'error')); }));
     if (x.state === 'paused') acts.append(iconButton('play', t(x.heldBy ? 'downloadNow' : 'resume'), (e) => { e.stopPropagation(); void eng.resume(x.id, !!x.heldBy).catch((er) => toast(String(er.message ?? er), 'error')); }));
-    // (A failure only the person can mend — a check, an age, a country —: its step alone, never «Try again».)
-    if (x.state === 'failed' && !fail?.noRetry) acts.append(iconButton('refresh', t('retry'), (e) => { e.stopPropagation(); void eng.resume(x.id).catch(() => eng.remove(x.id, false).then(() => eng.add({ source: x.source, dir: x.dir, name: x.name, meta: x.meta }))).catch((er) => toast(String(er.message ?? er), 'error')); }));
+    // (A failure only the person can mend — a check, an age, a country —: its step alone, never «Try again»; nor beside a step that goes on by itself.)
+    if (x.state === 'failed' && !fail?.noRetry && !fail?.own) acts.append(iconButton('refresh', t('retry'), (e) => { e.stopPropagation(); void eng.resume(x.id).catch(() => eng.remove(x.id, false).then(() => eng.add({ source: x.source, dir: x.dir, name: x.name, meta: x.meta }))).catch((er) => toast(String(er.message ?? er), 'error')); }));
     // (The step that helps this failure, on the card itself: a new link — the bytes here kept —, another folder, the page.)
     if (x.state === 'failed' && fail) { const b = nextStep(x, fail); if (b) acts.append(b); }
     { const b = missedButton(x); if (b) acts.append(b); }

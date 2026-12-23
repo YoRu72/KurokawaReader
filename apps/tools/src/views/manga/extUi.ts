@@ -50,6 +50,8 @@ export function repoLine(r: EngineRepo, most: boolean): string {
 }
 const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing', crashes: 'mangaWhyCrashes', untrusted: 'mangaWhySigned' };
 export const whyText = (why: string | undefined): string => t(WHY[why ?? ''] ?? 'mangaWhyMissing');
+/** Why an extension itself is refused, out of what the engine answered («Name: needs-browser»); none for a fault that may pass. */
+export const whyOfFault = (x: unknown): string | undefined => { const f = x as { kind?: string; message?: string }, why = f.kind === 'unsupported' ? f.message?.split(': ').pop() : f.kind; return why && why in WHY ? why : undefined; };
 
 /* ---------- parts ---------- */
 /** The first letter on a quiet tile; the picture over it once it is here. It is asked for only when it comes into view. */

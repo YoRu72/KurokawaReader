@@ -11,7 +11,8 @@ import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
 import { getSettings, updateSettings, resetSetting, CLASSIC, setBgImage, loadBgImage, activeBookId, bookScoped, setBookScoped, type VisualSettings, type Theme, type Texture, type LatinFont, type ArabicFont, type CjkFont, type TapAction, DEFAULT_TAP_ZONES } from '../settings';
-import { fontsSync } from '../fonts';
+import { fontsSync, wearFont, type FontScript } from '../fonts';
+import { lackCount, onOpenBook } from '../fontfind/open';
 import { extrasSync, isKept, isFetching, extraFamily, fetchExtra, removeExtra, refreshExtras, type ExtraFont } from '../fontextras';
 import { placedItemsEditor } from './placeditems';
 import { buttonsField } from './buttonsheet';
@@ -104,7 +105,18 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   ];
   grid.append(section(t('presets'), h('div', { class: 'segmented' }, ...presets.map(([label, patch]) => h('button', { type: 'button', onclick: () => { const n = stepCount(); updateSettings(patch); rerender(); offerOptionsUndo(t('presetApplied', { name: label }), historyAfter, n); } }, label)))));
 
+  // A font found by name, the reader's own, and the ones the open book lacks: src/fontfind, fetched when opened.
+  const openFonts = (tab: 'find' | 'mine' | 'book') => void import('../fontfind/sheet').then((m) => m.fontSheet(tab, { onClose: () => { if (container.isConnected) rerender(); } }));
+  const findFonts = (): HTMLElement => {
+    const el = h('div', { class: 'field ff-entry' }); const draw = (): void => { const lack = lackCount(); el.replaceChildren(h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+      opts.pdf ? null : h('button', { type: 'button', class: 'btn', 'data-act': 'find-font', onclick: () => openFonts('find') }, icon('search'), t('ffFindFont')),
+      opts.pdf || lack ? h('button', { type: 'button', class: 'btn', 'data-act': 'book-fonts', onclick: () => openFonts('book') }, icon('type'), lack ? t('ffMissingLine', { n: localDigits(lack) }) : t('ffFindMissing')) : null)); };
+    // (The book's fonts are counted a moment after it opens: said here then, the options being open already.)
+    const off = onOpenBook(() => { if (el.isConnected) draw(); else off(); }); draw(); return el;
+  };
+
   if (opts.pdf) {
+    grid.append(findFonts());
     grid.append(toggle([t('invertColors'), 'pdfInvert'], s.pdfInvert, (v) => updateSettings({ pdfInvert: v })));
     grid.append(head('comfort', t('comfort')));
     grid.append(stepper([t('warmth'), 'warmth'], s.warmth, 0, 0.6, 0.05, (v) => updateSettings({ warmth: round2(v) }), pct));
@@ -156,13 +168,21 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   grid.append(toggle([t('invertLineArt'), 'invertLineArt'], s.invertLineArt, (v) => updateSettings({ invertLineArt: v })));
 
   /* ----- Type ----- */
-  grid.append(head('type', t('typeSection')));
-  const customLatin = fontsSync().filter((f) => f.script === 'latin').map((f): [LatinFont, string] => [`custom:${f.id}`, f.name]);
-  const customArabic = fontsSync().filter((f) => f.script === 'arabic').map((f): [ArabicFont, string] => [`custom:${f.id}`, f.name]);
+  grid.append(head('type', t('typeSection')), findFonts());
+  // (A font of the reader's own in the list of the script it was made for, and in another where it was chosen: src/fontfind.)
+  // (The one in force and the newest few: each name here is drawn in its font, and a folder taken over brings hundreds —
+  // all of them are in the font sheet.)
+  const FEW = 12; let more = false;
+  const mine = (script: FontScript, now: string) => {
+    const l = fontsSync().filter((f) => !f.damaged && (f.script === script || now === `custom:${f.id}`)); if (l.length <= FEW) return l; more = true;
+    const few = new Set([...l].sort((a, b) => Number(now === `custom:${b.id}`) - Number(now === `custom:${a.id}`) || (b.at ?? 0) - (a.at ?? 0)).slice(0, FEW)); return l.filter((f) => few.has(f));
+  };
+  const customLatin = mine('latin', s.latinFont).map((f): [LatinFont, string] => [`custom:${f.id}`, f.name]);
+  const customArabic = mine('arabic', s.arabicFont).map((f): [ArabicFont, string] => [`custom:${f.id}`, f.name]);
   const sys = s.systemFonts.map((f): [string, string] => [`system:${f}`, f]);
   const latin: [LatinFont, string][] = [['merriweather', 'Merriweather'], ['termes', 'TeX Gyre Termes'], ['literata', 'Literata'], ['lora', 'Lora'], ['garamond', 'EB Garamond'], ['crimson', 'Crimson Pro'], ['sourceserif', 'Source Serif'], ['gelasio', 'Gelasio'], ['vollkorn', 'Vollkorn'], ['bitter', 'Bitter'], ['atkinson', 'Atkinson'], ['inter', 'Inter'], ['classic', t('fontClassic')], ['serif', t('fontSystemSerif')], ['sans', t('fontSystemSans')], ...customLatin, ...sys, ['publisher', t('fontPublisher')]];
   const arabic: [ArabicFont, string][] = [['uthman', 'عثمان طه'], ['sultan', 'سلطان'], ['naskh', 'نسخ'], ...customArabic, ...sys, ['publisher', t('fontPublisher')]];
-  const customCjk = fontsSync().filter((f) => f.script === 'cjk').map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
+  const customCjk = mine('cjk', s.cjkFont).map((f): [CjkFont, string] => [`custom:${f.id}`, f.name]);
   const cjkBook = !!document.querySelector('.cjk-book');
   const cjk: [CjkFont, string][] = [['system', t('fontSystemDefault')], ['mincho', t('fontMincho')], ['gothic', t('fontGothic')], ...customCjk, ...sys, ['publisher', t('fontPublisher')]];
   // The optional fonts (src/fontextras.ts): after the app's own, those not on the device yet marked to be downloaded —
@@ -195,6 +215,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       if (now.arabicFont === `extra:${f.id}`) resetSetting('arabicFont');
       await removeExtra(f.id); rerender(); bump();
     } }, icon('trash'), t('remove')))))));
+  if (more) grid.append(h('div', { class: 'field' }, h('button', { type: 'button', class: 'btn', 'data-act': 'my-fonts', onclick: () => openFonts('mine') }, icon('type'), `${t('ffMine')} · ${localDigits(fontsSync().length)}`)));
   if (cjkBook || customCjk.length) grid.append(section([t('cjkFont'), 'cjkFont'], segmented(cjk, s.cjkFont, (v) => { updateSettings({ cjkFont: v }); rerender(); })));
   grid.append(toggle([t('headingsFont'), 'headingsFont'], s.headingsFont, (v) => updateSettings({ headingsFont: v })));
   grid.append(toggle([t('bookSizes'), 'bookSizes'], s.bookSizes, (v) => updateSettings({ bookSizes: v })), h('p', { class: 'hint' }, t('bookSizesHint')));
@@ -420,7 +441,7 @@ function colorInput(value: string, onChange: (v: string) => void): HTMLElement {
 
 function segmented<T extends string>(items: [T, string][], value: T, onPick: (v: T) => void, arabicFont = false): HTMLElement {
   const fam = (id: string): string | undefined => {
-    if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); return f ? `'${f.family}'` : undefined; }
+    if (id.startsWith('custom:')) { const f = fontsSync().find((x) => x.id === id.slice(7)); if (f) void wearFont(f.id); return f ? `'${f.family}'` : undefined; }
     if (id.startsWith('extra:')) return extraFamily(id.slice(6));
     if (arabicFont) return id === 'uthman' ? "'Uthman TN1'" : id === 'sultan' ? "'Sultan'" : id === 'naskh' ? "'Noto Naskh Arabic'" : undefined;
     const named: Record<string, string> = { merriweather: "'Merriweather'", termes: "'TeX Gyre Termes'", lora: "'Lora'", literata: "'Literata'", garamond: "'EB Garamond'", crimson: "'Crimson Pro'", sourceserif: "'Source Serif'", gelasio: "'Gelasio'", vollkorn: "'Vollkorn'", bitter: "'Bitter'", atkinson: "'Atkinson Hyperlegible'", inter: "'Inter'", classic: CLASSIC };

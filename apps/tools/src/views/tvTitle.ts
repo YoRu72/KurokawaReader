@@ -324,13 +324,19 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   // (An episode the AI search found, opened once its series' page has its episodes: views/tvAi.ts OPEN_EP.)
   const openAsked = (mm: TvMeta) => { let want = ''; try { want = sessionStorage.getItem('kt.tv.openEp') ?? ''; } catch { return; } if (!want.startsWith(`${mm.id}:`)) return; try { sessionStorage.removeItem('kt.tv.openEp'); } catch { /* none */ }
     const [s, e] = want.slice(mm.id.length + 1).split(':').map(Number); const v = (mm.videos ?? []).find((x) => x.season === s && x.episode === e); if (v) reveal(mm, v); };
+  // (What the film database adds. It could not be reached: asked again three times, and when the page is next shown.)
+  let exBusy = false; let exTries = 0;
+  const loadExtras = (mm: TvMeta): void => {
+    if (exBusy || gone || (ex && !ex.missed)) return; exBusy = true;
+    void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || gone) return; X = M; ex = e; const tm = e.tm; const By = await import('./tvBrowseBy'); if (gone) return;
+      // (Each by a name of what it is, for «Arrange this page».)
+      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', picRow(shots(mm))], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)], ['made', By.madeBy(tm)]] : []; soon(); }).catch(() => undefined)
+      .finally(() => { exBusy = false; if (ex?.missed && exTries < 3) window.setTimeout(() => { if (m) loadExtras(m); }, scaled(10000 * ++exTries)); });
+  };
   let begun = false;
   const shown = (mm: TvMeta) => {
     m = mm; draw(); if (/^tt\d+$/.test(mm.id)) void cm.fillStills(mm).then((more) => { if (more && m === mm) soon(); });
-    openAsked(mm); if (begun) return; begun = true; loadSrv(); heardDisk(); void import('../tv/disk').then((D) => D.refreshStale()).catch(() => undefined);
-    void import('./tvTmdb').then(async (M) => { const e = await M.extrasFor(mm); if (!e || gone) return; X = M; ex = e; const tm = e.tm; const By = await import('./tvBrowseBy'); if (gone) return;
-      // (Each by a name of what it is, for «Arrange this page».)
-      exEls = tm ? [['cast', M.peopleRow(t('tvCast'), tm.cast.map((c) => ({ id: c.id, name: c.name, photo: c.photo, role: c.role })), 'tm-cast')], ['gallery', picRow(shots(mm))], ['offers', M.whereToWatch(tm)], ['coll', M.collectionRow(tm)], ['made', By.madeBy(tm)]] : []; soon(); }).catch(() => undefined);
+    openAsked(mm); loadExtras(mm); if (begun) return; begun = true; loadSrv(); heardDisk(); void import('../tv/disk').then((D) => D.refreshStale()).catch(() => undefined);
   };
   // (The page's downloads and what was watched of it, read before its first drawing — a moment, not a wait of its own.)
   const marks = Promise.all([tasksOf(id).then((x) => { tasks = x; }), EL.progressOf({ imdbId: id }).then((x) => { prog = x; }, () => undefined), ...(type === 'movie' ? [EL.shareOf(id).then((x) => { filmShare = x; }, () => undefined)] : [])]); let marked = false; void marks.then(() => { marked = true; });
@@ -519,7 +525,7 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
 function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boolean, arcPart: TvEpisode[] | null, changed: () => void, at?: Event): void {
   const sh = openSheet(titleOf(m, v), t('close'), { at }); sh.el.classList.add('ep-menu');
   if (v.name) sh.body.append(h('p', { class: 'src menu-sub', dir: 'auto' }, v.name));
-  const M = menuCards(sh); const top = M.card(), marks = M.card(), file = M.card(), last = M.card(); const row = marks.row;
+  const M = menuCards(sh); const top = M.card(), file = M.card(), marks = M.card(), last = M.card(); const row = marks.row;
   const same = got?.state === 'done' ? undefined : sameBatch(m.id, v.season, v.episode);
   top.tile('play', got?.state === 'done' ? t('play') : t(same ? 'watchSameBatch' : 'epWatchNow'), () => void watch(m, v));
   top.tile('magnet', t('epChoose'), () => void releasesSheet(m, v));
@@ -545,8 +551,8 @@ async function releasesSheet(m: TvMeta, v?: TvEpisode): Promise<void> {
   const mem = kept ? (await import('../player/prefs')).memoryOf(`online:${m.id}:${v?.season ?? ''}:${v?.episode ?? ''}`) : undefined;
   const pct = mem?.duration ? Math.min(100, Math.round((mem.pos / mem.duration) * 100)) : undefined;
   // (The search add-ons asked by a name typed — the title with its season and episode at first.)
-  const nameIn = h('input', { type: 'search', class: 'search-input', dir: 'auto', enterkeyhint: 'search', value: v ? `${m.name} S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : `${m.name}${m.year ? ` ${String(m.year).slice(0, 4)}` : ''}` }) as HTMLInputElement;
-  const form = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void searchName(); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small', title: t('searchByName') }, icon('search'), h('span', { class: 'btn-label' }, t('searchByName'))));
+  const nameIn = h('input', { type: 'search', class: 'search-input', dir: 'auto', enterkeyhint: 'search', 'aria-label': t('searchByName'), value: v ? `${m.name} S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : `${m.name}${m.year ? ` ${String(m.year).slice(0, 4)}` : ''}` }) as HTMLInputElement;
+  const form = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void searchName(); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small', title: t('searchByName'), 'aria-label': t('searchByName') }, icon('search'), h('span', { class: 'btn-label' }, t('searchByName'))));
   const sheet = L.streamListSheet({ title: titleOf(m, v), target: targetOf(m, v), head: [form], canPick, ...(kept ? { last: { item: kept.item, pct }, resume: mem?.pos } : {}),
     onAdd: (s, choose) => addRelease(m, s.release as TvRelease, v, choose),
     onPlay: (s) => void A.play(w, s, P.pickPrefs(), { auto: false, session: sheet.session() }) });

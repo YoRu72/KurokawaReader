@@ -111,6 +111,7 @@ mod vtburn;
 mod vtgif;
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run as a child; never linked in.)
 mod vtgifpack;
+mod vtarchive;
 mod vtjobs;
 mod vtkeep;
 mod vtnext;
@@ -406,6 +407,8 @@ fn main() {
             vtools::kt_video_update,
             vtools::kt_video_rollback,
             vtools::kt_video_binary,
+            vtarchive::kt_video_archive,
+            vtarchive::kt_video_subs,
             vtools::kt_is_video_host,
             vtools::kt_gallery_list,
             vtools::kt_gallery_ready,

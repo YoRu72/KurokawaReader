@@ -202,7 +202,8 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
     await ctx.close();
   }
   const play = async (p) => { await p.waitForSelector('.task-card', { timeout: 15000 }); await p.click('.task-card button[aria-label="Play"]'); await p.waitForTimeout(300); if (await p.$('.get-card')) await p.click('.get-card .btn.primary'); await p.waitForTimeout(400); };
-  const opens = (p) => p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').map((c) => c[2]));
+  // (Once the player has asked mpv to open: on a busy machine that comes later than any fixed wait.)
+  const opens = async (p) => { await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'open'), null, { timeout: 15000 }).catch(() => undefined); return p.evaluate(() => window.__calls.filter((c) => c[0] === 'open').map((c) => c[2])); };
   {
     const { p, ctx } = await open('phone', 'en'); await play(p);
     const o = (await opens(p))[0] || {};

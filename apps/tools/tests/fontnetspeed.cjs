@@ -4,7 +4,7 @@
 const { makeFont, load, checks, bytes } = require('./fontfake.cjs');
 const OLD = !!process.env.KT_SRC; const LAT = 60; // (600 ms a request: a plain page over a phone's Wi-Fi.)
 (async () => {
-  const { ok, end } = checks(); const M = await load("export * from './index'; export { pageSite } from './source'; export { familyNames } from '../fonts'; export { makeStore } from './store';");
+  const { ok, end } = checks(); const M = await load("export * from './index'; export { pageSite } from '../../../../../shared/font-ts/source'; export { familyNames } from '../fonts'; export { makeStore } from './store';");
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const H = (id) => `${id}.made-up.invalid`; let asked = []; let has = {}; let slow = {}; let lists = {}; const kept = {};
   const net = { text: async (u) => { const x = new URL(u); const id = x.host.split('.')[0]; asked.push(id); await wait(slow[id] ?? LAT); if (x.pathname === '/list') return { status: 200, body: JSON.stringify(lists[id].map((family) => ({ family, variants: ['400'] }))), url: u }; const q = decodeURIComponent(x.searchParams.get('q') ?? x.pathname.split('/').pop().replace(/-/g, ' ')); const it = (has[id] ?? []).find((n) => n.toLowerCase() === q.toLowerCase());
       if (x.pathname === '/s') return { status: 200, body: `<html><body>${'<p>.</p>'.repeat(50)}${it ? `<a href="/font/${it.replace(/ /g, '-')}">${it}</a>` : ''}</body></html>`, url: u };

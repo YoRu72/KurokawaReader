@@ -17,6 +17,7 @@ import * as lib from '../tv/library';
 
 export interface Extras {
   tm: T.TmdbTitle | null; scores: Scores | null; poster?: string;
+  /** The database could not be reached (not: it does not have this title, or the key is refused): worth asking again. */ missed?: boolean;
   /** Episodes' names and summaries in the app's language, by «season:episode», filled a season at a time. */
   ep: Map<string, { name?: string; overview?: string; still?: string }>;
   season: (n: number) => Promise<boolean>;
@@ -27,19 +28,21 @@ export async function extrasFor(mm: TvMeta): Promise<Extras | null> {
   const imdb = /^tt\d+$/.test(mm.id) ? mm.id : null; const s = getSettings();
   const hasTmdb = !!T.tmdbKey(); const hasScores = !!((s.omdbKey ?? '').trim() || (s.mdblistKey ?? '').trim()); const poster = imdb ? rpdbPoster(imdb) : undefined;
   if (!imdb || (!hasTmdb && !hasScores && !poster)) return null;
-  const [id, scores] = await Promise.all([hasTmdb ? (mm.tmdb ? Promise.resolve({ kind: mm.type === 'movie' ? 'movie' as const : 'tv' as const, id: mm.tmdb }) : T.findId(imdb, mm.type === 'series')).catch(() => null) : null, hasScores ? scoresOf(imdb, mm.type === 'series').catch(() => null) : null]);
-  const tm = id ? await T.title(id.kind, id.id).catch(() => null) : null;
+  let missed = false; const none = (e: unknown) => { missed ||= !/^(HTTP 4(?!29)\d\d|no key)/.test((e as Error)?.message ?? ''); return null; };
+  const [id, scores] = await Promise.all([hasTmdb ? (mm.tmdb ? Promise.resolve({ kind: mm.type === 'movie' ? 'movie' as const : 'tv' as const, id: mm.tmdb }) : T.findId(imdb, mm.type === 'series')).catch(none) : null, hasScores ? scoresOf(imdb, mm.type === 'series').catch(() => null) : null]);
+  const tm = id ? await T.title(id.kind, id.id).catch(none) : null;
   const ep = new Map<string, { name?: string; overview?: string; still?: string }>(); const asked = new Set<number>();
   const season = async (n: number): Promise<boolean> => {
     if (!tm || tm.kind !== 'tv' || asked.has(n) || !localize() || T.tmdbLang() === 'en-US') return false; asked.add(n);
-    try { for (const [k, v] of await T.seasonText(tm.id, n)) ep.set(k, v); return true; } catch { return false; }
+    // (Not reached: asked again when the page is next drawn, not sooner than in half a minute.)
+    try { for (const [k, v] of await T.seasonText(tm.id, n)) ep.set(k, v); return true; } catch { window.setTimeout(() => asked.delete(n), 30000); return false; }
   };
   // (What this title is, remembered for the home rows' taste: its genres, cast, decade and language.)
   // (Watched or in the watchlist counts more than a look — also what was so before the key was given.)
   if (tm) { const meta = { genres: tm.genreIds, language: tm.language, decade: decadeOf(tm.year), cast: tm.cast.slice(0, 5).map((c) => c.id) }; const key = `${tm.kind}:${tm.id}`;
     const watched = Object.keys(lib.seen()).some((k) => k === mm.id || k.startsWith(`${mm.id}:`));
     remember({ kind: 'open', key, meta }); if (watched) remember({ kind: 'watched', key, meta }); else if (lib.inWatchlist(mm.id)) remember({ kind: 'watchlist', key, meta }); }
-  return { tm, scores, ep, season, ...(poster ? { poster } : {}) };
+  return { tm, scores, ep, season, ...(poster ? { poster } : {}), ...(missed ? { missed } : {}) };
 }
 /** The summary to show: the app's language's when TMDB has one and the setting allows, else the catalogue's. */
 export const overviewOf = (ex: Extras | null, own?: string): string | undefined => (ex?.tm?.overview && localize() && T.tmdbLang() !== 'en-US' ? ex.tm.overview : undefined) ?? own ?? ex?.tm?.overview;

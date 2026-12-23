@@ -127,6 +127,16 @@ async function scanWeb(exts: string[]): Promise<ScanResult | null> {
   return { folderName: root.name, files, truncated };
 }
 
+/** A folder of any files picked by the reader (or, given its key, the one picked before): null when none was. `key` is
+ *  what finds it again — none in a browser, which asks each time. */
+export async function pickFolder(exts: string[], again?: { uri: string; name: string }): Promise<(ScanResult & { key?: string }) | null> {
+  const plugin = cap()?.Plugins?.Kurokawa as KrScan | undefined; const d = desktop();
+  if (plugin?.listTree) { const tree = again ?? await plugin.pickTree().catch(() => null); if (!tree) return null; const r = await plugin.listTree({ uri: tree.uri, exts }); return { key: tree.uri, folderName: tree.name, truncated: r.truncated, files: toEntries(plugin, r.files) }; }
+  if (d?.scanFolder && d.pickFolder && d.readFile) { const root = again?.uri ?? await d.pickFolder(); if (!root) return null; const r = await d.scanFolder(root, exts); return { key: root, folderName: root.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || root, truncated: r.truncated, files: r.files.map((f) => ({ name: f.name, path: f.path, size: f.size, format: detectFormat(f.name), read: async () => new File([await d.readFile!(f.path)], f.name) })) }; }
+  return again ? null : scanWeb(exts);
+}
+export const canPickFolder = canScan;
+
 export interface ScanSheetOptions {
   folders: Folder[];
   activeFolder: string | null;

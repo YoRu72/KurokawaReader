@@ -1,6 +1,8 @@
 /* GIF — the add-on's section (src/gif): loaded with it. The app's own tokens only. */
 .gif-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 0 16px 16px; }
 .gif-lead[hidden] { display: none; }
+/* (The editor's bar on a phone stays one line whatever the file is called: × first, the name cut short, undo and redo last.) */
+:root:root .gif-section.editing > .topbar.stacked { flex-wrap: nowrap; padding-bottom: 0; } :root:root .gif-section.editing > .topbar > .gif-lead { order: 0; margin-inline-start: 0; flex: none; } :root:root .gif-section.editing > .topbar > .title.tb-stacked { order: 0; flex: 1 1 0; min-width: 0; } .gif-section.editing > .topbar > .title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gif-empty { width: 100%; }
 .gif-empty p { overflow-wrap: anywhere; }
 .gif-empty .actions { width: min(100%, 340px); flex-direction: column; margin-top: 14px; }
@@ -164,7 +166,7 @@ html:not(.pc) .gif-track-h::after { inset-block: 14px; } html:not(.pc) .gif-trac
 .gif-glyph { width: 22px; font-size: 20px; line-height: 1; text-align: center; flex: none; }
 .gif-lhead { display: flex; align-items: center; gap: 4px; } .gif-lhead b { flex: 1; min-width: 0; padding-inline: 6px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gif-lhead .icon-btn { width: 48px; height: 48px; flex: none; } .gif-lhead > svg { width: 20px; height: 20px; flex: none; }
 .gif-parth { margin: 6px 0 -4px; font-size: 14px; font-weight: 700; color: var(--md-primary); }
-.gif-placing { display: flex; gap: 14px; align-items: center; } .gif-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .gif-stack .btn { min-height: 48px; justify-content: center; }
+.gif-placing { display: flex; gap: 14px; align-items: center; } .gif-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .gif-stack .btn { min-height: 48px; height: auto; padding-inline: 10px; justify-content: center; white-space: normal; line-height: 1.2; } .gif-stack .btn > span { min-width: 0; }
 .gif-pad { flex: none; display: grid; grid-template-columns: repeat(3, 48px); grid-auto-rows: 48px; border-radius: 16px; background: var(--md-surface-container-high); overflow: hidden; }
 .gif-pad button { border: 0; background: none; display: grid; place-items: center; cursor: pointer; } .gif-pad i { width: 10px; height: 10px; border-radius: 50%; background: var(--md-outline); } .gif-pad button:hover i { background: var(--md-on-surface); } .gif-pad button[aria-pressed='true'] i { width: 24px; height: 24px; border-radius: 8px; background: var(--md-primary); }
 .gif-emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 2px; } .gif-emoji button { height: 48px; border: 0; border-radius: 14px; background: none; font-size: 25px; line-height: 1; cursor: pointer; } .gif-emoji button:hover { background: var(--md-surface-container-high); } .gif-emoji button[aria-pressed='true'] { background: var(--md-primary-container); }
@@ -193,7 +195,9 @@ html:not(.pc) .gif-panel .kt-vs-reset { min-width: 48px; min-height: 48px; }
 .gif-project { position: relative; min-width: 0; } .gif-project > .icon-btn { position: absolute; top: 4px; inset-inline-end: 4px; width: 48px; height: 48px; color: #fff; } .gif-project > .icon-btn::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: rgba(0, 0, 0, .55); } .gif-project > .icon-btn svg { position: relative; width: 18px; height: 18px; }
 .gif-project-go, .gif-film { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--md-on-surface); font: inherit; font-size: 13.5px; text-align: start; cursor: pointer; border-radius: 18px; }
 .gif-project-go b, .gif-film > span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; } .gif-project-go b { -webkit-line-clamp: 1; font-weight: 600; } .gif-project-go small { color: var(--md-on-surface-variant); }
-.gif-project-pic, .gif-film-pic { position: relative; aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-high); display: grid; place-items: center; margin-block-end: 2px; } .gif-project-pic img, .gif-film-pic :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; } .gif-project-pic svg { width: 28px; height: 28px; opacity: .6; }
+.gif-project-pic, .gif-film-pic { position: relative; aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--md-surface-container-high); display: grid; place-items: center; margin-block-end: 2px; } .gif-project-pic img, .gif-film-pic :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; } :is(.gif-project-pic, .gif-film-pic) svg { width: 28px; height: 28px; opacity: .6; }
+/* (Until its picture comes, or were there none: the glyph, not an empty frame.) */
+.gif-film-pic > * { grid-area: 1 / 1; } .gif-film-pic img:not([src]) { visibility: hidden; }
 .gif-section.gif-drop::after { content: ''; position: absolute; inset: 8px; border: 3px dashed var(--md-primary); border-radius: 24px; background: color-mix(in srgb, var(--md-primary) 12%, transparent); pointer-events: none; z-index: 5; }
 
 /* a wide window: the picture at one side, the tools beside it; wider still (.wide), what lies over it in a column of its own */

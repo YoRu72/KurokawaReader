@@ -78,7 +78,8 @@ class RepoTest {
         // Not even in the place of one whose file is broken.
         site.second("two", Site.SECOND, 106005, shelf = false); engine.addRepo(second, Site.SECOND.print); site.second("two", Site.SECOND, 106005); engine.repos(refresh = true)
         val good = site.published("/shelf-106001.jar"); site.file("/shelf-106001.jar", site.published("/two/shelf-106005.jar"))
-        assertEquals(FaultKind.UNTRUSTED, fault { engine.popular(1, 1) }.kind); assertEquals("one" to both, copies(engine)); site.file("/shelf-106001.jar", good); engine.popular(1, 1)
+        assertEquals(FaultKind.UNTRUSTED, fault { engine.popular(1, 1) }.kind); assertEquals("one" to both, copies(engine)); site.file("/shelf-106001.jar", good)
+        assertEquals(FaultKind.UNTRUSTED, fault { engine.popular(1, 1) }.kind); engine.repos(refresh = true); engine.popular(1, 1)
         // His own choice goes over a newer one of anybody's.
         engine.pin("one.example.shelf", "one"); assertEquals("one", engine.of("1")!!.repo); assertEquals(0, engine.lookRepo(second).replaces)
     }

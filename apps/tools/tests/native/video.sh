@@ -50,7 +50,7 @@ printf 'import java.io.File; final class KtPacks { static String installed(andro
 printf 'import java.io.File; final class KtCookies { static File disposable(android.content.Context c, String jar) throws Exception { File f = File.createTempFile("jar", ".txt"); return f; } }' > "$D/src/KtCookies.java"
 echo 'final class KrDoh { static java.net.HttpURLConnection open(java.net.URL u) throws java.io.IOException { return (java.net.HttpURLConnection) u.openConnection(); } }' > "$D/src/KrDoh.java"
 sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtYtdlp.java" > "$D/src/KtYtdlp.java"
-for f in KtVideoFiles KtVideoNext KtYtdlpKeep; do sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/$f.java" > "$D/src/$f.java"; done
+for f in KtVideoFiles KtVideoNext KtYtdlpKeep KtVideoArchive KtCaptions; do sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/$f.java" > "$D/src/$f.java"; done
 sed 's/^package app.kurokawa.tools;//; s/^final class KtVideo/public final class KtVideo/' "$HERE/../../native/android/KtVideo.java" > "$D/src/KtVideo.java"
 cp "$HERE/VideoT.java" "$D/src/"; cd "$D"
 javac -encoding UTF-8 -nowarn -cp "$J" -d out $(find src -name '*.java')

@@ -33,7 +33,7 @@
 .menu-choice > svg { flex: none; inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--md-on-surface-variant); }
 .menu-choice > .grow { flex: 1 1 0; min-inline-size: 0; }
 .menu-choice > .segmented { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-.menu-sub { margin: 0; padding: 0 10px; font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
+.menu-sub { margin: 0; padding: 0 8px; font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
 
 /* ---- a computer (and a phone's small menu over a sheet): one surface, a hairline between the groups, rows for a mouse */
 :root:root .menu-sheet.as-menu { min-inline-size: calc(248px * var(--kz, 1)); }

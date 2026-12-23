@@ -1,5 +1,5 @@
 // What add-ons, subtitle sources and font sources make of a site's answer that is not what they asked for
-// (src/siteFault.ts, src/player/fontNet/fetcher.ts): a check of any kind said as a check, with the one address to open;
+// (src/siteFault.ts, src/player/fontNet/checks.ts): a check of any kind said as a check, with the one address to open;
 // a refusal, a country shut out, a busy site and a broken file as what they are; what a module's own requests met.
 // Made-up answers (tests/data/site-answers.json); no site is asked anything.  usage: node tests/sitefault.cjs
 const path = require('node:path'); const fs = require('node:fs'); const esb = require('esbuild'); const ROOT = path.join(__dirname, '..');
@@ -9,7 +9,7 @@ const WORDS = { name: 'words', setup(b) { b.onResolve({ filter: /^\.\/i18n$/ }, 
 
 (async () => {
   process.exitCode = 1;
-  const out = await esb.build({ stdin: { contents: "export * from './siteFault'; export { isChallenge } from './player/fontNet/fetcher';", resolveDir: path.join(ROOT, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'error', plugins: [WORDS], loader: { '.woff2': 'empty', '.ttf': 'empty', '.otf': 'empty', '.wasm': 'empty', '.zst': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './siteFault'; export { isChallenge } from '../../../shared/font-ts/fetcher'; import './player/fontNet/checks';", resolveDir: path.join(ROOT, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'error', plugins: [WORDS], loader: { '.woff2': 'empty', '.ttf': 'empty', '.otf': 'empty', '.wasm': 'empty', '.zst': 'empty' } });
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
   const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/data/site-answers.json'), 'utf8')).filter((a) => !a.pad); const of = (want) => all.filter((a) => a.want.startsWith(want));
   const U = 'https://files.lanternworks.example:8443/user-key/stream/one.json?k=1';
@@ -35,7 +35,7 @@ const WORDS = { name: 'words', setup(b) { b.onResolve({ filter: /^\.\/i18n$/ }, 
   same('… a bare «forbidden» may still be passed in the user\'s own window; one that says it blocks cannot', [M.isChallenge(403, ''), M.isChallenge(403, '<html><title>403 Forbidden</title></html>'), M.isChallenge(500, ''), M.isChallenge(429, 'slow down')], [true, true, false, false]);
 
   /* nobody keeps an expression of their own */
-  const files = ['src/player/fontNet/fetcher.ts', 'src/player/fontNet/search.ts', 'src/subs/findSheet.ts', 'src/subs/manifestSubs.ts', 'src/subs/search.ts', 'src/streams/gather.ts', 'src/anime/providers.ts', 'src/anime/plugins.ts', 'src/tv/addonCatalog.ts', 'src/siteFault.ts'];
+  const files = ['src/player/fontNet/checks.ts', 'src/player/fontNet/search.ts', 'src/subs/findSheet.ts', 'src/subs/manifestSubs.ts', 'src/subs/search.ts', 'src/streams/gather.ts', 'src/anime/providers.ts', 'src/anime/plugins.ts', 'src/tv/addonCatalog.ts', 'src/siteFault.ts'];
   same('no expression of its own beside the table', files.filter((f) => /cf-chl|cf_chl|challenge-platform|challenges\.cloudflare|just a moment|captcha/i.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))), []);
   console.log(fails ? `sitefault: ${fails} FAILED` : 'sitefault: passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -1,7 +1,7 @@
 // The Fonts page's words for what a font is: its kind, weights, scripts, licence, where it is.
 import { t, localDigits, formatBytes, dateLocale, getLang } from '../i18n';
-import type { AnyKind, Hand } from '../player/fontNet/kind';
-import type { ScriptName } from '../player/fontNet/facts';
+import type { AnyKind, Hand } from '../../../../shared/font-ts/kind';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
 import type { ShelfPlace } from '../player/fontNet/shelf';
 import { kindOf, type Family } from './families';
 

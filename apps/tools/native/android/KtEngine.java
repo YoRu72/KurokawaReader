@@ -440,6 +440,14 @@ final class KtEngine {
             List<String> fs = KtVideo.strings(t.meta, "made"); fs.addAll(KtVideo.strings(t.meta, "parts")); fs.add(relOut(t)); for (String f : fs) { String r = KtVideoFiles.inside(dir, new File(t.dir, f).getAbsolutePath()); if (r != null) others.add(r); } }
         return KtVideoFiles.plan(mains, "done".equals(x.state), KtVideo.strings(x.meta, "parts"), others, d -> KtVideoFiles.names(dir, d));
     }
+    static File archive(Context c) { return new File(c.getFilesDir(), "video-archive.txt"); }
+    /** Subtitles for a finished video, chosen now: `langs`, asked for with `args` (the page's list, vetted when it is run). */
+    boolean videoSubs(String id, List<String> langs, JSONArray args) {
+        Task x = task(id); if (x == null || !"video".equals(x.kind) || !"done".equals(x.state) || x.meta == null || x.meta.optBoolean("subsTrying")) return false;
+        List<String> ok = new ArrayList<>(); for (String l : langs) if (l.matches("[A-Za-z0-9_-]{1,40}") && ok.size() < 12) ok.add(l); if (ok.isEmpty()) return false;
+        try { x.meta.put("subsMissed", new JSONArray(ok)); if (args != null) x.meta.put("subsArgs", args); else x.meta.remove("subsArgs"); } catch (Exception e) { return false; }
+        subsAgain(x); return true;
+    }
     /** The subtitles a site refused a finished video, asked for again; `meta.subsTrying` while it runs. */
     private void subsAgain(Task x) {
         synchronized (this) { if (x.httpOut == null || x.meta.optBoolean("subsTrying")) return; try { x.meta.put("subsTrying", true); } catch (Exception ignored) {} }
@@ -672,7 +680,11 @@ final class KtEngine {
                 // (yt-dlp ended without an error but left nothing — no file, or an empty one —: a failure, not «done» at 0 B.)
                 File made = out != null ? out : x.httpOut; if (made == null || (made.exists() && made.length() == 0)) throw new Exception("yt-dlp made no file");
                 gate.through(site, x.id, System.currentTimeMillis()); KtVideo.putTried(x.meta, new KtVideoNext.Tried());
-                x.done = x.total; x.downSpeed = 0; x.state = "done"; x.doneAt = System.currentTimeMillis(); KtVideo.live.remove(x.id); if (x.meta != null) { x.meta.remove("phase"); x.meta.remove("frag"); x.meta.remove("frags"); } scan(x); persist(); tell(true); KtService.maybeStop(ctx, this);
+                x.done = x.total; x.downSpeed = 0; x.state = "done"; x.doneAt = System.currentTimeMillis(); KtVideo.live.remove(x.id); if (x.meta != null) { x.meta.remove("phase"); x.meta.remove("frag"); x.meta.remove("frags"); } scan(x);
+                if (x.meta != null && !x.meta.optString("vkey").isEmpty()) try { KtVideoArchive.finished(archive(ctx), x.meta.getString("vkey"), x.name); } catch (Exception e) { Log.w(TAG, "archive: " + e); }
+                // (Subtitles beside the video come after it, one by one: a site that refuses them no longer holds the video up.)
+                List<String> later = KtVideo.strings(x.meta, "subsLater"); if (!later.isEmpty()) { x.meta.remove("subsLater"); x.meta.put("subsMissed", new JSONArray(later)); }
+                persist(); tell(true); if (!later.isEmpty()) subsAgain(x); KtService.maybeStop(ctx, this);
             } catch (Exception e) {
                 if (x.videoRun != run) return;   // (paused and started again meanwhile: that run tells how it goes)
                 String step = e instanceof KtVideo.Halt ? ((KtVideo.Halt) e).step : "stop"; if (x.meta != null && x.meta.optBoolean("noRetry") && step.equals("pause")) step = "stop";

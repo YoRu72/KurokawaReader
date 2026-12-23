@@ -16,6 +16,7 @@ import { activeProfile } from '../library/profiles';
 import { fold } from '../util/arNorm';
 import { rankCommands, makeReady, remembered, looksLikeLink, type CmdItem, type CmdHead } from './cmdIndex';
 import { runAppKey } from './pcKeys';
+import { keptTitles } from '../library/titleIndex';
 import { appKeysOf, loadAppKeys, appComboLabel, appActionFor } from './appKeyTable';
 import { comboOf } from '../player/keyTable';
 import css from '../styles/cmdbox.css' with { type: 'text' };
@@ -35,26 +36,6 @@ function places(): CmdItem[] {
     const name = t(key as 'navDownloads'); const pages = id === 'settings' ? [] : placesIn(id).filter((x) => x.path !== path && !x.key.startsWith('q:'));
     return [place(id, ic, name, path), ...pages.map((x) => place(`${id}/${x.key}`, x.icon, placeLabel(x), x.path, { sub: name, words: `${name} ${placeLabel(x)}`, inner: true }))];
   }), place('addons', 'puzzle', t('addons'), '/addons'), place('battery', 'gauge', t('batTitle'), '/battery')];
-}
-async function titles(): Promise<CmdItem[]> {
-  const s = getSettings(); const out = new Map<string, CmdItem>(); const has = (sec: 'anime' | 'tv'): boolean => s.addons.includes(sec) && !shutOff(sec);
-  const add = (kind: 'tv' | 'anime', id: string, name: string, o: { type?: string; sub?: string; image?: string; words?: string }): void => {
-    const key = `title:${kind}:${id}`; if (!name || out.has(key)) return;
-    out.set(key, { id: key, kind: 'title', icon: kind === 'anime' ? 'tv' : 'film', label: name, sub: o.sub, image: o.image, words: o.words, run: () => navigate(kind === 'anime' ? `/anime/${id}` : `/tv/${o.type === 'movie' ? 'movie' : 'series'}/${encodeURIComponent(id)}`) });
-  };
-  if (has('anime')) {
-    const [al, lc] = await Promise.all([import('../anilist'), import('../anime/listCache')]); await lc.ready();
-    const sec = t('navAnime');
-    for (const st of ['CURRENT', 'PLANNING', 'PAUSED', 'COMPLETED', 'DROPPED', 'REPEATING']) for (const a of lc.cached<import('../anilist').Anime[]>(`list:${al.user()?.id ?? 0}:${st}`)?.v ?? []) add('anime', String(a.id), a.title, { sub: [sec, a.seasonYear].filter(Boolean).join(' · '), image: a.cover, words: [a.titleRomaji, a.titleEnglish, a.titleNative, ...(a.synonyms ?? [])].filter(Boolean).join(' ') });
-  }
-  if (has('tv')) for (const m of (await import('../tv/library')).watchlist()) add('tv', m.id, m.name, { type: m.type, sub: [t(m.type === 'movie' ? 'calFilm' : 'navTv'), m.year].filter(Boolean).join(' · '), image: m.poster });
-  for (const c of (await import('../library/collections')).collections()) for (const x of c.items) if (has(x.kind)) add(x.kind, x.id, x.name, { type: x.type, sub: [c.name, x.year].filter(Boolean).join(' · '), image: x.poster });
-  if (s.addons.includes('manga') && !shutOff('manga')) {
-    // (Only what the section itself would show now: with things for adults hidden, none of them is named here either.)
-    const [L, U, P] = await Promise.all([import('../manga/library'), import('../views/manga/ui'), import('../manga/policy')]); await P.ready(); const sec = t('navManga');
-    for (const e of L.mangaLibrary()) { const label = U.titleOf(e.work); if (label) out.set(`title:manga:${e.workKey}`, { id: `title:manga:${e.workKey}`, kind: 'title', icon: 'book', label, sub: [sec, e.work.year].filter(Boolean).join(' · '), words: e.work.titles.map((x) => x.text).join(' '), run: () => navigate(`/manga/work/${encodeURIComponent(e.workKey)}`) }); }
-  }
-  return [...out.values()];
 }
 async function downloads(): Promise<{ items: CmdItem[]; live: number; paused: number; limits: boolean }> {
   if (shutOff('downloads')) return { items: [], live: 0, paused: 0, limits: false };
@@ -184,7 +165,7 @@ export function commandBox(): void {
   });
   document.body.append(scrim, el); input.focus(); draw();
   if (settingsKept?.for === settingsFor()) { known.set = settingsKept.items; asked = true; }
-  void titles().then((xs) => { known.title = xs; if (live) draw(true); return makeReady(xs, () => live); }).catch(() => undefined);
+  void keptTitles().then((xs) => { known.title = xs; if (live) draw(true); return makeReady(xs, () => live); }).catch(() => undefined);
   void downloads().then((d) => { known.dl = d.items; known.base = [...places(), ...actions(d)]; if (live) draw(true); return makeReady(d.items, () => live); }).catch(() => undefined);
 }
 /** Its own key pressed again closes it. */

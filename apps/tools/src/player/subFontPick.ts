@@ -52,7 +52,7 @@ export function markWoff(row: HTMLElement): void { style(); row.classList.add('w
 const isWoffBytes = (b: Uint8Array): boolean => b.length >= 4 && b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46 && (b[3] === 0x46 || b[3] === 0x32);
 /** A file (an upload) is WOFF / WOFF2, by its first bytes, and cannot be turned into a plain font (a good one is:
  *  fontNet/webfont.ts). */
-export async function woffFile(f: Blob): Promise<boolean> { try { return isWoffBytes(new Uint8Array(await f.slice(0, 4).arrayBuffer())) && !(await (await import('./fontNet/webfont')).toSfnt(new Uint8Array(await f.arrayBuffer()))); } catch { return false; } }
+export async function woffFile(f: Blob): Promise<boolean> { try { return isWoffBytes(new Uint8Array(await f.slice(0, 4).arrayBuffer())) && !(await (await import('../../../../shared/font-ts/webfont')).toSfnt(new Uint8Array(await f.arrayBuffer()))); } catch { return false; } }
 /** A family of the app's fonts or of the reader's folder that is such a file. */
 export async function woffFamily(fam: string): Promise<boolean> {
   const k = fam.toLowerCase(); const F = await import('./fonts');

@@ -34,7 +34,7 @@ export interface ChaptersIn {
 declare module './types' { interface ChapterRow { /** Of a list that counts another way and could not be laid beside the others: it stands after them, on its own. */ apart?: true } }
 /** What a work's card says of that. (A card made of sources alone calls everything a manga: that says nothing.) */
 export const oneshot = (w: Pick<Work, 'format' | 'ids'>): boolean | undefined => (w.format === 'oneshot' ? true : w.ids.al || w.ids.md?.length || w.ids.mb ? false : undefined);
-export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean; /** Its rows are parts, each a book of its own: how many there are. */ parts?: number }
+export interface ChapterTable { /** In reading order. */ rows: ChapterRow[]; /** Extensions known to show a group's uploads without its name (releases.ts Mirrors): their own are one with that group's here already. */ same?: ReadonlyMap<string, string>; /** Whole volumes offered as one, in order. */ volumes: ChapterRow[]; resets: boolean; /** Its rows are parts, each a book of its own: how many there are. */ parts?: number }
 
 
 /* ---------- the words of other languages ---------- */
@@ -495,7 +495,7 @@ function* build(o: ChaptersIn): Steps<ChapterTable> {
     const row: ChapterRow = { key: `vol:${v}`, number: null, volume: v, order: volNo(v), releases: joinReleases(rs.map((r) => r.release), same), ...(spans ? { spans } : {}) };
     const title = nameOf(row.releases); if (title) row.title = title; return row;
   }).sort((a, b) => a.order - b.order);
-  return { rows: list, volumes, resets, ...(parted && placed.top > 1 ? { parts: placed.top } : {}) };
+  return { rows: list, volumes, resets, ...(same.size ? { same } : {}), ...(parted && placed.top > 1 ? { parts: placed.top } : {}) };
 }
 export function buildChapters(o: ChaptersIn): ChapterTable { const g = build(o); for (;;) { const x = g.next(); if (x.done) return x.value; } }
 /** The same in small steps, for a work with thousands of uploads: a few milliseconds at a time, so the page keeps moving.

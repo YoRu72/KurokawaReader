@@ -2139,6 +2139,19 @@ public class KtPlugin extends Plugin {
     @PluginMethod public void videoVersion(PluginCall call) { bg.execute(() -> { try { call.resolve(JSObject.fromJSONObject(KtVideo.status(getContext()))); } catch (Throwable e) { JSObject r = new JSObject(); r.put("version", JSObject.NULL); r.put("ready", false); call.resolve(r); } }); }
     /** The newest looked for now; `changed`: a page failed the way it does when the site has changed (a nightly may be taken). */
     @PluginMethod public void videoUpdate(PluginCall call) { bg.execute(() -> { try { String v = KtVideo.update(getContext(), Boolean.TRUE.equals(call.getBoolean("changed", false))); JSObject r = new JSObject(); r.put("version", v == null ? JSObject.NULL : v); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    /** The videos downloaded before: { op: 'list' | 'add' | 'remove' | 'clear', keys?, items?: [[key, at, title]] } → { items }. */
+    @PluginMethod public void videoArchive(PluginCall call) { bg.execute(() -> { try {
+        File f = KtEngine.archive(getContext()); String op = call.getString("op", "list"); java.util.List<KtVideoArchive.Entry> xs;
+        if (op.equals("add")) { java.util.List<KtVideoArchive.Entry> more = new java.util.ArrayList<>(); JSArray a = call.getArray("items", new JSArray()); for (int i = 0; i < a.length(); i++) { JSONArray e = a.optJSONArray(i); if (e != null) more.add(new KtVideoArchive.Entry(e.optString(0), e.optLong(1, System.currentTimeMillis()), e.optString(2))); } xs = KtVideoArchive.add(f, more); }
+        else if (op.equals("remove")) { java.util.List<String> keys = new java.util.ArrayList<>(); JSArray a = call.getArray("keys", new JSArray()); for (int i = 0; i < a.length(); i++) keys.add(a.optString(i)); xs = KtVideoArchive.remove(f, keys); }
+        else { if (op.equals("clear")) KtVideoArchive.clear(f); xs = KtVideoArchive.all(f); }
+        JSArray out = new JSArray(); for (KtVideoArchive.Entry e : xs) out.put(new JSONArray().put(e.key).put(e.at).put(e.title)); JSObject r = new JSObject(); r.put("items", out); call.resolve(r);
+    } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
+    /** Subtitles for a finished video: { id, langs, args } → { ok }. */
+    @PluginMethod public void videoSubs(PluginCall call) { bg.execute(() -> { try {
+        java.util.List<String> langs = new java.util.ArrayList<>(); JSArray a = call.getArray("langs", new JSArray()); for (int i = 0; i < a.length(); i++) langs.add(a.optString(i));
+        JSObject r = new JSObject(); r.put("ok", engine().videoSubs(call.getString("id", ""), langs, call.getArray("args", null))); call.resolve(r);
+    } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
     @PluginMethod public void videoRollback(PluginCall call) { bg.execute(() -> { try { JSObject r = new JSObject(); r.put("version", KtVideo.goBack(getContext())); call.resolve(r); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage() != null ? e.getMessage() : e)); } }); }
     @PluginMethod public void ffmpegCancel(PluginCall call) { Process p = ffJobs.remove(call.getString("id", "")); if (p != null) p.destroy(); call.resolve(); }
     @PluginMethod public void ffprobe(PluginCall call) {

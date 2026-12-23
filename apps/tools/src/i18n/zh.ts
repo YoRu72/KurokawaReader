@@ -2,7 +2,7 @@ import type { Strings } from './en';
 export const zh: Partial<Strings> = {
   // (settingsPc.ts) the bands of the computer's settings rail
   setBandSetup: "账户与设置", setBandPlayback: "播放", setBandLanguages: "语言", setBandAddons: "附加组件与来源", setBandDownloads: "下载", setBandAppearance: "外观", setBandDevices: "控制与设备", setBandSystem: "系统", setBandUpdates: "更新与备份", setBandHelp: "帮助与关于",
-  setCapYou: "个人与媒体库", setCapPlay: "播放与语言", setCapSources: "来源与下载", setCapLook: "外观与控制", setCapSystem: "系统与关于", setSumSetup: "常规、个人资料、媒体库、同步和 AniList", setSumPlayback: "播放器、手势、字幕和串流", setSumLanguages: "首选字幕语言", setSumAddons: "附加组件、动画、电视、视频和 AI 模型", setSumDownloads: "文件夹、连接、aria2 和杀毒", setSumAppearance: "主题、声音和通知", setSumDevices: "快捷键、手柄、屏幕和电池", setSumSystem: "存储、隐私和高级选项", setSumUpdates: "应用更新、备份和其他应用", setSumHelp: "版本、许可和帮助", optLayout: "布局", optFields: "显示字段", fmFolderSizes: "文件夹大小",
+  setCapYou: "个人与媒体库", setCapPlay: "播放与语言", setCapSources: "来源与下载", setCapLook: "外观与控制", setCapSystem: "系统与关于", setSumSetup: "常规、个人资料、媒体库、同步和 AniList", setSumPlayback: "播放器、手势、字幕和串流", setSumLanguages: "首选字幕语言", setSumAddons: "附加组件、动画、电视、视频和 AI 模型", setSumDownloads: "文件夹、连接、aria2 和杀毒", setSumAppearance: "主题和声音", setSumDevices: "快捷键、手柄、屏幕和电池", setSumSystem: "存储、隐私和高级选项", setSumUpdates: "通知、应用更新和备份", setSumHelp: "版本、许可和帮助", optLayout: "布局", optFields: "显示字段", fmFolderSizes: "文件夹大小",
   // (undo-redo) Undo / Redo, unsaved work, questions before what cannot be taken back (ui/undo.ts and its callers)
   wsTiming: "时间轴",
   wsTranslation: "翻译",
@@ -9524,9 +9524,9 @@ export const zh: Partial<Strings> = {
   ntFailOne: "下载失败", ntFailN: "失败的下载：{n}", ntSiteText: "需要先通过网站的验证。", ntUnsent: "未发送的更改：{n}",
   ntAppNew: "版本 {v} 可以安装", ntAppFound: "版本 {v} 已发布", ntHiddenNew: "媒体库有更新：{n}", ntRead: "阅读",
   ntWatch: "观看", ntOpen: "打开", ntLater: "稍后", ntKinds: "通知内容",
-  ntHide: "在通知中隐藏标题", ntHideHint: "只显示数量。", ntLock: "在锁屏上隐藏标题", ntDigest: "每天一次通知新话和新剧集",
-  ntDigestHint: "在你选择的时间一起通知。", ntTime: "时间", ntQuiet: "免打扰时段", ntQuietHint: "通知到达时不发出声音，也不弹出。",
-  ntFrom: "开始", ntTo: "结束", ntBackground: "应用关闭时也检查", ntBackgroundHint: "时间由手机决定：通常每隔几小时，电量低或很少打开应用时会推迟。",
+  ntHide: "在通知中隐藏标题", ntHideHint: "只显示数量。", ntLock: "在锁屏上隐藏标题", ntDigest: "每天一次",
+  ntDigestHint: "新话和新剧集在你选择的时间一起通知。", ntTime: "时间", ntQuiet: "免打扰时段", ntQuietHint: "通知到达时不发出声音，也不弹出。",
+  ntFrom: "开始", ntTo: "结束", ntBackground: "应用关闭时也检查", ntBackgroundHint: "由手机决定时间，通常每隔几小时一次。",
   ntBackLast: "关闭期间上次检查：{when}", ntBackNever: "应用关闭期间尚未检查", ntBackNoManga: "在这部手机上，仅在应用打开时检查漫画新话。", ntTray: "应用打开或留在通知区域时会检查更新内容。",
   ntSystem: "系统通知设置", ntToSettings: "打开设置", ntBlocked: "已在系统设置中关闭", ntNoAccess: "未允许通知",
   ntNoAccessHint: "更新内容仍会列在铃铛里。", ntRefused: "未允许通知。更新内容可在铃铛里查看。", ntRecent: "最近", ckHookManga: "也包括漫画新话",
@@ -9536,4 +9536,15 @@ export const zh: Partial<Strings> = {
   stgKeepN: "保留最后 {n} 话", stgDelMarked: "标为已读时", stgDelMarkedHint: "你自己标为已读的章节。", stgAllCats: "所有分类",
   stgNoCats: "无",
   netGap: "未能完整加载：{what}。", srcSlow: "{name} 未能及时响应。", srcBroken: "无法读取 {name}。请重试，或选择其他来源。", srcNoVideo: "{name} 没有这一集的视频。请选择其他来源。",
+  tvWatchlistEmptyTap: "长按任意影片或剧集，然后选择“加入媒体库”。", libEmptyTap: "长按任意作品，然后选择“加入媒体库”。删除文件后，作品仍保留在这里。",
+  alRoleStoryboard: "分镜", alRoleEpDirector: "单集演出",
+  wifiSendMost: "仅共享前 {n} 个文件。",
+  unTitle: "更新与通知", unNotices: "通知", unNoticesN: "{n} 条新通知", unNoticesOld: "应用最近的通知",
+  unNone: "没有新通知", unNoneNote: "新话、新剧集和已完成的下载会列在这里。", unEarlier: "更早", unClear: "清除：{name}",
+  unClearAll: "全部清除", unCleared: "通知已清除", unWhen: "时间与方式", unElse: "其他位置",
+  unAlerts: "已设提醒的作品", mbTitle: "新话通知", mbItem: "通知", mbOn: "开",
+  mbAll: "全部", mbAllLong: "我的所有语言", mbLangIn: "仅{lang}", mbLangNote: "两个月没有新话时也通知其他语言",
+  mbLangOne: "所有新话", mbOfficial: "官方", mbOfficialLong: "仅官方版本", mbOfficialNote: "由出版社发布，或标为官方",
+  mbNone: "关", mbNoneLong: "不通知", mbNoneNote: "新话仍会列在“更新”中", mbOff: "所有漫画的新话通知都已关闭",
+  mbTurnOn: "打开",
 };

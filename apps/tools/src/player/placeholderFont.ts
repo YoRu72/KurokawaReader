@@ -8,12 +8,13 @@
 // can put the file in his fonts folder himself). Removed by hand, or its switch off: not fetched again (Uthman then).
 // The source is the one constant below.
 import { getPrefs } from './prefs';
+import './fontNet/checks';
 import { getSettings } from '../settings';
 import { PLACEHOLDER_AR } from './fontResolve';
-import { fetchFrom, fileKind, isChallenge, type Net as FontNet } from './fontNet/fetcher';
-import { SOURCE_1, SOURCE_1_SHAPES } from './fontNet/sources';
-import { fileByPath } from './fontNet/source';
-import { normFamily } from './fontNet/normalise';
+import { fetchFrom, fileKind, isChallenge, type Net as FontNet } from '../../../../shared/font-ts/fetcher';
+import { SOURCE_1, SOURCE_1_SHAPES } from '../../../../shared/font-ts/sources';
+import { fileByPath } from '../../../../shared/font-ts/source';
+import { normFamily } from '../../../../shared/font-ts/normalise';
 
 /** Where the placeholder is looked for: the first online source (fontNet/sources.ts) — its search page, its font pages
  *  and their direct file links. The walk itself is the generic one (fontNet/fetcher.ts). */

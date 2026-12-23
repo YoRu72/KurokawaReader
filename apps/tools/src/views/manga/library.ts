@@ -34,6 +34,7 @@ import { categoryMenu, chooseCategories, downloadSheet, editCategories, editNote
 import { button, counted, cover, everyDays, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
 import { tagsTop } from './tagsTop';
 import { filterCss } from './chosen';
+import { bellItem } from './bellSheet';
 import { openCovers } from './covers';
 import { coverAgain, coverMissing } from './coverView';
 import { openPerson } from './person';
@@ -182,7 +183,7 @@ class LibraryPage {
   /** What is set for one work alone. */
   private ownItems(r: ShelfRow): (MenuItem | null)[] {
     const secret = isPrivate(r.entry.work); return [
-      { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? everyDays(r.info.own) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
+      { id: 'note', icon: 'note', label: t('noteTitle'), note: r.info.note?.split('\n')[0]?.slice(0, 40), run: () => editNote(r.key, r.title, r.info.note ?? '', () => this.soon()) }, { id: 'bell', ...bellItem(r.entry.work, r.title, r.info, () => this.soon()) }, { id: 'every', icon: 'timer', label: t('mlEvery'), note: r.info.own ? everyDays(r.info.own) : undefined, run: () => intervalSheet(r.key, r.info.own, () => this.soon()) },
       { id: 'cover', icon: 'images', label: t('mlCover'), run: () => openCovers(r.entry.work, { title: r.title }) }, coverMissing(r.entry.work) ? { id: 'coverAgain', icon: 'refresh', label: t('mgCoverAgain'), run: () => void coverAgain(r.entry.work) } : null, { id: 'secret', icon: 'eyeOff', label: t('mlSecret'), on: secret, run: () => { const kept = setPrivateWork(r.entry.work, !secret); if (kept) toast(t(secret ? 'mlSecretOff' : 'mlSecretOn')); else toast(t(secret ? 'mlFull' : 'mrPrivateBrief'), 'error', 5000); } }, ...ageActs(r.entry.work),
     ];
   }

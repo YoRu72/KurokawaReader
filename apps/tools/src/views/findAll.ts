@@ -13,10 +13,8 @@ import { historyChips, remember } from '../ui/searchHistory';
 import { lockedPlaces } from '../library/parentalGate';
 import { activeProfile } from '../library/profiles';
 import { ktPlugin } from '../native';
-import { getEngine } from '../engine';
+import { getEngine, displayName } from '../engine';
 import type { Task } from '../engine/types';
-import { watchlist } from '../tv/library';
-import { collections } from '../library/collections';
 import { historyEntries } from './libraryHistory';
 import { placeEnv } from '../ui/placeEnv';
 import { pickBest, type Findable } from './findRank';
@@ -38,7 +36,7 @@ function ownSearches(q: string, places: ReturnType<typeof navPlacesAll>): Find[]
 }
 
 export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
-  let gone = false; let q = asked.trim(); let settings: SettingRow[] = []; let files: FileHit[] | null = []; let seq = 0; let timer = 0; let tasks: Task[] = [];
+  let gone = false; let q = asked.trim(); let settings: SettingRow[] = []; let files: FileHit[] = []; let looking = false; let seq = 0; let timer = 0; let tasks: Task[] = [];
   const locked = new Set(lockedPlaces(activeProfile().id)); const places = navPlacesAll(getSettings()).filter((p) => !locked.has(p[0])); const has = (id: string) => places.some((p) => p[0] === id);
   const input = h('input', { type: 'search', class: 'find-input', dir: asked ? 'auto' : null, placeholder: t('findHint'), 'aria-label': t('findTitle'), enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false', value: asked }) as HTMLInputElement;
   const clear = iconButton('close', t('findClear'), () => { input.value = ''; typed(); input.focus(); }); clear.classList.add('find-clear');
@@ -55,17 +53,13 @@ export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
     const name = t(key as 'navDownloads'); const inner = placesIn(id).filter((x) => !x.key.startsWith('q:') && x.path !== path && x.key !== 'home');
     return [{ label: name, ic, go: () => goTo(id, path) }, ...inner.map((x) => ({ label: placeLabel(x), more: name, small: name, ic: x.icon, go: () => openAt(id, x.path) }))];
   });
-  const downloads = (): Find[] => (has('downloads') ? tasks.map((x) => ({ label: x.name, small: t('navDownloads'), ic: 'download', go: () => navigate(`/task/${encodeURIComponent(x.id)}`) })) : []);
-  const kept = (): Find[] => {
-    const m = new Map<string, Find>(); const put = (kind: 'tv' | 'anime', id: string, type: string | undefined, name: string, poster?: string, year?: string) => { if (!name || !has(kind) || m.has(`${kind}:${id}`)) return; m.set(`${kind}:${id}`, { label: name, small: [t(kind === 'anime' ? 'navAnime' : 'navTv'), year ? localDigits(year) : ''].filter(Boolean).join(' · '), pic: poster, ic: kind === 'anime' ? 'tv' : 'film', go: () => navigate(kind === 'anime' ? `/anime/${id}` : `/tv/${type ?? 'series'}/${encodeURIComponent(id)}`) }); };
-    for (const x of watchlist()) put('tv', x.id, x.type, x.name, x.poster, x.year);
-    for (const c of collections()) for (const x of c.items) put(x.kind, x.id, x.type, x.name, x.poster, x.year);
-    return [...m.values()];
-  };
+  const downloads = (): Find[] => (has('downloads') ? tasks.map((x) => ({ label: displayName(x), small: t('navDownloads'), ic: 'download', go: () => navigate(`/task/${encodeURIComponent(x.id)}`) })) : []);
+  // (The reader's lists, watchlist, collections and manga: read a moment after the page is there.)
+  let kept: Find[] = []; void import('../library/titleIndex').then((m) => m.keptTitles()).then((xs) => { kept = xs.map((x) => ({ label: x.label, more: x.words, small: x.sub, pic: x.image, ic: x.icon, go: x.run })); if (!gone && q) draw(); }).catch(() => undefined);
   const watched = (): Find[] => historyEntries().filter((e) => e.name && has(e.kind)).map((e) => ({ label: e.name, small: [t(e.kind === 'anime' ? 'navAnime' : 'navTv'), e.episode !== undefined ? t('episodeN', { n: localDigits(e.episode) }) : ''].filter(Boolean).join(' · '), pic: e.poster ?? e.cover, ic: 'history', go: () => navigate(e.kind === 'anime' ? `/anime/${e.id}` : `/tv/${e.type}/${encodeURIComponent(e.id)}${e.season !== undefined ? `?s=${e.season}` : ''}`) }));
   // (Only what the page holds is built, once a visit; the words are looked for in it as they are typed.)
-  let local: { places: Find[]; downloads: Find[]; kept: Find[]; watched: Find[] } | null = null;
-  const all = () => (local ??= { places: placeFinds(), downloads: downloads(), kept: kept(), watched: watched() });
+  let local: { places: Find[]; downloads: Find[]; watched: Find[] } | null = null;
+  const all = () => (local ??= { places: placeFinds(), downloads: downloads(), watched: watched() });
 
   // (A keyboard's shortcuts are settings too, a row each: after the others.)
   const setFinds = (): Find[] => { const of = (keys: boolean) => pickBest(q, settings.filter((s) => (s.sec === 'shortcuts') === keys).map((s): Find => ({ label: s.label, more: s.more, small: s.where, ic: 'settings', go: () => void import('./findSettings').then((m) => m.openSetting(s)) })), 6); return [...of(false), ...of(true)].slice(0, 6); };
@@ -77,26 +71,31 @@ export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
         h('div', { class: 'tiles nav-places' }, ...places.map(([id, ic, key, path]) => h('button', { type: 'button', class: 'tile', onclick: () => goTo(id, path) }, h('span', { class: 'tile-ic' }, icon(ic)), h('span', { class: 'tile-name' }, t(key as 'navDownloads'))))));
       return;
     }
-    const a = all(); const inKept = pickBest(q, a.kept, FEW); const names = new Set(inKept.map((x) => x.label));
+    const a = all(); const inKept = pickBest(q, kept, FEW); const names = new Set(inKept.map((x) => x.label));
     const found = [
       ...group(t('findPlaces'), pickBest(q, a.places, FEW)),
       ...group(t('navDownloads'), pickBest(q, a.downloads, FEW).map((x) => ({ ...x, small: undefined }))),
       ...group(t('animeLibrary'), inKept),
       ...group(t('findWatched'), pickBest(q, a.watched, FEW).filter((x) => !names.has(x.label))),
       ...group(t('navSettings'), setFinds()),
-      ...group(t('navFiles'), (files ?? []).slice(0, 6).map((f): Find => { const cut = f.path.lastIndexOf('/'); return { label: f.name, small: f.path.slice(0, cut).replace(/^\/storage\/emulated\/0/, '') || undefined, ic: f.dir ? 'folder' : 'file', go: () => navigate(f.dir ? `/files?p=${encodeURIComponent(f.path)}` : `/files?p=${encodeURIComponent(f.path.slice(0, cut))}&f=${encodeURIComponent(f.name)}`) }; })),
+      ...group(t('navFiles'), pickBest(q, files.map((f) => ({ label: f.name, f })), 6).map(({ f }): Find => { const cut = f.path.lastIndexOf('/'); return { label: f.name, small: f.path.slice(0, cut).replace(/^\/storage\/emulated\/0/, '') || undefined, ic: f.dir ? 'folder' : 'file', go: () => navigate(f.dir ? `/files?p=${encodeURIComponent(f.path)}` : `/files?p=${encodeURIComponent(f.path.slice(0, cut))}&f=${encodeURIComponent(f.name)}`) }; })),
     ];
     const own = group(t('findElsewhere'), ownSearches(q, places));
-    list.replaceChildren(...(found.length ? found : [h('p', { class: 'find-none', role: 'status' }, t('findNone'))]), ...(files === null ? [h('p', { class: 'find-wait', role: 'status' }, h('span', { class: 'spinner small' }), t('findFiles'))] : []), ...own);
+    list.replaceChildren(...(found.length ? found : [h('p', { class: 'find-none', role: 'status' }, t('findNone'))]), ...(looking ? [h('p', { class: 'find-wait', role: 'status' }, h('span', { class: 'spinner small' }), t('findFiles'))] : []), ...own);
   };
+  // (Every storage, one after another; the words changed or the page left: the search under way is stopped, not left to walk the card.)
+  type Files = { filesSearch?(o: { id: string; path: string; q: string; limit: number }): Promise<{ entries?: FileHit[] }>; filesSearchStop?(o: { id: string }): Promise<unknown> };
+  const plug = ktPlugin() as unknown as Files | null; const stopFiles = () => { clearTimeout(timer); seq++; if (looking) void plug?.filesSearchStop?.({ id: 'whole' })?.catch(() => undefined); looking = false; };
   const askFiles = () => {
-    const my = ++seq; clearTimeout(timer); const p = ktPlugin() as unknown as { filesSearch?(o: { path: string; q: string }): Promise<{ entries?: FileHit[] }> } | null;
-    if (!has('files') || q.length < 3 || !p?.filesSearch) { files = []; return; }
-    files = null;
+    stopFiles(); const my = seq; const old = () => gone || my !== seq; files = [];
+    if (!has('files') || q.length < 3 || !plug?.filesSearch) return;
+    looking = true; const words = q;
     timer = window.setTimeout(() => void loadVolumes().then(async () => {
-      const at = placeEnv().volumes?.[0]?.path; if (!at) return [] as FileHit[];
-      return (await p.filesSearch!({ path: at, q })).entries ?? [];
-    }).catch(() => [] as FileHit[]).then((r) => { if (gone || my !== seq) return; files = r.filter((x) => x && typeof x.path === 'string' && typeof x.name === 'string'); draw(); }), 300);
+      for (const v of placeEnv().volumes ?? []) {
+        if (old()) return; const r = await plug.filesSearch!({ id: 'whole', path: v.path, q: words, limit: 200 }).catch(() => null); if (old()) return;
+        const got = (r?.entries ?? []).filter((x) => x && typeof x.path === 'string' && typeof x.name === 'string'); if (got.length) { files = [...files, ...got]; draw(); }
+      }
+    }).catch(() => undefined).then(() => { if (old()) return; looking = false; draw(); }), 300);
   };
   let readSet = false;
   const readSettings = () => { if (readSet) return; readSet = true; const put = (r: SettingRow[]) => { settings = r; if (!gone && q) draw(); }; void import('./findSettings').then((m) => { const k = `${getLang()}|${getSettings().addons.join()}`; if (k !== builtFor) { m.dropSettingRows(); builtFor = k; } return m.settingRows(put); }).then(put).catch(() => undefined); };
@@ -105,10 +104,10 @@ export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
   input.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); if (q) remember(RECENT, q); input.blur(); });
   // (Escape empties it, then leaves: Back does the leaving, ui/backnav.ts.)
   const vols = loadVolumes(); void vols.then(() => { local = null; if (!gone && q) draw(); });
-  const heard = (l: Task[]) => { tasks = l; if (local) local.downloads = downloads(); }; const off = getEngine().onChange(heard); void getEngine().list().then((l) => { if (gone) return; heard(l); if (q) draw(); }).catch(() => undefined);
+  const heard = (l: Task[]) => { tasks = l.filter((x) => x.meta?.kind !== 'trailer'); if (local) local.downloads = downloads(); }; const off = getEngine().onChange(heard); void getEngine().list().then((l) => { if (gone) return; heard(l); if (q) draw(); }).catch(() => undefined);
   if (q) { askFiles(); readSettings(); } draw();
   requestAnimationFrame(() => { if (!gone && !asked && sectionOf(location.hash.slice(1)) === 'find') input.focus(); });
-  root.dispose = () => { gone = true; clearTimeout(timer); off(); };
+  root.dispose = () => { stopFiles(); gone = true; off(); };
   return root;
 }
 let builtFor = '';

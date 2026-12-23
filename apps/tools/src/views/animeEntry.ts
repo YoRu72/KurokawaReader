@@ -61,7 +61,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   // Its pictures: the cover (the reader's own first), the banner, then those of the show's record and of the film database.
   let tmShots: PIC.Shot[] = []; let tmAsked = false; const picRow = PIC.picturesRow(() => (a ? titleOf(a) : ''));
   const shots = (): PIC.Shot[] => { const own = coverOf(a!); return PIC.joinShots([own ? { url: own, kind: 'poster', sub: t('coverTitle') } : null, a!.cover ? { url: a!.cover, kind: 'poster' } : null, a!.banner ? { url: a!.banner, kind: 'banner' } : null], info?.pics ?? [], tmShots); };
-  const moreShots = () => { if (!a || !info?.ids.tmdb || tmAsked) return; tmAsked = true; void INF.databaseShots(a, info).then((xs) => { if (gone || !xs.length) return; tmShots = xs; soon(); }).catch(() => undefined); };
+  const moreShots = () => { if (!a || !info?.ids.tmdb || tmAsked) return; tmAsked = true; void INF.databaseShots(a, info).then((xs) => { if (gone || !xs.length) return; tmShots = xs; soon(); }).catch(() => { tmAsked = false; }); };
   // (The user's notes on this show — loaded with its page, kept on the device — and the module that draws them.)
   let notes: ShowNote[] = []; let NV: typeof import('./animeNotes') | null = null;
   // (Its further parts — other titles, tags, related covers, characters, statistics, recommendations, discussions —
@@ -238,7 +238,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     return out.filter((x): x is HTMLElement => !!x);
   };
   /** One episode's row: its picture (lazy, fixed 16:9, blurred until watched when spoilers are hidden), title, state, date and length, one bar of its own, one group of buttons. */
-  const epRow = (n: number, aired: boolean, ie: EpInfo | undefined, at: number | undefined, st0: { title: string; thumbnail?: string } | undefined, df: Intl.DateTimeFormat, now: number, pc: boolean): HTMLElement => {
+  const epRow = (n: number, aired: boolean, ie: EpInfo | undefined, at: number | undefined, st0: { title: string; thumbnail?: string } | undefined, df: { format: (d: Date) => string }, now: number, pc: boolean): HTMLElement => {
     const e = a!.entry; const seen = !!e && n <= e.progress; const ar = art.get(n);
     // (No AniList entry for this show: Simkl's count of watched episodes marks the rows — shown only; the row's own
     // «seen» button still writes AniList from where AniList is.)
@@ -340,7 +340,9 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     // batches (each episode by its own file), the disk and files gone from it.
     const eps: HTMLElement[] = [];
     const sched = new Map((a.schedule ?? []).map((x) => [x.episode, x.airingAt]));
-    const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short' });
+    // (An episode of another year says its year, as a series' does.)
+    const dfNear = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short' }), dfFar = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' }), thisYear = new Date().getFullYear();
+    const df = { format: (d: Date) => (d.getFullYear() === thisYear ? dfNear : dfFar).format(d) };
     // (A streaming site's picture only when its title's own number says which episode it is — never by its place in the list.)
     const stream = (a.streaming ?? []).map((x) => ({ n: Number(/\b(?:Episode|Ep\.?|E)\s*(\d+)/i.exec(x.title)?.[1] ?? NaN), ...x }));
     const list = total || airedCount;
@@ -653,7 +655,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const states = new Map<string, { state: 'loading' | 'done' | 'failed'; error?: string; site?: string; items: TorrentResult[] }>(); let onlySrc = ''; const provs: ProviderEntry[] = [...ps];
   const resetChips = () => { onlySrc = ''; for (const p of ps) states.set(p.id, { state: 'loading', items: [] }); status.replaceChildren(...ps.map((p) => h('span', { class: 'chip small busy', dataset: { id: p.id } }, h('span', { class: 'spinner tiny' }), p.name))); };
   const list = h('div', { class: 'torrent-list stream-list' });
-  const [{ streamGroup, batchGroup, sourceLine }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
+  const [{ streamGroup, batchGroup, sourceLine, releaseLine }, { bdChip, bdEmpty }] = await Promise.all([import('./streamList'), import('./bdChip')]);
   const [{ isBatch }, { seasonFits }, { showRefOf }] = await Promise.all([import('../streams/batch'), import('../anime/anitomy'), import('../anime/epState')]); const season = showRefOf(a, []).season;
   const BD = await import('../streams/bluray'); let bd = BD.bdOnly('anime');
   const want = getSettings().animeQuality;
@@ -668,20 +670,20 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   // (The name the sources are asked for, changeable: when the show's own titles find nothing, any name typed.)
   const nameIn = h('input', { type: 'search', class: 'search-input', dir: 'auto', enterkeyhint: 'search', placeholder: t('searchByName') }) as HTMLInputElement;
   const altTitles = h('div', { class: 'chip-row wrap alt-titles' });
-  const nameForm = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void run(nameIn.value.trim()); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small' }, icon('search'), t('search')));
+  const nameForm = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void run(nameIn.value.trim()); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small', 'aria-label': t('search') }, icon('search'), h('span', { class: 'btn-label' }, t('search'))));
   // (One line over the releases — what a tap does, the search by another name, the choices —, so that the first of them
   // are in sight; the rest unfolds under it.)
   const autoNext = h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('watchAutoNext')), h('input', { type: 'checkbox', checked: !!getSettings().animeWatchAuto, onchange: (e: Event) => updateSettings({ animeWatchAuto: (e.target as HTMLInputElement).checked }) }));
-  const seg = h('div', { class: 'segmented src-mode', role: 'radiogroup', 'aria-label': t('epChoose') });
-  const drawMode = () => { autoNext.hidden = mode !== 'stream'; seg.replaceChildren(...([['stream', 'play', t('tvWatch')], ['download', 'download', t('epDlStart')]] as const).map(([m, ic, l]) => h('button', { type: 'button', role: 'radio', class: mode === m ? 'on' : '', 'aria-checked': String(mode === m), dataset: { mode: m }, onclick: () => { if (mode === m) return; mode = m; drawMode(); void askPacks(); redraw(); } }, icon(ic), l))); };
+  const seg = h('div', { class: 'segmented src-mode', role: 'group', 'aria-label': t('epChoose') });
+  const drawMode = () => { autoNext.hidden = mode !== 'stream'; seg.replaceChildren(...([['stream', 'play', t('tvWatch')], ['download', 'download', t('epDlStart')]] as const).map(([m, ic, l]) => h('button', { type: 'button', 'aria-pressed': String(mode === m), dataset: { mode: m }, onclick: () => { if (mode === m) return; mode = m; drawMode(); void askPacks(); redraw(); } }, icon(ic), l))); };
   const line = sourceLine(h('div', { class: 'grow' }, seg), h('div', { class: 'src-panel src-name' }, nameForm, altTitles), h('div', { class: 'src-panel src-filters' }, status, tools, ...(episode ? [filterOn, autoNext] : [])));
   sh.body.append(...line.els, list);
   let all: TorrentResult[] = [];
   const row = (r: TorrentResult) => {
-    const p = parseFilename(r.title);
-    const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `↑${localDigits(r.seeders)}`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', p.group ?? r.group ?? '', r.provider].filter(Boolean).join(' · ');
+    const p = parseFilename(r.title); const group = p.group ?? r.group; // (Said below only where the name above does not hold it.)
+    const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `\u2066↑${localDigits(r.seeders)}\u2069`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', group && !r.title.includes(group) ? group : '', r.provider].filter(Boolean).join(' · ');
     const tags = releaseTags(r, t('relBestTag')).filter((x) => x.id !== 'res' && x.id !== 'match');
-    const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, h('small', { class: 'src' }, bits)));
+    const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, releaseLine(bits)));
     if (r.url || !canPick()) return main;
     return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));
   };

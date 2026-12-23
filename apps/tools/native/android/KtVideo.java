@@ -217,8 +217,8 @@ final class KtVideo {
     /** The audio format a download converts to (for the phase's words), by download id. */
     static final java.util.Map<String, String> audioFmt = new java.util.concurrent.ConcurrentHashMap<>();
     /** The flags the page's argument builder (src/downloads/videoArgs.ts) writes, and those that take no value: a list with any other is refused. */
-    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors"));
-    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors"));
+    private static final java.util.Set<String> ALLOWED = new java.util.HashSet<>(java.util.Arrays.asList("-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata", "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header", "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles"));
+    private static final java.util.Set<String> ALONE = new java.util.HashSet<>(java.util.Arrays.asList("-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts"));
     /** The page's finished argument list checked: only known flags, values that are not flags, «-o» patterns inside the download folder. Null when it fails. */
     static java.util.List<String> vet(org.json.JSONArray a) {
         if (a == null || a.length() > 200) return null;
@@ -428,15 +428,27 @@ final class KtVideo {
      *  the video is not touched. Returns the languages still missing. */
     static java.util.List<String> subsAgain(Context ctx, String id, String url, File dir, JSONObject meta, String main) throws Exception {
         java.util.List<String> langs = strings(meta, "subsMissed"); if (langs.isEmpty() || main.isEmpty()) return langs;
-        init(ctx); fresh(ctx); org.json.JSONArray ya = meta.optJSONArray("args"); java.util.List<String> own = ya != null ? vet(ya) : null; if (own == null) own = java.util.Collections.singletonList("--no-playlist");
+        // (One language at a time with a breath between them: sites limit subtitles first. One that says «too many» is asked no more; the rest stay to be asked for later.)
+        init(ctx); fresh(ctx); stopped.remove(id); String said = ""; int n = 0; String stem = KtVideoFiles.stem(KtVideoFiles.name(main)); File folder = new File(dir, main).getParentFile();
+        for (String l : langs) {
+            if (n++ > 0) Thread.sleep(SUBS_PAUSE_MS); if (stopped.contains(id)) break;
+            said = subsRun(ctx, id, url, dir, meta, java.util.Collections.singletonList(l), main);
+            File srt = new File(folder, stem + "." + l + ".srt"); if (srt.exists()) try { String t = KtCaptions.cleanSrt(new String(java.nio.file.Files.readAllBytes(srt.toPath()), java.nio.charset.StandardCharsets.UTF_8)); if (t != null) java.nio.file.Files.write(srt.toPath(), t.getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception e) { Log.w(TAG, "captions: " + e); }
+            if (said.contains("429") || said.contains("Too Many Requests")) break;
+        }
+        java.util.List<String> left = KtVideoFiles.subsAbsent(stem, langs, KtVideoFiles.names(dir, KtVideoFiles.folder(main)));
+        if (left.isEmpty() && meta.has("bilingual")) { try { bilingual(new File(dir, main), meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } }
+        return left;
+    }
+    static long SUBS_PAUSE_MS = 2500;
+    /** One run for `langs`, with the list the page wrote for them (`meta.subsArgs`), else the video's own; what yt-dlp said when it failed. */
+    private static String subsRun(Context ctx, String id, String url, File dir, JSONObject meta, java.util.List<String> langs, String main) {
+        org.json.JSONArray ya = meta.optJSONArray("subsArgs"); if (ya == null || vet(ya) == null) ya = meta.optJSONArray("args"); java.util.List<String> own = ya != null ? vet(ya) : null; if (own == null) own = java.util.Collections.singletonList("--no-playlist");
         YoutubeDLRequest r = new YoutubeDLRequest(url); r.addOption("--no-warnings"); r.addOption("--no-mtime"); r.addOption("-P", dir.getAbsolutePath());
         java.util.List<String> as = KtVideoFiles.subsArgs(own, langs, main);
         for (int i = 0; i < as.size(); i++) { String a = as.get(i); if (a.equals("--skip-download") || ALONE.contains(a)) r.addOption(a); else r.addOption(a, as.get(++i)); }
         String jar = meta.optString("cookieJar", ""); if (!jar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, jar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
-        try { execute(ctx, r, id, null); } catch (Exception e) { Log.w(TAG, "subtitles: " + e); }
-        java.util.List<String> left = KtVideoFiles.subsAbsent(KtVideoFiles.stem(KtVideoFiles.name(main)), langs, KtVideoFiles.names(dir, KtVideoFiles.folder(main)));
-        if (left.isEmpty() && meta.has("bilingual")) { try { bilingual(new File(dir, main), meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } }
-        return left;
+        try { execute(ctx, r, id, null); return ""; } catch (Exception e) { Log.w(TAG, "subtitles: " + e); return String.valueOf(e.getMessage()); }
     }
     static java.util.List<String> splitArgs(String s) { java.util.List<String> out = new java.util.ArrayList<>(); Matcher m = java.util.regex.Pattern.compile("\"([^\"]*)\"|'([^']*)'|(\\S+)").matcher(s); while (m.find()) out.add(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)); return out; }
     static boolean cancel(String id) { stopped.add(id); try { return YoutubeDL.getInstance().destroyProcessById(id); } catch (Throwable e) { return false; } }

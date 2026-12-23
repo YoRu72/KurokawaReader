@@ -70,5 +70,5 @@ function web(): Out {
 let one: Out | null = null;
 export function out(): Out {
   if (one) return one; const p = nativePlatform(), k = ktPlugin() as unknown as Phone | null, d = (window.kurokawaTools as unknown as { notes?: Desk } | undefined)?.notes;
-  return (one = p === 'android' && k ? phone(k) : d ? desk(d) : web());
+  return (one = p === 'android' && k ? phone(k) : d?.gone ? desk(d) : web());
 }

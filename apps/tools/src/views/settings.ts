@@ -83,7 +83,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   void loadIndex().then((ix) => { index = ix; rerender(); }).catch(() => undefined);
   const withSources = (all: HTMLElement[]): HTMLElement[] => {
     const lang = getLang();
-    return [...all, ...addonTabs(getSettings().addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })];
+    return [...all, ...addonTabs(getSettings().addons, index, new Set(all.map((c) => c.id))).filter((m) => m.sources.length).map((m) => { const box = card(`src-${m.id}`, sourcesName(m.entry ? nameOf(m.entry, lang) : localAddonName(m.id), all), h('p', { class: 'hint' }, t('addonSourcesSettings'))); addonFields(box, m.sources, lang); return box; })];
   };
   // As a computer's own settings app has it: one page at a time — a section, or one of the Player's sub-groups
   // (player/<sub>, #/settings/player/<sub>) — and the rail of bands (settingsPc.ts) to pick it, its search listing its
@@ -348,7 +348,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const otherApps = card('apps', t('otherApps'), h('p', { class: 'hint' }, t('otherAppsHint')), readerBox);
     void drawOtherApp(readerBox.querySelector('.app-actions') as HTMLElement);
     // Updates
-    const updates = card('updates', t('updates'), row(t('ckTitle'), h('button', { type: 'button', class: 'btn tonal small ck-go', onclick: () => void import('./checksCard').then((m) => m.checksSheet()) }, icon('clock'), t('open'))), ...updateRows(row, toggle, (label, opts, value, set) => row(label, pickButton(label, opts, value, (v) => { set(v); rerender(); }, t('close')))),
+    const updates = card('updates', t('updates'), ...updateRows(row, toggle, (label, opts, value, set) => row(label, pickButton(label, opts, value, (v) => { set(v); rerender(); }, t('close')))),
       ...liveRows(toggle, h as never, (k, v) => t(k as 'updates', v), (ms) => new Date(ms).toLocaleString(dateLocale()), icon));
     // (Stage P9, the Tauri build only: the data the previous (Electron) version handed over — brought again, from a
     // folder, or its space freed; ui/handoversheet.ts. Nothing on a phone, the web or the Electron build.)
@@ -480,9 +480,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     const soundNames: [string, string][] = [['classic', t('soundClassic')], ['prism', 'Prism'], ['pop', t('soundPop')], ['kalimba', t('soundKalimba')], ['snap', t('soundSnap')], ['cascade', t('soundCascade')], ['glide', t('soundGlide')], ['harp', t('soundHarp')], ['droplet', t('soundDroplet')], ['music-box', t('soundMusicBox')], ['sparkle', t('soundSparkle')]];
     const vol = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(SP.volume), onchange: (e: Event) => { setSp({ volume: Number((e.target as HTMLInputElement).value) }); playIt('complete'); } }) as HTMLInputElement;
     // (Notifications: what is told, when and how, and a test — views/notifyCard.ts, loaded with the card.)
-    const notifications = card('notifications', t('notificationsTitle'),
+    const notifications = card('notifications', t('unTitle'),
       ((slot) => { void import('./notifyCard').then((m) => m.notifyRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'nt-slot' })),
-      // (The alerts' list and «Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
+      // («Send to Discord or Telegram» — views/webhookRows.ts, loaded with the card.)
       ((slot) => { void import('./webhookRows').then((m) => m.notificationRows()).then((el) => slot.replaceWith(el)); return slot; })(h('div', { class: 'hook-slot' })));
     const sounds = card('sounds', t('soundsSection'),
       toggle(t('soundsOn'), SP.on, (v) => { setSp({ on: v }); rerender(); }),
@@ -746,6 +746,8 @@ function recorderSheet(m: typeof import('../downloads/recorder')): void {
     h('button', { type: 'button', class: 'btn primary', onclick: () => void reportWithMpv(m).then((r) => navigator.clipboard?.writeText(r)).then(() => toast(t('copied'))) }, icon('copy'), t('copy')));
 }
 
+/** The name of an add-on's page of sources: the add-on's own, with «Sources» where a page of that name is there already. */
+const sourcesName = (name: string, all: HTMLElement[]): string => (all.some((c) => c.querySelector(':scope > h3')?.textContent === name) ? `${name} · ${t('packSources')}` : name);
 /** An add-on's name in the app's language while the add-on index has not come (offline, or still loading) — never
  *  its id. */
 function localAddonName(id: string): string {

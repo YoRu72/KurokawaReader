@@ -60,7 +60,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   // The pack's files chosen by hand: this episode ticked, the sample not.
   await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
   await p.click('.ep-row >> nth=1'); await p.waitForSelector('.ep-sheet .dest-row'); await p.locator('.ep-sheet .dest-row', { hasText: 'Choose a release' }).click();
-  await p.waitForSelector('.torrent-list .result-files'); await p.click('.torrent-list .result-files >> nth=0'); await p.waitForSelector('.pick-files .pick-row');
+  await p.waitForSelector('.torrent-list .result-row'); await p.click('.torrent-list .result-row >> nth=0'); await p.waitForSelector('.pick-files .pick-row');
   const ticked = await p.$$eval('.pick-files .pick-row', (r) => r.filter((x) => x.querySelector('input').checked).map((x) => x.querySelector('.pick-name').textContent));
   console.log('ticked:', ticked.join(' | ')); check('this episode ticked in the picker', ticked.length === 1 && /S01E02/.test(ticked[0]));
   await p.locator('.pick-files .pick-tools .chip', { hasText: 'Episodes only' }).click(); await p.click('.pick-files .btn.primary'); await p.waitForFunction(() => window.__added.length === 2);

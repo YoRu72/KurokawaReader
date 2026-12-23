@@ -5,7 +5,7 @@
 const fs = require('node:fs'); const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 800))); if (!c) fails++; };
-const DIRS = ['apps/reader/src', 'apps/reader/scripts', 'apps/tools/src', 'apps/tools/scripts', 'repo'];
+const DIRS = ['apps/reader/src', 'apps/reader/scripts', 'apps/tools/src', 'apps/tools/scripts', 'shared/font-ts', 'repo'];
 const TEXT = /\.(ts|js|mjs|cjs|css|html|json|py|md|txt|xml|java|kt|rs)$/i;
 // (Where the name may stand: the file, and what the line must also say.)
 const ALLOWED = [
@@ -14,7 +14,7 @@ const ALLOWED = [
   ['apps/reader/src/convert.ts', /^\s*\/\/ "ABCDEF\+Amiri-Regular" → "Amiri"/],
   ['apps/reader/src/fonts.ts', /'arabic'/],
   ['apps/tools/src/views/aniProfileFont.ts', /notOffered/],
-  ['apps/tools/src/player/fontNet/normalise.ts', /NEVER/],
+  ['shared/font-ts/normalise.ts', /NEVER/],
   ['apps/tools/src/theme/displayFaces.ts', /banned|never offered/],
   ['apps/tools/src/player/subFont.ts', /never offered/],
 ];
@@ -23,7 +23,7 @@ const walk = (d) => { if (!fs.existsSync(d)) return; for (const e of fs.readdirS
 for (const d of DIRS) walk(path.join(ROOT, d));
 const bad = hits.filter((h) => !ALLOWED.some(([f, re]) => f === h.rel && re.test(h.text)));
 ok(`no place offers, fetches, uses or shows Amiri (${hits.length} lines name it, each only to keep it out or to recognise it)`, bad.length === 0, bad);
-ok('… and the ban itself is still there (Reader\'s optional fonts, Tools\' online fonts and profile font)', ALLOWED.filter(([f]) => /fontextras|normalise|aniProfileFont/.test(f)).every(([f]) => hits.some((h) => h.rel === f)));
+ok('… and the ban itself is still there (Reader\'s optional fonts, the online fonts of both apps, Tools\' profile font)', ALLOWED.filter(([f]) => /fontextras|normalise|aniProfileFont/.test(f)).every(([f]) => hits.some((h) => h.rel === f)));
 // (The Reader's «Browse fonts» sheet: Arabic fonts offered by links that neither name nor lead to Amiri.)
 const sheet = fs.readFileSync(path.join(ROOT, 'apps/reader/src/views/settings.ts'), 'utf8');
 const sites = /function fontSitesSheet\(\)[\s\S]*?\n {2}\}/.exec(sheet)?.[0] ?? '';

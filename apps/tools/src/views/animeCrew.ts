@@ -7,7 +7,7 @@ import { roleOf, type Crew, type Rank, type StaffRole, type Person } from '../an
 const LABEL: Record<StaffRole, Parameters<typeof t>[0]> = { creator: 'alRoleCreator', charOrig: 'alRoleCharOrig', director: 'tvDirector', writer: 'tmWriters', charDesign: 'alRoleCharDesign', art: 'alRoleArt', sound: 'alRoleSound', music: 'alRoleMusic' };
 export const roleLabel = (r: StaffRole): string => t(LABEL[r]);
 /** What a person is known for, in the app's language where the job has a name there. */
-export const jobLabel = (job: string): string => { const r = roleOf(job); return r ? roleLabel(r) : getLang() !== 'en' && /^voice act/i.test(job) ? t('alVoiceWorks') : job; };
+export const jobLabel = (job: string): string => { const r = roleOf(job); return r ? roleLabel(r) : getLang() === 'en' ? job : /^voice act/i.test(job) ? t('alVoiceWorks') : /^storyboard/i.test(job) ? t('alRoleStoryboard') : /^episode director$/i.test(job) ? t('alRoleEpDirector') : job; };
 export const personHref = (p: { id: number; name: string }, voice = false): string => `#/anime/staff/${p.id}?name=${encodeURIComponent(p.name)}${voice ? '&v=1' : ''}`;
 
 export function crewCard(c: Crew): HTMLElement | null {

@@ -40,12 +40,13 @@ export async function watchOf(): Promise<Watch | null> {
 }
 /** The works of the library that its own check looks after, each at the source that had its newest chapter. */
 async function mangaOf(me: string): Promise<Watch['manga']> {
-  const [U, L, K, G, P, T, C, V] = await Promise.all([import('../manga/updates'), import('../manga/library'), import('../manga/known'), import('../manga/gate'), import('../manga/policy'), import('../manga/titles'), import('../manga/upcoming'), import('../views/manga/libraryUi')]);
+  const [B, U, L, K, G, P, T, C, V] = await Promise.all([import('../manga/bell'), import('../manga/updates'), import('../manga/library'), import('../manga/known'), import('../manga/gate'), import('../manga/policy'), import('../manga/titles'), import('../manga/upcoming'), import('../views/manga/libraryUi')]);
   const p = U.updatePrefs.get(); if (!p.notify || !p.every) return undefined; const infos = await K.infos(), works: Manga[] = [];
   for (const e of L.libraryPort.all()) {
-    const w = e.work, i = infos.get(e.work.key) ?? infos.get(K.infoKey(e.work.key)); if (!i?.checkedAt || i.top === undefined || !G.mayKeep(w, 'notify') || !C.inCategories(e.category, p.cats) || (p.unread && i.unread)) continue;
-    const at = w.sourceRefs.filter((r) => i.from?.[r.sourceId] && !i.from[r.sourceId].fails).sort((a, b) => (i.from![b.sourceId].top ?? 0) - (i.from![a.sourceId].top ?? 0) || (i.from![a.sourceId].lag ?? 0) - (i.from![b.sourceId].lag ?? 0))[0]; if (!at) continue;
-    const pic = P.coverOf({ ...w, mine: true }, 'notify') === 'show' && /^https:\/\//.test(w.cover ?? '') ? w.cover : undefined; works.push({ id: idOf('chapters', me, w.key), key: w.key, title: T.shownTitle(w, V.titleHow()), open: `/manga/work/${encodeURIComponent(w.key)}`, ...(pic ? { pic } : {}), src: at.sourceId, url: at.url, top: i.top, ...((i.lang ?? e.lang) ? { lang: i.lang ?? e.lang } : {}) });
+    const w = e.work, i = infos.get(e.work.key) ?? infos.get(K.infoKey(e.work.key)); if (!i?.checkedAt || i.top === undefined || !G.mayKeep(w, 'notify') || !C.inCategories(e.category, p.cats) || (p.unread && i.unread)) continue; const bell = B.bellOf(i); if (bell === 'none') continue;
+    // (Only official ones: the phone can tell at the publisher's own site, and nowhere else.)
+    const at = w.sourceRefs.filter((r) => i.from?.[r.sourceId] && !i.from[r.sourceId].fails && (bell !== 'official' || i.from[r.sourceId].p)).sort((a, b) => (i.from![b.sourceId].top ?? 0) - (i.from![a.sourceId].top ?? 0) || (i.from![a.sourceId].lag ?? 0) - (i.from![b.sourceId].lag ?? 0))[0]; if (!at) continue;
+    const pic = P.coverOf({ ...w, mine: true }, 'notify') === 'show' && /^https:\/\//.test(w.cover ?? '') ? w.cover : undefined; works.push({ id: idOf('chapters', me, w.key), key: w.key, title: T.shownTitle(w, V.titleHow()), open: `/manga/work/${encodeURIComponent(w.key)}`, ...(pic ? { pic } : {}), src: at.sourceId, url: at.url, top: bell === 'official' ? i.from![at.sourceId].top ?? i.top : i.top, ...((i.lang ?? e.lang) ? { lang: i.lang ?? e.lang } : {}) });
   }
   // (More than a phone may ask for by itself: those read last.)
   const last = new Map(L.libraryPort.all().map((e) => [e.work.key, e.last?.at ?? 0])); works.sort((a, b) => (last.get(b.key) ?? 0) - (last.get(a.key) ?? 0));

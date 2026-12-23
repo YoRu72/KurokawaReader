@@ -106,14 +106,18 @@ function buildNav(): HTMLElement {
     h('div', { class: 'rail-brand' }, h('img', { src: brandIcon() || 'icons/icon.svg', alt: '', 'data-brand': '' }), h('b', { class: 'rail-name' }, t('appName')),
       h('button', { type: 'button', class: 'icon-btn rail-fold', title: t('railFold'), 'aria-label': t('railFold'), onclick: () => { const mini = !document.documentElement.classList.contains('rail-mini'); try { localStorage.setItem(RAIL_KEY, mini ? '1' : '0'); } catch { /* private */ } fitRail(); } }, icon('sidebar'))),
     h('button', { type: 'button', class: 'rail-fab', 'aria-label': t('addDownload'), 'data-tip': t('addDownload'), 'aria-haspopup': 'menu', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement; void import('./views/fabMenu').then((m) => m.fabMenu(b)); } }, icon('plus'), h('span', { class: 'rail-fab-label' }, t('addDownload'))),
-    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, profileButton(), items[items.length - 1])));
+    h('div', { class: 'rail-items' }, ...items.slice(0, -1)), h('div', { class: 'rail-end' }, noticesButton(), profileButton(), items[items.length - 1])));
   // (A phone with more places than fit: the reader's main ones, then «≡» at the end — the rest, Settings among them.)
   const split = phoneSplit(getSettings(), dests);
-  if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
+  if (!split?.menu.length) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...(split ? split.main.map((d) => items[dests.indexOf(d)]) : items));
   const more = h('button', { type: 'button', class: 'nav-item nav-more', 'data-menu': split.menu.map((d) => d[0]).join(), 'aria-haspopup': 'dialog', title: t('navMore'),
     onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(dests, destOf(parseRoute()), { downloads: dlN })) },
   h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
+}
+/** The computer's menu: what the app told and was missed, in a list beside it (views/noticesBadge.ts puts the number on it). */
+function noticesButton(): HTMLElement {
+  return h('button', { type: 'button', class: 'rail-item rail-notices', 'aria-label': t('unNotices'), 'data-tip': t('unNotices'), 'aria-haspopup': 'dialog', onclick: (e: Event) => { const b = e.currentTarget as HTMLElement, r = b.getBoundingClientRect(); void import('./views/noticesList').then((m) => m.noticesList({ x: document.documentElement.dir === 'rtl' ? r.left - 8 : r.right + 8, y: r.bottom })); } }, h('span', { class: 'rail-pill' }, icon('bell')), h('span', { class: 'rail-label' }, t('unNotices')));
 }
 /** The computer's menu: the profile in use (its colour and glyph); a click opens «Who is watching?» to switch. */
 function profileButton(): HTMLElement {
@@ -151,8 +155,6 @@ function fitNavLabels(): void {
 }
 try { document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); }); } catch { /* no font events */ }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
-// (Measured in the stand-in's letters while the app's font was still loading, a name that fits kept its two lines.)
-document.fonts?.addEventListener('loadingdone', () => { if (!isPc()) fitNavLabels(); });
 /** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
  *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from (0 with the bar at the
  *  screen's edge, a phone on its side). */
@@ -187,7 +189,7 @@ function placeNav(): void {
   nav?.remove(); nav = buildNav(); nav.dataset.addons = navKey(getSettings()); nav.dataset.count = String(nav.querySelectorAll('[data-dest]').length);
   document.documentElement.classList.toggle('pc', isPc()); if (isPc()) { fitRail(); void import('./ui/pcShell').then((m) => m.startPcShell(nav!)); }
   if (isPc()) document.body.prepend(nav); else { document.body.append(nav); fitNavLabels(); watchNavHeight(nav); } void import('./ui/keyboard').then((m) => m.watchKeyboard());
-  markNav(parseRoute()); if (abg) animBg(); markDl();
+  markNav(parseRoute()); if (abg) animBg(); markDl(); window.dispatchEvent(new Event('kt-nav'));
 }
 // (D12, Harbor's nav count: the downloads not over yet — under way, waiting, paused — counted on the Downloads place; on a
 // computer its quick list, ui/dlPopover.ts, on hover or a right-click.)
@@ -255,7 +257,7 @@ function ask(route: Route): boolean {
   const u = route.u ?? ''; void import('./links/open').then((m) => m.openHanded(u)); return true;
 }
 /** A page of tabs, with nothing searched in it. */
-const tabbed = (r: Route): boolean => (r.name === 'anime' || r.name === 'tv' || r.name === 'videos') && !!r.tab && r.tab !== 'search' && Object.keys(r).filter((k) => r[k as keyof Route] !== undefined).length === 2;
+const tabbed = (r: Route): boolean => (r.name === 'anime' || r.name === 'tv' || r.name === 'videos' || r.name === 'manga') && !!r.tab && r.tab !== 'search' && Object.keys(r).filter((k) => r[k as keyof Route] !== undefined).length === 2;
 function mountInner(route: Route): void {
   if (ask(route)) return;
   const key = JSON.stringify(route);
@@ -442,7 +444,8 @@ else {
   if (nativePlatform() === 'android') window.setTimeout(() => void import('./native').then(async ({ ktPlugin }) => { const p = ktPlugin() as unknown as { pickRequest?(): Promise<{ request: string | null }> } | null; const r = p?.pickRequest ? await p.pickRequest().catch(() => null) : null; if (r?.request && parseRoute().name !== 'pick') navigate(`/pick?t=${Date.now()}`); }), 1200);
   // (The rest — heavy or periodic work nobody waits for — once the first screen is drawn.)
   afterFirstPaint(() => {
-  animBg(); countDownloads(); if (!navigator.onLine) void import('./ui/offline').then((m) => m.offlineStart());
+  // (With no connection the downloads first — not over a place asked for from the app's icon, nor the one Android's return brings back.)
+  animBg(); countDownloads(); if (!navigator.onLine && !revived?.revived && !revived?.go) void import('./ui/offline').then((m) => m.offlineStart());
   // (The rest of the strings — every screen but this one waits for them — fetched once the list is up and the page idle,
   // so the first other screen opened does not wait for them.)
   { const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback; if (idle) idle(() => void loadRest(), { timeout: 1500 }); else setTimeout(() => void loadRest(), 300); }

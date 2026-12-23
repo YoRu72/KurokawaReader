@@ -11,11 +11,14 @@ const day = (d?: string | null): string => { const m = /^(\d{4})-(\d\d)-(\d\d)$/
 /** A version among Arabic words keeps its own order. */
 const ltr = (v: string): string => `\u2066${v}\u2069`;
 
+/** A button as wide as its words: a version is not broken over two lines. */
+const WHOLE = { flex: 'none', whiteSpace: 'nowrap' };
+
 /** The rows, filled in once the shell has answered. */
 export function engineRows(): HTMLElement[] {
   const line = h('small', { class: 'src', 'data-act': 'yt-version' }, '…');
-  const upd = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'yt-update' }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
-  const back = h('button', { type: 'button', class: 'btn text small', 'data-act': 'yt-back', hidden: true }) as HTMLButtonElement;
+  const upd = h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'yt-update', style: WHOLE }, icon('refresh'), t('videoUpdate')) as HTMLButtonElement;
+  const back = h('button', { type: 'button', class: 'btn text small', 'data-act': 'yt-back', style: WHOLE, hidden: true }) as HTMLButtonElement;
   let st: VideoStatus | null = null;
   const read = async () => {
     st = await videoStatus();
@@ -27,8 +30,8 @@ export function engineRows(): HTMLElement[] {
   const update = async () => { await (await import('./updateAsk')).updateAndSay(); };
   upd.onclick = () => void run(update);
   back.onclick = () => void run(async () => { try { toast(t('videoRolledBack', { v: ltr((await rollbackVideo()) ?? '') })); } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); } });
-  const channel = h('div', { class: 'row', hidden: true }, h('span', null, t('ytChannel'), h('small', { class: 'src' }, t('ytChannelHint'))),
-    pickButton(t('ytChannel'), [['auto', t('ytAuto')], ['stable', t('ytStable')], ['nightly', t('ytNightly')]], getSettings().ytChannel ?? 'auto', (v) => { updateSettings({ ytChannel: v as 'auto' }); void applyVideoQueue().then(() => run(update)); }, t('close')));
+  const pick = pickButton(t('ytChannel'), [['auto', t('ytAuto')], ['stable', t('ytStable')], ['nightly', t('ytNightly')]], getSettings().ytChannel ?? 'auto', (v) => { updateSettings({ ytChannel: v as 'auto' }); void applyVideoQueue().then(() => run(update)); }, t('close')); pick.style.flexShrink = '0';   // («Automatic (recommended)» whole on a computer too)
+  const channel = h('div', { class: 'row', hidden: true }, h('span', null, t('ytChannel'), h('small', { class: 'src' }, t('ytChannelHint'))), pick);
   void read();
-  return [h('div', { class: 'row yt-row' }, h('span', null, 'yt-dlp', line), h('div', { class: 'row-actions wrap' }, back, upd)), channel];
+  return [h('div', { class: 'row yt-row' }, h('span', null, 'yt-dlp', line), h('div', { class: 'row-actions wrap', style: { gap: '8px', flexShrink: '0', maxWidth: '100%' } }, upd, back)), channel];
 }

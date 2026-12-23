@@ -76,7 +76,9 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('the scissors (cut) on the bar', !!(await p.$('.kt-bottom :is(.kt-tools, .kt-ph-cap) button[aria-label="Cut"]')));
   await p.click('.kt-bottom button[aria-label="Tools"]'); await p.waitForSelector('.kt-tool-grid');
   const tools = await p.$$eval('.kt-tool-grid .kt-tool', (e) => e.map((x) => x.textContent.trim())); console.log('tools:', tools.length, tools.join(' | '));
-  check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frames and A/B', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Ambient', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
+  check('every tool of the legend in the grid', ['Chapters / bookmarks', 'Playback speed', 'Decoder', 'Screen rotation', 'Frames and A/B', 'Video zoom', 'Aspect ratio', 'Lock', 'Audio tracks', 'Subtitles', 'Current chapter', 'Repeat', 'Shuffle', 'Horizontal flip', 'Vertical flip', 'A-B loop', 'Custom skip', 'Background', 'Sleep', 'Video quality', 'Cut'].every((w) => tools.some((x) => x.toLowerCase().includes(w.toLowerCase()))));
+  // (The glow is drawn from a <video>'s pictures: not offered where mpv draws.)
+  check('…and no ambient glow over mpv', !tools.some((x) => /ambient/i.test(x)));
   // (A phone's «Player layout» is the live editor over the player — layoutEditor.ts —: the Decoder added from the
   // buttons not placed, then saved.)
   await p.locator('.sheet button', { hasText: 'Player layout' }).click(); await p.waitForSelector('.kt-led .kt-led-free');

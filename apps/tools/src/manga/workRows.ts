@@ -39,7 +39,7 @@ export function langSpans(t: ChapterTable, mine: readonly Lang[] = [], off: Read
 /** An extension that never names a group, and whose page counts were the same as one group's wherever both could be
  *  compared: it carries that group's uploads. Keyed «source|language». */
 export type Mirrors = ReadonlyMap<string, string>;
-export function mirrorsOf(t: Pick<ChapterTable, 'rows'>): Mirrors {
+export function mirrorsOf(t: Pick<ChapterTable, 'rows' | 'same'>): Mirrors {
   const votes = new Map<string, Map<string, number>>(); const against = new Set<string>();
   for (const r of t.rows) {
     const named = r.releases.filter((x) => x.pages && groupKey(x.groups)); if (!named.length) continue;
@@ -49,7 +49,9 @@ export function mirrorsOf(t: Pick<ChapterTable, 'rows'>): Mirrors {
       for (const p of x.places) { const k = `${p.sourceId}|${langTag(x.lang)}`; if (hits.size !== 1) { if (!hits.size) against.add(k); continue; } const g = [...hits][0], m = votes.get(k) ?? new Map<string, number>(); m.set(g, (m.get(g) ?? 0) + 1); votes.set(k, m); }
     }
   }
-  return new Map([...votes].filter(([k, m]) => !against.has(k) && m.size === 1 && [...m.values()][0] >= 3).map(([k, m]) => [k, [...m.keys()][0]]));
+  // (Those the list was joined by have no row of their own left to be counted.)
+  const told = new Map<string, string>(); for (const [line, g] of t.same ?? []) { const k = line.slice(0, line.lastIndexOf('|')); told.set(k, told.has(k) && told.get(k) !== g ? '' : g); }
+  return new Map([...[...votes].filter(([k, m]) => !against.has(k) && m.size === 1 && [...m.values()][0] >= 3).map(([k, m]): [string, string] => [k, [...m.keys()][0]]), ...[...told].filter(([, g]) => g)]);
 }
 
 export interface Spot { sourceId: string; releaseId: string; /** Reads it from there. */ choice: Choice }

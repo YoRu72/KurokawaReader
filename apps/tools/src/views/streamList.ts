@@ -10,6 +10,7 @@
 // tapping a downloaded one plays the file from the disk (src/streams/localFirst.ts, Harbor's stremio-layout.tsx).
 import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton } from '../ui/dom';
 import { menuCards } from './menuCards';
+import { dotted } from '../ui/cards';
 import { t, localDigits, formatBytes } from '../i18n';
 import { fmtTime } from '../player/source';
 import { getSettings, updateSettings } from '../settings';
@@ -56,6 +57,8 @@ const folded = (): Set<string> => { try { return new Set(JSON.parse(localStorage
 const setFolded = (f: Set<string>) => { try { localStorage.setItem(FOLD_KEY, JSON.stringify([...f].slice(-100))); } catch { /* full */ } };
 /** A row's languages as the source wrote them (flags or names), each one. */
 const langsOf = (s: StreamItem): string[] => ((s.release as { languages?: string }).languages ?? '').split(/\s*[/|,·]\s*|\s{2,}/).map((x) => x.trim()).filter(Boolean);
+/** The line under a release's name, in the interface's direction; no dot left hanging where it wraps. */
+export const releaseLine = (text: string) => h('small', { class: 'src dots', dir: document.documentElement.dir || 'ltr' }, ...dotted(text));
 /** One source's group as the list shows it — its name, its state (a spinner and grey rows while it asks, the reason
  *  when it failed, else how many) and its rows —: the anime release sheet draws its sources with it too. */
 export function streamGroup(g: { id: string; name: string; state: Group['state']; error?: string; /** Its site shows a check: the address to open once, and what then asks again. */ site?: string; onSite?: () => void; count: number; rows: HTMLElement[]; cls?: string; folded?: boolean; onFold?: () => void }): HTMLElement {
@@ -136,7 +139,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (tr.source === 'REMUX' || tr.source === 'BluRay' || tr.source === 'WEB-DL' || tr.source === 'WEBRip') tag('t-src', tr.source);
     else if (isBluRay(streamText(s))) tag('t-src t-bd', 'BD');
     const sz = sizeBadge(s.size); if (sz) tag('t-size', localDigits(sz));
-    const pack = (s.release as { packSize?: number }).packSize; if (pack && pack !== s.size) tag('t-pack', `${t('tvPack')} ${localDigits(sizeBadge(pack))}`);
+    const pack = (s.release as { packSize?: number }).packSize; if (pack && pack !== s.size) tag('t-pack', `\u2068${t('tvPack')} \u2066${localDigits(sizeBadge(pack))}\u2069\u2069`); // (a word and a size, whole in Arabic too)
     if (s.codec) tag('t-codec', s.codec === 'hevc' ? 'HEVC' : s.codec === 'av1' ? 'AV1' : 'H.264');
     if (tr.audio !== 'Other' && tr.audio !== 'AAC') tag('t-audio', tr.audio);
     if (s.seeders) tag('t-seeds', `↑${localDigits(s.seeders)}`);
@@ -177,11 +180,11 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const main = h('button', { type: 'button', class: 'result-row' + (last ? ' last-used' : ''), onclick: () => { if (!playLocal(s)) void add(s, !s.url && o.canPick()); } },
       lead(s), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, label),
         h('span', { class: 'rel-tags', dir: 'ltr' }, ...extra, ...badges(s, extra.length > 0), ...(last ? [h('span', { class: 'rel-tag t-last' }, o.last?.pct ? t('streamLastPct', { p: localDigits(o.last.pct) }) : t('streamLast'))] : []), dlTag(s)),
-        h('small', { class: 'src' }, sub), ...(note ? [h('small', { class: 'stream-confirm', dir: 'auto' }, note)] : [])));
+        releaseLine(sub), ...(note ? [h('small', { class: 'stream-confirm', dir: 'auto' }, note)] : [])));
     onLongPress(main, (ev) => menu(s, ev));
     const play = iconButton('play', t('play'), () => { sh.close(); o.onPlay(s); }); play.classList.add('result-play');
-    const files = !s.url && o.canPick() ? h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(s, true) }, icon('list')) : null;
-    return h('div', { class: 'result-wrap', role: 'listitem' }, main, ...(files ? [files] : []), ...(s.url || s.infoHash ? [play] : []));
+    // (No button for its files: a tap on the row shows them already; a row on the disk has them in its menu.)
+    return h('div', { class: 'result-wrap', role: 'listitem' }, main, ...(s.url || s.infoHash ? [play] : []));
   };
   const add = async (s: StreamItem, choose: boolean) => { try { if (await o.onAdd(s, choose)) sh.close(); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } };
   const menu = (s: StreamItem, at?: Event) => {
@@ -190,6 +193,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     const link = s.url ?? (s.infoHash ? s.release.link : s.externalUrl ?? '');
     if (s.url || s.infoHash) item('play', t('play'), () => { sh.close(); o.onPlay(s); });
     if (s.url || s.infoHash) item('download', t('download'), () => void add(s, false));
+    if (!s.url && o.canPick()) item('list', t('pickFilesTitle'), () => void add(s, true));
     if (link) copy.row('copy', t('copyLink'), () => void navigator.clipboard?.writeText(link).then(() => toast(t('copied'))).catch(() => undefined));
     if (link) copy.row('external', t('streamOpenOther'), () => void openExternal(link));
     // (Not cached yet: a service that fetches for later — TorBox — asked to, so it plays at once next time; Harbor's
@@ -213,7 +217,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (The user's own filters — one on at a time, kept —; a filter nothing passes shows everything, and says so.)
     const ufs = userFilters(); const uf = ufs.find((x) => x.id === getSettings().streamFilterOn);
     userChips.replaceChildren(...ufs.map((f) => { const c = h('button', { type: 'button', class: 'chip small user-filter' + (uf === f ? ' on' : ''), 'aria-pressed': String(uf === f), dir: 'auto', onclick: () => { updateSettings({ streamFilterOn: uf === f ? '' : f.id }); draw(); } }, icon('filter'), f.name); onLongPress(c, () => void editFilter(f)); return c; }),
-      h('button', { type: 'button', class: 'chip small user-filter-add', 'aria-label': t('streamFilterNew'), title: t('streamFilterNew'), onclick: () => void editFilter(null) }, icon('plus'), ufs.length ? null : t('streamFilterNew')));
+      h('button', { type: 'button', class: 'chip small user-filter-add', 'aria-label': t('streamFilterNew'), title: t('streamFilterNew'), onclick: () => void editFilter(null) }, icon('plus'), ufs.length ? null : h('span', null, t('streamFilterNew'))));
     // (The kind of stream wanted — Settings → Streaming —: the others left out, unless that would leave none.)
     const kept = new Set(byMode(all, pickPrefs().streamMode));
     const passUf = uf ? all.filter((s) => kept.has(s) && matchesFilter(s, uf)) : null; const ufFell = !!uf && !passUf!.length;

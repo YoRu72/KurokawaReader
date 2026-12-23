@@ -6,7 +6,7 @@ import type { Task } from '../../engine/types';
 import type { FontFile, FontReport } from '../fontResolve';
 import { normName } from '../fontResolve';
 import { decode, wholeFiles } from './prefetch';
-import { lettersOf, normFamily } from './normalise';
+import { lettersOf, normFamily } from '../../../../../shared/font-ts/normalise';
 import type { FamilyState, FontState } from './index';
 
 export interface SeasonFile { path: string; size: number; mtime?: number }

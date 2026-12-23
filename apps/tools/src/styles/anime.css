@@ -338,7 +338,7 @@ html:not(.pc) .anime-more { min-height: 48px; }
 /* (A mouse cannot swipe a line whose bar is hidden: on a computer the genres go on to the next line.) */
 html.pc .genre-start { flex-wrap: wrap; overflow-x: visible; }
 /* The library */
-.lib-head { align-items: center; margin-bottom: 8px; } .lib-h { margin: 14px 0 8px; font-size: 15px; }
+.lib-head { align-items: center; margin-bottom: 8px; } .lib-signin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; } .lib-signin > .btn { flex: none; margin-inline-start: -12px; } .lib-h { margin: 14px 0 8px; font-size: 15px; }
 .cont-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
 .cont-card { all: unset; cursor: pointer; flex: none; width: 240px; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px; background: var(--md-surface-container); scroll-snap-align: start; }
 .cont-card img { width: 52px; height: 74px; object-fit: cover; border-radius: 8px; } .cont-card .grow { display: grid; gap: 2px; min-width: 0; } .cont-card .anime-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -704,6 +704,7 @@ html:not(.pc) .ne-all span { display: none; }
 .studio-text { position: relative; padding: 18px 20px; color: #fff; }
 .studio-text h2 { margin: 0 0 4px; font-size: 28px; font-weight: 850; }
 .studio-text p { margin: 0; font-weight: 600; opacity: .9; }
+html[dir='rtl'] .studio-text :is(h2, p) { text-align: right; } /* (A Latin name keeps its direction, but stands at the page's start.) */
 .studio-link { color: var(--md-primary); font-weight: 600; text-decoration: none; }
 .studio-box:empty { display: none; }
 .studio-box .dc-rail { margin-bottom: 8px; }
@@ -1354,8 +1355,8 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 .sub-badges .lang-badge { min-width: 34px; height: 24px; border-radius: 8px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .sub-badge { height: 24px; padding: 0 8px; }
 .sub-badge.pack { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-:is(.sub-badge, .kt-subsheet .pcx-sp-tag).exact { background: var(--md-primary-container); color: var(--md-on-primary-container); }
-.kt-auto-row .sub-badge.exact { align-self: flex-start; margin-bottom: 4px; }
+:is(.sub-badge, .kt-subsheet .pcx-sp-tag, .kt-exact).exact { background: var(--md-primary); color: var(--md-on-primary); }
+.kt-exact { display: inline-block; margin-inline-end: 6px; padding: 0 6px; border-radius: 5px; font: 700 11px/1.6 var(--font-ui); }
 .sub-other-head { margin: 16px 4px 4px; color: var(--md-on-surface-variant); }
 .sub-preview { margin: 0 8px 10px; padding: 10px 12px; border-radius: 12px; background: var(--md-surface-container); display: flex; flex-direction: column; gap: 4px; }
 .sub-preview[hidden] { display: none; }
@@ -1373,7 +1374,7 @@ html.pc .ep-selbar > .icon-btn { min-width: 40px; min-height: 40px; }
 /* (S13, Harbor's) A small green dot while a subtitle is on — not over the count of the ones found. */
 .kt-player.kt-sub-on:not(.no-subdot) button[data-icon="subtitles"]:not(:has(.kt-dot))::after { content: ''; position: absolute; top: 9px; inset-inline-end: 9px; width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .45); pointer-events: none; }
 .kt-dot { position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/16px var(--font-ui); text-align: center; pointer-events: none; }
-.kt-auto-row { gap: 12px; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; } .kt-auto-row .name { overflow-wrap: anywhere; }
+.kt-auto-row { gap: 12px; width: 100%; box-sizing: border-box; } .kt-auto-row .grow { display: flex; flex-direction: column; min-width: 0; text-align: start; } .kt-auto-row .name { overflow-wrap: anywhere; }
 .kt-auto-wait { display: flex; align-items: center; gap: 8px; }
 /* «Sync to speech» in the subtitles sheet: the button (≥ 40 px, 48 on a phone), the app's own bar, the result line with its Undo. */
 .kt-sync { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
@@ -2382,7 +2383,15 @@ html.pc .kt-player.kt-mini.kt-corner > .kt-stage { cursor: pointer; }
 html.pc .kt-minibar.corner { inset-inline: auto 20px; bottom: 20px; inline-size: clamp(300px, 26vw / var(--kz, 1), 420px); max-width: none; block-size: 66px; border-radius: 0 0 16px 16px; padding: 4px 6px 4px 14px; box-shadow: 0 14px 36px rgb(0 0 0 / .45); }
 html.pc[dir="rtl"] .kt-minibar.corner { inset-inline: 20px auto; }   /* (the bar itself is left to right) */
 html.pc .kt-minibar.corner .kt-mini-btns .icon-btn { inline-size: 40px; block-size: 40px; min-inline-size: 40px; }
-html.pc.kt-corner-on body { padding-bottom: 0; }
+html.pc.kt-corner-on body { padding-bottom: 0; --corner-w: clamp(300px, 26vw / var(--kz, 1), 420px); --corner-h: calc(var(--corner-w) * 9 / 16 + 86px); }
+/* (Nothing stays under it: a page scrolls its last rows clear of it; what floats at the same foot stands beside it or over it.) */
+html.pc.kt-corner-on.kt-corner-on .view.view > .body { padding-block-end: calc(var(--corner-h) + 24px); }
+html.pc.kt-corner-on.kt-corner-on .view.downloads-view > .body { padding-block-end: 0; }
+html.pc.kt-corner-on .view.downloads-view > .body > .task-list { margin-block-end: calc(var(--corner-h) - 10px); }
+html.pc.kt-corner-on .view.downloads-view .dl-status { padding-inline-end: calc(var(--corner-w) + 32px); }
+html.pc.kt-corner-on body :is(.select-bar, .ep-selbar, .pick-bar) { inset-inline-end: calc(var(--corner-w) + 32px); }
+html.pc.kt-corner-on body :is(.dl-float, .get-card) { bottom: calc(var(--corner-h) + 12px); }
+html.pc.kt-corner-on .files-view.pcx-details .files-selbar { bottom: calc(var(--corner-h) + 12px); }
 .kt-mini-line { position: absolute; inset-inline: 0; top: 0; height: 3px; background: color-mix(in srgb, currentColor 12%, transparent); }
 .kt-mini-fill { display: block; height: 100%; width: 0; background: var(--md-primary, #8ab4f8); }
 .kt-mini-open { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; min-height: 56px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
@@ -2445,6 +2454,11 @@ html.pc .kt-chan-chips .chip, html.pc .kt-engine-chips .chip { min-height: 36px;
 .src-line .pick-btn { width: 100%; min-height: 48px; } .src-line .icon-btn.on { color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 14%, transparent); }
 .src-mode { flex-wrap: nowrap; max-width: 360px; } .src-mode button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; } .src-mode svg { width: 18px; height: 18px; flex: none; }
 html.pc .src-mode button { min-height: 40px; }
+html:not(.pc) .src-name .torrent-name > .btn > .btn-label { display: none; } html:not(.pc) .src-name .torrent-name { padding-bottom: 0; } html:not(.pc) .src-name .torrent-name > .search-input { height: 48px; }
 .src-panel[hidden] { display: none !important; } .src-panel { margin-bottom: 8px; }
 html:not(.pc) .stream-filters.src-panel { flex-wrap: wrap; overflow: visible; row-gap: var(--tap-gap, 8px); } html:not(.pc) .stream-filters.src-panel .chip.small { min-height: 48px; }
 html:not(.pc) .stream-filters.src-panel .stream-chipset:not(:empty) { display: flex; flex-wrap: wrap; gap: var(--tap-gap, 8px); flex: 1 1 100%; } html:not(.pc) .stream-filters.src-panel .stream-chipset + .stream-chipset:not(:empty)::before { content: none; }
+html:not(.pc) .stream-filters.src-panel > :is(.stream-bd-chips, .stream-user-chips):not(:empty) { flex: 0 1 auto; }
+/* (Several releases in sight at once: their names a size smaller, no empty line under a row's last one.) */
+html:not(.pc) .stream-list .result-title { font-size: 14.5px; line-height: 1.35; } .stream-list .src { margin: 0; }
+[dir='rtl'] .torrent-list .result-row > .grow { text-align: right; } [dir='rtl'] .torrent-list .rel-tags { justify-content: flex-end; }

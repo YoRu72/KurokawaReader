@@ -170,6 +170,8 @@ html.pc .downloads-view > .body { container: dl / inline-size; }
   html.pc .downloads-view .task-main .task-line > .sep { display: none; }
   html.pc .downloads-view .task-main .task-line > .lp { font: var(--t-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; display: block; min-width: 0; }
   html.pc .downloads-view .task-main .task-line > [data-k='st'] { grid-column: 2; grid-row: 2; color: var(--md-on-surface-dim); }
+  /* (A failure has no progress: its reason takes that column's room too.) */
+  html.pc .downloads-view .task-card.state-failed .task-line > [data-k='st'] { grid-column: 2 / span 2; }
   html.pc .downloads-view .task-main .task-line > [data-k='x'] { grid-column: 2; grid-row: 3; color: var(--md-on-surface-dim); }
   html.pc .downloads-view .task-main .task-bar { grid-column: 3; grid-row: 1; height: 5px; align-self: end; margin-bottom: 2px; }
   html.pc .downloads-view .task-main .task-line > [data-k='eta'] { grid-column: 3; grid-row: 2; color: var(--md-on-surface-dim); }

@@ -1,6 +1,7 @@
 // What the library remembers of each work beside its entry: a small record (counts, dates, the reader's own choices for
 // it), read for the whole shelf at once, and the list of its known chapters, read only when a work is opened or checked.
 // Counts are of the chapters in the language the work is read in.
+import type { Bell } from './bell';
 import { keep, line, type Keep, type LibraryChange, type Op } from './keep';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { ReadMarks } from './readMarks';
@@ -18,13 +19,15 @@ export interface WorkInfo {
   next?: number; every?: number; paused?: boolean; /** Too few dates to tell: a week is only a guess. */ guess?: boolean;
   /** The reader's own interval in days. */
   own?: number;
+  /** What is told of it, where he chose (bell.ts); and its highest chapter that is official, for who waits for those. */
+  bell?: Bell; offTop?: number;
   marks?: ChapterKey[]; note?: string; cover?: string; groupsOut?: string[];
   /** Where it is tracked elsewhere, as a backup said it: the service's number and its own, how far, of how many, score, state. */
   tracks?: Tracked[];
   /** When a source was last looked through for more parts of it. */
   looked?: Record<string, number>;
   /** What each source had when it was last asked: tells which to ask first. `lag`: hours it is behind the first (watch.ts). */
-  from?: Record<string, { n: number; top?: number; at: number; fails?: number; lag?: number }>;
+  from?: Record<string, { n: number; top?: number; at: number; fails?: number; lag?: number; /** Its publisher's own site. */ p?: 1 }>;
 }
 export interface Tracked { s: number; id: string; p?: number; t?: number; v?: number; st?: number }
 /** A chapter as it was first found: its number, volume, languages, date there and first seen here; `x` an extra, `p` the

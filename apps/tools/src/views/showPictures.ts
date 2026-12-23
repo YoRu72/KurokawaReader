@@ -32,11 +32,14 @@ function lookOf(u: string): Promise<number[] | null> {
   })().catch(() => null); looks.set(u, p); return p;
 }
 /** Which of these are copies of one before them (measured on 1180 posters and wide pictures: 0.98 and more alike for a
- *  copy cut or sized differently, 0.94 at most for another picture). Only the first ones are looked at: those are the
- *  ones from different services. */
+ *  copy cut or sized differently, 0.94 at most for another picture). Only the first ones of each shape are looked at:
+ *  those are the ones from different services (a film database's posters stand behind its sixteen wide pictures). */
 async function findTwins(xs: Shot[]): Promise<boolean> {
-  const few = xs.slice(0, 8); const ls = await Promise.all(few.map((s) => lookOf(s.small ?? s.url))); let found = false;
-  for (let i = 1; i < few.length; i++) for (let j = 0; j < i; j++) { const a = ls[i], b = ls[j]; if (a && b && !twins.has(few[j].url) && a.reduce((n, v, k) => n + v * b[k], 0) > 0.96) { twins.add(few[i].url); found = true; break; } }
+  const tall = (s: Shot) => s.kind === 'poster'; let found = false;
+  await Promise.all([xs.filter(tall), xs.filter((s) => !tall(s))].map(async (all) => {
+    const few = all.slice(0, 5); const ls = await Promise.all(few.map((s) => lookOf(s.small ?? s.url)));
+    for (let i = 1; i < few.length; i++) for (let j = 0; j < i; j++) { const a = ls[i], b = ls[j]; if (a && b && !twins.has(few[j].url) && a.reduce((n, v, k) => n + v * b[k], 0) > 0.96) { twins.add(few[i].url); found = true; break; } }
+  }));
   return found;
 }
 /** The film database's pictures (the reader's own key), as many as it gives; none without a key or when it does not answer. */
@@ -78,7 +81,8 @@ export function picturesRow(label: () => string, title = t('tmGallery'), least =
   return (xs) => {
     const now = xs.map((s) => s.url).join('\n'); if (now === was) return el; was = now; near?.disconnect(); if (xs.length < least) return (el = null);
     picturesCss(); const r = rail(title); r.el.classList.add('sp-rail');
-    const fill = () => { const left = xs.filter((s) => !twins.has(s.url)); r.fill(left.map((s, i) => {
+    // (Copies taken out, only the cover and the banner may be left: no row for those.)
+    const fill = () => { const left = xs.filter((s) => !twins.has(s.url)); r.el.hidden = left.length < least; r.fill(left.map((s, i) => {
       const b = h('button', { type: 'button', class: `sp-pic k-${s.kind}`, 'aria-label': `${title} ${localDigits(i + 1)}`, style: { aspectRatio: String(SHAPE[s.kind]) }, onclick: () => void openShots(left, i, label()) });
       // (One that is no longer there takes no place.)
       b.append(h('img', { src: s.small ?? s.url, alt: '', loading: 'lazy', decoding: 'async', onerror: () => { b.hidden = true; } })); return b;

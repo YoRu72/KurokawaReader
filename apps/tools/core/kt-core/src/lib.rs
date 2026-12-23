@@ -19,6 +19,8 @@
 //!   back, the argument lists, progress lines, the transcode stream's arguments, the bilingual subtitle (P5)
 //! - videofiles: what a video download leaves on the disk — names within the download folder, which files are its own,
 //!   the subtitles a site refused
+//! - captions: an .srt of rolling automatic captions without the lines said twice; videoarchive: the videos downloaded
+//!   before, a line each
 //! - videokeep: which yt-dlp runs — the one in use, the last that worked, those marked bad, stable or nightly
 //! - videonext: what happens next when a video download fails, and the sites that asked to slow down
 //! - vidjson: a small JSON reader/writer and gallery-dl's `-j` answers shaped for the page (P5); vidslim: yt-dlp's `-J`
@@ -34,6 +36,8 @@ pub mod dohproxy;
 // (Stage P4: torrent streaming and the local stream server.)
 pub mod streamlogic;
 // (Stage P5: the video tools.)
+pub mod captions;
+pub mod videoarchive;
 pub mod videofiles;
 pub mod videokeep;
 pub mod videonext;

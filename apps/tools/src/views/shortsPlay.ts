@@ -51,6 +51,8 @@ export function feedPlay(o: FeedHost): FeedPlay {
   let cards: HTMLElement[] = []; let cur: HTMLElement | null = null; const parts = new Map<Element, number>();
   /** Clips the page could not play in this visit; and the shapes read from the files themselves. */
   const cannot = new Set<string>(); const measured = new Map<string, number>();
+  /** Clips that have shown a picture: a slow moment later does not count against them. */
+  const played = new Set<string>();
   let loaded = false, shown = false, paused = false, gone = false, lost = false, quiet = false;
   /** Where the clip goes on from once its file is asked for again. */
   let at = 0; let turn = 0; let timer = 0; let since = 0;
@@ -82,9 +84,9 @@ export function feedPlay(o: FeedHost): FeedPlay {
   const seen = (): boolean => video.currentTime > at && (video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.videoWidth) > 0;
   const judge = (): void => {
     if (!loaded || (shown && !video.error)) return; if (!video.error && seen()) { frame(); return; }
-    if (R.startOf({ error: !!video.error, frame: shown, known: video.readyState >= 1, width: video.videoWidth, ms: performance.now() - since }) === 'cannot') fail();
+    if (R.startOf({ error: !!video.error, frame: shown, known: video.readyState >= 1, width: video.videoWidth, ms: played.has(path()) ? 0 : performance.now() - since }) === 'cannot') fail();
   };
-  const frame = (): void => { if (!loaded || shown || !cur) return; shown = true; window.clearTimeout(timer); last.remove(); cur.classList.remove('frozen'); paint(); };
+  const frame = (): void => { if (!loaded || shown || !cur) return; shown = true; played.add(path()); window.clearTimeout(timer); last.remove(); cur.classList.remove('frozen'); paint(); };
   const go = (): void => {
     const my = turn; window.clearTimeout(timer);
     if (!shown) {
@@ -209,12 +211,12 @@ export function feedPlay(o: FeedHost): FeedPlay {
   video.addEventListener('seeked', () => { if (drag && Math.abs(video.currentTime - drag.want) > 0.1) video.currentTime = drag.want; });
   video.addEventListener('volumechange', () => paint());
   video.addEventListener('ended', () => {
-    if (drag || !loaded) return; const cs = alive();
-    if (R.atEnd(o.auto(), cur ? cs.indexOf(cur) : -1, cs.length) === 'next' && step(1)) {
-      // (Held back by a finger on the feed: the same again, not a clip that stands at its end.)
-      const my = turn; window.setTimeout(() => { if (my === turn && video.ended && !paused) { video.currentTime = 0; go(); } }, 1500); return;
-    }
-    video.currentTime = 0; go();
+    if (drag || !loaded || !cur) return; const cs = alive(); const again = (): void => { video.currentTime = 0; go(); };
+    if (R.atEnd(o.auto(), cs.indexOf(cur), cs.length) === 'again') { again(); return; }
+    // (The feed already on its way, by a key, the wheel or a finger: where it goes, not one clip further.)
+    if (!aim && Math.abs(topOf(cur) - feed.scrollTop) < 2) step(1);
+    // (Come back to this clip after all: the same again, not one that stands at its end.)
+    const my = turn; window.setTimeout(() => { if (my === turn && video.ended && !paused) again(); }, 1500);
   });
   // (Taken out of the page with it: another place opened.)
   video.addEventListener('pause', () => { if (!feed.isConnected) sync(); });

@@ -30,6 +30,7 @@ import { LayerTracks } from './tracks';
 export interface EditorOptions {
   /** The project as it is now (kept by the caller while the section is left and come back to). */ onProject(p: GifProject): void;
   /** The file it was opened from. */ from: string; /** The lines handed over with the moment (the player's). */ cues?: Line[];
+  /** Just made from a file: it begins at its first tool, not at the one the last project was left on. */ fresh?: boolean;
 }
 /** Every GIF being made has ended: what they read from may go. */
 let running: Promise<unknown> = Promise.resolve(); export const settled = (): Promise<unknown> => running;
@@ -40,6 +41,7 @@ let runs = 0; let tool = 'trim'; const WIDE = 1080;
 const job = (kind: string): string => `${kind}${Date.now().toString(36)}${++runs}`;
 
 export function gifEditor(first: GifProject, o: EditorOptions): GifEditor {
+  if (o.fresh) tool = 'trim';
   const io = captureIO(); const phone = io.kind !== 'pc'; let p = first; let alive = true; let asleep = false; let wide = false; let maker: GifMaker = 'builtin'; let films: Format[] = []; let asked = false; let shape: Shape = isWhole(p) ? 'whole' : 'free'; let span: [number, number] = stretchFor(p.src, p.a, p.b);
   let sel: string | null = null; let busy = ''; let loops: Loop[] | 'busy' | null = null; const history = new History(); const lines = new Lines(p.src, io, o.cues ?? null);
   /* what will be saved: its size, and the look brought under the limit */

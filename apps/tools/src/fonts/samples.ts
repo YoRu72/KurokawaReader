@@ -1,7 +1,7 @@
 // The words a font is shown in: the user's own line, one in Arabic and one in Latin letters, kept on the device; a font
 // that has neither is shown in letters it does have, so no row is ever drawn in another font without saying so. And
 // all the letters of a script a font has, for its page. Pure but for the storage handed in; tests/fontspagelogic.cjs.
-import { SCRIPTS, type ScriptName } from '../player/fontNet/facts';
+import { SCRIPTS, type ScriptName } from '../../../../shared/font-ts/facts';
 
 export type Written = 'arabic' | 'latin';
 export interface Samples { arabic: string; latin: string; /** The line looked at now. */ on: Written }

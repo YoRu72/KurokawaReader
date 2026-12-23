@@ -28,6 +28,7 @@ const KNOWN = {
   'views/videos.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'ui/screensaver.ts': "the screensaver's «Your pictures» videos (left out on Android)",
   'views/shortsPlay.ts': 'the one exception, on a phone and on Windows too: Shorts in the feed («Play in the feed», on; a clip it cannot play goes to mpv)',
+  'gif/result.ts': "a made MP4 looping in its result (Android: its still, src/gif/result.ts)",
   'player/cutTimeline.ts': "the clip sheet's timeline pictures grabbed from a silent copy (player/cut.ts: never on Android)",
 };
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));

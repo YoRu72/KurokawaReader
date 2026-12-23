@@ -4,8 +4,8 @@
 import { h, icon, iconButton, toast } from '../ui/dom';
 import { t, localDigits, formatBytes } from '../i18n';
 import type { ShelfFont } from '../player/fontNet/shelf';
-import type { ScriptName, FontFacts } from '../player/fontNet/facts';
-import type { Cmap } from '../player/fontNet/sfnt';
+import type { ScriptName, FontFacts } from '../../../../shared/font-ts/facts';
+import type { Cmap } from '../../../../shared/font-ts/sfnt';
 import { faceOf, handsOf, isDamaged, kindOf, stepsOf, type Family } from './families';
 import { lettersOfScript, lineFor } from './samples';
 import { btn, familyMenu, removeFamily, ring, sampleBar, sampleIn, sampleOf, sideOf, toggleApp, toggleSubs } from './bits';
@@ -19,7 +19,7 @@ const CMAPS = 12; const SIZE = 'kt.fonts.big'; const MIN = 20, MAX = 96;
 export function openPane(c: Ctx, close: () => void, kept: (family: string) => void): OpenPane {
   const el = h('section', { class: 'fp-open', 'data-open-font': '1', 'aria-label': t('fpTheFont') }); let shownKey = ''; let script: ScriptName | '' = ''; let letters = 0;
   let size = (() => { const n = Number(localStorage.getItem(SIZE)); return n >= MIN && n <= MAX ? n : 44; })(); const maps = new Map<string, Promise<Cmap | null>>(); let serial = 0;
-  const cmap = (key: string, get: () => Promise<Uint8Array | null>): Promise<Cmap | null> => { let p = maps.get(key); if (!p) { p = (async () => { const b = await get(); if (!b) return null; const S = await import('../player/fontNet/sfnt'); const f = S.facesOf(b)[0]; return f ? S.cmapOf(b, f) : null; })().catch(() => null); maps.set(key, p); if (maps.size > CMAPS) maps.delete(maps.keys().next().value!); } return p; };
+  const cmap = (key: string, get: () => Promise<Uint8Array | null>): Promise<Cmap | null> => { let p = maps.get(key); if (!p) { p = (async () => { const b = await get(); if (!b) return null; const S = await import('../../../../shared/font-ts/sfnt'); const f = S.facesOf(b)[0]; return f ? S.cmapOf(b, f) : null; })().catch(() => null); maps.set(key, p); if (maps.size > CMAPS) maps.delete(maps.keys().next().value!); } return p; };
 
   interface Shown { id: string; name: string; family?: Family; tried?: Extract<Subject, { tried: unknown }>['tried']; scripts: ScriptName[]; facts: FontFacts | null; lines: { weight: number; italic: boolean; draw: (o: { cls?: string; text?: string }) => HTMLElement }[]; bytes: () => Promise<Uint8Array | null>; bad: boolean }
   const shownOf = (s: Subject): Shown | null => {

@@ -41,10 +41,12 @@ final class KtShare {
     /**
      * The page's one call. With `paths` (and `names`): a new share of them, or, with `add`, more in the running one.
      * With `upload` alone: the running share's switch. Its address and how it stands come back.
+     * The files are looked at without the lock: another app's file can take long to answer (one in the cloud is fetched
+     * first), and the notification asks for the lock on the phone's main thread.
      */
-    synchronized JSObject ask(Context c, JSObject o, File ownDir) throws Exception {
+    JSObject ask(Context c, JSObject o, File ownDir) throws Exception {
         JSArray paths = list(o, "paths"), names = list(o, "names");
-        if (paths == null) { if (server != null) server.upload = o.optBoolean("upload", false) && server.running(); return status(); }
+        if (paths == null) { synchronized (this) { if (server != null) server.upload = o.optBoolean("upload", false) && server.running(); return status(); } }
         List<KtShareServer.Src> src = new ArrayList<>(); List<String> own = new ArrayList<>();
         for (int i = 0; i < paths.length(); i++) {
             String p = paths.getString(i), n = names != null && i < names.length() ? names.optString(i, "") : ""; File f = new File(p); if (n.isEmpty()) n = f.getName();
@@ -52,7 +54,11 @@ final class KtShare {
             int before = src.size(); KtShareServer.collect(f, n.replace('/', '_'), src, 0); if (src.size() > before) own.add(p);
         }
         if (src.isEmpty()) throw new IOException("no files");
-        if (o.optBoolean("add", false) && running()) { server.add(src); chosen.addAll(own); return status(); }
+        return begin(c, o, ownDir, src, own);
+    }
+    private synchronized JSObject begin(Context c, JSObject o, File ownDir, List<KtShareServer.Src> src, List<String> own) throws Exception {
+        // (Ended while its new files were looked at: said, as the computer does — a new share needs its page and words.)
+        if (o.optBoolean("add", false)) { if (!running()) throw new IOException("ended"); server.add(src); chosen.addAll(own); return status(); }
         stop(); KtShareServer s = new KtShareServer(src, KtShareServer.IDLE_STOP_MS); Context app = c.getApplicationContext();
         if (!o.optString("page", "").isEmpty()) s.page = o.optString("page");
         JSArray u = list(o, "units"); if (u != null && u.length() == 5) { String[] x = new String[5]; for (int i = 0; i < 5; i++) x[i] = u.getString(i); s.units = x; }

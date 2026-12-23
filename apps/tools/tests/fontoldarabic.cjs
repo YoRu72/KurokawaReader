@@ -13,7 +13,7 @@ function old(family, page, slots, unicodeToo = true) {
 }
 const range = (a, z) => Array.from({ length: z - a + 1 }, (_, i) => a + i);
 (async () => {
-  const { ok, end } = checks(); const M = await load("export * from './oldArabic'; export * from './fetcher'; export { askNames } from './match'; export { aliasesOf } from './aliases'; export { cmapOf, facesOf } from './sfnt'; export { familyNames } from '../fonts'; export { fontBytes, drawnBytes } from '../fontSources'; export { charRanges } from '../fontCover';");
+  const { ok, end } = checks(); const M = await load("export * from '../../../../../shared/font-ts/oldArabic'; export * from '../../../../../shared/font-ts/fetcher'; export { askNames } from '../../../../../shared/font-ts/match'; export { aliasesOf } from '../../../../../shared/font-ts/aliases'; export { cmapOf, facesOf } from '../../../../../shared/font-ts/sfnt'; export { familyNames } from '../fonts'; export { fontBytes, drawnBytes } from '../fontSources'; export { charRanges } from '../fontCover';");
   const TRAD = range(0xf200, 0xf2ff), SIMP = range(0xf000, 0xf1ff); const g = (b, c) => M.cmapOf(b, M.facesOf(b)[0]).glyph(c); const nth = (slots, x) => slots.indexOf(x) + 1;
   const f = old('QX_El Marbat', 0xb3, TRAD); ok('such a font has no letter anybody asks for', !M.covers(bytes(f), ['arabic']) && !M.hasLatin(bytes(f)));
   const t = M.withArabicMap(bytes(f)); ok('given its map: every letter of Arabic, and none of Latin', !!t && M.covers(t, ['arabic']) && !M.hasLatin(t) && range(0x621, 0x63a).every((c) => g(t, c) > 0) && range(0x641, 0x64a).every((c) => g(t, c) > 0));

@@ -287,7 +287,7 @@ function assFontsSection(file, name) {
   // one family — so the fonts folder alone (Uthman + Inter under their own names) draws no Latin. The subtitle font set
   // (fontSet.ts: copies of Uthman and Inter both named as the family in use, Uthman first) draws both scripts of a
   // mixed line, the Arabic exactly as before.)
-  { const FSET = await load('player/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
+  { const FSET = await load('../../../shared/font-ts/fontSet.ts'); const setDir = path.join(TMP, 'fontset'); fs.mkdirSync(setDir);
     // (As the app builds it: Inter fitted beside Uthman — LATIN_BESIDE_UTHMAN of its size, on Uthman's baseline. A second
     // set with Inter as it is, for the size compared.)
     const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
@@ -314,7 +314,7 @@ function assFontsSection(file, name) {
   // (Digits in a plain subtitle mpv draws — an SRT —: libass takes each character from the first member of the set that
   // has it, so the set is ordered by the track's script (fontSet.ts orderForScript): an English line's «2» is Inter's,
   // as its letters (the same pixels as Inter alone), an Arabic line's «2» Uthman's (the same pixels as Uthman alone).)
-  { const FSET = await load('player/fontSet.ts'); const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
+  { const FSET = await load('../../../shared/font-ts/fontSet.ts'); const uth = new Uint8Array(fs.readFileSync(path.join(FONTS, 'UthmanTN1.ttf'))), inter = new Uint8Array(fs.readFileSync(path.join(FONTS, 'Inter-Regular.ttf')));
     const mk = (tag, list) => { const d = path.join(TMP, `digits-${tag}`); fs.mkdirSync(d); let fit; list.forEach((x, i) => { if (i === 0 && x.n === 'u') fit = { scale: FSET.LATIN_BESIDE_UTHMAN, box: FSET.lineBox(uth) }; fs.writeFileSync(path.join(d, FSET.setFileName(i, UTHMAN)), FSET.intoSet(x.bytes, i, UTHMAN, x.n === 'i' ? fit : undefined)); }); return SE.fontOpenOptions(UTHMAN, d, false, true); };
     const both = [{ n: 'u', bytes: uth }, { n: 'i', bytes: inter }];
     const srt = (name, text) => { const f = path.join(TMP, name); fs.writeFileSync(f, `1\n00:00:00,000 --> 00:00:10,000\n${text}\n`); return f; };

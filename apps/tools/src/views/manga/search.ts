@@ -69,16 +69,20 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
       last.length ? h('div', { class: 'mgs-row' }, h('h3', null, t('recentSearches'), button(t('clearAll'), null, () => { const undo = recentForget(); again(); offerUndo(t('mgsCleared'), () => { undo(); again(); }); })), h('div', { class: 'chip-row wrap' }, ...last.map((x) => chip(saysQuery(x, nameOf), () => use(x), 'history', (e) => actMenu(saysQuery(x, nameOf), [{ icon: 'trash', label: t('mgsForget'), run: () => { forgetSearch(x); again(); } }], e)))))
         : null].flatMap((x) => x ?? []));
   }
+  const waits = (a: typeof state): number => { if (!a?.waiting.length) return 0; const key = siteKeys(); return new Set(a.waiting.map((w) => (w.source.home ? key(w.source.home) : w.source.id))).size; };
+  const toWaiting = (n: number, cls: string): HTMLElement => button(t('mgsWaiting', { n: num(n) }), 'hand', () => waitingSheet(() => sources), cls);
+  /** Nothing found and nobody left to ask: the page says so in the place of the results. */
+  const bare = (a: NonNullable<typeof state>): boolean => !a.works.length && !a.busy && (a.done || a.asked >= a.of);
   function drawSaid(): void {
     const a = state, q = now(), n = chosenCount(q); badge.hidden = !n; badge.textContent = num(n); filterB.setAttribute('aria-label', n ? `${t('animeFilters')}, ${t('mfChosenN', { n: num(n) })}` : t('animeFilters')); if (pc) filterB.setAttribute('aria-pressed', String(filtersOpen()));
     odd.hidden = !unknown.length; odd.textContent = unknown.length ? t('mgsNotRead', { what: unknown.map(iso).join(' · ') }) : ''; const empty = isEmpty(q);
-    const key = siteKeys(), left = a && !a.done && !a.busy && a.asked < a.of, wait = a?.waiting.length ? new Set(a.waiting.map((w) => (w.source.home ? key(w.source.home) : w.source.id))).size : 0;
+    const left = a && !a.done && !a.busy && a.asked < a.of, wait = waits(a);
     const count = a?.total && !empty ? `${num(a.total.n)}${a.total.more ? '+' : ''}` : '';
     said.replaceChildren(...[
       pc ? filterB : null, h('span', { class: 'mgs-count' }, a?.busy || !a ? h('span', { class: 'spinner tiny' }) : null, h('span', null, count ? t('mgsResults', { n: `\u2066${count}\u2069` }) : empty ? t('mgsTrending') : t('loading'))),
       a && a.of > 0 && !empty ? h('span', { class: 'mgs-asked' }, t('mgsAsked', { n: num(a.asked), all: num(a.of) })) : null, left ? button(t('mgsAskRest'), null, () => handle?.askTheRest()) : null,
       a && a.otherLangs > 0 && !empty && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true)) : null,
-      wait ? button(t('mgsWaiting', { n: num(wait) }), 'hand', () => { waitingSheet(() => sources); }, 'btn text small mgs-wait') : null, empty ? null : keepB,
+      wait && a && !bare(a) ? toWaiting(wait, 'btn text small mgs-wait-b') : null, empty ? null : keepB,
     ].flatMap((x) => x ?? []));
   }
 
@@ -89,11 +93,13 @@ export function render(body: HTMLElement, at: string, f: SearchFrame): () => voi
   function draw(): void {
     const a = state; drawSaid(); if (!a) return; const q = now(), sure = a.works.slice(0, a.knownTo), rest = a.works.slice(a.knownTo);
     if (!a.works.length) {
-      open.hidden = true; foot.hidden = true; const going = a.busy || (!a.done && a.asked < a.of);
-      if (going) { if (!box.querySelector('.kc-grid-skel')) box.replaceChildren(skeletonGrid(pc ? 18 : 9)); return; }
-      box.replaceChildren(h('div', { class: 'empty mgs-none' }, h('div', { class: 'glyph' }, icon(a.missing.length && a.noEngine ? 'wifi' : 'search')), h('h2', null, t('mgsNone')), h('p', null, t('mgsNoneHint')), h('div', { class: 'mgs-none-acts' },
+      open.hidden = true; foot.hidden = true;
+      if (!bare(a)) { if (!box.querySelector('.kc-grid-skel')) box.replaceChildren(skeletonGrid(pc ? 18 : 9)); return; }
+      // (Sites that want to see the reader first have not been searched: that is the way on, not another spelling.)
+      const wait = waits(a), head = wait && !a.asked ? t('mangaWait') : t('mgsNone');
+      box.replaceChildren(h('div', { class: 'empty mgs-none' }, h('div', { class: 'glyph' }, icon(wait ? 'hand' : a.missing.length && a.noEngine ? 'wifi' : 'search')), h('h2', null, head), h('p', null, t(wait ? 'mangaPassNote' : 'mgsNoneHint')), h('div', { class: 'mgs-none-acts' }, wait ? toWaiting(wait, 'btn primary mgs-wait-b') : null,
         chosenCount(q) ? button(t('mgsClearFilters'), null, () => { base = emptyQuery(); input.value = parseTyped(input.value).query.text; syncFilters(base); go(); }, 'btn tonal') : null, a.otherLangs && q.text.trim() ? button(t('mgsOtherLangs'), 'globe', () => handle?.askTheRest(true), 'btn tonal') : null, a.missing.length ? button(t('retry'), 'refresh', () => go(true), 'btn tonal') : null)));
-      live.textContent = t('mgsNone'); return;
+      live.textContent = head; return;
     }
     apart = linesApart(a.works);
     if (sure.length) { box.querySelector('.kc-grid-skel')?.remove(); box.querySelector('.mgs-none')?.remove(); put(box, sure); } else box.replaceChildren();

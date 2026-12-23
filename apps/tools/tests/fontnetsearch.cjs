@@ -5,7 +5,7 @@
 const { makeFont, load, checks, bytes } = require('./fontfake.cjs');
 (async () => {
   const { ok, end } = checks();
-  const M = await load("export * from './index'; export * as Se from './search'; export * as O from './offered'; export * as Li from './lists'; export * as St from './store'; export * as Src from './source'; export { SOURCES } from './sources'; export { familyNames } from '../fonts';");
+  const M = await load("export * from './index'; export * as Se from './search'; export * as O from '../../../../../shared/font-ts/offered'; export * as Li from '../../../../../shared/font-ts/lists'; export * as St from './store'; export * as Src from '../../../../../shared/font-ts/source'; export { SOURCES } from '../../../../../shared/font-ts/sources'; export { familyNames } from '../fonts';");
   // ---- the stub sources: a site's search page, its JSON index, a list page the same for every name, a catalogue
   const H = (id) => `${id}.made-up.invalid`; let web = {}; let asked = []; let delay = {}; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const net = { text: async (u) => { asked.push(u.replace('https://', '').replace('.made-up.invalid', '')); const x = new URL(u); const id = x.host.split('.')[0]; if (delay[id]) await wait(delay[id]); const r = web[id]?.(x); if (r === 'offline') throw new Error('Failed to fetch'); return r === undefined ? { status: 404, body: '', url: u } : { status: r.status ?? 200, body: r.body ?? r, url: u }; }, bytes: async () => { throw new Error('no file is fetched by a search'); } };

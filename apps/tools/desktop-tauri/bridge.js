@@ -454,6 +454,8 @@
     videoRollback: function () { return call('kt_video_rollback'); },
     videoUpdate: function (o) { return call('kt_video_update', { o: obj(o) }); },
     videoBinary: function (o) { return call('kt_video_binary', { o: obj(o) }); },
+    videoArchive: function (o) { return call('kt_video_archive', { o: obj(o) }); },
+    videoSubs: function (o) { return call('kt_video_subs', { o: obj(o) }); },
     galleryList: function (o) { return call('kt_gallery_list', { o: obj(o) }); },
     galleryReady: function () { return call('kt_gallery_ready'); },
     ffmpegAvailable: function () { return call('kt_ffmpeg_available'); },

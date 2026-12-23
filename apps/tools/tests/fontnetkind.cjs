@@ -3,7 +3,7 @@
 // chosen thickness and width built here; names that only say a kind.
 const { makeFont, ARABIC, LATIN, JAPANESE, load, checks, bytes } = require('./fontfake.cjs');
 (async () => {
-  const { ok, end } = checks(); const M = await load("export * from './kind'; export * from './openFaces'; export { isBlocked } from './normalise'; export { faceMark, sameMark, faceKey } from './sfnt'; export { asFamily } from '../fontSet';");
+  const { ok, end } = checks(); const M = await load("export * from '../../../../../shared/font-ts/kind'; export * from '../../../../../shared/font-ts/openFaces'; export { isBlocked } from '../../../../../shared/font-ts/normalise'; export { faceMark, sameMark, faceKey } from '../../../../../shared/font-ts/sfnt'; export { asFamily } from '../../../../../shared/font-ts/fontSet';");
   // ---- the words of a name
   const said = [['Foo Naskh', 'arabic', 'naskh'], ['خط فلان نسخ', 'arabic', 'naskh'], ['Made Kufi', 'arabic', 'kufi'], ['الكوفي المصنوع', 'arabic', 'kufi'], ['Foo Ruqaa', 'arabic', 'ruqaa'], ['خط الرقعة', 'arabic', 'ruqaa'], ['Bar Diwani', 'arabic', 'diwani'], ['Bar Thuluth', 'arabic', 'thuluth'], ['خط الثلث', 'arabic', 'thuluth'], ['Foo Nastaliq', 'arabic', 'nastaliq'], ['Foo Arabic Handwriting', 'arabic', 'hand'], ['Foo Arabic Sans', 'arabic', 'modern'], ['Foo Titr', 'arabic', 'display'],
     ['Foo Sans', 'latin', 'sans'], ['Foo Serif', 'latin', 'serif'], ['Foo Sans Serif', 'latin', 'sans'], ['Foo Slab', 'latin', 'serif'], ['Foo Mono', 'latin', 'mono'], ['Foo Handwritten', 'latin', 'hand'], ['Foo Marker', 'latin', 'hand'], ['Foo Poster', 'latin', 'display'], ['Foo Gothic', 'latin', 'sans'],

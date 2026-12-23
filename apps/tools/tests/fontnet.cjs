@@ -69,7 +69,7 @@ function site(fonts) {
 }
 
 const load = async () => {
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Qu from './queue'; export { SOURCE_1, SOURCES } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from '../../../../../shared/font-ts/fetcher'; export * as Src from '../../../../../shared/font-ts/source'; export * as Nm from '../../../../../shared/font-ts/normalise'; export * as St from './store'; export * as Qu from '../../../../../shared/font-ts/queue'; export { SOURCE_1, SOURCES } from '../../../../../shared/font-ts/sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports;
 };
 

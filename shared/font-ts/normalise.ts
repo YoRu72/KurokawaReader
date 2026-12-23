@@ -34,22 +34,6 @@ export const isBlocked = (name: string): boolean => { const n = normFamily(name)
 /** Whether two names are the same family once normalised. */
 export const sameFamily = (a: string, b: string): boolean => { const x = normFamily(a); return !!x && x === normFamily(b); };
 
-/** The families a subtitle names that the app cannot supply (its stored fonts, the user's fonts folder, a computer's
- *  installed fonts), each once (by its normalised name), as the subtitle writes them. */
-export async function missingFor(ass: string): Promise<string[]> {
-  const F = await import('../fonts');
-  const have = await F.availableFor(ass);
-  for (const u of Object.values(have)) try { URL.revokeObjectURL(u); } catch { /* not one */ }
-  // (Fonts embedded in the subtitle itself — its [Fonts] part — are there: never asked of a source.)
-  const own = new Set((await import('../assFonts')).assSectionFonts(ass).flatMap((f) => F.familyNames(f.bytes)).map(normFamily));
-  const seen = new Set<string>(); const out: string[] = [];
-  for (const fam of F.fontsUsed(ass)) {
-    const n = normFamily(fam); if (!n || seen.has(n)) continue; seen.add(n);
-    if (!have[fam.toLowerCase()] && !own.has(n)) out.push(fam);
-  }
-  return out;
-}
-
 /** The script subsets a subtitle's text needs (its events only, when it has an [Events] part), latin always: Arabic
  *  letters → 'arabic'; kana → 'japanese'; Hangul → 'korean'; Han without kana → 'chinese-simplified'; Cyrillic,
  *  Greek, Hebrew, Thai by their letters. Override tags ({…}) are not text. */
@@ -128,3 +112,7 @@ function runsOf(ass: string, want: string): { named: boolean; runs: string[]; di
   }
   return { named, runs, dialogues };
 }
+/** A font name as a file writes it, made comparable: a vertical «@» dropped, spaces trimmed, any case. */
+export const normName = (n: string): string => n.trim().replace(/^@/, '').trim().toLowerCase();
+/** The apps' own Arabic font as the user reads its name (its family's «KFGQPC» prefix left out). */
+export const UTHMAN_LABEL = 'Uthman Taha Naskh';

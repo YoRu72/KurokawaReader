@@ -117,11 +117,11 @@ const ALLOWED: &[&str] = &[
     "-f", "-S", "--merge-output-format", "--remux-video", "-x", "--audio-format", "--audio-quality", "--embed-thumbnail", "--convert-thumbnails", "--embed-metadata",
     "--parse-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--sub-langs", "--embed-subs", "--convert-subs", "--sub-format", "-k",
     "--write-thumbnail", "--write-info-json", "--no-clean-info-json", "--write-comments", "--sponsorblock-remove", "--sponsorblock-mark", "--download-sections", "--add-header",
-    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors",
+    "--no-playlist", "--yes-playlist", "--playlist-items", "-o", "-N", "--http-chunk-size", "--retries", "--fragment-retries", "--throttled-rate", "--buffer-size", "--ignore-errors", "--force-keyframes-at-cuts", "--sleep-subtitles",
 ];
 const ALONE: &[&str] = &[
     "-x", "-k", "--embed-thumbnail", "--embed-metadata", "--embed-chapters", "--split-chapters", "--write-subs", "--write-auto-subs", "--embed-subs", "--write-thumbnail",
-    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors",
+    "--write-info-json", "--no-clean-info-json", "--write-comments", "--no-playlist", "--yes-playlist", "--ignore-errors", "--force-keyframes-at-cuts",
 ];
 const OUT_KINDS: &[&str] = &["chapter", "thumbnail", "subtitle", "infojson", "description", "pl_thumbnail", "pl_infojson", "pl_description", "default"];
 
@@ -410,6 +410,7 @@ pub fn job_args(m: &JobMeta, dir: &str, url: &str, common: &[String], sep: char)
     Ok(a)
 }
 /// The run that fetches only the subtitles a finished video missed, beside it (`main`: its file, relative to `dir`).
+/// `own`: the list they are asked with (the video's own, or one the page wrote for the subtitles alone).
 pub fn subs_job(m: &JobMeta, dir: &str, url: &str, common: &[String], langs: &[String], main: &str) -> Vec<String> {
     let own = m.args.as_ref().and_then(|a| vet_args(a)).unwrap_or_else(|| vec!["--no-playlist".to_string()]);
     let mut a = common.to_vec();

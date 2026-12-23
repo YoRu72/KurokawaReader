@@ -99,8 +99,8 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   if (!Object.values(picked).length) errors.push('the release picked to watch remembered');
   // A range reviewed before adding (another app's): episodes 4–5, each with its pick.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-  await p.click('.tv-actions .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row');
-  await p.fill('.sheet .num-row input >> nth=0', '4'); await p.dispatchEvent('.sheet .num-row input >> nth=0', 'change'); await p.fill('.sheet .num-row input >> nth=1', '5'); await p.dispatchEvent('.sheet .num-row input >> nth=1', 'change');
+  await p.click('.tv-actions .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.locator('.sheet').getByText('A range', { exact: true }).click(); await p.waitForSelector('.sheet .stg-range input.text-input');
+  await p.fill('.sheet .stg-range input.text-input >> nth=0', '4'); await p.dispatchEvent('.sheet .stg-range input.text-input >> nth=0', 'change'); await p.fill('.sheet .stg-range input.text-input >> nth=1', '5'); await p.dispatchEvent('.sheet .stg-range input.text-input >> nth=1', 'change');
   await p.click('.sheet .btn.primary'); await p.waitForSelector('.range-row.review', { timeout: 30000 }); await p.waitForTimeout(4000);
   const review = await p.$$eval('.range-row.review', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 90)));
   console.log('review:', review.join(' || '), '| actions:', await p.$eval('.sheet .sheet-actions, .sheet .actions', (e) => e.innerText.replace(/\s+/g, ' ')).catch(() => '?'));

@@ -39,4 +39,4 @@ html.pc .al-crew :is(a, dt, .al-crew-more) { min-height: 34px; }
 .staff-view .studio-text p + p { margin-top: 2px; }
 .staff-view .chip-row { row-gap: 8px; }
 /* (A name in another script keeps its own direction, but stands at the start of the page's.) */
-html[dir='rtl'] :is(.al-crew a, .ep-special .ep-name, .staff-did, .staff-view .studio-text p, .anime-head-text h2, .anime-head-text .src, .title-local) { text-align: right; }
+html[dir='rtl'] :is(.al-crew a, .ep-special .ep-name, .staff-did, .anime-head-text h2, .anime-head-text .src, .title-local) { text-align: right; }

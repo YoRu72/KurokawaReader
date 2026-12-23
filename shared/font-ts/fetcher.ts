@@ -4,16 +4,14 @@
 // person») ends the attempt at once — nothing is retried, no header changed. The file is verified: its first bytes
 // (TrueType, OpenType, a collection; a web font — WOFF, WOFF2 — turned back into the plain file it was made from,
 // webfont.ts), its size, then its own name table
-// must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
+// must say the family asked for. A zip is opened in place (zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
-import { safeDecode } from '../../safeDecode';
-import { judge } from '../../siteChecks';
 import type { CatalogueSourceDef, IndexSourceDef, IndexStep, PageSourceDef, SourceDef } from './source';
 import { isBlocked, normFamily, weightOf } from './normalise';
 import { aliasesOf, namesOf } from './aliases';
 import { askNames, isMatch, letterWeight, matchScore, STRONG, WEAK } from './match';
-import { asFamily, faceStyle, libassNames } from '../fontSet';
+import { asFamily, faceStyle, libassNames } from './fontSet';
 
 /** The network as the fetcher sees it. `location` / `url`: a redirect handed back unfollowed, or the address that
  *  answered (both are checked against the allow-list). `max`: the body read at most this far. */
@@ -48,12 +46,20 @@ export interface FetchOpts {
 }
 type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others' | 'also' | 'refuse'>;
 
-/** A page that is a site's check, not its own page: what the one table of checks says (siteChecks.ts), and a plain «forbidden»
- *  with nothing on it, which the user's own window may still pass. (A plain 429 or 503 is a busy site, and a country shut
- *  out or a blocked address has nothing to pass: the user would open it and find nothing.) */
-export function isChallenge(status: number, body: string, headers?: Record<string, string>, asked: 'page' | 'data' | 'picture' = 'page'): boolean { const v = judge({ status, body, headers, asked }); return v.family === 'check' || v.kind === '403'; }
+/** An app's own reading of an answer (a table of the checks there are), in place of the words below. */
+export type Judge = (a: { status: number; body: string; headers?: Record<string, string>; asked: 'page' | 'data' | 'picture' }) => boolean;
+let judge: Judge | null = null;
+export const setJudge = (j: Judge | null): void => { judge = j; };
+/** A page that is a bot check, not the site's own page. (A plain 429 or 503 is a busy site, not a check: the user would
+ *  open it and find nothing to pass.) */
+export function isChallenge(status: number, body: string, headers?: Record<string, string>, asked: 'page' | 'data' | 'picture' = 'page'): boolean {
+  if (judge) return judge({ status, body, headers, asked });
+  return status === 403 || ((status === 429 || status === 503) && /challenges\.cloudflare\.com|captcha/i.test(body)) || /captcha-delivery|challenge-platform\/(?!scripts\/jsd\/)|cf-chl|cf_chl|Just a moment\.\.\.|Attention Required!|Checking your browser|hcaptcha\.com\/captcha|recaptcha\/api2\/bframe|ddos-guard/i.test(body);
+}
 /** As much of a file's bytes as tells whether it is a page. */
 const PEEK = 65536;
+/** `%XX` decoded where it can be; a bare «%» left as it is (decodeURIComponent throws on «100%.ttf»). */
+const safeDecode = (s: string): string => { try { return decodeURIComponent(s); } catch { return s.replace(/(%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } }); } };
 const tag = (b: Uint8Array): string => (b.length >= 4 ? String.fromCharCode(b[0], b[1], b[2], b[3]) : '');
 /** What a file is by its first bytes. */
 export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' | null {
@@ -133,7 +139,7 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
   }
   if (kind !== 'zip') return { result: isChallenge(200, new TextDecoder().decode(bytes.subarray(0, PEEK)), undefined, 'picture') ? 'challenge' : 'wrongFont', why: 'notFont' };
   // (A zip: its list read, every name checked before anything is taken.)
-  const Z = await import('../../ipa/zip'); const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
+  const Z = await import('./zip'); const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
   let entries: Awaited<ReturnType<typeof Z.zipEntries>>; try { entries = await Z.zipEntries(blob); } catch { return { result: 'failed', why: 'archive' }; }
   if (entries.length > MAX_ENTRIES) return { result: 'failed', why: 'archive' };
   for (const e of entries) { const n = e.name.replace(/\\/g, '/'); if (n.startsWith('/') || /^[a-z]:/i.test(n) || n.split('/').includes('..') || n.includes('\0')) return { result: 'failed', why: 'archivePath' }; }

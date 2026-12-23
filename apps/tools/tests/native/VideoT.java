@@ -97,6 +97,26 @@ public class VideoT {
       && g.ask("a", "1", t) == -1 && g.ask("a", "2", t) == 0 && g.limited("a", "1", t, t + 1, "429") == t + 1 + 5 * min && g.ask("a", "2", t + 1 + 5 * min) == -1 && g.through("a", "2", t + 2 + 5 * min) && g.ask("a", "1", t + 3 + 5 * min) == -1 && g.ask("a", "3", t + 3 + 5 * min) == -1, "");
   }
   /** What a video leaves behind: the cases of kt-core's videofiles.rs, and the runs that tell them. */
+  /** The archive of what was downloaded: a name once, titles whole, one taken off, never without end. */
+  static void archive(File root) throws Exception {
+    File f = new File(root, "video-archive.txt"); KtVideoArchive.finished(f, "youtube:abc", "A\ttitle\nof two lines"); KtVideoArchive.finished(f, "vimeo:1", "عنوان"); KtVideoArchive.finished(f, "youtube:abc", "Again"); KtVideoArchive.finished(f, " ", "x");
+    try (java.io.FileOutputStream o = new java.io.FileOutputStream(f, true)) { o.write("cut sho".getBytes()); }
+    java.util.function.Supplier<String> k = () -> { StringBuilder b = new StringBuilder(); for (KtVideoArchive.Entry e : KtVideoArchive.all(f)) b.append(e.key).append('=').append(e.title).append(';'); return b.toString(); };
+    ok("the archive: a name once, where it was written last", k.get().equals("vimeo:1=عنوان;youtube:abc=Again;"), k.get());
+    KtVideoArchive.add(f, l2(new KtVideoArchive.Entry("x:1", 5, "Old"), new KtVideoArchive.Entry("x:1", 6, "Old"))); KtVideoArchive.remove(f, l("vimeo:1")); ok("…carried over and taken off", k.get().equals("youtube:abc=Again;x:1=Old;"), k.get());
+    List<KtVideoArchive.Entry> many = new ArrayList<>(); for (int i = 0; i < KtVideoArchive.MAX + 5; i++) many.add(new KtVideoArchive.Entry("s:" + i, i, "")); KtVideoArchive.add(f, many); ok("…never without end", KtVideoArchive.all(f).size() == KtVideoArchive.MAX && KtVideoArchive.all(f).get(0).key.equals("s:5"), KtVideoArchive.all(f).size()); KtVideoArchive.clear(f); ok("…and cleared", KtVideoArchive.all(f).isEmpty(), "");
+  }
+  @SafeVarargs static <T> List<T> l2(T... x) { return new ArrayList<>(Arrays.asList(x)); }
+  /** Rolling captions: the cases both platforms share, and a file. */
+  static void captions() throws Exception {
+    int n = 0; for (String line : java.nio.file.Files.readAllLines(new File(System.getProperty("cases"), "captions-cases.txt").toPath())) { if (line.trim().isEmpty() || line.startsWith("#")) continue; String[] p = line.split(" \\| "); n++;
+      List<KtCaptions.Cue> got = KtCaptions.unroll(cueList(p[0])); String want = p[1].trim().equals("=") ? "null" : String.valueOf(cueList(p[1])); if (!String.valueOf(got).equals(want)) ok("captions " + p[0], false, got + " / " + want); }
+    ok("the shared cases of rolling captions", n >= 5, n);
+    String t = "1\n00:00:00,000 --> 00:00:01,000\none\n\n2\n00:00:01,000 --> 00:00:02,000\none\ntwo\n\n3\n00:00:02,000 --> 00:00:03,000\ntwo\nthree\n\n4\n00:00:03,000 --> 00:00:04,500\nthree\nfour\n", r = KtCaptions.cleanSrt(t);
+    ok("…a whole .srt", "1\n00:00:00,000 --> 00:00:01,000\none\n\n2\n00:00:01,000 --> 00:00:02,000\ntwo\n\n3\n00:00:02,000 --> 00:00:03,000\nthree\n\n4\n00:00:03,000 --> 00:00:04,500\nfour\n\n".equals(r), r);
+    ok("…one that does not roll is left alone", KtCaptions.cleanSrt("not one") == null, "");
+  }
+  static List<KtCaptions.Cue> cueList(String s) { List<KtCaptions.Cue> out = new ArrayList<>(); for (String c : s.split(" ; ")) { String x = c.trim(); int i = x.indexOf(':'); String[] t = x.substring(0, i).split("-"); List<String> ls = new ArrayList<>(); for (String y : x.substring(i + 1).split(" / ")) ls.add(y.replace('_', ' ')); out.add(new KtCaptions.Cue(Long.parseLong(t[0]), Long.parseLong(t[1]), ls)); } return out; }
   static void files(android.content.Context ctx, File root) throws Exception {
     File d = new File(root, "Kurokawa"); d.mkdirs();
     ok("a file in its list's folder is named with it", KtVideoFiles.rel(d, d.getPath() + "/قائمة/03 - T.mp4").equals("قائمة/03 - T.mp4") && KtVideoFiles.rel(d, d.getPath() + "2/T.mp4").equals("T.mp4") && KtVideoFiles.rel(d, d.getPath() + "/../x").equals("x"), "");
@@ -217,7 +237,7 @@ public class VideoT {
     java.util.concurrent.atomic.AtomicInteger went = new java.util.concurrent.atomic.AtomicInteger(); before = YoutubeDL.ran.size(); Thread[] two = new Thread[2];
     for (int i = 0; i < 2; i++) { final String n = "p" + i; two[i] = new Thread(() -> { try { KtVideo.run(ctx, n, "https://www.youtube.com/watch?v=" + n, dir, new JSONObject(), (d, t, s, f, det) -> {}); went.incrementAndGet(); } catch (Exception e) { System.out.println("     " + n + ": " + e); } }); two[i].start(); Thread.sleep(50); } for (Thread t : two) t.join();
     ok("two failing together: both tried again with the newer one", went.get() == 2 && YoutubeDL.ran.size() == before + 4 && "2099.02.01".equals(KtYtdlp.versionOf(y)), went + " " + (YoutubeDL.ran.size() - before));
-    keeper(ctx, y, dir); next();
+    keeper(ctx, y, dir); next(); archive(root); captions();
     ok("older or not, number by number", KtYtdlp.older("2026.9.30", "2026.10.1") && !KtYtdlp.older("2026.12.12", "2026.12.12") && KtYtdlp.older("2026.12.12", "2026.12.12.1"), "");
     files(ctx, root);
     if (a.length > 0) ok("a real yt-dlp file's version read", KtYtdlp.versionOf(new File(a[0])) != null, a[0]);

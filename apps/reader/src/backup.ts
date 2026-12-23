@@ -46,7 +46,7 @@ export interface Manifest {
 }
 export const BACKUP_VERSION = 2;
 
-const LOCAL_KEYS = ['kr.lang', 'kr.dir', 'kr.sort', 'kr.translateTo'];
+const LOCAL_KEYS = ['kr.lang', 'kr.dir', 'kr.sort', 'kr.translateTo', 'kr.fontFind', 'kr.fontChoices'];
 /** The largest app icon a backup carries (characters of its data URL: about 2.2 MB of PNG; the app's own crop makes
  *  a 512 px PNG of a few hundred kilobytes). */
 export const ICON_CAP = 3 * 1024 * 1024;

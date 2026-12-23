@@ -83,6 +83,7 @@ const signal = () => new AbortController().signal;
   same('the magazines and the house', [w.magazines, w.publishers], [['月刊こもれび', '週刊あさぎり', 'あさぎりWeb'], ['青磁社']]); same('its Chinese name and synopsis, as they are written there', [w.titles.find((t) => t.from === 'bg' && t.lang === 'zh')?.text, w.synopses[0]?.lang.slice(0, 2), w.synopses[0]?.from], ['纸灯笼之町', 'zh', 'bg']); same('… what readers tag it with is not made its own', w.tags ?? [], []);
   clear(); let cov = await M.coversOf(w, { net: {} }); same('covers: the volumes no catalogue has, asked for nothing new', [cov.covers.filter((x) => x.from === 'bg').map((x) => x.volume).join(), S.asked.filter((o) => o.url.includes('bgm.tv')).length, cov.covers.find((x) => x.volume === '1').lang, cov.covers[0].full.startsWith('https:')], ['1,2,3,4,5,6,7,8', 0, 'ja', true]);
   { const x = M.coverSet(M.inSet(await M.moreCovers(w, new Set(), {}))); same('… and in the covers page they are eight pictures of eight volumes', [x.covers.length, new Set(x.covers.map((y) => y.id)).size, x.covers[0].volume, x.covers[0].from], [8, 8, '1', 'bg']); }
+  same('a picture of chapter 142 is no volume 142', M.volumesIn([{ volume: '10', kind: 'front' }, { volume: '142', kind: 'chapter' }, { volume: '2', kind: 'front' }, { volume: '2', kind: 'back' }, { volume: null, kind: 'front' }]), ['2', '10']);
   same('… and nobody is asked when every volume is there', (await M.moreCovers(w, new Set(['1', '2', '3', '4', '5', '6', '7', '8']))).length, 0);
 
   { // A series that still runs: Bangumi has no count of its volumes, and gives twenty entries at a time.
@@ -114,6 +115,15 @@ const signal = () => new AbortController().signal;
   let p = await open('mb:11265'); same('AniList and MangaDex both away: the page is drawn before a database is asked', [p.at.drawn > 0, p.at.side], [true, 0]); same('… and has its magazine, house, days and names', [p.last.work.magazines, p.last.work.publishers, p.last.work.began, p.last.work.titles.some((x) => x.lang === 'fr')], [['Shounen Rival'], ['Kodansha'], '2008-10-04', true]); ok('… its maker is found in his own letters', p.last.facts.some((f) => f.authorsAlt?.includes('坂本憲司郎')), p.last.facts.map((f) => f.from)); p.stop.abort();
   clear(); S.off = true; p = await open('mb:11265', { for: 700 }); same('opened again without any network: it is all still there', [p.last.work.magazines, p.last.work.titles.some((x) => x.lang === 'fr')], [['Shounen Rival'], true]); ok('… from the first drawing on', !!p.seen[0].work.magazines?.length, p.seen[0].work.magazines); p.stop.abort(); S.off = false;
   M = await start(); globalThis.__meta.clear(); clear(); p = await open('mb:11265', { more: false, for: 500 }); same('a list that opens a work for something else asks no database', side(), 0); for (const h of Object.keys(S.mode)) delete S.mode[h];
+
+  { // MangaDex answers a name with the work and with a fan's explicit one-shot of the same name.
+    M = await start(); globalThis.__meta.clear(); clear(); M.setMangaPrefs({ adult: false }); const tag = (name) => ({ id: name, type: 'tag', attributes: { name: { en: name }, group: 'format' } });
+    const entry = (n, rating, by, o = {}) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, type: 'manga', attributes: { title: { 'ja-ro': 'Buster Keel!' }, altTitles: [{ ja: 'BUSTER KEEL!' }], originalLanguage: 'ja', contentRating: rating, status: 'completed', year: 2008, tags: [], links: {}, ...o }, relationships: [{ id: `a${n}`, type: 'author', attributes: { name: by } }] });
+    const list = [entry(1, 'safe', 'Sakamoto Kenshirou', { links: { al: '41027' } }), entry(2, 'pornographic', 'Somebody Else', { year: 2010, tags: [tag('Doujinshi'), tag('Oneshot')] })];
+    S.mode['api.mangadex.org'] = (u) => (u.pathname === '/manga' ? json({ result: 'ok', data: list, total: 2 }) : null); S.mode['graphql.anilist.co'] = () => json({ data: { Page: { media: [D.keel.al] } } });
+    p = await open('al:41027', { more: false, for: 50 }); const w = p.last.work; same('a fan\'s explicit one-shot of the same name: the original stays with 18+ off', [w.ids.md, !!w.adult, M.mayShow({ ...w, mine: true }, 'library')], [[list[0].id], false, true]);
+    same('… and the one-shot itself is known to be for adults', M.mayShow({ key: `md:${list[1].id}`, ids: { md: [list[1].id] }, titles: [], editions: [], sourceRefs: [] }, 'library'), false); p.stop.abort(); for (const h of Object.keys(S.mode)) delete S.mode[h];
+  }
 
   /* ---------- what they say of its age ---------- */
   const says = (name, facts) => { const x = pool(lantern(), facts); return { adult: !!x.work()?.adult, off: M.shown(x.p.works(), 'browse').length, name }; }; M.setMangaPrefs({ adult: false }); const kn = M.knownOf(pool(lantern()).work(), [lantern()]);

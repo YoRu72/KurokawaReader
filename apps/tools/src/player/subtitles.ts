@@ -367,8 +367,9 @@ export function subtitlesPart(c: SubsCtx) {
   // (The main Arabic font: which face is here read at once — the plain lines follow —, and fetched ahead in the
   // background at the first player open, never blocking playback.)
   void import('./subFont').then((SF) => SF.refreshPlaceholder()).then(() => { if (!c.gone() && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); } }).catch(() => undefined);
+  let seasonTimer = 0;
   // (The next episode's fonts, a while into this one: read and fetched in the background, never over mobile data.)
-  if (src.localPath || src.task) window.setTimeout(() => { if (c.gone() || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force') return; const l = src.playlist ?? []; const i = l.findIndex((x) => x.url === src.url); void import('./fontNet/season').then((m) => m.fontsAhead({ path: src.localPath, name: src.name, next: i >= 0 ? l[i + 1]?.localPath : undefined, task: src.task }, { gone: c.gone })).catch(() => undefined); }, 20000);
+  if (src.localPath || src.task) seasonTimer = window.setTimeout(() => { if (c.gone() || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force') return; const l = src.playlist ?? []; const i = l.findIndex((x) => x.url === src.url); void import('./fontNet/season').then((m) => m.fontsAhead({ path: src.localPath, name: src.name, next: i >= 0 ? l[i + 1]?.localPath : undefined, task: src.task }, { gone: c.gone })).catch(() => undefined); }, 20000);
   if (!phAhead && getPrefs().subFontAutoGet !== false) { phAhead = true; window.setTimeout(() => { if (getPrefs().subFontAutoGet !== false) void import('./placeholderFont').then((m) => m.ensurePlaceholder({ ahead: true })).catch(() => undefined); }, 1500); }
   function cycleSub() { byHand(); if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) { showChose(nx); flashText(nx.name); } }
   /* ---------- S1: which subtitle comes on by itself (subPick.ts), the show's memory (showMem.ts) ---------- */
@@ -1584,13 +1585,13 @@ export function subtitlesPart(c: SubsCtx) {
       const res = autoState.res!; if (!res.cands.length) { box.append(h('p', { class: 'src' }, t('noResults'))); return box; }
       box.append(...res.cands.slice(0, 30).map((x) => h('button', { type: 'button', class: 'dest-row kt-auto-row' + (res.applied?.r === x.r ? ' on' : ''), onclick: async () => {
         close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { if (x.r.exact) autoSynced.add(tr.id); byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
-      } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, ...(x.r.exact ? [h('span', { class: 'chip small sub-badge exact' }, t('subsExactFile'))] : []), h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
+      } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, ...(x.r.exact ? [h('span', { class: 'kt-exact exact' }, t('subsExactFile'))] : []), [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
     }
     return box;
   }
   return {
     /** (0.26.7) The window listeners let go when the player closes (a closed player is never kept alive by them). */
-    dispose(): void { window.removeEventListener('kt-fetched-subs', onFetchedSubs); window.removeEventListener('kt-subsprefs', onSubsPrefs); window.removeEventListener('kt-subauto', onAutoOn); window.clearTimeout(secondTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
+    dispose(): void { window.removeEventListener('kt-fetched-subs', onFetchedSubs); window.removeEventListener('kt-subsprefs', onSubsPrefs); window.removeEventListener('kt-subauto', onAutoOn); window.clearTimeout(secondTimer); window.clearTimeout(seasonTimer); pop?.dispose(); pop = null; liftWatch.disconnect(); window.removeEventListener('kt-fonts-ready', onFontsReady); releaseOnline?.(); releaseOnline = null; stopRetry?.(); stopRetry = null; },
     get tracks() { return tracks; }, get current() { return current; }, get secondary() { return secondary; }, get ass() { return ass; }, get packFonts() { return packFonts; }, get fontReport() { return fontReport; }, fontCtx: () => fontCtx(current),
     get subDelay() { return subDelay; }, set subDelay(v: number) { subDelay = v; }, get subScale() { return subScale; }, speedNow, setTiming,
     /** The remembered timing at the start: put back at once only when it names no subtitle (an older memory). */

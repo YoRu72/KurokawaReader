@@ -24,7 +24,7 @@ export interface Check {
   run(c: { by: By; signal: AbortSignal; conn: Conn }): Promise<Ran>;
 }
 interface Kept { begun?: number; ended?: number; how?: Ended; why?: string; found?: number; /** in a row */ fails?: number; /** the last one that went well */ good?: number }
-export interface CheckState extends Kept { id: CheckId; running: boolean; every: number; next?: number; waits?: Waits }
+export interface CheckState extends Kept { id: CheckId; running: boolean; every: number; next?: number; waits?: Waits; /** When it was last asked, by whatever door. */ last?: number }
 
 const KEY = 'kt.tmp.checks', ORDER: readonly CheckId[] = ['manga', 'episodes', 'lists', 'hooks', 'live', 'app', 'video', 'repos'];
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN;
@@ -106,7 +106,7 @@ export function poke(): void { if (line) again = true; else arm(); say(); }
 export function wake(): void { look('wake'); }
 export function states(): CheckState[] {
   const now = T.now(), net = T.conn();
-  return ORDER.flatMap((id) => { const c = list.get(id); if (!c) return []; const k = stateOf(c, now), on = running.has(id), d = on ? null : dueAt(c, k, now, opened), w = d === null ? undefined : waitsFor(needsOf(c), net); return [{ ...k, id, running: on, every: c.every(), ...(d !== null ? { next: Math.max(d, now) } : {}), ...(w ? { waits: w } : {}) }]; });
+  return ORDER.flatMap((id) => { const c = list.get(id); if (!c) return []; const k = stateOf(c, now), on = running.has(id), d = on ? null : dueAt(c, k, now, opened), w = d === null ? undefined : waitsFor(needsOf(c), net), last = Math.min(now, c.last?.() ?? 0); return [{ ...k, id, running: on, every: c.every(), ...(last ? { last } : {}), ...(d !== null ? { next: Math.max(d, now) } : {}), ...(w ? { waits: w } : {}) }]; });
 }
 export function onChecks(f: () => void): () => void { heard.add(f); return () => { heard.delete(f); }; }
 

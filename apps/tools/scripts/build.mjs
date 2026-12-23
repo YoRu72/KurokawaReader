@@ -35,10 +35,13 @@ async function preload() {
   const assets = path.join(dist, 'assets'); const seen = new Set(); const order = [];
   const visit = async (file) => { if (seen.has(file)) return; seen.add(file); let src = ''; try { src = await fs.readFile(path.join(assets, file), 'utf8'); } catch { return; } for (const m of src.matchAll(/(?:^|[;}\s])import(?:[^"'()]*?from)?\s*["'](\.\/[^"']+\.js)["']/g)) await visit(m[1].slice(2)); if (file !== 'app.js') order.push(file); };
   await visit('app.js');
+  // (The themes beside the main one are no part of the start; the page's own script asks for them early when one is chosen.)
+  const start = order.length; const themes = (await fs.readdir(assets)).find((f) => /^chunk-themes-\w+\.js$/.test(f)); if (themes) await visit(themes);
+  const early = order.splice(start).map((f) => `'${f}'`).join(', '); if (!themes || !early) throw new Error('the themes file is not where index.html asks for it');
   const fonts = (await fs.readdir(path.join(assets, 'fonts')).catch(() => [])).filter((f) => /^(Inter|Sultan-Medium)-/.test(f) && f.endsWith('.woff2'));
   const tags = [...order.map((f) => `  <link rel="modulepreload" href="assets/${f}" />`), ...fonts.map((f) => `  <link rel="preload" href="assets/fonts/${f}" as="font" type="font/woff2" crossorigin />`)].join('\n');
   const html = path.join(dist, 'index.html');
-  await fs.writeFile(html, (await fs.readFile(html, 'utf8')).replace('  <link rel="stylesheet" href="assets/app.css" />', `  <link rel="stylesheet" href="assets/app.css" />\n${tags}`));
+  await fs.writeFile(html, (await fs.readFile(html, 'utf8')).replace("'%THEMES%'", early).replace('  <link rel="stylesheet" href="assets/app.css" />', `  <link rel="stylesheet" href="assets/app.css" />\n${tags}`));
 }
 async function sw() {
   // (The scene engine's wasm is left out: fetched only when a scene is chosen, on a computer, not cached for offline.

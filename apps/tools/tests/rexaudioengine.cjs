@@ -126,6 +126,6 @@ const fakeMpv = (props = {}) => { const log = []; return { log, props, set: (k, 
   const need = ['audioChannelsAll', 'audioChannelsMono', 'audioChannelsSwap', 'audioAddFile', 'audioAdded', 'audioAddFailed', 'setAsDefault', 'audioDelayDefaultSet', 'syncAssist', 'syncAssistHint', 'syncHeard', 'syncSpotted', 'debandNone', 'debandCpu', 'debandGpu', 'deband_debandIterations', 'deband_debandGrain', 'a4kOff', 'a4kLight', 'a4kBalanced', 'a4kHigh', 'a4kTooBig', 'hdrTone', 'hdrGamut', 'hdrTone_reinhard', 'hdrGamut_jedypod', 'mpvProfile', 'mpvProfile_low_latency', 'decVulkan', 'codecsTitle', 'codecsHwOnly', 'inputConf', 'inputConfHintPc', 'luaOn', 'luaRun', 'luaOffNext', 'shGroupHintPhone'];
   const missing = langs.flatMap(([l, s]) => need.filter((k) => !new RegExp(`[{ ,]${k}: "`).test(s)).map((k) => `${l}:${k}`));
   ok('every new string in en, ar, ja, ko and zh', missing.length === 0, missing);
-  ok('no credit or mention of the other player in the strings', !langs.some(([, s]) => /REX|mpvex/i.test(s.slice(s.indexOf('Audio menu and mpv engine options')))));
+  ok('no credit or mention of the other player in the strings', !langs.some(([, s]) => [...s.matchAll(/"((?:[^"\\]|\\.)*)"/g)].some((m) => /\brex\b|mpvex/i.test(m[1]))));
   console.log(fails ? `${fails} FAILED` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

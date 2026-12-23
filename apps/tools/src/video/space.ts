@@ -1,6 +1,6 @@
 // The room a video download needs, compared with what is free before it is added: its streams, the joined file beside
 // them until they are deleted — for one video at a time —, and a little for the rest.
-import { h, icon, openSheet } from '../ui/dom';
+import { h, openSheet } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { freeSpaceAt } from '../archives';
 
@@ -20,7 +20,7 @@ export async function roomFor(picks: readonly Sized[], dir: string): Promise<boo
     let done = false; const end = (v: boolean) => { if (done) return; done = true; resolve(v); sh.close(); };
     const sh = openSheet(t('failFull'), t('cancel'), { stack: true, onClose: () => end(false) });
     sh.el.dataset.act = 'no-room';
-    sh.body.append(h('p', null, icon('storage'), ' ', t('vNoRoomBody', { need: formatBytes(need), free: formatBytes(free) })));
+    sh.body.append(h('p', null, t('vNoRoomBody', { need: formatBytes(need), free: formatBytes(free) })));
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'add-anyway', onclick: () => end(true) }, t('vAddAnyway')));
   });
 }

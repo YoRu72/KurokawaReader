@@ -29,7 +29,7 @@ function makeFont(family, o = {}) {
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
   global.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }; global.dispatchEvent = () => true;
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from './normalise'; export * as St from './store'; export * as Sx from './stats'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from '../../../../../shared/font-ts/normalise'; export * as St from './store'; export * as Sx from '../../../../../shared/font-ts/stats'; export { familyNames } from '../fonts'; export { libassNames } from '../../../../../shared/font-ts/fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
 
   // ---- made-up sources: `/find?q=<name>` → {name, files}; a host's answers, delays and failures set per case

@@ -2,6 +2,7 @@
 // first; another only stands in when that one fails or falls behind. Of sources as good as each other those are taken that
 // watch many works already: so a few lists of «what came out last» (latest.ts) cover a large library.
 // Nothing here asks, waits or keeps anything.
+import { press } from './bell';
 import type { EngineSource } from './engine';
 import type { WorkInfo } from './known';
 import { langMatch, langTag, UNKNOWN } from './lang';
@@ -55,7 +56,7 @@ export function placesOf(c: Pick<Candidate, 'work' | 'entry' | 'info'>, langs: r
   const seen = new Set<string>(); const list = c.work.sourceRefs.filter((r) => { const k = `${r.sourceId}|${r.url}`; const s = o.sources.get(r.sourceId); if (seen.has(k) || !s?.supported || o.off?.includes(r.sourceId) || (o.rests?.[r.sourceId] ?? 0) > o.now) return false; seen.add(k); return true; });
   const speaks = (r: SourceRef): boolean => { const l = o.sources.get(r.sourceId)!.lang; return l === 'all' || l === 'multi' || l === '' || langs.some((x) => langMatch(l, x) > 0); };
   const own = list.filter(speaks); const slow = (f: NonNullable<WorkInfo['from']>[string]): boolean => f.lag !== undefined && f.lag - first > HOW.slower;
-  const score = (r: SourceRef): number => { const f = from[r.sourceId]; return (r.sourceId === last && !(f && slow(f)) ? 8 : 0) + (f ? (f.n ? 2 : -4) + (best && f.top === best ? 3 : 0) - (slow(f) ? 4 : 0) - Math.min(6, 2 * (f.fails ?? 0)) : 4) + (r.edition === 'main' ? 1 : 0); };
+  const score = (r: SourceRef): number => { const f = from[r.sourceId]; return (r.sourceId === last && !(f && slow(f)) ? 8 : 0) + (f ? (f.n ? 2 : -4) + (best && f.top === best ? 3 : 0) - (slow(f) ? 4 : 0) - Math.min(6, 2 * (f.fails ?? 0)) : 4) + (r.edition === 'main' ? 1 : 0) + (c.info.bell === 'official' && press(o.sources.get(r.sourceId)) ? 9 : 0); };
   const pace = (r: SourceRef): number => o.pace?.(o.sources.get(r.sourceId)!) ?? 0;
   // (In parts, each an entry of its own: a source is one place, whatever it has of them.)
   let good = own.length ? own : list; if (inParts(c.work)) { const had = new Set<string>(); good = [...good].sort((a, b) => (b.part ?? 0) - (a.part ?? 0)).filter((r) => !had.has(r.sourceId) && !!had.add(r.sourceId)); }

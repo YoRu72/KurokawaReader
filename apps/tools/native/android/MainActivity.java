@@ -60,7 +60,8 @@ public class MainActivity extends BridgeActivity {
         noteLastExit(getApplicationContext());
         registerPlugin(KtPlugin.class);
         // (Android ended the app in the background and opens it again as it was: the page asks, and goes back to where it was.)
-        revived = savedInstanceState != null;
+        // (Not after the page's own crash: src/ui/restore.ts decides then, so that a page that crashes is not opened over and over.)
+        revived = savedInstanceState != null && !(renderGoneAt > 0 && renderGoneCrash);
         super.onCreate(savedInstanceState);
         if (android.os.Build.VERSION.SDK_INT >= 34) try { backs = new KtBack(this, getBridge().getWebView()); } catch (Throwable ignored) {}
         // The page's renderer ending (a crash or Android reclaiming its memory) would take the whole app with it:

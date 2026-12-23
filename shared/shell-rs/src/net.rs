@@ -527,7 +527,8 @@ fn truthy(v: Option<&Value>) -> bool {
 
 /// kt:http: { url, method?, headers?, body?, bodyBase64?, binary? } → { status, url, headers, body } — redirects
 /// followed, header names lowercased (several of one name joined with «, », as fetch's Headers does), the body as
-/// text, or base64 when `binary`.
+/// text, or base64 when `binary`. `noRedirect`: a 3xx is handed back as it is (the page looks at the next host
+/// itself); `maxBytes`: the body is read only that far, the rest never downloaded (`truncated` says so).
 pub async fn http(o: &Value) -> Result<Value, String> {
     let url = o.get("url").map(as_text).unwrap_or_default();
     let method_text = match o.get("method") {
@@ -535,7 +536,8 @@ pub async fn http(o: &Value) -> Result<Value, String> {
         _ => "GET".to_string(),
     };
     let method = reqwest::Method::from_bytes(method_text.as_bytes()).map_err(|e| e.to_string())?;
-    let mut rb = client()?.request(method, url.as_str());
+    let site = if truthy(o.get("noRedirect")) { client_no_redirect()? } else { client()? };
+    let mut rb = site.request(method, url.as_str());
     // (A budget when the page gives one — the post readers' few seconds —; the client's own limits otherwise.)
     if let Some(ms) = o.get("timeoutMs").and_then(|v| v.as_f64()).filter(|m| *m > 0.0) {
         rb = rb.timeout(Duration::from_millis(ms.min(600_000.0) as u64));
@@ -556,7 +558,7 @@ pub async fn http(o: &Value) -> Result<Value, String> {
             }
         }
     }
-    let resp = rb.send().await.map_err(|e| e.to_string())?;
+    let mut resp = rb.send().await.map_err(|e| e.to_string())?;
     let status: u16 = resp.status().as_u16();
     let final_url: String = resp.url().to_string();
     let mut headers: Map<String, Value> = Map::new();
@@ -569,15 +571,34 @@ pub async fn http(o: &Value) -> Result<Value, String> {
         };
         headers.insert(key, Value::String(joined));
     }
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+    let cap = o.get("maxBytes").and_then(|v| v.as_f64()).filter(|m| *m > 0.0).map(|m| m as usize);
+    let mut truncated = false;
+    let bytes: Vec<u8> = match cap {
+        None => resp.bytes().await.map_err(|e| e.to_string())?.to_vec(),
+        Some(cap) => {
+            let mut kept: Vec<u8> = Vec::new();
+            while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+                let room = cap - kept.len();
+                if chunk.len() > room {
+                    kept.extend_from_slice(&chunk[..room]);
+                    truncated = true;
+                    break;
+                }
+                kept.extend_from_slice(&chunk);
+            }
+            kept
+        }
+    };
     let body = if truthy(o.get("binary")) {
         util::b64_encode(&bytes)
     } else {
         String::from_utf8_lossy(&bytes).into_owned()
     };
-    Ok(
-        json!({ "status": status, "url": final_url, "headers": Value::Object(headers), "body": body }),
-    )
+    let mut out = json!({ "status": status, "url": final_url, "headers": Value::Object(headers), "body": body });
+    if truncated {
+        out["truncated"] = Value::Bool(true);
+    }
+    Ok(out)
 }
 
 /// Tools' kt:checkUpdate: the newest tools-v* release that is not a draft (Tools' releases are all pre-releases),

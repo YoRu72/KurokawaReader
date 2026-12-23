@@ -2,7 +2,7 @@
 // (one line there), read by the Fonts page's «Needed». Small, kept on this device only (outside backups), nothing in
 // incognito. Pure but for the storage; tests/fontspagelogic.cjs.
 import { normName, type FontReport } from '../player/fontResolve';
-import { isBlocked } from '../player/fontNet/normalise';
+import { isBlocked } from '../../../../shared/font-ts/normalise';
 
 export interface AskedBy { /** The show's name, or the file's when it has none. */ title: string; /** The video, where it is a file here (its season can be looked through). */ path?: string; episode?: number; at: number }
 export interface Asked { name: string; by: AskedBy[]; at: number }

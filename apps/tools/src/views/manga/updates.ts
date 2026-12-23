@@ -17,6 +17,9 @@ import { keysOf } from '../../manga/works';
 import { navigate } from '../../router';
 import { fadeEdges, h, icon, iconButton, onLongPress, openSheet, toast } from '../../ui/dom';
 import { offerUndo } from '../../ui/undo';
+import { states } from '../../check/clock';
+import { near } from '../checksCard';
+import { bellItem } from './bellSheet';
 import { DayList } from './dayList';
 import { actMenu, ago, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
 import { newWorksRow } from './person';
@@ -90,7 +93,7 @@ export function render(host: HTMLElement): () => void {
     actMenu(x.title, [
       { icon: 'play', label: t('mgdReadNamed', { c: chapterName(i.row, x.work) }), run: () => read(x, i) }, { icon: 'library', label: t('mgdOpen'), run: () => openWork(x.work.key, x.work) },
       left.length > 0 && { icon: 'download', label: t('mgdDownload'), end: left.length > 1 ? num(left.length) : undefined, run: () => void download(x, left) },
-      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, ...ageActs(x.work),
+      !!libraryEntry(x.work.key) && { icon: done ? 'undo' : 'check', label: t(done ? 'mgdMarkUnread' : 'mgdMarkRead'), end: (done ? x.items : x.unread).length > 1 ? num((done ? x.items : x.unread).length) : undefined, run: () => mark(x, done ? x.items : x.unread, !done) }, !!libraryEntry(x.work.key) && bellItem(x.work, x.title, infos.get(x.work.key) ?? {}, (i) => { infos = new Map(infos).set(x.work.key, i); }), ...ageActs(x.work),
     ], pc ? e : undefined, top);
   }
 
@@ -124,12 +127,16 @@ export function render(host: HTMLElement): () => void {
     const troubles = s && left.n ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdUnchecked', { n: nManga(left.n) }), left.why ? h('small', null, t(WHY[left.why] ?? 'mgdWhyError')) : null), icon('chevronRight')) : null;
     if (run.running && s) {
       // (First the sites' own lists of what came last, then the works that moved.)
-      const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) })), s.chapters ? h('small', null, t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) })) : null), act('mgdStop', 'close')), h('div', { class: 'mgd-bar' }, h('i', { style: { width: `${Math.round(part * 100)}%` } }))); return;
+      const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; const said = !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) }), found = t(s.chapters ? 'mgdFoundNew' : 'mgdFoundNone', { c: nChapters(s.chapters), n: num(s.chapters) });
+      // (The same card kept while it goes on: the bar moves on, and the focus stays on «Stop».)
+      const old = status.querySelector<HTMLElement>('.mgd-run'); if (old) { old.querySelector('b')!.textContent = said; old.querySelector('small')!.textContent = found; } else status.replaceChildren(h('div', { class: 'mgd-crow mgd-run' }, h('span', { class: 'grow' }, h('b', null, said), h('small', null, found)), act('mgdStop', 'close')), h('div', { class: 'mgd-bar', role: 'progressbar', 'aria-label': t('checking'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
+      const bar = status.querySelector<HTMLElement>('.mgd-bar')!, whole = !lists && !s.total; bar.classList.toggle('whole', whole); if (whole) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(part * 100))); (bar.firstElementChild as HTMLElement).style.width = whole ? '' : `${Math.round(part * 100)}%`; return;
     }
     if (!s) { if (!pc) { status.hidden = true; return; } status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, h('b', null, t('mgdNeverChecked')))), act('mgdCheckNow', 'refresh')); return; }
     const cut = !!s.stopped && s.left.length > 0; const why = s.stopped === 'store' ? t('mlFull') : s.stopped === 'offline' ? t('mgdCutOffline') : s.stopped === 'no-engine' ? t('mgdCutEngine') : t('mgdCut', { n: num(s.done), m: num(s.total) });
     const words = cut ? [h('b', null, why), s.stopped === 'offline' ? h('small', null, t('mgdCutOfflineNote')) : null] : [h(pc ? 'b' : 'span', null, t('mgdChecked', { ago: ago(s.ended ?? s.at) })), h('small', null, s.chapters ? t('mgdFoundNew', { c: nChapters(s.chapters), n: num(s.chapters) }) : t('mgdFoundNone'))];
-    status.classList.toggle('quiet', !cut && !troubles && !pc); status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, ...words), cut && !pc ? act('mgdCheckOn', 'play') : null), ...(pc ? [act(cut ? 'mgdCheckOn' : 'mgdCheckNow', cut ? 'play' : 'refresh')] : []), ...(troubles ? [troubles] : []));
+    status.classList.toggle('quiet', !cut && !troubles && !pc); const next = states().find((x) => x.id === 'manga')?.next; if (!cut && pc && next !== undefined) words.push(h('small', null, t('ckNext', { when: near(Math.max(next, Date.now() + 6e4)) })));
+    status.replaceChildren(h('div', { class: 'mgd-crow' }, h('span', { class: 'grow' }, ...words), cut && !pc ? act('mgdCheckOn', 'play') : null), ...(pc ? [act(cut ? 'mgdCheckOn' : 'mgdCheckNow', cut ? 'play' : 'refresh')] : []), ...(troubles ? [troubles] : []));
   }
   /** (Only extensions that can be named: one for adults is not hinted at while such things are off, one taken off is gone.) */
   const named = (s: RunState | null): Trouble[] => (s?.troubles ?? []).filter((x) => sourceName(x.sourceId));

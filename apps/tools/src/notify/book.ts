@@ -5,7 +5,7 @@ import type { Note } from './rules';
 
 /** `due`: not shown yet (`until`: not before then). `shown`: shown, not looked at. `sys`: it stands among the system's
  *  notifications. */
-export interface Rec { id: string; p: string; n: Note; st: 'due' | 'shown' | 'seen'; at: number; until?: number; /** Put off by hand. */ later?: 1; /** One of its buttons was pressed. */ did?: 1; /** Found by the phone while the app was closed. */ look?: 1; /** What was told of it before, and seen: never told again. */ was?: string[]; sys?: 1 }
+export interface Rec { id: string; p: string; n: Note; st: 'due' | 'shown' | 'seen'; at: number; until?: number; /** Put off by hand. */ later?: 1; /** One of its buttons was pressed. */ did?: 1; /** Found by the phone while the app was closed. */ look?: 1; /** What was told of it before, and seen: never told again. */ was?: string[]; sys?: 1; /** Cleared from the list by hand: kept only so that it is not told again. */ x?: 1 }
 export const KEY = 'kt.tmp.notes'; const RECS = 100, DAYS = 30, ITEMS = 60, WHOLE = 20;
 export interface Kept { get(): string | null; set(v: string): void }
 const ls: Kept = { get: () => localStorage.getItem(KEY), set: (v) => localStorage.setItem(KEY, v) };

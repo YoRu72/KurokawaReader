@@ -102,6 +102,8 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   };
   const shot = (p, name) => p.screenshot({ path: path.join(SHOTS, `p7-${name}-${lang}.png`) });
   const closeSheets = (p) => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
+  // (The note's row is drawn anew a moment after its sheet has closed.)
+  const statusOf = (row) => p.waitForFunction((s) => (document.querySelector(`${s} .note-status`)?.textContent ?? '').split('·').length >= 2, row, { timeout: 8000 }).then(() => true, () => false);
   const sheetGone = (p, sel) => p.waitForSelector(sel, { state: 'detached', timeout: 8000 });
 
   // ================= the phone =================
@@ -184,7 +186,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   const firstId = actId;
   // Edited and sent again: the same activity updated.
   await p.click('.note-row [data-icon="pen"]'); await p.waitForSelector('.note-sheet'); await p.fill('.note-sheet .note-text', 'Calm, warm, funny — and a lovely ending.'); await p.click('.note-save'); await sheetGone(p, '.note-sheet');
-  await p.waitForSelector('.note-row .note-status'); check('changed since it was sent: said', (await p.$eval('.note-row .note-status', (e) => e.textContent)).split('·').length >= 2);
+  check('changed since it was sent: said', await statusOf('.note-row'));
   await p.click('.note-row [data-icon="upload"]'); await p.waitForSelector('.send-sheet .send-preview'); await p.click('.send-go'); await sheetGone(p, '.send-sheet');
   mu = mutations().slice(before); check('sent again: the same activity updated (its id)', mu.length === 2 && mu[1].variables.id === firstId, mu.map((x) => x.variables));
 
@@ -212,7 +214,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   const lim = calls.filter((c) => c.at >= t0 && /SaveTextActivity/.test(c.query));
   check('rate limited: Retry-After waited once, then the wait reported, the text kept', lim.length === 2 && lim[1].at - lim[0].at >= 1000 && /1|١/.test(await p.$eval('.send-status', (e) => e.textContent)), lim.map((x) => x.at - t0));
   await p.waitForSelector('.note-row .note-status.bad'); check('the note row says it was not sent', true);
-  await p.click('.send-go'); await sheetGone(p, '.send-sheet'); check('sent after the wait', !flags.limit && !(await p.$('.note-row .note-status.bad')));
+  await p.click('.send-go'); await sheetGone(p, '.send-sheet'); check('sent after the wait', !flags.limit && await p.waitForSelector('.note-row .note-status.bad', { state: 'detached', timeout: 8000 }).then(() => true, () => false));
 
   // ---- Send cannot be pressed before the sheet knows what it will do (the list check still out) ----
   flags.slowList = 1; const mEarly = mutations().length;
@@ -269,7 +271,7 @@ const mutations = () => calls.filter((c) => /^\s*mutation/.test(c.query));
   const mBefore2 = mutations().length; await p.click('.send-go'); await sheetGone(p, '.send-sheet');
   const set = mal.find((x) => x.set); const got = mal.find((x) => x.get);
   check('MyAnimeList: the comments read, this line put under the user\'s own, sent with the token', got && /my_list_status/.test(decodeURIComponent(got.get)) && set && set.method === 'PATCH' && set.set.comments === 'Mine on MAL\n⟪Ep 2⟫ Calm, warm, funny — and a lovely ending. (8/10)' && set.auth === 'Bearer MAL-ACCESS-1' && mutations().length === mBefore2, { got, set });
-  check('the note says it is on MyAnimeList', (await p.$eval('.note-row:not(.is-review) .note-status', (e) => e.textContent)).split('·').length >= 2);
+  check('the note says it is on MyAnimeList', await statusOf('.note-row:not(.is-review)'));
 
   // ---- deleting: here only, and here and online ----
   await p.click('.note-add-show'); await p.waitForSelector('.note-sheet'); await p.fill('.note-sheet .note-text', 'A note on the whole show.'); await p.click('.note-save'); await sheetGone(p, '.note-sheet');

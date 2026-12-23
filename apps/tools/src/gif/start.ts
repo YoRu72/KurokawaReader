@@ -21,7 +21,7 @@ export function startView(o: StartOptions): HTMLElement {
       iconButton('trash', `${t('delete')}: ${r.name}`, () => { void hideRow(r.id).then((was) => { void drawKept(); if (was) offerUndo(t('gifProjectGone'), async () => { await showRow(was); await drawKept(); }, undefined, { commit: () => dropProject(r.id) }); }); })))));
   };
   const drawFilms = async () => {
-    const vs = await videos(); films.hidden = !vs.length; if (!vs.length) return; const go = (v: Video) => h('button', { type: 'button', class: 'gif-film', onclick: () => o.onVideo(v.path, v.name) }, h('span', { class: 'gif-film-pic' }, tileOf(v)), h('span', { dir: 'auto' }, v.name));
+    const vs = await videos(); films.hidden = !vs.length; if (!vs.length) return; const go = (v: Video) => h('button', { type: 'button', class: 'gif-film', onclick: () => o.onVideo(v.path, v.name) }, h('span', { class: 'gif-film-pic' }, icon('film'), tileOf(v)), h('span', { dir: 'auto' }, v.name));
     films.replaceChildren(h('div', { class: 'gif-sec-h' }, h('h2', null, t('capFromDownloads')), vs.length > 6 ? h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'gif-downloads', onclick: () => { const sh = openSheet(t('capFromDownloads'), t('close')); sh.body.append(h('div', { class: 'dest-list' }, ...vs.slice(0, 300).map((v) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); o.onVideo(v.path, v.name); } }, icon('film'), h('span', { dir: 'auto' }, v.name))))); } }, t('gifAllVideos')) : null), h('div', { class: 'gif-films' }, ...vs.slice(0, 6).map(go)));
   };
   void drawKept(); void drawFilms();

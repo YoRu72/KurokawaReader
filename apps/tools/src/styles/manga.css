@@ -208,6 +208,8 @@ html.pc .manga-view.mgs-sided > .body { width: auto; max-width: none; margin-inl
 .mgs-set .row-btn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
 html.pc .mgs-set .row-btn:hover { background: var(--desk-hover, color-mix(in srgb, var(--md-on-surface) 6%, transparent)); }
 .mgs-set .grow { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+/* (A name in Latin letters stands on the page's own side, over its note.) */
+.mgs-set .grow > :is(span, small) { text-align: left; } [dir='rtl'] .mgs-set .grow > :is(span, small) { text-align: right; }
 .mgs-set .grow > span, .mgs-set .grow > b { font: 500 15px/1.4 var(--font-ui); color: var(--md-on-surface); }
 .mgs-set .grow > small { font: 400 13px/1.45 var(--font-ui); color: var(--md-on-surface-variant); }
 .mgs-set .mgs-chips { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 6px; }

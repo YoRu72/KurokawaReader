@@ -20,10 +20,10 @@ export const CATEGORIES: { id: string; label: keyof Strings; glyph: string; card
   { id: 'languages', label: 'setBandLanguages', glyph: 'languages', cards: ['sublangs'] },
   { id: 'addons', label: 'setBandAddons', glyph: 'puzzle', cards: ['addons', 'anime', 'manga', 'tv', 'video', 'archives', 'models'] },
   { id: 'downloads', label: 'setBandDownloads', glyph: 'download', cards: ['downloads', 'connection', 'browser', 'aria2', 'antivirus'] },
-  { id: 'appearance', label: 'setBandAppearance', glyph: 'palette', cards: ['appearance', 'sounds', 'notifications'] },
+  { id: 'appearance', label: 'setBandAppearance', glyph: 'palette', cards: ['appearance', 'sounds'] },
   { id: 'devices', label: 'setBandDevices', glyph: 'keyboard', cards: ['shortcuts', 'controllers', 'screen', 'battery', 'lan'] },
   { id: 'system', label: 'setBandSystem', glyph: 'sliders', cards: ['window', 'storage', 'privacy', 'advanced'] },
-  { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['updates', 'backup', 'apps'] },
+  { id: 'updates', label: 'setBandUpdates', glyph: 'arrowUpCircle', cards: ['notifications', 'updates', 'backup', 'apps'] },
   { id: 'help', label: 'setBandHelp', glyph: 'help', cards: ['about'] },
 ];
 /** A phone's first page: the bands under small captions, each with a line of what is inside. */

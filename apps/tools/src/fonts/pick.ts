@@ -7,7 +7,7 @@ import { vgrid } from '../ui/vgrid';
 import * as Ch from '../player/fontNet/choices';
 import * as N from '../player/fontNet';
 import type { ShelfFont } from '../player/fontNet/shelf';
-import type { ScriptName } from '../player/fontNet/facts';
+import type { ScriptName } from '../../../../shared/font-ts/facts';
 import { familiesOf, faceOf, kindOf, narrowed, sorted, type Family } from './families';
 import { loadSamples, lineFor, writtenIn, type Samples } from './samples';
 import { faceAttrs, watchFaces, type Faces } from './faces';

@@ -42,6 +42,15 @@ export async function epubOutline(file: Blob, bookId: string): Promise<{ descrip
   return { description: desc, language: pkg.meta.language, toc: raw.map((r) => ({ label: r.label, depth: r.depth })) };
 }
 
+/** A book's style sheets, and its files beside them: what fonts it asks for (src/fontfind/bookfonts.ts). */
+export async function epubStyles(file: Blob, bookId: string): Promise<{ css: { path: string; text: string }[]; read(from: string, ref: string): Promise<Uint8Array | null> }> {
+  const pkg = await cachedPackage(file, bookId); const css: { path: string; text: string }[] = [];
+  for (const i of pkg.manifest.values()) if (/css/i.test(i.type) || /\.css$/i.test(i.href)) { const f = zipFile(pkg.zip, i.href); if (f) css.push({ path: i.href, text: await zipText(f) }); }
+  // (Styles written in the chapters themselves: the first few, which are written alike.)
+  for (const i of pkg.spine.slice(0, 6)) { const f = zipFile(pkg.zip, i.href); const x = f ? await zipText(f) : ''; for (const m of x.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) css.push({ path: i.href, text: m[1] }); }
+  return { css, read: async (from, ref) => { if (/^(https?|blob):/i.test(ref)) return null; if (/^data:/i.test(ref)) return fetch(ref).then(async (r) => new Uint8Array(await r.arrayBuffer())); const f = zipFile(pkg.zip, resolveZipPath(from, ref)); return f ? f.async('uint8array') : null; } };
+}
+
 /** Parse a book's package ahead of time (the library does this for the book most likely to be opened next). */
 export function prewarmEpub(file: Blob, bookId: string): void { void cachedPackage(file, bookId).catch(() => {}); }
 
@@ -302,9 +311,9 @@ async function renderChapter(pkg: Package, item: ManifestItem, section: HTMLElem
     doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach((l) => {
       const path = resolveZipPath(item.href, l.getAttribute('href')!);
       const cf = zipFile(pkg.zip, path);
-      if (cf) parts.push(zipText(cf).then((css) => scopeCss(css, path, `#${section.id}`, pkg, pool)));
+      if (cf) parts.push(zipText(cf).then((css) => scopeCss(css, path, `#${CSS.escape(section.id)}`, pkg, pool)));
     });
-    doc.querySelectorAll('style').forEach((s) => parts.push(scopeCss(s.textContent ?? '', item.href, `#${section.id}`, pkg, pool)));
+    doc.querySelectorAll('style').forEach((s) => parts.push(scopeCss(s.textContent ?? '', item.href, `#${CSS.escape(section.id)}`, pkg, pool)));
     styleText = (await Promise.all(parts)).join('\n');
   }
 

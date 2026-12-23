@@ -27,9 +27,11 @@ class Solving : Shelf(41, "en") {
     fun field() = "cf-turnstile-response"
 }
 
-/** Makes a web page of its own, which nobody sees. */
+/** Makes a web page of its own, which nobody sees, and names a site's check: that check would run there. (A phone loads one
+ *  that makes a page and names none.) */
 class Paging : Shelf(42, "en") {
     override val name = "Paging Shelf"
+    fun asked(page: String) = "captcha" in page
     fun page() = WebView(Injekt.get<Application>())
 }
 

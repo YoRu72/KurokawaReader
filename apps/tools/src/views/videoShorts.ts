@@ -2,7 +2,6 @@
 // one screen at a time; the clip in sight plays there (shortsPlay.ts), or with «Play in the feed» off a tap plays it in the
 // app's player (mpv) with the feed after it as the queue. Loved ones kept, blocked ones left out (and let back in from
 // their list), a clip deleted, the order shuffled again on request.
-import { bottomBarTop } from '../ui/bottomBar';
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { emptyPlace } from '../ui/emptyPlace';
 import { nativePlatform } from '../native';
@@ -12,6 +11,7 @@ import * as L from './vlib';
 import type { Vid, LibPrefs } from './vlib';
 import { feedPlay, type FeedPlay } from './shortsPlay';
 import { keepOrder } from './shortsRules';
+import { bottomBarTop } from '../ui/bottomBar';
 
 type State = { loved: string[]; blocked: string[]; seed: number };
 const KEY = 'kt.videos.shorts';
@@ -71,6 +71,8 @@ export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promis
     }
     play?.watch([...feed.querySelectorAll<HTMLElement>('.vl-short')]);
   }
+  /** One clip taken out of the feed; with the last of those drawn, the feed is drawn again: the next ones, or that none is left. */
+  const takeOut = (el: HTMLElement): void => { el.remove(); if (!feed.querySelector('.vl-short')) { draw(); feed.scrollTop = 0; } };
   const card = (v: Vid, i: number): HTMLElement => {
     const loved = st.loved.includes(v.path);
     const pic = V.thumb(v); pic.classList.add('vl-short-pic');
@@ -80,8 +82,8 @@ export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promis
       h('button', { type: 'button', class: 'vl-short-play', 'aria-label': `${t('play')} ${v.name}`, onclick: () => { if (play) play.tap(el); else full(v.path, 0); } }, pic, h('span', { class: 'vl-short-icon' }, icon('play'))),
       h('div', { class: 'vl-short-side' }, love,
         // (Out of the feed's queue too, and a deleted one out of the library read here: it does not come back on a redraw.)
-        iconButton('eyeOff', t('vlShortsBlock'), () => { const s = state(); s.blocked = [...new Set([v.path, ...s.blocked])]; save(s); items = items.filter((x) => x.path !== v.path); el.remove(); toast(t('vlShortsBlockedToast')); }),
-        ...(V.canJobs() ? [iconButton('trash', t('delete'), () => { play?.hold(); V.deleteSheet([v], () => { items = items.filter((x) => x.path !== v.path); lib = lib.filter((x) => x.path !== v.path); el.remove(); }); })] : []),
+        iconButton('eyeOff', t('vlShortsBlock'), () => { const s = state(); s.blocked = [...new Set([v.path, ...s.blocked])]; save(s); items = items.filter((x) => x.path !== v.path); takeOut(el); toast(t('vlShortsBlockedToast')); }),
+        ...(V.canJobs() ? [iconButton('trash', t('delete'), () => { play?.hold(); V.deleteSheet([v], () => { items = items.filter((x) => x.path !== v.path); lib = lib.filter((x) => x.path !== v.path); takeOut(el); }); })] : []),
         iconButton('info', t('details'), () => void V.mediaInfoSheet(v.path, v.name, v.size))),
       h('div', { class: 'vl-short-text' }, h('b', { dir: 'auto' }, v.name), h('small', { class: 'src' }, [v.duration ? dur(v.duration) : '', L.baseOf(L.dirKey(v))].filter(Boolean).join(' · '))));
     return el;

@@ -105,6 +105,9 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 .nav-menu-sheet .lk-card { margin: 0; }
 .nav-me > .nav-me-av { --sz: 44px; } .nav-me > .grow > b { display: block; font-size: 16px; font-weight: 600; }
 .nav-places .tile-ic { position: relative; inline-size: 56px; block-size: 34px; border-radius: 17px; } .nav-places .dl-n { inset-block-start: -3px; inset-inline-end: 4px; }
+/* (Notices not looked at yet: a dot on «≡», their number at their row in there.) */
+.nav-more .nav-pill { position: relative; } .nl-dot { position: absolute; inset-block-start: 3px; inset-inline-end: 14px; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--md-primary); box-shadow: 0 0 0 2px var(--md-surface-container); }
+.nav-n { flex: none; min-inline-size: 22px; block-size: 22px; padding-inline: 7px; box-sizing: border-box; border-radius: 11px; background: var(--md-primary); color: var(--md-on-primary); font: 700 12px/22px var(--font-ui); text-align: center; }
 :root:root .nav-menu-sheet .nav-menu-go { -webkit-touch-callout: none; user-select: none; }
 :root:root .nav-places > .tile { padding-block: 12px 10px; }
 :root:root .nav-places > .tile.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .nav-places > .tile.on > .tile-name { font-weight: 650; }
@@ -245,6 +248,6 @@ html:not(.pc) .tv-ai-row { flex-wrap: wrap; } html:not(.pc) .tv-ai-btn { flex: 1
 html:not(.pc) :is(.kset-rail-where, .empty > p, .mgs-hero-facts) { text-wrap: balance; }
 /* (Arabic: a Latin name, a version keeps its own direction and stands at the row's start as the words above it do.) */
 [dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b):dir(ltr) { text-align: right; }
-[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .dc-hero-title):dir(ltr) { text-align: right; }
+[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .anime-title, .dc-cont-text > *, .dc-hero-title):dir(ltr) { text-align: right; }
 /* (An empty field of `dir=auto` counts as left-to-right: its hint would stand at the far end.) */
 [dir='rtl'] .search-form > .search-input:placeholder-shown { direction: rtl; }

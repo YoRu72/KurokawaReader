@@ -122,7 +122,7 @@ const file = (name, bytes, size = bytes.length) => ({ name, size, arrayBuffer: a
   await SF.mpvFontRemove('A', 'Mine.ttf', ['Mine']);
   ok('4: on the phone: the font\'s own copy and the subtitle copy it wrote removed; one another font wrote since kept', calls.rm.sort().join('|') === 'Mine.ttf|sub-mine-0.ttf', calls.rm);
   calls.rm.length = 0; await SF.mpvFontRemove('C', 'C.ttf', ['C Face'], ['C Face']);
-  const FSet = await load('src/player/fontSet.ts', {}); const want = ['C.ttf', ...[0, 1, 2, 3].flatMap((r) => [FSet.setFileName(r, 'C Face'), FSet.setFileName(r, 'C Face', true)])];
+  const FSet = await load('../../shared/font-ts/fontSet.ts', {}); const want = ['C.ttf', ...[0, 1, 2, 3].flatMap((r) => [FSet.setFileName(r, 'C Face'), FSet.setFileName(r, 'C Face', true)])];
   ok('4: a family no other font has: its font-set copies (kt-set-…) removed with it', calls.rm.sort().join('|') === want.sort().join('|'), calls.rm);
   calls.rm.length = 0; await SF.mpvFontRemove('Q', null, ['Q']); ok('4: a shared name (null) asks nothing of the plugin', calls.rm.length === 0);
   globalThis.__plug = { fontsPut: globalThis.__plug.fontsPut }; await SF.mpvFontRemove('B2', 'x.ttf', []); ok('4: an older plugin without fontsRemove: nothing thrown', true);

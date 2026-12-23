@@ -4,7 +4,7 @@
 // the computer's window of its own, the phone's web view of its own), asked only to show an address and to say when
 // the user has closed it. Its marker never matches, so only the user closes it. Nothing is evaluated in the page,
 // no header or identity is changed; the page is the site's own and the user passes it himself.
-import type { Net } from './fetcher';
+import type { Net } from '../../../../../shared/font-ts/fetcher';
 
 export async function appNet(): Promise<Net> {
   const { request, header } = await import('../../http');

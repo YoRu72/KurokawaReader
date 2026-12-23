@@ -50,8 +50,8 @@ function make(dir) {
 }
 /** The made-up shell, a phone's or a computer's. */
 function shell({ lang, pc, clips, seed, refuse }) {
-  // (A web view that plays no sound before a touch: headless Chromium never refuses by itself.)
-  if (refuse) { const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { return !this.muted && !navigator.userActivation.hasBeenActive ? Promise.reject(new DOMException('no sound yet', 'NotAllowedError')) : play.call(this); }; }
+  // (A web view that plays no sound before a touch: headless Chromium never refuses by itself, and counts the test's own look into the page as a touch.)
+  if (refuse) { let touched = false; addEventListener('pointerdown', () => { touched = true; }, true); const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { return !this.muted && !touched ? Promise.reject(new DOMException('no sound yet', 'NotAllowedError')) : play.call(this); }; }
   const root = pc ? 'D:\\Clips' : '/sdcard/DCIM/Clips'; const sep = pc ? '\\' : '/'; const now = Date.now();
   if (!localStorage.getItem('kr.lang')) {
     localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player'], playerWith: 'app' }));
@@ -95,14 +95,18 @@ function shell({ lang, pc, clips, seed, refuse }) {
       until: async (f, ms = 9000) => { const end = Date.now() + ms; let s; do { s = await X.now(); if (f(s)) return s; await p.waitForTimeout(80); } while (Date.now() < end); return s; },
       plays: (i) => X.until((s) => s.name === CLIPS[i][0] && /showing/.test(s.cls) && !s.paused),
       feed: () => p.$eval('.vl-shorts', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }),
+      /** How far the clip in sight lies from the feed's top, in px. */
+      off: () => p.$eval('.vl-shorts', (e) => Math.min(...[...e.children].map((c) => Math.abs(c.getBoundingClientRect().top - e.getBoundingClientRect().top)))),
       go: (i) => p.$eval('.vl-shorts', (e, k) => { e.scrollTop = e.clientHeight * k; }, i),
+      /** The clip kept from its end while a slow machine takes its pictures (one video for the whole feed, so once is enough). */
+      loop: (on) => p.$eval('.vl-shorts video', (v, x) => { v.loop = x; }, on),
       seek: (s) => p.$eval('.vl-shorts video', (v, t) => { v.currentTime = t; }, s),
       shot: async (n) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `shorts-${n}-${pc ? 'pc' : 'phone'}-${lang}.png`) }); },
     }; return X;
   };
 
   /* ---- a phone ---- */
-  let X = await open(false, 'en'); let { p } = X; let s = await X.plays(0); const memory = () => p.evaluate(() => localStorage.getItem('kt.player.memory'));
+  let X = await open(false, 'en'); let { p } = X; let s = await X.plays(0); await X.loop(true); const memory = () => p.evaluate(() => localStorage.getItem('kt.player.memory'));
   ok('the clip in sight plays by itself, one video for the whole feed, its still gone after the first frame', s.videos === 1 && s.name === CLIPS[0][0] && !s.paused && Number(s.still) < 1, s);
   ok('an upright clip that loses little fills the feed', s.fit === 'cover', s); ok('its button says Pause', /^Pause /.test(s.label), s.label);
   ok('sound on, still playing', !s.muted && !s.paused && !(await p.isVisible('.vl-live-sound')), s);
@@ -124,7 +128,7 @@ function shell({ lang, pc, clips, seed, refuse }) {
   await p.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); }); s = await X.plays(0); ok('back in front: it plays on', !s.paused && s.src, s);
   // the next clips
   await X.go(1); s = await X.plays(1); ok('swiped: the next clip plays in the same video, shown whole', s.videos === 1 && s.name === CLIPS[1][0] && s.fit === 'contain' && s.t < 2, s); await p.waitForTimeout(500); await X.shot('level');
-  await X.seek(5.6); s = await X.plays(2); ok('at its end the next one plays by itself', s.name === CLIPS[2][0], s);
+  await X.loop(false); await X.seek(5.6); s = await X.plays(2); ok('at its end the next one plays by itself', s.name === CLIPS[2][0], s);
   await p.evaluate(() => { location.hash = '#/settings'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#/videos?tab=shorts'; }); s = await X.plays(2); ok('another place and back: the same clip, playing', s.name === CLIPS[2][0] && s.videos === 1, s);
   ok('no place written into the history', (await memory()) === null || !Object.keys(JSON.parse(await memory())).length, await memory());
   await X.go(3); await p.waitForSelector('.vl-short.cant', { timeout: 8000 }); await p.waitForTimeout(300); const bad = await p.$eval('.vl-short.cant', (e) => ({ name: e.dataset.path, video: !!e.querySelector('video'), icon: getComputedStyle(e.querySelector('.vl-short-icon')).opacity, still: getComputedStyle(e.querySelector('.vl-short-pic')).opacity }));
@@ -141,20 +145,25 @@ function shell({ lang, pc, clips, seed, refuse }) {
   await p.touchscreen.tap(...mid); ok('and a tap opens the full player', !!(await p.waitForSelector('.player-view', { timeout: 8000 }).catch(() => null))); await X.ctx.close();
 
   /* ---- Arabic ---- */
-  X = await open(false, 'ar', true); p = X.p; s = await X.plays(0); ok('sound refused before a touch: it plays muted, with a button for the sound', s.muted && !s.paused && await p.isVisible('.vl-live-sound'), s); await p.waitForTimeout(500); await X.shot('muted');
+  X = await open(false, 'ar', true); p = X.p; s = await X.plays(0); await X.loop(true); ok('sound refused before a touch: it plays muted, with a button for the sound', s.muted && !s.paused && await p.isVisible('.vl-live-sound'), s); await p.waitForTimeout(500); await X.shot('muted');
   await p.click('.vl-live-sound', { timeout: 4000 }).catch((e) => ok('the sound button can be pressed', false, e.message)); await p.waitForTimeout(200); s = await X.now(); ok('pressed: the sound is on, the clip goes on, the button gone', !s.muted && !s.paused && !(await p.isVisible('.vl-live-sound')), s);
   await X.seek(2.4); await p.waitForTimeout(700); const lay = await p.evaluate(() => { const c = document.querySelector('.vl-short.showing').getBoundingClientRect(); const bx = (q) => { const e = document.querySelector(`.vl-short.showing ${q}`).getBoundingClientRect(); return { l: Math.round(e.left - c.left), r: Math.round(c.right - e.right), t: e.top, b: e.bottom }; }; return { fill: getComputedStyle(document.querySelector('.vl-live-bar')).direction, side: bx('.vl-short-side'), text: bx('.vl-short-text'), bar: bx('.vl-live-track') }; });
   ok('Arabic: the bar runs left to right, the clip’s buttons above it and under its name', lay.fill === 'ltr' && lay.side.b <= lay.bar.t && lay.text.b <= lay.side.t, lay); await X.shot('upright'); await p.click('.vl-shorts-head [data-icon="settings"]'); await p.waitForSelector('.vl-opts'); await p.waitForTimeout(500); await X.shot('settings'); await p.keyboard.press('Escape'); await X.go(1); s = await X.plays(1); ok('and stays on for the next clip', !s.muted, s); await p.waitForTimeout(400); await X.shot('level'); await X.go(3); await p.waitForSelector('.vl-short.cant'); await p.waitForTimeout(400); await X.shot('cannot'); await X.ctx.close();
 
   /* ---- a computer ---- */
-  X = await open(true, 'en'); p = X.p; s = await X.plays(0); const c = await X.feed(); ok('a computer: the clip in sight plays, shown whole', s.name === CLIPS[0][0] && s.fit === 'contain', s); await X.seek(2.4); await p.waitForTimeout(600); await X.shot('upright');
-  await p.waitForSelector('.vl-short:nth-child(3) .has-img', { timeout: 8000 }).catch(() => undefined);
-  const st = await p.$eval('.vl-short:nth-child(3) .vl-short-pic img', (e) => { const r = e.getBoundingClientRect(), b = e.closest('.vl-short').getBoundingClientRect(); return { fit: getComputedStyle(e).objectFit, w: r.width - b.width, h: r.height - b.height, y: r.y - b.y }; }).catch((e) => e.message); ok('an upright clip’s still lies where its video will, shown whole', st.fit === 'contain' && Math.abs(st.w) < 1 && Math.abs(st.h) < 1 && Math.abs(st.y) < 1, st);
+  X = await open(true, 'en'); p = X.p; s = await X.plays(0); await X.loop(true); const c = await X.feed(); ok('a computer: the clip in sight plays, shown whole', s.name === CLIPS[0][0] && s.fit === 'contain', s); await X.seek(2.4); await p.waitForTimeout(600); await X.shot('upright');
   await p.mouse.move(c.x + c.w / 2, c.y + c.h / 2); await p.mouse.wheel(0, 100); s = await X.plays(1); ok('one notch of the wheel: the next clip', s.name === CLIPS[1][0], s); await p.waitForTimeout(800); await X.shot('level');
-  await p.keyboard.press('ArrowDown'); s = await X.plays(2); ok('arrow down: the next', s.name === CLIPS[2][0], s); await p.waitForTimeout(800); await p.keyboard.press('ArrowUp'); s = await X.plays(1); ok('arrow up: the one before', s.name === CLIPS[1][0], s);
+  await p.keyboard.press('ArrowDown'); s = await X.plays(2); ok('arrow down: the next', s.name === CLIPS[2][0], s);
+  await p.waitForSelector('.vl-short:nth-child(3) .has-img', { timeout: 8000, state: 'attached' }).catch(() => undefined);
+  const st = await p.$eval('.vl-short:nth-child(3) .vl-short-pic img', (e) => { const r = e.getBoundingClientRect(), b = e.closest('.vl-short').getBoundingClientRect(); return { fit: getComputedStyle(e).objectFit, w: r.width - b.width, h: r.height - b.height, y: r.y - b.y }; }).catch((e) => e.message); ok('an upright clip’s still lies where its video will, shown whole', st.fit === 'contain' && Math.abs(st.w) < 1 && Math.abs(st.h) < 1 && Math.abs(st.y) < 1, st);
+  await p.waitForTimeout(800); await p.keyboard.press('ArrowUp'); s = await X.plays(1); ok('arrow up: the one before', s.name === CLIPS[1][0], s);
+  await X.seek(0.3); await p.evaluate(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true })); document.querySelector('.vl-shorts video').dispatchEvent(new Event('ended')); }); await X.plays(2); await p.waitForTimeout(900); s = await X.now(); ok('arrow down just as the clip ends: the next, not the one after it', s.name === CLIPS[2][0], s); const o1 = await X.off(); ok('and it lies exactly in the feed', o1 < 1, o1);
+  await p.waitForTimeout(100); await p.keyboard.press('ArrowUp'); await X.plays(1);
   await p.keyboard.press(' '); await p.waitForTimeout(150); s = await X.now(); await p.keyboard.press(' '); q = await X.until((z) => !z.paused); ok('Space pauses and goes on', s.paused && !q.paused, { s, q });
-  await X.go(2); await p.waitForTimeout(60); await X.shot('still'); await X.plays(2); await p.waitForTimeout(400); await X.shot('tall'); await p.focus('.vl-short.showing .vl-short-play'); const seen = []; for (let i = 0; i < 9; i++) { seen.push(await p.evaluate(() => { const e = document.activeElement; return e.closest('.vl-short.showing') ? e.getAttribute('data-icon') || e.className : '-'; })); await p.keyboard.press('Tab'); }
-  ok('its buttons are reached by the keyboard: Love, block, details, the player, the bar', ['heart', 'eyeOff', 'info', 'external'].every((k) => seen.includes(k)) && seen.some((k) => /vl-live-bar/.test(k)), seen); await X.shot('keys'); await X.ctx.close();
+  await p.waitForTimeout(900); await X.go(2); await p.waitForTimeout(60); await X.shot('still'); await X.plays(2); await p.waitForTimeout(400); const o2 = await X.off(); ok('a clip jumped to lies exactly in the feed too', o2 < 1, o2); await X.shot('tall'); await p.focus('.vl-short.showing .vl-short-play'); const seen = []; for (let i = 0; i < 9; i++) { seen.push(await p.evaluate(() => { const e = document.activeElement; return e.closest('.vl-short.showing') ? e.getAttribute('data-icon') || e.className : '-'; })); await p.keyboard.press('Tab'); }
+  ok('its buttons are reached by the keyboard: Love, block, details, the player, the bar', ['heart', 'eyeOff', 'info', 'external'].every((k) => seen.includes(k)) && seen.some((k) => /vl-live-bar/.test(k)), seen); await X.shot('keys');
+  while (await p.$('.vl-short')) { await p.$eval('.vl-short [data-icon="eyeOff"]', (b) => b.click()); await p.waitForTimeout(80); }
+  ok('the last clip taken out: said that none is left, never an empty black feed', await p.locator('.vl-shorts .empty').count() === 1 && !(await p.$('.vl-shorts video'))); await X.ctx.close();
 
   ok('no page error', !errors.length, errors); await br.close(); web.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e.stack); process.exit(1); });

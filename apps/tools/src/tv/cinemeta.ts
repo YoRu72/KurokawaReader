@@ -113,16 +113,16 @@ export async function fillIn(ms: TvMeta[], each: (m: TvMeta, i: number) => void,
 }
 
 /** The episodes the catalogue has no picture (or title) for filled from a schedule service — free, no key —, found by the tt id;
- *  true when anything was added. Asked once a session for each series. */
+ *  true when anything was added. Asked once a session for each series — again when it could not be reached. */
 type Still = { season: number; number: number | null; name?: string; image?: { medium?: string; original?: string } | null };
 const stills = new Map<string, Promise<Still[] | null>>();
 async function stillsOf(id: string): Promise<Still[] | null> {
-  const get = async (path: string): Promise<unknown> => { const r = await request(`https://api.tvmaze.com/${path}`, { timeoutMs: scaled(WAIT_MS) }); if (r.status !== 200) throw new Error(`HTTP ${r.status}`); return JSON.parse(r.body); };
-  const sid = (await get(`lookup/shows?imdb=${encodeURIComponent(id)}`) as { id?: number }).id; return sid ? await get(`shows/${sid}/episodes`) as Still[] : null;
+  const get = async (path: string): Promise<unknown> => { const r = await request(`https://api.tvmaze.com/${path}`, { timeoutMs: scaled(WAIT_MS) }); if (r.status === 404) return null; if (r.status !== 200) throw new Error(`HTTP ${r.status}`); return JSON.parse(r.body); };
+  const sid = (await get(`lookup/shows?imdb=${encodeURIComponent(id)}`) as { id?: number } | null)?.id; return sid ? await get(`shows/${sid}/episodes`) as Still[] | null : null;
 }
 export async function fillStills(m: TvMeta): Promise<boolean> {
   const vids = m.videos ?? []; if (m.type !== 'series' || !vids.some((v) => !v.thumbnail)) return false;
-  if (!stills.has(m.id)) stills.set(m.id, stillsOf(m.id).catch(() => null));
+  if (!stills.has(m.id)) stills.set(m.id, stillsOf(m.id).catch(() => { stills.delete(m.id); return null; }));
   const eps = await stills.get(m.id)!; if (!eps) return false;
   const at = new Map(eps.filter((e) => e.number !== null).map((e) => [`${e.season}:${e.number}`, e])); let added = false;
   for (const v of vids) { const e = at.get(`${v.season}:${v.episode}`); if (!e) continue; if (!v.thumbnail && e.image) { v.thumbnail = e.image.medium ?? e.image.original; if (v.thumbnail) added = true; } if (!v.name && e.name) { v.name = e.name; added = true; } }

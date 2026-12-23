@@ -3,8 +3,7 @@
 // source has answered «not found» for the face asked, and never silently: the row says what stands in for it.
 // Arabic faces common in subtitle files that no source had: drawn in the app's own Arabic font (Uthman Taha Naskh,
 // bundled), and the row says so.
-import { isBlocked, normFamily } from './normalise';
-import { UTHMAN_LABEL } from '../fontResolve';
+import { isBlocked, normFamily, UTHMAN_LABEL } from './normalise';
 
 const TWINS: Record<string, string | null> = {
   'Arial': 'Arimo', 'Helvetica': 'Arimo', 'Times New Roman': 'Tinos', 'Courier New': 'Cousine',

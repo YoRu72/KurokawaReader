@@ -5,22 +5,26 @@
 // event subtitles.ts already handles; the subtitle track is never switched off). Never awaited by playback. Each
 // family's state is told to subscribers (a function list — no window or document listener is added here). Loaded
 // lazily, with the player; never from a start module.
-import { covers, fetchFrom, fileKind, forLibass, hasLatin, isVariable, probe, verifyDownload, type FetchOutcome, type FetchResult, type Net, type ProbeResult } from './fetcher';
-import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from './queue';
+import { covers, fetchFrom, fileKind, forLibass, hasLatin, isVariable, probe, verifyDownload, type FetchOutcome, type FetchResult, type Net, type ProbeResult } from '../../../../../shared/font-ts/fetcher';
+import { makeQueue, realClock, localKeep, type Clock, type Keep, type Queue } from '../../../../../shared/font-ts/queue';
 import { makeStore, type Store } from './store';
-import { arabicRuns, drawsText, isBlocked, normFamily, missingFor, subsetsFor, subsetsOfFamily, weightOf } from './normalise';
-import { makeStats, type Stats, type SrcStat } from './stats';
-import { aliasesOf } from './aliases';
-import { askNames, letterWeight, STRONG } from './match';
-import { steady } from './steady';
+import './checks';
+import { arabicRuns, drawsText, isBlocked, normFamily, subsetsFor, subsetsOfFamily, weightOf } from '../../../../../shared/font-ts/normalise';
+import { COPIES, orderedSources, plan, scriptsWanted } from '../../../../../shared/font-ts/plan';
+import { makeStats, type Stats, type SrcStat } from '../../../../../shared/font-ts/stats';
+import { aliasesOf } from '../../../../../shared/font-ts/aliases';
+import { askNames, letterWeight, STRONG } from '../../../../../shared/font-ts/match';
+import { steady } from '../../../../../shared/font-ts/steady';
 import { normName } from '../fontResolve';
-import { bundledTwinOf, twinOf } from './twins';
-import { SOURCES } from './sources';
-import type { Script, SourceDef } from './source';
+import { bundledTwinOf, twinOf } from '../../../../../shared/font-ts/twins';
+import { SOURCES } from '../../../../../shared/font-ts/sources';
+import type { SourceDef } from '../../../../../shared/font-ts/source';
 import type { CaughtFile, PageView } from './appNet';
 import { choiceFor, dropLike, isChosen, likeFor, refusalsOf, refuse, refuserOf, setLike, unrefuse, type FontChoice } from './choices';
 import type { LikeCtx, LikeDeps, LikeOffer } from './like';
-import { makeLists, newMemo, remember, samePage, type Lists, type ListStore, type Memo } from './lists';
+import { missingFor } from './missing';
+import { dbListStore } from './listStore';
+import { makeLists, newMemo, remember, samePage, type Lists, type ListStore, type Memo } from '../../../../../shared/font-ts/lists';
 
 export type FontState = 'searching' | 'saved' | 'present' | 'replaced' | 'notFound' | 'needsUser' | 'wrongFont' | 'tooBig' | 'offline' | 'unsupported' | 'failed';
 /** `twin`: the font drawn for it ('replaced'); `by`: whose doing that is — the user's choice (choices.ts), a look-alike
@@ -72,24 +76,8 @@ export async function onlinePrefs(): Promise<OnlinePrefs> {
   const { getSettings } = await import('../../settings'); const o = getSettings().onlineFonts ?? {};
   return { enabled: o.enabled !== false, sources: o.sources ?? [], wifiOnly: o.wifiOnly === true, twins: o.twins !== false, keep: o.keep === true };
 }
+export { orderedSources, plan, scriptsWanted, sourceOrder } from '../../../../../shared/font-ts/plan';
 let prefsNow: OnlinePrefs = { enabled: true, sources: [], wifiOnly: false, twins: true, keep: false };
-/** The user's order with every source defined: one he has never seen (added after he saved his list) goes in at its
- *  built-in place — after the last of his that comes before it there (first if none) — on; never appended after his. */
-export function sourceOrder(saved: { id: string; on?: boolean }[], all: SourceDef[]): { id: string; on: boolean }[] {
-  const ids = all.map((d) => d.id); const out: { id: string; on: boolean }[] = []; const seen = new Set<string>();
-  for (const s of saved) if (ids.includes(s.id) && !seen.has(s.id)) { seen.add(s.id); out.push({ id: s.id, on: s.on !== false }); }
-  ids.forEach((id, i) => { if (seen.has(id)) return; seen.add(id); let at = 0; out.forEach((x, j) => { if (ids.indexOf(x.id) < i) at = j + 1; }); out.splice(at, 0, { id, on: true }); });
-  return out;
-}
-/** The sources to ask, in the user's order (sourceOrder); those he turned off left out. A source whose files are split
- *  per script is asked after every other: a whole file is taken first wherever one exists. */
-export function orderedSources(p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[]): SourceDef[] {
-  const byId = new Map(all.map((s) => [s.id, s]));
-  const out = sourceOrder(p.sources, all).filter((s) => s.on).map((s) => byId.get(s.id)!);
-  const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
-  return [...out.filter((d) => !split(d)), ...out.filter(split)];
-}
-
 const defaults = (): Deps => ({
   net: async () => (await import('./appNet')).appNet(),
   clock: realClock, keep: localKeep, store: makeStore(), sources: SOURCES,
@@ -126,7 +114,7 @@ export const sourceDefs = (): SourceDef[] => D().sources;
 const Q = (): Queue => (queue ??= makeQueue(D().clock, D().keep));
 const S = (): Stats => (stats ??= makeStats(D().clock, D().keep));
 let lists: Lists | null = null; let memo: Memo = newMemo();
-const L = (): Lists => (lists ??= makeLists({ defs: () => D().sources, origins: () => D().origins, clock: D().clock, store: D().listStore }));
+const L = (): Lists => (lists ??= makeLists({ defs: () => D().sources, origins: () => D().origins, clock: D().clock, store: D().listStore ?? dbListStore }));
 /** The network every ask goes through: each host's turn (queue.ts), and nothing asked twice (lists.ts). */
 const line = async (): Promise<(fresh?: boolean) => Net> => remember(Q().gate(await D().net()), D().clock, L(), memo);
 /** What the search page and the trying of a font share with the engine (search.ts, tryout.ts). */
@@ -161,55 +149,6 @@ export async function testSource(id: string): Promise<{ result: ProbeResult; ms:
   const ms = Math.max(0, d.clock.now() - t); S().tested(id, r, ms); return { result: r, ms };
 }
 
-/* ---------- the plan: which sources, in what order, for one family ---------- */
-const SUB_SCRIPT: Record<string, Script> = { arabic: 'arabic', japanese: 'cjk', korean: 'cjk', 'chinese-simplified': 'cjk', cyrillic: 'cyrillic', greek: 'greek', hebrew: 'hebrew', thai: 'thai' };
-/** The scripts a family is wanted for: those of its lines (beyond Latin) and of its own name's letters. */
-export function scriptsWanted(family: string, subsets?: string[]): Set<Script> {
-  const w = new Set<Script>(); for (const x of subsets ?? []) if (SUB_SCRIPT[x]) w.add(SUB_SCRIPT[x]);
-  if (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(family)) w.add('cjk'); if (/[\u0600-\u06ff\u0750-\u077f]/.test(family)) w.add('arabic');
-  if (/[\u0400-\u04ff]/.test(family)) w.add('cyrillic'); if (/[\u0370-\u03ff]/.test(family)) w.add('greek'); if (/[\u0590-\u05ff]/.test(family)) w.add('hebrew'); if (/[\u0e00-\u0e7f]/.test(family)) w.add('thai');
-  return w;
-}
-/** A source that cannot have the name (its first address is none, by the name, its family alone, or another name). */
-function cannotHave(def: SourceDef, family: string): boolean {
-  if (def.kind !== 'index') return false;
-  try { return [...askNames(family), ...aliasesOf(family)].every((n) => !def.direct?.(n) && def.first(n) === null); } catch { return false; }
-}
-/** A source of the wanted script itself, not a catalogue of every script. */
-const madeFor = (d: SourceDef, want: Set<Script>): boolean => !!want.size && !!d.scripts?.length && !d.scripts.includes('all') && d.scripts.some((x) => x !== 'latin' && want.has(x));
-/** Copies of one catalogue asked for a font before the rest of them are taken to lack it too. */
-const COPIES = 2;
-/**
- * The sources to ask for one family, in order: those on (the user's order), less those that cannot have the name, rest
- * after failing, or said in the last 12 hours that they lack it (`force`: those asked again); those for the family's
- * scripts first (a catalogue of every script among them), Latin-only ones next, those of other scripts last; within
- * that — a source made for the script right after the first catalogue: a face named by an Arabic or a Japanese foundry
- * is on none of the open catalogues, and thirty of those would use up the search's time before it — by how often each had the font and how fast (stats.ts — the user's order as the prior, so it stands while
- * nothing is known); a source of split files last whatever the order.
- */
-export function plan(family: string, subsets: string[] | undefined, p: Pick<OnlinePrefs, 'sources'>, all: SourceDef[], st: Pick<Stats, 'resting' | 'lacks' | 'score'>, force: boolean, says?: Lists['says']): { ask: SourceDef[]; resting: SourceDef[]; /** What the kept lists say: a source has it, or those with a list lack it. */ known?: 'has' | 'lacks' } {
-  const on = orderedSources(p, all); const key = normFamily(family); const want = scriptsWanted(family, subsets);
-  const tier = (d: SourceDef): number => {
-    const sc = d.scripts ?? []; if (!sc.length || sc.includes('all')) return 0;
-    if (want.size) return [...want].some((w) => sc.includes(w)) ? 0 : sc.includes('latin') ? 1 : 2;
-    return sc.includes('latin') ? 0 : 2;
-  };
-  const resting: SourceDef[] = []; const ask: { d: SourceDef; t: number; s: number; i: number }[] = [];
-  // (The lists kept on the device: a source whose list has the name first, one whose list lacks it not asked — but one
-  // copy of a catalogue, which may hold a family newer than the list; the user's «again» asks them all the same.)
-  let known: 'has' | 'lacks' | undefined; const copy = new Set<string>();
-  on.forEach((d, i) => {
-    if (cannotHave(d, family) || (!force && st.lacks(d.id, key))) return;
-    const say = says?.(d, family) ?? null; if (say === 'has' || (say && !known)) known = say; if (d.table) known = 'has';
-    if (say === 'lacks' && !force) { if (!d.copyOf || copy.has(d.copyOf)) return; copy.add(d.copyOf); }
-    if (st.resting(d.id)) { resting.push(d); return; }
-    const s = st.score(d.id, 1 - (0.5 * i) / Math.max(1, on.length)) + (say === 'has' ? 2 : 0); const t = d.table || say === 'has' ? 0 : tier(d);
-    ask.push({ d, t, s: d.table ? 2 : t === 0 && madeFor(d, want) ? Math.max(s, Math.min(s + 0.3, 0.995)) : s, i });
-  });
-  const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
-  ask.sort((a, b) => Number(split(a.d)) - Number(split(b.d)) || a.t - b.t || b.s - a.s || a.i - b.i);
-  return { ask: ask.map((x) => x.d), resting, ...(known ? { known } : {}) };
-}
 export const _queue = (): Queue => Q();
 
 /* ---------- states and their listeners ---------- */
@@ -451,7 +390,7 @@ async function fromHere(family: string, subsets: string[] | undefined, weak: boo
   // (Only what can be renamed: a collection or a web font would be stored again as it is, and asked for again without end.)
   const pick = n.files.filter((b) => /^(ttf|otf)$/.test(fileKind(b) ?? '') && covers(b, subsets)); if (!pick.length) return null;
   const w = weightOf(family) ?? letterWeight(family);
-  if (w && !weak) { const { faceStyle } = await import('../fontSet'); if (!pick.some((b) => Math.abs((faceStyle(b)?.weight ?? 400) - w) <= 100)) return null; }
+  if (w && !weak) { const { faceStyle } = await import('../../../../../shared/font-ts/fontSet'); if (!pick.some((b) => Math.abs((faceStyle(b)?.weight ?? 400) - w) <= 100)) return null; }
   const files = forLibass(pick.map((bytes, i) => ({ name: `near${i}.ttf`, bytes })), family);
   const s = await d.store.save(files, { family, source: 'app' }).catch(() => null); if ((s?.state !== 'saved' && s?.state !== 'present') || !(await d.store.has(family))) return null;
   await dropLike(family); tell({ family, state: 'present', tried: [] }); return { state: 'present', fresh: true };
@@ -487,7 +426,7 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
     // another face of the same family — and sized to its line box as the player's own set does (fontSet.ts).)
     let files = r.files ?? []; let arabicIn: string | undefined;
     if (subsets?.includes('arabic') && files.length && !files.some((f) => covers(f.bytes, ['arabic']))) {
-      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 900, italic: false }) : null;
+      const ab = await d.arabicBytes().catch(() => null); const S = ab ? await import('../../../../../shared/font-ts/fontSet') : null; const c = ab && S ? S.intoSet(ab, 0, family.trim(), (() => { const box = files[0] ? S.lineBox(files[0].bytes) : null; return box ? { scale: 1 / S.LATIN_BESIDE_UTHMAN, box } : undefined; })(), { weight: 900, italic: false }) : null;
       if (c) { files = [...files, { name: S!.setFileName(9, `${family}-arabic`), bytes: c }]; arabicIn = (await d.scriptFace(true).catch(() => '')) || undefined; }
     }
     const s = await d.store.save(files, { family, source: def.id }).catch(() => ({ state: 'failed' as const, ids: [] }));

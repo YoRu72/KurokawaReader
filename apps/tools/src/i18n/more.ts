@@ -1,6 +1,6 @@
 // Dates and counted nouns, each language's way, and small questions about a text or the device: the part of i18n no first
 // screen needs. Imported through «i18n» (i18n/index.ts).
-import { t, getLang, localDigits, digitsPref, dateLocale, itemsPlain } from './core';
+import { t, getLang, localDigits, dateLocale, digitsPref, itemsPlain, DATE_LOCALE } from './core';
 
 /** The calendar dates are written in (read from the saved settings, so this file needs nothing of settings.ts). */
 export function calendarPref(): 'gregory' | 'hijri' | 'both' {

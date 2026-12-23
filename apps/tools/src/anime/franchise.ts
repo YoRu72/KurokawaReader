@@ -42,7 +42,7 @@ export function dedupeFranchises<A extends Anime>(list: A[], first = false): A[]
 
 /* ---------- sequels and prequels ---------- */
 export interface Relation { id: number; name: string; year?: number; format?: string; cover?: string; kind: 'prequel' | 'sequel'; upcoming: boolean }
-export interface RawEdge { relationType?: string | null; node?: { id: number; format?: string | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: { english?: string | null; romaji?: string | null; userPreferred?: string | null; native?: string | null } | null; coverImage?: { large?: string | null } | null } | null }
+export interface RawEdge { relationType?: string | null; node?: { id: number; format?: string | null; episodes?: number | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: { english?: string | null; romaji?: string | null; userPreferred?: string | null; native?: string | null } | null; coverImage?: { large?: string | null } | null } | null }
 export const MAX_RELATIONS = 20;
 /** The walk itself, over any way of reading a show's relation edges: away from the show by SEQUEL and PREQUEL edges
  *  (films left out), each step's direction kept, so a prequel's prequel is a prequel. Prequels newest first, then
@@ -69,7 +69,7 @@ export async function walkRelations(rootId: number, edgesOf: (id: number) => Pro
   return out.slice(0, MAX_RELATIONS).sort((a, b) => (a.kind !== b.kind ? (a.kind === 'prequel' ? -1 : 1) : a.kind === 'prequel' ? (b.year ?? 0) - (a.year ?? 0) : (a.year ?? 0) - (b.year ?? 0)));
 }
 /* ---------- asked of AniList ---------- */
-const NODE = 'id type format status seasonYear startDate { year } title { english romaji userPreferred native } coverImage { large }';
+const NODE = 'id type format episodes status seasonYear startDate { year } title { english romaji userPreferred native } coverImage { large }';
 const EDGES = `query ($ids: [Int]) { Page(perPage: 25) { media(id_in: $ids, type: ANIME) { id relations { edges { relationType(version: 2) node { ${NODE} relations { edges { relationType(version: 2) node { ${NODE} } } } } } } } } }`;
 /** (What was read in this session, by the seasons of a page and by the search's best match alike.) */
 export const readShows: Known = new Map();

@@ -326,7 +326,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     requestAnimationFrame(() => {
       if (!o.live()) return;
       let root: HTMLElement | null = body; while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
-      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); if (o.live()) f(); } }, { root, rootMargin: '600px 0px' });
+      const io = new IntersectionObserver((es) => { if (es.some((x) => x.isIntersecting)) { io.disconnect(); if (o.live()) f(); } }, { root, rootMargin: '500px 0px' });
       io.observe(el); o.signal.addEventListener('abort', () => io.disconnect(), { once: true });
     });
   };

@@ -5,7 +5,7 @@
 const { makeFont, ARABIC, load, checks, bytes } = require('./fontfake.cjs');
 (async () => {
   const { ok, end } = checks();
-  const M = await load("export * from './index'; export * as C from './choices'; export * as Lk from './like'; export * as St from './store'; export * as FR from '../fontResolve'; export { withChoices, picksOf } from '../fontSources'; export { familyNames } from '../fonts'; export { libassNames, asFamily } from '../fontSet'; export { faceKey } from './sfnt';");
+  const M = await load("export * from './index'; export * as C from './choices'; export * as Lk from './like'; export * as St from './store'; export * as FR from '../fontResolve'; export { withChoices, picksOf } from '../fontSources'; export { familyNames } from '../fonts'; export { libassNames, asFamily } from '../../../../../shared/font-ts/fontSet'; export { faceKey } from '../../../../../shared/font-ts/sfnt';");
   const told = []; M.C._after(async (a) => { told.push(a); });
   // ---- the stub: fonts by name, at one source or two
   let web = {}; let asked = []; const host = (id) => `${id}.example`;

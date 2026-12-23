@@ -190,7 +190,7 @@ class Engine(
     // ---- repositories
 
     fun repos(refresh: Boolean): List<WireRepo> {
-        if (refresh) index.refresh(force = true) else if (index.isEmpty()) index.refresh()
+        if (refresh) { store.lookAgain(); index.refresh(force = true) } else if (index.isEmpty()) index.refresh()
         val all = index.states()
         val holders = HashMap<String, Int>()
         all.forEach { r -> r.list.mapTo(HashSet()) { it.pkg }.forEach { holders.merge(it, 1, Int::plus) } }

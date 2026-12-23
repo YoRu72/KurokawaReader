@@ -10,7 +10,7 @@ import { adultOn } from '../../manga/policy';
 import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { setPrivateSource, sourcesPrivate } from '../../manga/private';
 import { passedAt } from '../../manga/siteCheck';
-import { cap, face, fact, faultBlock, iso, langName, langsText, some, styles, switchRow, tellRepos, waitBlock, whyText } from './extUi';
+import { cap, face, fact, faultBlock, iso, langName, langsText, some, styles, switchRow, tellRepos, waitBlock, whyOfFault, whyText } from './extUi';
 import { forgetSite, openSite } from './sitePage';
 
 const sourceLang = (s: EngineSource): string => { const l = langTag(s.lang); return l === UNKNOWN ? t('mangaExtMany') : langName(l, true); };
@@ -64,7 +64,7 @@ function settingsBlock(e: Extension): HTMLElement {
   el.append(h('div', { class: 'mx-prefs-head' }, h('h4', null, t('settings')), have.length > 1 ? pickButton(t('settings'), have.map((s) => [s.id, same ? sourceLang(s) : s.name] as [string, string]), at.id, (id) => { at = have.find((s) => s.id === id)!; void load(); }, t('close')) : null), box);
   async function load(): Promise<void> {
     const id = at.id; box.replaceChildren(waitBlock(t('loading')));
-    try { const list = await mangaEngine()!.prefs(id); if (at.id !== id) return; box.replaceChildren(...list.map((p) => prefRow(id, p, e.ownServer))); if (!list.length && have.length < 2) el.hidden = true; } catch (x) { const why = (x as { kind?: string }).kind; if (at.id === id) box.replaceChildren(faultBlock(why === 'untrusted' ? whyText(why) : t('mangaExtSetFailed'), () => void load())); }
+    try { const list = await mangaEngine()!.prefs(id); if (at.id !== id) return; box.replaceChildren(...list.map((p) => prefRow(id, p, e.ownServer))); if (!list.length && have.length < 2) el.hidden = true; } catch (x) { const why = whyOfFault(x); if (at.id === id) box.replaceChildren(faultBlock(why ? whyText(why) : t('mangaExtSetFailed'), () => void load())); }
   }
   void load(); return el;
 }

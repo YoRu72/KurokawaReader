@@ -68,7 +68,7 @@ export function openPage(p: string): void { const under = routerInternals.stack.
 let one: Teller | null = null;
 export function teller(): Teller {
   return (one ??= new Teller(new Book(), {
-    now: () => Date.now(), profile: activeId, prefs: notePrefs, here, looking, page: message, open: (p) => (p === '#recent' ? void import('../views/alertsManager').then((m) => m.alertsSheet()).catch(() => undefined) : openPage(p)),
+    now: () => Date.now(), profile: activeId, prefs: notePrefs, here, looking, page: message, open: (p) => (p === '#recent' ? void import('../views/noticesList').then((m) => m.noticesList()).catch(() => undefined) : openPage(p)),
     system: (b) => out().show(b).catch((e) => console.warn('notice', e)), away: (ids) => out().gone(ids).catch(() => undefined), ...(out().later ? { later: (l) => out().later!(l) } : {}),
     act: async (a, n) => (await import('./acts')).act(a, n), timer: (f, ms) => window.setTimeout(f, ms), untimer: (i) => window.clearTimeout(i),
   }));
@@ -78,7 +78,10 @@ export const tell = (n: Note | readonly Note[]): Promise<void> => Promise.all([l
 export const gone = (kind: Kind, key?: string, items?: ReadonlySet<string>): Promise<void> => teller().gone(kind, key, items);
 /** What is told of a kind and not looked at yet. */
 export const unseen = (kind?: Kind): Rec[] => teller().book.of(activeId()).filter((r) => r.st !== 'seen' && (!kind || r.n.kind === kind));
-export const told = (): Rec[] => teller().book.of(activeId()).filter((r) => r.n.kind !== 'test' && !(r.st === 'due' && !r.until));
+export const told = (): Rec[] => teller().book.of(activeId()).filter((r) => r.n.kind !== 'test' && !r.x && !(r.st === 'due' && !r.until));
+/** Not looked at yet, of those in the list. */
+export const fresh = (): Rec[] => told().filter((r) => r.st === 'shown');
+export const clear = (ids: readonly string[]): Promise<Rec[]> => teller().clear(ids), restore = (was: readonly Rec[]): Promise<void> => teller().restore(was);
 export const textFor = (r: Rec): string => textOf(r.n);
 export const onTold = (f: () => void): (() => void) => teller().book.on(f);
 /** The list behind the bell was looked at: what stands in it needs no notice any more. */
@@ -131,6 +134,7 @@ export function startNotify(): void {
   const others = T.book.drop((r) => r.p !== me && (r.sys === 1 || r.st === 'due')).filter((r) => r.sys).map((r) => r.id);
   void (async () => { if (others.length) await o.gone([...others, ...['chapters.sum', 'episodes.sum']]); await found(); const r = await o.take(); if (r.shown.length) T.shownAway(r.shown); if (r.away.length) await T.swiped(r.away); await loadRest().catch(() => undefined); pressed(r.taps.filter((x) => !(x.act === 'later' && r.shown.includes(x.id)))); await T.flush(); })().catch((e) => console.warn('notices', e));
   let adult = !!getSettings().animeAdult; onSettingsChange(() => { const now = !!getSettings().animeAdult; if (adult && !now) void T.forget((x) => !!x.n.adult && x.n.kind === 'episodes'); adult = now; });
+  void import('../views/noticesBadge').then((m) => m.noticesBadge()).catch(() => undefined);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { acc = null; void found().then(() => T.flush()); old(); } });
   // (Chapters told and not read: watched, so that a read one leaves its notice.)
   if (unseen('chapters').length) void import('../views/manga/updateNotice').then((m) => m.followRead()).catch(() => undefined);
