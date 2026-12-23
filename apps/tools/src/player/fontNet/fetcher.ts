@@ -2,7 +2,8 @@
 // through the injectable `Net` (tests answer it with a local stub server). Only the font's name is sent. Every hop is
 // on the source's own hosts: a redirect elsewhere is refused before it is followed. A check page («prove you are a
 // person») ends the attempt at once — nothing is retried, no header changed. The file is verified: its first bytes
-// (TrueType, OpenType, a collection; WOFF/WOFF2 are 'unsupported', not converted), its size, then its own name table
+// (TrueType, OpenType, a collection; a web font — WOFF, WOFF2 — turned back into the plain file it was made from,
+// webfont.ts), its size, then its own name table
 // must say the family asked for. A zip is opened in place (src/ipa/zip.ts: stored and deflated entries through the
 // browser's DecompressionStream): only font files inside are read; a path that climbs out (`..`, absolute) rejects
 // the whole archive; archives inside are never opened.
@@ -111,8 +112,8 @@ function gradeOf(b: Uint8Array, family: string, o: VerifyOpts): number {
 async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: VerifyOpts): Promise<FetchOutcome> {
   if (isBlocked(family)) return { result: 'notFound' };
   if (bytes.length > o.maxBytes) return { result: 'tooBig' };
-  const kind = fileKind(bytes);
-  if (kind === 'woff') return { result: 'unsupported', why: 'woff' };
+  let kind = fileKind(bytes);
+  if (kind === 'woff') { const plain = await (await import('./webfont')).toSfnt(bytes, o.maxBytes); if (!plain) return { result: 'unsupported', why: 'woff' }; bytes = plain; kind = fileKind(plain); fileUrl = fileUrl.replace(/\.woff2?(?=$|[?#])/i, `.${kind ?? 'ttf'}`); }
   if (kind === 'ttf' || kind === 'otf' || kind === 'ttc') {
     if (!gradeOf(bytes, family, o)) return { result: 'wrongFont' };
     const base = decodeURIComponent(fileUrl.split(/[?#]/)[0].split('/').pop() ?? '').replace(/[^\w.-]+/g, '_') || 'font';
@@ -126,15 +127,17 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
   for (const e of entries) { const n = e.name.replace(/\\/g, '/'); if (n.startsWith('/') || /^[a-z]:/i.test(n) || n.split('/').includes('..') || n.includes('\0')) return { result: 'failed', why: 'archivePath' }; }
   const files: FetchFile[] = []; let big = false, woff = false, other = false; let top = 0;
   const more = new Map<string, FetchFile[]>(); const others = (o.others?.() ?? []).filter((x) => !isBlocked(x) && normFamily(x) !== normFamily(family));
+  // (Its web copies are opened only when it holds no plain font: most archives have both, and the plain ones are the same.)
+  const plain = entries.some((e) => FONT_NAME.test(e.name) && !e.name.endsWith('/'));
   for (const e of entries) {
     if (e.name.endsWith('/') || NESTED.test(e.name)) continue;
-    if (WOFF_NAME.test(e.name)) { woff = true; continue; }
-    if (!FONT_NAME.test(e.name)) continue;
+    const web = WOFF_NAME.test(e.name); if (web) { woff = true; if (plain) continue; } else if (!FONT_NAME.test(e.name)) continue;
     if (e.usize > o.maxBytes) { big = true; continue; }
     let b: Uint8Array; try { b = await Z.zipRead(blob, e, o.maxBytes + 1); } catch { continue; }
+    if (web) { const p = await (await import('./webfont')).toSfnt(b, o.maxBytes); if (!p) continue; b = p; }
     if (b.length > o.maxBytes) { big = true; continue; }
     const k = fileKind(b); if (k !== 'ttf' && k !== 'otf' && k !== 'ttc') continue;
-    const file = { name: (e.name.split('/').pop() ?? 'font.ttf').replace(/[^\w.-]+/g, '_'), bytes: b }; const g = gradeOf(b, family, o);
+    const file = { name: (e.name.split('/').pop() ?? 'font.ttf').replace(/\.woff2?$/i, `.${k}`).replace(/[^\w.-]+/g, '_'), bytes: b }; const g = gradeOf(b, family, o);
     if (!g) { other = true; for (const x of others) if (matchScore(x, o.familyNames(b)[0] ?? '') >= STRONG) more.set(x, [...(more.get(x) ?? []), file]); continue; }
     // (Several families alike in one archive: the nearest name's faces only.)
     if (g < top - 0.001) continue; if (g > top + 0.001) { files.length = 0; top = g; }
@@ -205,7 +208,7 @@ const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((y): y is st
 
 /** The files to take from an entry's `variants` (weight → style → subset → url → format): weights 400 and 700 when
  *  there (else the one nearest 400), styles normal and italic when there, the subsets needed (else the entry's default
- *  one) with latin — TrueType addresses only, in that order. */
+ *  one) with latin, in that order — the TrueType address, else the web copy's (webfont.ts opens it). */
 export function pickCatalogueFiles(entry: unknown, need?: string[], prefer?: number | null): { weight: number; style: string; subset: string; url: string }[] {
   if (!isObj(entry) || !isObj(entry.variants)) return [];
   const v = entry.variants;
@@ -224,7 +227,7 @@ export function pickCatalogueFiles(entry: unknown, need?: string[], prefer?: num
       let subs = want.filter((s) => isObj(bySub[s]));
       // (None of the subsets needed: the entry's default one, so the family is still there.)
       if (!subs.length && def && isObj(bySub[def])) subs = [def];
-      for (const sub of subs) { const u = (bySub[sub] as Obj).url; const ttf = isObj(u) ? u.ttf : undefined; if (typeof ttf === 'string' && ttf) out.push({ weight: w, style, subset: sub, url: ttf }); }
+      for (const sub of subs) { const u = (bySub[sub] as Obj).url; const at = isObj(u) ? [u.ttf, u.woff2, u.woff].find((x): x is string => typeof x === 'string' && !!x) : undefined; if (at) out.push({ weight: w, style, subset: sub, url: at }); }
     }
   }
   return out;
@@ -261,7 +264,7 @@ async function fetchCatalogue(def: CatalogueSourceDef, family: string, query: st
     if (!b.ok) { if (b.out.result === 'offline') return { ...b.out, host }; seen.add(b.out.result); continue; }
     if (b.r.status !== 200) { seen.add('failed'); continue; }
     if (b.r.bytes.length > room) { if (room < o.maxBytes) break; seen.add('tooBig'); continue; }
-    if (fileKind(b.r.bytes) !== 'ttf' && fileKind(b.r.bytes) !== 'otf') { seen.add(fileKind(b.r.bytes) === 'woff' ? 'unsupported' : 'wrongFont'); continue; }
+    if (!['ttf', 'otf', 'woff'].includes(fileKind(b.r.bytes) ?? '')) { seen.add('wrongFont'); continue; }
     const v = await verifyDownload(b.r.bytes, b.url, family, o);
     if (v.result !== 'saved' || !v.files?.length) { seen.add(v.result); continue; }
     const id = String(hit.id).replace(/[^\w.-]+/g, '_');

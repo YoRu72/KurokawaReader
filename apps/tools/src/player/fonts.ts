@@ -76,8 +76,14 @@ export async function afterRemoval(x: FontEntry): Promise<boolean> {
 /** Font files added to the app (fontAdd.ts: a file that is not a font, too big, or past the batch's room refused; one
  *  already here reported as there; a name taken given a free one); how many were added. */
 export async function addFonts(files: File[]): Promise<number> { return (await addFontsReport(files)).added.length; }
+/** A web font (WOFF, WOFF2) kept as the plain file it was made from, with its own names and drawn by every player
+ *  (fontNet/webfont.ts); any other file, or one that cannot be opened, as it is. */
+async function plainFile(f: File): Promise<File> {
+  if (!/\.woff2?$/i.test(f.name) || f.size > FONT_FILE_MAX) return f; const p = await (await import('./fontNet/webfont')).toSfnt(new Uint8Array(await f.arrayBuffer()), FONT_FILE_MAX).catch(() => null);
+  return p ? new File([p as Uint8Array<ArrayBuffer>], f.name.replace(/\.woff2?$/i, p[0] === 0x4f ? '.otf' : '.ttf'), { type: 'font/ttf' }) : f;
+}
 export async function addFontsReport(files: File[]): Promise<AddReport> {
-  const lib = await stored();
+  const lib = await stored(); files = await Promise.all(files.map(plainFile));
   const r = await addFontFiles(files, lib, {
     bytesOf: async (id) => { const b = await db.getFile(`font:${id}`); return b ? new Uint8Array(await b.arrayBuffer()) : null; },
     save: (id, b) => db.putFile(`font:${id}`, new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })), newId: uid,
@@ -136,7 +142,7 @@ export async function folderFonts(dir = getSettings().playerFontsDir ?? '', onEa
     if (signal?.aborted) throw new DOMException('cancelled', 'AbortError');
     const h = had.get(f.path);
     if (h && h.size === f.size && h.mtime === f.mtime) out.push(h);
-    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && !/\.woff2?$/i.test(name) && f.size < 60 << 20) { const b = await readLocal(f.path); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
+    else { const name = f.path.split(/[\\/]/).pop() ?? f.path; let fam: string[] = known?.get(f.path) ?? []; if (!known?.has(f.path) && f.size < 60 << 20) { let b = await readLocal(f.path); if (b && /\.woff2?$/i.test(name)) b = await (await import('./fontNet/webfont')).toSfnt(b); if (b) fam = familyNames(b); } out.push({ ...f, families: fam.length ? fam : byFileName(name) }); }
     onEach?.(++i, files.length);
     if (i % 16 === 0) await new Promise((r) => setTimeout(r, 0));
   }

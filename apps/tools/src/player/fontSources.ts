@@ -81,8 +81,15 @@ let cjkHere = false;
 export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (!cjkHere) cjkHere = ((await cjkBytes(dirNow).catch(() => null))?.length ?? 0) > 1000; return cjkHere; }
 /** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference. */
 const inAss = new Map<string, Uint8Array>();
-/** A font's bytes by its reference. */
+/** A font's bytes by its reference; a web font (WOFF, WOFF2) as the plain file it was made from, which is what every
+ *  drawer can read (fontNet/webfont.ts, loaded only for one). */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
+  const b = await rawBytes(ref); if (!b || b.length < 12 || b[0] !== 0x77 || b[1] !== 0x4f || b[2] !== 0x46) return b;
+  const had = plainOf.get(ref); if (had?.from === b.length) return had.bytes;
+  const p = await (await import('./fontNet/webfont')).toSfnt(b); if (!p) return b; if (plainOf.size > 5) plainOf.delete([...plainOf.keys()][0]); plainOf.set(ref, { from: b.length, bytes: p }); return p;
+}
+const plainOf = new Map<string, { from: number; bytes: Uint8Array }>();
+async function rawBytes(ref: string): Promise<Uint8Array | null> {
   if (ref.startsWith('assfont:')) return inAss.get(ref) ?? null;
   if (ref === 'cjk') return cjkBytes().catch(() => null);
   if (ref === BUNDLED_REF) return bundledFileBytes().catch(() => null);

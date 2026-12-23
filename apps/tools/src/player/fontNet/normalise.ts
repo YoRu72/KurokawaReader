@@ -25,10 +25,12 @@ export function normFamily(name: string): string {
   }
   return w.join('');
 }
-/** Families the user never wants fetched, kept or offered as a stand-in (each by the start of its normalised name). */
+/** Families the user never wants fetched, kept or offered as a stand-in (each by the start of a word of its name). */
 const NEVER = ['amiri'];
-/** Whether a family is one of those: never asked of any source, a file naming it never kept. */
-export const isBlocked = (name: string): boolean => { const n = normFamily(name); return !!n && NEVER.some((x) => n.startsWith(x)); };
+const NEVER_AR = /^(ال)?[اأ]ميري/;
+/** Whether a family is one of those, whatever stands before the name (a foundry's mark, «خط»…) and in Arabic letters
+ *  too: never asked of any source, never offered, a file naming it never kept. */
+export const isBlocked = (name: string): boolean => { const n = normFamily(name); return !!n && (NEVER.some((x) => n.startsWith(x)) || words(name).some((w) => NEVER.some((x) => w.startsWith(x)) || NEVER_AR.test(w))); };
 /** Whether two names are the same family once normalised. */
 export const sameFamily = (a: string, b: string): boolean => { const x = normFamily(a); return !!x && x === normFamily(b); };
 

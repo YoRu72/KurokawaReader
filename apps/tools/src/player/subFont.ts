@@ -84,16 +84,16 @@ function fontHost(): { put(name: string, b: Uint8Array): Promise<string>; remove
   return null;
 }
 /** A family's font file: the app's Uthman, the app's Latin font, one added to the app or one of the reader's font
- *  folder (not WOFF, which libass cannot read); its file name. null when it is none of them. */
+ *  folder (a web font as the plain file it was made from); its file name. null when it is none of them. */
 async function familyFile(fam: string): Promise<{ name: string; bytes: Uint8Array } | null> {
   const k = fam.toLowerCase(); const FS = await import('./fontSources');
   if (k === UTHMAN_SUB_FONT.toLowerCase()) return { name: 'uthman.ttf', bytes: await FS.bundledFileBytes() };
   const { LATIN_DEFAULT } = await import('./subFallback'); if (k === LATIN_DEFAULT.toLowerCase()) return { name: 'latin.ttf', bytes: await FS.latinFileBytes() };
   const F = await import('./fonts'); const f = (await F.library()).find((x) => x.families.some((n) => n.toLowerCase() === k));
-  if (f) { const blob = await db.getFile(`font:${f.id}`); const b = blob ? new Uint8Array(await blob.arrayBuffer()) : null; return b && !isWoff(b) ? { name: (await import('./fontAdd')).mpvName(f.file), bytes: b } : null; }
+  if (f) { const b = await FS.fontBytes(`db:${f.id}`); return b && !isWoff(b) ? { name: (await import('./fontAdd')).mpvName(f.file).replace(/\.woff2?$/i, '.ttf'), bytes: b } : null; }
   const g = ((await F.folderIndex().catch(() => null)) ?? []).find((x) => x.families.some((n) => n.toLowerCase() === k)); if (!g) return null;
-  const { readLocal } = await import('./files'); const b = await readLocal(g.path).catch(() => null);
-  return b && !isWoff(b) ? { name: (g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/[^\w.-]/g, '_'), bytes: b } : null;
+  const b = await FS.fontBytes(`path:${g.path}`).catch(() => null);
+  return b && !isWoff(b) ? { name: (g.path.split(/[\\/]/).pop() ?? 'font.ttf').replace(/\.woff2?$/i, '.ttf').replace(/[^\w.-]/g, '_'), bytes: b } : null;
 }
 /** The app's own fonts (Uthman, the Latin companion) and the font in use put in mpv's fonts folder under their own
  *  names (a styled subtitle may name them), then the subtitle font set (fontSet.ts) of the family in use: that font,
@@ -221,7 +221,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
     const F = await import('./fonts'); const SP = await import('./subFontPick'); const { openMenu } = await import('./menu/host'); const sh = openMenu(t('subFont')); const pv = SP.previewBox();
     const file = h('input', { type: 'file', multiple: true, hidden: true, ...(ktPlugin() ? {} : { accept: FONT_ACCEPT }), onchange: async (e: Event) => {
       const all = Array.from((e.target as HTMLInputElement).files ?? []); const fs: File[] = [];
-      // (WOFF / WOFF2 refused, here as on a phone: no subtitle renderer of the player's can read them.)
+      // (A web font is turned into a plain one as it is added — fonts.ts —; one that cannot be opened is refused.)
       for (const f of all) if (await SP.woffFile(f)) toast(t('subFontWoffNo', { name: f.name }), 'error'); else fs.push(f);
       if (!fs.length) return;
       // (Font guards — fontAdd.ts —: each file refused for its own reason, the rest of the choice added.)
@@ -236,7 +236,7 @@ export function fontRows(changed: () => void): HTMLElement[] {
       if (fam && fam !== getPrefs().subFont) {
         faces.delete(fam);
         if (await SP.woffFamily(fam).catch(() => false)) { toast(t('subFontWoffNo', { name: fam }), 'error'); return; }
-        // (A1: a phone's mpv cannot read WOFF / WOFF2 — the choice refused, as a face that does not load.)
+        // (A1: a font a phone's mpv cannot be given is refused, as a face that does not load.)
         if (ktPlugin() && (await import('./engine')).nativePlatformIs('android') && fam !== UTHMAN_SUB_FONT && !SP.isPreset(fam) && !(await familyFile(fam).catch(() => null))) { toast(t('subFontCantLoad', { name: fam }), 'error'); return; }
         if (!(await ensureFace(fam))) {
           // (One of the app's or the folder's that does not load: refused. A computer's installed face the page has by itself.)
