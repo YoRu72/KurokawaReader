@@ -4,6 +4,7 @@
 // and a manga's ids never reach what learns the shows' ids.
 import { AL_STATUSES, alQueue, faultKind, gql, isAuth, isLater, linked, user, type AlDate, type AlStatus, type Net } from '../anilist';
 import { alFacts, type AlMedia } from './facts';
+import { adultOn } from './policy';
 import type { Work, WorkFacts } from './types';
 
 /** The user's entry of a manga on his list. */
@@ -15,8 +16,8 @@ export interface AlMangaItem { id: number; facts: WorkFacts; /** Null: known not
 /* ---------- reading ---------- */
 const DATE = '{ year month day }';
 const ENTRY = `id status progress progressVolumes score repeat notes private startedAt ${DATE} completedAt ${DATE} updatedAt`;
-const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { name { full native alternative } } } }`;
-const FULL = `${CARD} description(asHtml: false) relations { edges { relationType(version: 2) node { id type format title { userPreferred romaji } coverImage { large } } } }`;
+const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { id name { full native alternative } } } }`;
+const FULL = `${CARD} description(asHtml: false) relations { edges { relationType(version: 2) node { id type format isAdult genres title { userPreferred romaji } coverImage { large } } } }`;
 
 type RawEntry = { id: number; status: AlStatus; progress?: number | null; progressVolumes?: number | null; score?: number | null; repeat?: number | null; notes?: string | null; private?: boolean | null; startedAt?: AlDate | null; completedAt?: AlDate | null; updatedAt?: number | null };
 type Raw = AlMedia & { siteUrl?: string | null; mediaListEntry?: RawEntry | null };
@@ -29,7 +30,9 @@ function entryOf(e: RawEntry | null | undefined): AlMangaEntry | null {
   return out;
 }
 const item = (m: Raw, e?: RawEntry | null): AlMangaItem => { const entry = e ?? m.mediaListEntry; return { id: m.id, facts: alFacts(m), url: m.siteUrl ?? `https://anilist.co/manga/${m.id}`, ...(entry !== undefined && linked() ? { entry: entryOf(entry) } : {}) }; };
-const items = (list: (Raw | null)[] | null | undefined): AlMangaItem[] => (list ?? []).filter((m): m is Raw => !!m?.id && !!m.title).map((m) => item(m));
+/** Its people, by their numbers and other names, for the book of names. */
+const told = (list: (Raw | null)[]): void => { if (list.some((m) => m?.staff?.edges?.length)) void import('./nameFeed').then((m) => { m.heardAniList(list); }).catch(() => undefined); };
+const items = (list: (Raw | null)[] | null | undefined): AlMangaItem[] => (told(list ?? []), list ?? []).filter((m): m is Raw => !!m?.id && !!m.title).map((m) => item(m));
 // (His entry is asked for only when somebody is signed in.)
 const mine = (): string => (linked() ? ` mediaListEntry { ${ENTRY} }` : '');
 
@@ -39,7 +42,7 @@ const STATUS_OF: Record<NonNullable<Work['status']>, string> = { ongoing: 'RELEA
 const COUNTRY: Record<string, string> = { ja: 'JP', ko: 'KR', zh: 'CN' };
 export interface MangaBrowse {
   q?: string; sort?: MangaSort; page?: number; perPage?: number;
-  /** Works for adults: left out unless `true`; `'only'` for nothing else. */
+  /** Works for adults: left out unless `true`; `'only'` for nothing else. (Never asked for while they are switched off.) */
   adult?: boolean | 'only';
   formats?: Work['format'][]; notFormats?: Work['format'][];
   /** Where it was first published ('ja', 'ko', 'zh'): only one can be asked for. */
@@ -54,10 +57,10 @@ const formats = (f: Work['format'][] | undefined): string[] | undefined => (f?.l
 const some = <T>(a: T[] | undefined): T[] | undefined => (a?.length ? a : undefined);
 /** Manga by name and by what they are. */
 export async function searchManga(o: MangaBrowse, net?: Net): Promise<MangaPage> {
-  const q = o.q?.trim() || undefined;
+  const q = o.q?.trim() || undefined, adult = adultOn() ? o.adult : false; if (o.adult === 'only' && !adult) return { items: [], more: false };
   // (A filter that is not set is left out of the query altogether: AniList reads an empty one as «equal to nothing».)
   const v: [string, string, string, unknown][] = [
-    ['search', 'String', 'search', q], ['isAdult', 'Boolean', 'adult', o.adult === 'only' ? true : o.adult ? undefined : false], ['format_in', '[MediaFormat]', 'formats', formats(o.formats)], ['format_not_in', '[MediaFormat]', 'noFormats', formats(o.notFormats)],
+    ['search', 'String', 'search', q], ['isAdult', 'Boolean', 'adult', adult === 'only' ? true : adult ? undefined : false], ['format_in', '[MediaFormat]', 'formats', formats(o.formats)], ['format_not_in', '[MediaFormat]', 'noFormats', formats(o.notFormats)],
     ['countryOfOrigin', 'CountryCode', 'origin', o.origin ? COUNTRY[o.origin] : undefined], ['status', 'MediaStatus', 'status', o.status ? STATUS_OF[o.status] : undefined], ['genre_in', '[String]', 'genres', some(o.genres)], ['genre_not_in', '[String]', 'noGenres', some(o.notGenres)],
     ['tag_in', '[String]', 'tags', some(o.tags)], ['tag_not_in', '[String]', 'noTags', some(o.notTags)], ['startDate_greater', 'FuzzyDateInt', 'from', o.from ? o.from * 10000 - 1 : undefined], ['startDate_lesser', 'FuzzyDateInt', 'to', o.to ? (o.to + 1) * 10000 : undefined],
     ['sort', '[MediaSort]', 'sort', SORT[o.sort && (o.sort !== 'match' || q) ? o.sort : q ? 'match' : 'trending']],
@@ -83,8 +86,8 @@ export async function mangaByIds(ids: readonly number[], net?: Net, by: 'al' | '
 }
 /** The front page's rows in one request. */
 export async function mangaRows(o: { adult?: boolean; origin?: string } = {}, net?: Net): Promise<{ trending: AlMangaItem[]; popular: AlMangaItem[]; top: AlMangaItem[]; fresh: AlMangaItem[] }> {
-  const args = `type: MANGA, format_not_in: [NOVEL]${o.adult ? '' : ', isAdult: false'}${o.origin && COUNTRY[o.origin] ? `, countryOfOrigin: "${COUNTRY[o.origin]}"` : ''}`; const small = CARD.replace(/ staff\(.*$/, '');
-  const row = (name: string, more: string): string => `${name}: Page(perPage: 20) { media(${args}, ${more}) { ${small}${mine()} } }`;
+  const args = `type: MANGA, format_not_in: [NOVEL]${o.adult && adultOn() ? '' : ', isAdult: false'}${o.origin && COUNTRY[o.origin] ? `, countryOfOrigin: "${COUNTRY[o.origin]}"` : ''}`; const small = CARD.replace(/ staff\(.*$/, '');
+  const row = (name: string, more: string): string => `${name}: Page(perPage: 20) { media(${args}, ${more}) { ${small}${name === 'trending' ? ' description(asHtml: false)' : ''}${mine()} } }`; // (The first ones are shown large, with their synopsis.)
   const d = await gql<Record<string, { media?: (Raw | null)[] | null } | null>>(`{ ${row('trending', 'sort: [TRENDING_DESC]')} ${row('popular', 'status: RELEASING, sort: [POPULARITY_DESC]')} ${row('top', 'sort: [SCORE_DESC]')} ${row('fresh', 'status: RELEASING, sort: [START_DATE_DESC], popularity_greater: 500')} }`, {}, true, false, net);
   return { trending: items(d.trending?.media), popular: items(d.popular?.media), top: items(d.top?.media), fresh: items(d.fresh?.media) };
 }

@@ -1,31 +1,50 @@
 package eu.kanade.tachiyomi.network.interceptor
 
+import app.kurokawa.manga.net.Manners
 import app.kurokawa.manga.net.NeedsPageException
+import app.kurokawa.manga.net.Places
 import app.kurokawa.manga.net.Refusals
 import okhttp3.Interceptor
+import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
- * Our own, and only a doorbell: it recognises the check a site puts in front of its pages and reports it. It opens nothing
- * and solves nothing. The class keeps this package and name because extensions look for it by name in the client they are
- * given, and refuse to start without it.
+ * Our own, and only a doorbell: it recognises the check a site puts in front of its pages and reports it, and keeps the
+ * pause a site asks for. It opens nothing and solves nothing. The class keeps this package and name because extensions look
+ * for it by name in the client they are given, and refuse to start without it.
  */
-class CloudflareInterceptor(private val refusals: Refusals) : Interceptor {
+class CloudflareInterceptor(private val refusals: Refusals, private val manners: Manners, private val places: Places) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        val host = request.url.host
+        leftAlone(request)?.let { return it }
         val response = chain.proceed(request)
-        if (response.code == 429 || response.code == 503) {
-            val wait = response.header("Retry-After")?.trim()?.toIntOrNull()?.takeIf { it in 1..86_400 }
-            refusals.note(Refusals.Seen(System.nanoTime(), null, wait, request.url.host))
+        if (!isCheck(response)) {
+            manners.said(host, response.code, response.headers)?.let { refusals.note(Refusals.Seen(System.nanoTime(), null, it, host, places.isPicture(request.url))) }
+            if (response.isSuccessful) { refusals.answered(host, request.url.toString()); if (response.networkResponse != null) manners.answered(host) }
+            return response
         }
-        if (!isCheck(response)) return response
         response.close()
         // The address that was refused, when a browser can open it: a check may guard some of a site's pages only.
         val page = if (request.method == "GET") request.url else request.url.newBuilder("/")!!.build()
         val refused = NeedsPageException(page.toString(), request.header("User-Agent").orEmpty())
-        refusals.note(Refusals.Seen(System.nanoTime(), refused, null, request.url.host))
+        refusals.note(Refusals.Seen(System.nanoTime(), refused, null, host, places.isPicture(request.url)))
+        refusals.refused(host, refused)
         throw refused
+    }
+
+    /**
+     * A site that asked for a pause gets it: until it is over the extension hears at once what the site said, and the site
+     * hears nothing.
+     */
+    private fun leftAlone(request: Request): Response? {
+        val seconds = manners.rests(request.url.host)
+        if (seconds == 0) return null
+        refusals.note(Refusals.Seen(System.nanoTime(), null, seconds, request.url.host, places.isPicture(request.url)))
+        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(429).message("Too Many Requests").header("Retry-After", seconds.toString()).body(ByteArray(0).toResponseBody()).build()
     }
 
     companion object {

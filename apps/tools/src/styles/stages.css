@@ -1,0 +1,98 @@
+/* The downloads menu inside Manga, Anime and TV & Movies (views/stages.ts) and the sheet that adds to it
+   (views/stagesAdd.ts). The rows are the Downloads page's own cards (.task-card); here only what is new: the three tabs,
+   the cover at the start, a work's fold, the handle, the reasons. */
+.stg { position: relative; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; }
+.stg-tabs { flex-wrap: nowrap; }
+.stg-tabs > button { min-block-size: 48px; min-inline-size: 0; padding-inline: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; }
+.stg-tabs > button[aria-selected='true'] { background: var(--md-primary); color: var(--md-on-primary); border-radius: var(--sh-full); font-weight: 600; }
+.stg-tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stg-n { flex: none; min-inline-size: 20px; block-size: 20px; padding-inline: 6px; box-sizing: border-box; border-radius: 10px; font: 650 11.5px/20px var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; background: color-mix(in srgb, currentColor 16%, transparent); }
+.stg-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; min-block-size: 48px; }
+.stg-bar[hidden] { display: none; }
+.stg-say { flex: 1 1 120px; min-inline-size: 0; padding-inline-start: 6px; font-size: 13px; line-height: 1.45; color: var(--md-on-surface-dim); font-variant-numeric: tabular-nums; }
+.stg-say > span:not(.sep) { display: inline-block; } .stg-say .why { color: var(--md-error); }
+.stg-bar .btn { min-block-size: 48px; padding-inline: 12px; flex: none; } .stg-bar .icon-btn { inline-size: 48px; block-size: 48px; }
+.stg-list { position: relative; }
+.stg-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.stg-list .vgrid { overflow-anchor: none; }
+
+/* A row: the cover (a work, or a chapter alone), the words, what can be done. */
+.stg-row { min-block-size: 64px; box-sizing: border-box; padding: 0 4px 0 12px; gap: 4px; -webkit-touch-callout: none; }
+html[dir='rtl'] .stg-row { padding: 0 12px 0 4px; }
+.stg-row .task-main { align-self: stretch; min-block-size: 64px; box-sizing: border-box; padding-block: 7px; cursor: default; } .stg-row button.task-main { cursor: pointer; }
+.stg-row button.task-main:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; border-radius: 12px; }
+.stg-row .task-text { gap: 2px; } .stg-row .task-name { font-size: 14.5px; line-height: 1.35; }
+.stg-tag { font-size: 13px; line-height: 1.35; color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; } .stg-tag[hidden] { display: none; }
+html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag { text-align: left; }
+.stg-row .task-line { font-variant-numeric: tabular-nums; line-height: 1.4; } .stg-row .task-line .why { color: var(--md-error); } .stg-row .task-line .seen { color: var(--md-on-surface); }
+.stg-row .task-bar { margin-block-start: 5px; } .stg-row .task-bar[hidden] { display: none; }
+.stg-row .task-bar i { inline-size: 100%; transform-origin: left; transition: transform .4s ease; } html[dir='rtl'] .stg-row .task-bar i { transform-origin: right; }
+.stg-row.bad .task-bar i { background: var(--md-error); }
+.stg-lead { flex: none; display: grid; place-items: center; }
+.stg-lead.cover { inline-size: 40px; block-size: 56px; border-radius: 7px; overflow: hidden; background: var(--md-surface-container-highest); color: var(--md-on-surface-dim); }
+.stg-lead.cover img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+.stg-lead svg { inline-size: 20px; block-size: 20px; } .stg-lead.glyph { inline-size: 40px; block-size: 40px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.stg-chev { flex: none; inline-size: 24px; block-size: 24px; display: grid; place-items: center; color: var(--md-on-surface-dim); transition: transform .18s; } .stg-chev svg { inline-size: 18px; block-size: 18px; }
+.stg-row [aria-expanded='true'] .stg-chev { transform: rotate(180deg); }
+.stg-row .task-actions { flex: none; } .stg-row .icon-btn { inline-size: 48px; block-size: 48px; }
+.stg-word { min-block-size: 48px; padding-inline: 14px; margin-inline-end: 4px; flex: none; }
+/* (A work's own chapters: inside its fold, lighter, with no cover.) */
+.stg-item { min-block-size: 56px; margin-inline-start: 14px; background: color-mix(in srgb, var(--md-surface-container-low) 55%, transparent); border-radius: var(--sh-md); }
+.stg-item .task-main { min-block-size: 56px; padding-block: 5px; } .stg-item .task-name { font-size: 14px; font-weight: 550; }
+.stg-item .stg-lead.glyph { inline-size: 32px; block-size: 32px; border-radius: 11px; } .stg-item .stg-lead.glyph svg { inline-size: 16px; block-size: 16px; }
+.stg-item .stg-lead.cover { display: none; }
+.stg-row.seen .task-name, .stg-row.seen .stg-tag { color: var(--md-on-surface-dim); font-weight: 500; } .stg-row.seen .stg-lead.glyph { background: var(--md-surface-container-high); color: var(--md-on-surface-dim); } .stg-row.seen .stg-lead.cover img { opacity: .6; }
+/* (A site asks for its page once: the one thing the reader has to do.) */
+.stg-site { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .stg-site .task-name { white-space: normal; color: inherit; } .stg-site .task-line { color: inherit; opacity: .8; }
+.stg-site .stg-lead.glyph { background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; } .stg-site .stg-word { background: var(--md-primary); color: var(--md-on-primary); }
+.stg-hidden { background: none; min-block-size: 44px; color: var(--md-on-surface-dim); } .stg-hidden .task-main { min-block-size: 44px; } .stg-hidden .task-name { font-size: 13px; font-weight: 500; color: inherit; } .stg-hidden svg { inline-size: 18px; block-size: 18px; } .stg-hidden .task-line { display: none; }
+
+/* Dragged into place. */
+.stg-grip { cursor: grab; touch-action: none; color: var(--md-on-surface-dim); margin-inline: -10px -8px; } .stg-row.stg-item .stg-grip { margin-inline-start: -12px; }
+.stg-row.lifted { opacity: .35; }
+.stg-ghost { position: fixed; z-index: 70; pointer-events: none; margin: 0; background: var(--md-surface-container-high); box-shadow: var(--el-3); }
+.stg-drop { position: absolute; z-index: 3; inset-inline: 0; block-size: 3px; margin-block-start: -1.5px; border-radius: 2px; background: var(--md-primary); pointer-events: none; }
+
+/* Empty, or still being read. */
+.stg-empty { padding-block: 40px; display: flex; flex-direction: column; align-items: center; gap: 10px; } .stg-empty svg { inline-size: 30px; block-size: 30px; opacity: .6; } .stg-empty p { margin: 0; max-inline-size: 34ch; text-align: center; text-wrap: balance; }
+.stg-wait { display: grid; gap: 8px; } .stg-skel { block-size: 70px; border-radius: var(--sh-lg); background: var(--md-surface-container-low); }
+@media (prefers-reduced-motion: no-preference) { .stg-skel { animation: stg-pulse 1.4s ease-in-out infinite alternate; } }
+@keyframes stg-pulse { to { opacity: .45; } }
+
+/* The choices of how chapters come. */
+.stg-field { display: flex; flex-direction: column; gap: 8px; padding-block: 4px 10px; } .stg-field > span { font-size: 14.5px; } .stg-field .segmented { flex-wrap: nowrap; } .stg-field .segmented button { min-block-size: 48px; }
+.stg-options .switch-row { min-block-size: 56px; padding-block: 6px; box-sizing: border-box; } .stg-where { display: flex; align-items: flex-start; gap: 10px; margin-block: 12px 4px; } .stg-where svg { flex: none; inline-size: 18px; block-size: 18px; }
+
+/* ---------- the sheet that adds ---------- */
+.stg-add .sheet-body { display: flex; flex-direction: column; gap: 6px; }
+.stg-opts { display: flex; flex-direction: column; gap: 6px; }
+.stg-opt { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 14px; min-block-size: 60px; padding: 8px 16px; border-radius: var(--sh-md); background: var(--md-surface-container-low); color: var(--md-on-surface); transition: background .15s; }
+.stg-opt:hover { background: var(--md-surface-container-highest); } .stg-opt:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.stg-opt[aria-checked='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.stg-opt[aria-disabled='true'] { opacity: .5; cursor: default; }
+.stg-dot { flex: none; inline-size: 20px; block-size: 20px; box-sizing: border-box; border: 2px solid var(--md-outline); border-radius: 50%; display: grid; place-items: center; } .stg-opt[aria-checked='true'] .stg-dot { border-color: var(--md-primary); } .stg-opt[aria-checked='true'] .stg-dot::after { content: ''; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--md-primary); }
+.stg-opt .t { flex: 1; min-inline-size: 0; font-size: 15px; font-weight: 550; } .stg-opt .t small { display: block; font-size: 12.5px; font-weight: 450; opacity: .8; } .stg-opt .c { flex: none; font-size: 12.5px; opacity: .85; text-align: end; font-variant-numeric: tabular-nums; }
+.stg-range { display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 10px; }
+.stg-vols { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-block: 2px; margin-inline: -4px; padding-inline: 4px; } .stg-vols .chip { flex: none; min-block-size: 48px; min-inline-size: 48px; justify-content: center; }
+.stg-nums { display: flex; align-items: center; gap: 10px; } .stg-nums label { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--md-on-surface-variant); } .stg-nums input { flex: 1; min-inline-size: 0; inline-size: 100%; min-block-size: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+/* (Two handles on one line: two sliders over one another, the track drawn under both.) */
+.stg-two { position: relative; block-size: 48px; } .stg-two::before, .stg-two > .on { content: ''; position: absolute; inset-block-start: 21px; block-size: 6px; border-radius: 3px; inset-inline: 12px; background: var(--md-surface-container-highest); } .stg-two > .on { background: var(--md-primary); inset-inline: calc(12px + (100% - 24px) * var(--a)) calc(12px + (100% - 24px) * (1 - var(--b))); }
+.stg-two input[type='range'] { position: absolute; inset: 0; inline-size: 100%; block-size: 48px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; appearance: none; -webkit-appearance: none; pointer-events: none; outline-offset: -4px; }
+.stg-two input::-webkit-slider-runnable-track { background: none; block-size: 48px; border: 0; }
+.stg-two input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; inline-size: 24px; block-size: 24px; margin-block-start: 12px; border-radius: 50%; border: 0; background: var(--md-primary); box-shadow: 0 0 0 4px var(--md-surface-container-high); cursor: grab; }
+.stg-how { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-block-size: 52px; padding: 6px 8px 6px 16px; border-radius: var(--sh-md); } html[dir='rtl'] .stg-how { padding: 6px 16px 6px 8px; }
+.stg-how:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); } .stg-how:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; } .stg-how svg { flex: none; inline-size: 20px; block-size: 20px; color: var(--md-on-surface-dim); }
+.stg-how .grow { flex: 1; min-inline-size: 0; font-size: 14px; overflow-wrap: anywhere; } .stg-how .ch { flex: none; padding-inline: 8px; font-size: 13.5px; font-weight: 600; color: var(--md-primary); }
+.stg-note { display: flex; gap: 10px; align-items: flex-start; margin: 2px 0; padding: 4px 16px; font-size: 13px; line-height: 1.5; color: var(--md-on-surface-dim); } .stg-note svg { flex: none; inline-size: 18px; block-size: 18px; margin-block-start: 1px; } .stg-note.why { color: var(--md-error); } .stg-note[hidden] { display: none; }
+.stg-add .sheet-actions .btn { white-space: normal; line-height: 1.25; }
+.stg-h { margin: 12px 4px 4px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-dim); }
+
+html.pc .stg { inline-size: 100%; max-inline-size: 1080px; }
+html.pc .stg-tabs { max-inline-size: 560px; } html.pc .stg-tabs > button { min-block-size: 40px; }
+html.pc .stg-bar { min-block-size: 40px; } html.pc :is(.stg-bar, .stg-row) .btn { min-block-size: 36px; } html.pc :is(.stg-bar, .stg-row) .icon-btn { inline-size: 40px; block-size: 40px; }
+html.pc .stg-rows { gap: 6px; } html.pc .stg-row { padding-inline: 14px 8px; } html.pc .stg-item { min-block-size: 48px; margin-inline-start: 26px; } html.pc .stg-item .task-main { min-block-size: 48px; }
+/* (Wide enough for one line: the name at the start, what is said of it after it.) */
+html.pc .stg-item .task-text { flex-direction: row; align-items: center; gap: 16px; } html.pc .stg-item .task-name { flex: 0 1 auto; } html.pc .stg-item .task-line { flex: 1; } html.pc .stg-item .task-bar { flex: 0 0 120px; margin: 0; }
+html.pc .stg-live .task-bar { max-inline-size: 640px; }
+html.pc .stg-vols .chip, html.pc .stg-nums input, html.pc .stg-field .segmented button { min-block-size: 40px; }
+@media (prefers-reduced-motion: reduce) { .stg-chev, .stg-row .task-bar i { transition: none; } }

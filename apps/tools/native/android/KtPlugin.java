@@ -1640,6 +1640,19 @@ public class KtPlugin extends Plugin {
             Intent ch = Intent.createChooser(i, call.getString("title", "")); ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(ch); call.resolve(); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
+    /** A picture put on the clipboard as a picture (a chat pastes it), not as its address. */
+    @PluginMethod public void copyImage(PluginCall call) {
+        final File f = fileOf(call.getString("path", "")); final String title = call.getString("title", "");
+        if (!f.isFile()) { call.reject("nothing"); return; }
+        getActivity().runOnUiThread(() -> {
+            try {
+                Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm == null) { call.reject("no clipboard"); return; }
+                cm.setPrimaryClip(android.content.ClipData.newUri(getContext().getContentResolver(), title, u)); call.resolve();
+            } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        });
+    }
     @PluginMethod public void sharedClear(PluginCall call) { shared.clear(); call.resolve(); }
 
     /* ---------- the Files add-on: folders of the device ---------- */

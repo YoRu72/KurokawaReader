@@ -148,6 +148,12 @@ class Old : HttpSource() {
 
 /** Everything that can go wrong inside an extension. */
 class Trouble : Shelf(4, "en") {
+    // What a source for a server at home asks for.
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        screen.addPreference(EditTextPreference(screen.context).apply { key = "server"; title = "Address"; setDefaultValue("") })
+        screen.addPreference(EditTextPreference(screen.context).apply { key = "login"; title = "Kennwort"; summary = text; setDefaultValue(""); setOnBindEditTextListener { it.inputType = 0x81 } })
+    }
+
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         when (query) {
             "wait" -> delay(3_600_000)
@@ -159,6 +165,8 @@ class Trouble : Shelf(4, "en") {
             "missing" -> throw NoClassDefFoundError("one/example/Gone")
             // Some swallow the site's answer and fail over something else.
             "swallow" -> try { getPopularManga(1) } catch (_: Exception) { throw IllegalStateException("Cannot read the list") }
+            // Others take a refusal for an empty list.
+            "nothing" -> { try { getPopularManga(1) } catch (_: Exception) {}; return MangasPage(emptyList(), false) }
         }
         return super.getSearchManga(page, query, filters)
     }

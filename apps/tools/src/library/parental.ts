@@ -7,7 +7,7 @@ import { PARENTAL_KEY, PARENTAL_OPEN, ruleOf, type ParentalRule } from './parent
 export { ruleOf, lockedPlaces, isOpen } from './parentalGate';
 
 const all = (): Record<string, ParentalRule> => { try { return (JSON.parse(localStorage.getItem(PARENTAL_KEY) ?? '{}') as Record<string, ParentalRule>) ?? {}; } catch { return {}; } };
-const putAll = (m: Record<string, ParentalRule>) => { try { if (Object.keys(m).length) localStorage.setItem(PARENTAL_KEY, JSON.stringify(m)); else localStorage.removeItem(PARENTAL_KEY); } catch { /* full */ } };
+const putAll = (m: Record<string, ParentalRule>) => { try { if (Object.keys(m).length) localStorage.setItem(PARENTAL_KEY, JSON.stringify(m)); else localStorage.removeItem(PARENTAL_KEY); } catch { /* full */ } try { window.dispatchEvent(new Event('kt-parental')); } catch { /* no page */ } };
 /** The choices a rule can hold: the daily limits offered (minutes; 0 none). */
 export const LIMITS = [0, 30, 60, 90, 120, 180, 240] as const;
 const cleanTabs = (l: unknown): string[] => (Array.isArray(l) ? [...new Set(l.filter((x): x is string => typeof x === 'string' && /^[a-z]{2,12}$/.test(x) && x !== 'settings'))] : []);

@@ -1,6 +1,7 @@
 // The app's settings in one file and back: every setting, the player's preferences and memory, add-on choices,
 // search histories, notes — what lives in the app's own storage under «kt.» —, not the downloads themselves (the
 // list has its own export) nor caches. Restored, the app reloads to take them up.
+import type { Packed } from './manga/keep';
 import { saveText } from './native';
 import { safeStored } from './settingsSafe';
 import { setItemWithRecovery } from './storage/recovery';
@@ -93,6 +94,8 @@ export async function restoreAsked(data: Record<string, string>, kr = false): Pr
 }
 /** A backup put back (only the app's own keys); how many were restored. */
 export function restoreBackup(text: string): number { return applyRestore(parseBackup(text)); }
+/** The Manga library's records as they were before the restore, or what was kept of them let go. */
+const mangaAgain = (back: boolean): Promise<void> => import('./manga/keep').then((m) => m.undoUnpack(back)).catch(() => undefined);
 /** After the reload a restore asks for: «Undo restore», until dismissed — every key as it was before, and a reload. */
 export async function offerRestoreUndo(): Promise<void> {
   type Snap = { n: number; prev: Record<string, string | null> }; let snap: Snap | null = null;
@@ -102,8 +105,8 @@ export async function offerRestoreUndo(): Promise<void> {
   const prev = snap.prev;
   offerUndo(t('restoreUndoMsg', { n: localDigits(snap.n) }), () => {
     for (const [k, v] of Object.entries(prev)) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
-    localStorage.removeItem(UNDO); setTimeout(() => location.reload(), 900);
-  }, undefined, { ms: 0, scope: '*', commit: () => localStorage.removeItem(UNDO) });
+    localStorage.removeItem(UNDO); void mangaAgain(true).finally(() => setTimeout(() => location.reload(), 900));
+  }, undefined, { ms: 0, scope: '*', commit: () => { localStorage.removeItem(UNDO); void mangaAgain(false); } });
 }
 
 /* ---------- H13a: a backup by sections ---------- */
@@ -159,9 +162,9 @@ export function sectionCounts(kr = true): Record<SectionKey, number> {
   n.signins += Object.keys(secretsIn(localStorage.getItem('kt.settings'))).length;
   return n;
 }
-export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> } }
+export interface SectionedBackup { kurokawa: 'tools-backup'; version: string; at: string; sections: SectionKey[]; data: Record<string, string>; signins?: { keys: Record<string, string>; settings: Record<string, string> }; /** The Manga library's records, by profile (manga/keep.ts); they go with «lists». */ manga?: Packed }
 /** The backup of the chosen sections (the full format, its sections listed). */
-export function sectionedBackupText(version: string, chosen: SectionKey[]): string {
+export function sectionedBackupText(version: string, chosen: SectionKey[], manga?: Packed): string {
   const want = new Set(chosen); const data: Record<string, string> = {}; const keys: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i); if (!k) continue;
@@ -170,18 +173,21 @@ export function sectionedBackupText(version: string, chosen: SectionKey[]): stri
   }
   const out: SectionedBackup = { kurokawa: 'tools-backup', version, at: new Date().toISOString(), sections: SECTION_KEYS.filter((k) => want.has(k)), data };
   if (want.has('signins')) out.signins = { keys, settings: secretsIn(localStorage.getItem('kt.settings')) };
+  if (manga && want.has('lists') && Object.keys(manga).length) out.manga = manga;
   return JSON.stringify(out, null, 1);
 }
-export async function saveSectionedBackup(version: string, chosen: SectionKey[]): Promise<string | null> { return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, sectionedBackupText(version, chosen), 'application/json'); }
+export async function saveSectionedBackup(version: string, chosen: SectionKey[]): Promise<string | null> {
+  const manga = chosen.includes('lists') ? await (await import('./manga/keep')).packKeep() : undefined; return saveText(`kurokawa-tools-${new Date().toISOString().slice(0, 10)}.json`, sectionedBackupText(version, chosen, manga), 'application/json');
+}
 /** Either kind of file read: its keys, whether kr.* come back, its sign-ins (only a file that lists them), or an error. */
-export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null }
+export interface ReadBackup { data: Record<string, string>; kr: boolean; signins: { keys: Record<string, string>; settings: Record<string, string> } | null; manga?: unknown }
 export function readAnyBackup(text: string): ReadBackup {
   const j = JSON.parse(text) as Partial<SectionedBackup> & { app?: string; kind?: string };
   if (j.app === 'kurokawa-tools' && j.kind === 'settings' && isObj(j.data)) return { data: j.data as Record<string, string>, kr: false, signins: null };
   if (j.kurokawa !== 'tools-backup' || !isObj(j.data)) throw new Error('not a backup');
   const sg = Array.isArray(j.sections) && j.sections.includes('signins') && isObj(j.signins) ? j.signins : null;
   const str = (o: unknown): Record<string, string> => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
-  return { data: j.data as Record<string, string>, kr: true, signins: sg ? { keys: Object.fromEntries(Object.entries(str(sg.keys)).filter(([k]) => SIGNIN.test(k))), settings: str(sg.settings) } : null };
+  return { data: j.data as Record<string, string>, kr: true, signins: sg ? { keys: Object.fromEntries(Object.entries(str(sg.keys)).filter(([k]) => SIGNIN.test(k))), settings: str(sg.settings) } : null, ...(isObj(j.manga) ? { manga: j.manga } : {}) };
 }
 /** The sections a file holds, with how many of its keys each. */
 export function fileSections(b: ReadBackup): Partial<Record<SectionKey, number>> {

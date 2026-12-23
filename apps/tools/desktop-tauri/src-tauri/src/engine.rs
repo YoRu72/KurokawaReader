@@ -155,8 +155,9 @@ static DOH_PROXY: std::sync::RwLock<Option<(String, String, String)>> = std::syn
 
 /// The DoH proxy changed: kept for the next start, and aria2 told now.
 pub fn set_doh_proxy(p: Option<(String, String, String)>) {
-    if let Ok(mut d) = DOH_PROXY.write() {
-        *d = p;
+    let had = DOH_PROXY.write().ok().map(|mut d| std::mem::replace(&mut *d, p.clone()));
+    if had.is_some_and(|h| h != p) {
+        crate::manga::reach_changed();
     }
     if let Some(e) = get() {
         let user = {
@@ -165,6 +166,11 @@ pub fn set_doh_proxy(p: Option<(String, String, String)>) {
         };
         let _ = e.call("changeGlobalOption", vec![opts_value(&proxy_opts(&user))]);
     }
+}
+
+/// For another program of the app's that goes to the net by itself (manga.rs).
+pub fn doh_proxy() -> Option<(String, String, String)> {
+    DOH_PROXY.read().ok().and_then(|p| p.clone())
 }
 
 fn proxy_opts(user_proxy: &str) -> Vec<(String, String)> {

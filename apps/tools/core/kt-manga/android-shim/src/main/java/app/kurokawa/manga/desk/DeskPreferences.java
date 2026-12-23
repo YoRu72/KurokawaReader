@@ -3,11 +3,8 @@ package app.kurokawa.manga.desk;
 import android.content.SharedPreferences;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,14 +17,15 @@ import java.util.concurrent.CopyOnWriteArraySet;
 /** A source's settings in a text file, one line each; the letter before a value is its type. */
 final class DeskPreferences implements SharedPreferences {
     private final File file;
+    private final Cover cover;
     private final Map<String, Object> values = new LinkedHashMap<>();
     private final Set<OnSharedPreferenceChangeListener> listeners = new CopyOnWriteArraySet<>();
 
-    DeskPreferences(File file) {
+    DeskPreferences(File file, Cover cover) {
         this.file = file;
-        if (!file.isFile()) return;
+        this.cover = cover;
         Properties p = new Properties();
-        try (Reader r = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) { p.load(r); }
+        try { String text = cover.read(file); if (text != null) p.load(new StringReader(text)); }
         catch (IOException | IllegalArgumentException e) { return; }
         for (String k : p.stringPropertyNames()) { Object v = read(p.getProperty(k)); if (v != null) values.put(k, v); }
     }
@@ -70,10 +68,10 @@ final class DeskPreferences implements SharedPreferences {
     private synchronized boolean save() {
         Properties p = new Properties();
         for (Map.Entry<String, Object> e : values.entrySet()) p.setProperty(e.getKey(), write(e.getValue()));
-        File part = new File(file.getPath() + ".part");
         try {
-            try (Writer w = Files.newBufferedWriter(part.toPath(), StandardCharsets.UTF_8)) { p.store(w, null); }
-            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            StringWriter w = new StringWriter();
+            p.store(w, null);
+            cover.write(file, w.toString());
             return true;
         } catch (IOException e) { return false; }
     }

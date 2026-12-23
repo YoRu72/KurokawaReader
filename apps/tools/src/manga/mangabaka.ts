@@ -2,12 +2,14 @@
 // extra: closed or failing, everything goes on without it. Its published limits: 30 searches a minute and 180 of anything
 // else, five at once; kept well under here, since they count for everybody behind one address.
 import type { Net } from '../anilist';
-import { kept, makeCatalogue, queueOf } from './catalogue';
+import { kept, makeCatalogue, queueOf, type Params } from './catalogue';
 import { mbFacts, type MbSeries } from './facts';
 import type { Work, WorkFacts } from './types';
 
 const queue = queueOf('MangaBaka', 120, 5, 2); const searching = queueOf('MangaBaka search', 24, 4, 1);
 const mb = makeCatalogue('MangaBaka', 'https://api.mangabaka.org/v1', queue);
+/** A search of its own making, in the searches' queue (askMangaBaka.ts). */
+export const mbFind = (params: Params, net?: Net): Promise<{ data?: MbSeries[] | null; pagination?: { count?: number; next?: string | null } | null } | null> => mb.get('/series/search', params, net, searching);
 export const mbClosed = (): number => mb.closed();
 const live = (s: MbSeries | null | undefined): s is MbSeries => !!s?.id && s.state !== 'deleted' && s.state !== 'merged' && !s.merged_with;
 

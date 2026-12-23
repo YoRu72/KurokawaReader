@@ -4,6 +4,7 @@ import app.kurokawa.manga.Fault
 import app.kurokawa.manga.FaultKind
 import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.index.Libs
+import app.kurokawa.manga.verify.Archive
 import app.kurokawa.manga.verify.Contents
 import app.kurokawa.manga.verify.Verified
 import app.kurokawa.manga.verify.Verifier
@@ -16,9 +17,9 @@ import java.io.IOException
 /** The files an extension comes in: the first a host can run is taken. */
 enum class Format(val ext: String) { JAR("jar"), APK("apk") }
 
-/** What was learned about an extension by having had it open. */
+/** What was learned about a source by having had its extension open. [filters]: only once this very source was asked for them. */
 @Serializable
-data class Facts(val filters: Boolean, val prefs: Boolean, val latest: Boolean)
+data class Facts(val filters: Boolean? = null, val prefs: Boolean, val latest: Boolean)
 
 /**
  * The extensions on this machine: fetched when a source is opened for the first time, checked against the repository's key
@@ -32,13 +33,29 @@ class ExtensionStore(
     /** What the host itself has against a file, for reasons only that machine has. */
     private val hostCheck: (File) -> Why? = { null },
 ) {
-    @Serializable private class Refused(val repo: String, val code: Long, val why: String)
-    @Serializable private class State(val rules: Int = 0, val refused: MutableMap<String, Refused> = HashMap(), val facts: MutableMap<String, MutableMap<String, Facts>> = HashMap())
+    @Serializable private class Refused(val code: Long, val why: String)
+    /** An entry of manga-refused.json: [repo] and [code] say which file was looked at. [clean]: from this number on a file was looked at again and is welcome. */
+    @Serializable private class Known(val repo: String, val code: Long, val why: String, val clean: Long? = null)
+    /**
+     * A file that was found good: signed with [key], nothing against it in [Contents]. As long as it is the same file, by its
+     * [sha], it is not looked through again; a change of [RULES] forgets all of these.
+     */
+    @Serializable private class Checked(
+        val repo: String, val key: String, val code: Long, val size: Long, val at: Long, val sha: String,
+        val lib: String, val classes: List<String>, val bytes: Long, val reaches: Boolean = false,
+    )
+    @Serializable private class State(
+        /** [refused]: by package and repository, so that the copies of two repositories do not make each other welcome again. */
+        val rules: Int = 0, val refused: MutableMap<String, Refused> = HashMap(), val facts: MutableMap<String, MutableMap<String, Facts>> = HashMap(),
+        val checked: MutableMap<String, Checked> = HashMap(),
+        /** By source: the key of whoever its settings here were made with. */
+        val signers: MutableMap<String, String> = HashMap(),
+    )
 
     private val stateFile = File(dir, "state.json")
     private val state: State = runCatching { json.decodeFromString<State>(stateFile.readText()) }.getOrElse { State() }
         // What an earlier version of the rules refused is looked at again.
-        .let { if (it.rules == RULES) it else State(rules = RULES, facts = it.facts) }
+        .let { if (it.rules == RULES) it else State(rules = RULES, facts = it.facts, signers = it.signers) }
     private val locks = HashMap<String, Any>()
 
     init {
@@ -56,19 +73,30 @@ class ExtensionStore(
     /** What is known against it without opening it: from its list entry, from an earlier try, or from what ships with the app. */
     fun whyNot(e: ExtensionEntry): Why? {
         if (!Libs.runs(e.lib)) return Why.LIB
-        if (formats.none { address(e, it) != null }) return Why.PHONE_ONLY
-        synchronized(this) { state.refused[e.pkg]?.takeIf { it.repo == e.repo.id && it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
-        return KNOWN[e.pkg]?.takeIf { it.repo == e.repo.id && it.code >= e.code }?.let { Why.of(it.why) }
+        if (!e.left && formats.none { address(e, it) != null }) return Why.PHONE_ONLY
+        synchronized(this) { state.refused["${e.pkg} ${e.repo.id}"]?.takeIf { it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
+        // By its name alone: another repository's copy is the same extension, and a higher number says nothing about what is
+        // in it. Some of these cannot be told by [Contents], so only a file that was looked at for a release lifts it.
+        return KNOWN[e.pkg]?.takeIf { it.clean == null || e.code < it.clean }?.let { Why.of(it.why) }
     }
 
+    /** Its code reaches past the network client it is given ([app.kurokawa.manga.verify.Reach]), as far as a file of it was seen. */
+    fun reaches(e: ExtensionEntry): Boolean = synchronized(this) { state.checked[e.pkg]?.let { it.repo == e.repo.id && it.reaches } == true }
+
     fun facts(e: ExtensionEntry, source: Long): Facts? = synchronized(this) { state.facts[e.pkg]?.get(source.toString()) }
+
+    fun filters(e: ExtensionEntry, source: Long, any: Boolean) = synchronized(this) {
+        val had = state.facts[e.pkg]?.get(source.toString())
+        if (had != null && had.filters != any) { state.facts.getValue(e.pkg)[source.toString()] = had.copy(filters = any); save() }
+    }
 
     fun learn(e: ExtensionEntry, facts: Map<Long, Facts>) = synchronized(this) {
         val now = facts.entries.associateTo(HashMap()) { it.key.toString() to it.value }
         if (state.facts[e.pkg] != now) { state.facts[e.pkg] = now; save() }
     }
 
-    fun refuse(e: ExtensionEntry, why: Why) = synchronized(this) { state.refused[e.pkg] = Refused(e.repo.id, e.code, why.wire); save() }
+    /** [code]: the number of the file that was looked at, which may be an older one than its list offers. */
+    fun refuse(e: ExtensionEntry, why: Why, code: Long = e.code) = synchronized(this) { state.refused["${e.pkg} ${e.repo.id}"] = Refused(code, why.wire); save() }
 
     private fun save() = stateFile.replaceWith(json.encodeToString(state))
 
@@ -84,6 +112,23 @@ class ExtensionStore(
 
     fun installed(e: ExtensionEntry): Long? = have(e)?.code
 
+    /** [e] as it goes on when no list has it any more: from the file here that was found good, and never another one. */
+    fun kept(e: ExtensionEntry): ExtensionEntry? {
+        val c = synchronized(this) { state.checked[e.pkg] }?.takeIf { it.repo == e.repo.id && it.key == e.repo.key } ?: return null
+        return if (have(e)?.code == c.code) e.copy(code = c.code, version = if (c.code == e.code) e.version else c.code.toString(), lib = c.lib, left = true) else null
+    }
+
+    /** Sources of [ids] whose settings here belong to another signer than [key], with that one's key. */
+    fun strangers(ids: List<Long>, key: String): Map<Long, String> = synchronized(this) { ids.mapNotNull { id -> state.signers[id.toString()]?.takeIf { it != key }?.let { id to it } }.toMap() }
+
+    fun signed(ids: List<Long>, key: String) = synchronized(this) { if (ids.count { state.signers.put(it.toString(), key) != key } > 0) save() }
+
+    /** The newest there is, checked: nothing has to be fetched to use it. */
+    fun isReady(e: ExtensionEntry): Boolean {
+        val here = have(e) ?: return false
+        return here.code >= e.code && synchronized(this) { state.checked[e.pkg]?.let { it.repo == e.repo.id && it.key == e.repo.key && it.code == here.code && it.size == here.file.length() } == true }
+    }
+
     /**
      * A checked file of [e], fetched first when it is not here or an update is out. An older file from the list than the
      * one here is never taken, and a failed update leaves the working one in use.
@@ -94,6 +139,7 @@ class ExtensionStore(
         if (here != null && here.code >= e.code) {
             try { return@synchronized checked(here.file, e, here.code) } catch (f: Fault) { if (f.kind != FaultKind.UNTRUSTED) throw f; here.file.drop() }
         }
+        if (e.left) throw Fault(FaultKind.GONE, "${e.name}: in no list any more, and its file is gone")
         try {
             fetch(e)
         } catch (x: Exception) {
@@ -107,7 +153,15 @@ class ExtensionStore(
         val file = File(home(e.pkg), "${e.repo.id}-${e.code}.${format.ext}")
         val part = File("${file.path}.part")
         try {
-            try { downloader.file(address(e, format)!!, part) } catch (x: IOException) { throw Fault(FaultKind.NETWORK, "${e.pkg}: ${x.message ?: "could not be fetched"}", cause = x) }
+            try {
+                downloader.file(address(e, format)!!, part)
+            } catch (x: IOException) {
+                throw Fault(FaultKind.NETWORK, "${e.pkg}: ${x.message ?: "could not be fetched"}", cause = x)
+            } catch (x: Fault) {
+                // A file its list still names is not a source that has ended: the list is behind, and a new one is out soon.
+                if (x.kind == FaultKind.GONE) throw Fault(FaultKind.NETWORK, "${e.pkg}: ${x.message}", cause = x)
+                throw x
+            }
             checked(part, e, e.code)
             file.drop()
             part.moveOver(file)
@@ -115,21 +169,39 @@ class ExtensionStore(
             part.drop()
         }
         home(e.pkg).listFiles().orEmpty().filter { it != file }.forEach { it.drop() }
-        return verifier.check(file, e, e.code)
+        // The same as was checked, now in its place.
+        return checked(file, e, e.code)
     }
 
     private fun checked(file: File, e: ExtensionEntry, code: Long): Verified {
-        val ok = try { verifier.check(file, e, code) } catch (f: Fault) { if (f.kind == FaultKind.UNSUPPORTED) refuse(e, Why.LIB); throw f }
-        val why = Contents.reasonAgainst(file)?.first ?: hostCheck(file) ?: return ok
-        refuse(e, why)
+        val bytes = try { file.readBytes() } catch (x: IOException) { throw unread(e, x) }
+        val sha = bytes.sha()
+        synchronized(this) { state.checked[e.pkg] }?.takeIf { it.repo == e.repo.id && it.key == e.repo.key && it.code == code && it.sha == sha }
+            ?.let { return Verified(file, Archive(bytes), e.pkg, code, it.lib, it.classes, it.bytes) }
+        val ok = try { verifier.check(file, e, code, bytes) } catch (f: Fault) { if (f.kind == FaultKind.UNSUPPORTED) refuse(e, Why.LIB, code); throw f } catch (x: IOException) { throw unread(e, x) }
+        val look = Contents.look(ok.files)
+        val why = look.against?.first ?: hostCheck(file) ?: return synchronized(this) {
+            state.checked[e.pkg] = Checked(e.repo.id, e.repo.key, code, file.length(), System.currentTimeMillis(), sha, ok.lib, ok.classes, look.bytes, look.reaches)
+            save()
+            Verified(file, ok.files, ok.pkg, code, ok.lib, ok.classes, look.bytes)
+        }
+        refuse(e, why, code)
         throw refusal(e, why)
+    }
+
+    /** The disk's trouble, not the signer's: the file stays, and is read again the next time. */
+    private fun unread(e: ExtensionEntry, x: IOException) = Fault(FaultKind.NETWORK, "${e.pkg}: its file could not be read (${x.message ?: x.javaClass.simpleName})", cause = x)
+
+    /** Files of a repository that is not here any more. */
+    fun tidy(repos: Set<String>) = dir.listFiles().orEmpty().filter { it.isDirectory }.forEach { d ->
+        d.listFiles().orEmpty().filter { f -> FILE.matchEntire(f.name)?.let { it.groupValues[1] !in repos } == true }.forEach { it.drop() }
     }
 
     fun remove(pkg: String) = synchronized(lock(pkg)) { home(pkg).listFiles().orEmpty().forEach { it.drop() }; home(pkg).delete() }
 
     companion object {
         /** Raised when the marks in [Contents] or what a host can do change. */
-        const val RULES = 1
+        const val RULES = 4
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
@@ -137,8 +209,8 @@ class ExtensionStore(
         private val ABOUT_ITSELF = setOf(FaultKind.OWN_SOLVER, FaultKind.UNSUPPORTED)
 
         /** Found by looking through published files beforehand, so that the page says so before anybody tries. */
-        private val KNOWN: Map<String, Refused> by lazy {
-            ExtensionStore::class.java.getResourceAsStream("/manga-refused.json")?.use { json.decodeFromString<Map<String, Refused>>(it.readBytes().decodeToString()) }.orEmpty()
+        private val KNOWN: Map<String, Known> by lazy {
+            ExtensionStore::class.java.getResourceAsStream("/manga-refused.json")?.use { json.decodeFromString<Map<String, Known>>(it.readBytes().decodeToString()) }.orEmpty()
         }
 
         fun refusal(e: ExtensionEntry, why: Why): Fault =

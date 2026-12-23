@@ -57,10 +57,11 @@ export function restoreSheet(b: B.ReadBackup): void {
     said.textContent = t('restoreAskBody', { n: localDigits(plan.keys.length + sg), d: localDigits(plan.differ + sg) }); go.disabled = !chosen.length;
   };
   const sw = switches(counts, tell); tell();
-  go.onclick = () => {
+  go.onclick = async () => {
     const chosen = sw.chosen(); sh.close();
     let n = B.applyRestore(B.pickSections(b.data, chosen), b.kr);
     if (chosen.includes('signins') && b.signins) n += B.applySignIns(b.signins);
+    await import('../manga/keep').then((m) => m.unpackKeep(chosen.includes('lists') ? b.manga : null)).catch(() => undefined);
     toast(t('backupRestored', { n: localDigits(n) })); setTimeout(() => location.reload(), 900);
   };
   sh.body.append(said, sw.el, h('p', { class: 'hint', dir: 'auto' }, t('restoreAskUndo')));

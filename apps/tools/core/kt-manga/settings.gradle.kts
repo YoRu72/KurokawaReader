@@ -11,4 +11,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "kt-manga"
-include(":android-shim", ":androidx-shim", ":source-api", ":engine-core", ":testext")
+include(":android-shim", ":androidx-shim", ":source-api", ":engine-core", ":engine-desktop", ":testext")

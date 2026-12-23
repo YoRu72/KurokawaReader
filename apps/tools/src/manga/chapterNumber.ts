@@ -32,7 +32,9 @@ const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
 const ANY = '[0-9]+(?:\\.[0-9]+)?';
 /** A number after this is the chapter's, even when every similar name has the same one. */
 const chapterPrefix = /(?:\b(?:ch|chap|chapter|ep|episode)\.? *|#)$/;
-export const bonus = /\b(?:extra|bonus|omake|special|side ?story|afterword|interlude)/;
+/** The words of an extra: whole ones only («extraterrestre», «speciální» are not). */
+export const BONUS = 'extras?|bonus(?:es)?|omakes?|specials?|side[ -]?stor(?:y|ies)|afterwords?|interludes?';
+export const bonus = new RegExp(`(?<![\\p{L}\\p{M}])(?:${BONUS})(?![\\p{L}\\p{M}])`, 'u');
 export const prologue = /\b(?:prologue|one.?shot|pilot)\b/;
 const GIVEN = /^-?\d+(?:\.\d+)?[a-z]?$/;
 

@@ -27,6 +27,8 @@ import { nameNodes, setName, nameDir } from '../ui/fileName';
 // they were (still downloading, if they were). The list's own files are never deleted this way.
 const held = new Set<string>(); const heldWatch = new Set<() => void>();
 const heldChanged = (): void => heldWatch.forEach((f) => f());
+/** (The stages in Anime and TV & Movies leave them out too.) */
+export const heldTasks = { has: (id: string): boolean => held.has(id), on: (f: () => void): (() => void) => { heldWatch.add(f); return () => { heldWatch.delete(f); }; } };
 export function removeWithUndo(xs: Task[], label: string): void {
   if (!xs.length) return; const ids = xs.map((x) => x.id); const eng = getEngine();
   const hide = () => { for (const id of ids) held.add(id); heldChanged(); };

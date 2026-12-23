@@ -7,8 +7,8 @@ import app.kurokawa.manga.desk.DeskContext
 import app.kurokawa.manga.index.Repo
 import app.kurokawa.manga.run.Engine
 import app.kurokawa.manga.run.Host
-import app.kurokawa.manga.run.JarLoader
 import app.kurokawa.manga.store.Format
+import app.kurokawa.manga.verify.Verified
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 val PNG = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) + ByteArray(90_000) { (it % 251).toByte() }
 
 /** A made-up site and a made-up repository on this machine, and an engine that knows nothing else. */
-class Site(val dir: File, callMs: Long = 20_000, var code: Long = 106001) : Closeable {
+class Site(val dir: File, var code: Long = 106001) : Closeable {
     private val web = MockWebServer()
     val base get() = "http://127.0.0.1:${web.port}"
     /** Answers that differ from the usual, by path. */
@@ -29,6 +29,10 @@ class Site(val dir: File, callMs: Long = 20_000, var code: Long = 106001) : Clos
     val asked = CopyOnWriteArrayList<RecordedRequest>()
     private val files = HashMap<String, ByteArray>()
     val loaders = CopyOnWriteArrayList<ClassLoader>()
+    val putAway = CopyOnWriteArrayList<ClassLoader>()
+    var room = 9L * 1024 * 1024
+    private class Also(val pkg: String, val make: String, val sources: List<Src>, val code: Long)
+    private val also = ArrayList<Also>()
 
     init {
         web.dispatcher = object : Dispatcher() {
@@ -42,17 +46,45 @@ class Site(val dir: File, callMs: Long = 20_000, var code: Long = 106001) : Clos
         publish()
     }
 
+    /** One more extension in the list: [make] is what its file says is to be made. */
+    fun also(pkg: String, make: String, sources: List<Src>, code: Long = 106001) {
+        also.removeAll { it.pkg == pkg }; also += Also(pkg, make, sources, code)
+        files["/$pkg-$code.jar"] = KEY.signJar(linkedMapOf("AndroidManifest.xml" to manifest(pkg, code, classes = make)) + classes(), File.createTempFile("also", ".jar", dir)).readBytes()
+        publish()
+    }
+
+    /** Out of the list; its file stays where it was. */
+    fun drop(pkg: String) { also.removeAll { it.pkg == pkg }; publish() }
+
+    private fun classes() = entries(File(System.getProperty("kt.testext"))).filterKeys { it != "META-INF/MANIFEST.MF" }
+
     fun publish(code: Long = this.code, extra: Map<String, ByteArray> = emptyMap()) {
         this.code = code
         val pkg = "one.example.shelf"
-        val classes = entries(File(System.getProperty("kt.testext"))).filterKeys { it != "META-INF/MANIFEST.MF" }
+        val classes = classes()
         files["/shelf-$code.jar"] = KEY.signJar(linkedMapOf("AndroidManifest.xml" to manifest(pkg, code, classes = ".Factory")) + classes + extra, File.createTempFile("shelf", ".jar", dir)).readBytes()
         files["/index.pb"] = index(KEY.print) {
             extension(pkg, code, name = "Shelf", warning = 2, jar = "$base/shelf-$code.jar", sources = listOf(Src(1, "Shelf", "en", base), Src(2, "Shelf", "ja", base), Src(3, "Old Shelf", "en", base), Src(4, "Trouble", "en", base)))
             extension("one.example.far", 104001, name = "Far", lib = "1.4", jar = null, apk = "$base/far.apk", sources = listOf(Src(50, "Far", "ko", "https://far.example")))
             extension("one.example.home", 106001, name = "Home", jar = "$base/home.jar", sources = listOf(Src(60, "Home", "all", "")))
+            for (a in also) extension(a.pkg, a.code, name = a.pkg.substringAfterLast('.'), jar = "$base/${a.pkg}-${a.code}.jar", sources = a.sources)
         }
     }
+
+    /** A list of somebody else's, at /[name]/index.pb: it names [named], and its file is signed by [by]. [shelf]: it has the extension that the other one has too. */
+    fun second(name: String, by: Key, code: Long, named: Key = by, shelf: Boolean = true, extra: Map<String, ByteArray> = emptyMap()) {
+        val pkg = "one.example.shelf"
+        val classes = classes()
+        files["/$name/shelf-$code.jar"] = by.signJar(linkedMapOf("AndroidManifest.xml" to manifest(pkg, code, classes = ".Factory")) + classes + extra, File.createTempFile("shelf", ".jar", dir)).readBytes()
+        files["/$name/index.pb"] = index(named.print) {
+            if (shelf) extension(pkg, code, name = "Shelf", jar = "$base/$name/shelf-$code.jar", sources = listOf(Src(1, "Shelf", "en", base), Src(2, "Shelf", "ja", base), Src(3, "Old Shelf", "en", base), Src(4, "Trouble", "en", base)))
+            extension("one.example.other", 106001, name = "Other", warning = 3, jar = "$base/$name/other.jar", sources = listOf(Src(70, "Other", "fr", "https://other.example")))
+        }
+    }
+
+    fun published(path: String): ByteArray = files.getValue(path)
+
+    fun file(path: String, bytes: ByteArray?) { if (bytes == null) files.remove(path) else files[path] = bytes }
 
     private fun usual(r: RecordedRequest): MockResponse {
         val u = r.url
@@ -86,17 +118,19 @@ class Site(val dir: File, callMs: Long = 20_000, var code: Long = 106001) : Clos
         override val versionName = "0.28.0"
         override val userAgent = "Test/1.0"
         override val formats = listOf(Format.JAR)
-        override fun load(file: File, parent: ClassLoader) = JarLoader(file, parent).also { loaders += it }
+        override val room get() = this@Site.room
+        override fun load(checked: Verified, parent: ClassLoader) = super.load(checked, parent).also { loaders += it }
+        override fun load(file: File, parent: ClassLoader): ClassLoader = throw AssertionError("not from the disk again")
+        override fun unload(loader: ClassLoader) { super.unload(loader); putAway += loader }
     }
 
     init { CookieManager.getInstance().keepIn(File(dir, "cookies.txt")) }
 
     private val engines = ArrayList<Engine>()
-    private val ms = callMs
-    /** The same machine after the app was started again. */
-    fun engine(now: () -> Long = System::currentTimeMillis) = Engine(host, listOf(Repo("one", "$base/index.pb", KEY.print, first = true)), local = true, callMs = ms, pictureMs = ms, now = now).also { engines += it }
+    /** The same machine after the app was started again. [ms]: how long an answer may take; long, for a test machine with a lot to do. */
+    fun engine(ms: Long = 60_000, paceMs: Long = 0, now: () -> Long = System::currentTimeMillis) = Engine(host, listOf(Repo("one", "$base/index.pb", KEY.print, first = true)), local = true, callMs = ms, pictureMs = ms, now = now, paceMs = paceMs).also { engines += it }
 
     override fun close() { engines.forEach { it.close() }; web.close() }
 
-    companion object { val KEY by lazy { Key("Shelf") } }
+    companion object { val KEY by lazy { Key("Shelf") }; val SECOND by lazy { Key("Second") } }
 }

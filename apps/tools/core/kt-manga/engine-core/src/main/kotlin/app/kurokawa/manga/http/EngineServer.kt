@@ -17,8 +17,9 @@ import java.security.SecureRandom
 import java.util.concurrent.Executors
 
 /**
- * The engine as the page reaches it: JSON on one port, pictures on another, both on 127.0.0.1 only. A browser opens six
- * connections to one address, so slow pictures on the same port would keep every question waiting.
+ * The engine as the page reaches it, on 127.0.0.1 only: questions on three ports, covers on one and the pages of a chapter
+ * on one. A browser opens six connections to one address: on one port the seventh question would wait in the browser, slow
+ * covers would keep the page being read waiting, and nobody would know why.
  *
  * Any program and any web page on the machine can reach the ports. So a question needs the session's key in a header, the
  * port's own name in `Host` (a web page cannot get there under a name of its own), and an `Origin` that is the app's.
@@ -29,14 +30,18 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
     /** For the page, over the app's own bridge and nothing else. */
     val key: String = ByteArray(32).also { SecureRandom().nextBytes(it) }.toByteString().base64Url().trimEnd('=')
 
-    private val questions = HttpServer(threads) { r, reply, asked -> guard(r, reply, port) { cors -> ask(r, reply, cors, asked) } }
-    private val pictures = HttpServer(threads) { r, reply, asked -> guard(r, reply, port) { cors -> picture(r, reply, cors, asked) } }
+    private val questions = List(3) { HttpServer(threads) { r, reply, asked -> guard(r, reply, port, asked) { cors -> ask(r, reply, cors, asked) } } }
+    private val covers = pictures()
+    private val pages = pictures()
 
-    val port: Int get() = questions.port
+    private fun pictures() = HttpServer(threads) { r, reply, asked -> guard(r, reply, port, asked) { cors -> picture(r, reply, cors, asked) } }
 
-    init { engine.pictureBase = "http://127.0.0.1:${pictures.port}" }
+    /** The first for questions: all that a page needs to know, which is told about the others by `/health`. */
+    val port: Int get() = questions[0].port
 
-    private fun guard(r: Request, reply: Reply, port: Int, run: (cors: Map<String, String>) -> Unit) {
+    init { engine.coverBase = "http://127.0.0.1:${covers.port}"; engine.pageBase = "http://127.0.0.1:${pages.port}" }
+
+    private fun guard(r: Request, reply: Reply, port: Int, asked: Asked, run: (cors: Map<String, String>) -> Unit) {
         val origin = r.header("Origin")
         val cors = if (origin != null && origin in origins) mapOf("Access-Control-Allow-Origin" to origin, "Vary" to "Origin") else emptyMap()
         try {
@@ -45,14 +50,15 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
         } catch (t: Throwable) {
             if (reply.started) throw t
             val f = t as? Fault ?: Fault(FaultKind.CRASHED, t.message ?: t.javaClass.simpleName, cause = t)
-            json(reply, (t as? BadQuestion)?.let { 400 } ?: f.kind.status, cors, WIRE.encodeToString(Failed(WireError(f))))
+            json(reply, (t as? BadQuestion)?.let { 400 } ?: f.kind.status, cors + began(asked), WIRE.encodeToString(Failed(WireError(f))))
         }
     }
 
     private class BadQuestion(why: String) : Exception(why)
 
     @Serializable private class Failed(val error: WireError)
-    @Serializable private class Health(val ok: Boolean = true)
+    /** [ports]: every one that takes questions, all the same. [covers] and [pages] are in the pictures' own addresses already. */
+    @Serializable private class Health(val ok: Boolean, val ports: List<Int>, val covers: Int, val pages: Int)
     @Serializable private class Done(val ok: Boolean = true)
 
     /** Everything any question may say. */
@@ -60,6 +66,7 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
     private class Said(
         val sourceId: String = "", val page: Int = 1, val q: String = "", val filters: JsonArray? = null, val url: String = "", val chapterUrl: String = "",
         val key: String = "", val value: JsonElement? = null, val refresh: Boolean = false, val cookies: List<String> = emptyList(), val ua: String? = null, val adult: Boolean? = null,
+        val id: String = "", val on: Boolean = true, val host: String = "", val ids: List<String> = emptyList(), val note: String? = null, val pkg: String = "", val replace: Boolean = true,
     ) {
         val source: Long get() = sourceId.toLongOrNull() ?: throw BadQuestion("sourceId is missing")
     }
@@ -71,16 +78,25 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
         val get = r.method == "GET"
         if (!get && r.method != "POST") throw BadQuestion("GET or POST")
         val body = when (if (get) "GET ${r.path}" else r.path) {
-            "GET /health" -> to(Health())
-            "GET /sources" -> to(engine.sources())
+            "GET /health" -> to(Health(true, questions.map { it.port }, covers.port, pages.port))
+            "GET /sources", "/sources" -> to(engine.sources())
             "GET /repos", "/repos" -> to(engine.repos(s.refresh))
+            "/lookRepo" -> to(engine.lookRepo(s.url))
+            "/addRepo" -> to(engine.addRepo(s.url, s.key, s.replace))
+            "/removeRepo" -> { engine.removeRepo(s.id); to(Done()) }
+            "/pin" -> { engine.pin(s.pkg, s.id.ifEmpty { null }); to(Done()) }
+            "/setRepo" -> { engine.setRepo(s.id, s.on); to(Done()) }
+            "GET /waiting", "/waiting" -> to(engine.waiting())
+            "/forgetSite" -> { engine.forgetSite(s.host); to(Done()) }
+            "/ahead" -> to(engine.ahead(s.ids.mapNotNull { it.toLongOrNull() }))
             "/popular" -> to(engine.popular(s.source, s.page, asked))
             "/latest" -> to(engine.latest(s.source, s.page, asked))
             "/search" -> to(engine.search(s.source, s.q, s.page, s.filters, asked))
             "/filters" -> to(engine.filters(s.source, asked))
-            "/details" -> to(engine.details(s.source, s.url, asked))
-            "/chapters" -> to(engine.chapters(s.source, s.url, asked))
-            "/pages" -> to(engine.pages(s.source, s.chapterUrl, asked))
+            "/details" -> to(engine.details(s.source, s.url, asked, s.note))
+            "/cover" -> to(engine.cover(s.source, s.url))
+            "/chapters" -> to(engine.chapters(s.source, s.url, asked, s.note))
+            "/pages" -> to(engine.pages(s.source, s.chapterUrl, asked, s.note))
             "/prefs" -> to(engine.prefs(s.source, asked))
             "/setPref" -> { engine.setPref(s.source, s.key, s.value ?: throw BadQuestion("value is missing"), asked); to(Done()) }
             "/site" -> to(engine.site(s.source, s.url, asked))
@@ -89,8 +105,11 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
             "/rest" -> { engine.rest(); to(Done()) }
             else -> throw BadQuestion("no such question: ${r.path}")
         }
-        json(reply, 200, cors, body)
+        json(reply, 200, cors + began(asked), body)
     }
+
+    /** How long the question waited before the source's own code began: the page counts a source's time from there. */
+    private fun began(asked: Asked): Map<String, String> = asked.began?.let { mapOf("X-Began" to it.toString(), "Access-Control-Expose-Headers" to "x-began") }.orEmpty()
 
     private inline fun <reified T> to(value: T): String = WIRE.encodeToString(value)
 
@@ -115,8 +134,7 @@ class EngineServer(private val engine: Engine, private val origins: Set<String>)
     }
 
     override fun close() {
-        questions.close()
-        pictures.close()
+        (questions + covers + pages).forEach { it.close() }
         threads.shutdownNow()
     }
 

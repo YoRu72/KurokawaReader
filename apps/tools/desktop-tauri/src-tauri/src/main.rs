@@ -48,6 +48,8 @@ mod browser;
 // (Stage P8: the Wi-Fi share, the local API, the antivirus check — lanlogic.rs their rules, std only.)
 mod lanlogic;
 mod lanshare;
+mod manga;
+mod mangarun;
 // (The phone remote and the LAN finder — remotelogic.rs their rules, std only.)
 mod remote;
 mod remotelogic;
@@ -401,6 +403,10 @@ fn main() {
             vtgifpack::kt_gif_addon,
             vtgifpack::kt_gif_addon_cancel,
             vtgifpack::kt_gif_addon_status,
+            manga::kt_manga_start,
+            manga::kt_manga_stop,
+            manga::kt_manga_page,
+            manga::kt_manga_page_close,
             vtselftest::kt_selftest_vt,
             // (Screen translator.)
             screentr::kt_screen_config,
@@ -694,6 +700,8 @@ fn main() {
                 ownerlock::at_exit();
                 // (Stage P5: running video jobs ended with their trees.)
                 vtjobs::stop_all();
+                // (The manga engine: told to end, and ended a moment later when it has not.)
+                manga::stop(std::time::Duration::from_millis(700));
                 // (Screen translator: «auto» and its OCR helpers ended.)
                 screentr::at_exit();
                 // (Fast file search: its index saved, its threads stopped.)

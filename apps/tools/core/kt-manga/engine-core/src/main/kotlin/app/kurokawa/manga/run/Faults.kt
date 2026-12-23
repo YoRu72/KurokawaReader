@@ -2,11 +2,14 @@ package app.kurokawa.manga.run
 
 import app.kurokawa.manga.Fault
 import app.kurokawa.manga.FaultKind
+import app.kurokawa.manga.net.BusyException
 import app.kurokawa.manga.net.NeedsPageException
 import app.kurokawa.manga.net.Refusals
 import eu.kanade.tachiyomi.network.HttpException
 import java.io.EOFException
+import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.ProtocolException
 import java.net.SocketException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -17,16 +20,20 @@ internal object Faults {
     /** [from] is when the question was asked, [hosts] where that source lives: for what its code kept to itself. */
     fun of(e: Throwable, refusals: Refusals, from: Long, hosts: Set<String>): Fault {
         val chain = generateSequence(e) { it.cause }.take(16).toList()
-        fun note(pick: (Refusals.Seen) -> Boolean) = refusals.since(from) { s -> hosts.any { near(it, s.host) } && pick(s) }
+        fun note(pick: (Refusals.Seen) -> Boolean) = refusals.since(from) { s -> hosts.any { Sites.near(it, s.host) } && pick(s) }
 
         chain.firstNotNullOfOrNull { it as? NeedsPageException }?.let { return needsPage(it, e) }
         chain.firstNotNullOfOrNull { it as? Fault }?.let { return it }
         note { it.needsPage != null }?.let { return needsPage(it.needsPage!!, e) }
 
+        chain.firstNotNullOfOrNull { it as? BusyException }?.let { return Fault(FaultKind.LIMITED, it.message.orEmpty(), retryAfter = it.seconds, cause = e) }
+
         val code = chain.firstNotNullOfOrNull { it as? HttpException }?.code
         val said = said(chain)
+        // (Also when the source made something else of it: the site said so while it was asked.)
+        val pause = note { it.retryAfter != null }?.retryAfter.takeIf { chain.none { it is Error } }
         return when {
-            code == 429 || (code == 503 && note { it.retryAfter != null } != null) -> Fault(FaultKind.LIMITED, said, retryAfter = note { it.retryAfter != null }?.retryAfter, cause = e)
+            code == 429 || (pause != null && (code == null || code == 503)) -> Fault(FaultKind.LIMITED, said, retryAfter = pause, cause = e)
             code == 404 || code == 410 -> Fault(FaultKind.GONE, said, cause = e)
             code == 401 || code == 402 -> Fault(FaultKind.LOCKED, said, cause = e)
             code != null && code >= 500 -> Fault(FaultKind.NETWORK, said, cause = e)
@@ -39,25 +46,22 @@ internal object Faults {
         }
     }
 
+    /** An empty answer, while the site refused what was asked for it: the source did not notice, and «nothing there» would be a lie. */
+    fun swallowed(refusals: Refusals, from: Long, hosts: Set<String>): Fault? = refusals.since(from) { s -> !s.picture && hosts.any { Sites.near(it, s.host) } }?.let { s ->
+        s.needsPage?.let { needsPage(it, it) } ?: Fault(FaultKind.LIMITED, "the site asked for a pause", retryAfter = s.retryAfter)
+    }
+
     private fun needsPage(p: NeedsPageException, e: Throwable) = Fault(FaultKind.NEEDS_PAGE, "the site wants to be opened once", url = p.url, ua = p.ua, cause = e)
 
     private fun isNetwork(t: Throwable) =
-        t is SocketException || t is UnknownHostException || t is InterruptedIOException || t is SSLException || t is EOFException || t.javaClass.name.startsWith("okhttp3.internal.http2.")
+        t is SocketException || t is UnknownHostException || t is InterruptedIOException || t is SSLException || t is EOFException || t.javaClass.name.startsWith("okhttp3.internal.http2.") ||
+            // (What the network client itself gives up on, as a proxy that refuses; a source that throws the same kind has something to say.)
+            (t is IOException && t !is ProtocolException && t.stackTrace.firstOrNull()?.className.orEmpty().startsWith("okhttp3.internal."))
 
     /** A source's own sentence if it has one («Log in to read this»), else what kind of thing it was. */
     private fun said(chain: List<Throwable>): String {
         val t = chain.firstOrNull { !it.message.isNullOrBlank() && it.message != it.cause?.toString() } ?: chain.last()
         val message = t.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
         return (if (message == null) t.javaClass.simpleName else if (t is LinkageError || t is ClassNotFoundException) "${t.javaClass.simpleName}: $message" else message).take(300)
-    }
-
-    /** The same site: img.one.example and api.one.example are both one.example's. */
-    fun near(a: String, b: String): Boolean = site(a) == site(b)
-
-    private fun site(host: String): String {
-        val parts = host.lowercase().split('.')
-        if (parts.size < 3 || parts.all { p -> p.all { it.isDigit() } }) return host.lowercase()
-        // one.co.uk: a short last-but-one part is not a site of its own.
-        return parts.takeLast(if (parts[parts.size - 2].length <= 3 && parts.last().length == 2) 3 else 2).joinToString(".")
     }
 }

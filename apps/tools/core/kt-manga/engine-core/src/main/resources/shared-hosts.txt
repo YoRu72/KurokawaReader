@@ -1,0 +1,32 @@
+# Hosts that many strangers share, by the rules of publicsuffix.org: a blog on one of them is a site of its own.
+# The page has the same list: SHARED in src/manga/sites.ts.
+blogspot.com
+pages.dev
+workers.dev
+vercel.app
+netlify.app
+github.io
+fly.dev
+alwaysdata.net
+my.id
+web.id
+biz.id
+in.ua
+us.com
+io.vn
+id.vn
+wordpress.com
+gitlab.io
+web.app
+firebaseapp.com
+herokuapp.com
+onrender.com
+surge.sh
+glitch.me
+deno.dev
+r2.dev
+hf.space
+weebly.com
+wixsite.com
+tumblr.com
+neocities.org

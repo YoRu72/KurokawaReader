@@ -353,7 +353,7 @@ gekiga|Gekiga|غيكيغا|劇画|극화|剧画
 graduation-project|Graduation Project|مشروع تخرج|卒業制作|졸업 작품|毕业作品
 mixed-media|Mixed Media|وسائط مختلطة|ミクストメディア|혼합 매체|混合媒介
 no-dialogue|No Dialogue|بلا حوار|セリフなし|무대사|无对白
-non-fiction|Non-fiction|واقعي|ノンフィクション|논픽션|纪实
+non-fiction|Non-fiction|قصص حقيقية|ノンフィクション|논픽션|纪实
 pov|POV|منظور الشخص الأول|一人称視点|1인칭 시점|第一人称视角
 puppetry|Puppetry|دمى متحركة|人形劇|인형극|木偶剧
 rotoscoping|Rotoscoping|روتوسكوب|ロトスコープ|로토스코핑|转描
@@ -516,6 +516,51 @@ agriculture|Agriculture|زراعة|農業|농업|农业
 cute-boys-doing-cute-things|Cute Boys Doing Cute Things|يوميات فتيان لطفاء|かわいい男子の日常|귀여운 소년들의 일상|可爱男孩日常
 horticulture|Horticulture|بستنة|園芸|원예|园艺
 poverty|Poverty|فقر|貧困|빈곤|贫困
+hidden-identity|Hidden Identity|هوية خفية|正体を隠す|정체 숨기기|隐藏身份
+rise-from-nothing|Rise from Nothing|صعود من القاع|成り上がり|밑바닥에서 정상으로|逆袭
+world-conquest|World Conquest|غزو العالم|世界征服|세계 정복|征服世界
+quests|Quests|مهام|クエスト|퀘스트|任务
+tournament|Tournament|بطولة|トーナメント|토너먼트|比武大会
+friends-to-lovers|Friends to Lovers|من الصداقة إلى الحب|友達から恋人へ|친구에서 연인으로|友情变爱情
+enemies-to-lovers|Enemies to Lovers|من العداوة إلى الحب|敵から恋人へ|혐관 로맨스|欢喜冤家
+obsessive-love|Obsessive Love|حب مهووس|執着愛|집착|偏执爱
+social-issues|Social Issues|قضايا اجتماعية|社会派|사회 문제|社会题材
+demon-lord|Demon Lord|ملك الشياطين|魔王|마왕|魔王
+heroes|Heroes|أبطال|勇者|용사|勇者
+knights|Knights|فرسان|騎士|기사|骑士
+guilds|Guilds|نقابات|ギルド|길드|公会
+empires|Empires|إمبراطوريات|帝国|제국|帝国
+hunters|Hunters|صيادون|ハンター|헌터|猎人
+mercenaries|Mercenaries|مرتزقة|傭兵|용병|佣兵
+mages|Mages|سحرة|魔法使い|마법사|魔法师
+undead|Undead|اللاموتى|アンデッド|언데드|亡灵
+magical-creatures|Magical Creatures|مخلوقات سحرية|幻獣|환수|神奇生物
+artifacts|Artifacts|قطع أثرية سحرية|アーティファクト|아티팩트|神器
+future|Future|المستقبل|未来|미래|未来
+inspirational|Inspirational|ملهم|前向きになれる|희망적인|励志
+dark|Dark|قاتم|ダーク|다크|黑暗
+dark-romance|Dark Romance|رومانسية مظلمة|ダークロマンス|다크 로맨스|暗黑爱情
+doting-love|Doting Love|حب ودلال|溺愛|총애|宠溺
+ceo|CEO|رئيس شركة|社長|사장님|霸总
+bishoujo|Beautiful Girls|فتيات جميلات|美少女|미소녀|美少女
+bishounen|Handsome Boys|فتيان وسيمون|イケメン|미남|美男
+otome-game|Otome Game|ألعاب أوتومي|乙女ゲーム|오토메 게임|乙女游戏
+cats|Cats|قطط|猫|고양이|猫
+muscles|Muscles|عضلات|筋肉|근육|肌肉
+big-ass|Big Butt|أرداف كبيرة|巨尻|큰 엉덩이|巨臀
+chubby|Chubby|ممتلئات|ぽっちゃり|통통|丰满
+hairy|Hairy|شعر الجسم|体毛|체모|体毛
+spanking|Spanking|صفع الأرداف|スパンキング|스팽킹|打屁股
+x-ray|X-Ray View|منظر شفاف|断面図|투시|透视图
+sole-female|Sole Female|أنثى واحدة|女性一人|여성 한 명|单女主
+sole-male|Sole Male|ذكر واحد|男性一人|남성 한 명|单男主
+feminization|Feminization|تأنيث|女性化|여성화|女性化
+inflation|Inflation|انتفاخ الجسم|膨腹|팽창|膨胀
+breast-expansion|Breast Expansion|تضخم الصدر|乳房肥大化|가슴 확대|乳房膨胀
+big-penis|Big Penis|قضيب كبير|巨根|거근|大屌
+married-woman|Married Woman|امرأة متزوجة|人妻|유부녀|人妻
+vanilla|Vanilla|علاقة رقيقة|いちゃラブ|순애물|甜蜜性爱
+nerd|Nerd|مهووس بالدراسة|ガリ勉|너드|书呆子
 type:manga|Manga|مانجا|日本漫画|일본 만화|日漫
 type:manhwa|Manhwa|مانهوا|韓国漫画|한국 만화|韩漫
 type:manhua|Manhua|مانها|中国漫画|중국 만화|国漫

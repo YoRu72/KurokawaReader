@@ -8,6 +8,8 @@ export async function localFileUrl(path: string): Promise<string | null> {
   const p = ktPlugin() as unknown as Plug | null; if (p?.localUrl) return (await p.localUrl({ path })).url;
   return null;
 }
+/** An address the page itself can fetch a local file from: the web view's own way on a phone, the file's on a computer. */
+export async function fileAddress(path: string): Promise<string | null> { const conv = window.Capacitor?.convertFileSrc; return conv && path.startsWith('/') ? conv.call(window.Capacitor, path) : localFileUrl(path); }
 export async function siblingFiles(path: string): Promise<string[]> {
   const d = window.kurokawaTools as unknown as Desk | undefined; const p = ktPlugin() as unknown as Plug | null;
   const own = d?.siblings ? (await d.siblings(path).catch(() => [])) ?? [] : p?.siblings ? (await p.siblings({ path }).catch(() => ({ paths: [] }))).paths ?? [] : [];

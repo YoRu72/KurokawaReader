@@ -7,8 +7,10 @@ const data = (n) => JSON.parse(fs.readFileSync(path.join(DATA, n), 'utf8'));
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
 (async () => {
-  const out = await esb.build({ stdin: { contents: `export * from './titles'; export * from './facts'; export * from './works'; export * from './lang';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
+  const out = await esb.build({ stdin: { contents: `export * from './titles'; export * from './facts'; export * from './works'; export { shown } from './policy'; export { setMangaPrefs } from './prefs'; export * from './lang';`, resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'esm', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' });
+  const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } };
   const M = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+  const shown = (works, to = {}) => { M.setMangaPrefs({ adult: false, doujinshi: false, ...to }); return M.shown(works); };
 
   /* ---- titles ---- */
   const eq = (a, b) => M.normTitle(a) === M.normTitle(b);
@@ -37,7 +39,7 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   const csm = W(factsOf('csm'));
   same('(2) (3) the official and the fans\' colours are editions of 105778', eds(get(csm, 'al:105778')), 'main:a77742b1 fan-colour:ad238a4f colour:e896c48c');
   ok('(6) the novel «Buddy Stories» is its own work, tied to it by a relation', get(csm, 'al:138829').format === 'novel' && get(csm, 'al:105778').relations.some((r) => r.key === 'al:138829') || get(csm, 'al:138829').relations.some((r) => r.key === 'al:105778'), get(csm, 'al:105778').relations);
-  ok('(5) a fan\'s work stays apart, marked, and is not shown unless asked for', csm.works.some((w) => w.key.startsWith('md:268f5da0') && w.doujinshi) && !M.shown(csm.works, { adult: true }).some((w) => w.doujinshi) && M.shown(csm.works, { adult: true, doujinshi: true }).some((w) => w.doujinshi));
+  ok('(5) a fan\'s work stays apart, marked, and is not shown unless asked for', csm.works.some((w) => w.key.startsWith('md:268f5da0') && w.doujinshi) && !shown(csm.works, { adult: true }).some((w) => w.doujinshi) && shown(csm.works, { adult: true, doujinshi: true }).some((w) => w.doujinshi));
   same('(4) «Academy» and «Omake» are not «One Piece»', W(factsOf('op')).works.map((w) => w.key), ['al:30013', 'al:110715', 'al:44414']);
   const solo = W(factsOf('solo'));
   same('a comic, its book printing, its sequel, its one-shot and its novel', [eds(get(solo, 'al:105398')), eds(get(solo, 'al:179445')), solo.works.filter((w) => w.key.startsWith('md:c3ea5ce6')).length, get(solo, 'mb:85266').format, get(solo, 'mb:85267').format], ['main:32d76d19 other:d6c1f26b', 'main:ade0306c', 1, 'novel', 'novel']);
@@ -87,8 +89,8 @@ const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringif
   same('AniList says so', adult([alM(true)]), [true, 'al']); same('MangaDex says so, AniList does not', adult([alM(false), mdM('pornographic')]), [true, 'md']); same('«erotica» is for adults, «suggestive» is not', [adult([mdM('erotica')])[0], adult([mdM('suggestive')])[0]], [true, false]);
   same('the source\'s own warning, where no catalogue knows the work', adult([S(T, { ...src, warning: 'adult' })]), [true, '11']); same('its genres, in any language, on a mixed source', [adult([S({ ...T, genres: ['Action', 'Adult'] }, { ...src, warning: 'mixed' })])[0], adult([S({ ...T, genres: ['للكبار'] }, ar)])[0], adult([S({ ...T, genres: ['Ecchi', 'Mature'] }, { ...src, warning: 'mixed' })])[0]], [true, true, false]);
   same('a work every catalogue calls clean is not hidden because a site for adults also has it', adult([alM(false), S(T, { ...src, warning: 'adult' })]), [false, '']);
-  const mixed = W([alM(false), S(T, { ...src, warning: 'adult' }), S(T, ar)]).works; same('… that site\'s entry is not offered while such things are hidden', [M.shown(mixed)[0].sourceRefs.map((r) => r.sourceId).join(), M.shown(mixed, { adult: true })[0].sourceRefs.length], ['22', 2]);
-  ok('18+ is hidden by default, with a switch', M.shown(naruto.works).every((w) => !w.adult) && M.shown(naruto.works, { adult: true, doujinshi: true }).length === naruto.works.length && naruto.works.filter((w) => w.adult).map((w) => w.adultFrom.join()).join() === 'al,md');
+  const mixed = W([alM(false), S(T, { ...src, warning: 'adult' }), S(T, ar)]).works; same('… that site\'s entry is not offered while such things are hidden', [shown(mixed)[0].sourceRefs.map((r) => r.sourceId).join(), shown(mixed, { adult: true })[0].sourceRefs.length], ['22', 2]);
+  ok('18+ is hidden by default, with a switch', shown(naruto.works).every((w) => !w.adult) && shown(naruto.works, { adult: true, doujinshi: true }).length === naruto.works.length && naruto.works.filter((w) => w.adult).map((w) => w.adultFrom.join()).join() === 'al,md');
   same('the flag goes when the entry that raised it is split off', (() => { const a = S({ ...T, genres: ['Hentai'] }); return [W([alM(false), a]).works[0].adult, W([alM(false), a], { same: [], apart: [[a.at, 'al:5']] }).works.map((w) => w.adult)]; })(), [true, [false, true]]);
 
   /* ---- the card ---- */

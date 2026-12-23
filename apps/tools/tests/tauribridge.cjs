@@ -61,6 +61,8 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   burn: ['kt_burn', ['o']], burnCancel: ['kt_burn_cancel', ['id']], burnEncoders: ['kt_burn_encoders', []],
   gif: ['kt_gif', ['o']], gifStills: ['kt_gif_stills', ['o']], gifCancel: ['kt_gif_cancel', ['id']],
   gifAddon: ['kt_gif_addon', ['o']], gifAddonCancel: ['kt_gif_addon_cancel', ['id']], gifAddonStatus: ['kt_gif_addon_status', []],
+  // (The Manga section's engine and a site's page: manga.rs.)
+  mangaStart: ['kt_manga_start', ['o']], mangaStop: ['kt_manga_stop', []], mangaPage: ['kt_manga_page', ['o']], mangaPageClose: ['kt_manga_page_close', []],
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
   fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
   // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
@@ -198,6 +200,7 @@ function loadBridge(boot) {
     batteryTeachStart: { id: 'hid:1234:5678:c:x|FF00:0001:1', seconds: 600, o: 'sheet-1a2b' }, batteryTeachClose: { o: 'sheet-1a2b' }, batteryTeachMark: { mark: 'full' }, batteryTeachSave: { level: 0, charging: 1, name: 'Desk pad', kind: 'controller' },
     burn: { id: 'c1-clip', src: '/v/a.mkv', segs: [{ from: 12.5, to: 40 }], out: '/v/a clip.mp4', subs: '/v/a.ass', encoder: 'libx264' }, burnCancel: 'c1-clip',
     gif: { id: 'g1', src: '/v/a.mkv', from: 12.5, to: 16, width: 480, fps: 15, out: '/v/a.gif' }, gifStills: { id: 'g2', frames: ['/t/1.png', '/t/2.png'], delay: 500, out: '/v/s.gif' }, gifCancel: 'g1',
+    mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 },
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,

@@ -451,6 +451,12 @@
     gifAddon: function (o) { return call('kt_gif_addon', { o: obj(o) }); },
     gifAddonCancel: function (id) { return call('kt_gif_addon_cancel', { id: str(id) }); },
     gifAddonStatus: function () { return call('kt_gif_addon_status', {}); },
+    /* The Manga section's engine (src-tauri/src/manga.rs): mangaStart({ ua, version, code, adult }) → { port, key };
+       mangaPage({ url, ua, line, waits, top }) → { passed, on? } once the site's window is closed. */
+    mangaStart: function (o) { return call('kt_manga_start', { o: obj(o) }); },
+    mangaStop: function () { return call('kt_manga_stop'); },
+    mangaPage: function (o) { return call('kt_manga_page', { o: obj(o) }); },
+    mangaPageClose: function () { return call('kt_manga_page_close'); },
     packStatus: function () { return call('kt_pack_status'); },
     packInstall: function (o) { return call('kt_pack_install', { o: obj(o) }); },
     packCancel: function (n) { return call('kt_pack_cancel', { n: str(n) }); },

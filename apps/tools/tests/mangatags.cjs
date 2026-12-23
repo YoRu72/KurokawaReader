@@ -134,7 +134,7 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
     ar: { 'رومانسي': 'romance', 'الأكشن': 'action', 'إيسكاي': 'isekai', 'خارق للطبيعة': 'supernatural', 'شريحة من الحياة': 'slice-of-life', 'السفر عبر الزمن': 'time-travel', 'ون شوت': 'oneshot', 'مدرسي': 'school-life', 'مانغا': 'type:manga', 'مصاصي دماء': 'vampires' },
     ja: { 'いせかい': 'isekai', 'ロマンス': 'romance', '読切': 'oneshot', 'グルメ': 'cooking', 'オールカラー': 'full-color', 'タイムリープ': 'time-travel', '幼馴染': 'childhood-friends' },
     ko: { '흡혈귀': 'vampires', '전생': 'reincarnation', '회귀물': 'regression', '올컬러': 'full-color', '치유': 'iyashikei' },
-    zh: { '轉生': 'reincarnation', '校园': 'school-life', '重生': 'regression', '修仙': 'cultivation', '纯爱': 'boys-love', '戀愛': 'romance', '热血': 'action', '後宮': 'harem' },
+    zh: { '轉生': 'reincarnation', '校园': 'school-life', '重生': 'regression', '修仙': 'cultivation', '耽美': 'boys-love', '戀愛': 'romance', '热血': 'action', '後宮': 'harem' },
     en: { 'Shounen Ai': 'boys-love', 'shoujo-ai': 'girls-love', 'Sci Fi': 'sci-fi', 'Boys&#039; Love': 'boys-love', 'BOYS LOVE': 'boys-love', 'Girls’ Love': 'girls-love', 'one shot': 'oneshot', 'Slice Of Life': 'slice-of-life', 'Samurais': 'samurai', 'Shoujo(G)': 'shoujo', 'Completed': 'status:finished', 'NTR': 'netorare', 'Webtoons': 'type:webtoon' },
   };
   const all = Object.entries(WORDS).flatMap(([l, w]) => Object.entries(w).map(([a, b]) => [l, a, b])); const off = wrong(all, ([, a, b]) => wordOf(a) === b).map((x) => [...x, wordsOf(x[1])]);
@@ -155,6 +155,8 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
   ok('in Japanese (kana for kanji too), Korean and Chinese (traditional too)', ids('異世', 'ja')[0] === 'isekai' && ids('いせかい', 'ja')[0] === 'isekai' && ids('무협', 'ko')[0] === 'wuxia' && ids('轉生', 'zh')[0] === 'reincarnation');
   const by = findTags('боевые иск', { lang: 'ar', adult: false })[0];
   ok('in a language that is not the reader\'s: the name in theirs, and the word it was found by', by?.id === 'martial-arts' && by.name === 'فنون قتالية' && by.by === 'боевые искусства', by);
+  ok('a short name typed whole comes first, whatever language or source it is from', ids('bl', 'en', true)[0] === 'boys-love' && ids('gl', 'ar')[0] === 'girls-love' && ids('op')[0] === 'overpowered' && ids('ts')[0] === 'genderswap', [ids('bl'), ids('op'), ids('ts')]);
+  ok('ordinary words are not tied to tags they are not: an uncle, office romance, pure love, a mother, all ages', ['おじさん', '아저씨', 'Old Man', '純愛', 'Mother', 'Siblings'].every((s) => wordsOf(s)?.length === 0) && JSON.stringify([wordsOf('オフィスラブ'), wordsOf('乙女向け'), wordsOf('All Ages')]) === '[["office-workers","romance"],["shoujo"],["rating:safe"]]');
   ok('types and states are found as well', ids('manhwa')[0] === 'type:manhwa' && ids('مانهوا', 'ar')[0] === 'type:manhwa' && ids('finished')[0] === 'status:finished');
   ok('a near miss finds it when nothing else does', ids('isekia')[0] === 'isekai' && ids('magical gril')[0] === 'magical-girls' && ids('romnce')[0] === 'romance', [ids('isekia'), ids('romnce')]);
   ok('a tag for adults is found only with the switch, and nothing is offered in its place', ids('hentai').length === 0 && ids('smut').length === 0 && ids('erotica').length === 0 && ids('hentai', 'en', true)[0] === 'hentai' && ids('erotica', 'en', true)[0] === 'rating:erotica', [ids('hentai'), ids('erotica')]);
@@ -164,11 +166,11 @@ const HOW = { genre: 'genre', theme: 'theme', format: 'format', content: 'conten
   times.sort((a, b) => a - b); ok(`with ${TAGS.length} tags a search takes a few milliseconds at most`, times[Math.floor(times.length * 0.9)] < 12, times.slice(-5));
 
   /* characters who are children */
-  const YES = ['loli', 'Lolicon', 'LOLI', 'ロリ', 'ロリコン', 'ろり', '萝莉', '蘿莉', '로리', '로리콘', 'لولي', 'لوليكون', 'лоли', 'лоликон', 'โลลิ', 'shota', 'Shotacon', 'Straight Shota', 'ショタ', '正太', '쇼타', 'شوتا', 'сетакон', 'toddler', 'Toddlercon', 'Oppai Loli', 'Loli/Shota'];
+  const YES = ['loli', 'Lolicon', 'LOLI', 'ロリ', 'ロリコン', 'ろり', '萝莉', '蘿莉', '로리', '로리콘', 'لولي', 'لوليكون', 'лоли', 'лоликон', 'โลลิ', 'shota', 'Shotacon', 'Straight Shota', 'ショタ', '正太', '쇼타', 'شوتا', 'сетакон', 'toddler', 'Toddlercon', 'Oppai Loli', 'Loli/Shota', 'ロリっ子', 'ロリババア', 'ロリビッチ', 'ロリショタ', '合法ロリ', 'ロリの部屋', 'ﾛﾘ', 'ショタっ子', '거유로리', '합법로리', '로리타', 'Сёта', 'kemoshota', 'lolicom'];
   ok('named in every language, for any work', !wrong(YES, (s) => saysChild(s)).length, wrong(YES, (s) => saysChild(s)));
-  const NO = ['Kids', 'School Life', 'Schoolgirl', 'カロリー', 'フロリダ', '칼로리', 'Lollipop', 'Romance', '金田正太郎', 'Shotaro', 'حلول', 'Lolita Fashion'];
+  const NO = ['Kids', 'School Life', 'Schoolgirl', 'カロリー', 'フロリダ', '칼로리', 'Lollipop', 'Romance', '金田正太郎', 'Shotaro', 'حلول', 'Lolita Fashion', 'テロリスト', 'ブロリー', 'プロリーグ', 'トロリー', 'ゴスロリ', 'ロリポップ', '글로리', '플로리다', '쇼타임', '쇼타로', '로리스', 'しょたい', 'кассета', 'メスガキ'];
   ok('not in words that only look like them', !wrong(NO, (s) => !saysChild(s)).length, wrong(NO, (s) => !saysChild(s)));
-  const ADULT_YES = ['Kids', 'Schoolgirl', 'School Girls', 'Colegialas', 'Teen', 'Underage', '女子高生', '여고생', 'Elementary School', 'أطفال', 'JK', 'Niñas', 'школьница'];
+  const ADULT_YES = ['Kids', 'Schoolgirl', 'School Girls', 'Colegialas', 'Teen', 'Underage', '女子高生', '여고생', 'Elementary School', 'أطفال', 'JK', 'Niñas', 'школьница', 'メスガキ', 'mesugaki', '메스가키'];
   ok('on a work for adults the ordinary words count as well', !wrong(ADULT_YES, (s) => saysChild(s, true)).length, wrong(ADULT_YES, (s) => saysChild(s, true)));
   const ADULT_NO = ["Teens' Love", 'School Uniform', 'Office Lady', 'College', 'MILF', 'Girls', 'ティーンズラブ', 'معلمة'];
   ok('and the ones that do not name them do not', !wrong(ADULT_NO, (s) => !saysChild(s, true)).length, wrong(ADULT_NO, (s) => !saysChild(s, true)));

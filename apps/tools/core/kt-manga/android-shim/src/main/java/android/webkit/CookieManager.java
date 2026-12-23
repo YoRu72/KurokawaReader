@@ -1,10 +1,8 @@
 package android.webkit;
 
+import app.kurokawa.manga.desk.Cover;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import okhttp3.Cookie;
@@ -17,24 +15,33 @@ public class CookieManager {
 
     private final List<Cookie> all = new ArrayList<>();
     private File file;
+    private Cover cover = Cover.NONE;
 
     protected CookieManager() {}
 
     public static CookieManager getInstance() { return INSTANCE; }
 
+    public void keepIn(File file) { keepIn(file, Cover.NONE); }
+
     /** Where cookies with an end date are kept between runs. Not on a phone. */
-    public synchronized void keepIn(File file) {
+    public synchronized void keepIn(File file, Cover cover) {
         this.file = file;
+        this.cover = cover;
         all.clear();
-        if (file == null || !file.isFile()) return;
-        try {
-            for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
-                int tab = line.indexOf('\t');
-                HttpUrl url = tab < 0 ? null : HttpUrl.parse(line.substring(0, tab));
-                Cookie c = url == null ? null : Cookie.parse(url, line.substring(tab + 1));
-                if (c != null) all.add(c);
-            }
-        } catch (IOException e) { all.clear(); }
+        String text = null;
+        try { text = cover.read(file); } catch (IOException e) { android.util.Log.w("cookies", "not read", e); }
+        if (text == null) return;
+        for (String line : text.split("\n")) {
+            int tab = line.indexOf('\t');
+            HttpUrl url = tab < 0 ? null : HttpUrl.parse(line.substring(0, tab));
+            Cookie c = url == null ? null : Cookie.parse(url, line.substring(tab + 1));
+            if (c != null) all.add(c);
+        }
+    }
+
+    /** Everything of the sites [pick] names, by the domain a cookie is for. Not on a phone. */
+    public synchronized void forget(java.util.function.Predicate<String> pick) {
+        if (all.removeIf(c -> pick.test(c.domain()))) flush();
     }
 
     public synchronized void setCookie(String url, String value) {
@@ -85,13 +92,9 @@ public class CookieManager {
     public synchronized void flush() {
         if (file == null) return;
         long now = System.currentTimeMillis();
-        List<String> lines = new ArrayList<>();
-        for (Cookie c : all) if (c.persistent() && c.expiresAt() > now) lines.add((c.secure() ? "https://" : "http://") + host(c.domain()) + "/\t" + c);
-        try {
-            File part = new File(file.getPath() + ".part");
-            Files.write(part.toPath(), lines, StandardCharsets.UTF_8);
-            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) { android.util.Log.w("cookies", "not kept", e); }
+        StringBuilder lines = new StringBuilder();
+        for (Cookie c : all) if (c.persistent() && c.expiresAt() > now) lines.append(c.secure() ? "https://" : "http://").append(host(c.domain())).append("/\t").append(c).append('\n');
+        try { cover.write(file, lines.toString()); } catch (IOException e) { android.util.Log.w("cookies", "not kept", e); }
     }
 
     private static String host(String domain) { return domain.indexOf(':') >= 0 ? "[" + domain + "]" : domain; }

@@ -16,6 +16,9 @@ data class Repo(
     val first: Boolean = false,
     /** Everything in it reads a server the reader runs at home. */
     val ownServer: Boolean = false,
+    val name: String = "",
+    /** False for the reader's own: [key] is then the one they were shown when they added it. */
+    val builtIn: Boolean = true,
 ) {
     init { require(key.length == 64 && key.all { it in '0'..'9' || it in 'a'..'f' }) { "$id: the key is not a SHA-256" } }
 
@@ -41,6 +44,11 @@ data class ExtensionEntry(
     val version: String,
     val warning: Warning,
     val sources: List<SourceEntry>,
+    val icon: String? = null,
+    /** Came into a list of the reader's own after they had added it: never used by itself where another repository has it too. */
+    val late: Boolean = false,
+    /** In no list any more, or in one that has stopped: the file that is here goes on, and nothing newer comes. */
+    val left: Boolean = false,
 ) {
     val ownServer: Boolean get() = repo.ownServer || (sources.isNotEmpty() && sources.all { atHome(it.home) })
 

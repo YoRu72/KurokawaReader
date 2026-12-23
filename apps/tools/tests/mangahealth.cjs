@@ -1,0 +1,78 @@
+// The one book of who is well (src/manga/sourceHealth.ts), in plain node: strikes that count and those that do not, rests
+// that grow, one look for a whole site, dead ones, checks kept by the kind of question, a clock that was wrong. Every
+// source and site is invented.   node tests/mangahealth.cjs
+const path = require('path'), esbuild = require('esbuild'); const SRC = path.join(__dirname, '..', 'src', 'manga');
+let pass = 0, fail = 0; const ok = (what, cond, extra) => { if (cond) { pass++; console.log(`PASS - ${what}`); } else { fail++; console.log(`FAIL - ${what}${extra === undefined ? '' : `\n       ${JSON.stringify(extra).slice(0, 600)}`}`); } };
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, KEY = 'kt.tmp.manga.health';
+(async () => {
+  const code = (await esbuild.build({ stdin: { contents: "export * from './sourceHealth'; export * from './conn'; export * from './pace';", resolveDir: SRC, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'M', platform: 'neutral', target: ['es2022'], write: false, logLevel: 'error' })).outputFiles[0].text;
+  /** A run of the app: `store` is what the device kept of the run before. */
+  const app = (store = new Map()) => {
+    const writes = [], timers = []; const doc = new EventTarget(); const nav = { onLine: true };
+    const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); writes.push(k); }, removeItem: (k) => { store.delete(k); } };
+    const M = new Function('localStorage', 'document', 'window', 'navigator', 'setTimeout', 'clearTimeout', `${code}; return M;`)(localStorage, doc, new EventTarget(), nav, (f, ms) => timers.push({ f, ms, on: true }), (i) => { if (timers[i - 1]) timers[i - 1].on = false; });
+    return { M, store, writes, timers, nav, doc, hide() { doc.visibilityState = 'hidden'; doc.dispatchEvent(new Event('visibilitychange')); }, flush() { for (const t of timers.splice(0)) if (t.on) t.f(); } };
+  };
+  const src = (id, site, x = {}) => ({ id: String(id), name: `Shelf ${id}`, version: 1, pkg: `made.up.p${id}`, home: `https://${site}.example`, ...x });
+  const T0 = 1_800_000_000_000, well = src(1, 'well');
+  /** Something goes wrong at `s`, while another site answers just then. */
+  const bad = (M, s, now, r = {}) => { M.note(well, { how: 'ok', ms: 800, ask: 'list', hits: 3 }, now - 1000); M.note(s, { how: 'network', ms: 10_000, ask: 'list', ...r }, now); };
+  const rests = (M, s, now, ask) => { const r = M.mayAsk(s, ask ?? 'list', 'work', now); return typeof r === 'object' ? r : null; };
+
+  /* ---- strikes and rests ---- */
+  { const { M } = app(), s = src(2, 'ill'), other = src(3, 'ill'); let now = T0; bad(M, s, now); bad(M, s, now += 5000); bad(M, s, now += 5000); bad(M, s, now += 5000);
+    ok('four failures within a minute are one strike', M.mayAsk(s, 'list', 'work', now) === 'yes'); bad(M, s, now += MIN); ok('two strikes: still asked', M.mayAsk(s, 'list', 'work', now) === 'yes'); bad(M, s, now += MIN);
+    const r = rests(M, s, now); ok('three strikes: it rests for a quarter of an hour, and so does every source of that site', r?.why === 'network' && r.until - now > 13 * MIN && r.until - now <= 15 * MIN && !!rests(M, other, now) && !rests(M, well, now), r);
+    ok('what the reader taps is asked all the same', M.mayAsk(s, 'work', 'tap', now) === 'yes'); ok('after the rest one question goes first', M.mayAsk(s, 'list', 'work', now + 15 * MIN) === 'probe' && M.mayAsk(other, 'work', 'work', now + 15 * MIN) === 'probe');
+    const steps = []; for (let i = 0; i < 8; i++) { now = rests(M, s, now).until + 1; bad(M, s, now); steps.push(rests(M, s, now).until - now); } const want = [2 * HOUR, 12 * HOUR, DAY, 3 * DAY, 7 * DAY, 7 * DAY, 7 * DAY, 7 * DAY];
+    ok('each look without an answer: a longer rest, never more than seven days', steps.every((x, i) => x <= want[i] && x > want[i] * 0.89), steps.map((x) => +(x / HOUR).toFixed(1)));
+    ok('two weeks and five looks: dead', M.dead(s) && M.dead(other) && !M.dead(well)); M.note(other, { how: 'ok', ms: 900, ask: 'list', hits: 2 }, now); ok('one answer, and all of the site is back', !M.dead(s) && M.mayAsk(s, 'list', 'work', now) === 'yes'); }
+  { const { M } = app(), s = src(2, 'ill'); let now = T0; for (let i = 0; i < 6; i++) { bad(M, s, now); now = (rests(M, s, now)?.until ?? now + MIN) + 1; } ok('five looks within a few days are not dead yet', !M.dead(s)); }
+  { const { M } = app(), s = src(2, 'ill'); let now = T0; for (let i = 0; i < 2; i++) bad(M, s, now += MIN); M.note(s, { how: 'ok', ms: 1, ask: 'work' }, now += MIN); bad(M, s, now += MIN); ok('an answer in between: counted from the beginning', !rests(M, s, now)); }
+  { const { M } = app(), s = src(2, 'home', { ownServer: true }); let now = T0; for (let i = 0; i < 40; i++) { bad(M, s, now); now = (rests(M, s, now)?.until ?? now + MIN) + DAY; } ok('a server of one’s own that is off at night: a quarter of an hour at a time, never dead', !M.dead(s) && (bad(M, s, now), rests(M, s, now).until - now <= 15 * MIN)); }
+
+  /* ---- not its fault ---- */
+  { const { M, nav, store, flush } = app(), l = Array.from({ length: 16 }, (_, i) => src(10 + i, `s${i}`)); let now = T0; for (const s of l) M.note(s, { how: 'ok', ms: 500, ask: 'list', hits: 1 }, now);
+    for (let i = 0; i < 240; i++) { now += MIN; for (const s of l) M.note(s, { how: 'network', ms: 10_000, ask: 'list' }, now); } for (const s of l.slice(0, 8)) M.note(s, { how: 'ok', ms: 500, ask: 'list', hits: 1 }, now += 2000);
+    ok('an evening in a tunnel (the device believes it has a network): nobody rests', l.every((s) => M.mayAsk(s, 'list', 'work', now) === 'yes' && !M.resting(s, now)));
+    nav.onLine = false; for (let i = 0; i < 9; i++) { now += MIN; bad(M, l[3], now); } ok('without a network: no strike', M.mayAsk(l[3], 'list', 'work', now) === 'yes'); flush(); ok('works and searches are in no record', !/title|query/.test(store.get(KEY) ?? '')); }
+  { const { M } = app(), s = src(2, 'ill'); let now = T0; for (let i = 0; i < 3; i++) { now += 2 * MIN; M.note(s, { how: 'network', ms: 1, ask: 'list' }, now); M.note(well, { how: 'ok', ms: 1, ask: 'list' }, now + 30_000); } ok('another site answers half a minute later: the strike counts', !!rests(M, s, now + 31_000));
+    const u = src(3, 'late'); for (let i = 0; i < 3; i++) { now += 5 * MIN; M.note(u, { how: 'network', ms: 1, ask: 'list' }, now); M.note(well, { how: 'ok', ms: 1, ask: 'list' }, now + 90_000); } ok('… a minute and a half later: it does not', !rests(M, u, now + 91_000)); }
+  { const { M } = app(), a = src(2, 'a'), b = src(3, 'b'), c = src(4, 'c'); let now = T0; for (let i = 0; i < 5; i++) { now += 2 * MIN; bad(M, a, now, { how: 'network', about: 'package' }); bad(M, a, now, { how: 'limited', about: 'package', retryAfter: 600 }); bad(M, b, now, { first: true }); bad(M, c, now, { how: 'no-engine' }); }
+    ok('a package that could not be fetched, a first use that was late, an engine that is not there: nobody’s fault', [a, b, c].every((s) => M.mayAsk(s, 'list', 'work', now) === 'yes')); for (let i = 0; i < 3; i++) bad(M, b, now += 2 * MIN, { first: true, about: 'site' }); ok('… but the engine says it was the site: a strike', !!rests(M, b, now)); }
+  { const { M } = app(), s = src(2, 'shop'); let now = T0; for (let i = 0; i < 9; i++) { now += 2 * MIN; bad(M, s, now, { how: 'gone', ask: 'work' }); bad(M, s, now, { how: 'gone', ask: 'list' }); bad(M, s, now, { how: 'locked', ask: 'pages' }); } ok('works that are gone and chapters that are locked are no fault of the source', M.mayAsk(s, 'work', 'work', now) === 'yes' && M.mayAsk(s, 'list', 'work', now) === 'yes'); }
+
+  /* ---- the site or the extension ---- */
+  { const { M } = app(), s = src(2, 'big', { pkg: 'made.up.big' }), tongue = src(3, 'big', { pkg: 'made.up.big' }), stranger = src(4, 'big'); let now = T0; for (let i = 0; i < 3; i++) bad(M, s, now += 2 * MIN, { how: 'source-error' });
+    ok('an extension that no longer understands its site rests, in all its languages; another one at that site does not', rests(M, s, now)?.why === 'source-error' && !!rests(M, tongue, now) && M.mayAsk(stranger, 'list', 'work', now) === 'yes'); ok('its next version starts clean', M.mayAsk({ ...s, version: 2 }, 'list', 'work', now) === 'yes');
+    bad(M, stranger, now, { how: 'unsupported', ask: 'work' }); ok('what cannot run here for a work still searches', M.mayAsk(stranger, 'list', 'work', now) === 'yes' && rests(M, stranger, now, 'work')?.why === 'unsupported'); bad(M, stranger, now, { how: 'own-solver' }); ok('… one that is refused does nothing', ['list', 'work', 'pages'].every((a) => rests(M, stranger, now, a))); }
+
+  /* ---- a check, a pause ---- */
+  { const { M } = app(), s = src(2, 'gate'), other = src(3, 'gate'), now = T0; M.note(s, { how: 'needs-page', ms: 5, ask: 'work', url: 'https://gate.example/look' }, now); const r = rests(M, other, now, 'work');
+    ok('a check on a work’s page: its search goes on, for every source of the site', M.mayAsk(s, 'list', 'work', now) === 'yes' && M.mayAsk(other, 'list', 'work', now) === 'yes' && !M.resting(s, now)); ok('… its works wait for the reader, with the page that wants to be seen', r?.why === 'needs-page' && r.url === 'https://gate.example/look' && M.wantsReader(r.why), r);
+    ok('ten minutes later one question tries again', M.mayAsk(other, 'work', 'work', now + 10 * MIN) === 'probe'); M.note(s, { how: 'ok', ms: 5, ask: 'list', hits: 1 }, now); ok('an answer to a search does not open the works', !!rests(M, s, now, 'work')); M.letIn(other); ok('the reader was let in: all of it is open, for all of them', M.mayAsk(s, 'work', 'work', now) === 'yes'); }
+  { const { M, store, flush } = app(), s = src(2, 'gate'), now = T0, page = 'https://gate.example/work/lantern-keeper'; M.note(s, { how: 'needs-page', ms: 5, ask: 'work', url: page }, now); flush(); ok('the page a check stands on is a work’s: known while the app runs, never written down', rests(M, s, now, 'work')?.url === page && /gate\.example/.test(store.get(KEY)) && !/lantern/.test(store.get(KEY)), store.get(KEY));
+    const n = app(store).M, r = rests(n, s, now, 'work'); ok('… the next run knows that it waits, and not where', r?.why === 'needs-page' && !r.url, r); const p = app(); p.M.note(s, { how: 'needs-page', ms: 5, ask: 'work', url: page, private: true }, now); const x = rests(p.M, s, now, 'work'); ok('… and what was read in private is told to nobody', x?.why === 'needs-page' && !x.url, x);
+    M.note(s, { how: 'gone', ms: 5, ask: 'work' }, now + 11 * MIN); ok('a work that is gone was still answered: the check is behind us', M.mayAsk(s, 'work', 'work', now + 11 * MIN) === 'yes'); }
+  { const { M, store, flush } = app(), s = src(2, 'busy'), other = src(3, 'busy'), now = T0; M.note(s, { how: 'limited', ms: 5, ask: 'list', retryAfter: 7200 }, now); const r = rests(M, other, now); ok('«come back in two hours» is not cut short, holds for the whole site, and is no strike', r?.why === 'limited' && r.until === now + 2 * HOUR && M.mayAsk(s, 'work', 'work', now + 2 * HOUR) === 'yes', r); flush(); ok('… and is the engine’s to keep', !/busy/.test(store.get(KEY))); }
+
+  /* ---- a clock that was wrong ---- */
+  { const a = app(), s = src(2, 'ill'), c = src(3, 'gate'); let wrong = T0 + 365 * DAY; for (let i = 0; i < 3; i++) bad(a.M, s, wrong += 2 * MIN); a.M.note(c, { how: 'needs-page', ms: 1, ask: 'list' }, wrong); ok('(it rests, a year ahead)', !!rests(a.M, s, wrong)); a.hide();
+    const b = app(a.store), now = T0; ok('the clock is put right: nobody rests for a year', !rests(b.M, s, now) && !rests(b.M, c, now) && !b.M.didWell(well, now)); for (let i = 0; i < 3; i++) bad(b.M, s, now + (i + 1) * 2 * MIN); ok('… and what fails now counts from now', rests(b.M, s, now + 6 * MIN)?.until < now + 6 * MIN + 7 * DAY && !b.M.dead(s)); ok('a stamp of tomorrow is long ago', b.M.age(now + 1, now) === Infinity && b.M.age(now - 5, now) === 5); }
+
+  /* ---- who first ---- */
+  { const { M } = app(), good = src(2, 'a'), empty = src(3, 'b'), fresh = src(4, 'c'); let now = T0; for (let i = 0; i < 100; i++) { M.note(good, { how: 'ok', ms: 900, ask: 'list', hits: 5 }, now += 1000); M.note(empty, { how: 'ok', ms: 4000, ask: 'list', hits: 0 }, now); }
+    ok('the chance: from 0.3 up with every find, down with every empty answer', Math.abs(M.chance(fresh) - 0.3) < 1e-9 && M.chance(good) > 0.9 && M.chance(empty) < 0.08, [M.chance(good), M.chance(empty)]); ok('the pace: from 2.5 seconds to what it takes', M.pace(fresh) === 2.5 && Math.abs(M.pace(good) - 0.9) < 0.05 && Math.abs(M.pace(empty) - 4) < 0.05, [M.pace(good), M.pace(empty)]);
+    ok('an empty answer is no praise', M.didWell(good, now) && !M.didWell(empty, now)); M.note(good, { how: 'ok', ms: 30_000, ask: 'list', hits: 1, first: true }, now); ok('loading an extension does not make it slow', M.pace(good) < 1); }
+
+  /* ---- waking, writing, and as it was told until now ---- */
+  { const { M, writes, timers, flush, store, hide } = app(), s = src(2, 'ill'), t = src(3, 'sad'); let now = T0; for (let i = 0; i < 3; i++) { bad(M, s, now += 2 * MIN); bad(M, t, now); } M.wake(['2']); ok('«try again» for one site: one question goes, the other site rests on', M.mayAsk(s, 'list', 'work', now) === 'probe' && !!rests(M, t, now)); bad(M, s, now += 2 * MIN); ok('… and if it fails once more it rests longer, at once', rests(M, s, now)?.until - now > HOUR); M.wake(); ok('… for all of them', !rests(M, s, now) && !rests(M, t, now));
+    ok('written once in five seconds, however much is told', writes.length === 0 && timers.filter((x) => x.on).length === 1 && timers[0].ms === 5000, timers.map((x) => x.ms)); flush(); ok('… then all of it', writes.length === 1); bad(M, t, now += 2 * MIN); hide(); ok('… and when the app is put away', writes.length === 2); const n = app(store).M; ok('the next run knows it', n.mayAsk(t, 'list', 'work', now) === rests(M, t, now) || JSON.stringify(n.mayAsk(t, 'list', 'work', now)) === JSON.stringify(M.mayAsk(t, 'list', 'work', now))); }
+  { const { M } = app(), s = src(2, 'ill'), now = T0; for (let i = 0; i < 3; i++) M.went(s, 'network', {}, now); ok('went(): three failures running, a day, as before', M.resting(s, now)?.until === now + DAY && !M.didWell(s, now)); M.went(s, 'ok', {}, now); ok('… and one answer is enough', !M.resting(s, now) && M.didWell(s, now)); M.went(s, 'needs-page', {}, now); ok('… ten minutes for a site that wants to be seen', M.resting(s, now)?.until === now + 10 * MIN); M.wake(['2']); ok('… woken', !M.resting(s, now)); M.went(s, 'limited', { retryAfter: 90 }, now); ok('… as long as it said', M.resting(s, now)?.until === now + 90_000); }
+  { const { M } = app(new Map([[KEY, '{"5":{"v":1,"f":3']])); ok('a record that cannot be read is begun anew', M.mayAsk(src(5, 'x'), 'list', 'work', T0) === 'yes'); }
+
+  /* ---- the connection ---- */
+  { const { M, nav } = app(), heard = []; ok('a network, nothing counted', JSON.stringify(M.conn()) === '{"online":true,"counted":false,"saver":false,"low":false}', M.conn()); const off = M.onConn((c) => heard.push(c)); M.tellConn({ counted: true }); M.tellConn({ counted: true }); ok('the shell knows better, and it is told once', heard.length === 1 && heard[0].counted && M.conn().counted); nav.onLine = false; M.tellConn({ counted: undefined }); ok('… given back to the browser', heard.length === 2 && !heard[1].counted && !heard[1].online); off(); M.tellConn({ low: true }); ok('who has left hears nothing', heard.length === 2 && M.conn().low); }
+
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log('FAIL - the test itself', e); process.exit(1); });

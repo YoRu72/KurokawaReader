@@ -1,0 +1,12 @@
+/* What the app says above a site's own page, which is a window over the app's (manga/pageBar.ts; computers only). */
+.mpb-scrim { z-index: 130; }
+.mpb { position: fixed; z-index: 131; inset-block-start: 12px; inset-inline: 24px; max-width: 980px; margin-inline: auto; display: flex; align-items: center; gap: 20px; padding: 14px 20px; border-radius: 20px; background: var(--md-surface-container-high); color: var(--md-on-surface); box-shadow: var(--el-3); animation: fade var(--dur-med) ease; }
+.mpb-say { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.mpb-site { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--md-on-surface-variant); }
+.mpb-site svg { width: 16px; height: 16px; flex: none; }
+.mpb-site b { font-weight: 600; overflow-wrap: anywhere; }
+.mpb-step { flex: none; padding: 1px 9px; border-radius: 99px; background: var(--md-surface-container-highest); }
+.mpb p { margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; }
+.mpb small { font-size: 13px; line-height: 1.4; color: var(--md-on-surface-variant); }
+.mpb-acts { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 720px) { .mpb { flex-direction: column; align-items: stretch; } }

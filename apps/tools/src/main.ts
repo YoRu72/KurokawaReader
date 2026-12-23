@@ -18,6 +18,7 @@ import './styles/playerstreams.css';
 import './styles/extras.css';
 import './styles/tvmode.css';
 import { applyDocumentLang, onLangChange, loadLang, loadRest, getLang, t, localDigits } from './i18n';
+import { isRepoLink } from './manga/repoLink';
 import { onRoute, parseRoute, navigate, sectionOfRoute, lastMove, type Route } from './router';
 import { h, icon, closeSheets } from './ui/dom';
 import { wireScrollEdges } from './ui/scrollEdge';
@@ -41,6 +42,7 @@ import './styles/phonesheets.css';
 import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
+import { putEngine } from './manga/engineHere';
 // (The icon of the user's choosing on the page's own little icon too, from the start.)
 // (0.26.7: the sliders' fill wired from its own small chunk — no slider is on the first screen; it scans the page when it
 // comes and every slider added after.)
@@ -74,7 +76,7 @@ const DESTS = (): [string, string, string, () => void][] => {
   const shown = all.filter((d) => d[0] !== 'settings' && !hidden.has(d[0]));
   return [...shown.sort((a, b) => rank(a[0]) - rank(b[0])), all[all.length - 1]];
 };
-const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
+const navKey = (s: ReturnType<typeof getSettings>) => s.addons.filter((a) => a === 'anime' || a === 'manga' || a === 'subtitles' || a === 'tv' || a === 'player' || a === 'files').sort().join() + (s.videosTab === false ? '-' : '') + JSON.stringify([s.navOrder ?? [], s.navHidden ?? [], s.navMain ?? null, lockedPlaces(activeProfile().id)]);
 const wide = matchMedia('(min-width: 1024px) and (pointer: fine)');
 // (TV mode — Settings → Controllers & TV, ui/padMap.ts: «auto» is on for Android with no touch screen and no mouse.
 // Read here, without that module, so the big layout is there at the first paint; a TV takes the computer's rail.)
@@ -178,7 +180,10 @@ const destOf = sectionOfRoute;
 /* Each tab remembers where it was (a show's page in Anime, a section of Settings…): going back to the tab
    brings that screen back as it was, scrolled where it was; tapping the tab that is open goes to its start. */
 const kept = new Map<string, { key: string; el: HTMLElement & { dispose?: () => void }; scroll: number; inner: number; rows?: number[] }>();
-const ANIME_LIST = 'anime:list';
+const ANIME_LIST = 'anime:list'; const MANGA_LIST = 'manga:list';
+/** The place a list is kept at while what was opened from it is in front. */
+const listFrom = (was: Route | null, to: Route): string => (was?.name === 'anime' && (to.name === 'animeEntry' || to.name === 'animeStudio') ? ANIME_LIST : (was?.name === 'manga' || was?.name === 'mangaPage') && (to.name === 'mangaWork' || to.name === 'mangaRead') ? MANGA_LIST : '');
+const listOf = (r: Route): string => (r.name === 'anime' ? ANIME_LIST : r.name === 'manga' || r.name === 'mangaPage' ? MANGA_LIST : '');
 /** Anime's screen code and Discover's rows fetched ahead (views/animeDiscover prefetchDiscover): once a start-up, and
  *  not while Anime is open (its screens ask for what they show themselves). */
 let animeWarm = false;
@@ -215,14 +220,15 @@ function mountInner(route: Route): void {
     const pd = destOf(prevRoute); const old = kept.get(pd); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
     kept.set(pd, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0 });
     current.remove();
-  } else if (current && prevRoute?.name === 'anime' && (route.name === 'animeEntry' || route.name === 'animeStudio')) {
-    // (Anime's lists kept the same way while a show or a studio opened from them is in front: Back is instant, in place.)
-    const old = kept.get(ANIME_LIST); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
-    kept.set(ANIME_LIST, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0, rows: [...current.querySelectorAll<HTMLElement>('.kc-row')].map((r) => r.scrollLeft) });
+  } else if (current && prevRoute && listFrom(prevRoute, route)) {
+    // (Anime's lists kept the same way while a show or a studio opened from them is in front: Back is instant, in place.
+    // Manga's too.)
+    const at = listFrom(prevRoute, route); const old = kept.get(at); if (old && old.el !== current) { old.el.dispose?.(); old.el.remove(); }
+    kept.set(at, { key: JSON.stringify(prevRoute), el: current, scroll: window.scrollY, inner: current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0, rows: [...current.querySelectorAll<HTMLElement>('.kc-row')].map((r) => r.scrollLeft) });
     current.remove();
   } else { current?.dispose?.(); current?.remove(); }
   closeSheets();
-  if (route.name === 'anime' && kept.has(ANIME_LIST) && !(kept.get(dest)?.key === key)) { const l = kept.get(ANIME_LIST)!; kept.delete(ANIME_LIST); if (l.key === key) kept.set(dest, l); else { l.el.dispose?.(); l.el.remove(); } }
+  if (kept.has(listOf(route)) && !(kept.get(dest)?.key === key)) { const l = kept.get(listOf(route))!; kept.delete(listOf(route)); if (l.key === key) kept.set(dest, l); else { l.el.dispose?.(); l.el.remove(); } }
   const back = kept.get(dest);
   if (back && back.key === key) {
     kept.delete(dest); current = back.el; app.appendChild(current);
@@ -241,6 +247,9 @@ function mountInner(route: Route): void {
     case 'animeEntry': current = lazyView(() => import('./views/animeEntry').then((m) => m.animeEntryView(route.id))); break;
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
     case 'install': { const pth = route.p; current = downloadsView(); setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); break; }
+    case 'manga': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.tab))); break;
+    case 'mangaPage': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.page, route.at))); break;
+    case 'mangaWork': case 'mangaRead': current = lazyView(() => import('./views/manga').then((m) => m.mangaFull(route.name === 'mangaWork' ? 'work' : 'read', route.at))); break;
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
     case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView())); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
@@ -261,6 +270,8 @@ function mountInner(route: Route): void {
       // (A shared title link, kurokawatools://title/<kind>/<id>: the title's page — library/titleLink.ts.)
       if (/^kurokawatools:\/\/title\//i.test(u)) { current = downloadsView(); void import('./library/titleLink').then((m) => m.openTitleLink(u)); break; }
       if (/^(kurokawatools:\/\/addon\b|stremio:\/\/)/i.test(u)) { current = downloadsView(); void import('./views/addonLink').then((m) => m.addonLinkSheet(u)); break; }
+      // (A repository of manga extensions — its own link or its list —: «Add a repository», which looks first and asks.)
+      if (isRepoLink(u)) { current = downloadsView(); void import('./views/manga/addRepo').then((m) => m.addRepoSheet(u)); break; }
       const al = /anilist\.co\/anime\/(\d+)/i.exec(u); const mal = /myanimelist\.net\/anime\/(\d+)/i.exec(u);
       if (al || mal) {
         current = downloadsView();
@@ -268,6 +279,7 @@ function mountInner(route: Route): void {
         void (async () => { if (!getSettings().addons.includes('anime')) { const { needAddon } = await import('./addons/need'); const { t } = await import('./i18n'); if (!(await needAddon('anime', t('addonWhyAnime')))) return; } let id = al ? Number(al[1]) : 0; if (!id && mal) { const { gql } = await import('./anilist'); const d = await gql<{ Media: { id: number } | null }>('query ($mal: Int) { Media(idMal: $mal, type: ANIME) { id } }', { mal: Number(mal[1]) }, false).catch(() => null); id = d?.Media?.id ?? 0; } if (id) navigate(`/anime/${id}`, true); else void import('./views/add').then((m) => m.addSheet(u)); })();
         break;
       }
+      if (/anilist\.co\/manga\/\d|myanimelist\.net\/manga\/\d|mangadex\.org\/title\/[0-9a-f]{8}-|mangabaka\.(?:org|dev)\/\d/i.test(u)) { current = downloadsView(); void import('./manga/openLink').then((m) => m.openMangaLink(u)); break; }
       // (A .torrent handed over as data: shown as the file it is — its name, its files — not as its bytes; and a file
       // that is not a torrent at all said so.)
       if (/^data:application\/x-bittorrent;base64,/i.test(u)) {
@@ -296,6 +308,8 @@ function mountInner(route: Route): void {
 const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken> } | null) : null;
 if (ktp) addEventListener('kt:handed', () => void handedIn().then((m) => m.handed()));
 const [, , handedFirst] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null)]);
+// (The Manga section's engine, where this shell can run one: put in its place, loaded with the first question.)
+putEngine();
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
 function afterFirstPaint(fn: () => void): void { let done = false; const go = () => { if (done) return; done = true; fn(); }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 120); }
 // (Profiles: the registry made once — the data already here is the first profile —, deleted ones emptied.)
@@ -365,6 +379,7 @@ else {
   void import('./ui/dropzone').then((m) => m.startDropAndKeys());
   // (A download finishing in the first moments still unpacked, an episode still marked watched; the video limit in force before a job can start.)
   if (getSettings().addons.includes('anime')) void import('./anime/progress').then((m) => m.watchProgress());
+  if (getSettings().addons.includes('manga')) void import('./manga/start').then((m) => m.startManga());
   if (getSettings().addons.includes('archives')) void import('./archives/auto').then((m) => m.watchArchives());
   if (getSettings().addons.includes('video')) void import('./video/queue').then((m) => m.applyVideoQueue());
   onLangChange(() => { currentKey = ''; placeNav(); mount(parseRoute()); });

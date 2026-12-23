@@ -105,8 +105,9 @@ public class MainActivity extends BridgeActivity {
             // (Announced at once — the page's own opening screen of the player, nothing else first —, kept until the page
             // takes it: KtHanded.)
             if (isMedia(intent, d)) { KtHanded.soon(intent.hasExtra("title") ? intent.getStringExtra("title") : nameOf(d)); tellHanded(); handMedia(intent, d); return; }
-            // (A link that adds a manifest add-on: handed to the page, which asks before installing anything.)
-            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost())))) u = d.toString();
+            // (A link that adds a manifest add-on, or a repository of extensions: handed to the page, which asks before
+            // installing anything.)
+            if ("magnet".equals(d.getScheme()) || "http".equals(d.getScheme()) || "https".equals(d.getScheme()) || ("kurokawatools".equals(d.getScheme()) && ("addon".equals(d.getHost()) || "title".equals(d.getHost()) || "repo".equals(d.getHost()))) || (d.isHierarchical() && "add-repo".equals(d.getHost()))) u = d.toString();
             else if ("content".equals(d.getScheme()) || "file".equals(d.getScheme())) {
                 u = readTorrent(d);
                 // (Not a torrent after all — a file manager calls many files «octet-stream», a subtitle among them —:

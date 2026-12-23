@@ -9,10 +9,13 @@ const ARABIC_MARKS = /[ؐ-ًؚ-ٰٟۖ-ۜ۟-۪ۨ-ۭـ]/g;
 const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
 const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/;
 
+const PLAIN = /^[\x20-\x7e]*$/;
+
 export const hasArabic = (s: string): boolean => ARABIC.test(s);
 
 /** `s` folded for matching (see above); the same text always folds the same way. */
 export function fold(s: string): string {
+  if (PLAIN.test(s)) return s.replace(/\s+/g, ' ').toLowerCase().trim(); // (Nothing below touches such a text.)
   return s.normalize('NFKC').replace(INVISIBLE, '').normalize('NFD').replace(LATIN_MARKS, '').replace(ARABIC_MARKS, '').normalize('NFC')
     .replace(/[ٱٲٳٵ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
     .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')

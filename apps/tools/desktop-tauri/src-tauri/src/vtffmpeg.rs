@@ -280,7 +280,9 @@ pub fn status() -> Value {
     let msize = if mv.is_some() { std::fs::metadata(pack_mpv()).map(|m| m.len()).unwrap_or(0) } else { 0 };
     let sv = shaders_installed();
     let ssize = if sv.is_some() { std::fs::metadata(pack_shaders()).map(|m| m.len()).unwrap_or(0) } else { 0 };
-    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "shaders": { "version": sv, "size": ssize, "dir": lossy(&shaders_pack_dir()) }, "platform": util::node_platform(), "arch": util::node_arch() })
+    let av = crate::manga::installed();
+    let asize = if av.is_some() { crate::mangarun::size(&crate::manga::pack_dir()) } else { 0 };
+    json!({ "ffmpeg": { "version": v, "size": size }, "python": { "version": null, "size": 0 }, "deno": { "version": dv, "size": dsize }, "gif": { "version": gv, "size": gsize }, "mpv": { "version": mv, "size": msize }, "shaders": { "version": sv, "size": ssize, "dir": lossy(&shaders_pack_dir()) }, "manga": { "version": av, "size": asize }, "platform": util::node_platform(), "arch": util::node_arch() })
 }
 
 fn text(o: &Value, k: &str) -> String {
@@ -304,6 +306,8 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
         "mpv" => (mpv_pack_dir(), pack_mpv()),
         // (mpv's shaders: one gzipped JSON — the same fetch and SHA-256 —, then written out as files.)
         "shaders" => (shaders_pack_dir(), pack_shaders()),
+        // (The manga engine: a gzipped tar of its own folders — the same fetch and SHA-256 —, unpacked by mangarun.rs.)
+        crate::manga::PACK => (crate::manga::pack_dir(), crate::manga::pack_dir().join("pack.tar")),
         _ => return Err(format!("pack {}", name)),
     };
     let url = text(o, "url");
@@ -346,7 +350,15 @@ pub async fn install(app: &AppHandle, o: &Value) -> Result<(), String> {
         let mark = mark.clone();
         let tmp2 = tmp.clone();
         let ver = if version.is_empty() { "1".to_string() } else { version.clone() };
+        let many = name == crate::manga::PACK;
         blocking(move || -> Result<(), String> {
+            if many {
+                // (Not here until all of it is: the marker goes first and comes last. The running one holds its files.)
+                let _ = std::fs::remove_file(&mark);
+                crate::manga::stop(Duration::from_secs(3));
+                crate::mangarun::unpack(&tmp2, dest.parent().unwrap_or(&dest))?;
+                return std::fs::write(&mark, ver).map_err(|e| e.to_string());
+            }
             let part = PathBuf::from(format!("{}.part", lossy(&dest)));
             let f = std::fs::File::open(&tmp2).map_err(|e| e.to_string())?;
             let mut gz = flate2::read::GzDecoder::new(std::io::BufReader::new(f));
@@ -467,6 +479,12 @@ pub async fn kt_pack_remove(n: String) -> Result<(), String> {
     if n.is_empty() || n.contains(['/', '\\']) || n.contains("..") {
         return Ok(());
     }
-    let _ = blocking(move || std::fs::remove_dir_all(&d)).await;
+    let _ = blocking(move || {
+        if n == crate::manga::PACK {
+            crate::manga::stop(Duration::from_secs(3));
+        }
+        std::fs::remove_dir_all(&d)
+    })
+    .await;
     Ok(())
 }

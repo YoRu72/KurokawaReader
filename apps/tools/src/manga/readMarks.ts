@@ -19,7 +19,8 @@ export function fromRanges(s: unknown): Set<number> {
 /** 'n:12#1' and 'n:12.1' are one thing written two ways. */
 const twin = (k: ChapterKey): ChapterKey | null => { const p = /^(.*n:\d+)#(\d)$/.exec(k); if (p) return p[2] === '0' ? null : `${p[1]}.${p[2]}`; const d = /^(.*n:\d+)\.([1-9])$/.exec(k); return d ? `${d[1]}#${d[2]}` : null; };
 const wholeOf = (k: ChapterKey): ChapterKey | null => { const i = k.indexOf('#'); return i > 0 ? k.slice(0, i) : null; };
-const counted = (r: ChapterRow): boolean => r.number !== null && Number.isInteger(r.number) && r.number >= 1 && !r.extra;
+/** (What stands apart is the same story counted another way: it is not counted twice.) */
+const counted = (r: ChapterRow): boolean => r.number !== null && Number.isInteger(r.number) && r.number >= 1 && !r.extra && !r.apart;
 
 export class ReadMarks {
   private n: Set<number>; private v = new Map<string, Set<number>>(); private o: Set<ChapterKey>; private perVolume: boolean;
@@ -79,7 +80,7 @@ export class ReadMarks {
   join(b: ReadMarks): void { if (b.perVolume !== this.perVolume && !this.n.size && !this.v.size) this.perVolume = b.perVolume; for (const k of b.keys()) this.put(k); }
 }
 /** How many chapters are left to read: numbered ones, each once however many uploads it has. */
-export const unread = (t: Pick<ChapterTable, 'rows'>, m: ReadMarks): number => t.rows.filter((r) => r.number !== null && !r.extra && !m.isRead(r)).length;
+export const unread = (t: Pick<ChapterTable, 'rows'>, m: ReadMarks): number => t.rows.filter((r) => r.number !== null && !r.extra && !r.apart && !m.isRead(r)).length;
 
 export interface Reached { /** Chapters, whole ones, as AniList counts them; undefined: it cannot be told from here. */ progress?: number; volumes: number }
 /** How far a work is read: the highest finished chapter («12.5» is past 12, a cut chapter counts when all its parts are
@@ -87,7 +88,7 @@ export interface Reached { /** Chapters, whole ones, as AniList counts them; und
 export function reached(t: Pick<ChapterTable, 'rows' | 'volumes' | 'resets'>, m: ReadMarks, w: { status?: string; chapters?: number; format?: string }): Reached {
   // (A one-shot has one chapter, whatever it is called.)
   if (w.format === 'oneshot') return { progress: [...t.rows, ...t.volumes].some((r) => m.isRead(r)) || m.top > 0 ? 1 : 0, volumes: 0 };
-  const main = t.rows.filter((r) => r.number !== null && !r.extra); let progress: number | undefined;
+  const main = t.rows.filter((r) => r.number !== null && !r.extra && !r.apart); let progress: number | undefined;
   if (!t.resets) progress = Math.max(m.top, 0, ...main.filter((r) => m.isRead(r)).map((r) => Math.floor(r.number!)));
   else {
     // (Counted by place: only when no chapter is missing before it.)

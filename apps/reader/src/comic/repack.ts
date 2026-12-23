@@ -95,7 +95,7 @@ export interface Repacked { blob: Blob; label: string; pages: number; peakMB: nu
 const PAGE_OR_INFO = /(^|\/)comicinfo\.xml$/i;
 /** The archive made into a stored zip. Rejects with a RepackError ('nopictures', 'cancelled', 'password', 'memory', 'failed'). */
 export async function repackToCbz(file: Blob, name: string, kind: ArchiveKind, o: RepackOptions, depth = 0): Promise<Repacked> {
-  const { isPageEntry } = await import('./pages');
+  const { isPageEntry } = await import('../../../../shared/comic-ts/pages');
   const lane = new Lane(); let cancelled = false;
   o.onCancel?.(() => { cancelled = true; lane.stop(); });
   try {
@@ -124,7 +124,7 @@ export async function repackToCbz(file: Blob, name: string, kind: ArchiveKind, o
         await runExtract([files[0].path], async (_p, data) => { inner = new Blob([data]); });
         if (inner) {
           lane.stop(); const innerName = files[0].path.split('/').pop() as string; const ik = await sniffArchive(inner, innerName);
-          if (ik && ik.kind === 'zip') { const { zipIsProtected } = await import('./pages'); if (!(await zipIsProtected(inner))) { const dir = await import('./pages').then((m) => m.openPages(inner as Blob, 'cbz', innerName)); const n = dir.pages.length; dir.dispose(); if (n) return { blob: inner, label: kind.label, pages: n, peakMB: 0 }; throw new RepackError('nopictures'); } }
+          if (ik && ik.kind === 'zip') { const { zipIsProtected } = await import('../../../../shared/comic-ts/pages'); if (!(await zipIsProtected(inner))) { const { oddZip } = await import('./oddzip'); const dir = await import('../../../../shared/comic-ts/pages').then((m) => m.openPages(inner as Blob, 'cbz', innerName, undefined, oddZip)); const n = dir.pages.length; dir.dispose(); if (n) return { blob: inner, label: kind.label, pages: n, peakMB: 0 }; throw new RepackError('nopictures'); } }
           if (ik) return repackToCbz(inner, innerName, ik, o, 1);
         }
       }

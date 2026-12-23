@@ -5,6 +5,7 @@ import { isAuth, isLater, linked, today, type AlDate, type Net } from '../anilis
 import { entryNow, flushManga, keepManga, myManga, pendingManga, removeManga, saveMangaOrKeep, type AlMangaEntry, type AlMangaItem, type EntryChange } from './alManga';
 import type { ChapterTable } from './chapters';
 import { finishChapter, libraryEntry, mangaLibrary, markNumbers, marksFor, noNotes, setAlSnapshot, setRead, type AlSnapshot } from './library';
+import { visible } from './policy';
 import { mangaPrefs } from './prefs';
 import { reached, type Reached } from './readMarks';
 import type { ChapterRow, Work } from './types';
@@ -30,7 +31,7 @@ export function changeFor(o: { entry: AlMangaEntry | null; work: Pick<Work, 'sta
 }
 
 export type Told = 'sent' | 'kept' | 'none';
-const may = (w: Work): boolean => linked() && !!w.ids.al && mangaPrefs().autoProgress && !noNotes();
+const may = (w: Work, release?: string): boolean => linked() && !!w.ids.al && mangaPrefs().autoProgress && !noNotes(w, release);
 async function tell(w: Work, t: ChapterTable, row?: ChapterRow): Promise<Told> {
   const id = w.ids.al!, r = reached(t, marksFor(w, t), w); if (!r.progress && !r.volumes) return 'none'; let e: AlMangaEntry | null;
   try { e = await entryNow(id, { prio: 0, tries: 1 }); }
@@ -44,7 +45,7 @@ async function tell(w: Work, t: ChapterTable, row?: ChapterRow): Promise<Told> {
   try { const s = await saveMangaOrKeep(id, c, e); setAlSnapshot(w, { ...snapshot(s.entry, had), applied: Math.max(had?.applied ?? 0, s.entry.progress) }); return s.sent ? 'sent' : 'kept'; } catch { return 'none'; }
 }
 /** A chapter was read to its end: marked here, and told to AniList. */
-export async function chapterFinished(w: Work, t: ChapterTable, row: ChapterRow, o: { releaseId: string; pages: number; last?: boolean }): Promise<Told> { finishChapter(w, row, t, o); return may(w) ? tell(w, t, row) : 'none'; }
+export async function chapterFinished(w: Work, t: ChapterTable, row: ChapterRow, o: { releaseId: string; pages: number; last?: boolean }): Promise<Told> { finishChapter(w, row, t, o); return may(w, o.releaseId) ? tell(w, t, row) : 'none'; }
 /** Chapters he marked himself. Unmarking tells AniList nothing: its progress only goes back by his own hand (editEntry). */
 export async function markChapters(w: Work, t: ChapterTable, rows: readonly ChapterRow[], on: boolean): Promise<Told> { setRead(w, rows, on, t); return on && may(w) ? tell(w, t) : 'none'; }
 
@@ -59,11 +60,12 @@ export function applyRemote(w: Work, e: Pick<AlMangaEntry, 'status' | 'progress'
   if (!progress && e.volumes > vFrom && e.status !== 'REPEATING') { markNumbers(w, 1, 0, [vFrom + 1, e.volumes]); next.appliedVolumes = e.volumes; did = true; }
   setAlSnapshot(w, next); return did;
 }
-/** His list read, and what it gained marked on the works of the library. The list itself is handed on: the screens show it. */
+/** His list read, and what it gained marked on the works of the library. The list itself is handed on: the screens show it
+ *  (what may be shown of it; the marks are made on every work, or they would be missing when the switch is on again). */
 export async function pullList(net?: Net): Promise<{ items: AlMangaItem[]; marked: string[] }> {
   if (!linked()) return { items: [], marked: [] }; await flushManga(); const items = await myManga(undefined, net), byId = new Map(items.map((x) => [x.id, x.entry])); const marked: string[] = [], waiting = pendingManga();
-  for (const x of mangaLibrary()) { const id = x.work.ids.al, e = id ? byId.get(id) : undefined; if (!id || waiting[id]) continue; if (e) { if (applyRemote(x.work, e)) marked.push(x.workKey); } else if (x.al) setAlSnapshot(x.workKey, null); }
-  return { items, marked };
+  for (const x of mangaLibrary({ all: true })) { const id = x.work.ids.al, e = id ? byId.get(id) : undefined; if (!id || waiting[id]) continue; if (e) { if (applyRemote(x.work, e)) marked.push(x.workKey); } else if (x.al) setAlSnapshot(x.workKey, null); }
+  return { items: visible(items, 'library', (x) => x.facts), marked };
 }
 /** His own change of the entry (state, score, progress up or down). */
 export async function editEntry(w: Work, change: EntryChange, was: AlMangaEntry | null, t?: ChapterTable): Promise<{ entry: AlMangaEntry; sent: boolean }> {

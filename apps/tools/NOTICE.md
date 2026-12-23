@@ -406,6 +406,18 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   every volume — is our own, in `src/manga/chapters.ts`.
 - `tests/data/manga/chapter-names.json` holds the cases of its `ChapterRecognitionTest.kt`, under the same licence.
 
+## Manga: the reader — adapted from Mihon
+
+- The page viewer in `shared/comic-ts/` (used by both apps), the order in which a chapter's pages are loaded
+  (`src/manga/chapterPages.ts`) and the reader's settings and their defaults (`src/manga/readerPrefs.ts`) follow **Mihon**'s reader,
+  `app/src/main/java/eu/kanade/tachiyomi/ui/reader/` (`viewer/pager`, `viewer/webtoon`, `viewer/navigation`,
+  `loader/HttpPageLoader.kt`, `setting/`), read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026).
+  Copyright © 2015 Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+  (<http://www.apache.org/licenses/LICENSE-2.0>).
+- Changed: written anew in TypeScript for a web page; several places for one page, replaced by one another; a limit on what
+  is held in memory. What decides the next chapter across extensions and languages (`src/manga/nextUp.ts`,
+  `src/manga/readRun.ts`) is our own.
+
 ## Manga: catalogue data
 
 The Manga section reads titles, synopses, volumes and covers from public services while it is used; none of it is shipped
@@ -457,6 +469,23 @@ Their source: the build scripts with every library's version at
 last distribute these libraries (in the APK or the pack), anyone who has them may ask us for the complete corresponding
 source code (as GPL-3.0 section 6 defines it) by opening an issue at <https://github.com/YoRu72/KurokawaReader/issues>;
 we will provide it for no more than the cost of making and sending it.
+
+## Manga: the library — ported from Mihon
+
+The rules of the manga library follow **Mihon**, read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026).
+Copyright © 2015 Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+(<http://www.apache.org/licenses/LICENSE-2.0>). Rewritten in TypeScript; each file's header says what was changed.
+
+| Original (Kotlin) | Here (`src/manga/`) |
+|---|---|
+| `LibraryViewModel.kt`, `LibrarySort.kt`, `LibraryPreferences.kt` (filters, orders, badges) | `shelf.ts` |
+| `LibrarySearchLexer.kt`, `LibrarySearchParser.kt`, `LibrarySearchAst.kt` (searching in the library) | `shelfSearch.ts` |
+| `FetchInterval.kt`, `ReleaseSchedule.kt`, `ReleasePattern.kt`, `UpcomingViewModel.kt` (the next chapter) | `upcoming.ts` |
+| `LibraryUpdateJob.kt`, `LibraryUpdateNotifier.kt` (which works are checked, and why not) | `updates.ts` |
+| `BaseSmartSearchEngine.kt`, `MigrationListViewModel.kt`, `MigrateMangaUseCase.kt` (moving to another source) | `migrate.ts` |
+| `data/backup/models/*.kt` (the numbers of a backup's fields; the reader is our own) | `mihonRead.ts` |
+
+`tests/mangaupdates.cjs` holds the cases of its tests for the fetch interval, under the same licence.
 
 ## mpv shaders (the shaders pack)
 

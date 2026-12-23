@@ -9,8 +9,8 @@ import { fits } from '../platform';
 import { shareFile, saveImage, copyImage, canvasToBlob } from '../ui/share';
 import { offerUndo } from '../ui/undo';
 import { scheduleSync } from '../sync';
-import type { PageSource } from './pages';
-import type { Pressed } from './viewer';
+import type { PageSource } from '../../../../shared/comic-ts/pages';
+import type { Pressed } from '../../../../shared/comic-ts/viewer';
 
 /** Whether a piece shows less than, or other than, the whole page. */
 export const differs = (piece: Pressed['piece']): boolean => piece.rotate !== 0 || piece.crop.some((v, i) => Math.abs(v - (i < 2 ? 0 : 1)) > 0.0005);

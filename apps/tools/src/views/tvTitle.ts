@@ -226,6 +226,7 @@ export function tvTitleView(type: TvKind, id: string, season?: number, from: { a
   const dlMenu = (mm: TvMeta, aired: TvEpisode[]) => {
     const want = pendingTv(id, aired, tasks); const unseen = pendingTv(id, aired, tasks, (v) => lib.isSeen(epKey(mm, v))); const fol = lib.followOf(mm.id);
     return { pending: want.length, onSeason: () => void runSeason(mm, want), unwatched: unseen.length, onUnwatched: () => void runSeason(mm, unseen),
+      onChoose: () => { const all = (mm.videos ?? []).filter((v) => v.season > 0 && cm.aired(v)); const next = unseen[0] ?? want[0]; void import('./stagesAddEpisodes').then((m) => m.addTv({ title: mm.name, minutes: Number.parseInt(mm.runtime ?? '', 10) || undefined, imdb: id }, all, { at: next, pending: new Set(pendingTv(id, all, tasks)), seen: (v) => lib.isSeen(epKey(mm, v)), tasks }, (l) => runSeason(mm, l))); },
       auto: { on: fol?.enabled === true, options: () => followSheet(mm, draw),
         set: (on: boolean) => { if (on) { lib.saveFollow(followOf(mm)); toast(t('autoOn')); draw(); void import('../tv/auto').then((a) => { a.startTvAuto(); return a.checkFollows(false); }); return; }
           /* (undo-redo) */ const was = lib.follows(); lib.dropFollow(mm.id); draw(); offerUndo(t('autoOff'), () => { updateSettings({ tvFollows: was }); draw(); }, () => { lib.dropFollow(mm.id); draw(); }); } } };

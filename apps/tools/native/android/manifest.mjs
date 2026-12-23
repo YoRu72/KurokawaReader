@@ -143,7 +143,15 @@ ${pathPatterns(['torrent']).map((p) => `        <data android:pathPattern="${p}"
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="kurokawatools" />
       </intent-filter>
-      <!-- An anime's page on AniList or MyAnimeList: offered to open in the app (the show's page) -->
+      <!-- The «add this repository» link on the page of a repository of manga extensions: looked at first, added when the reader says so -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="tachiyomi" android:host="add-repo" />
+        <data android:scheme="mihon" android:host="add-repo" />
+      </intent-filter>
+      <!-- An anime's or a manga's page on AniList, MyAnimeList or MangaDex: offered to open in the app (its page there) -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
@@ -151,6 +159,9 @@ ${pathPatterns(['torrent']).map((p) => `        <data android:pathPattern="${p}"
         <data android:scheme="https" />
         <data android:host="anilist.co" android:pathPrefix="/anime/" />
         <data android:host="myanimelist.net" android:pathPrefix="/anime/" />
+        <data android:host="anilist.co" android:pathPrefix="/manga/" />
+        <data android:host="myanimelist.net" android:pathPrefix="/manga/" />
+        <data android:host="mangadex.org" android:pathPrefix="/title/" />
       </intent-filter>
 `);
 }

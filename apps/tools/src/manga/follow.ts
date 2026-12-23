@@ -1,0 +1,40 @@
+// People whose new works are told: an author, an artist, a circle the reader follows. Everything by them is asked for
+// once a day at most, with the check of the library; the first look only learns what there is already.
+import { mayKeep } from './gate';
+import { keep, type Keep } from './keep';
+import type { Work } from './types';
+import { dayOf, dayStart } from './upcoming';
+import { keysOf } from './works';
+
+/** (As manga/people.ts names a person; taken over from there once it is here.) */
+export interface Person { key: string; names: string[]; al?: number; md?: string; mb?: number }
+export interface Followed { person: Person; at: number; /** Every key of every work known by them. */ known?: string[]; checkedAt?: number; fails?: number }
+export interface WorkNews { p: string; name: string; work: Work; f: number }
+type All = Record<string, Followed>;
+const NEWS_MAX = 300, KNOWN_MAX = 5000, DAY = 864e5;
+
+export const followed = async (k: Keep = keep()): Promise<Followed[]> => Object.values((await k.get<All>('people')) ?? {}).sort((a, b) => b.at - a.at);
+export const follows = async (key: string, k: Keep = keep()): Promise<boolean> => !!(await k.get<All>('people'))?.[key];
+/** `works`: those on the person's page just now, so that none of them is ever told as new. */
+export function follow(person: Person, works?: readonly Work[], k: Keep = keep(), now = Date.now()): Promise<unknown> { return k.change<All>('people', (o) => ({ ...o, [person.key]: { ...(o?.[person.key] ?? {}), person, at: o?.[person.key]?.at ?? now, ...(works?.length ? { known: [...new Set(works.flatMap(keysOf))].slice(-KNOWN_MAX), checkedAt: now } : {}) } })); }
+export function unfollow(key: string, k: Keep = keep()): Promise<unknown> { return k.change<All>('people', (o) => { if (!o?.[key]) return o; const n = { ...o }; delete n[key]; return Object.keys(n).length ? n : undefined; }); }
+
+/** Everyone followed asked about once more; answers what is new. One who cannot be asked now is asked next time. */
+export async function checkPeople(d: { worksOf: (p: Person, signal: AbortSignal) => Promise<readonly Work[]>; now?: () => number; keep?: Keep; signal?: AbortSignal; show?: (w: Work) => boolean }): Promise<WorkNews[]> {
+  const k = d.keep ?? keep(), now = d.now ?? Date.now, signal = d.signal ?? new AbortController().signal, show = d.show ?? ((w: Work): boolean => mayKeep(w, 'notify')); const news: WorkNews[] = [];
+  for (const f of await followed(k)) {
+    if (signal.aborted) break; if (f.checkedAt && now() - f.checkedAt < 0.8 * DAY) continue; let works: readonly Work[];
+    try { works = await d.worksOf(f.person, signal); } catch { if (!signal.aborted) await k.change<All>('people', (o) => (o?.[f.person.key] ? { ...o, [f.person.key]: { ...o[f.person.key], fails: (f.fails ?? 0) + 1 } } : o)); continue; }
+    if (signal.aborted) break; const known = new Set(f.known ?? []); const fresh = f.known ? works.filter((w) => !keysOf(w).some((x) => known.has(x))) : [];
+    for (const w of works) for (const x of keysOf(w)) known.add(x); for (const w of fresh) news.push({ p: f.person.key, name: f.person.names[0] ?? '', work: { ...w, synopses: [], relations: undefined, titles: w.titles.slice(0, 6) }, f: now() });
+    await k.change<All>('people', (o) => (o?.[f.person.key] ? { ...o, [f.person.key]: { person: f.person, at: f.at, known: [...known].slice(-KNOWN_MAX), checkedAt: now() } } : o));
+  }
+  if (news.length) await k.change<WorkNews[]>('works', (o) => { const seen = new Set<string>(); return [...news, ...(o ?? [])].filter((n) => { const x = `${n.p} ${n.work.key}`; return !seen.has(x) && seen.add(x); }).slice(0, NEWS_MAX); });
+  return news.filter((n) => show(n.work));
+}
+/** New works by people followed, by day, the newest first: only what may be shown, each work once whoever made it. */
+export async function newWorks(o: { show?: (w: Work) => boolean; keep?: Keep } = {}): Promise<{ day: number; at: number; items: { work: Work; by: string[]; f: number }[] }[]> {
+  const show = o.show ?? ((w: Work): boolean => mayKeep(w)); const days = new Map<number, Map<string, { work: Work; by: string[]; f: number }>>();
+  for (const n of (await (o.keep ?? keep()).get<WorkNews[]>('works')) ?? []) { if (!show(n.work)) continue; const d = dayOf(n.f); let l = days.get(d); if (!l) days.set(d, l = new Map()); const x = l.get(n.work.key); if (x) x.by.push(n.name); else l.set(n.work.key, { work: n.work, by: [n.name], f: n.f }); }
+  return [...days].sort((a, b) => b[0] - a[0]).map(([day, l]) => ({ day, at: dayStart(day), items: [...l.values()] }));
+}

@@ -9,6 +9,12 @@ export type Route =
   | { name: 'anime'; tab?: string; q?: string; genre?: string; tag?: string }
   | { name: 'animeEntry'; id: number }
   | { name: 'animeStudio'; id: number; studio?: string }
+  /** Manga: its tabs (Discover, Library, Updates, Downloads, Extensions); the pages opened from them, `at`: the rest of the address
+   *  as it stands (search, a person, the history…); a work; its chapters being read. */
+  | { name: 'manga'; tab?: string }
+  | { name: 'mangaPage'; page: string; at?: string }
+  | { name: 'mangaWork'; at: string }
+  | { name: 'mangaRead'; at: string }
   | { name: 'subs'; q?: string }
   | { name: 'tv'; tab?: string; q?: string }
   | { name: 'tvTitle'; type: 'movie' | 'series'; id: string; season?: number; addon?: string; addonType?: string }
@@ -26,6 +32,7 @@ export type Route =
   /** Files, a file or a folder handed in by another app through one of Kurokawa's «Open with» entries (Android). */
   | { name: 'openWith'; kind: string; id: string; t?: string };
 
+const MANGA_TABS = ['discover', 'library', 'updates', 'downloads', 'extensions'];
 const listeners = new Set<(r: Route) => void>();
 export function parseRoute(hash = location.hash): Route {
   const path = hash.replace(/^#/, '') || '/';
@@ -40,6 +47,10 @@ export function parseRoute(hash = location.hash): Route {
   if (p.startsWith('/search')) return { name: 'search', q: sp.get('q') ?? undefined, addon: sp.get('addon') ?? undefined };
   const sto = /^\/anime\/studio\/(\d+)/.exec(p); if (sto) return { name: 'animeStudio', id: Number(sto[1]), studio: sp.get('name') ?? undefined };
   const an = /^\/anime\/(\d+)/.exec(p); if (an) return { name: 'animeEntry', id: Number(an[1]) };
+  const mg = /^\/manga(?:\/([a-z]+))?(?:\/(.*))?$/.exec(p); if (mg) {
+    const page = mg[1] ?? '', at = (mg[2] ?? '') + (qs ? `?${qs}` : ''); if (page === 'work') return { name: 'mangaWork', at }; if (page === 'read') return { name: 'mangaRead', at };
+    return !at && (!page || MANGA_TABS.includes(page)) ? { name: 'manga', tab: page || undefined } : { name: 'mangaPage', page: page || 'discover', at: at || undefined };
+  }
   if (p.startsWith('/subs')) return { name: 'subs', q: sp.get('q') ?? undefined };
   // (An add-on's title: any id, with the add-on and its own type name.)
   const tvt = /^\/tv\/(movie|series)\/([^/?#]+)/.exec(p); if (tvt) { let id = tvt[2]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return { name: 'tvTitle', type: tvt[1] as 'movie', id, season: sp.get('s') ? Number(sp.get('s')) : undefined, addon: sp.get('a') ?? undefined, addonType: sp.get('t') ?? undefined }; }
@@ -96,6 +107,7 @@ export function sectionOfRoute(r: Route): string {
     case 'downloads': case 'task': case 'add': case 'install': return 'downloads';
     case 'settings': case 'addons': case 'screen': case 'battery': return 'settings';
     case 'anime': case 'animeEntry': case 'animeStudio': return 'anime';
+    case 'manga': case 'mangaPage': case 'mangaWork': case 'mangaRead': return 'manga';
     case 'tv': case 'tvTitle': return 'tv';
     case 'videos': case 'courses': return 'videos';
     case 'files': case 'pick': case 'openWith': return 'files';

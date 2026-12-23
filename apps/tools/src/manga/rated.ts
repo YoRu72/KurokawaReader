@@ -1,0 +1,92 @@
+// What the words on a work say of who it is for: its age rating, its tags by their ids, and whether it names characters who
+// are children. facts.ts reads it off every answer, works.ts puts the answers
+// together, policy.ts decides with it. (Pure, but for one thing: the addresses of what is never shown are remembered.)
+import { fold } from '../util/arNorm';
+import { ownIds, saysChild, tagById } from './tags';
+import { catalogueWords, wordsOf } from './tagFind';
+import type { Rating, SourceRef, Work, Young } from './types';
+
+const ORDER: readonly Rating[] = ['safe', 'suggestive', 'erotica', 'explicit'];
+export const higher = (a: Rating | undefined, b: Rating | undefined): Rating | undefined => (!a ? b : !b ? a : ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b);
+export const forAdults = (r: Rating | undefined): boolean => r === 'erotica' || r === 'explicit';
+
+const ADULT_GENRE = /^(?:hentai|adults?|adult only|18\s?\+|\+\s?18|r-?18g?|nsfw|erotica|erotic|porn(?:o|ographic)?|smut|pwp|للكبار(?: فقط)?|للبالغين|بالغ|هنتاي|اباحي|اباحيه|\+?18|成人|エロ|성인|19금)$/;
+/** («Content rating: Erotica», as one source writes it among its genres.) */
+const LABEL = /^\s*(?:content |age )?rating\s*[:：]\s*/i;
+/** («Manhwa 18+», «R18 Manga»: the mark, whatever else the label says.) */
+const MARKED = /(?<!\d)(?:18|19)\s?\+|\+\s?1[89](?!\d)|(?<![a-z])r-?18g?(?![a-z\d])|(?:18|19)\s?[禁금]/;
+/** Whether a word plainly says it is for adults. («Ecchi» and «Mature» do not.) */
+export const adultWord = (w: string): boolean => { const f = fold(w); return ADULT_GENRE.test(f) || MARKED.test(f); };
+/** The highest rating a list of genres or tags speaks of; unset when it speaks of none. */
+export function ratingOfWords(words: readonly string[] | undefined): Rating | undefined {
+  let out: Rating | undefined;
+  for (const raw of words ?? []) {
+    const w = raw.replace(LABEL, ''); if (adultWord(w)) out = higher(out, 'erotica');
+    for (const id of tagById(w) ? [w] : wordsOf(w) ?? []) out = higher(out, id.startsWith('rating:') ? ORDER.find((r) => r === id.slice(7)) : tagById(id)?.rating);
+  }
+  return out;
+}
+/** What a source says of the work's age itself, in a field for it or in a label («Content rating: Safe»), not by the tags it
+ *  carries. («Mature» is said of what is for 16 and of what is for adults alike: a source that has both has not told.) */
+export function ratingSaid(m: { rating?: string; genres?: readonly string[] }, warning?: string): Rating | undefined {
+  const field = ({ everyone: 'safe', teen: 'suggestive', mature: warning === 'mixed' ? undefined : 'suggestive', adults: 'erotica' } as Record<string, Rating | undefined>)[m.rating ?? ''];
+  let label: Rating | undefined; for (const raw of m.genres ?? []) for (const id of wordsOf(raw.replace(LABEL, '')) ?? []) if (id.startsWith('rating:')) label = higher(label, ORDER.find((r) => r === id.slice(7))); return higher(field, label);
+}
+/** All that a source's own answer says of it. Tags that are only not for adults say nothing where works for them may be too. */
+export function sourceRating(m: { rating?: string; genres?: readonly string[] }, warning?: string): Rating | undefined {
+  const told = ratingSaid(m, warning), all = higher(told, ratingOfWords(m.genres)); return warning === 'mixed' && !told && !forAdults(all) ? undefined : all;
+}
+export const adultGenres = (genres: readonly string[] | undefined): boolean => (genres ?? []).some((g) => adultWord(g.replace(LABEL, ''))) || forAdults(ratingOfWords(genres));
+/** The ids of tags.ts these words stand for. */
+export const tagIds = (words: readonly string[] | undefined): string[] => [...new Set((words ?? []).flatMap((w) => (tagById(w) ? [w] : [...(wordsOf(w) ?? [])])).filter((id) => tagById(id)))];
+
+/* ---------- characters who are children ---------- */
+const memo = new Map<string, Young | ''>();
+/** (Once more words are known: tagFind.ts loadAliases.) */
+export const readAgain = (): void => memo.clear();
+const strongest = (ids: readonly string[], v: Young | ''): Young | '' => { for (const id of ids) { const y = tagById(id)?.young; if (y === 'never') return y; if (y) v = y; } return v; };
+function levelOf(word: string): Young | '' {
+  let v = memo.get(word); if (v === undefined) { v = saysChild(word) ? 'never' : strongest([word, ...(catalogueWords(word) ?? [])], saysChild(word, true) ? 'cast' : ''); if (memo.size > 20_000) memo.clear(); memo.set(word, v); }
+  return v || strongest(ownIds(word) ?? [], ''); // (What was learned from the reader's extensions may change at any time.)
+}
+export const olderOf = (a: Young | undefined, b: Young | undefined): Young | undefined => (a === 'never' || b === 'never' ? 'never' : a ?? b);
+/** The strongest thing these words (tags, genres, titles) say of it. */
+export function youngOf(words: Iterable<string>): Young | undefined { let out: Young | undefined; for (const w of words) { const y = levelOf(w); if (y === 'never') return y; if (y) out = y; } return out; }
+// (An age below 18, told in a synopsis. «10歳年上», «10살 연상» are ten years older, «17세기» is a century.)
+const AGE = /(?<!\d)(?:1[0-7]|[1-9])(?:[\s-]?(?:years?|yrs?)[\s-]old\b|[\s-]?y\/?o\b|\s?歳(?!\s*(?:年上|年下|上|下|差|若|離))|\s?[岁歲](?!\s*(?:以上|差))|\s?살(?!\s*(?:연상|연하|차이|많|어린|위|아래))|\s?세(?!기|대|\s*(?:연상|연하|차이|이상)))|(?:عمره|عمرها|بعمر|تبلغ|يبلغ|سنها|سنه)[^\d]{0,14}(?:1[0-7]|[1-9])(?!\d)\s*(?:عام|سنه|سنوات|اعوام)|\bunder-?age\b|\bpre-?teens?\b|未成年|미성년|小学生|小學生|초등학생/u;
+/** What a synopsis says of it. (Ordinary words — «her child» — say nothing there, so only plain ones are looked for.) */
+export const youngInText = (text: string): Young | undefined => (saysChild(text) || AGE.test(fold(text)) ? 'cast' : undefined);
+
+/** As much of a work, a card or a stamp as there is: whatever is missing is not known. */
+export type Rated = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | 'origin' | 'format' | 'longStrip' | 'doujinshi' | 'genres' | 'synopses' | 'ids'>> & { titles?: readonly { text: string }[]; title?: string; sourceRefs?: readonly SourceRef[]; mixed?: boolean };
+/** The rating known of it: what was said, and what its own words say. (A catalogue's «not for adults» is believed over a mere
+ *  tag; its tags speak where nobody rated it.) */
+export const ratingOf = (w: Rated): Rating | undefined => (forAdults(w.rating) ? w.rating : higher(w.rating, ratingOfWords(w.rating ? w.genres : [...(w.genres ?? []), ...(w.tags ?? [])])));
+/** Whether it is for adults, by anything known of it. */
+export const isAdult = (w: Rated): boolean => w.adult === true || forAdults(ratingOf(w));
+/** Nobody gave it a rating (its tags are none: sites put «Drama, Romance» on works for adults), and it comes from a source
+ *  that has such works among others. */
+export const unsure = (w: Rated): boolean => !isAdult(w) && !w.rating && (w.mixed === true || (!!w.sourceRefs?.some((r) => r.mixed) && !w.sourceRefs.some((r) => !r.mixed && !r.adult)));
+export function youngIn(w: Rated): Young | undefined {
+  if (w.young === 'never') return 'never';
+  const y = olderOf(w.young, youngOf([...(w.tags ?? []), ...(w.genres ?? []), ...(w.titles ?? []).map((t) => t.text), ...(w.title ? [w.title] : [])]));
+  return y ?? (w.synopses?.some((s) => youngInText(s.text)) ? 'cast' : undefined);
+}
+/** Never shown, counted, asked for or kept, whatever is switched on: a work for adults that names characters who are
+ *  children, in a tag, a genre, a title or its synopsis; and one that nobody rated, from a source with works for adults,
+ *  when it is tagged with them as a taste. */
+export function never(w: Rated): boolean { return isAdult(w) ? !!youngIn(w) : unsure(w) && youngIn(w) === 'never'; }
+
+// A source lists an entry by its name alone; that it is one of those is only known from its page, or from a catalogue. So
+// the address is remembered once it is known (as a number, not as a name), and the row is not there the next time.
+const KEY = 'kt.manga.never', MOST = 4000; let known: Set<string> | null = null;
+const numberOf = (r: Pick<SourceRef, 'sourceId' | 'url'>): string => { let a = 0x811c9dc5, b = 0x1b873593; for (const c of `${r.sourceId}|${r.url}`) { const x = c.codePointAt(0)!; a = Math.imul(a ^ x, 0x01000193); b = Math.imul(b ^ x, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+function list(): Set<string> { if (!known) { let l: unknown; try { l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* none */ } known = new Set(Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []); } return known; }
+/** never(), and what is remembered: what every list asks (policy.ts mayShow). One that a catalogue rates as not for adults is
+ *  believed over an address. */
+export function barred(w: Rated): boolean {
+  const l = list(), refs = w.sourceRefs ?? [];
+  if (!never(w)) return l.size > 0 && (!w.rating || forAdults(w.rating)) && refs.some((r) => l.has(numberOf(r)));
+  const more = refs.map(numberOf).filter((n) => !l.has(n)); if (more.length) { for (const n of more) l.add(n); known = new Set([...l].slice(-MOST)); try { localStorage.setItem(KEY, JSON.stringify([...known])); } catch { /* full: for this run then */ } }
+  return true;
+}

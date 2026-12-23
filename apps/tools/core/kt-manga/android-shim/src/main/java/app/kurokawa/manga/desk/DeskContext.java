@@ -10,10 +10,13 @@ import java.util.Map;
 public final class DeskContext extends Context {
     private final File files, cache, prefs;
     private final String name;
+    private final Cover cover;
     private final Map<String, DeskPreferences> open = new HashMap<>();
 
-    public DeskContext(File files, File cache, String packageName) {
-        this.files = files; this.cache = cache; this.name = packageName;
+    public DeskContext(File files, File cache, String packageName) { this(files, cache, packageName, Cover.NONE); }
+
+    public DeskContext(File files, File cache, String packageName, Cover cover) {
+        this.files = files; this.cache = cache; this.name = packageName; this.cover = cover;
         this.prefs = new File(files, "prefs");
         files.mkdirs(); cache.mkdirs(); prefs.mkdirs();
     }
@@ -24,7 +27,7 @@ public final class DeskContext extends Context {
     @Override public String getPackageName() { return name; }
 
     @Override public synchronized SharedPreferences getSharedPreferences(String name, int mode) {
-        return open.computeIfAbsent(name, n -> new DeskPreferences(fileOf(n)));
+        return open.computeIfAbsent(name, n -> new DeskPreferences(fileOf(n), cover));
     }
 
     @Override public synchronized boolean deleteSharedPreferences(String name) {

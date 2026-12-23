@@ -152,7 +152,16 @@ cohabitation|||Cohabitation
 age-gap|||Age Gap
 coming-of-age|||Coming of Age
 fighting
-organized-crime|||Criminal Organization`,
+organized-crime|||Criminal Organization
+hidden-identity
+rise-from-nothing
+world-conquest
+quests
+tournament
+friends-to-lovers
+enemies-to-lovers
+obsessive-love
+social-issues`,
   world: `
 dark-fantasy
 urban-fantasy|||Urban Fantasy
@@ -177,7 +186,19 @@ spy|||Espionage
 detective|||Detective
 robots|||Robots
 dragon|||Dragons
-pirates|||Pirates`,
+pirates|||Pirates
+demon-lord
+heroes
+knights
+guilds
+empires
+hunters
+mercenaries
+mages
+undead
+magical-creatures
+artifacts
+future`,
   mood: `
 suspense
 parody|||Parody
@@ -212,17 +233,27 @@ biography|||Biographical
 memoir|||Autobiographical
 educational|||Educational
 literature|||Classic Literature
-bullying|||Bullying`,
+bullying|||Bullying
+inspirational
+dark
+dark-romance
+doting-love
+ceo
+bishoujo
+bishounen
+otome-game
+cats
+muscles`,
 };
 // AniList's other tags by category (its name for each is the English one of tagNames.ts). * = 18+, ~ = tells the plot,
 // + = not AniList's: words at least three extensions filter by that nobody else has.
 const MORE: Record<string, string> = {
   'Cast-Main Cast': 'anti-hero elderly-protagonist ensemble-cast estranged-family female-protagonist male-protagonist primarily-animal-cast primarily-child-cast primarily-female-cast primarily-male-cast primarily-teen-cast',
-  'Cast-Traits': 'age-regression agender angels anthropomorphism aromantic arranged-marriage artificial-intelligence asexual bisexual butler centaur chimera chuunibyou clone cosplay cyborg dinosaurs disability dissociative-identities dullahan fairy femboy +furry +glasses goblin gods hikikomori homeless kemonomimi kuudere mermaid monster-boy nekomimi +non-human nudity nun +nurse office-lady oiran ojou-sama orphan shrine-maiden skeleton succubus tanned-skin teacher transgender twins veterinarian vikings vtuber werewolf witch',
+  'Cast-Traits': 'age-regression agender angels anthropomorphism aromantic arranged-marriage artificial-intelligence asexual bisexual butler centaur chimera chuunibyou clone cosplay cyborg dinosaurs disability dissociative-identities dullahan fairy femboy +furry +glasses goblin gods hikikomori homeless kemonomimi kuudere mermaid monster-boy nekomimi +non-human nudity nun +nurse office-lady oiran ojou-sama orphan shrine-maiden skeleton succubus tanned-skin teacher transgender twins veterinarian vikings vtuber werewolf witch +nerd',
   'Setting-Scene': 'bar boarding-school camping circus coastal desert foreign inn konbini middle-east natural-disaster outdoor-activities prison restaurant rural school-club snowscape urban wilderness',
   'Setting-Time': 'achronological-order anachronism ancient-china time-skip~',
   'Setting-Universe': 'afterlife~ alternate-universe~ augmented-reality',
-  'Sexual Content': 'ahegao* amputation* anal-sex* armpits* ashikoki* asphyxiation* bondage* boobjob* +bukkake* cervix-penetration* cumflation* cunnilingus* deepthroat* defloration* dilf* double-penetration* erotic-piercings* exhibitionism* facial* feet* fellatio* femdom* +filming* fingering* fisting* flat-chest* futanari* group-sex* hair-pulling* handjob* human-pet* +humiliation* hypersexuality* +interracial* irrumatio* lactation* large-breasts* +lingerie* male-pregnancy* masochism* masturbation* mating-press* milf* +mind-break* nakadashi* netorare* netorase* netori* oyakodon* pet-play* prostitution* public-sex* rimjob* sadism* scat* scissoring* sex-toys* shimaidon* sixty-nine* squirting* +stockings* strap-on* sumata* swapping* sweat* +swimsuit* tentacles* threesome* +uncensored* virginity* vore* voyeur* watersports* zoophilia*',
+  'Sexual Content': 'ahegao* amputation* anal-sex* armpits* ashikoki* asphyxiation* bondage* boobjob* +bukkake* cervix-penetration* cumflation* cunnilingus* deepthroat* defloration* dilf* double-penetration* erotic-piercings* exhibitionism* facial* feet* fellatio* femdom* +filming* fingering* fisting* flat-chest* futanari* group-sex* hair-pulling* handjob* human-pet* +humiliation* hypersexuality* +interracial* irrumatio* lactation* large-breasts* +lingerie* male-pregnancy* masochism* masturbation* mating-press* milf* +mind-break* nakadashi* netorare* netorase* netori* oyakodon* pet-play* prostitution* public-sex* rimjob* sadism* scat* scissoring* sex-toys* shimaidon* sixty-nine* squirting* +stockings* strap-on* sumata* swapping* sweat* +swimsuit* tentacles* threesome* +uncensored* virginity* vore* voyeur* watersports* zoophilia* +big-ass* +chubby* +hairy* +spanking* +x-ray* +sole-female* +sole-male* +feminization* +inflation* +breast-expansion* +big-penis* +married-woman* +vanilla*',
   'Technical': 'achromatic advertisement +ai-generated cgi episodic flash full-cgi gekiga graduation-project mixed-media no-dialogue non-fiction pov puppetry rotoscoping short-form-chapter stop-motion vertical-video',
   'Theme-Action': 'archery battle-royale fugitive guns spearplay swordplay +violence',
   'Theme-Arts': 'acting ballet calligraphy crafts fashion kabuki makeup manzai modeling photography rakugo writing',
@@ -254,7 +285,17 @@ const LANGS = ['en', 'ar', 'ja', 'ko', 'zh'];
 /** id → its names, in the order of LANGS; the kinds that are not tags too ('type:manhwa'). */
 export const NAMES: ReadonlyMap<string, readonly string[]> = new Map(TAG_NAMES.trim().split('\n').map((l) => { const [id, ...n] = l.split('|'); return [id, n] as const; }));
 /** A tag's name (or a kind's, 'type:manhwa') in one of the app's languages. */
-export function tagName(id: string, lang: string): string { const n = NAMES.get(id); return n?.[Math.max(0, LANGS.indexOf(lang.slice(0, 2)))] ?? id; }
+export function tagName(id: string, lang: string): string { const n = NAMES.get(id); return n?.[Math.max(0, LANGS.indexOf(lang.slice(0, 2)))] ?? own?.name(id) ?? id; }
+/** What only the reader's own extensions have a word for: tagLearn.ts puts itself here once it is loaded. Such a tag's id
+ *  is «~» and its key; it is in no list of this file, and gone when the last extension that knew it is. */
+export interface OwnTags {
+  tag(id: string): Tag | undefined; name(id: string): string | undefined; ids(label: string): readonly string[] | null;
+  /** For the finder; `near`: near misses, when nothing holds what was typed. */ find(text: string, o: { adult: boolean; near: boolean }): { id: string; name: string; by?: string }[];
+}
+let own: OwnTags | null = null;
+export const setOwnTags = (o: OwnTags | null): void => { own = o; };
+export const ownIds = (label: string): readonly string[] | null => own?.ids(label) ?? null;
+export const ownFind = (text: string, o: { adult: boolean; near: boolean }): { id: string; name: string; by?: string }[] => own?.find(text, o) ?? [];
 
 const young = (id: string): Tag['young'] => (NEVER.has(id) ? 'never' : CAST.has(id) ? 'cast' : undefined);
 export const TAGS: readonly Tag[] = [
@@ -268,14 +309,14 @@ export const TAGS: readonly Tag[] = [
   })),
 ];
 const BY_ID: ReadonlyMap<string, Tag> = new Map(TAGS.map((x) => [x.id, x]));
-export const tagById = (id: string): Tag | undefined => BY_ID.get(id);
+export const tagById = (id: string): Tag | undefined => BY_ID.get(id) ?? (id.startsWith('~') ? own?.tag(id) : undefined);
 const BY_MD: ReadonlyMap<string, Tag> = new Map(TAGS.flatMap((x) => (x.md ? [[x.md, x] as const] : [])));
 export const tagByMd = (uuid: string): Tag | undefined => BY_MD.get(uuid);
 
 /* ---------- words ---------- */
 // (Traditional characters met in tag names → the simplified ones; Japanese shares many, and is folded the same way.)
-const HANT = '後異戀愛學園鬥戰爭歷靈驚懸偵職場勵機癒樂偽韓國歡競運動復劇獸龍貓殺漢術夢無雙聖騎護醫療體畫條個級萬與業農鐵車輛飛記憶輪轉換變裝現實虛擬網絡遊戲輕說話熱門長單純惡師處親貴權謀紀書傳統蘿麗貧強壯腦飼養電亞節觸調題類鄉隊蟲風錄賽測專團圍經濟監獄雜誌鳥歐縱滅隱鎮黃創藝樹華關係殘倫亂顏頭銃槍劍練訓紅綠藍絲宮婦媽廢腸觀詛貞賭陰陽頁顛廚將棄償娛妝導尋嶼幣庫憐擇擊擴攝敘曆極構樣櫻殭沖淚溫滿潔潛燈營爺牽瑪盜禮種穩窮簡糧繪織繼罰羅聯聲臉艦蕩薩虜蠱蟻視覺訂詭認誘謎證譯買賣贖趙蹤軍載遠適選釋鋼錢鍊鏡階際隨難靜響項順預頂額願餘餓館驅魚鮮鬆鬍鳳鴨齡';
-const HANS = '后异恋爱学园斗战争历灵惊悬侦职场励机愈乐伪韩国欢竞运动复剧兽龙猫杀汉术梦无双圣骑护医疗体画条个级万与业农铁车辆飞记忆轮转换变装现实虚拟网络游戏轻说话热门长单纯恶师处亲贵权谋纪书传统萝丽贫强壮脑饲养电亚节触调题类乡队虫风录赛测专团围经济监狱杂志鸟欧纵灭隐镇黄创艺树华关系残伦乱颜头铳枪剑练训红绿蓝丝宫妇妈废肠观诅贞赌阴阳页颠厨将弃偿娱妆导寻屿币库怜择击扩摄叙历极构样樱僵冲泪温满洁潜灯营爷牵玛盗礼种稳穷简粮绘织继罚罗联声脸舰荡萨虏蛊蚁视觉订诡认诱谜证译买卖赎赵踪军载远适选释钢钱炼镜阶际随难静响项顺预顶额愿余饿馆驱鱼鲜松胡凤鸭龄';
+const HANT = '後異戀愛學園鬥戰爭歷靈驚懸偵職場勵機癒樂偽韓國歡競運動復劇獸龍貓殺漢術夢無雙聖騎護醫療體畫條個級萬與業農鐵車輛飛記憶輪轉換變裝現實虛擬網絡遊戲輕說話熱門長單純惡師處親貴權謀紀書傳統蘿麗貧強壯腦飼養電亞節觸調題類鄉隊蟲風錄賽測專團圍經濟監獄雜誌鳥歐縱滅隱鎮黃創藝樹華關係殘倫亂顏頭銃槍劍練訓紅綠藍絲宮婦媽廢腸觀詛貞賭陰陽頁顛廚將棄償娛妝導尋嶼幣庫憐擇擊擴攝敘曆極構樣櫻殭沖淚溫滿潔潛燈營爺牽瑪盜禮種穩窮簡糧繪織繼罰羅聯聲臉艦蕩薩虜蠱蟻視覺訂詭認誘謎證譯買賣贖趙蹤軍載遠適選釋鋼錢鍊鏡階際隨難靜響項順預頂額願餘餓館驅魚鮮鬆鬍鳳鴨齡險獵嬌間諜俠鑽偉傑傷儀億優兒兩冊凍剛勁勢勝協參嚇嚴執報塊塵壞壽夠夥奪奮嬰孫孿寶審寫寬對屬帥帳帶幾廣廳張彈徑從徹恆懷態慘慶憂憤應懲戶拋揚損搖搶擔據攜敗敵數斷於時暈暢曉會東楊檔檢歸殼毀氣決沒況淨淺湯濃濕灣災為煙煩牆狀獎獨獻環產畢當發盤眾離稱積窩竊筆築範糾紙細終組結絕維綱綺緊緣編縣總績續纏羨義習聞聽肅脅脫膚臥臨舊艱莊葉蒼蓋藥蘇號補製複襲見規計討訪設許評該詳誤課談請論講謝識譜讓豐負財責貨費資賀賊賢質購贈贏趕跡輔輩輸辦過達違遙遞遲遺還邊醜釣銀錯鍵鎖閃閉開閑閣陳隻雖雞霧須頓領頻顯飄飯飲餅馬駕騙騰驗驢魯鳴麥麵齊齒';
+const HANS = '后异恋爱学园斗战争历灵惊悬侦职场励机愈乐伪韩国欢竞运动复剧兽龙猫杀汉术梦无双圣骑护医疗体画条个级万与业农铁车辆飞记忆轮转换变装现实虚拟网络游戏轻说话热门长单纯恶师处亲贵权谋纪书传统萝丽贫强壮脑饲养电亚节触调题类乡队虫风录赛测专团围经济监狱杂志鸟欧纵灭隐镇黄创艺树华关系残伦乱颜头铳枪剑练训红绿蓝丝宫妇妈废肠观诅贞赌阴阳页颠厨将弃偿娱妆导寻屿币库怜择击扩摄叙历极构样樱僵冲泪温满洁潜灯营爷牵玛盗礼种稳穷简粮绘织继罚罗联声脸舰荡萨虏蛊蚁视觉订诡认诱谜证译买卖赎赵踪军载远适选释钢钱炼镜阶际随难静响项顺预顶额愿余饿馆驱鱼鲜松胡凤鸭龄险猎娇间谍侠钻伟杰伤仪亿优儿两册冻刚劲势胜协参吓严执报块尘坏寿够伙夺奋婴孙孪宝审写宽对属帅帐带几广厅张弹径从彻恒怀态惨庆忧愤应惩户抛扬损摇抢担据携败敌数断于时晕畅晓会东杨档检归壳毁气决没况净浅汤浓湿湾灾为烟烦墙状奖独献环产毕当发盘众离称积窝窃笔筑范纠纸细终组结绝维纲绮紧缘编县总绩续缠羡义习闻听肃胁脱肤卧临旧艰庄叶苍盖药苏号补制复袭见规计讨访设许评该详误课谈请论讲谢识谱让丰负财责货费资贺贼贤质购赠赢赶迹辅辈输办过达违遥递迟遗还边丑钓银错键锁闪闭开闲阁陈只虽鸡雾须顿领频显飘饭饮饼马驾骗腾验驴鲁鸣麦面齐齿';
 const hans = new Map([...HANT].map((c, i) => [c, [...HANS][i]]));
 const kata = (s: string): string => s.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 /** A word ready to be compared: folded as the rest of the app does (arNorm), hiragana as katakana, traditional characters
@@ -289,17 +330,18 @@ export const wordKey = (s: string): string => plain(s).replace(/ /g, '');
 
 /* ---------- characters who are children ---------- */
 // (Here and not among the aliases: this one is never waited for.)
-const ALWAYS = 'loli|lolis|lolicon|lolikon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon';
-const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo';
+const ALWAYS = 'loli|lolis|lolicon|lolikon|lolcon|rorikon|lolipai|shota|shotas|shotacon|shotakon|toddler|toddlers|toddlercon|cunny|لولي|لوليكون|شوتا|شوتاكون|лоли|лоликон|шота|шотакон|сетакон|sotakon|roricon|lolicom|lolibaba|kemololi|kemoshota|kemolori';
+const IN_ADULT = 'child|children|kid|kids|kindergarten|elementary school|middle school|preteen|preteens|tween|teen|teens|teenage|teenager|teenagers|underage|minor|minors|little girl|little girls|little boy|little boys|young girl|young girls|young boy|young boys|schoolgirl|schoolgirls|school girl|school girls|schoolboy|schoolboys|school boy|school boys|lolita|colegiala|colegialas|colegial|menor de edad|menores de edad|menor de idade|niña|niñas|niño|niños|criança|crianças|menina|meninas|enfant|enfants|mineur|mineure|mineures|mineurs|lycéenne|lycéennes|collégienne|collégiennes|écolière|écolières|scolaretta|scolarette|minorenne|bambina|bambini|schulmädchen|minderjährig|kinder|школьница|школьницы|школьник|дети|ребенок|несовершеннолетние|liseli|çocuk|nữ sinh|trẻ em|siswi|anak kecil|طفل|طفلة|أطفال|للأطفال|قاصر|قاصرات|تلميذة|مراهقون|مراهقات|مراهقة|jk|jc|js|infantil|kodomo|barely legal|novinha|novinhas|школьники|подростки|підлітки|школярка|школярки|ergen|remaja|طالبة|طالبات|โล|โซ|mesugaki|메스가키|雌小鬼|месугаки';
 const always = new Set(ALWAYS.split('|').map(plain)); const inAdult = new Set(IN_ADULT.split('|').map(plain));
-// (Scripts that put no space between words. Kana and Hangul need an edge: カロリー and 칼로리 are calories, フロリダ is Florida.)
-const ALWAYS_IN = /(^|[^ァ-ヶー])(ロリ|ショタ)(?![ァ-ヶー])|ロリコン|ロリータ|ショタコン|(^|[^가-힣])(로리|쇼타)(?!로)|로리콘|쇼타콘|[萝蘿]莉|正太(?!郎)|โลลิ|โชตะ/u;
-const IN_ADULT_IN = /幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน/;
+// (Scripts that put no space between words. Kana and Hangul need an edge on both sides, or a compound known by name: カロリー
+// and 칼로리 are calories, フロリダ is Florida, テロリスト a terrorist, 쇼타임 showtime, 로리스 a name.)
+const ALWAYS_IN = /(?<![ァ-ヶー])(?:ロリ|ショタ)(?:(?![ァ-ヶー])|コン|ババア|ババァ|ビッチ|ショタ|ロリ|ボイン|キャラ|エロ|エルフ|メイド|ママ|ギャル|サキュバス|ハーレム|モノ)|ロリータ|(?<![ぁ-ゖ])(?:ろり|しょた)(?:(?![ぁ-ゖ])|こん|っ[こ子娘]|ばばあ|びっち)|(?<![가-힣])(?:로리|쇼타)(?![가-힣])|(?:로리|쇼타)(?:콘|물|지옥|엘프)|로리타|(?:합법|거유|빈유|금발|폭유|수인|동정)(?:로리|쇼타)(?!스)|[萝蘿]莉|正太(?!郎)|โลลิ|โชตะ|(?<!\p{L})с[её]та(?!\p{L})/u;
+const IN_ADULT_IN = /メスガキ|めすがき|메스가키|雌小鬼|幼女|[小中]学生|[小中]學生|高校生|高中生|女子高生|未成年|児童|儿童|兒童|子ども|子供|여고생|여중생|미성년|초등학생|중학생|고등학생|아동|어린이|เด็ก|นักเรียน|女[學学]生|制服少女|[學学]生妹|校服|여학생|교복/;
 const NOT_THEM = /teens love|adult children/g;
 /** Whether a tag, a genre or a title names characters who are children. `adult`: the work is for adults, where the ordinary
  *  words («teen», «schoolgirl») mean the same: such a work is never shown (policy.ts). */
 export function saysChild(name: string, adult = false): boolean {
   const f = fold(name); const p = ` ${plain(name).replace(NOT_THEM, ' ')} `;
   const has = (l: ReadonlySet<string>) => { const w = p.trim().split(' '); for (let i = 0; i < w.length; i++) if (l.has(w[i]) || (i + 1 < w.length && (l.has(`${w[i]} ${w[i + 1]}`) || (i + 2 < w.length && l.has(`${w[i]} ${w[i + 1]} ${w[i + 2]}`))))) return true; return false; };
-  return has(always) || ALWAYS_IN.test(kata(f)) || (adult && (has(inAdult) || IN_ADULT_IN.test(f)));
+  return has(always) || ALWAYS_IN.test(name.normalize('NFKC').toLowerCase()) || (adult && (has(inAdult) || IN_ADULT_IN.test(f)));
 }

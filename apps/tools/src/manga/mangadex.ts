@@ -9,6 +9,8 @@ import type { Work, WorkFacts } from './types';
 
 export const mdQueue = queueOf('MangaDex', 200, 4, 3);
 const md = makeCatalogue('MangaDex', 'https://api.mangadex.org', mdQueue);
+/** Any other list of it, in the same queue (askMangaDex.ts). */
+export const mdGet = md.get;
 /** It refused or kept failing: not asked for a while. */
 export const mdClosed = (): number => md.closed();
 
@@ -18,18 +20,20 @@ const RATED: Params = ['safe', 'suggestive', 'erotica', 'pornographic'].map((r) 
 const WITH: Params = ['author', 'artist', 'cover_art', 'manga'].map((i) => ['includes[]', i] as const);
 interface List<T> { data?: T[] | null; total?: number; limit?: number; offset?: number }
 const whole = (m: MdManga | null | undefined): m is MdManga => !!m?.id && !!m.attributes?.title;
+/** Its answer, once its authors and artists are told to the book of names (nameBook.ts) with their ids. */
+const heard = (l: (MdManga | null | undefined)[]): MdManga[] => { const ok = l.filter(whole); if (ok.length) void import('./nameFeed').then((m) => { m.heardMangaDex(ok); }).catch(() => undefined); return ok; };
 
 export async function mdSearch(title: string, net?: Net, limit = 15): Promise<WorkFacts[]> {
   const q = title.trim(); if (!q) return [];
-  const r = await md.get<List<MdManga>>('/manga', [['title', q], ['limit', limit], ['order[relevance]', 'desc'], ...WITH, ...RATED], net); return (r?.data ?? []).filter(whole).map(mdFacts);
+  const r = await md.get<List<MdManga>>('/manga', [['title', q], ['limit', limit], ['order[relevance]', 'desc'], ...WITH, ...RATED], net); return heard(r?.data ?? []).map(mdFacts);
 }
 export async function mdById(id: string, net?: Net): Promise<WorkFacts | null> {
   if (!UUID.test(id)) return null;
-  const m = await kept(`md:${id}`, 7, async () => (await md.get<{ data?: MdManga }>(`/manga/${id}`, WITH, net))?.data ?? null); return whole(m) ? mdFacts(m) : null;
+  const m = await kept(`md:${id}`, 7, async () => (await md.get<{ data?: MdManga }>(`/manga/${id}`, WITH, net))?.data ?? null); return heard([m]).map(mdFacts)[0] ?? null;
 }
 export async function mdByIds(ids: readonly string[], net?: Net): Promise<WorkFacts[]> {
   const want = [...new Set(ids)].filter((x) => UUID.test(x)), out: WorkFacts[] = [];
-  for (let i = 0; i < want.length; i += 100) { const part = want.slice(i, i + 100); const r = await md.get<List<MdManga>>('/manga', [...part.map((x) => ['ids[]', x] as const), ['limit', 100], ...WITH, ...RATED], net); out.push(...(r?.data ?? []).filter(whole).map(mdFacts)); }
+  for (let i = 0; i < want.length; i += 100) { const part = want.slice(i, i + 100); const r = await md.get<List<MdManga>>('/manga', [...part.map((x) => ['ids[]', x] as const), ['limit', 100], ...WITH, ...RATED], net); out.push(...heard(r?.data ?? []).map(mdFacts)); }
   return out;
 }
 /** What it has of a work: by the ids known, else by its names (at most three of them). What comes back is only a

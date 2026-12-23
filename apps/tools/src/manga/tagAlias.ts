@@ -4,11 +4,11 @@
 // Accents, case, hyphens, spaces and a plural's s make no difference (tags.ts wordKey), so each word stands here once; a
 // name the tag already has in tagNames.ts does not. a+b: the word means both. Fetched only when the first word is looked up.
 export const TAG_ALIASES = `
--|all|todos|todas|tous|semua|semua genre|tümü|hepsi|tất cả|any|any type|none|all genres|all types|all themes|tüm türler|todos os gêneros|todos los géneros|ทั้งหมด|الكل|كل التصنيفات|全部|すべて|전체|unknown|misc|miscellaneous|raw|anime|animated|animación|live action|realidad|oel|pulp|fetish|fétichisme|big penis|big dick|personal|user created|exclusive|new|updating|hidden|project|reverse|en|extra|drop
+-|all|todos|todas|tous|semua|semua genre|tümü|hepsi|tất cả|any|any type|none|all genres|all types|all themes|tüm türler|todos os gêneros|todos los géneros|ทั้งหมด|الكل|كل التصنيفات|全部|すべて|전체|unknown|misc|miscellaneous|raw|anime|animated|animación|live action|realidad|oel|pulp|personal|user created|exclusive|new|updating|hidden|project|reverse|en|extra|drop|old man|おじさん|大叔|아저씨|纯爱|mother|madre|sister|aunt|cousin|siblings
 action|acción|ação|aksiyon|aksi|azione|боевик|экшен|экшн|бойовик|екшн|hành động|แอ็คชั่น|แอคชั่น|acció|热血|action alt
 adventure|aventura|aventure|macera|petualangan|avventura|приключения|пригоди|phiêu lưu|ผจญภัย|冒険|冒険もの|مغامرات
 action+adventure|action & adventure|アクション・アドベンチャー
-boys-love|びーえる|yaoi|shounen ai|shonen ai|boy love|soft yaoi|soft bl|bl soft|yaoi bl|bl boy love|manhwa bl|manhua bl|manga bl|anime bl|amor entre chicos|amor entre nois|яой|сёнэн-ай|шьонен-ай|đam mỹ|dam my|วาย|yaoi มังงะวาย|やおい|少年愛|メンズラブ|bl漫画|حب الأولاد|حب بين الفتيان|bara|бара|纯爱
+boys-love|びーえる|yaoi|shounen ai|shonen ai|boy love|soft yaoi|soft bl|bl soft|yaoi bl|bl boy love|manhwa bl|manhua bl|manga bl|anime bl|amor entre chicos|amor entre nois|яой|сёнэн-ай|шьонен-ай|đam mỹ|dam my|วาย|yaoi มังงะวาย|やおい|少年愛|メンズラブ|bl漫画|حب الأولاد|حب بين الفتيان|bara|бара
 girls-love|ゆり|yuri|gl|shoujo ai|shojo ai|girl love|soft yuri|yuri soft|gl girl love|amor entre chicas|amor entre garotas|amor entre noies|kız aşkı|юри|юрі|сёдзё-ай|шьоджьо-ай|ยูริ|少女愛|ガールズラブ|gl百合|بين الفتيات
 comedy|comedia|comédie|komedi|commedia|комедия|комедія|юмор|элементы юмора|humor|humour|hài hước|ตลก|คอมเมดี้|comico|كوميدي|搞笑|欢乐向|お笑い|ユーモア|لطيف ومضحك
 comedy+romance|romcom|ラブコメ|ラブコメディ|러브코미디|로맨틱코미디
@@ -32,7 +32,7 @@ romance|れんあい|ラブ|romantik|romantizm|romántico|romantis|romantique|р
 sci-fi|science fiction|ciencia ficción|ficção científica|bilim kurgu|fantascienza|фантастика|научная фантастика|наукова фантастика|khoa học viễn tưởng|ไซไฟ|ciència-ficció|サイエンスフィクション|空想科学
 slice-of-life|にちじょう|vida cotidiana|vida quotidiana|recuentos de la vida|cosas de la vida|fatias da vida|cotidiano|tranche de vie|tranches de vie|günlük yaşam|gündelik yaşam|günlük hayat|yaşamdan kesitler|hayattan kesitler|повседневность|повсякденність|đời thường|ชีวิตประจําวัน|daily life|real life|人生のひとこま|くらし・生活|日常系|生活|일상+치유|شريحة من الحياة|يوميات|quotidiano|keseharian
 sports|deporte|esporte|spor|спорт|спокон|thể thao|กีฬา|竞技|体育|竞技体育|스포츠물|رياضي|olahraga
-superhero|superhéroe|super-herói|superkahraman|супергерои|ヒーロー|بطل خارق
+superhero|superhéroe|super-herói|superkahraman|супергерои|ヒーロー|بطل خارق|süper kahramanlar
 thriller|gerilim|триллер|трилер|suspenso thriller|ระทึกขวัญ|suspense & thriller|ハラハラ|إثارة
 tragedy|tragedia|tragédie|trajedi|tragique|tragico|трагедия|трагедія|โศกนาฏกรรม|ngược|تراجيدي|تراجيديا
 wuxia|уся|武術小説|kiếm hiệp|กําลังภายใน|จอมยุทธ์|무협/사극|فنون الصين
@@ -52,7 +52,7 @@ genderswap|gender bender|gender bending|género bender|troca de gênero|cambio d
 ghosts|fantasma|fantôme|hayalet|hayaletler|призраки|心霊|鬼|شبح
 gyaru|gal|kogal|гяру|สาวเกล|تشيارو
 harem|harén|гарем|ฮาเร็ม|hậu cung|女性向けハーレム|حريمي
-incest|incesto|inceste|ensest|инцест|loạn luân|mother|madre|sister|aunt|cousin|siblings|mother and daughter|brocon|siscon|brocon siscon|근친상간|إينسست|زنا المحارم
+incest|incesto|inceste|ensest|инцест|loạn luân|mother and daughter|brocon|siscon|brocon siscon|근친상간|إينسست|زنا المحارم
 loli|lolicon|lolikon|toddlercon|лоли|лоликон|โลลิ|ロリコン|ロリータ|로리콘|لوليكون
 mafia|mafya|мафия|hắc bang|裏社会・アングラ|アングラ・裏社会|黑道|조폭|gangster
 magic|magia|magie|büyü|sihir|магия|phép thuật|magical|magi|เวทมนตร์|سحري
@@ -100,7 +100,7 @@ shounen|shonen|shounen b|сёнэн|сёнен|шьонен|โชเน็น|�
 shoujo|shojo|shoujo g|сёдзё|шьоджьо|shouju|โชโจ|少女マンガ|少女漫画|少女向|소녀|순정만화|شوجوو
 seinen|seinen m|seinin|сэйнэн|сейнен|сейнін|เซ็นเน็น|เซเน็น|青年マンガ|青年漫画|男性向け|青年向|男性|청년만화|سينن
 josei|josei w|josie|дзёсэй|дзёсей|джьосей|ladies|leading ladies|โจเซย์|女性マンガ|女性向け|じょうせい|女性漫画|レディース|大人女性|جوسي
-kids|kodomo|kodomomuke|кодомо|кодомомуке|niños|crianças|children|infantil|enfants|детское|для дітей|thiếu nhi|çocuk|児童書|キッズ|아동|أطفال|للصغار|all ages|anak-anak
+kids|kodomo|kodomomuke|кодомо|кодомомуке|niños|crianças|children|infantil|enfants|детское|для дітей|thiếu nhi|çocuk|児童書|キッズ|아동|أطفال|للصغار|anak-anak
 murim|мурим|murim manhwa|giang hồ|江湖|jianghu|무림물|موريمي
 cultivation|cultivo|cultivación|cultivación cultivo|cultivação|culitvation|культивация|tu tiên|tu chân|修仙|修炼|زراعة روحية|كالتيفيشن
 xianxia|сянься|tiên hiệp|仙侠修真|神仙|السيانشيا
@@ -177,7 +177,7 @@ esports|киберспорт|thể thao điện tử|电竞|이스포츠|الر�
 elf|elves|elfa|elfo|elfe|эльфы|эльф|tinh linh|เอลฟ์|エルフ耳|جان
 beasts|bestias|bête|bestas|зверолюди|homme bête|野兽派|ケダモノ|수인|بهائم
 maid|sirvienta|empregada|hizmetçi|горничная|hầu gái|メイドさん|خادمات
-tsundere|цундэрэ|цундере|cin tsundere|傲嬌|تسوندري
+tsundere|цундэрэ|цундере|cin tsundere|تسوندري
 yandere|яндере|яндэрэ|ياندري
 tomboy|marimacho|пацанка|ボーイッシュ女子|مسترجلة
 adult-cast|adult women|adult men|personajes adultos|personatges adults|personagens adultos|взрослые персонажи|社会人|شخصيات راشدة
@@ -196,7 +196,7 @@ male-protagonist|protagonista masculino|главный герой мужчина
 age-regression|rejuvenecimiento|若返りもの|عودة للطفولة
 angels|ángeles|anjos|anges|melekler|ангелы|thiên thần|ملاك
 anthropomorphism|anthropomorphic|antropomorfismo|antropomorfisme|антропоморфизм|animal characteristics|擬人|أنسنة
-arranged-marriage|matrimonio concertado|casamento arranjado|görücü usulü|договорной брак|hôn nhân sắp đặt|契約結婚|政略结婚|계약결혼|زواج مرتب
+arranged-marriage|matrimonio concertado|casamento arranjado|görücü usulü|договорной брак|hôn nhân sắp đặt|契約結婚|계약결혼|زواج مرتب
 artificial-intelligence|inteligencia artificial|yapay zeka|искусственный интеллект|人工智慧
 bisexual|bisexualidad|бисексуальность|バイ|双性
 cosplay|cosplaying|косплей|コスプレもの|تنكر
@@ -227,7 +227,7 @@ teacher+romance|teacher student|sư đồ luyến
 transgender|trans|transexual|transsexual|трансгендер|đổi giới|متحول جنسيًا
 twins|gemelas|gemelos|gêmeos|jumeaux|ikizler|близнецы|song sinh|双子姉妹|توائم
 vtuber|virtual youtuber|втубер|虚拟主播题材|バーチャルYouTuber|في تيوبر
-werewolf|werewolves|hombre lobo|lobisomem|loup-garou|kurt adam|оборотень|người sói|人狼|ذئب بشري
+werewolf|werewolves|hombre lobo|lobisomem|loup-garou|kurt adam|оборотень|người sói|人狼|ذئب بشري|оборотни
 witch|witches|bruja|bruxa|sorcière|cadı|büyücü|ведьма|phù thủy|魔女もの|ساحرات
 circus|circo|cirque|цирк
 foreign|extranjero|estrangeiro|étranger|зарубежный|أجنبي
@@ -247,7 +247,7 @@ boobjob|paizuri|titfuck|tit job|пайзури|ปทุมถัน|جنس با
 bukkake|букакке|buccake
 cunnilingus|cunilingus|куннилингус|cunnilingus oral
 defloration|desvirgamiento|desfloración|дефлорация|破处情节|處女喪失
-dilf|daddy|old man|ajusshi|ahjussi|старик|おじさん|大叔|아저씨
+dilf|daddy|ajusshi|ahjussi|старик
 double-penetration|doble penetración|dupla penetração|двойное проникновение
 exhibitionism|exhibicionismo|exibicionismo|exhibitionniste|voyeurism exhibitionism|эксгибиционизм|露出プレイ
 feet|foot fetish|lamer pies|pies|ноги|足フェチもの
@@ -347,7 +347,7 @@ inseki|step family|stepmother|madrastra|belle-mère|in-law|сводные|mẹ k
 interspecies|межвидовые отношения|異種間|人外恋愛|حب بين الأنواع
 polyamorous|polyamory|poliamor|полиамория|複数恋愛
 romantic-subtext|subtexto romántico|rerefons romàntic|романтический подтекст|恋愛あり
-teens-love|tl teens' love|тинслав|tl漫画|tlマンガ|乙女向け|オフィスラブ
+teens-love|tl teens' love|тинслав|tl漫画|tlマンガ
 unrequited-love|one-sided love|amor no correspondido|безответная любовь|yêu đơn phương|片想い|单相思|حب غير متبادل
 time-loop|loop|bucle temporal|временная петля|vòng lặp thời gian|ループ|ループもの|루프물|تكرار الزمن
 real-robot|リアルロボット系
@@ -358,13 +358,216 @@ type:manhwa|manwha|manwha korean|korean|korea|манхва|маньхва|มั
 type:manhua|chinese|маньхуа|มังงะจีน|มันฮัว|มังฮัว|국漫|中国|国产漫画|マンホア|مانها صيني|مانها صينية|cn|manfra chinese
 type:webtoon|japanese webtoons|вебтун|เว็บตูน|웹툰물|縦読みマンガ|webtoon漫画|ويبتونز
 type:other|otro|outro|autre|diğer|другое|other asian|comic|comix|bd|hq|hqs|çizgi roman|cartoon|western comics|graphic novel|novela gráfica|komik|комикс|комікс|manfra|欧美|欧美漫画|美漫|其它|كوميك|كوميكس|غير ذلك
-status:ongoing|publishing|releasing|en curso|em andamento|en cours|devam ediyor|выходит|онгоинг|berjalan|đang tiến hành|กําลังอัปเดต|ยังไม่จบ|updating series|連載|مستمرة
-status:finished|completed|complete|completo|completado|finalizado|terminé|terminado|tamamlandı|завершён|tamat|hoàn thành|full trọn bộ|จบแล้ว|การ์ตูนที่จบแล้ว|完结|完結済み|완결만|مكتملة|منتهية|منتهي
+status:ongoing|publishing|releasing|en curso|em andamento|en cours|devam ediyor|выходит|продолжается|онгоинг|berjalan|đang tiến hành|กําลังอัปเดต|ยังไม่จบ|updating series|連載|连载|مستمرة
+status:finished|completa|completas|completos|completed|complete|completo|completado|finalizado|terminé|terminado|tamamlandı|завершён|завершено|tamat|hoàn thành|full trọn bộ|จบแล้ว|การ์ตูนที่จบแล้ว|完結済み|완결만|مكتملة|منتهية|منتهي
 status:hiatus|hiatus|paused|en pause|en pausa|em hiato|durduruldu|приостановлен|заморожен|tạm ngưng|พักชั่วคราว|休載|连载暂停|متوقف|متوقفة
 status:cancelled|canceled|discontinued|dropped|cancelado|abandonné|iptal edildi|отменён|прекращён|đã hủy|ถูกยกเลิก|中断|ملغية
 status:upcoming|not yet released|not yet published|coming soon|próximamente|em breve|à venir|çok yakında|анонс|sắp ra mắt|発売予定|未发布|قريبًا
-rating:safe|sfw|seguro|sûr|general|безопасный|an toàn|ทั่วไป|一般向|非成人|آمنة
+rating:safe|all ages|sfw|seguro|sûr|general|безопасный|an toàn|ทั่วไป|一般向|非成人|آمنة
 rating:suggestive|sugestivo|sugerente|suggestif|borderline h|непристойности|gợi cảm|微エロ|擦边
-rating:erotica|erotic|erótico|érotique|erotik|softcore|エロチカ|إيروتيكا
+rating:erotica|fetish|fétichisme|erotic|erótico|érotique|erotik|softcore|エロチカ|إيروتيكا
 rating:explicit|explicit|explícito|pornográfico|explicit sex|sexual content|contenido adulto|порнография|eksplisit|ポルノグラフィ|محتوى صريح
+-|3d digital art|vietsub|no genre|节操|真人|泛爱|正能量|圆神领域|牛牛不哭|那年今天|spin off|自社作品|女性向けマンガ特集
+loli|lolcon|лолкон
+adventure|冒険活劇
+gore|sangue
+comedy|颜艺|笑える|кумедне
+romance|恋|恋愛もの|ラブストーリー|кохання|перше кохання|первая любовь|first love|รักโรแมนติก|胸キュン|キュン|tình yêu|relationships|отношения|стосунки|爱
+drama|虐心|泣ける|감동
+historical|時代もの|історичний сеттинг|исторический сеттинг|middle ages
+military|army|армія|солдаты
+swordplay|sword fighting|бої на мечах|сражения на мечах|фехтування
+guns|firearms|вогнепальна зброя|shooter|guns with girls|tiro
+fighting|street fights|вуличні бої|бої|喧嘩|バトル漫画
+non-human|гг не человек|гг не людина|non human mc
+female-protagonist|гг жінка|гг женщина|female mc|female lead|strong female lead|女性视角
+male-protagonist|гг чоловік|гг мужчина|male mc|male lead
+overpowered|гг имба|гг імба|imba mc|op mc|asiri guclu|龙傲天|俺tueee|чит
+genius|умный гг|гг розумний|smart gg|smart mc|斗智|battleofintellect|intelligent
+regression|регресія|回归者|geçmişe dönme
+returner|повернення героя
+tower|підняття вежею|подъем по башне|tower climbing
+dungeons|підземелля
+cultivation|культивація
+magic|магія|büyülü
+mages|чарівники|волшебник|волшебники|wizard|sorcerer|маг|маги
+magic+academy|magic academy|academia mágica|академия магии|академія магії|魔法学院
+magical-creatures|волшебные существа|магические существа|міфічні істоти|чарівні істоти|criaturas mágicas|magical beasts
+undead|нежить|нежить и зомби|нечисть
+demon-lord|demon king|владыка демонов|владика демонів|rei demônio|rey demonio|iblis kral|ปีศาจราชา
+heroes|hero|herói|герой|герої|anh hùng|kahraman|kahramanlar|ฮีโร่|勇者もの
+knights|рыцарь|рыцари|лицар|лицарі|caballeros|cavaleiros|chevaliers|şövalye
+guilds|гильдии|гильдия|гільдії|гільдія|gremio|guilda
+empires|империи|империя|імперії|імперія|imperio
+hunters|cazador|cazadores|caçador|caçadores|avcı|avci|chasseur|охотник|охотники|мисливці
+mercenaries|mercenary|наёмник|наёмники|найманці|mercenario
+artifacts|artefacts|артефакты|артефакти|artefactos|artefatos|легендарное оружие|legendary weapons
+world-conquest|завоевание мира|завоювання світу|conquista do mundo|conquista del mundo
+hidden-identity|identity hiding|secret identity|сокрытие личности|скрытие личности|приховування особистості|identidad oculta|identidade secreta|正体隠し
+quests|квесты|квест|квести|misiones|missões
+future|будущее|майбутнє|futuro|futur|futuristic|futurista|gelecek|近未来
+rise-from-nothing|zero to hero|weak to strong|逆袭打脸|下剋上|成长型主角
+tournament|torneo|torneio|tournoi|турнир|турнір|turnuva|tournament arc
+friends-to-lovers|від друзів до коханців|from friends to lovers|de amigos a amantes
+enemies-to-lovers|від ненависті до кохання|from enemies to lovers|enemy to lovers|de enemigos a amantes|odio amor|love hate|від ворогів до коханців
+obsessive-love|obsession|obsesión|obsessão|одержимість|одержимость|навязчивая любовь|집착남|집착물|ヤンデレ男子|obsessive|possessive|독점욕
+social-issues|社会|social|социальное|социальные проблемы|sosyal|ação social|社会问题|社会派ドラマ
+inspirational|inspiring|motivational|励ましの物語|感動|uplifting
+dark|暗黑|darkness|karanlık|karanlik|тьма|темне|ダークな世界
+dark-romance|дарк романтика|тёмная романтика|romance oscuro|romance sombrio
+doting-love|甜宠|宠文|宠爱|doting|溺愛系|溺愛もの|溺愛男子
+ceo|总裁|霸总总裁|霸道总裁|jefe|patron|patrão|billionaire|ceo romance|社長もの|재벌
+bishoujo|бисёдзё|бишоджо|милые красавицы|美人|正妹
+bishounen|бисёнэн|бишонен|handsome man|美形|花美男
+otome-game|juego otome|jogo otome|otome oyunu|отомэ|отоме игра|乙女|乙女ゲー
+cats|cat|gato|chat|кошки|коты|коти|kedi|แมว|ねこ
+muscles|musculos|musculosa|musculoso|muscle girl|sports body|筋肉女子|macho
+nerd|geek|眼镜控
+glasses|メガネ男子|眼镜娘
+otaku-culture|宅男|культура отаку|サブカル
+omegaverse|альфа альфа|альфа бета|альфа омега|бета альфа|омега бета|омега омега|バース系|バース系・特殊設定
+guideverse|провідники|еспери|еспер|есперы
+delinquents|不良漫画
+villain|лиходії|恶役|враги|вороги
+curses|прокляття
+bodyswap|обмін тілами|обмен телами и душами|مبادلة الأجساد|مبارلة الأجساد|สลับร่าง ชาย หญิง
+amnesia|втрата пам'яті|потеря памяти|pérdida de memoria|perda de memória
+age-gap|різниця у віці|年の差カップル
+love-triangle|любовний трикутник|любовный многоугольник|любовный треугольник и больше|любовний квадрат
+childhood-friends|друзі дитинства|幼馴染もの|friends since childhood
+time-travel|подорожі у часі|стрибок у часі|タイムリープもの
+unrequited-love|нерозділене кохання
+genderswap|гендерна інтрига|genderbend
+crossdressing|伪娘哲学|кроссдрессинг
+boys-love|耽美花园|붕탁|мужеложество|gays|gay|молодший актив|молодший пасив|старший актив|старший пасив|габаритний актив|габаритний пасив|старший уке|старший семе|молодший уке|молодший семе|uke|seme
+girls-love|百合花园|lesbian|lesbianas|лесбиянки
+harem|后宫闪光|male harem protagonist
+virtual-reality|віртуальна реальність
+slice-of-life|епізод життя|шматочок життя|побут|кусочек жизни|hayattan bir parça|yaşamdan alıntı|um recorte da vida|acontecimientos de la vida|สะท้อนชีวิต|暮らし|vida
+modern|сучасність|сучасний сетинг
+violence|насилля|жестокость|умеренная жестокость|aşırı şiddet|えぐい
+bullying|знущання|虐待|いじめられっ子
+aliens|прибульці|инопланетяне|пришельцы
+ghosts|привиди|злой дух|злі духи|evil spirits|приведения
+beasts|звірі|звірі та люди|beastmen|beastman
+furry|фурі|福瑞
+angels|янголи
+goblin|гобліни
+elf|ельфи|エルフもの|エルフ娘
+monsters|чудовиська|スライム
+monster-girls|монстродевушка|монстродевушки
+vampires|吸血
+crime|злочини|злочин|преступления|криминал преступники|криминал|криміна́л
+police|поліція
+mafia|мафія
+ninja|нінджя|ніндзя
+zombies|зомбі|ผี ซอมบี้
+yakuza|якудзи
+gyaru|ґяру
+video-games|відео ігри|gaming elements|рольові ігри|rpg
+office-workers+romance|オフィスラブ
+office-workers|офісні працівники|employee
+showbiz|шоубіз|шоу бізнес|明星|celebrities|celebrity
+visual-arts|мистецтво|漫画家
+cooking|куховарення|кулінарія|料理漫画|スイーツ
+medical|лікарня|больница
+pregnancy|вагітність|preñez|schwangerschaft
+male-pregnancy|чоловіча вагітність
+adaptation|адаптація|漫改
+artbook|артбук
+full-color|полноцветный|цветной|a todo color|colored|semi colored
+cgi|3d|3д|3dcg|cg collection
+doujinshi|печать|дöдзинси
+self-published|авторська робота|авторский роман|авторський роман
+reincarnation|реінкарнація|past life
+dementia|божевілля|деменція|loucura
+psychological|angst|ангст|angústia
+cheating|зрада|inmoral|有夫之妇
+suspense|惊险|stalker
+fairy-tale|казка|сказки
+religion|お寺|神社|церковь
+military+historical|戦国|戰國|戦国時代
+cute-boys-doing-cute-things|милые парни
+cgdct|cgdct|милые девушки
+marriage|свадьба|весілля|結婚もの|媳妇|wife
+educational|雑学|ためになる
+travel|путешествия
+revenge|ざまぁ|ざまぁ展開
+villainess|女恶役
+exiled|追放もの|вигнання
+slavery|раб|рабыни
+tsundere|ツンデレ男子
+transgender|трансгендери
+lgbtq|лгбт на втором плане
+kemonomimi|ушастые
+traditional-games|традиционные игры|games tradicionais
+death-game|игра с высокими ставками
+detective|детективы|推理漫画
+super-power|суперсили|異能力|парапсихологія|парапсихология|psychic powers|psychic|навыки способности|skills abilities
+time-loop|петля времени
+shoujo|少女向け|乙女向け
+seinen|青年向け|メンズコミック|хлопцям
+josei|レディコミ|レディースコミック|淑女漫画|大人女子
+kids|兒童漫畫|少儿
+tragedy|绝望|絶望|нещасливий фінал|плохой конец|bad ending|sad ending
+wholesome|щасливий фінал|happy ending|хэппи энд
+childcare|діти|bebek|bebes|baby|babies
+gods|神魔|ギリシャ神話
+animals|どうぶつ|犬猫|犬|dog|馬
+pets|animal companions|животные компаньоны
+cars|машини
+martial-arts|kung fu|фінт|格闘技もの|فنون الدفاع عن النفس
+post-apocalyptic|постапокаліптика|постапокалиптический
+coming-of-age|развитие личности|character development
+big-ass|big booty|culo grande|trasero grande|culonas|bunda grande|美臀|مؤخرة كبيرة|büyük popo
+chubby|bbw|gordinho|gordinha|gordita|gordas|толстушки|plump|chubby girl
+hairy|hairy female|hairy girl|peluda|волосатые женщины|hairy armpits|hairy pussy
+spanking|nalgadas|порка
+x-ray|рентген|x-rays
+sole-female|solo girl|solo female|одна девушка
+sole-male|solo male|solo hombres|одиночка мужчина
+feminization|feminisation|феминизация|feminización
+vanilla|vainilla|обычный секс|ванилла|vanilla sex
+large-breasts|big tits|pechos enormes|peitos grandes|огромная грудь|童颜巨乳|big natural tits
+facial|cumshots
+strap-on|pegging|страпон
+futanari|扶他乐园|solo futa|futanari x female|futanari x male
+erotic-piercings|piercing|nipple piercing|пирсинг
+cunnilingus|кунилингус|анилингус|beijo grego
+sadism+masochism|садизм мазохізм|sadomasochism|sadomaso
+nakadashi|кремпай|internal cumshot
+deepthroat|garganta profunda|глубокий минет
+swimsuit|бикини|biquíni|bañador|купальники
+exhibitionism|в общественном месте|публично|public nudity
+masturbation|дилдо|вибратор
+tentacles|тентаклі
+sweat|sweating
+mind-break|corruption|corrupción|corrupção
+demons|демони|iblisler
+music|музика
+magic|махо шьонен
+primarily-teen-cast|高校生|teens|teen boys|teen girls
+award-winning|award winner
+furry|獣人|もふもふ
+marriage|婚約破棄
+virtual-reality|realité virtuel
+swordplay|swormanship
+drama|切ない|人情
+inflation|body inflation|belly inflation|inflación|stomach bulge|tummy bulge|stomach deformation
+big-penis|big cock|huge penis|big dick|huge cock|pau grande|verga grande|большой член|large penis
+married-woman|housewife|housewives|married women|casada|замужняя|少妇
+family|brother and sister|brother sister|брат сестра|брат і сестра|姉妹|兄弟|hermanos|irmãos|พี่สาว น้องสาว
+big-ass|bigass
+futanari|futanari x futanari
+girls-love|yuri and lesbian
+rise-from-nothing|de débil a fuerte
+uncensored|ncensored
+royalty|aristocracy|nobility
+reincarnation|memories from another world
+fantasy|西方魔幻
+inflation|deformación de estomago
+shoujo|shouji
+bishoujo|bishoujo
+bishounen|bishounen
+action|filme de ação
 `;

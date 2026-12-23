@@ -1,5 +1,6 @@
 package app.kurokawa.manga.run
 
+import android.content.SharedPreferences
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
@@ -89,6 +90,20 @@ internal object Filters {
 
 /** A source's settings, to the page and back. */
 internal object Settings {
+    /** Everything in [from] is in [to] afterwards, and nothing else is; [from] is empty. */
+    fun move(from: SharedPreferences, to: SharedPreferences) {
+        val e = to.edit().clear()
+        for ((k, v) in from.all) when (v) {
+            is String -> e.putString(k, v)
+            is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
+            is Boolean -> e.putBoolean(k, v)
+            is Int -> e.putInt(k, v)
+            is Long -> e.putLong(k, v)
+            is Float -> e.putFloat(k, v)
+        }
+        // Gone from the one place only when it is in the other.
+        if (e.commit()) from.edit().clear().commit()
+    }
 
     private fun all(g: PreferenceGroup): List<Preference> =
         (0 until g.preferenceCount).map { g.getPreference(it) }.flatMap { if (it is PreferenceGroup) all(it) else listOf(it) }
@@ -101,12 +116,20 @@ internal object Settings {
         val summary = p.summary?.toString()?.trim()?.ifEmpty { null }
         when (p) {
             is TwoStatePreference -> WirePref(p.key, "switch", title, summary, null, JsonPrimitive(p.isChecked))
-            is EditTextPreference -> WirePref(p.key, "text", title, summary ?: p.dialogMessage?.toString(), null, JsonPrimitive(p.text.orEmpty()))
+            is EditTextPreference -> {
+                val text = p.text.orEmpty()
+                val says = summary ?: p.dialogMessage?.toString()
+                // Some sources repeat the password under its name.
+                if (p.isSecret || SECRET.containsMatchIn(p.key) || SECRET.containsMatchIn(title)) WirePref(p.key, "text", title, says?.takeIf { text.isEmpty() || text !in it }, null, JsonPrimitive(""), true, text.isNotEmpty())
+                else WirePref(p.key, "text", title, says, null, JsonPrimitive(text))
+            }
             is ListPreference -> WirePref(p.key, "list", title, summary, choices(p.entries, p.entryValues), JsonPrimitive(p.value.orEmpty()))
             is MultiSelectListPreference -> WirePref(p.key, "multi", title, summary, choices(p.entries, p.entryValues), JsonArray(p.values.map { JsonPrimitive(it) }))
             else -> null
         }
     }
+
+    private val SECRET = Regex("passw|passphrase|token|secret|api.?key", RegexOption.IGNORE_CASE)
 
     private fun choices(labels: Array<CharSequence>?, values: Array<CharSequence>?): List<WirePref.Choice> =
         values.orEmpty().mapIndexed { i, v -> WirePref.Choice(v.toString(), (labels?.getOrNull(i) ?: v).toString()) }

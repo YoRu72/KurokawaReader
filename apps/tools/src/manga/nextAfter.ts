@@ -1,0 +1,34 @@
+// Which chapter comes after the one that was finished: from the chapters the library knows of the work, else from the
+// list of the extension it was read in (one question to one site). The language read in goes on; extras are passed over.
+import { buildChapters } from './chapters';
+import type { MangaEngine } from './engine';
+import type { HistChapter } from './history';
+import { keep, type Keep } from './keep';
+import { knownOf, readsIn, toKnown, type KnownChapter } from './known';
+import type { ChapterKey, Work } from './types';
+
+/** The next of a list in reading order; undefined: the chapter itself is not in it; null: nothing after it. */
+export function nextIn(list: readonly KnownChapter[], after: Pick<HistChapter, 'k' | 'n' | 'l'>): ChapterKey | null | undefined {
+  let i = list.findIndex((c) => c.k === after.k || c.p?.includes(after.k)); if (i < 0 && after.n !== undefined) i = list.findIndex((c) => c.n === after.n); if (i < 0) return undefined;
+  // (An extra read last leads on to the next extra or chapter alike. After a file of several chapters come those behind
+  // its last; and one of them that is there on its own is read rather than the file.)
+  const extra = !!list[i].x, done = packOf(list[i].k), rest = list.slice(i + 1), held = (p: Pack, c: KnownChapter): boolean => c.n !== undefined && inside(p, c);
+  for (const c of rest) {
+    if (!readsIn(c.l, after.l) || (c.x && !extra) || (done && held(done, c))) continue; const p = packOf(c.k);
+    if (p && (held(p, list[i]) || rest.some((x) => x.n === p.from && inside(p, x) && readsIn(x.l, after.l) && !x.x))) continue; return c.k;
+  }
+  return null;
+}
+interface Pack { from: number; to: number; /** 'v3/' where the volumes count for themselves. */ of: string }
+const packOf = (k: ChapterKey): Pack | null => { const m = /^x:(v[^/]+\/)?(\d+)-(\d+)$/.exec(k); return m && Number(m[3]) > Number(m[2]) ? { of: m[1] ?? '', from: Number(m[2]), to: Number(m[3]) } : null; };
+const inside = (p: Pack, c: KnownChapter): boolean => c.n! >= p.from && Math.floor(c.n!) <= p.to && (/^(v[^/]+\/)n:/.exec(c.k)?.[1] ?? '') === p.of;
+/** `null`: there is none yet. `undefined`: it could not be found out (no extension answered). */
+export async function chapterAfter(x: { keys: readonly string[]; work: Work; last: HistChapter }, o: { engine?: MangaEngine | null; keep?: Keep; signal?: AbortSignal } = {}): Promise<ChapterKey | null | undefined> {
+  let known: ChapterKey | null | undefined; for (const key of x.keys) { const n = nextIn(await knownOf(key, o.keep ?? keep()), x.last); if (n) return n; if (n === null) known = null; }
+  // (The library may not have looked for a while: the extension is asked before «none yet» is said.)
+  const id = x.last.r.split('|', 1)[0]; const refs = x.work.sourceRefs.filter((r) => r.sourceId === id); if (!o.engine || !refs.length) return known;
+  try {
+    const lists = await Promise.all(refs.map(async (r) => ({ sourceId: id, edition: r.edition, ...(x.last.l ? { lang: x.last.l } : {}), ...(r.title ? { title: r.title } : {}), chapters: await o.engine!.chapters(id, r.url, o.signal) })));
+    const t = buildChapters({ lists, resets: x.work.resetsPerVolume, format: x.work.format }); const n = nextIn(toKnown(t.rows, t.volumes, 0), x.last); return n === undefined ? known : n;
+  } catch { return known; }
+}

@@ -4,6 +4,7 @@
 import { myRateMark } from '../ratings/peek';
 import { h, icon, iconButton, debounce, toast } from '../ui/dom';
 import { getSettings } from '../settings';
+import { nativePlatform } from '../native';
 import { t, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import * as cm from '../tv/cinemeta';
@@ -15,7 +16,7 @@ import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
 import { withMenu } from './libraryUi';
 import { netReason } from '../ui/netReason';
 
-export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist';
+export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
 export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string; addon?: string; addonType?: string }, extra?: HTMLElement | null): HTMLElement {
   const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★ ${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
@@ -48,7 +49,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
   const body = h('div', { class: 'body anime-body tv-body' }); const chips = h('div', { class: 'chips filter-chips' });
   const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
-  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark']];
+  const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];
   const spinner = () => skeletonGrid();
   const fail = (e: unknown) => h('p', { class: 'empty small', dir: 'auto' }, netReason(e));
   const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
@@ -70,6 +71,8 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       void import('./tvDiscover').then((m) => { if (my === token) stopSched = m.tvDiscover(body, { live: () => my === token, browse: (p) => { try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* full */ } current = 'browse'; try { localStorage.setItem(TAB_KEY, 'browse'); } catch { /* none */ } navigate('/tv?tab=browse', true); draw(); body.scrollTop = 0; } }); });
     } else if (current === 'schedule') {
       void import('./tvSchedule').then((m) => { if (my === token) stopSched = m.tvSchedule(body, () => my === token); });
+    } else if (current === 'downloads') {
+      void import('./stages').then((m) => { if (my === token) stopSched = m.renderStages(body, 'tv', q); });
     } else if (current === 'search') {
       const input = bar ? bar.input : h('input', { type: 'search', class: 'search-input', placeholder: t('tvSearchHint'), value: q ?? '', enterkeyhint: 'search' }) as HTMLInputElement; if (bar) input.value = q ?? ''; const results = h('div');
       let runs = 0;

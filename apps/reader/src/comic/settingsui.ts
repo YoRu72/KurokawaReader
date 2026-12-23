@@ -9,7 +9,7 @@ import type { Strings } from '../i18n/en';
 import { fits } from '../platform';
 import { keepAwake } from '../native';
 import { getSettings, updateSettings, type VisualSettings } from '../settings';
-import type { Mode } from './viewer';
+import type { Mode } from '../../../../shared/comic-ts/viewer';
 
 export const MODE_LABEL: Record<Mode, keyof Strings> = { 1: 'comicModeLtr', 2: 'comicModeRtl', 3: 'comicModeVertical', 4: 'comicModeStrip', 5: 'comicModeContinuous' };
 const MODES: Mode[] = [1, 2, 3, 4, 5];

@@ -347,7 +347,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
       const prog = a!.entry?.progress ?? 0; const unseen = want.filter((n) => n > prog); const next = Math.max(1, airedCount + 1);
       return { pending: want.length, onSeason: openSeason,
         unwatched: unseen.length, onUnwatched: () => rangeSheet(a!, unseen[0], unseen[unseen.length - 1], true),
-        onChoose: () => rangeSheet(a!, Math.max(1, prog + 1), Math.max(1, airedCount)),
+        onChoose: () => void import('./stagesAddEpisodes').then((m) => m.addAnime(a!, airedCount, { at: unseen[0] ?? want[0], pending: new Set(want), tasks }, { one: (n) => rangeSheet(a!, n, n, true, true), range: (x, y) => rangeSheet(a!, x, y, true, true), all: openSeason })),
         ...(a!.status === 'RELEASING' || a!.status === 'NOT_YET_RELEASED' ? { auto: { on: !!ruleOf(a!.id)?.enabled, options: () => ruleSheet(a!, next, () => draw()),
           set: (on: boolean) => { if (!on) { dropRule(a!.id); toast(t('autoOff')); draw(); return; } saveRule(defaultRule(a!, next)); startAuto(); toast(t('autoOn')); draw(); void checkRules(false); } } } : {}) };
     };
@@ -617,7 +617,7 @@ function choiceFields(c: Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'requir
   const text = (label: string, k: 'group' | 'require' | 'avoid', ph: string) => h('label', { class: 'field' }, h('span', null, label), h('input', { type: 'text', dir: 'ltr', value: c[k], placeholder: ph, oninput: (e: Event) => { c[k] = (e.target as HTMLInputElement).value; } }));
   return [h('span', { class: 'label' }, t('animeQuality')), res, h('span', { class: 'label' }, t('audioPref')), dub, text(t('releaseGroup'), 'group', 'SubsPlease'), text(t('mustHave'), 'require', 'HEVC, 10bit'), text(t('mustNotHave'), 'avoid', 'CR, AAC')];
 }
-function rangeSheet(a: Anime, from: number, to: number, onlyMissing = false): void {
+function rangeSheet(a: Anime, from: number, to: number, onlyMissing = false, now = false): void {
   const sh = openSheet(`${titleOf(a)} · ${t('autoRange')}`, t('close'));
   const r0 = ruleOf(a.id); const c = { resolution: r0?.resolution ?? getSettings().animeQuality, group: r0?.group ?? '', dub: r0?.dub ?? 'any', require: r0?.require ?? '', avoid: r0?.avoid ?? '' } as Pick<AutoRule, 'resolution' | 'group' | 'dub' | 'require' | 'avoid'>;
   const num = (label: string, v: number, set: (n: number) => void) => h('label', { class: 'num-field' }, h('span', null, label), h('input', { type: 'number', min: '1', value: String(v), inputmode: 'numeric', onchange: (e: Event) => set(Math.max(1, Number((e.target as HTMLInputElement).value) || 1)) }));
@@ -641,6 +641,8 @@ function rangeSheet(a: Anime, from: number, to: number, onlyMissing = false): vo
     }, () => stopped);
     toast(t('autoRangeDone', { n: countEpisodes(n) })); sh.actions.replaceChildren(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); } }, t('done')));
   });
+  // (Which episodes was asked before: views/stagesAddEpisodes.ts.)
+  if (now) go.click();
 }
 const defaultRule = (a: Anime, next: number): AutoRule => ({ anilistId: a.id, title: titleOf(a), cover: a.cover, resolution: getSettings().animeQuality, group: '', dub: 'any', require: '', avoid: '', next, enabled: true } as AutoRule);
 /** The auto downloader for one show: new episodes fetched as they air, with these choices. */

@@ -1,23 +1,32 @@
 package app.kurokawa.manga.run
 
 import android.app.Application
+import android.content.Context
 import android.webkit.CookieManager
 import androidx.preference.PreferenceScreen
 import app.kurokawa.manga.Fault
 import app.kurokawa.manga.FaultKind
+import app.kurokawa.manga.RepoFault
+import app.kurokawa.manga.WIRE
+import app.kurokawa.manga.WireAhead
 import app.kurokawa.manga.WireChapter
-import app.kurokawa.manga.WireError
 import app.kurokawa.manga.WireList
+import app.kurokawa.manga.WireLook
 import app.kurokawa.manga.WireManga
 import app.kurokawa.manga.WirePage
 import app.kurokawa.manga.WirePref
 import app.kurokawa.manga.WireRepo
 import app.kurokawa.manga.WireSite
 import app.kurokawa.manga.WireSource
+import app.kurokawa.manga.WireWaiting
 import app.kurokawa.manga.index.Catalogue
 import app.kurokawa.manga.index.ExtensionEntry
 import app.kurokawa.manga.index.IndexReader
 import app.kurokawa.manga.index.Repo
+import app.kurokawa.manga.index.Warning
+import app.kurokawa.manga.net.Manners
+import app.kurokawa.manga.net.Places
+import app.kurokawa.manga.net.Refusals
 import app.kurokawa.manga.store.Downloader
 import app.kurokawa.manga.store.ExtensionStore
 import app.kurokawa.manga.store.IndexStore
@@ -40,18 +49,24 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.protobuf.ProtoBuf
 import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.core.XmlVersion
 import nl.adaptivity.xmlutil.serialization.XML
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Response
+import okio.utf8Size
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addFactory
 import uy.kohesive.injekt.api.addSingleton
 import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.Closeable
 import java.io.File
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 
 /** Where a picture goes: its type once, then its bytes. */
@@ -72,37 +87,52 @@ class Engine(
     private val callMs: Long = 90_000,
     private val pictureMs: Long = 120_000,
     now: () -> Long = System::currentTimeMillis,
+    /** For the tests: 0 asks a site as fast as it answers. */
+    paceMs: Long = 2000,
 ) : Closeable {
     private val threads = Executors.newCachedThreadPool { r -> Thread(r, "manga engine").apply { isDaemon = true } }
-    private val downloader = Downloader(host.cacheDir, local)
-    private val index = IndexStore(File(host.dataDir, "manga/lists"), repos, IndexReader(downloader::bytes), threads, now)
+    private val manners = Manners(now, Sites::of, File(host.dataDir, "manga/rests.json"))
+    private val downloader = Downloader(host.cacheDir, local, host::reach, manners)
     private val store = ExtensionStore(File(host.dataDir, "manga/extensions"), host.formats, downloader, hostCheck = host::check)
-    private val extensions = Extensions(host, store)
+    private val index = IndexStore(File(host.dataDir, "manga/lists"), repos, IndexReader(downloader::bytes), threads, store::kept, { store.whyNot(it) == null }, now)
+    private val extensions = Extensions(host, store, threads, startMs = callMs, ::handOver)
+    private val ahead = Ahead(store, threads, now)
     private val memory = Memory(File(host.dataDir, "manga/notes"))
     private val calls = Calls()
-    private val network = NetworkHelper(host.context, host.userAgent)
+    private val network = NetworkHelper(host.context, host.userAgent, Refusals(now), manners, Places(Sites::of, paceMs), host::reach)
     private val works = object : LinkedHashMap<String, Mutex>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Mutex>?) = size > 200 && !eldest!!.value.isLocked
     }
 
-    internal val pictures = Pictures(now)
-    /** Where the pictures' addresses lead; set by the server. */
-    @Volatile var pictureBase = ""
+    /** Works for adults are hidden until the reader switches them on. */
+    @Volatile private var adult = false
 
-    init { provide() }
+    internal val pictures = Pictures(now)
+    /** Where the addresses of covers and of a chapter's pages lead; set by the server. */
+    @Volatile var coverBase = ""
+    @Volatile var pageBase = ""
+
+    init {
+        store.tidy(index.ids())
+        provide()
+    }
 
     /** What an extension may ask the app for, by type. */
     @OptIn(ExperimentalSerializationApi::class)
     private fun provide() {
-        describeApp(host.versionCode, host.versionName, adult = false)
+        describeApp(host.versionCode, host.versionName, adult)
+        // Some call themselves by it, and only a phone has one.
+        if (System.getProperty("http.agent").isNullOrEmpty()) System.setProperty("http.agent", "KurokawaTools/${host.versionName}")
         Injekt = InjektScope(DefaultRegistrar()).apply {
-            addSingleton(host.context)
-            (host.context as? Application)?.let { addSingleton(it) }
-            addSingleton(network)
-            addSingletonFactory { JavaScriptEngine(host.context) }
-            addSingletonFactory { Json { ignoreUnknownKeys = true; explicitNulls = false } }
-            addSingletonFactory { ProtoBuf }
-            addSingletonFactory {
+            // (Each under the type it is asked for by, said out loud: left to itself, ProtoBuf goes in as its own companion.)
+            addSingleton<Context>(host.context)
+            (host.context as? Application)?.let { addSingleton<Application>(it) }
+            addSingleton<NetworkHelper>(network)
+            addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(host.context) }
+            // Made anew for whoever asks: each remembers the classes it has read, and would keep every extension in memory for good.
+            addFactory<Json> { Json { ignoreUnknownKeys = true; explicitNulls = false } }
+            addFactory<ProtoBuf> { ProtoBuf {} }
+            addFactory<XML> {
                 XML.v1 {
                     policy { ignoreUnknownChildren(); autoPolymorphic = true }
                     xmlDeclMode = XmlDeclMode.Charset
@@ -127,58 +157,156 @@ class Engine(
     }
 
     fun sources(): List<WireSource> {
-        return catalogue().extensions.flatMap { e ->
+        catalogue()
+        val all = index.again()
+        return all.extensions.flatMap { e ->
             val why = store.whyNot(e)
+            val copies = all.copies(e.pkg).takeIf { it.size > 1 }?.map { WireSource.Copy(it.repo.id, it.code, it.late.takeIf { l -> l }) }
+            val pinned = (copies != null && index.isPinned(e)).takeIf { it }
+            val reaches = store.reaches(e).takeIf { it }
             e.sources.map { s ->
                 val f = store.facts(e, s.id)
                 WireSource(
                     s.id.toString(), s.name.ifEmpty { e.name }, s.lang, s.home, e.repo.id, e.pkg, e.code, e.warning.wire, e.ownServer, why == null, why?.wire,
-                    f?.filters ?: true, f?.prefs ?: true, f?.latest ?: true, f != null,
+                    f?.filters ?: true, f?.prefs ?: true, f?.latest ?: true, e.icon, f?.filters != null, reaches, e.left.takeIf { it }, copies, pinned,
                 )
             }
         }
     }
 
+    /** Extensions somebody will want soon: fetched and checked, not run. */
+    fun ahead(ids: List<Long>): WireAhead { val all = catalogue(); return ahead.want(ids.mapNotNull(all::of)) }
+
+    // ---- repositories
+
     fun repos(refresh: Boolean): List<WireRepo> {
-        if (refresh) index.refresh(force = true)
-        return index.states().map { WireRepo(it.repo.id, it.count, it.at, it.fault?.let(::WireError)) }
+        if (refresh) index.refresh(force = true) else if (index.isEmpty()) index.refresh()
+        val all = index.states()
+        val holders = HashMap<String, Int>()
+        all.forEach { r -> r.list.mapTo(HashSet()) { it.pkg }.forEach { holders.merge(it, 1, Int::plus) } }
+        return all.map { r ->
+            val alone = r.list.filter { holders[it.pkg] == 1 }
+            WireRepo(
+                r.repo.id, r.repo.name.ifEmpty { r.repo.id }, r.repo.index, r.repo.builtIn, r.on, r.repo.key, r.count, r.list.adult(), alone.size, alone.adult(), r.list.langs(),
+                r.repo.ownServer.takeIf { it }, r.at, r.fault?.let { WireRepo.Wrong(RepoFault.of(it).wire, it.message.orEmpty()) },
+            )
+        }
     }
+
+    private fun List<ExtensionEntry>.adult() = count { it.warning == Warning.ADULT }
+    private fun List<ExtensionEntry>.langs() = flatMapTo(sortedSetOf()) { e -> e.sources.map { it.lang } }.toList()
+
+    /** What the reader sees before they add a repository. */
+    fun lookRepo(url: String): WireLook = repoFault {
+        val l = index.look(url)
+        val fresh = index.fresh(l)
+        val instead = index.replaced(l)
+        WireLook(
+            l.url, l.name, l.key, l.list.size, l.list.adult(), l.list.langs(), fresh.size, fresh.adult(), index.has(l),
+            instead.size, instead.adult(), instead.filter { it.warning != Warning.ADULT }.map { it.name },
+        )
+    }
+
+    /** [replace]: whether what it has now may be used in place of another repository's. */
+    fun addRepo(url: String, key: String, replace: Boolean = true): WireRepo = repoFault {
+        val id = index.add(url, key, replace)
+        extensions.clear()
+        repos(refresh = false).first { it.id == id }
+    }
+
+    /** The extension [pkg] is used as [repo] has it, or as the best one has it again. */
+    fun pin(pkg: String, repo: String?) { index.pin(pkg, repo); extensions.forget(pkg) }
+
+    fun removeRepo(id: String) { index.remove(id); extensions.clear() }
+
+    fun setRepo(id: String, on: Boolean) {
+        index.on(id, on)
+        extensions.clear()
+        if (on && index.wantsRefresh()) threads.execute { index.refresh() }
+    }
+
+    private fun <T> repoFault(run: () -> T): T = try { run() } catch (f: Fault) { throw if (f.repo != null) f else Fault(f.kind, f.message.orEmpty(), retryAfter = f.retryAfter, cause = f, repo = RepoFault.of(f)) }
+
+    // ---- sites that want to see their reader
+
+    fun waiting(): List<WireWaiting> = network.refusals.waiting().map { w ->
+        // One found by its pictures belongs to the source that led there.
+        WireWaiting(bare(w.host), w.page.url, w.sources.map { it.toString() }, w.since)
+    }
+
+    /** Whatever the site left here is gone, and it asks again. */
+    fun forgetSite(site: String) {
+        val h = site.substringAfter("://").substringBefore('/').lowercase()
+        if (h.isEmpty()) return
+        host.forgetSite(h)
+        network.refusals.clear { Sites.near(it, h) }
+        network.client.connectionPool.evictAll()
+    }
+
+    private fun bare(host: String) = host.removePrefix("www.")
 
     // ---- one source
 
     private fun entry(id: Long): ExtensionEntry = catalogue().of(id) ?: throw Fault(FaultKind.GONE, "the source is in no list any more")
 
-    private fun <T> ask(id: Long, asked: Asked, ms: Long = callMs, places: String = "", run: suspend (Source) -> T): T {
-        val e = entry(id)
+    /** What a question is about. An extension is asked eight of a kind at once; how much its site is asked is less: [Places]. */
+    private enum class Kind(val wire: String?) { LIST("list"), WORK("work"), PAGES("pages"), PICTURE("picture"), INSIDE(null) }
+
+    /** [hosts]: where it leads, when not to the source's own site. */
+    private fun <T> ask(id: Long, asked: Asked, kind: Kind, hosts: Set<String>? = null, run: suspend (Source) -> T): T {
+        val e = try { entry(id) } catch (f: Fault) { throw f.about("package", kind.wire) }
         val from = System.nanoTime()
+        val homes = hosts ?: e.sources.filter { it.id == id }.mapTo(HashSet()) { hostOf(it.home) }
+        var about = "package"
         try {
-            return calls.run(e.pkg + places, ms, asked) { extensions.use(e, id, run) }
+            if (kind != Kind.INSIDE && store.whyNot(e) == null) homes.maxOfOrNull(manners::rests)?.let { if (it > 0) { about = "site"; throw Fault(FaultKind.LIMITED, "the site asked for a pause", retryAfter = it) } }
+            // First the extension, for as long as fetching it takes; the time its source has begins afterwards.
+            val l = extensions.take(e, asked)
+            about = "site"
+            val answer = calls.run("${e.pkg} $kind", if (kind == Kind.PICTURE) pictureMs else callMs, asked, done = { extensions.give(l) }) { l.source(id).let { s -> meet(e, s, homes); run(s) } }
+            if (kind == Kind.LIST && (answer as? WireList)?.items?.isEmpty() == true || kind == Kind.WORK && (answer as? List<*>)?.isEmpty() == true) Faults.swallowed(network.refusals, from, homes)?.let { throw it }
+            return answer
         } catch (t: Throwable) {
-            throw Faults.of(t, network.refusals, from, e.sources.filter { it.id == id }.mapTo(HashSet()) { it.home.substringAfter("://").substringBefore('/').substringBefore(':') })
+            val f = Faults.of(t, network.refusals, from, homes)
+            if (f.kind == FaultKind.NEEDS_PAGE && f.url != null) network.refusals.by(hostOf(f.url), id)
+            // The newest that can be verified: a file somebody else signed is not taken, the next repository's is.
+            if (f.kind == FaultKind.UNTRUSTED && !asked.givenUp && index.distrust(e, id)) return ask(id, asked, kind, hosts, run)
+            // Nor one that this machine cannot or may not run, when another repository's can.
+            if ((f.kind == FaultKind.OWN_SOLVER || f.kind == FaultKind.UNSUPPORTED) && about == "package" && !asked.givenUp && index.again().of(id)?.let { it != e && store.whyNot(it) == null } == true) return ask(id, asked, kind, hosts, run)
+            // A class or a method that is missing here is the extension's trouble, whenever it is found.
+            throw f.about(if (f.kind == FaultKind.UNSUPPORTED && f.cause != null) "package" else about, kind.wire)
         }
     }
 
-    fun popular(id: Long, page: Int, asked: Asked = Asked()): WireList = ask(id, asked) { list(id, it.getPopularManga(page)) }
+    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').substringBefore('?').substringAfter('@').substringBefore(':')
 
-    fun latest(id: Long, page: Int, asked: Asked = Asked()): WireList = ask(id, asked) {
+    fun popular(id: Long, page: Int, asked: Asked = Asked()): WireList = ask(id, asked, Kind.LIST) { list(id, it.getPopularManga(page)) }
+
+    fun latest(id: Long, page: Int, asked: Asked = Asked()): WireList = ask(id, asked, Kind.LIST) {
         if (!it.supportsLatest) throw Fault(FaultKind.UNSUPPORTED, "the source has no list of new chapters")
         list(id, it.getLatestUpdates(page))
     }
 
-    fun search(id: Long, q: String, page: Int, filters: JsonArray?, asked: Asked = Asked()): WireList = ask(id, asked) { s ->
-        val all = s.getFilterList()
+    fun search(id: Long, q: String, page: Int, filters: JsonArray?, asked: Asked = Asked()): WireList = ask(id, asked, Kind.LIST) { s ->
+        val all = filterList(id, s)
         if (filters != null) Filters.apply(all, filters)
         list(id, s.getSearchManga(page, q, all))
     }
 
-    fun filters(id: Long, asked: Asked = Asked()): JsonArray = ask(id, asked) { Filters.write(it.getFilterList()) }
+    fun filters(id: Long, asked: Asked = Asked()): JsonArray = ask(id, asked, Kind.INSIDE) { Filters.write(filterList(id, it)) }
+
+    private fun filterList(id: Long, s: Source) = s.getFilterList().also { store.filters(entry(id), id, it.isNotEmpty()) }
 
     /** Details and chapters of one work are asked one after the other: sources share what they fetched between the two. */
     private suspend fun <T> alone(id: Long, url: String, run: suspend () -> T): T = synchronized(works) { works.getOrPut("$id|$url") { Mutex() } }.withLock { run() }
 
-    fun details(id: Long, url: String, asked: Asked = Asked()): WireManga = ask(id, asked) { s ->
+    /** The work as the source knows it. What it wrote to itself is as new here as the page's [note], or lost. */
+    private fun known(id: Long, url: String, note: String?): SManga = memory.work(id, url).also { if (it.memo.isEmpty()) memo(note)?.let { m -> it.memo = m } }
+
+    /** [note]: the one that came with the work, wherever it was kept since. */
+    fun details(id: Long, url: String, asked: Asked = Asked(), note: String? = null): WireManga = ask(id, asked, Kind.WORK) { s ->
         alone(id, url) {
-            val had = memory.work(id, url)
+            val had = known(id, url, note)
             val now = s.getMangaUpdate(had.copy(), emptyList(), fetchDetails = true, fetchChapters = false).manga()
             // The address the page asked with stays: it is how the work is kept. Older sources fill in neither it nor the title.
             now.url = url
@@ -190,41 +318,82 @@ class Engine(
         }
     }
 
-    fun chapters(id: Long, url: String, asked: Asked = Asked()): List<WireChapter> = ask(id, asked) { s ->
+    fun chapters(id: Long, url: String, asked: Asked = Asked(), note: String? = null): List<WireChapter> = ask(id, asked, Kind.WORK) { s ->
         alone(id, url) {
-            val had = memory.work(id, url)
+            val had = known(id, url, note)
             val list = s.getMangaUpdate(had.copy(), emptyList(), fetchDetails = false, fetchChapters = true).chapters()
             @Suppress("DEPRECATION")
             if (s is HttpSource) list.forEach { s.prepareNewChapter(it, had) }
             memory.keep(id, url, list)
-            val numbers = ChapterNumbers.parseChapterNumbers(had.title, list.map { ChapterNumbers.Named(it.name, it.number, it.volume) })
-            list.zip(numbers) { c, n -> chapter(c, n) }
+            list.map(::chapter)
         }
     }
 
-    fun pages(id: Long, chapterUrl: String, asked: Asked = Asked()): List<WirePage> = ask(id, asked) { s ->
-        val list = s.getPageList(memory.chapter(id, chapterUrl))
+    fun pages(id: Long, chapterUrl: String, asked: Asked = Asked(), note: String? = null): List<WirePage> = ask(id, asked, Kind.PAGES) { s ->
+        val list = s.getPageList(memory.chapter(id, chapterUrl).also { if (it.memo.isEmpty()) memo(note)?.let { m -> it.memo = m } })
         if (list.isEmpty()) throw Fault(FaultKind.SOURCE_ERROR, "the source found no pages")
-        list.mapIndexed { i, p -> WirePage(i, pictureBase + pictures.address(id, true, Picture(p.url, p.imageUrl, i))) }
+        list.mapIndexed { i, p -> WirePage(i, pageBase + pictures.address(id, true, Picture(p.url, p.imageUrl, i))) }
     }
 
     // ---- settings
+
+    /**
+     * Before [e] runs for the first time in the place of somebody else's extension: what the reader entered there, and the
+     * site's cookies, were for the other one. Its settings are put aside, and are there again when it is.
+     */
+    private fun handOver(e: ExtensionEntry) {
+        val ids = e.sources.map { it.id }
+        val strangers = store.strangers(ids, e.repo.key)
+        for ((id, other) in strangers) {
+            val now = host.context.getSharedPreferences("source_$id", Context.MODE_PRIVATE)
+            fun aside(key: String) = host.context.getSharedPreferences("aside_${key.take(16)}_$id", Context.MODE_PRIVATE)
+            Settings.move(now, aside(other))
+            Settings.move(aside(e.repo.key), now)
+        }
+        if (strangers.isNotEmpty()) e.sources.filter { it.id in strangers }.mapTo(HashSet()) { hostOf(it.home) }.filter { it.isNotEmpty() }.forEach(host::forgetSite)
+        store.signed(ids, e.repo.key)
+    }
 
     private fun screen(s: Source): PreferenceScreen? = (s as? ConfigurableSource)?.let { c ->
         PreferenceScreen(host.context).also { it.bind(c.sourcePreferences()); c.setupPreferenceScreen(it) }
     }
 
-    fun prefs(id: Long, asked: Asked = Asked()): List<WirePref> = ask(id, asked) { s -> screen(s)?.let(Settings::write).orEmpty() }
+    fun prefs(id: Long, asked: Asked = Asked()): List<WirePref> = ask(id, asked, Kind.INSIDE) { s -> screen(s)?.let(Settings::write).orEmpty().map { Level.shown(it, adult) } }
 
     fun setPref(id: Long, key: String, value: JsonElement, asked: Asked = Asked()) {
-        ask(id, asked) { s -> Settings.set(screen(s) ?: throw Fault(FaultKind.UNSUPPORTED, "the source has no settings"), key, value) }
+        ask(id, asked, Kind.INSIDE) { s ->
+            Settings.set(screen(s) ?: throw Fault(FaultKind.UNSUPPORTED, "the source has no settings"), key, value)
+            if (Level.isLevel(key)) Level.chosen((s as ConfigurableSource).sourcePreferences(), key, adult)
+        }
         extensions.forget(entry(id).pkg)
+    }
+
+    /** Sources whose own limit is known. */
+    private val met = Collections.newSetFromMap(WeakHashMap<Source, Boolean>())
+
+    private fun meet(e: ExtensionEntry, s: Source, homes: Set<String>) {
+        level(e, s)
+        // (Its address may be another one than its list says: some let the reader choose.)
+        if (s is HttpSource && synchronized(met) { met.add(s) }) runCatching { (homes + hostOf(s.baseUrl)).forEach { network.places.asks(it, s.client) } }
+    }
+
+    /** Sources whose level is as the switch for adults has it now. */
+    private val leveled = Collections.newSetFromMap(WeakHashMap<Source, Boolean>())
+
+    private fun level(e: ExtensionEntry, s: Source) {
+        if (!Level.of(e.pkg) || s !is ConfigurableSource) return
+        synchronized(leveled) {
+            if (s in leveled) return
+            val prefs = s.sourcePreferences(); val screen = screen(s) ?: return
+            (0 until screen.preferenceCount).mapNotNull { screen.getPreference(it).key }.filter(Level::isLevel).forEach { Level.hold(prefs, it, adult) }
+            leveled += s
+        }
     }
 
     // ---- the site itself
 
     /** The page to show for an address of this source, and what the window showing it must call itself. */
-    fun site(id: Long, url: String, asked: Asked = Asked()): WireSite = ask(id, asked) { s ->
+    fun site(id: Long, url: String, asked: Asked = Asked()): WireSite = ask(id, asked, Kind.INSIDE) { s ->
         val h = s as? HttpSource
         val page = when {
             url.startsWith("http://") || url.startsWith("https://") -> url
@@ -232,16 +401,41 @@ class Engine(
             url.isEmpty() -> h.getHomeUrl()
             memory.isChapter(id, url) -> h.getChapterUrl(memory.chapter(id, url))
             else -> h.getMangaUrl(memory.work(id, url))
+        }.let { p -> h?.baseUrl?.let { whole(p, it) } ?: p }
+        val at = hostOf(page)
+        val waits = network.refusals.waiting().firstOrNull { it.host == at } ?: network.refusals.waiting().firstOrNull { Sites.near(it.host, at) }
+        // As the request that was refused called itself: a pass is only good for the same name.
+        WireSite(page, waits?.page?.ua?.ifEmpty { null } ?: h?.headers?.get("User-Agent") ?: network.userAgent, waits != null)
+    }
+
+    /** Some sources leave the scheme out of an address, or the site too: a window opens neither. */
+    private fun whole(page: String, home: String): String {
+        val at = home.toHttpUrlOrNull()
+        return when {
+            at == null || SCHEME.containsMatchIn(page) -> page
+            hostOf(page).let { '.' in it && Sites.near(it, at.host) } -> "${at.scheme}://$page"
+            else -> at.resolve(page)?.toString() ?: page
         }
-        WireSite(page, h?.headers?.get("User-Agent") ?: network.userAgent)
     }
 
     /** The cookies the reader got by opening a site's page, on a machine where the window's own are not the engine's. */
-    fun cookies(url: String, cookies: List<String>) { val m = CookieManager.getInstance(); cookies.forEach { m.setCookie(url, it) }; m.flush() }
+    fun cookies(url: String, cookies: List<String>) {
+        val m = CookieManager.getInstance()
+        cookies.forEach { m.setCookie(url, it) }
+        m.flush()
+        passed(url)
+    }
+
+    /** The reader was on the site's page: it is asked again, and waits for them only if it refuses again. */
+    fun passed(url: String) = network.refusals.clear { Sites.near(it, hostOf(url)) }
 
     fun options(userAgent: String?, adult: Boolean?) {
         if (!userAgent.isNullOrBlank()) network.userAgent = userAgent
-        if (adult != null) describeApp(host.versionCode, host.versionName, adult)
+        if (adult != null && adult != this.adult) {
+            this.adult = adult
+            describeApp(host.versionCode, host.versionName, adult)
+            synchronized(leveled) { leveled.clear() }
+        }
     }
 
     /** Puts everything away that is not in use, when the section is left or memory is short. */
@@ -259,8 +453,9 @@ class Engine(
 
     // ---- pictures
 
-    fun picture(link: Pictures.Link, sink: PictureSink, asked: Asked = Asked()) = ask(link.source, asked, pictureMs, " pictures") { s ->
+    fun picture(link: Pictures.Link, sink: PictureSink, asked: Asked = Asked()) = ask(link.source, asked, Kind.PICTURE, setOf(hostOf(link.picture.image ?: link.picture.url))) { s ->
         val h = s as? HttpSource ?: throw Fault(FaultKind.UNSUPPORTED, "the source gives no pictures")
+        network.refusals.justRefused(hostOf(link.picture.image ?: link.picture.url))?.let { throw it.page }
         fetch(h, link).use { r ->
             val from = r.body.byteStream()
             val part = ByteArray(64 * 1024)
@@ -279,11 +474,11 @@ class Engine(
 
     private suspend fun fetch(s: HttpSource, link: Pictures.Link): Response {
         val p = link.picture
-        if (!link.page) return s.client.newCall(GET(p.url, s.headers)).awaitSuccess()
+        if (!link.page) return network.places.picture(p.url) { s.client.newCall(GET(p.url, s.headers)).awaitSuccess() }
         @Suppress("DEPRECATION")
         val page = Page(p.index, p.url, p.image)
-        if (page.imageUrl.isNullOrEmpty()) page.imageUrl = s.getImageUrl(page)
-        return s.getImage(page)
+        if (page.imageUrl.isNullOrEmpty()) page.imageUrl = network.places.picture(p.url) { s.getImageUrl(page) }
+        return network.places.picture(page.imageUrl.orEmpty()) { s.getImage(page) }
     }
 
     // ---- shapes
@@ -295,21 +490,46 @@ class Engine(
     }
 
     private fun work(id: Long, m: SManga) = WireManga(
-        id.toString(), m.url, m.title, cover(id, m.thumbnail_url), m.author.text(), m.artist.text(), m.description.text(),
+        id.toString(), m.url, m.title, shown(id, m.thumbnail_url), m.author.text(), m.artist.text(), m.description.text(),
         m.genres.filter { it.isNotBlank() }.ifEmpty { null }, status(m.status), m.altTitles.filter { it.isNotBlank() }.ifEmpty { null },
+        m.contentRating?.name?.lowercase(), m.originalLanguage.text(), m.trackers.mapNotNull { (k, v) -> CATALOGUES[k]?.let { n -> v.text()?.let { n to it } } }.toMap().ifEmpty { null },
+        when (m.readingMode) { SManga.ReadingMode.LongStrip -> "strip"; SManga.ReadingMode.RightToLeft -> "rtl"; SManga.ReadingMode.LeftToRight -> "ltr"; null -> null },
+        note(m.memo),
     )
 
-    private fun cover(id: Long, url: String?): String? = when {
+    /**
+     * A cover's own address, kept from an earlier session or told by a backup, as one that is fetched through this source:
+     * many sites give their pictures to nobody else. Never one on the reader's own machine or network.
+     */
+    fun cover(id: Long, url: String): String {
+        val u = url.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() && !ExtensionEntry.atHome(it.toString()) && !it.host.contains(':') } ?: throw Fault(FaultKind.UNSUPPORTED, "not an address of a picture")
+        return shown(id, u.toString())!!
+    }
+
+    private fun shown(id: Long, url: String?): String? = when {
         url.isNullOrBlank() -> null
         url.startsWith("data:image/") -> url
-        url.startsWith("http://") || url.startsWith("https://") -> pictureBase + pictures.address(id, false, Picture(url))
+        url.startsWith("http://") || url.startsWith("https://") -> coverBase + pictures.address(id, false, Picture(url))
         else -> null
     }
 
-    private fun chapter(c: SChapter, n: ChapterNumbers.ChapterNumbering) = WireChapter(
-        c.url, c.name, n.chapter?.let(ChapterNumbers::toDouble), n.volume, c.scanlators.joinToString(", ").text(), c.date_upload.takeIf { it > 0 }, c.language.text(),
-        when (c.contentAccess) { is SChapter.ContentAccess.Locked, is SChapter.ContentAccess.Scheduled -> "locked"; else -> "open" },
+    private fun chapter(c: SChapter) = WireChapter(
+        c.url, c.name, given(c.number)?.let(::number), given(c.volume), c.scanlators.joinToString(", ").text(), c.date_upload.takeIf { it > 0 }, c.language.text(),
+        when (c.contentAccess) { is SChapter.ContentAccess.Locked, is SChapter.ContentAccess.Scheduled -> "locked"; else -> "open" }, note = note(c.memo),
     )
+
+    private fun given(n: String?): String? = n?.takeIf(NUMBER::matches)
+
+    /** 19a as 19.1, up to i; a letter after decimals says nothing. */
+    private fun number(n: String): Double {
+        val plain = n.trimEnd { it.isLetter() }
+        return if (n.last() in 'a'..'i' && '.' !in n) "$plain.${n.last() - 'a' + 1}".toDouble() else plain.toDouble()
+    }
+
+    /** What a source wrote to itself, for the page to keep; a long one is only kept here ([Memory]). */
+    private fun note(memo: JsonObject): String? = if (memo.isEmpty()) null else memo.toString().takeIf { it.utf8Size() <= NOTE }
+
+    private fun memo(note: String?): JsonObject? = note?.takeIf { it.length <= NOTE }?.let { runCatching { WIRE.parseToJsonElement(it) as? JsonObject }.getOrNull() }
 
     private fun String?.text(): String? = this?.trim()?.ifEmpty { null }
 
@@ -323,5 +543,12 @@ class Engine(
         else -> null
     }
 
-    private companion object { const val MOST = 96L * 1024 * 1024 }
+    private companion object {
+        const val MOST = 96L * 1024 * 1024
+        const val NOTE = 2048L
+        val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
+        /** As sources are told to write them; «nan» stands for one that is not known. */
+        val NUMBER = Regex("""\d+(?:\.\d+)?[a-z]?""")
+        val CATALOGUES = mapOf(SManga.Tracker.AniList to "al", SManga.Tracker.MyAnimeList to "mal", SManga.Tracker.MangaUpdates to "mu", SManga.Tracker.MangaBaka to "mb", SManga.Tracker.Kitsu to "kt")
+    }
 }

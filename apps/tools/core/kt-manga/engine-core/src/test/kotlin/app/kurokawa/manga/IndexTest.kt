@@ -126,12 +126,19 @@ class IndexTest {
             assertTrue(s.isEmpty()); assertTrue(s.wantsRefresh())
             s.refresh()
             assertEquals(5, s.catalogue().of(1)?.code); assertFalse(s.wantsRefresh())
-            for ((kind, bad) in listOf<Pair<FaultKind, () -> ByteArray>>(FaultKind.UNTRUSTED to { index(other) { extension("a.b.one", 9) } }, FaultKind.NETWORK to { throw IOException("down") }, FaultKind.SOURCE_ERROR to { index(key) {} })) {
+            for ((kind, bad) in listOf<Pair<FaultKind, () -> ByteArray>>(FaultKind.NETWORK to { throw IOException("down") }, FaultKind.SOURCE_ERROR to { index(key) {} })) {
                 answer = bad
                 s.refresh(force = true)
                 assertEquals(kind, s.states().single().fault?.kind)
                 assertEquals(5, s.catalogue().of(1)?.code)
             }
+            // Signed by somebody else: nothing of it is offered until the list is what it was, also after a restart.
+            answer = { index(other) { extension("a.b.one", 9) } }
+            s.refresh(force = true)
+            assertEquals(FaultKind.UNTRUSTED, s.states().single().fault?.kind); assertNull(s.catalogue().of(1)); assertEquals(1, s.states().single().count)
+            store().let { assertNull(it.catalogue().of(1)); assertEquals(RepoFault.KEY_CHANGED, it.states().single().fault?.repo) }
+            answer = { index(key) { extension("a.b.one", 5) } }
+            s.refresh(force = true); assertEquals(5, s.catalogue().of(1)?.code)
             // Another run of the app: there without asking, and asked again after a day.
             val again = store()
             assertEquals("a.b.one", again.catalogue().of(1)?.pkg); assertNull(again.states().single().fault)
@@ -141,6 +148,39 @@ class IndexTest {
             assertTrue(again.wantsRefresh()); again.refresh(); assertEquals(6, again.catalogue().of(1)?.code)
             // An app that trusts another key now does not offer what the old key signed.
             assertTrue(IndexStore(dir, listOf(repo.copy(key = other)), IndexReader { answer() }, threads).isEmpty())
+        } finally { threads.shutdownNow() }
+    }
+
+    @Test fun `a list that has lost most of its extensions is looked at twice`(@TempDir dir: File) {
+        val threads = Executors.newCachedThreadPool()
+        try {
+            var time = 1_000_000_000_000L; val hour = 3600 * 1000L
+            var n = 60
+            val s = IndexStore(dir, listOf(repo), IndexReader { index(key) { repeat(n) { extension("a.b.x$it", 5, sources = listOf(Src(it + 1L))) } } }, threads) { time }
+            fun here() = s.catalogue().extensions.size
+            s.refresh(); assertEquals(60, here())
+            // The half and twenty: less is only what happens.
+            n = 30; s.refresh(force = true); assertEquals(30, here())
+            n = 10; s.refresh(force = true); assertEquals(10, here())
+            n = 60; s.refresh(force = true); n = 20; s.refresh(force = true)
+            assertEquals(60, here()); assertFalse(s.wantsRefresh())
+            // Asked again in between, it is still the first look that counts; and one that is whole again was never short.
+            time += 6 * hour; s.refresh(force = true); assertEquals(60, here())
+            n = 60; s.refresh(force = true); time += 7 * hour; assertFalse(s.wantsRefresh())
+            n = 20; s.refresh(force = true); assertEquals(60, here())
+            val again = IndexStore(dir, listOf(repo), IndexReader { index(key) { repeat(n) { extension("a.b.x$it", 5, sources = listOf(Src(it + 1L))) } } }, threads) { time }
+            assertEquals(60, again.catalogue().extensions.size); assertFalse(again.wantsRefresh())
+            time += 12 * hour; assertTrue(again.wantsRefresh()); again.refresh(); assertEquals(20, again.catalogue().extensions.size)
+        } finally { threads.shutdownNow() }
+    }
+
+    @Test fun `a clock that was a year ahead does not keep a list for a year`(@TempDir dir: File) {
+        val threads = Executors.newCachedThreadPool()
+        try {
+            var time = 1_000_000_000_000L; val year = 365 * 24 * 3600 * 1000L
+            val s = IndexStore(dir, listOf(repo), IndexReader { index(key) { extension("a.b.one", 5) } }, threads) { time }
+            time += year; s.refresh(); assertFalse(s.wantsRefresh())
+            time -= year; assertTrue(s.wantsRefresh()); s.refresh(); assertFalse(s.wantsRefresh())
         } finally { threads.shutdownNow() }
     }
 

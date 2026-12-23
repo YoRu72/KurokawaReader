@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import app.kurokawa.manga.net.Manners
+import app.kurokawa.manga.net.Places
 import app.kurokawa.manga.net.Refusals
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
@@ -16,11 +18,16 @@ import kotlin.time.Duration.Companion.seconds
  * must hold the three interceptors below under these class names and no network interceptor that unpacks answers, or the
  * extensions' base class refuses to start.
  */
-class NetworkHelper(context: Context, @Volatile var userAgent: String) {
+class NetworkHelper(
+    context: Context,
+    @Volatile var userAgent: String,
+    val refusals: Refusals = Refusals(),
+    val manners: Manners = Manners(),
+    val places: Places = Places(),
+    reach: (OkHttpClient.Builder) -> Unit = {},
+) {
 
     val cookieJar = AndroidCookieJar()
-
-    val refusals = Refusals()
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -31,7 +38,9 @@ class NetworkHelper(context: Context, @Volatile var userAgent: String) {
             .cache(Cache(File(context.cacheDir, "network_cache"), 5L * 1024 * 1024))
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
-            .addInterceptor(CloudflareInterceptor(refusals))
+            .addInterceptor(CloudflareInterceptor(refusals, manners, places))
+            .addNetworkInterceptor(places)
+            .apply(reach)
             .build()
     }
 

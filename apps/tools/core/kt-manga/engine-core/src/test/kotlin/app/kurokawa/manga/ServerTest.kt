@@ -44,7 +44,7 @@ class ServerTest {
     private var time = System.currentTimeMillis()
     private val web = OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 32 }).readTimeout(20, TimeUnit.SECONDS).build()
 
-    @BeforeEach fun up() { System.clearProperty("kt.stop"); site = Site(dir, callMs = 5000); engine = site.engine { time }; server = EngineServer(engine, EngineServer.APP) }
+    @BeforeEach fun up() { System.clearProperty("kt.stop"); site = Site(dir); engine = site.engine { time }; server = EngineServer(engine, EngineServer.APP) }
     @AfterEach fun down() { System.setProperty("kt.stop", "1"); web.dispatcher.executorService.shutdown(); web.connectionPool.evictAll(); server.close(); site.close() }
 
     private fun request(path: String, body: JsonObject? = null, key: String? = server.key, headers: Map<String, String> = mapOf("Origin" to "https://localhost")) = Request.Builder().url("http://127.0.0.1:${server.port}$path").apply {
@@ -56,10 +56,17 @@ class ServerTest {
     private fun get(url: String, vararg h: Pair<String, String>) = send(Request.Builder().url(url).apply { h.forEach { header(it.first, it.second) } }.build())
     private fun Response.json(): JsonElement = use { WIRE.parseToJsonElement(it.body.string()) }
     private fun ask(path: String, body: JsonObject? = null) = send(request(path, body)).also { assertEquals(200, it.code, path) }.json()
+    @Test fun `an answer says when the source began`() {
+        send(request("/popular", source("1"))).use { assertTrue(it.header("X-Began")!!.toLong() >= 0); assertEquals("x-began", it.header("Access-Control-Expose-Headers")) }
+        send(request("/health")).use { assertNull(it.header("X-Began")) }
+        assertEquals("""{"ready":1,"left":0,"failed":0}""", ask("/ahead", buildJsonObject { put("ids", JsonArray(listOf(JsonPrimitive("1"), JsonPrimitive("x")))) }).toString())
+        site.other["/api/popular"] = { MockResponse(code = 500) }; send(request("/popular", source("1"))).use { assertEquals(502, it.code); assertTrue(it.header("X-Began") != null) }
+        send(request("/popular", source("50"))).use { assertEquals(501, it.code); assertNull(it.header("X-Began")) }
+    }
+
     private fun source(id: String, vararg more: Pair<String, Any>) = buildJsonObject { put("sourceId", id); for ((k, v) in more) when (v) { is Int -> put(k, v); is JsonElement -> put(k, v); else -> put(k, v.toString()) } }
 
     @Test fun `the whole way of a reader`() {
-        assertEquals("""{"ok":true}""", ask("/health").toString())
         val all = ask("/sources").jsonArray.map { it.jsonObject }
         // The page's own shape, by name: src/manga/engine.ts, EngineSource.
         assertTrue(all.first().keys.containsAll(listOf("id", "name", "lang", "home", "repo", "pkg", "version", "warning", "ownServer", "supported", "filters", "prefs", "latest")))
@@ -71,6 +78,9 @@ class ServerTest {
         assertArrayEquals(PNG, get(a.getValue("cover").jsonPrimitive.content).use { assertEquals("image/png", it.header("Content-Type")); it.body.bytes() })
         assertEquals("q|1", ask("/search", source("1", "q" to "q", "page" to 1, "filters" to JsonArray(emptyList()))).jsonObject.getValue("items").jsonArray[0].jsonObject.getValue("title").jsonPrimitive.content.replace(Regex("\\|0;(\\d).*"), "|$1"))
         assertEquals("Work A", ask("/details", source("1", "url" to "/w/a")).jsonObject.getValue("title").jsonPrimitive.content)
+        // An address kept from another day is fetched through the source again; never one at home, nor one with a name in it.
+        assertTrue(ask("/cover", source("1", "url" to "https://covers.example/a.jpg")).jsonPrimitive.content.contains("/i/c/1/"))
+        for (no in listOf("http://127.0.0.1:${server.port}/a.jpg", "http://192.168.1.2/a.jpg", "http://[::1]/a.jpg", "https://me:word@covers.example/a.jpg", "file:///a.jpg", "")) assertEquals(501, send(request("/cover", source("1", "url" to no))).use { it.code }, no)
         val chapters = ask("/chapters", source("1", "url" to "/w/a")).jsonArray
         assertEquals(3, chapters.size); assertNull(chapters[1].jsonObject["at"])
         val pages = ask("/pages", source("1", "chapterUrl" to "/c/a1")).jsonArray
@@ -127,7 +137,7 @@ class ServerTest {
         send(request("/popular", source("1", "page" to 3))).use { r ->
             assertEquals(428, r.code); assertEquals("https://localhost", r.header("Access-Control-Allow-Origin"))
             val e = r.json().jsonObject.getValue("error").jsonObject
-            assertEquals("needs-page", e.getValue("kind").jsonPrimitive.content); assertEquals("""{"url":"${site.base}/api/popular?page=3&lang=en","ua":"Test/1.0"}""", e.getValue("detail").toString())
+            assertEquals("needs-page", e.getValue("kind").jsonPrimitive.content); assertEquals("""{"url":"${site.base}/api/popular?page=3&lang=en","ua":"Test/1.0","about":"site","ask":"list"}""", e.getValue("detail").toString())
         }
         fun code(path: String, body: String) = send(request(path).newBuilder().post(body.toRequestBody()).build()).use { it.code }
         assertEquals(400, code("/popular", "{}")); assertEquals(400, code("/popular", "[")); assertEquals(400, code("/nothing", "{}")); assertEquals(400, code("/setPref", """{"sourceId":"1","key":"x"}"""))
@@ -142,12 +152,28 @@ class ServerTest {
     }
 
     @Test fun `what is not a question for us`() {
-        fun raw(text: String): String = Socket("127.0.0.1", server.port).use { s -> s.soTimeout = 5000; s.getOutputStream().write(text.toByteArray()); s.shutdownOutput(); s.getInputStream().readBytes().decodeToString().substringBefore("\r\n") }
+        fun raw(text: String): String = Socket("127.0.0.1", server.port).use { s -> s.soTimeout = 30_000; s.getOutputStream().write(text.toByteArray()); s.shutdownOutput(); s.getInputStream().readBytes().decodeToString().substringBefore("\r\n") }
         val host = "Host: 127.0.0.1:${server.port}\r\nX-Key: ${server.key}\r\n"
         assertEquals("HTTP/1.1 400 Error", raw("hello\r\n\r\n")); assertEquals("HTTP/1.1 400 Error", raw("GET /health HTTP/1.1\r\n${host}Host: evil.example\r\n\r\n"))
         assertEquals("HTTP/1.1 411 Error", raw("POST /popular HTTP/1.1\r\n${host}Transfer-Encoding: chunked\r\n\r\n")); assertEquals("HTTP/1.1 413 Error", raw("POST /popular HTTP/1.1\r\n${host}Content-Length: 99999999\r\n\r\n"))
         assertEquals("", raw("GET /" + "x".repeat(40_000) + " HTTP/1.1\r\n\r\n"))
-        assertEquals("""{"ok":true}""", ask("/health").toString())
+        assertEquals("true", ask("/health").jsonObject.getValue("ok").toString())
+    }
+
+    @Test fun `five ports, one key`() {
+        val said = ask("/health").jsonObject
+        val ports = said.getValue("ports").jsonArray.map { it.jsonPrimitive.int }; val covers = said.getValue("covers").jsonPrimitive.int; val pages = said.getValue("pages").jsonPrimitive.int
+        // The one the app was told is one of them: a page that never asks goes on with it.
+        assertEquals(server.port, ports[0]); assertEquals(3, ports.size); assertEquals(5, (ports + covers + pages).toSet().size)
+        for (p in ports) {
+            fun code(key: String?, host: String = "127.0.0.1:$p") = send(request("/popular", source("1"), key, mapOf("Host" to host)).newBuilder().url("http://127.0.0.1:$p/popular").build()).use { it.code }
+            assertEquals(200, code(server.key)); assertEquals(403, code(null)); assertEquals(403, code(server.key, "127.0.0.1:${ports.first { it != p }}"))
+        }
+        val cover = ask("/popular", source("1")).jsonObject.getValue("items").jsonArray[0].jsonObject.getValue("cover").jsonPrimitive.content
+        assertTrue(cover.startsWith("http://127.0.0.1:$covers/i/c/")); ask("/chapters", source("1", "url" to "/w/a"))
+        assertTrue(ask("/pages", source("1", "chapterUrl" to "/c/a1")).jsonArray.all { it.jsonObject.getValue("src").jsonPrimitive.content.startsWith("http://127.0.0.1:$pages/i/p/") })
+        // No question is answered where pictures are.
+        for (p in listOf(covers, pages)) assertEquals(403, get("http://127.0.0.1:$p/sources", "X-Key" to server.key).use { it.code })
     }
 
     @Test fun `slow pictures and left questions keep nobody waiting`() {

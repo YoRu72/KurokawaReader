@@ -9,6 +9,8 @@ import { mdCover } from './facts';
 import { langMatch, langTag, UNKNOWN } from './lang';
 import { mbImages, type MbImage } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
+import { adultOn, never } from './policy';
+import type { Rated } from './rated';
 import type { EditionId, Lang, Work } from './types';
 
 export interface Cover {
@@ -57,9 +59,10 @@ export function coverFor(list: readonly Cover[], volume: string | null, o: { lan
 }
 export interface CoversOut { covers: Cover[]; /** Catalogues that could not be asked: there may be more. */ failed: string[] }
 /** Every cover the catalogues have of a work. `onPart`: told as soon as one of them has answered. */
-export async function coversOf(w: Pick<Work, 'ids' | 'editions' | 'cover' | 'origin'>, o: { net?: Net; adult?: boolean; onPart?: (c: Cover[]) => void } = {}): Promise<CoversOut> {
+export async function coversOf(w: Pick<Work, 'ids' | 'editions' | 'cover' | 'origin'> & Rated, o: { net?: Net; onPart?: (c: Cover[]) => void } = {}): Promise<CoversOut> {
+  if (never(w)) return { covers: [], failed: [] };
   const md = [...new Set([...w.editions.map((e) => e.md), ...(w.ids.md ?? [])])].filter((x): x is string => !!x); const failed: string[] = []; const got: Cover[][] = [[], []];
-  const now = (): Cover[] => { const l = mergeCovers(got[0], got[1]).filter((c) => o.adult || !c.adult); if (l.length || !w.cover) return l; return [{ volume: null, lang: w.origin ? langTag(w.origin) : UNKNOWN, edition: 'main', kind: 'front', from: 'work', small: w.cover, large: w.cover, full: w.cover }]; };
+  const now = (): Cover[] => { const l = mergeCovers(got[0], got[1]).filter((c) => !c.adult || (adultOn() && !never({ ...w, adult: true }))); if (l.length || !w.cover) return l; return [{ volume: null, lang: w.origin ? langTag(w.origin) : UNKNOWN, edition: 'main', kind: 'front', from: 'work', small: w.cover, large: w.cover, full: w.cover }]; };
   const ask = async (i: number, from: string, f: Promise<Cover[]>): Promise<void> => { try { got[i] = await f; if (got[i].length && !o.net?.signal?.aborted) o.onPart?.(now()); } catch (e) { if ((e as { kind?: string })?.kind === 'cancelled') throw e; failed.push(from); } };
   await Promise.all([md.length ? ask(0, 'md', mdCovers(md, o.net).then((l) => fromMd(l, w))) : null, w.ids.mb ? ask(1, 'mb', mbImages(w.ids.mb, o.net).then(fromMb)) : null]);
   return { covers: now(), failed };
@@ -100,6 +103,7 @@ async function note(url: string, bytes: number): Promise<void> {
 }
 /** A picture's bytes: kept ones at once, else fetched. */
 export async function picture(url: string, net?: Net): Promise<Blob> {
+  if (url.startsWith(PAGE)) { const b = await keptCover(url); if (b) return b; throw new Error('gone'); }
   const had = await db.getMeta<Blob>(PRE + url).catch(() => undefined); if (had instanceof Blob && had.size) { void note(url, had.size); return had; }
   const b = await fetchPicture(url, net); void db.setMeta(PRE + url, b).then(() => note(url, b.size)).catch(() => undefined); return b;
 }
@@ -110,6 +114,10 @@ export async function clearPictures(): Promise<void> { const x = await indexNow(
 export async function keepCover(key: string, url: string, net?: Net): Promise<void> { const b = await (/^https?:\/\/127\.0\.0\.1[:/]/.test(url) ? fetchPicture(url, net) : picture(url, net)); await db.setMeta(LIB + key, b); }
 export async function keptCover(key: string): Promise<Blob | undefined> { const b = await db.getMeta<Blob>(LIB + key).catch(() => undefined); return b instanceof Blob ? b : undefined; }
 export async function moveCover(from: string, to: string): Promise<void> { const b = await keptCover(from); if (!b) return; await db.setMeta(LIB + to, b); await db.deleteMeta(LIB + from); }
+/** A page the reader chose for a work's cover: kept with the library's covers; the answer is its address (known.ts
+ *  setCover, pictureSrc). */
+const PAGE = 'page:';
+export async function keepPage(work: string, b: Blob, now = Date.now()): Promise<string> { const key = `${PAGE}${work}:${now}`; await db.setMeta(LIB + key, b); return key; }
 export const dropCover = (key: string): Promise<void> => db.deleteMeta(LIB + key).catch(() => undefined);
 
 /** An address the page can show, shared by all who ask for the same picture and given back by `release`. */

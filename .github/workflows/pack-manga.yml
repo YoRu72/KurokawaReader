@@ -1,0 +1,52 @@
+name: Manga engine pack
+
+# The program that runs the manga sources on a computer: apps/tools/core/kt-manga (what it is made from and under which
+# licences: its NOTICE.md) with the parts of Java 21 it needs, cut out of Eclipse Temurin's JDK by jlink. The app fetches
+# it when the Manga section is opened for the first time, and starts it as a program of its own
+# (desktop-tauri/src-tauri/src/manga.rs). No extension of a source is in it.
+#
+# One job, on Windows: the engine's own tests there (a made-up site and an extension of our own; no real site is asked),
+# the pack, the pack unpacked and started as the app starts it. «Release tools» calls this workflow and puts the entry
+# into KurokawaTools-packs.json (packs.manga); a run of its own leaves the pack as an artifact.
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    paths: ['.github/workflows/pack-manga.yml', 'apps/tools/scripts/mangapack.py']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Manga engine win32-x64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "apps/tools/core/kt-manga\napps/tools/scripts/mangapack.py", sparse-checkout-cone-mode: false }
+      - uses: actions/setup-java@v4
+        id: java
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: The engine and its tests
+        run: gradle -p apps/tools/core/kt-manga :engine-core:test :engine-desktop:test :engine-desktop:installDist --console=plain --no-daemon
+      - name: What failed
+        if: failure()
+        run: grep -l "<failure" -r apps/tools/core/kt-manga/*/build/test-results/test --include=*.xml | head -5 | while read -r f; do grep -A12 "<failure" "$f" | cut -c1-400 | head -80; done || true
+      - name: Pack
+        run: |
+          python apps/tools/scripts/mangapack.py build apps/tools/core/kt-manga/engine-desktop/build/install/engine-desktop/lib "$JAVA_HOME" win32-x64 "$RUNNER_TEMP/out" | tee "$RUNNER_TEMP/said.txt"
+          tail -1 "$RUNNER_TEMP/said.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: The pack unpacked and started
+        run: |
+          python apps/tools/scripts/mangapack.py try "$RUNNER_TEMP/out/KurokawaTools-pack-manga-win32-x64.gz" "$RUNNER_TEMP/try" | tee "$RUNNER_TEMP/said.txt"
+          tail -1 "$RUNNER_TEMP/said.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-manga-win32-x64
+          path: |
+            ${{ runner.temp }}/out/KurokawaTools-pack-manga-*
+            ${{ runner.temp }}/out/manga-*.packpart.json

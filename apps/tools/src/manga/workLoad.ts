@@ -1,0 +1,51 @@
+// One work brought together for its page: what is known already at once (handed over by the list it was opened from, or
+// kept with the library), then what AniList, MangaDex, MangaBaka and the extension it came from say of it, as each answers.
+import type { Net } from '../anilist';
+import { mangaById, type AlMangaEntry, type AlMangaItem } from './alManga';
+import { kept } from './catalogue';
+import { factsOfWork, engineNow } from './chapterFeed';
+import type { MangaEngine } from './engine';
+import { sourceFacts } from './facts';
+import { fullWork, handLinks } from './library';
+import { mbById, mbOf } from './mangabaka';
+import { mdById, mdOf } from './mangadex';
+import type { Work, WorkFacts } from './types';
+import { keysOf, WorkPool } from './works';
+
+const handed = new Map<string, Work>();
+/** The work a card stands for, so that its page is there at once. */
+export function handOver(w: Work): void { for (const k of keysOf(w)) handed.set(k, w); if (handed.size > 400) for (const k of [...handed.keys()].slice(0, 200)) handed.delete(k); }
+
+export interface Loaded { work: Work; facts: WorkFacts[]; /** Its entry on his AniList list; null: none; unset: nobody signed in, or not known yet. */ entry?: AlMangaEntry | null }
+/** `on` is told every time more is known. Fails only when nothing is known at all. */
+export async function loadWork(key: string, on: (l: Loaded) => void, o: { signal: AbortSignal; engine?: MangaEngine | null; net?: Net; fresh?: boolean }): Promise<void> {
+  const pool = new WorkPool(handLinks()); let entry: AlMangaEntry | null | undefined; let shown = ''; let error: unknown; const seen = new Set<string>();
+  const first = handed.get(key) ?? (await fullWork(key)) ?? undefined; if (o.signal.aborted) return; if (first) pool.add(factsOfWork(first));
+  const now = (): Work | undefined => pool.get(key) ?? (first ? pool.get(first.key) : undefined);
+  const tell = (): void => { if (o.signal.aborted) return; const work = now(); if (!work) return; const sig = JSON.stringify([work, entry]); if (sig === shown) return; shown = sig; handOver(work); on({ work, facts: pool.factsOf(work.key), ...(entry !== undefined ? { entry } : {}) }); };
+  const add = (...f: (WorkFacts | null | undefined)[]): void => { const l = f.filter((x): x is WorkFacts => !!x); if (l.length) { pool.add(...l); tell(); } };
+  const once = async (id: string, ask: () => Promise<void>): Promise<void> => { if (seen.has(id) || o.signal.aborted) return; seen.add(id); try { await ask(); } catch (e) { error ??= e; } };
+  const al = (id: number): Promise<void> => once(`al:${id}`, async () => {
+    let live: AlMangaItem | null = null; const facts = await kept(`al:full:${id}`, 1, async () => { live = await mangaById(id, o.net); return (live as AlMangaItem | null)?.facts ?? null; }, { fresh: o.fresh }); const x = live as AlMangaItem | null; if (x?.entry !== undefined) entry = x.entry; add(facts);
+  });
+  const md = (id: string): Promise<void> => once(`md:${id}`, async () => add(await mdById(id, o.net)));
+  const mb = (id: number): Promise<void> => once(`mb:${id}`, async () => add(await mbById(id, o.net)));
+  tell();
+  // Its own address first.
+  const at = /^(al|md|mb|src):(.+)$/.exec(key); const from = at?.[1];
+  if (from === 'al') await al(Number(at![2])); else if (from === 'md') await md(at![2]); else if (from === 'mb') await mb(Number(at![2]));
+  else if (from === 'src') await once(key, async () => {
+    const i = at![2].indexOf('|'), sourceId = at![2].slice(0, i), url = at![2].slice(i + 1), engine = o.engine ?? engineNow(); if (!engine || i < 0) return; await engine.start(); const s = (await engine.sources()).find((x) => x.id === sourceId); if (s) add(sourceFacts(await engine.details(sourceId, url, o.signal), s, { full: true }));
+  });
+  // Then the others by what is known of it. (An id one catalogue gives of another is asked for once.)
+  for (let round = 0; round < 2 && !o.signal.aborted; round++) {
+    const w = now(); if (!w) break;
+    await Promise.all([
+      ...(w.ids.al ? [al(w.ids.al)] : []),
+      once(`mdof:${w.ids.md?.join() ?? w.key}`, async () => add(...(await mdOf(w, o.net)))),
+      ...(w.ids.mb || w.ids.al || w.ids.mu || w.ids.kt ? [once(`mbof:${w.ids.mb ?? w.ids.al ?? w.key}`, async () => add(await mbOf(w, o.net)))] : []),
+    ]);
+    if (!w.ids.al && now()?.ids.al === undefined) break;
+  }
+  if (!o.signal.aborted && !now()) throw error ?? new Error('nothing known of it');
+}

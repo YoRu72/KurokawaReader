@@ -4,8 +4,7 @@ Our own work is under the application's licence (`apps/tools/LICENSE`). The rest
 
 ## Mihon
 
-`source-api/` holds the source classes and network helpers that extensions are built against, and
-`engine-core/…/run/ChapterNumbers.kt` its reading of chapter numbers. They come from **Mihon**
+`source-api/` holds the source classes and network helpers that extensions are built against. They come from **Mihon**
 (https://github.com/mihonapp/mihon, commit e432937), Copyright © 2015 Javier Tomás, © 2024 Mihon Open Source Project,
 under the Apache License 2.0 ([LICENSES/Apache-2.0-mihon.txt](LICENSES/Apache-2.0-mihon.txt)). Every such file says so in
 its first line, and what was changed in it. In those folders these are our own: `NetworkHelper`, `AppInfo`,
@@ -27,7 +26,12 @@ interfaces.
 | Injekt | MIT |
 | xmlutil | Apache-2.0 |
 | apksig | Apache-2.0 |
-| quickjs-java (with QuickJS, MIT); compiled against, not yet part of what is shipped | Apache-2.0 |
+| quickjs-java: compiled against, not part of what is shipped | Apache-2.0 |
+| On a computer: quickjs-kt (with QuickJS, MIT, and c-vector, MIT) | Apache-2.0 |
+| On a computer: TwelveMonkeys ImageIO, for JPEG and WebP | BSD-3-Clause |
+| On a computer: a part of OpenJDK 21 as Eclipse Temurin builds it, made by `jlink`; its texts are in the pack's `runtime/legal` | GPL-2.0 with the Classpath Exception |
+
+Their texts are in [LICENSES](LICENSES), and go with the engine in its pack (`licences/`).
 
 No extension is part of this repository or of the application: the reader's own machine fetches them from their
 repositories, and runs one only after its signature held against the key pinned in `manga-repos.json`.

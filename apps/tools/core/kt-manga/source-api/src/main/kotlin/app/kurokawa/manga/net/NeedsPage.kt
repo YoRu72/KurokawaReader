@@ -11,12 +11,17 @@ class NeedsPageException(val url: String, val ua: String) : IOException("The sit
 
 /**
  * What sites answered lately, for telling the reader why a call failed: some extensions swallow a refusal and then fail
- * over something else, and the wait a site asks for is lost by the time an extension reports «HTTP error 429».
+ * over something else, and the wait a site asks for is lost by the time an extension reports «HTTP error 429». Also which
+ * sites wait for the reader.
  */
-class Refusals {
-    class Seen(val at: Long, val needsPage: NeedsPageException?, val retryAfter: Int?, val host: String)
+class Refusals(private val now: () -> Long = System::currentTimeMillis) {
+    class Seen(val at: Long, val needsPage: NeedsPageException?, val retryAfter: Int?, val host: String, val picture: Boolean)
+
+    /** A site that wants to see its reader since [since]; [last] is when it said so last. */
+    class Waiting(val host: String, val page: NeedsPageException, val since: Long, val last: Long, val part: String, val sources: Set<Long>)
 
     private val last = ArrayDeque<Seen>()
+    private val waits = LinkedHashMap<String, Waiting>()
 
     @Synchronized internal fun note(seen: Seen) {
         if (last.size >= 64) last.removeFirst()
@@ -25,4 +30,29 @@ class Refusals {
 
     /** The newest refusal since [from] (System.nanoTime) that [pick] accepts. */
     @Synchronized fun since(from: Long, pick: (Seen) -> Boolean): Seen? = last.lastOrNull { it.at - from >= 0 && pick(it) }
+
+    // ---- who waits
+
+    @Synchronized internal fun refused(host: String, page: NeedsPageException) {
+        val had = waits[host]
+        waits[host] = Waiting(host, page, had?.since ?: now(), now(), part(page.url), had?.sources.orEmpty())
+    }
+
+    /** A site that guards some of its pages only still waits when it answers for another; one that has not asked for a while does not. */
+    @Synchronized internal fun answered(host: String, url: String) { val w = waits[host] ?: return; if (w.part == part(url) || age(w.last, now()) > 600_000) waits.remove(host) }
+
+    /** [source] ran into the site. */
+    @Synchronized fun by(host: String, source: Long) { waits[host]?.let { waits[host] = Waiting(host, it.page, it.since, it.last, it.part, it.sources + source) } }
+
+    /** The reader was on the site's page, or the site is to be forgotten: it is asked again. */
+    @Synchronized fun clear(pick: (host: String) -> Boolean) { waits.keys.removeAll { pick(it) } }
+
+    @Synchronized fun waiting(): List<Waiting> = waits.values.filter { age(it.last, now()) < DAY }.sortedBy { it.since }
+
+    /** Refused a moment ago: asking for the next picture would only be refused again. */
+    @Synchronized fun justRefused(host: String): Waiting? = waits[host]?.takeIf { age(it.last, now()) < 15_000 }
+
+    private fun part(url: String) = url.substringBefore('?').substringAfter("://").substringAfter('/', "").substringBeforeLast('/', "")
+
+    private companion object { const val DAY = 24 * 3600 * 1000L }
 }

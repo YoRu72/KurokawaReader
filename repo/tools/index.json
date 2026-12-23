@@ -780,6 +780,31 @@
       ]
     },
     {
+      "id": "manga",
+      "kind": "manga",
+      "name": "Manga",
+      "names": {
+        "ar": "المانجا",
+        "ja": "マンガ",
+        "ko": "만화",
+        "zh": "漫画"
+      },
+      "description": "A Manga tab: what is trending and new, a search over every source at once with tags and filters, your library with updates and AniList progress, a reader, and downloads to keep. Chapters come from the extension repositories you add.",
+      "descriptions": {
+        "ar": "تبويب للمانجا: الرائج والجديد، وبحث في كل المصادر معًا بالوسوم والمرشحات، ومكتبتك مع التحديثات وتقدّمك في AniList، وقارئ، وتنزيلات تحتفظ بها. تأتي الفصول من مستودعات الإضافات التي تضيفها.",
+        "ja": "マンガのタブ：話題作と新作、タグや条件で全ソースをまとめて検索、更新とAniListの進捗がわかるライブラリ、リーダー、保存できるダウンロード。章は追加した拡張機能のリポジトリから読み込みます。",
+        "ko": "만화 탭: 인기작과 신작, 태그와 필터로 모든 소스를 한 번에 검색, 업데이트와 AniList 진행 상황이 보이는 라이브러리, 리더, 보관용 다운로드. 화는 직접 추가한 확장 기능 저장소에서 가져옵니다.",
+        "zh": "漫画标签页：热门与新作、按标签和条件同时搜索所有来源、带更新和 AniList 进度的媒体库、阅读器以及可保存的下载。章节来自你添加的扩展仓库。"
+      },
+      "version": "0.1.0",
+      "icon": "book",
+      "minApp": "0.28.0",
+      "platforms": [
+        "android",
+        "desktop"
+      ]
+    },
+    {
       "id": "subtitles",
       "kind": "subtitles",
       "name": "Subtitles",

@@ -1,7 +1,6 @@
 package app.kurokawa.manga.verify
 
 import java.io.File
-import java.util.zip.ZipFile
 
 /** Why an extension is left out, in short words the page has sentences for. */
 enum class Why(val wire: String) {
@@ -38,6 +37,9 @@ object Contents {
         "check.ddos-guard.net/check.js" to Why.OWN_SOLVER,
         "g-recaptcha-response" to Why.OWN_SOLVER,
         "h-captcha-response" to Why.OWN_SOLVER,
+        // Amazon's check, whose token is fetched in a hidden page; and the picture reader that solves the puzzle with shapes.
+        "aws-waf-token" to Why.OWN_SOLVER,
+        "docs.opencv.org" to Why.OWN_SOLVER,
         // Services that pass them for money, and the known program that does it on a computer.
         "flaresolverr" to Why.OWN_SOLVER,
         "capsolver.com" to Why.OWN_SOLVER,
@@ -49,16 +51,26 @@ object Contents {
         "dalvik/system/pathclassloader" to Why.OWN_LOADER,
     )
 
-    /** The first reason in the order above, with the text that gave it away. */
-    fun reasonAgainst(file: File): Pair<Why, String>? {
+    /** [against]: the first reason in the order above, with the text that gave it away. [reaches]: see [Reach]. [bytes]: of its classes. */
+    class Look(val against: Pair<Why, String>?, val reaches: Boolean, val bytes: Long)
+
+    fun reasonAgainst(file: File): Pair<Why, String>? = look(file).against
+
+    fun look(file: File): Look = look(Archive(file.readBytes()))
+
+    fun look(files: Archive): Look {
         val hit = HashSet<Int>()
-        ZipFile(file).use { zip ->
-            for (e in zip.entries()) {
-                if (e.isDirectory || e.name.startsWith("res/") || e.name.startsWith("META-INF/") || e.name == "resources.arsc") continue
-                val text = zip.getInputStream(e).use { it.readBytes() }.let { b -> for (i in b.indices) if (b[i] in 65..90) b[i] = (b[i] + 32).toByte(); String(b, Charsets.ISO_8859_1) }
-                marks.forEachIndexed { i, (mark, _) -> if (i !in hit && mark in text) hit += i }
-            }
+        var reaches = false
+        var size = 0L
+        for (name in files.names) {
+            if (name.endsWith("/") || name.startsWith("res/") || name.startsWith("META-INF/") || name == "resources.arsc") continue
+            val bytes = files[name]!!
+            reaches = reaches || Reach.of(name, bytes)
+            if (name.endsWith(".class") || name.endsWith(".dex")) size += bytes.size
+            // (An array of its own each time: small letters are written into it.)
+            val text = bytes.let { b -> for (i in b.indices) if (b[i] in 65..90) b[i] = (b[i] + 32).toByte(); String(b, Charsets.ISO_8859_1) }
+            marks.forEachIndexed { i, (mark, _) -> if (i !in hit && mark in text) hit += i }
         }
-        return hit.minOrNull()?.let { marks[it].second to marks[it].first }
+        return Look(hit.minOrNull()?.let { marks[it].second to marks[it].first }, reaches, size)
     }
 }

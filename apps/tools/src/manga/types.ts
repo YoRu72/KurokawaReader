@@ -2,14 +2,19 @@
 // and a release may be had from several places. Source ids are 64-bit numbers: always strings here.
 export type Lang = string; // BCP 47: 'en', 'ar', 'pt-BR'
 export type EditionId = 'main' | 'colour' | 'fan-colour' | 'other';
+/** MangaDex's four («explicit» is its «Pornographic»); the last two are for adults. */
+export type Rating = 'safe' | 'suggestive' | 'erotica' | 'explicit';
+/** It names characters who are children: in words that are a taste ('never'), or in ordinary ones that only count on a work
+ *  for adults ('cast'). See rated.ts never(). */
+export type Young = 'never' | 'cast';
 
 export interface WorkTitle { text: string; lang?: Lang; kind: 'main' | 'alt'; from: string }
 /** A synopsis as somebody wrote it: the section never translates one by machine. */
 export interface Synopsis { lang: Lang; text: string; from: string }
-export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean }
+export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user'; /** From a source meant for adults: not offered while such things are hidden. */ adult?: boolean; /** From a source that has both, and nothing there said which this is. */ mixed?: boolean }
 export interface Edition { id: EditionId; md?: string; label?: string }
 /** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
-export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string }
+export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string; adult?: boolean; rating?: Rating; young?: Young }
 
 export interface Work {
   /** 'al:<id>', else 'md:<id>', 'mb:<id>', 'src:<source>|<address>': the best id known. It gets better when a catalogue
@@ -30,6 +35,11 @@ export interface Work {
   adult: boolean;
   /** Who says it is for adults ('al', 'md', 'mb' or a source's id); empty when nobody does. */
   adultFrom?: string[];
+  /** The highest anybody gave it; unset: nobody did. */
+  rating?: Rating;
+  /** Ids of tags.ts: whatever anybody tagged it with, the genres among them. */
+  tags?: string[];
+  young?: Young;
   /** A fan's own work on someone else's: kept apart, behind a filter. */
   doujinshi?: boolean;
   /** Drawn as one long strip: read downwards whatever its origin. */
@@ -45,6 +55,10 @@ export interface Work {
   volumes?: number;
 }
 
+/** Of a work, only what decides whether it may be shown: kept beside whatever names a work without holding it (a download, a
+ *  line of the history, a notification). */
+export type Stamp = Partial<Pick<Work, 'adult' | 'rating' | 'tags' | 'young' | 'origin' | 'format' | 'longStrip' | 'doujinshi'>> & { mixed?: boolean };
+
 /** What one catalogue or one source says of a manga: the works are made of these (works.ts). */
 export interface WorkFacts {
   /** 'al', 'md', 'mb', or a source's id. */
@@ -56,18 +70,28 @@ export interface WorkFacts {
   authors: string[];
   /** The same names in other spellings or scripts: compared, never shown. */
   authorsAlt?: string[];
+  /** Who drew it, where they are said to be others than who wrote it. */
+  drawn?: string[];
   year?: number;
   format?: Work['format'];
   origin?: string;
   status?: Work['status'];
   genres?: string[];
   synopses: Synopsis[];
+  /** The stories in it, by name, when it is a book of them and says so. */
+  contents?: string[];
+  /** How far a source has it: the number of its last chapter, where that is known (the library, an opened entry). */
+  held?: number;
   cover?: string;
   banner?: string;
   /** Said to be for adults, or said not to be; unset when nothing was said. */
   adult?: boolean;
   /** Only its source as a whole is for adults: this counts unless a catalogue says the work is not. */
   adultSite?: boolean;
+  rating?: Rating;
+  /** Ids of tags.ts. */
+  tags?: string[];
+  young?: Young;
   edition?: EditionId;
   editionLabel?: string;
   /** Keys of the same work's other editions, as the catalogue links them. */
@@ -135,7 +159,9 @@ export interface LibraryEntry {
   preferredGroups: string[];
   readKeys: ChapterKey[];
   last?: { key: ChapterKey; releaseId: string; page: number; pages: number; at: number };
-  readerPrefs?: { mode?: number; shift?: boolean };
+  /** How it is read (readerPrefs.ts Own): its mode, the pairing of two pages, how the screen is held, the language reading
+   *  goes on in when his is missing. */
+  readerPrefs?: { mode?: number; shift?: boolean; turn?: string; goOn?: Lang };
   al?: { status?: string; progress?: number; progressVolumes?: number };
   addedAt: number;
 }
@@ -158,4 +184,6 @@ export interface DownloadJob {
   addedAt: number;
   /** Chapters added together (a volume, a range, the whole work). */
   batchId?: string;
+  /** What policy.ts needs of the work to say whether its name may be shown (policy.ts stampOf). */
+  rated?: Stamp;
 }

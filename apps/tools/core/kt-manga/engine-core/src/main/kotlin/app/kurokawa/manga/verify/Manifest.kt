@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
 import javax.xml.parsers.DocumentBuilderFactory
 
 /** What an extension's own manifest says; read only after its signature held. */
-internal class Manifest(
+class Manifest(
     val pkg: String,
     val code: Long,
     val version: String,

@@ -1,8 +1,8 @@
 [
-  { "id": "keiyoushi", "index": "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb", "key": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2", "first": true },
-  { "id": "felipegfa", "index": "https://raw.githubusercontent.com/FelipeGFA/extensoes/refs/heads/repo/index.pb", "key": "9bf5754a79fd686cb77e6335a2a9e5351ad73ca824c27b09e7b3437f806fea77" },
-  { "id": "mojuru", "index": "https://raw.githubusercontent.com/mojuru/cursed-manga-repo/repo/index.pb", "key": "a5e2027162d4b7294d54fd069af923eee4078cc097765d3a0d84a747d3a8356e" },
-  { "id": "littlesurvival", "index": "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json", "key": "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79" },
-  { "id": "suwayomi", "index": "https://raw.githubusercontent.com/Suwayomi/tachiyomi-extension/repo/index.pb", "key": "263228f0827ca0b66e8aad8eba50d71c0f13927fe6912520f8a05f19667283bc", "ownServer": true },
-  { "id": "kareadita", "index": "https://raw.githubusercontent.com/Kareadita/tach-extension/repo/index.min.json", "key": "5887aee6597996821a1f05ec0d88cac45ec2847143278ac6b1efc657bfad6be0", "ownServer": true }
+  { "id": "keiyoushi", "name": "Keiyoushi", "index": "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb", "key": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2", "first": true },
+  { "id": "felipegfa", "name": "FelipeGFA", "index": "https://raw.githubusercontent.com/FelipeGFA/extensoes/refs/heads/repo/index.pb", "key": "9bf5754a79fd686cb77e6335a2a9e5351ad73ca824c27b09e7b3437f806fea77" },
+  { "id": "mojuru", "name": "Cursed Yūzōnō", "index": "https://raw.githubusercontent.com/mojuru/cursed-manga-repo/repo/index.pb", "key": "a5e2027162d4b7294d54fd069af923eee4078cc097765d3a0d84a747d3a8356e" },
+  { "id": "littlesurvival", "name": "CopyManga", "index": "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json", "key": "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79" },
+  { "id": "suwayomi", "name": "Suwayomi", "index": "https://raw.githubusercontent.com/Suwayomi/tachiyomi-extension/repo/index.pb", "key": "263228f0827ca0b66e8aad8eba50d71c0f13927fe6912520f8a05f19667283bc", "ownServer": true },
+  { "id": "kareadita", "name": "Kavita", "index": "https://raw.githubusercontent.com/Kareadita/tach-extension/repo/index.min.json", "key": "5887aee6597996821a1f05ec0d88cac45ec2847143278ac6b1efc657bfad6be0", "ownServer": true }
 ]

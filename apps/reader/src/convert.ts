@@ -10,7 +10,7 @@ import { cleanPdfText } from './pdftext';
 import { cmapsUrl } from './slim';
 import JSZip from 'jszip';
 import { packDocx, zipOut, type ZipLike } from './ziputil';
-import { imageSize } from './imagesize';
+import { imageSize } from '../../../shared/comic-ts/imagesize';
 import { db, type Book } from './db';
 import { flowHandlerFor } from './formats';
 import { loadPdfjs, offscreen } from './formats/pdf';

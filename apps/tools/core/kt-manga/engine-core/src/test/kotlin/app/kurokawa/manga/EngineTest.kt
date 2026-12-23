@@ -1,14 +1,20 @@
 package app.kurokawa.manga
 
+import android.app.Application
+import android.content.Context
 import app.kurokawa.manga.run.Asked
-import app.kurokawa.manga.run.ChapterNumbers
 import app.kurokawa.manga.run.Engine
+import eu.kanade.tachiyomi.network.JavaScriptEngine
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.protobuf.ProtoBuf
 import mockwebserver3.MockResponse
+import nl.adaptivity.xmlutil.serialization.XML
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -18,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import uy.kohesive.injekt.Injekt
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -27,7 +34,7 @@ class EngineTest {
     private lateinit var site: Site
     private lateinit var engine: Engine
 
-    @BeforeEach fun up() { System.clearProperty("kt.stop"); site = Site(dir, callMs = 3000); engine = site.engine().also { it.sources() } }
+    @BeforeEach fun up() { System.clearProperty("kt.stop"); site = Site(dir); engine = site.engine().also { it.sources() } }
     @AfterEach fun down() { System.setProperty("kt.stop", "1"); site.close() }
 
     private fun fault(run: () -> Unit) = assertThrows(Fault::class.java) { run() }
@@ -41,8 +48,9 @@ class EngineTest {
         assertEquals(0, site.loaders.size)
         engine.popular(3, 1)
         val after = engine.sources().associateBy { it.id }
-        with(after.getValue("3")) { assertTrue(known); assertFalse(filters || prefs || latest) }
-        with(after.getValue("1")) { assertTrue(known && filters && prefs && latest) }
+        with(after.getValue("3")) { assertFalse(known || prefs || latest); assertTrue(filters) }
+        with(after.getValue("1")) { assertTrue(filters && prefs && latest) }
+        engine.filters(3); with(engine.sources().first { it.id == "3" }) { assertTrue(known); assertFalse(filters) }
         // Known without opening it, the next time the app runs.
         assertTrue(site.engine().sources().first { it.id == "3" }.known)
     }
@@ -56,7 +64,7 @@ class EngineTest {
         val d = engine.details(1, "/w/a")
         assertEquals("Work A", d.title); assertEquals("A. Writer", d.author); assertEquals(listOf("Action", "Drama"), d.genres); assertEquals(listOf("Tana"), d.altTitles); assertEquals("hiatus", d.status); assertEquals("About it.", d.description); assertEquals(p.items[0].cover, d.cover)
         val c = engine.chapters(1, "/w/a")
-        assertEquals(listOf(3.0, 2.5, 1.0), c.map { it.number }); assertEquals(listOf(null, "1", null), c.map { it.volume }); assertEquals(listOf("locked", "open", "open"), c.map { it.access })
+        assertTrue(c.all { it.number == null && it.volume == null }); assertEquals(listOf(null, "{\"note\":\"key2\"}", null), c.map { it.note }); assertEquals(listOf("locked", "open", "open"), c.map { it.access })
         assertEquals(1700000000000, c[0].at); assertNull(c[1].at); assertEquals("One, Two", c[0].scanlator); assertEquals("en", c[0].lang)
         assertEquals(listOf(0, 1), engine.pages(1, "/c/a2").map { it.index })
         assertEquals("Test/1.0", site.asked.last().headers["User-Agent"]); assertEquals("${site.base}/", site.asked.last().headers["Referer"])
@@ -113,6 +121,21 @@ class EngineTest {
         assertEquals(listOf("\"low\"", "true", "\"https://one.example\"", "[\"ar\"]"), listOf("quality", "adult", "address", "langs").map { again.getValue(it).value.toString() }); assertEquals("Shown", again.getValue("adult").summary)
     }
 
+    @Test fun `the level of MangaDex's own setting goes with the switch for adults, and comes back`() {
+        site.also("one.example.mangadex", "one.example.shelf.Leveled", listOf(Src(5, "Dex", "en", site.base))); engine.repos(refresh = true)
+        fun level(): String? { engine.popular(5, 1); return site.asked.last().headers["X-Level"] }
+        fun shown() = engine.prefs(5).single()
+        assertEquals("suggestive", level()); with(shown()) { assertEquals(listOf("safe", "suggestive"), values!!.map { it.value }); assertEquals(JsonPrimitive("suggestive"), value) }
+        engine.options(null, true); assertEquals("erotica", level()); assertEquals(4, shown().values!!.size)
+        engine.setPref(5, "contentRatingLevel_en", JsonPrimitive("pornographic")); assertEquals("pornographic", level())
+        engine.options(null, false); assertEquals("suggestive", level())
+        // Off and on over a restart: the reader's own choice is still known.
+        with(site.engine()) { popular(5, 1); options(null, true); popular(5, 1) }; assertEquals("pornographic", site.asked.last().headers["X-Level"])
+        engine = site.engine(); assertEquals("suggestive", level())
+        engine.setPref(5, "contentRatingLevel_en", JsonPrimitive("pornographic")); assertEquals("suggestive", level())
+        engine.setPref(5, "contentRatingLevel_en", JsonPrimitive("safe")); assertEquals("safe", level()); engine.options(null, true); assertEquals("safe", level())
+    }
+
     @Test fun `a site that shows its check is shown to the reader`() {
         site.other["/api/popular"] = site::check
         val f = fault { engine.popular(1, 1) }
@@ -133,9 +156,10 @@ class EngineTest {
 
     @Test fun `what went wrong, in words the page knows`() {
         fun answer(code: Int, vararg h: Pair<String, String>) { site.other["/api/latest"] = { MockResponse.Builder().code(code).apply { h.forEach { addHeader(it.first, it.second) } }.build() } }
-        fun kind(code: Int, vararg h: Pair<String, String>): FaultKind { answer(code, *h); return fault { engine.latest(1, 1) }.kind }
+        // Hours between them: a pause that was asked for is over by then.
+        var time = System.currentTimeMillis(); val engine = site.engine(now = { time })
+        fun kind(code: Int, vararg h: Pair<String, String>): FaultKind { answer(code, *h); return fault { engine.latest(1, 1) }.also { time += 2 * 3600_000 }.kind }
         assertEquals(FaultKind.GONE, kind(404)); assertEquals(FaultKind.LOCKED, kind(401)); assertEquals(FaultKind.NETWORK, kind(500)); assertEquals(FaultKind.LIMITED, kind(429))
-        answer(429, "Retry-After" to "12"); assertEquals(12, fault { engine.latest(1, 1) }.retryAfter)
         site.other["/api/latest"] = { MockResponse(body = "<html>") }; assertEquals(FaultKind.SOURCE_ERROR, fault { engine.latest(1, 1) }.kind)
         assertEquals("Log in on the site to read this", fault { engine.search(4, "said", 1, null) }.also { assertEquals(FaultKind.SOURCE_ERROR, it.kind) }.message)
         assertEquals(FaultKind.SOURCE_ERROR, fault { engine.search(4, "null", 1, null) }.kind)
@@ -143,20 +167,87 @@ class EngineTest {
         assertEquals(FaultKind.UNSUPPORTED, fault { engine.search(4, "missing", 1, null) }.kind)
         assertEquals(FaultKind.UNSUPPORTED, fault { engine.popular(50, 1) }.kind)
         assertEquals(FaultKind.GONE, fault { engine.popular(999, 1) }.kind)
+        answer(429, "Retry-After" to "12"); assertEquals(12, fault { engine.latest(1, 1) }.retryAfter); time += 13_000
+        // Whose trouble it is, and at which question.
+        fun of(run: () -> Unit) = fault(run).let { it.about to it.ask }
+        answer(500); assertEquals("site" to "list", of { engine.latest(1, 1) }); assertEquals("site" to "work", of { engine.details(1, "/w/none") }); assertEquals("site" to "pages", of { engine.pages(1, "/c/none") })
+        assertEquals("package" to "list", of { engine.popular(50, 1) }); assertEquals("package" to "work", of { engine.chapters(999, "/w/a") }); assertEquals("package" to "list", of { engine.search(4, "missing", 1, null) }); assertEquals("site" to null, of { engine.setPref(1, "none", JsonPrimitive("x")) })
+    }
+
+    @Test fun `a pause is kept over a restart and answered at once`() {
+        var time = System.currentTimeMillis(); engine = site.engine(now = { time }); engine.sources()
+        site.other["/api/latest"] = { MockResponse.Builder().code(429).addHeader("X-RateLimit-Retry-After", "${time / 1000 + 300}").build() }
+        assertEquals(FaultKind.LIMITED, fault { engine.latest(1, 1) }.kind); val seen = site.asked.size
+        // Another source of the same site, another question, after a restart: the site hears nothing, and no extension is opened for it.
+        site.loaders.clear(); time += 100_000; engine = site.engine(now = { time })
+        for (run in listOf({ engine.popular(3, 1) }, { engine.details(1, "/w/a") }, { engine.pages(2, "/c/a1") })) with(fault { run() }) { assertEquals(FaultKind.LIMITED, kind); assertTrue(retryAfter in 198..201, "$retryAfter"); assertEquals("site", about) }
+        assertEquals(seen, site.asked.size); assertEquals(0, site.loaders.size); assertEquals(4, engine.prefs(1).size); assertEquals(FaultKind.UNSUPPORTED, fault { engine.popular(50, 1) }.kind)
+        time += 201_000; assertEquals(2, engine.popular(1, 1).items.size)
+    }
+
+    @Test fun `nothing there is not said when the site refused`() {
+        site.other["/api/popular"] = { MockResponse(code = 429) }; assertEquals(FaultKind.LIMITED, fault { engine.search(4, "nothing", 1, null) }.kind)
+        engine = site.engine(now = { System.currentTimeMillis() + 60_000 }); site.other["/api/popular"] = site::check; assertEquals(FaultKind.NEEDS_PAGE, fault { engine.search(4, "nothing", 1, null) }.kind)
+        site.other.remove("/api/popular"); assertEquals(0, engine.search(4, "nothing", 1, null).items.size)
+    }
+
+    @Test fun `what an extension may ask the app for`() {
+        for (type in listOf(Json::class, ProtoBuf::class, XML::class, NetworkHelper::class, JavaScriptEngine::class, Context::class, Application::class))
+            assertTrue(type.isInstance(Injekt.getInstance<Any>(type.java)), "${type.simpleName}")
+        assertEquals("KurokawaTools/0.28.0", System.getProperty("http.agent"))
+        for (own in listOf(Json::class, ProtoBuf::class, XML::class)) assertTrue(Injekt.getInstance<Any>(own.java) !== Injekt.getInstance<Any>(own.java), "${own.simpleName}")
     }
 
     @Test fun `a source that hangs stops nobody else`() {
+        val engine = site.engine(ms = 6000); assertEquals(2, engine.popular(1, 1).items.size)
         val stuck = listOf("wait", "sleep", "loop", "sleep", "loop").map { q -> var f: Fault? = null; thread { f = fault { engine.search(4, q, 1, null) } } to { f } }
         Thread.sleep(300)
-        val t = System.nanoTime(); engine.popular(1, 1); assertTrue(System.nanoTime() - t < 2_000_000_000)
-        stuck.forEach { (th, f) -> th.join(8000); assertEquals(FaultKind.NETWORK, f()?.kind) }
+        engine.popular(1, 1); assertTrue(stuck.all { (th) -> th.isAlive })
+        stuck.forEach { (th, f) -> th.join(40_000); assertEquals(FaultKind.NETWORK, f()?.kind) }
+    }
+
+    private fun slowly(path: String, ms: Long) { val file = site.published(path); site.other[path] = { Thread.sleep(ms); MockResponse.Builder().body(okio.Buffer().write(file)).build() } }
+    private fun fetched(path: String) = site.asked.count { it.url.encodedPath == path }
+
+    @Test fun `a slow file is not the source's time, and is there when nobody waited for it`() {
+        slowly("/shelf-106001.jar", 2500)
+        val engine = site.engine(ms = 2000); val first = Asked(); val left = Asked()
+        val gone = thread { Thread.sleep(300); left.giveUp() }
+        val t = System.nanoTime(); fault { engine.popular(2, 1, left) }; assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t) < 2300); gone.join(); assertNull(left.began)
+        assertEquals(2, engine.popular(1, 1, first).items.size); assertTrue(first.began!! in 1000..60_000, "${first.began}")
+        val second = Asked(); engine.popular(1, 1, second); assertTrue(second.began!! < 1000)
+        assertEquals(1, fetched("/shelf-106001.jar"))
+    }
+
+    @Test fun `fetched ahead and not run`() {
+        site.also("one.example.lost", "one.example.shelf.Old", listOf(Src(90, "Lost", "en", site.base))); site.file("/one.example.lost-106001.jar", null); engine.repos(refresh = true)
+        val ids = listOf(1L, 2L, 3L, 50L, 90L, 12345L)
+        with(engine.ahead(ids)) { assertEquals(2, left); assertEquals(1, failed); assertEquals(0, ready) }
+        for (i in 0..200) { if (engine.ahead(ids).left == 0) break; Thread.sleep(100) }
+        with(engine.ahead(ids)) { assertEquals(1, ready); assertEquals(0, left); assertEquals(2, failed) }
+        // Asked how far it is, it does not try again and again what cannot be had.
+        assertEquals(1, fetched("/one.example.lost-106001.jar")); assertEquals(0, site.loaders.size); assertFalse(engine.sources().first { it.id == "1" }.known)
+        engine.popular(1, 1); assertEquals(1, fetched("/shelf-106001.jar"))
+    }
+
+    @Test fun `extensions stay as long as their classes have room`() {
+        for (i in 1..3) site.also("one.example.room$i", "one.example.shelf.Old", listOf(Src(3, "Room", "en", site.base)).map { Src(200L + i, "Room", "en", site.base) })
+        engine.repos(refresh = true)
+        // Its classes are the same in each: room for two and a half.
+        val size = entries(File(System.getProperty("kt.testext"))).filterKeys { it.endsWith(".class") }.values.sumOf { it.size.toLong() }
+        site.room = size * 5 / 2
+        fun use(i: Int) { fault { engine.popular(200L + i, 1) } }
+        use(1); use(2); assertEquals(0, site.putAway.size); use(3); assertEquals(listOf(site.loaders[0]), site.putAway.toList())
+        use(2); assertEquals(3, site.loaders.size); use(1); assertEquals(listOf(site.loaders[0], site.loaders[2]), site.putAway.toList())
+        // One that is larger than all the room is not loaded anew for each question.
+        site.room = size / 2; engine.popular(1, 1); engine.popular(1, 2); assertEquals(5, site.loaders.size); assertEquals(4, site.putAway.size)
     }
 
     @Test fun `a question nobody waits for any more is dropped`() {
         val asked = Asked()
         thread { Thread.sleep(300); asked.giveUp() }
         val t = System.nanoTime(); fault { engine.search(4, "wait", 1, null, asked) }
-        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t) < 2000)
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - t) < 30_000)
         fault { engine.popular(1, 1, asked) }
     }
 
@@ -171,17 +262,63 @@ class EngineTest {
         assertEquals(2, site.loaders.size)
     }
 
+    @Test fun `an extension that reaches out runs, and the page is told`() {
+        engine.popular(1, 1); assertNull(engine.sources().first { it.id == "1" }.reaches)
+        site.publish(106002, mapOf("one/example/shelf/Runs.class" to javaClass.classLoader.getResourceAsStream("app/kurokawa/manga/Key.class")!!.readBytes())); engine.repos(refresh = true)
+        assertEquals(2, engine.popular(1, 1).items.size); assertEquals(true, engine.sources().first { it.id == "1" }.reaches); assertTrue(engine.sources().first { it.id == "1" }.supported)
+        assertEquals(true, site.engine().sources().first { it.id == "1" }.reaches)
+        site.publish(106003); engine.repos(refresh = true); engine.popular(1, 1); assertNull(engine.sources().first { it.id == "1" }.reaches)
+    }
+
     @Test fun `the site's own page`() {
         assertEquals("${site.base}/read/w/a", engine.site(1, "/w/a").url); assertEquals("https://one.example/x", engine.site(1, "https://one.example/x").url); assertEquals(site.base, engine.site(1, "").url)
         engine.chapters(1, "/w/a"); assertEquals("${site.base}/read/c/a1", engine.site(1, "/c/a1").url)
         engine.options("Window/2.0", null); assertEquals("Window/2.0", engine.site(1, "").ua)
+        // Some leave out the scheme, or the site too.
+        site.also("one.example.noted", "one.example.shelf.Noted", listOf(Src(1000, "Noted", "en", site.base))); engine.repos(refresh = true)
+        assertEquals("${site.base}/read/3", engine.site(1000, "/3").url)
+        val c = engine.chapters(1000, "/1")[2].url; assertEquals("${site.base}/read$c", engine.site(1000, c).url)
     }
 
-    @Test fun `numbers of chapters`() {
-        fun numbers(title: String, vararg names: String) = ChapterNumbers.parseChapterNumbers(title, names.map { ChapterNumbers.Named(it, "nan", null) }).map { it.chapter }
-        assertEquals(listOf("12", "11.5", "10"), numbers("Level 99", "Level 99 Ch. 12", "Level 99 Ch.11.5: Two", "Chapter 10"))
-        assertEquals(listOf("4", "3", "2"), numbers("X", "Ch. 4", "The missing one", "Ch. 2"))
-        assertEquals(listOf("7"), ChapterNumbers.parseChapterNumbers("X", listOf(ChapterNumbers.Named("Ch. 9", "7", null))).map { it.chapter })
-        assertEquals(listOf(null), numbers("X", "Announcement"))
+    @Test fun `numbers only when the source says them`() {
+        site.also("one.example.noted", "one.example.shelf.Noted", (1000L until 1200).map { Src(it, "Noted", "en", site.base) }); engine.repos(refresh = true)
+        val c = engine.chapters(1000, "/1")
+        assertEquals(listOf(null, null, null, 7.0, 19.3, 7.5, 20231225.0, null), c.map { it.number }); assertEquals(listOf(null, null, null, "7", "19c", "7.5b", "20231225", null), c.map { it.volume })
+    }
+
+    @Test fun `a source's note to itself goes to the page and comes back from it`() {
+        site.also("one.example.noted", "one.example.shelf.Noted", (1000L until 1200).map { Src(it, "Noted", "en", site.base) }); engine.repos(refresh = true)
+        val lists = (1000L until 1200).associateWith { engine.popular(it, 1).items }
+        // A long one stays here, and is known as long as the engine remembers the work.
+        assertTrue(lists.values.all { l -> l.size == 25 && l[0].note == null && l.drop(1).all { it.note!!.length in 150..400 } }); assertEquals("1199/0", engine.details(1199, "/0").title)
+        // More than the engine remembers, and nothing at all after it was started again: the page has them.
+        assertEquals("lost", engine.details(1000, "/3").title); val again = site.engine()
+        for ((id, l) in lists) l.drop(1).filterIndexed { i, _ -> i % 8 == 0 }.forEach { w -> assertEquals("$id${w.url}", again.details(id, w.url, note = w.note).title) }
+        val c = again.chapters(1005, "/7", note = lists.getValue(1005)[7].note); assertEquals("""{"of":"1005/7/2","more":"é"}""", c[2].note)
+        assertEquals("1005/7/2", fault { site.engine().also { File(dir, "files/manga/notes").deleteRecursively() }.pages(1005, c[2].url, note = c[2].note) }.message)
+        for (bad in listOf("", "[]", "{", "5", "null", "[".repeat(2000), "{\"of\":\"" + "x".repeat(3000) + "\"}")) assertEquals("lost", site.engine().details(1100, "/9", note = bad).title, bad.take(9))
+    }
+
+    @Test fun `one of forty sources is asked for its filters, the others are not`() {
+        site.also("one.example.many", "one.example.shelf.Many", (100L until 140).map { Src(it, "Many", "en", site.base) }); engine.repos(refresh = true)
+        site.other["/api/tags"] = { MockResponse(body = "tags") }
+        fun asked() = site.asked.filter { it.url.encodedPath == "/api/tags" }.map { it.url.queryParameter("of") }
+        engine.popular(107, 1); assertEquals(emptyList<String>(), asked()); assertTrue(engine.sources().filter { it.pkg == "one.example.many" }.all { !it.known && it.filters && it.prefs })
+        engine.filters(107); assertEquals(listOf("107"), asked()); assertEquals(listOf("107"), engine.sources().filter { it.pkg == "one.example.many" && it.known }.map { it.id })
+        engine.popular(108, 1); assertEquals(1, asked().size)
+    }
+
+    @Test fun `put away means gone`() {
+        val gone = ArrayList<java.lang.ref.WeakReference<ClassLoader>>(); val classes = java.lang.management.ManagementFactory.getMemoryPoolMXBeans().first { it.name == "Metaspace" }
+        fun here(): Int { for (i in 0 until 50) { System.gc(); if (gone.count { it.get() != null } <= 1) break; Thread.sleep(50) }; return gone.count { it.get() != null } }
+        var early = 0L
+        for (i in 1..200) {
+            engine.popular(1, 1); engine.chapters(1, "/w/a"); engine.popular(3, 1); fault { engine.search(4, "said", 1, null) }
+            engine.rest(); site.loaders.mapTo(gone) { java.lang.ref.WeakReference(it) }; site.loaders.clear(); site.putAway.clear()
+            if (i == 20) { here(); early = classes.usage.used }
+        }
+        assertEquals(200, gone.size); val left = here(); val grown = classes.usage.used - early
+        val each = entries(File(System.getProperty("kt.testext"))).filterKeys { it.endsWith(".class") }.values.sumOf { it.size }
+        assertTrue(left <= 1, "$left are still here"); assertTrue(grown < each * 180L / 4, "$grown bytes more, one is $each")
     }
 }

@@ -68,6 +68,13 @@ class StoreTest {
         assertEquals(listOf("one-106005.jar"), here())
     }
 
+    @Test fun `a file that cannot be read is not one that is wrongly signed`() {
+        val e = publish(106005); store().ready(e); files.clear()
+        // (A folder of its name: a disk that fails, for a test.)
+        val f = File(dir, "extensions/a.b.one/one-106005.jar"); f.setWritable(true); f.delete(); f.mkdir()
+        assertEquals(FaultKind.NETWORK, kind { store().ready(e) }); assertTrue(f.exists())
+    }
+
     @Test fun `nothing unsigned is ever kept`() {
         assertEquals(FaultKind.UNTRUSTED, kind { store().ready(publish(106005, key = VerifierTest.theirs)) })
         assertEquals(FaultKind.UNTRUSTED, kind { store().ready(publish(106005, manifestCode = 106001)) })
@@ -100,9 +107,44 @@ class StoreTest {
         val e = VerifierTest.entry(VerifierTest.mine)
         assertEquals(Why.PHONE_ONLY, store().whyNot(e.copy(jar = null))); assertEquals(Why.LIB, store().whyNot(e.copy(lib = "1.7"))); assertNull(store().whyNot(e.copy(lib = "1.4")))
         val known = e.copy(pkg = "eu.kanade.tachiyomi.extension.ru.puremanga", repo = e.repo.copy(id = "keiyoushi"), code = 1)
-        assertEquals(Why.OWN_SOLVER, store().whyNot(known)); assertNull(store().whyNot(known.copy(code = Long.MAX_VALUE)))
+        assertEquals(Why.OWN_SOLVER, store().whyNot(known))
         val p = publish(106005)
         assertEquals(FaultKind.UNSUPPORTED, kind { store { Why.NEEDS_BROWSER }.ready(p) }); assertEquals(Why.NEEDS_BROWSER, store().whyNot(p))
+    }
+
+    @Test fun `one that is known to pass checks is refused from every repository, and with a higher number too`() {
+        val mine = publish(106005)
+        for (name in listOf("en.comix", "zh.baozimanhua", "all.mangafire")) for (repo in listOf("keiyoushi", "felipegfa", "own0a1b2c3d4e5f")) for (code in listOf(1L, 106999L, Long.MAX_VALUE)) {
+            val e = mine.copy(pkg = "eu.kanade.tachiyomi.extension.$name", repo = mine.repo.copy(id = repo), code = code)
+            assertEquals(Why.OWN_SOLVER, store().whyNot(e), "$name $repo $code"); assertEquals(FaultKind.OWN_SOLVER, kind { store().ready(e) })
+        }
+        assertEquals(0, web.requestCount)
+        assertNull(store().whyNot(mine.copy(pkg = "eu.kanade.tachiyomi.extension.en.comixextra")))
+        val listed = ExtensionStore::class.java.getResource("/manga-refused.json")!!.readText()
+        assertEquals(61, Regex("\"eu\\.kanade\\.tachiyomi\\.extension\\.").findAll(listed).count())
+    }
+
+    @Test fun `what is refused is the file that was looked at`() {
+        store().ready(publish(106005))
+        // New rules, no network: the old file is looked at again, and the new one is not blamed for it.
+        val next = publish(106006); files.clear()
+        newRules()
+        assertEquals(FaultKind.NETWORK, kind { store { Why.NEEDS_BROWSER }.ready(next) })
+        assertNull(store().whyNot(next)); assertEquals(Why.NEEDS_BROWSER, store().whyNot(next.copy(code = 106005)))
+    }
+
+    private fun newRules() = File(dir, "extensions/state.json").run { val had = readText(); val was = "\"rules\":${ExtensionStore.RULES}"; assertTrue(was in had); writeText(had.replace(was, "\"rules\":1")) }
+
+    @Test fun `a file that was found good is looked through once`() {
+        val looked = ArrayList<String>(); val check = { f: File -> looked += f.name; null }
+        val e = publish(106005)
+        assertFalse(store(check).isReady(e)); store(check).ready(e); assertEquals(listOf("one-106005.jar.part"), looked); assertTrue(store(check).isReady(e))
+        with(store(check).ready(e)) { assertEquals(listOf("a.b.one.One"), classes); assertEquals("1.6", lib); assertEquals(5000, bytes) }
+        assertEquals(1, looked.size)
+        // Another key, other rules: looked at again.
+        files.clear(); val other = e.copy(repo = e.repo.copy(key = VerifierTest.theirs.print))
+        assertFalse(store(check).isReady(other)); newRules(); assertFalse(store(check).isReady(e)); store(check).ready(e); assertEquals(2, looked.size)
+        assertEquals(FaultKind.NETWORK, kind { store(check).ready(other) }); assertEquals(2, looked.size); assertEquals(emptyList<String>(), here())
     }
 
     @Test fun `what was learned is kept`() {
