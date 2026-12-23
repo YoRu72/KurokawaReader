@@ -3,6 +3,8 @@
 // The fetched fonts together stay under the cache cap (fontDir.ts capMb, 500 MB by default): the least recently used
 // go first, and a font in use is never removed. One file is at most 40 MB. The same bytes are never kept twice.
 import { normFamily } from './normalise';
+import { matchScore } from './match';
+import { normName } from '../fontResolve';
 
 export const FILE_CAP = 40 << 20;
 export interface StoredFont { id: string; family: string; file: string; size: number; sha256: string; source: string; fetchedAt: number; lastUsed: number }
@@ -12,6 +14,8 @@ export interface StoreBackend {
   remove(id: string): Promise<void>;
   ids(): Promise<Set<string>>;
   names(): Promise<string[]>;
+  /** Those fonts, each with its names and a way to read it (none: an alias is never made). */
+  fonts?(): Promise<{ names: string[]; read(): Promise<Uint8Array | null> }[]>;
   read(): Promise<StoredFont[]>;
   write(v: StoredFont[]): Promise<void>;
 }
@@ -22,6 +26,10 @@ export function appBackend(): StoreBackend {
     remove: async (id) => { const F = await import('../fonts'); await F.removeFont(id); },
     ids: async () => { const F = await import('../fonts'); return new Set((await F.library()).map((x) => x.id)); },
     names: async () => { const F = await import('../fonts'); return [...(await F.library()).flatMap((x) => x.families), ...((await F.folderIndex().catch(() => null)) ?? []).flatMap((x) => x.families)]; },
+    fonts: async () => {
+      const F = await import('../fonts'); const FS = await import('../fontSources');
+      return [...(await F.library()).map((x) => ({ names: x.families, read: () => FS.fontBytes(`db:${x.id}`) })), ...((await F.folderIndex().catch(() => null)) ?? []).map((x) => ({ names: x.families, read: () => FS.fontBytes(`path:${x.path}`) }))];
+    },
     read: async () => { const { db } = await import('../../db'); return (await db.getMeta<StoredFont[]>(META)) ?? []; },
     write: async (v) => { const { db } = await import('../../db'); await db.setMeta(META, v); },
   };
@@ -32,8 +40,11 @@ export async function sha256(b: Uint8Array): Promise<string> {
 }
 
 export interface Store {
-  /** Whether the app already has the family (its stored fonts, the user's fonts folder), by normalised name. */
+  /** Whether the app already has a font of exactly this name (its stored fonts, the user's fonts folder), as the player
+   *  looks for it: a font only alike — «Foo Extra Bold» for «Foo» — is not found by a subtitle asking «Foo». */
   has(family: string): Promise<boolean>;
+  /** The fonts here that are the family under another name, the nearest name's only (index.ts makes the alias). */
+  near(family: string): Promise<{ score: number; files: Uint8Array[] }>;
   /** The files kept for the family; 'present' when every one was already kept, 'tooBig' when none fit. */
   save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
   /** The family's fonts marked as used now. */
@@ -51,7 +62,12 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
   const one = <T,>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn); chain = p.catch(() => undefined); return p; };
   const live = async (): Promise<StoredFont[]> => { const ids = await be.ids(); return (await be.read()).filter((x) => ids.has(x.id)); };
   return {
-    has: async (family) => { const n = normFamily(family); return !!n && (await be.names()).some((x) => normFamily(x) === n); },
+    has: async (family) => { const n = normName(family); return !!n && (await be.names()).some((x) => normName(x) === n); },
+    near: async (family) => {
+      let score = 0; let top: { read(): Promise<Uint8Array | null> }[] = [];
+      for (const f of (await be.fonts?.()) ?? []) { const s = Math.max(0, ...f.names.map((n) => matchScore(family, n))); if (!s || s < score) continue; if (s > score) { score = s; top = []; } top.push(f); }
+      const files: Uint8Array[] = []; for (const f of top.slice(0, 16)) { const b = await f.read().catch(() => null); if (b) files.push(b); } return { score, files };
+    },
     save: (files, note) => one(async () => {
       const list = await live(); const ids: string[] = []; let kept = 0, fit = 0;
       for (const f of files) {

@@ -12,6 +12,8 @@ export interface Keep { get(k: string): string | null; set(k: string, v: string)
 export const localKeep: Keep = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* full */ } } };
 
 export const GAP_MS = 1000;
+/** Requests on their way at once, all hosts together (a phone's own video keeps its share of the link). */
+export const AT_ONCE = 12;
 export const MISS_MS = 24 * 3600_000;
 export const PAUSE_MS = 24 * 3600_000;
 const CACHE = 'kt.fontNet.cache';
@@ -58,11 +60,13 @@ export function makeQueue(clock: Clock = realClock, keep: Keep = localKeep): Que
   };
   /** (The next request's second counted from when this one ended too: a slow answer never brings two closer.) */
   const done = (host: string): void => { last.set(host, Math.max(last.get(host) ?? 0, clock.now())); };
+  let flying = 0; const waiting: (() => void)[] = [];
+  const fly = async <T,>(fn: () => Promise<T>): Promise<T> => { while (flying >= AT_ONCE) await new Promise<void>((r) => { waiting.push(r); }); flying++; try { return await fn(); } finally { flying--; waiting.shift()?.(); } };
   const q: Queue = {
     log,
     gate: (net) => ({
-      text: async (url) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await net.text(url); } finally { done(h); } },
-      bytes: async (url, max) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await net.bytes(url, max); } finally { done(h); } },
+      text: async (url) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await fly(() => net.text(url)); } finally { done(h); } },
+      bytes: async (url, max, part) => { const h = hostOf(url); await turn(h); log.push({ host: h, at: clock.now(), url }); try { return await fly(() => net.bytes(url, max, part)); } finally { done(h); } },
     }),
     job: <T,>(key: string, fn: () => Promise<T>): Promise<T> => {
       const had = jobs.get(key); if (had) return had as Promise<T>;
