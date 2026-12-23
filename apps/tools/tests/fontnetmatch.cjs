@@ -39,7 +39,7 @@ function zip(files) {
 (async () => {
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
   global.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }; global.dispatchEvent = () => true;
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from './normalise'; export * as Mt from './match'; export * as Sd from './steady'; export * as Fx from './fetcher'; export * as St from './store'; export * as Sx from './stats'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Nm from './normalise'; export * as Mt from './match'; export * as Sd from './steady'; export * as Fx from './fetcher'; export * as St from './store'; export * as Sx from './stats'; export { familyNames } from '../fonts'; export { libassNames } from '../fontSet'; export { drawnBytes } from '../fontSources';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
 
   // ---- 1. the table: asked, offered, what it is ('same': taken; 'maybe': only when the file has the subtitle's own
@@ -88,6 +88,11 @@ function zip(files) {
   setup([src('a')]); put(makeFont('ACS  Velorr')); r = await M.ensureFonts(['ACS Velorr', 'ACS Velorr Extra Bold']);
   ok('two names of one family are two rows: a weight not here is looked for, else drawn in the family\'s own face', asked.some((x) => /Extra Bold/.test(x)) && drawn('ACS Velorr Extra Bold') && M.stateOf('ACS Velorr Extra Bold').state === 'present', [r, asked]);
   setup([src('a')]); put(makeFont('AZ Velor')); r = await M.ensureFonts(['ACS Velorr']); ok('another foundry\'s font of a like name: not taken', !drawn('ACS Velorr') && r['ACS Velorr'] !== 'present', r);
+
+  // (Found by its typographic family alone — a name libass does not look at: a copy under the name asked; else as it is.)
+  const ref = (b) => `url:data:font/ttf;base64,${b.toString('base64')}`;
+  const d16 = await M.drawnBytes(ref(makeFont('Wide Made Up', { own: 'Wide Made Up Heavy' })), 'Wide Made Up'), d1 = await M.drawnBytes(ref(makeFont('Wide Made Up')), '@wide made up');
+  ok('a font whose own family is «… Heavy», asked by its family: every drawer gets it under the name asked; one that has the name is handed as it is', d16.renamed && M.libassNames(d16.bytes).includes('Wide Made Up') && !d1.renamed, [d16?.renamed, d1?.renamed]);
 
   // ---- 3. a source's check
   const AR = ['latin', 'arabic']; const ass = (f, text) => `[V4+ Styles]\nFormat: Name, Fontname\nStyle: D,${f}\n[Events]\nFormat: Style, Text\nDialogue: D,${text}\n`;
