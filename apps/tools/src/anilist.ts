@@ -369,9 +369,12 @@ function keepEntry(id: number, entry: AlEntry | undefined): void {
   const put = (d: { at: number; v: Anime; u?: number }) => { const e = { ...d, v: { ...d.v, entry }, u: uidNow() }; mediaMem.set(id, e); void db.setMeta(`alm:${id}`, e).catch(() => undefined); };
   const m = mediaMem.get(id); if (m) put(m); else void db.getMeta<{ at: number; v: Anime; u?: number }>(`alm:${id}`).then((d) => { if (d?.v && !mediaMem.has(id)) put(d); }).catch(() => undefined);
 }
-/** The list told another entry than the kept page has: the page is still shown at once the next time, and asked for again. */
-export function forgetMedia(id: number): void {
-  const old = (d: { at: number; v: Anime; u?: number }): void => { const e = { ...d, at: 0 }; mediaMem.set(id, e); void db.setMeta(`alm:${id}`, e).catch(() => undefined); };
+/** The list told another entry than the kept page has: the page is still shown at once the next time, and asked for again.
+ *  `told`: the entry the list has now (null: none) — a page that says the same is left as it is. */
+export function forgetMedia(id: number, told?: { status: AlStatus; progress: number; score?: number } | null): void {
+  const old = (d: { at: number; v: Anime; u?: number }): void => {
+    const had = d.v.entry; if (told !== undefined && (told ? had?.status === told.status && had.progress === told.progress && (had.score ?? 0) === (told.score ?? 0) : !had)) return;
+    const e = { ...d, at: 0 }; mediaMem.set(id, e); void db.setMeta(`alm:${id}`, e).catch(() => undefined); };
   const m = mediaMem.get(id); if (m) old(m); else void db.getMeta<{ at: number; v: Anime; u?: number }>(`alm:${id}`).then((d) => { if (d?.v && !mediaMem.has(id)) old(d); }).catch(() => undefined);
 }
 /** An answer asked for before the entry was changed here still has the old one: the changed one is put in it. */
