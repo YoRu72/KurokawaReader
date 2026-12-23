@@ -132,7 +132,7 @@ class RepoTest {
         // Back in the list, it is as before; a file that was exchanged meanwhile is not used, and no other is fetched.
         site.also(tin, "one.example.shelf.Noted", listOf(Src(1000, "Tin", "en", site.base))); engine.repos(refresh = true); assertNull(engine.of("1000")!!.left)
         site.drop(tin); engine.repos(refresh = true); engine.rest()
-        File(dir, "files/manga/extensions/$tin").listFiles()!!.single().let { it.writeBytes(it.readBytes().also { b -> b[b.size / 2] = (b[b.size / 2] + 1).toByte() }) }
+        File(dir, "files/manga/extensions/$tin").listFiles()!!.single().let { it.setWritable(true); it.writeBytes(it.readBytes().also { b -> b[b.size / 2] = (b[b.size / 2] + 1).toByte() }) }
         fault { engine.filters(1000) }; assertNull(engine.of("1000"))
     }
 

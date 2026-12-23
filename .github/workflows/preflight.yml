@@ -289,6 +289,31 @@ jobs:
       - name: Scene engine (wasm)
         if: matrix.app == 'tools' && needs.plan.outputs.quick != 'true' && hashFiles('.github/actions/scene-wasm/action.yml') != ''
         uses: ./.github/actions/scene-wasm
+      # (The same ffmpeg and mpv as the release's tests: without them about fifty tests of the player, the clips and the GIF section
+      # say that they skipped, and a fault of theirs is only seen once the release runs.)
+      - name: ffmpeg for the tests (the app's ffmpeg-static)
+        if: matrix.app == 'tools' && needs.plan.outputs.quick != 'true'
+        working-directory: apps/tools
+        shell: bash
+        run: |
+          V=$(node -p "require('./desktop/package.json').devDependencies['ffmpeg-static']")
+          D="$RUNNER_TEMP/ffmpeg-static"; mkdir -p "$D"
+          for i in 1 2 3; do (cd "$D" && npm install --no-save --no-package-lock "ffmpeg-static@$V") && break; [ $i = 3 ] && exit 1; echo "ffmpeg-static install failed; again in 20 s"; sleep 20; done
+          B="$D/node_modules/ffmpeg-static"; test -x "$B/ffmpeg"
+          "$B/ffmpeg" -hide_banner -encoders | grep -q libvpx
+          "$B/ffmpeg" -hide_banner -bsfs | grep -q noise
+          # (ffprobe: the package has none, and with ffmpeg on PATH the tests that read a file with it now run —
+          # transcode.cjs and player.cjs failed on ENOENT in 0.21.0's first release run. The runner's own; the
+          # package's ffmpeg stays first on PATH.)
+          command -v ffprobe >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          ffprobe -hide_banner -version | head -n 1
+          echo "$B" >> "$GITHUB_PATH"; "$B/ffmpeg" -hide_banner -version | head -n 1
+      - name: mpv for tests/mpvreal.cjs
+        if: matrix.app == 'tools' && needs.plan.outputs.quick != 'true'
+        shell: bash
+        run: |
+          command -v mpv >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends mpv; } || echo "mpv not installed (tests/mpvreal.cjs will skip)"
+          mpv --version 2>/dev/null | head -n 1 || true
       # (Reader's smoke test reads fixtures that scripts/make-fixtures.py makes: Python modules the runner does not have.)
       - name: Python modules for the fixtures
         if: matrix.app == 'reader'
@@ -301,6 +326,7 @@ jobs:
           DIFF_NOTE: ${{ needs.plan.outputs.diff_note }}
           ONLY: ${{ inputs.only }}
           # (With the scene engine in the checkout a missing wasm is a failure here, as in the release, not a quiet fallback.)
+          KT_REQUIRE_FFMPEG: ${{ matrix.app == 'tools' && needs.plan.outputs.quick != 'true' && '1' || '' }}
           KT_SCENE_REQUIRED: ${{ matrix.app == 'tools' && needs.plan.outputs.quick != 'true' && hashFiles('.github/actions/scene-wasm/action.yml') != '' && '1' || '' }}
         run: |
           git fetch --no-tags origin main || true
