@@ -1017,7 +1017,7 @@ export const REPO_SOURCES: IndexSourceDef[] = [
   repo('m150', 'github.com/MacPaw/Fixel', ['latin', 'cyrillic'], 'latin', 'Fixel Display', [
     ['MacPaw/Fixel', '514fd02ea7d70668ed3dd09fb2674ba6f70d61ee', [
       ['Fixel Display', 'fonts/ttf/FixelDisplay-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
-      ['Fixel', 'fonts/ttf/FixelText-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Fixel Text', 'fonts/ttf/FixelText-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
     ]],
   ]),
   repo('m151', 'github.com/indestructible-type', ['latin', 'cyrillic'], 'latin', 'Jost*', [
@@ -1033,7 +1033,7 @@ export const REPO_SOURCES: IndexSourceDef[] = [
   ]),
   repo('m152', 'github.com/antijingoist/opendyslexic', ['latin'], 'latin', 'OpenDyslexic', [
     ['antijingoist/opendyslexic', '1824da5c0e41dc3e13ffc7f3a636dcaf695d61b7', [
-      ['OpenDyslexic', 'compiled/*ic.otf', 'OpenDyslexic-Ital:400 opendyslex:800 OpenDyslexic-BoldItal:800i'],
+      ['OpenDyslexic', 'compiled/OpenDyslexic-*.otf', 'Regular:400 Bold:700 BoldItalic:700i'],
     ]],
   ]),
   repo('m153', 'github.com/cormullion/juliamono', ['latin', 'greek', 'cyrillic'], 'latin', 'JuliaMono', [
@@ -1053,7 +1053,7 @@ export const REPO_SOURCES: IndexSourceDef[] = [
     ['iaolo/iA-Fonts', 'c6588670c71e9ac628acc27b72cde4bf12726b7f', [
       ['iA Writer Duo S', 'iA Writer Duo/Static/iAWriterDuoS-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
       ['iA Writer Mono S', 'iA Writer Mono/Static/iAWriterMonoS-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
-      ['iA Writer Quattro S', 'iA Writer Quattro/Static/iAWriterQuattroS-*.ttf', 'Bold:400 Italic:400i'],
+      ['iA Writer Quattro S', 'iA Writer Quattro/Static/iAWriterQuattroS-*.ttf', 'Regular:400 Italic:400i'],
     ]],
   ]),
   repo('m156', 'github.com/madmalik/mononoki', ['latin', 'cyrillic'], 'latin', 'mononoki', [
@@ -1106,9 +1106,9 @@ export const REPO_SOURCES: IndexSourceDef[] = [
   ]),
   repo('m164', 'github.com/RedHatOfficial/RedHatFont', ['latin'], 'latin', 'Red Hat Mono', [
     ['RedHatOfficial/RedHatFont', '6bb1048a6402b0076ea04f42951ec66263cd1437', [
-      ['Red Hat Mono', 'fonts/Mono/RedHatMono/ttf/RedHatMono-*.ttf', 'Light:300 Italic:400 Medium:565 SemiBold:632 Bold:700 BoldItalic:700i'],
-      ['Red Hat Display', 'fonts/Proportional/RedHatDisplay/ttf/RedHatDisplay-*.ttf', 'Light:300 Italic:400 Medium:596 SemiBold:707 Bold:799 BoldItalic:799i ExtraBold:849 Black:900'],
-      ['Red Hat', 'fonts/Proportional/RedHatText/ttf/RedHatText-*.ttf', 'Light:300 Italic:400 Medium:565 SemiBold:632 Bold:700 BoldItalic:700i'],
+      ['Red Hat Mono', 'fonts/Mono/RedHatMono/ttf/RedHatMono-*.ttf', 'Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 BoldItalic:700i'],
+      ['Red Hat Display', 'fonts/Proportional/RedHatDisplay/ttf/RedHatDisplay-*.ttf', 'Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 BoldItalic:700i ExtraBold:800 Black:900'],
+      ['Red Hat Text', 'fonts/Proportional/RedHatText/ttf/RedHatText-*.ttf', 'Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 BoldItalic:700i'],
     ]],
   ]),
   repo('m165', 'github.com/kreativekorp/open-relay', ['latin', 'other'], 'other', 'Alco Sans', [
@@ -1164,7 +1164,7 @@ export const REPO_SOURCES: IndexSourceDef[] = [
       ['IBM 3270 Semi-Condensed', '3270/3270SemiCondensed-Regular.ttf*', ':400'],
       ['Anonymous Pro for Powerline|Anonymice Powerline', 'AnonymousPro/Anonymice Powerline*.ttf', ':400 ~Italic:400i ~Bold:700 ~Bold~Italic:700i'],
       ['Arimo for Powerline', 'Arimo/Arimo *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
-      ['CPMono_v07|CPMono_v07 Plain', 'CPMono/CPMono_v07 *.otf', 'ExtraLight:302 Light:303 Plain:305 Bold:307 Black:309'],
+      ['CPMono_v07|CPMono_v07 Plain', 'CPMono/CPMono_v07 Plain.otf*', ':400'],
       ['Cousine for Powerline', 'Cousine/Cousine *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
       ['DejaVu Sans Mono for Powerline', 'DejaVuSansMono/DejaVu Sans Mono *for Powerline.ttf', ':400 Oblique~:400i Bold~:700 Bold~Oblique~:700i'],
       ['Droid Sans Mono for Powerline', 'DroidSansMono/Droid Sans Mono for Powerline.otf*', ':400'],

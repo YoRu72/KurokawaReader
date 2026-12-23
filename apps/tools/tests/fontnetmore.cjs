@@ -201,6 +201,9 @@ function makeZip(entries) {
   const odd = tables.flatMap((d) => d.direct(d.sample).files).filter((f) => !/^\/[\w.-]+\/[\w.-]+\/[0-9a-f]{40}\/[^?#]+\.(ttf|otf)$/.test(f)); ok('…every address a font file at a fixed commit', !odd.length, odd.slice(0, 4));
   const plexes = tables.find((d) => d.direct('IBM Plex Sans')); const at = (n) => plexes.direct(n).files.map((f) => f.split('-').pop().replace(/\.\w+$/, '')).join();
   ok('…a plain name: upright and bold with their slanted faces; a weight named: that one', at('IBM Plex Sans') === 'Regular,Bold,Italic,BoldItalic' && at('IBM Plex Sans SemiBold') === 'SemiBold,SemiBoldItalic', [at('IBM Plex Sans'), at('IBM Plex Sans SemiBold')]);
+  // (A plain name never brings a slanted or a bold face as its first — a table once left out the regular one —, and no two files claim one place.)
+  const first = tables.flatMap((d) => d.direct(d.sample).files.slice(0, 1).map((f) => decodeURIComponent(f.split('/').pop()))).concat(['Red Hat Text', 'Red Hat Display', 'iA Writer Quattro S', 'CPMono_v07', 'OpenDyslexic'].map((n) => tables.map((d) => d.direct(n)).find(Boolean).files[0].split('/').pop()));
+  ok('…the first face of a plain name is an upright, regular one', !first.some((f) => /ital|obliq|bold|black|light|thin/i.test(f)), first.filter((f) => /ital|obliq|bold|black|light|thin/i.test(f)));
   // ---- every source's sample (the settings' test) asks it something — a test that asks nothing would say «answers»
   const mute = M.Defs.SOURCES.filter((d) => d.kind === 'index' && !d.direct?.(d.sample || '') && d.first(d.sample || '') === null).map((d) => d.id);
   ok('every source has a sample family that it is asked for', M.Defs.SOURCES.every((d) => d.sample) && !mute.length, { mute, none: M.Defs.SOURCES.filter((d) => !d.sample).map((d) => d.id) });
