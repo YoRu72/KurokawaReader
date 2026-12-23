@@ -311,7 +311,8 @@ export function subtitlesPart(c: SubsCtx) {
         // (Under the name asked: a file mpv's libass would not find by it gets a renamed copy, the ones already in its folder too.)
         const d = await FS.drawnBytes(ref, pick.asked).catch(() => null); const there = (!!dir && ref.startsWith(`path:${dir}/`)) || (!!lib && ref.startsWith(`path:${lib}/`));
         if (!d) continue; if (!d.renamed && there) { SF.mpvThere(at); continue; }
-        const name = `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`; need.push({ ref: d.renamed ? at : ref, at, name: d.renamed ? SF.aliasFile(k, i) : name, bytes: () => Promise.resolve(d.bytes) });
+        // (A name with other letters gets the marked file name: two Arabic names would both be «sub-_», one over the other.)
+        const name = /^[\x20-\x7e]+$/.test(k) ? `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf` : SF.aliasFile(k, i); need.push({ ref: d.renamed ? at : ref, at, name: d.renamed ? SF.aliasFile(k, i) : name, bytes: () => Promise.resolve(d.bytes) });
       }
     }
     if (c.gone()) return;
