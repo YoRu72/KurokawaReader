@@ -37,6 +37,10 @@ on:
         description: 'Quick preflight (build, tsc, budgets, parity, the tests the diff touches)'
         type: boolean
         default: false
+      only:
+        description: 'Only these tests (names with commas, no .cjs): a check of a few; never counts as a full run'
+        type: string
+        default: ''
       compile:
         description: 'Also compile the Android and Tauri sides (slow: the Tauri checks build the Windows shell)'
         type: boolean
@@ -77,7 +81,7 @@ permissions:
 
 # (A silent push — not work-*, no «[full]» — gets a group of its own, so it never cancels a full run of its branch in progress.)
 concurrency:
-  group: preflight-${{ github.ref }}-${{ inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
+  group: preflight-${{ github.ref }}-${{ inputs.only && format('only-{0}', github.run_id) || inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
   cancel-in-progress: true
 
 jobs:
@@ -207,6 +211,7 @@ jobs:
           QUICK: ${{ steps.p.outputs.quick }}
           DIFF_FROM: ${{ steps.p.outputs.diff_from }}
           DIFF_NOTE: ${{ steps.p.outputs.diff_note }}
+          ONLY: ${{ inputs.only }}
           # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here; the Tools
           # Tauri check is three Windows machines that start together — build, self-test, installer —, and the Windows drive
           # starts with them too, waiting for the build's program)
@@ -219,6 +224,7 @@ jobs:
             if [ "$app" = tools ]; then on=$TOOLS; else on=$READER; fi
             [ "$on" = true ] || continue
             args=("$app" --list)
+            if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
             if [ "$QUICK" = true ]; then args+=(--quick); if [ -n "$DIFF_FROM" ]; then args+=(--diff-from "$DIFF_FROM"); fi; args+=(--diff-note "$DIFF_NOTE"); fi
             node scripts/preflight.mjs "${args[@]}" > "$RUNNER_TEMP/list-$app.json" || echo '{}' > "$RUNNER_TEMP/list-$app.json"
             files+=("$RUNNER_TEMP/list-$app.json")
@@ -236,7 +242,7 @@ jobs:
           fi
           echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
           echo "any=$([ -n "$apps" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "full_apps=$([ "$QUICK" = true ] && echo none || echo "${apps:-none}")" >> "$GITHUB_OUTPUT"
+          echo "full_apps=$({ [ "$QUICK" = true ] || [ -n "$ONLY" ]; } && echo none || echo "${apps:-none}")" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT" | grep -E '^(matrix|any|full_apps)='
 
   preflight:
@@ -284,13 +290,14 @@ jobs:
           QUICK: ${{ needs.plan.outputs.quick == 'true' && '--quick' || '' }}
           DIFF_FROM: ${{ needs.plan.outputs.quick == 'true' && needs.plan.outputs.diff_from || '' }}
           DIFF_NOTE: ${{ needs.plan.outputs.diff_note }}
+          ONLY: ${{ inputs.only }}
           # (With the scene engine in the checkout a missing wasm is a failure here, as in the release, not a quiet fallback.)
           KT_SCENE_REQUIRED: ${{ matrix.app == 'tools' && needs.plan.outputs.quick != 'true' && hashFiles('.github/actions/scene-wasm/action.yml') != '' && '1' || '' }}
         run: |
           git fetch --no-tags origin main || true
           # (Pictures a few tests can save for a look afterwards, e.g. the Hydro wallpaper: kept in the artifact «logs-…».)
           export KT_SHOTS="$RUNNER_TEMP/shots" KR_SHOTS="$RUNNER_TEMP/shots"; mkdir -p "$KT_SHOTS" "$RUNNER_TEMP/pf-json" "$RUNNER_TEMP/preflight-logs"
-          extra=(--diff-note "$DIFF_NOTE"); if [ -n "$DIFF_FROM" ]; then extra+=(--diff-from "$DIFF_FROM"); fi
+          extra=(--diff-note "$DIFF_NOTE"); if [ -n "$ONLY" ]; then extra+=(--only "$ONLY"); fi; if [ -n "$DIFF_FROM" ]; then extra+=(--diff-from "$DIFF_FROM"); fi
           set +e
           node scripts/preflight.mjs ${{ matrix.app }} $QUICK --shard ${{ matrix.shard }}/${{ matrix.of }} "${extra[@]}" --retry --json "$RUNNER_TEMP/pf-json/preflight-${{ matrix.app }}-${{ matrix.shard }}.json" --logs-dir "$RUNNER_TEMP/preflight-logs" 2>&1 | tee "$RUNNER_TEMP/preflight.txt"
           code=${PIPESTATUS[0]}
