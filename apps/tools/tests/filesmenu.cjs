@@ -130,7 +130,7 @@ async function phoneSuite(browser, port, z, lang) {
   // ---- the drawer
   await p.click('.topbar [data-icon="menu"]'); await p.waitForSelector('.files-drawer'); await p.waitForTimeout(350);
   const dl = await p.$$eval('.files-drawer .files-drawer-label', (e) => e.map((x) => x.textContent.toLowerCase()));
-  ok(L('Drawer groups: Storages, Favourites, Recent folders, Collections'), JSON.stringify(dl.slice(0, 4)) === JSON.stringify([S.filesStorages, S.fmFav, S.fmRecentFolders, S.filesCollections].map((x) => x.toLowerCase())), dl);
+  ok(L('Drawer groups: the start page (no name), Storages, Favourites, Recent folders, Collections'), dl[0] === '' && (await p.$$eval('.files-drawer .files-drawer-section:first-child .files-drawer-row .name', (e, home) => e[0]?.textContent === home, S.filesHome)) && JSON.stringify(dl.slice(1, 5)) === JSON.stringify([S.filesStorages, S.fmFav, S.fmRecentFolders, S.filesCollections].map((x) => x.toLowerCase())), dl);
   const cur = await p.$$eval('.files-drawer .files-drawer-row.on', (e) => e.map((x) => x.textContent));
   ok(L('The current place is marked'), cur.length >= 1 && cur.some((x) => x.includes('Kurokawa')), cur);
   const bars = await p.$$eval('.files-drawer .files-usage-bar', (e) => e.map((x) => [x.classList.contains('full'), getComputedStyle(x.querySelector('i')).backgroundColor]));
@@ -138,7 +138,7 @@ async function phoneSuite(browser, port, z, lang) {
   const rec = await ls('kt.files.recent');
   ok(L('Recent folders: bounded to 8, the current folder first'), rec.length === 8 && rec[0] === K, rec);
   if (lang === 'ar') await p.screenshot({ path: OUT + 'F6-drawer-ar-light.png' });
-  const bmNames = () => p.$$eval('.files-drawer .files-drawer-section:nth-child(2) .files-drawer-row .name', (e) => e.map((x) => x.textContent));
+  const bmNames = () => p.$$eval('.files-drawer .files-drawer-section', (e, fav) => [...(e.find((x) => x.querySelector('.files-drawer-label')?.textContent === fav)?.querySelectorAll('.files-drawer-row .name') ?? [])].map((x) => x.textContent), S.fmFav);
   const b0 = await bmNames();
   await p.locator('.files-drawer .files-drawer-row:has(.name:text-is("Alpha")) .icon-btn').click(); await p.waitForSelector(`.sheet:has-text("${S.fmMoveDown}")`);
   await p.click(`.sheet .dest-row:has-text("${S.fmMoveDown}")`); await p.waitForTimeout(500);

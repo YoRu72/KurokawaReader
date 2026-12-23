@@ -334,11 +334,12 @@ async function verify(browser, port, z, lang) {
     ok(L('Cancel: nothing at the destination, the original is in place, the stage is removed'), !(await treeHas(p, SD + '/Song.mp3')) && (await treeHas(p, K + '/Song.mp3')) && !(await p.evaluate(() => [...window.__tree.keys()].some((k) => k.includes('.kurokawa-extract-v-')))), await p.evaluate(() => [...window.__tree.keys()].filter((k) => /Song|extract/.test(k))));
     ok(L('Cancel: the move stays on the clipboard (cut)'), (await p.locator('.files-clip-paste').count()) === 1);
     await p.close(); }
-  // ---- a move on one storage is a rename: nothing to check, and it says so
+  // ---- a move on one storage is a rename: nothing to check, and it can be undone
   { const { p } = await mk();
     await pasteTo(p, ['Song.mp3'], 'move', P + '/Music'); await p.waitForTimeout(900);
     const c = await calls(p); ok(L(`same storage: a plain move, no stage, nothing summed (${c})`), c.length === 1 && /^move:Song.mp3>/.test(c[0]) && !/kurokawa/.test(c[0]) && (await p.evaluate(() => window.__hashed.length)) === 0, c);
-    ok(L('same storage: the message says nothing was copied'), /nothing was copied|لم يُنسخ شيء/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent)); await p.close(); }
+{ const said = await p.evaluate(() => { const e = document.querySelector('.undo-snack'); return e && { text: e.textContent, act: !!e.querySelector('.toast-act') }; });
+      ok(L('same storage: the message says it moved, with Undo, and claims no comparison'), !!said && said.act && /^(Moved: 1|تم النقل، العدد: 1)/.test(said.text) && !(await p.evaluate(() => [...document.querySelectorAll('.toast')].some((e) => /match|checked|تطابق|فحص/i.test(e.textContent)))), said); } await p.close(); }
   // ---- a folder: every file inside summed
   { const { p } = await mk();
     await pasteTo(p, ['Sub'], 'copy', SD); await p.waitForTimeout(1800);
