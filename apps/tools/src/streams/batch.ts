@@ -65,7 +65,7 @@ export function noteSource(parentId: string, at: { season?: number; episode?: nu
   if (!s.batch && !same && was?.batch && at.episode !== undefined && !covers(parentId, was, at.season, at.episode)) return;
   if (!s.hash) { if (was) write(parentId, { ...was, batch: false, at: Date.now() }); return; }
   // (The same torrent again — its next episode, named after another file —: what is known of it stays.)
-  write(parentId, { ...s, ...(same ? { title: was.batch && (packName(was.title) || !packName(s.title)) ? was.title : s.title, batch: was.batch || s.batch, link: s.link || was.link, ...(was.eps ? { eps: was.eps } : {}) } : {}), ...(at.season === undefined || parentId.startsWith('anime:') ? {} : { season: at.season }), at: Date.now() });
+  write(parentId, { ...s, ...(same ? { title: was.batch && !packName(s.title) ? was.title : s.title, batch: was.batch || s.batch, link: s.link || was.link, ...(was.eps ? { eps: was.eps } : {}) } : {}), ...(at.season === undefined || parentId.startsWith('anime:') ? {} : { season: at.season }), at: Date.now() });
 }
 /** The pack a stream comes from, by name. (An add-on's stream is named after its file; the pack's own name is a line of
  *  its text.) */
@@ -90,7 +90,9 @@ export function noteFiles(parentId: string, hash: string | undefined, videos: nu
  *  episodes its videos hold. */
 export function noteDownload(parentId: string, x: Task, now: { season?: number; episode?: number }, eps: { season?: number; episode: number }[]): void {
   const hash = (x.infoHash ?? x.meta?.hash ?? /btih:([a-f0-9]{40})/i.exec(x.source.magnet ?? '')?.[1] ?? '').toLowerCase(); if (x.kind !== 'torrent' || !hash || now.episode === undefined || eps.length < 2) return;
-  noteSource(parentId, now, { title: x.name, hash, link: x.source.magnet ?? '', provider: x.meta?.provider ?? '', batch: true });
+  // (Known already by the name its source gave it: that one stays, not the download's folder.)
+  const was = lastSource(parentId); const name = was?.batch && was.hash === hash && packName(was.title) ? was.title : x.name;
+  noteSource(parentId, now, { title: name, hash, link: x.source.magnet ?? '', provider: x.meta?.provider ?? '', batch: true });
   noteFiles(parentId, hash, eps.length, eps, now);
 }
 /** The batch as a release, no file named: the episode's own is found in it. */
