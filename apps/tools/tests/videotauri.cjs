@@ -205,6 +205,8 @@ async function partTwo() {
   const br = await chromium.launch(); const p = await br.newPage({ viewport: { width: 420, height: 860 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
   try {
+    // (With the Video add-on: without it a video link brings the way to it, not the qualities.)
+    await p.addInitScript(() => { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['video', 'player'] })); });
     await p.addInitScript(pretendIpc); await p.addInitScript(BRIDGE);
     await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
     await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
@@ -248,7 +250,7 @@ async function partThree() {
   try {
     for (const lang of ['en', 'ar']) {
       const p = await br.newPage({ viewport: { width: 420, height: 860 } }); p.on('pageerror', (e) => errors.push(e.message));
-      await p.addInitScript(() => { window.__jsMissing = true; }); await p.addInitScript(pretendIpc); await p.addInitScript((l) => { localStorage.setItem('kr.lang', l); }, lang); await p.addInitScript(BRIDGE);
+      await p.addInitScript(() => { window.__jsMissing = true; }); await p.addInitScript(pretendIpc); await p.addInitScript((l) => { localStorage.setItem('kr.lang', l); if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['video', 'player'] })); }, lang); await p.addInitScript(BRIDGE);
       await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
       await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
       const offer = await p.waitForSelector('.sheet[data-jsruntime="offer"]', { timeout: 8000 }).then(() => true, () => false);
