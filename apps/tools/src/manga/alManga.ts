@@ -145,8 +145,11 @@ const sameDate = (a?: AlDate, b?: AlDate): boolean => (['year', 'month', 'day'] 
 /** What is still to be written of a kept change, over the entry as AniList has it now. What was read elsewhere since is
  *  never undone: chapters and volumes only go up — down only when he lowered them himself and nobody changed them since —,
  *  and any other field changed there in the meantime stays as it is there. Null: nothing is left to write. */
-export function mergeChange(now: AlMangaEntry | null, p: Pick<PendingChange, 'change' | 'was'>): EntryChange | null {
-  const { change: c, was } = p; if (!now) return c.status ? c : { status: 'CURRENT', ...c };
+export function mergeChange(now: AlMangaEntry | null, p: Pick<PendingChange, 'change' | 'was'> & { at?: number }): EntryChange | null {
+  const { change: c, was } = p; const d = new Date(p.at ?? Date.now()), day: AlDate = { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+  if (!now) return c.status ? c : { status: 'CURRENT', ...(was && !Object.keys(was).length ? { startedAt: day } : {}), ...c };
+  // (Read, while it was only planned.)
+  const begun = c.status === undefined && now.status === 'PLANNING' && (c.progress ?? 0) > now.progress;
   const out: EntryChange = {}; let ahead = false;
   for (const k of ['progress', 'volumes', 'repeat'] as const) {
     const want = c[k]; if (want === undefined) continue; const from = was?.[k];
@@ -156,8 +159,11 @@ export function mergeChange(now: AlMangaEntry | null, p: Pick<PendingChange, 'ch
   if (c.status !== undefined && c.status !== now.status && (was?.status !== undefined ? now.status === was.status : !ahead)) out.status = c.status;
   for (const k of ['score', 'notes', 'private'] as const) if (c[k] !== undefined && c[k] !== now[k] && (was?.[k] === undefined ? !now[k] : was[k] === now[k])) (out as Record<string, unknown>)[k] = c[k];
   for (const k of ['startedAt', 'completedAt'] as const) if (c[k] !== undefined && !sameDate(c[k], now[k]) && sameDate(was?.[k], now[k])) out[k] = c[k];
+  if (begun && out.progress) { out.status = 'CURRENT'; if (!now.startedAt) out.startedAt = c.startedAt ?? day; }
   return Object.keys(out).length ? out : null;
 }
+/** A change kept without trying: what stands on AniList is not known now, and is read before it is written over. */
+export function keepManga(mediaId: number, change: EntryChange): void { keep(mediaId, change, {}); flushSoon(); }
 /** The change written, or kept to be sent as soon as AniList can be reached. `was`: the entry he saw when he made it. */
 export async function saveMangaOrKeep(mediaId: number, change: EntryChange, was: AlMangaEntry | null): Promise<{ entry: AlMangaEntry; sent: boolean }> {
   const guess = (): AlMangaEntry => ({ status: 'CURRENT', progress: 0, volumes: 0, score: 0, repeat: 0, ...was, ...change });
