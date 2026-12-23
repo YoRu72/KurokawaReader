@@ -229,8 +229,7 @@ class Reader {
   /* ---------- what is remembered ---------- */
   private noteTimer = 0; private noted = 0; private histAt = 0;
   /** Where he is: kept at once (the opening is no turn: the first one after it does not wait), or when quick turning stops;
-   *  the history is written every few seconds and when a chapter, or
-   *  the reader, is left. */
+   *  the history is written every few seconds and when a chapter, or the reader, is left. */
   private note(how: 'turn' | 'now' | 'leave' = 'turn'): void {
     clearTimeout(this.noteTimer); const at = Date.now(); if (how === 'turn' && at - this.noted < 400) { this.noteTimer = window.setTimeout(() => this.note('now'), 400 - (at - this.noted)); return; }
     const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (isPrivate(w, releaseId)) return; const page = this.run!.page, pages = c.pages.pages.length; this.noted = at;

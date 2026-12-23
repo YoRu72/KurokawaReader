@@ -4,7 +4,7 @@
 // the 18+ switch off, on and off again; doubles joined by themselves and taken apart; works moved step by step; keys,
 // right click, long press, Back; and two thousand works.
 const { chromium } = require('playwright'); const path = require('node:path'); const fs = require('node:fs');
-const A = require('./uiaudit.cjs'); const { inject } = require('./helpers/mangaFake.cjs'); const { serve } = require('./helpers/mangaFilterServe.cjs'); const { fill, shelves, KNOWN } = require('./helpers/mangaLibraryFill.cjs');
+const A = require('./uiaudit.cjs'); const { inject } = require('./helpers/mangaFake.cjs'); const { injectJobs } = require('./helpers/mangaJobsFake.cjs'); const { serve } = require('./helpers/mangaFilterServe.cjs'); const { fill, shelves, KNOWN } = require('./helpers/mangaLibraryFill.cjs');
 const LANG = process.argv.includes('ar') ? 'ar' : 'en'; const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : ''; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x).slice(0, 500))); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const N = KNOWN.length;
@@ -17,7 +17,7 @@ const drawn = (u) => { const n = Number(/(\d+)\.svg/.exec(u)?.[1] ?? 0); return 
   async function open(pc, o = {}) {
     const ctx = await br.newContext(pc ? { viewport: { width: 1440, height: 900 } } : { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }); const out = [];
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => { const u = r.request().url(); if (/covers\.example/.test(u)) return r.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: drawn(u) }); out.push(u); return r.fulfill({ status: 404, body: '' }); });
-    await ctx.addInitScript(inject()); await ctx.addInitScript(shelves(cover)); await ctx.addInitScript(([l, s]) => { localStorage.setItem('kr.lang', l); window.__seed = s; }, [LANG, fill({ cover, adult: true, ...o })]);
+    await ctx.addInitScript(inject()); await ctx.addInitScript(injectJobs({ run: false })); await ctx.addInitScript(shelves(cover)); await ctx.addInitScript(([l, s]) => { localStorage.setItem('kr.lang', l); window.__seed = s; }, [LANG, fill({ cover, adult: true, ...o })]);
     const p = await ctx.newPage(); p.setDefaultTimeout(20000); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.goto(`${web.base}/?${pc ? 'pc' : ''}#${o.at ?? '/manga/library'}`); await p.waitForFunction(() => document.documentElement.dataset.ready === '1' && !!document.querySelector('.ml-card[data-key], .ml-step1 .ml-mi, .ml-joins > *'));
     return { p, ctx, errs, out };
   }

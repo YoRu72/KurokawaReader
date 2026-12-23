@@ -113,7 +113,7 @@ const MEDIA = { id: 4242, idMal: 4242, title: { romaji: WIN[1], english: WIN[1],
     // discussions, …) keep their place before the links instead of going last, and the sheet lists them by name.
     await p.evaluate(() => localStorage.setItem('kt.detail.layout', JSON.stringify({ anime: { order: ['eps', 'track', 'syn', 'awards', 'notes', 'rel', 'links'], hidden: [] } })));
     await p.reload(); await p.waitForSelector('.anime-threads', { timeout: 8000 });
-    const order = await p.evaluate(() => { const secs = [...document.querySelector('.anime-threads').parentElement.children]; const links = secs.findIndex((e) => e.querySelector('a.chip[href*="anilist.co/anime"]')); return { threads: secs.indexOf(document.querySelector('.anime-threads')), links, eps: secs.indexOf(document.querySelector('.anime-episodes')), n: secs.length }; });
+    const order = await p.evaluate(() => { const secs = [...document.querySelector('.anime-threads').parentElement.children].filter((e) => !e.matches('.entry-net')); /* (the line that says the network is slow stands over everything, empty) */ const links = secs.findIndex((e) => e.querySelector('a.chip[href*="anilist.co/anime"]')); return { threads: secs.indexOf(document.querySelector('.anime-threads')), links, eps: secs.indexOf(document.querySelector('.anime-episodes')), n: secs.length }; });
     check(`${tag}: a late section keeps its place before the links after a reorder (not last)`, order.links > order.threads && order.eps === 1, order);
     await p.click('.dl-open'); await p.waitForSelector('.detail-layout-sheet .dl-row');
     const rows = await p.$$eval('.detail-layout-sheet .dl-row', (e) => e.map((x) => [x.dataset.key, x.querySelector('.grow').textContent]));

@@ -21,7 +21,7 @@ let open: HTMLElement | null = null;
 /** The open menu's own closing (the button tapped again closes the menu it opened, not a new one's). */
 let closeOpen: (() => void) | null = null;
 export function fabMenu(anchor: HTMLElement): void {
-  if (open) { closeOpen?.(); return; }
+  if (open) { const up = open.isConnected; closeOpen?.(); if (up) return; }
   let shut: (() => void) | null = null; let unBack: (() => void) | null = null; const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
   const eng = getEngine(); const installer = canInstallApps() ? { installSheet } : null;
   const item = (ic: string, label: string, sub: string | null, run: () => void) => h('button', { type: 'button', class: 'fab-item', role: 'menuitem', 'data-act': ic, onclick: () => { close(); run(); } }, h('span', { class: 'fab-item-label' }, h('b', null, label), sub ? h('small', null, sub) : null), h('span', { class: 'fab-item-ic' }, icon(ic)));
@@ -48,7 +48,8 @@ export function fabMenu(anchor: HTMLElement): void {
   menu.replaceChildren(...every.filter((el) => !hid.has(el.dataset.act ?? '')).sort((x, y) => rank(x) - rank(y)),
     h('button', { type: 'button', class: 'fab-item fab-edit', role: 'menuitem', onclick: () => { close(); editMenu(every); } }, h('span', { class: 'fab-item-ic' }, icon('pencil')), h('span', { class: 'fab-item-label' }, t('fabEdit'))));
   if (videoEnabled()) void videoVersion().then((v) => { ytdlp.textContent = v ? t('videoYtdlpReady', { v }) : t('videoYtdlpFirstUse'); });
-  if (!document.documentElement.classList.contains('pc')) { shut = addTiles(menu); return; }
+  // (A phone: a sheet; closed any way, the + opens a new one.)
+  if (!document.documentElement.classList.contains('pc')) { const sh = addTiles(menu, close); shut = sh.close; open = sh.el; closeOpen = close; anchor.setAttribute('aria-expanded', 'true'); return; }
   const scrim = h('div', { class: 'fab-scrim', onclick: close });
   open = h('div', { class: 'fab-menu-wrap' }, scrim, menu);
   document.body.append(open); anchor.classList.add('open'); anchor.setAttribute('aria-expanded', 'true');
@@ -62,17 +63,17 @@ export function fabMenu(anchor: HTMLElement): void {
   if (over()) { const st = menu.scrollTop; const cut = ([...menu.children] as HTMLElement[]).find((c) => c.offsetTop + c.offsetHeight > st); if (cut && cut.offsetTop < st) menu.scrollTop = cut.offsetTop - 6; }
   const fade = () => menu.classList.toggle('more-up', menu.scrollTop > 1); fade(); menu.addEventListener('scroll', fade, { passive: true });
   (menu.lastElementChild as HTMLElement | null)?.focus({ preventScroll: true });
-  function close() { shut?.(); shut = null; unBack?.(); unBack = null; open?.remove(); open = null; closeOpen = null; anchor.classList.remove('open'); anchor.setAttribute('aria-expanded', 'false'); window.removeEventListener('keydown', onKey); }
+  function close() { const s = shut; shut = null; s?.(); unBack?.(); unBack = null; open?.remove(); open = null; closeOpen = null; anchor.classList.remove('open'); anchor.setAttribute('aria-expanded', 'false'); window.removeEventListener('keydown', onKey); }
 }
 /** A phone: the same ways as a sheet — a link's place on top with the clipboard beside it, the rest as tiles, the
  *  menu's own editing at the end. */
-function addTiles(menu: HTMLElement): () => void {
-  const sh = openSheet(t('addDownload'), t('close')); sh.el.classList.add('add-ways'); const ways = [...menu.children] as HTMLElement[];
+function addTiles(menu: HTMLElement, onClose: () => void): { el: HTMLElement; close: () => void } {
+  const sh = openSheet(t('addDownload'), t('close'), { onClose }); sh.el.classList.add('add-ways'); const ways = [...menu.children] as HTMLElement[];
   const take = (act: string) => { const i = ways.findIndex((x) => x.dataset.act === act); return i < 0 ? null : ways.splice(i, 1)[0]; };
   const edit = ways.pop()!; const link = take('link'), paste = take('copy');
   if (link) link.querySelector('.fab-item-label')!.replaceChildren(t('fabPasteHere'));
   menu.className = 'fab-menu as-sheet'; menu.replaceChildren(...(link || paste ? [h('div', { class: 'add-line' }, link, paste)] : []), h('div', { class: 'tiles' }, ...ways), edit);
-  sh.body.append(menu); return sh.close;
+  sh.body.append(menu); return sh;
 }
 async function fromClipboard(): Promise<void> {
   const text = await clipboardText();

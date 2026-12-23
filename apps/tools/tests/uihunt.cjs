@@ -39,8 +39,8 @@ function hunt({ phone, rtl }) {
   for (const e of all) {
     const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
     if (cs.position !== 'fixed' && !inScroller(e) && (r.right > vw + 2 || r.left < -2) && !e.closest('.scrim, .sheet-scrim, [aria-hidden=true], svg, .marquee')) add('stick-out', e, `${Math.round(r.left)}..${Math.round(r.right)} of ${vw}`);
-    // text clipped without an ellipsis
-    if (['BUTTON', 'LABEL', 'SPAN', 'A', 'H1', 'H2', 'H3', 'SMALL', 'DIV'].includes(e.tagName) && !e.children.length && (e.textContent || '').trim() && /(hidden|clip)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 2 && cs.textOverflow !== 'ellipsis' && !e.closest('.mid, .files-name')) add('clipped', e, `${e.scrollWidth}>${e.clientWidth}`);
+    // text clipped without an ellipsis (one kept for screen readers only — a point, clipped away — is not on the screen)
+    if (['BUTTON', 'LABEL', 'SPAN', 'A', 'H1', 'H2', 'H3', 'SMALL', 'DIV'].includes(e.tagName) && !e.children.length && (e.textContent || '').trim() && /(hidden|clip)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 2 && cs.textOverflow !== 'ellipsis' && !e.closest('.mid, .files-name') && !(cs.clipPath !== 'none' && e.clientWidth <= 1)) add('clipped', e, `${e.scrollWidth}>${e.clientWidth}`);
     // colours
     for (const prop of ['color', 'backgroundColor', 'borderTopColor']) {
       const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(cs[prop] || ''); if (!m) continue; if (m[4] !== undefined && +m[4] < 0.3) continue;

@@ -30,12 +30,11 @@ html:not(.pc) .sched-bar > .rc-views, html:not(.pc) .joined.joined { flex: none;
 :root:root:not(.pc) :is(.sched-bar > .rc-views, .joined) > .chip.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 /* (The buttons of the open tab in the bar, beside its menu.) */
 .hd-own { display: contents; }
-/* (The library's panes and what stands by them; Capture's three ways to add: one line each.) */
+/* (The library's panes and what stands by them on one line; Capture's ways to add: equal tiles side by side, all in sight.) */
 html:not(.pc) .lib-panes.one-line { gap: var(--tap-gap); }
 html:not(.pc) .lib-panes > .lib-feat { margin-inline-start: 0; }
-html:not(.pc) .cap-adds { display: flex; flex-wrap: nowrap; gap: var(--tap-gap); max-width: none; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
-html:not(.pc) .cap-adds::-webkit-scrollbar { display: none; }
-html:not(.pc) .cap-adds > .btn { flex: none; white-space: nowrap; }
+html:not(.pc) .cap-adds { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--tap-gap); }
+html:not(.pc) .cap-adds > .btn { flex-direction: column; gap: 4px; min-block-size: 68px; padding: 8px 4px; border-radius: 18px; font-size: 13px; line-height: 16px; overflow-wrap: anywhere; }
 
 /* ---- cards of rows, and tiles: the add sheet, the menu's places, the Downloads line's sheet */
 .lk-card { display: flex; flex-direction: column; padding: 6px; border-radius: 22px; background: var(--md-surface-container-high); }
@@ -49,6 +48,8 @@ html:not(.pc) .cap-adds > .btn { flex: none; white-space: nowrap; }
 .lk-go:dir(rtl) > svg { transform: scaleX(-1); }
 .lk-row > .lk-go { display: grid; flex: none; } :root:root .lk-go > svg { inline-size: 18px; block-size: 18px; }
 :root:root .lk-row > input[type=number] { flex: none; inline-size: 6.5em; block-size: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); font-size: 15px; text-align: center; box-sizing: border-box; }
+/* (A field in a row keeps its 8 px from the row above and under it.) */
+:root:root .lk-row:has(> input[type=number]) { padding-block: 8px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 108px), 1fr)); gap: 8px; }
 :root:root .tile { all: unset; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-block-size: 88px; box-sizing: border-box; padding: 10px 4px; border-radius: 18px; background: var(--md-surface-container-high); color: var(--md-on-surface); text-align: center; cursor: pointer; animation: none; -webkit-tap-highlight-color: transparent; }
 :root:root .tile:active { background: var(--md-surface-container-highest); }
@@ -146,6 +147,7 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, [hidden]) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-block-size: 60px; margin: 0; padding: 11px 16px; box-sizing: border-box; border-radius: 6px; background: var(--md-surface-container); }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *)::before { display: none; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row) + :is(.row, .switch-row):not(.row *) { margin-block-start: 3px; }
+:root:root:not(.pc) .kset-view .card :is(.kt-set-rows, .kt-buffer-rows) { gap: 0; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, .row + *, .switch-row + *, :first-child, h3 + *, h4 + *) { margin-block-start: 12px; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, .row + *, .switch-row + *) { border-start-start-radius: 20px; border-start-end-radius: 20px; }
 :root:root:not(.pc) .kset-view .card :is(.row, .switch-row):not(.row *, :has(+ :is(.row, .switch-row):not([hidden]))) { border-end-start-radius: 20px; border-end-end-radius: 20px; }
@@ -161,15 +163,8 @@ html:not(.pc) .downloads-view > .fab.mini.mini { gap: 0; padding-inline: 18px; }
 :root:root[dir='rtl']:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child { padding: 0 16px 12px 48px; }
 :root:root:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child:active { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 :root:root:not(.pc) .kset-view .card .row:not(.row *) > :first-child + .pick-btn:last-child > svg { position: absolute; inset-block-start: calc(50% - 9px); inset-inline-end: 16px; }
-/* (An explanation folded.) */
-:root:root:root:root .kset-view :is(small, p.hint).clamp:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 2); line-clamp: var(--clamp, 2); overflow: hidden; }
-:root:root:root:root .kset-view :is(small, p.hint).clamp.open { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
-.kset-view :is(.row, .switch-row, .card) .clamp-more { position: relative; z-index: 1; min-block-size: 32px; padding: 0 12px; margin-inline-start: -12px; margin-block-end: -6px; border: 0; background: none; color: var(--md-primary); font: 600 13.5px/1 var(--font-ui); border-radius: 16px; cursor: pointer; }
-:root:root .kset-view .clamp-more { align-self: flex-start; justify-self: start; } :root:root:not(.pc) .kset-view .card > .clamp-more + :not(.clamp-more) { margin-block-start: 4px; }
-.kset-view .clamp-more::after { content: ''; position: absolute; inset: -8px 0; } .kset-view .clamp-more[hidden] { display: none; }
 :root:root:not(.pc) .kset-view .card p.hint { margin-inline: 4px; font-size: 14.5px; line-height: 21px; color: var(--md-on-surface-variant); }
-:root:root:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 4px 12px; } :root:root:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint:has(+ .clamp-more:not([hidden])) { margin-block-end: 0; }
-:root:root:not(.pc) .settings-view > .settings-body.kset-one > .card > p.hint + .clamp-more { align-self: flex-start; margin: 0 0 8px -8px; } :root:root[dir='rtl']:not(.pc) .settings-view > .settings-body.kset-one > .card > p.hint + .clamp-more { margin: 0 -8px 8px 0; }
+:root:root:not(.pc) .settings-view > .settings-body.kset-one > .card > h3 + p.hint { margin: 4px 4px 12px; }
 :root:root:not(.pc) .kset-view .card h4:not(.sync-head > *):not(:first-child) { margin-block-start: 22px; }
 :root:root:not(.pc) .kset-view .card h4:not(.sync-head > *) { margin: 0 4px 10px; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; color: var(--md-primary); }
 
@@ -206,6 +201,6 @@ html:not(.pc) .task-view > .topbar .title > span:first-child { transition: opaci
 html:not(.pc) .anime-view .search-form.row { gap: 8px; } html:not(.pc) .anime-view .search-form.row > .search-input { flex: 1 1 100%; } html:not(.pc) .anime-view .search-form.row > .btn { flex: 1 1 0; justify-content: center; }
 :root:root:not(.pc) .kset-view .hook-head { padding: 0; border: 0; }
 /* (Arabic: a Latin name, a version keeps its own direction and stands at the row's start as the words above it do.) */
-[dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b) { text-align: right; }
+[dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b):dir(ltr) { text-align: right; }
 /* (An empty field of `dir=auto` counts as left-to-right: its hint would stand at the far end.) */
 [dir='rtl'] .search-form > .search-input:placeholder-shown { direction: rtl; }

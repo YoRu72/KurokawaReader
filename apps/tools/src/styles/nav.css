@@ -74,6 +74,7 @@ html:not(.pc) .view > .topbar > * { transition: opacity .16s ease-out; } html.ba
 .nav-row > .grow { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; line-height: 1.25; } .nav-row > .grow.off { color: var(--md-on-surface-variant); }
 /* (The arrows for a screen reader and a keyboard: seen while one of them is on it.) */
 .nav-row > :is(.ro-up, .ro-down):not(:focus-visible) { position: absolute; inset-inline-start: 50%; inline-size: 1px; block-size: 1px; min-inline-size: 0; overflow: hidden; clip-path: inset(50%); }
+.nav-row > .ro-down:not(:focus-visible) { inset-inline-start: calc(50% + 24px); }
 
 /* ---- a page's frame while its code comes: its name, the line its tabs stand on */
 .frame-tabs { flex: none; display: flex; align-items: center; gap: 22px; block-size: 49px; padding-inline: 16px; box-sizing: border-box; }

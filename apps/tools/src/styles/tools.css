@@ -419,7 +419,11 @@ html:not(.pc) .lib-opt.lib-chip { min-height: 48px; }
 .dl-search input { flex: 1; min-width: 0; }
 .opt-badge { position: relative; }
 .opt-badge[data-n]:not([data-n="0"])::after { content: attr(data-n); position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; box-sizing: border-box; }
-.task-card .task-pick { display: none; width: 22px; height: 22px; margin-inline-start: 8px; accent-color: var(--md-primary); flex: none; }
+/* (The mark of a download being chosen: the app's own round mark, its target 48 px.) */
+.task-card .task-pick { display: none; position: relative; box-sizing: border-box; appearance: none; -webkit-appearance: none; width: 24px; height: 24px; margin: 3px; margin-inline-start: 8px; border: 2px solid var(--md-outline); border-radius: 50%; background: none; flex: none; cursor: pointer; }
+.task-card .task-pick::before { content: ''; position: absolute; inset: -14px; }
+.task-card .task-pick:checked { border-color: var(--md-primary); background: var(--md-primary); }
+.task-card .task-pick:checked::after { content: ''; position: absolute; left: 7px; top: 3px; width: 4px; height: 9px; border: solid var(--md-on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .selecting .task-card .task-pick { display: block; }
 .selecting .task-card .task-actions { display: none; }
 .task-card.picked { outline: 2px solid var(--md-primary); outline-offset: -2px; }

@@ -56,7 +56,8 @@ const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', '
 // Appearance, Notifications, Battery, aria2, Anime, TV.)
 const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
 const VIEWS = [
-  ['downloads', '#/'], ['downloads-task', '#/task/a'], ['downloads-add', '#/add'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
+  // (The Add sheet is asked for over the page in front: walked right after the downloads, so it stands over them.)
+  ['downloads', '#/'], ['downloads-add', '#/add'], ['downloads-task', '#/task/a'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
   ['anime-discover', '#/anime?tab=discover'], ['anime-search', '#/anime?tab=search'], ['anime-schedule', '#/anime?tab=schedule'], ['anime-season', '#/anime?tab=season'], ['anime-entry', '#/anime/101'], ['anime-studio', '#/anime/studio/7?name=Studio%20Seven'],
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
@@ -110,15 +111,19 @@ function audit(cfg) {
   // to corner pair keeps 4 px. Two boxes that cross are an «overlap». Controls stacked in one row (.row, .switch-row,
   // .field) share their start or their end edge: more than 2 px off is a «stagger». Made to join, so skipped: the controls
   // of one declared group (SEG — a segmented control, tabs, the menu — or an explicit .kt-join, e.g. an input with its
-  // attached button), and two rows of one list (ROWLIKE: a whole row is the target, a divider parts them).
-  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join';
-  const ROWLIKE = 'label.row, label.switch-row, .switch-row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  // attached button; on a phone a page's second choices, «Week | Month» and «All | Yours», one pill each), and two rows of
+  // one list (ROWLIKE: a whole row is the target, a divider parts them).
+  const SEG = '.seg, .segmented, [role=tablist], .bottom-nav, .nav-rail, .pill-nav, .tabs, .kt-join, html:not(.pc) .sched-bar > .rc-views, html:not(.pc) .joined';
+  const ROWLIKE = 'label.row, label.switch-row, .switch-row, button.row, [role=menuitem], [role=menuitemradio], [role=option], .list-row';
+  // (A phone's Settings: a choice is its whole row — its button lies over the row, edge on edge —, and About's ways out
+  // are rows from side to side. Only a button that fills its row is one: a smaller one in it keeps the 8 px.)
+  const wholeRow = (t) => { const pick = t.matches('.pick-btn'); const p = pick ? t.closest('.row') : t.matches('.about-acts > .btn') ? t.parentElement : null; if (!p) return false; const a = t.getBoundingClientRect(), b = p.getBoundingClientRect(); const eq = (x, y) => Math.abs(x - y) <= 1; return eq(a.left, b.left) && eq(a.right, b.right) && (!pick || (eq(a.top, b.top) && eq(a.bottom, b.bottom))); };
   // (A card that is one big button may carry its own corner actions laid on top of it — a theme card's «Customise» and
   // «Download pictures» —: declared here, such a button inside the box it is laid on is not an overlap.)
   const OVERLAY = '.tg-edit, .tg-act';
   const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
   const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
-  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
+  const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE) || wholeRow(t), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
   // (A stack is one control per line: a control with a neighbour beside it in the same box is part of a flow — a wrapped
   // row of buttons — and its edges are the flow's business, not a stagger.)
   const alone = (m) => !meta.some((o) => o !== m && o.t.parentElement === m.t.parentElement && Math.max(o.R.top - m.R.bottom, m.R.top - o.R.bottom) < 0);
@@ -311,17 +316,24 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const DEAD_VIEWS = ['downloads', 'downloads-add', 'search', 'addons', 'tv-discover', 'tv-browse', 'anime-discover', 'anime-search', 'subs', 'capture', 'videos', 'settings-general', 'settings'];
 const DEAD_SKIP = /delete|remove|clear|reset|forget|erase|wipe|restore|uninstall|quit|exit|sign out|log out|حذف|إزالة|مسح|نسيان|إعادة ضبط|استعادة/i;
 const STATE = () => { const q = (s) => document.querySelectorAll(s).length; return [location.hash, document.body.innerHTML.length, q('[aria-pressed="true"]'), q('[aria-expanded="true"]'), q('.on'), q('.sheet, [role=dialog], .menu, .popover'), q('.toast, .snackbar, [role=status]:not(.kc-grid-skel):not(.kc-rows)'), document.activeElement && document.activeElement.tagName, document.querySelectorAll('input:checked').length].join('|'); };
+// (A page left is kept as it was — main.ts —, with the marks of an earlier pass on its buttons: each pass marks its own.)
+let passes = 0;
 async function deadPass(p, name, hash, record) {
-  const labels = await p.evaluate((skipSrc) => { const skip = new RegExp(skipSrc, 'i'); const out = []; const shownEl = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; document.querySelectorAll('button:not([disabled]):not([aria-disabled=true])').forEach((e, i) => { if (!shownEl(e) || e.closest('.nav-rail, .bottom-nav, .rail, .scrim, .sheet') || e.type === 'file') return; const l = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (skip.test(l) || /^(download|add|save|ok)/i.test(l) && false) return; e.dataset.swIdx = String(i); out.push({ i, l }); }); return out.slice(0, 14); }, DEAD_SKIP.source);
+  const pass = `${++passes}:`;
+  const labels = await p.evaluate(([skipSrc, pass]) => { const skip = new RegExp(skipSrc, 'i'); const out = []; const shownEl = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }; document.querySelectorAll('button:not([disabled]):not([aria-disabled=true])').forEach((e, i) => { if (!shownEl(e) || e.closest('.nav-rail, .bottom-nav, .rail, .scrim, .sheet') || e.type === 'file') return; const l = (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (skip.test(l) || /^(download|add|save|ok)/i.test(l) && false) return; e.dataset.swIdx = pass + i; out.push({ i, l }); }); return out.slice(0, 14); }, [DEAD_SKIP.source, pass]);
   for (const { i, l } of labels) {
     // (A click that opens the system's file chooser changes nothing in the page: the chooser itself is the change.)
     let chose = false; const onChooser = (fc) => { chose = true; void fc.setFiles([]).catch(() => undefined); }; p.on('filechooser', onChooser);
-    const before = await p.evaluate(STATE); const ok = await p.evaluate((i) => { const e = document.querySelector(`[data-sw-idx="${i}"]`); if (!e) return false; e.scrollIntoView({ block: 'center' }); e.click(); return true; }, i); if (!ok) continue; await wait(450);
+    const before = await p.evaluate(STATE); const ok = await p.evaluate((i) => { const e = document.querySelector(`[data-sw-idx="${i}"]`); if (!e) return false; e.scrollIntoView({ block: 'center' }); e.click(); return true; }, pass + i); if (!ok) continue; await wait(450);
     const after = await p.evaluate(STATE); const same = before === after && !chose; p.off('filechooser', onChooser);
     if (same) record({ rule: 'dead', ctl: `button «${l}»`, info: 'a click changed nothing (no state, route, sheet or toast)' });
+    // (A sheet takes the first Escape for itself: what was begun on the page under it — a selection — is let go by a second.)
+    const over = await p.evaluate(() => !!document.querySelector('.sheet'));
     await p.keyboard.press('Escape'); await wait(150); await p.evaluate(() => document.querySelectorAll('.scrim, .sheet-scrim').forEach((x) => x.click())); await wait(150);
+    if (over) { await p.keyboard.press('Escape'); await wait(150); }
     if ((await p.evaluate(() => location.hash)) !== hash) { await p.evaluate((h) => { location.hash = h; }, hash); await wait(1200); }
   }
+  await p.evaluate(() => window.__swTasksBack?.());
 }
 async function open(br, pl, lang, theme) {
   const P = PLATS[pl]; const ctx = await br.newContext(P.pc ? { viewport: { width: P.w, height: P.h } } : { viewport: { width: P.w, height: P.h }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -337,11 +349,16 @@ async function open(br, pl, lang, theme) {
   const tasks = (() => { const now = Date.now(); const mk = (id, name, state, extra = {}) => ({ id, kind: 'http', name, source: { url: `https://files.example/${id}` }, dir: '/downloads', state, done: 0, total: 0, downSpeed: 0, upSpeed: 0, files: [], addedAt: now - 60e3, engine: 'native', ...extra }); return [mk('a', 'glass-harbour-s01e01.mkv', 'downloading', { done: 4e8, total: 1e9, downSpeed: 2.5e6 }), mk('b', 'orbit.mp4', 'paused', { done: 1e8, total: 5e8, paused: true }), mk('c', 'a-very-long-file-name-that-keeps-going-and-going-for-a-while-longer-than-a-line.mkv', 'done', { done: 7e8, total: 7e8, doneAt: now }), mk('d', 'broken.zip', 'error', { error: 'connection reset' })]; })();
   await ctx.addInitScript(({ lang, theme, pc, tasks, menu }) => {
     if (!sessionStorage.getItem('sw-init')) { sessionStorage.setItem('sw-init', '1'); localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'files', 'video', 'subtitles'], lang, uiMode: theme, navOrder: ['downloads'], menuStyle: menu === 'rail' ? 'rail' : undefined })); localStorage.setItem('kt.update.lastCheck', String(Date.now())); localStorage.setItem('kt.pc.starter', '1'); localStorage.setItem('kt.tv.tab', 'discover'); localStorage.setItem('kt.anime.tab', 'discover'); localStorage.setItem('kt.firstrun', '1'); }
-    const subs = new Set(); const api = { list: async () => (pc ? tasks.map((x) => ({ ...x })) : { tasks: tasks.map((x) => ({ ...x })) }), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
+    // (Pause and resume do as a shell does — the download's state changes and the page is told —, so a button that asks for
+    // it is seen to work, and one that does not is a finding; the downloads as they began are put back after the clicks.)
+    const subs = new Set(); const first = tasks.map((x) => ({ ...x })); const copy = () => tasks.map((x) => ({ ...x })); const tell = () => { for (const cb of subs) cb(pc ? copy() : { tasks: copy() }); };
+    const turn = (paused) => async (a) => { const x = tasks.find((y) => y.id === (typeof a === 'string' ? a : a.id)); if (x) Object.assign(x, { state: paused ? 'paused' : 'downloading', paused, downSpeed: 0 }); tell(); return {}; };
+    window.__swTasksBack = () => { tasks.splice(0, tasks.length, ...first.map((x) => ({ ...x }))); tell(); };
+    const api = { list: async () => (pc ? copy() : { tasks: copy() }), pause: turn(true), resume: turn(false), defaultDir: async () => (pc ? '/home/walk/Downloads' : { dir: '/storage/emulated/0/Download/Kurokawa' }), pickDir: async () => (pc ? '/home/walk/Other' : { dir: '/x' }), freeSpace: async () => 5e11 };
     // (A listener of the stub shell — onBattery, onX… — hands back its «stop» at once, as the real shell does: an async stub
     // made the Battery view's dispose throw, and every Settings view walked after it was the crash screen, audited empty.)
     if (pc) { const bridge = { platform: 'desktop', available: true, os: 'linux', ...api, onTasks: (cb) => { subs.add(cb); cb(tasks.map((x) => ({ ...x }))); return () => subs.delete(cb); }, on: () => () => {} }; window.kurokawaTools = new Proxy(bridge, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'http' ? undefined : /^on[A-Z]/.test(String(k)) ? () => () => {} : async () => undefined) }); }
-    else { api.addListener = async () => ({ remove() {} }); const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
+    else { api.addListener = async (ev, cb) => { if (ev === 'tasksChanged') subs.add(cb); return { remove() { subs.delete(cb); } }; }; const plugin = new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' || k === 'httpRequest' ? undefined : async () => ({})) }); window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin }, PluginHeaders: [] }; }
   }, { lang, theme, pc: P.pc, tasks, menu: MENU });
   const p = await ctx.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message + ' @ ' + String(e.stack).split('\n').slice(1,3).join(' ').replace(/https?:[^ ]*\//g,'')));
   return { ctx, p };

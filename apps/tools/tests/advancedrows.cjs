@@ -81,7 +81,9 @@ const ROWS = ['dl', 'tor', 'screen', 'file'];
     }
     check(`${lang}: no two controls in the Advanced card or the status block closer than 8 px (${boxes.length} controls)`, !close.length, close);
     const hs = (sel) => [...new Set(boxes.filter((b) => b.k.split(' ').includes(sel)).map((b) => b.h))];
-    check(`${lang}: every button one height, every picker one height`, hs('btn').length === 1 && hs('pick-btn').length === 1, { btn: hs('btn'), pick: hs('pick-btn') });
+    // (On a phone a choice is its whole row, as tall as the row's text: every picker lies over all of its row.)
+    const picks = await p.$$eval('#advanced .pick-btn', (e) => e.map((x) => { const b = x.getBoundingClientRect(), r = x.closest('.row').getBoundingClientRect(); return { t: x.textContent.trim().slice(0, 20), h: Math.round(b.height), off: Math.round(Math.max(Math.abs(b.left - r.left), Math.abs(b.right - r.right), Math.abs(b.top - r.top), Math.abs(b.bottom - r.bottom))) }; }));
+    check(`${lang}: every button one height, every picker over the whole of its row`, hs('btn').length === 1 && picks.length >= ROWS.length && picks.every((x) => x.off <= 1 && x.h >= 48), { btn: hs('btn'), picks });
     const gap = await p.$eval('#rust-status .rust-actions', (e) => { const [a, b] = [...e.children].map((x) => x.getBoundingClientRect()); const prev = e.previousElementSibling.getBoundingClientRect(); return { between: Math.round(Math.max(a.left, b.left) - Math.min(a.right, b.right)), above: Math.round(e.getBoundingClientRect().top - prev.bottom) }; });
     check(`${lang}: the actions 12 px apart, 16 px under the text`, gap.between === 12 && gap.above === 16, gap);
     const warn = await p.$$eval('#rust-status .warn', (e) => e.map((x) => x.textContent));

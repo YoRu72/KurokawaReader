@@ -429,8 +429,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   /** Up one place, by Back: through the history when the place above is the step before (so Forward still works). */
   const goUp = (to: string) => { const was = previousPath(); const r = was === undefined ? null : parseRoute(`#${was}`); go(to, !quiet && r?.name === 'files' && !r.c && r.p === mendScheme(to) ? 'back' : 'replace'); };
   /** Where the page was opened by a link («Browse», «Show in folder»): Back never climbs above it. (Panes beside each other
-   *  or handed in, whose folders are not in the address.) */
-  const startAt = quiet && isVisit() ? at : null;
+   *  or handed in, whose folders are not in the address. A picker is asked for, not opened by a link: its Back goes up to the
+   *  storage's top before it leaves.) */
+  const startAt = quiet && !pk && isVisit() ? at : null;
   /** One step of Back inside Files: what is open first (the path's menu, the selection, the clipboard, the filter), then to
    *  the folder this one was opened from; the first one — the tab taken up again — goes up a folder at a time (out of an
    *  archive to the folder that holds it) to the top of Files. False where Files is left for where the reader came from. */

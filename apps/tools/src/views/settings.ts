@@ -7,7 +7,7 @@ import { shortcutRows } from '../player/keyRows';
 import { controllerRows } from './controllers';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
 import { twoPanes } from '../ui/phoneHeader';
-import { foldHints, addonRow } from './settingsPhone';
+import { addonRow } from './settingsPhone';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { fold } from '../util/arNorm';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
@@ -547,8 +547,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (The phone remote and the devices paired to send a video to — src/remote/settingsCard.ts, loaded with the card.)
     const lan = (window.kurokawaTools as { lanFind?: unknown } | undefined)?.lanFind || (nativePlatform() === 'android' && !!(ktPlugin() as { lanFind?: unknown } | null)?.lanFind) ? (() => { const slot = h('div', { class: 'lan-slot' }); void import('../remote/settingsCard').then((m) => slot.replaceChildren(m.lanBlock())); return card('lan', t('lanCard'), slot); })() : null;
     // (A game controller and TV mode: views/controllers.ts — every device, a phone with a Bluetooth pad and a television too.)
-    // (The app's own browser: what it may do at each site, its ad list, its history — views/browserCard.ts, loaded with the card.)
-    const browser = canBrowse() ? (() => { const slot = h('div', { class: 'bw-slot' }); const c = card('browser', t('browserCard'), h('p', { class: 'hint' }, t('browserCardHint')), slot); void import('./browserCard').then((m) => m.browserBlock(slot)); return c; })() : null;
+    // (The app's own browser: what it may do at each site, its ad list, its history — views/browserCard.ts, loaded with the card;
+    // a shell that keeps none of it has no card, and then no line of it in the list of sections.)
+    const browser = canBrowse() ? (() => { const slot = h('div', { class: 'bw-slot' }); const c = card('browser', t('browserCard'), h('p', { class: 'hint' }, t('browserCardHint')), slot); void import('./browserCard').then((m) => m.browserBlock(slot)).then(() => { if (!c.parentNode && root.isConnected) decorate(); }); return c; })() : null;
     const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
     return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, browser, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
@@ -562,8 +563,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   window.addEventListener('hashchange', onHash);
   // (A phone unfolded or folded again: the rail drawn for the room there is now.)
   const onRoom = () => { if (root.isConnected) decorate(); }; twoPanes.addEventListener('change', onRoom);
-  const unFold = foldHints(body);
-  const was = root.dispose; root.dispose = () => { unFold(); twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
+  const was = root.dispose; root.dispose = () => { twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;

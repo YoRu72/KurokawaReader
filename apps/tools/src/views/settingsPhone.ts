@@ -1,26 +1,9 @@
-// Settings on a phone (and a tablet): long explanations folded to two lines behind «More», and an add-on as one row —
-// icon, name, a line of its state — whose tap opens its own page (what it is, its options, Remove), so the list reads as
-// a list. The rows' cards are CSS (styles/phonelook.css); a computer keeps its own (settingsPc.ts).
-import { h, icon, openSheet, clampable } from '../ui/dom';
+// Settings on a phone (and a tablet): an add-on as one row — icon, name, a line of its state — whose tap opens its own
+// page (what it is, its options, Remove), so the list reads as a list. The rows' cards are CSS (styles/phonelook.css); a
+// computer keeps its own (settingsPc.ts). (A row's explanation stands whole: a «More» under it is as tall as the lines it
+// would hide, and comes before the row's own control.)
+import { h, icon, openSheet } from '../ui/dom';
 import { t } from '../i18n';
-
-/** Folds the page's long explanations, those drawn later too; ends with the page. */
-export function foldHints(body: HTMLElement): () => void {
-  let due = 0;
-  const fold = () => {
-    due = 0; if (document.documentElement.classList.contains('pc')) return;
-    for (const e of Array.from(body.querySelectorAll<HTMLElement>(':is(.row, .switch-row) > :is(span, .grow) > small:not(.clamp, .addon-ver), .card p.hint:not(.clamp, .sheet *)'))) {
-      // (Words only: one with a button or a link in it stays whole, and a short one needs no fold.)
-      if (e.firstElementChild || (e.textContent ?? '').length < 110) continue;
-      const [, more] = clampable(e, t('more'), t('showLess'), 2); e.after(more);
-      // (In a switch's row the button is not the switch.)
-      more.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
-    }
-  };
-  const mo = new MutationObserver(() => { due ||= requestAnimationFrame(fold); });
-  mo.observe(body, { childList: true, subtree: true }); fold();
-  return () => { mo.disconnect(); if (due) cancelAnimationFrame(due); };
-}
 
 export interface AddonLook {
   id: string; icon: string; name: string; desc: string;

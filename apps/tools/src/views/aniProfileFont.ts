@@ -22,10 +22,13 @@ export function applyFont(v: HTMLElement, family: string | undefined, onFail?: (
   const off = () => { v.classList.remove('ap-font'); v.style.removeProperty('--ap-font'); };
   if (!f || !validFont(f) || notOffered(f)) { off(); return () => undefined; }
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = fontHref(f); l.crossOrigin = 'anonymous'; l.dataset.apFont = f;
-  l.onerror = () => { l.remove(); off(); onFail?.(); };
-  document.head.append(l);
+  // (The page may be put away whole under the next one and come back — main.ts —: its stylesheet goes and comes with it.)
+  const place = () => { if (!v.isConnected) l.remove(); else if (!l.isConnected) document.head.append(l); };
+  const seen = new ResizeObserver(place); seen.observe(v);
+  l.onerror = () => { seen.disconnect(); l.remove(); off(); onFail?.(); };
+  place();
   v.style.setProperty('--ap-font', `"${f}"`); v.classList.add('ap-font');
-  return () => { l.remove(); off(); };
+  return () => { seen.disconnect(); l.remove(); off(); };
 }
 
 /** The sheet: the family (a text field) and the suggestions; Save, or the app's font. */

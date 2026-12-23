@@ -136,8 +136,8 @@ const MOD = `export default { async test() { return true; }, async single() { re
   const ph = await (await br.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true })).newPage();
   await ph.addInitScript((lang) => { localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.update.lastCheck', String(Date.now())); }, LANG);
   await ph.goto(`${BASE}/#/settings/downloads`); await ph.waitForSelector('.dl-layout', { timeout: 15000 });
-  await ph.waitForSelector('.dl-layout-note', { timeout: 8000 }).catch(() => {});   // (drawn a moment after the card on a slow machine)
-  ok('phone: the layout note, no PC rows', !!(await ph.$('.dl-layout-note')) && !(await ph.$('.dl-root')));
+  // (Both asked in one look: drawn a moment after the card on a slow machine, and the cards are drawn anew as their parts load.)
+  ok('phone: the layout note, no PC rows', await ph.waitForFunction(() => !!document.querySelector('.dl-layout-note') && !document.querySelector('.dl-root'), null, { timeout: 8000 }).then(() => true, () => false));
   await br.close(); web.close();
   console.log(`${passes} passed, ${fails} failed`); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

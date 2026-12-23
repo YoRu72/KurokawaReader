@@ -16,4 +16,4 @@ async function serve(entry) {
   }); await new Promise((r) => web.listen(0, '127.0.0.1', r));
   return { base: `http://127.0.0.1:${web.address().port}`, close: () => { web.close(); fs.rmSync(out, { recursive: true, force: true }); } };
 }
-module.exports = { serve };
+module.exports = { serve, READER };

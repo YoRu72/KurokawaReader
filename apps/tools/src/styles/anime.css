@@ -1001,7 +1001,7 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
 /* (The number keeps its place beside the name; the name's own direction stays inside it, and it begins at the page's side.) */
 .ep-row .ep-title > .ep-no { flex: none; white-space: pre; }
-[dir='rtl'] .ep-row .ep-name { text-align: right; }
+[dir='rtl'] .ep-row .ep-name:dir(ltr) { text-align: right; }
 .ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 3px; margin-block: -3px; } /* (UIHUNT2: Arabic's tall marks inside the clip box — the row's height unchanged) */
 [dir='rtl'] .dc-hero-title { line-height: 1.6; } /* (UIHUNT2: two clamped lines of Arabic not cut through their marks — Sultan's reach 1.56 em) */
 .ep-row .ep-title .ep-badge { flex: none; }
