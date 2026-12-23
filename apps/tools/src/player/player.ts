@@ -150,6 +150,8 @@ export function openPlayer(src: PlayerSource): void {
   let sourcesAsked = false; const preLead = (getSettings().addons.includes('debrid') && getSettings().streamPick?.streamDebridCached !== false ? 90_000 : Math.min(30_000, Math.max(10_000, (Number(getSettings().streamPick?.streamAutoPlayTimeoutSeconds ?? 3) || 0) * 1000))) / 1000;
   // (Everything the player hangs on the window or the document is taken off in one place when it closes.)
   const offs: (() => void)[] = []; const listen = <K extends string>(target: EventTarget, type: K, fn: (e: never) => void, opts?: AddEventListenerOptions) => { target.addEventListener(type, fn as EventListener, opts); offs.push(() => target.removeEventListener(type, fn as EventListener, opts)); };
+  // (A look some seconds from now, dropped with the player: a timer left running would keep the whole closed player with it.)
+  const later = (fn: () => void, ms: number): void => { const id = window.setTimeout(fn, ms); offs.push(() => window.clearTimeout(id)); };
   // ---- state
   let controlsOn = true; let locked = false; let speed = P.defaultSpeed; let zoom = 1; let panX = 0, panY = 0; /** (REX) each axis stretched alone; the picture's size on screen at 100 % (the pan's unit on the page). */ let scaleX = 1, scaleY = 1; let picW = 0, picH = 0; let aspect = (P.rememberAspect !== false ? mem?.aspect : undefined) ?? P.aspect; let abA: number | null = null, abB: number | null = null; /** (PL1) The marks loop only when set as the A/B loop (the «a» key / the tools' A/B); the strip's A and B mark a range without looping. */ let abLoops = false;
   let repeat = P.repeat; let rotate = 0; let flipH = false, flipV = false; let crop = ''; let marks: Bookmark[] = mem?.marks ?? [];
@@ -268,7 +270,7 @@ export function openPlayer(src: PlayerSource): void {
     nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1 || !!(qx && Q.after(qx)) || Q.stopAtEnd(), leave: () => { if (sleepEnds === 2) sleepEnds = 1; markLeft(true); goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = !qNav().next; } });
     nextEpBtn.hidden = !nextH.canNext() && !qNav().next; if (chrome.prevQBtn) chrome.prevQBtn.hidden = !qNav().prev;
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
-      chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => window.setTimeout(() => r([]), 8000))]),
+      chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => later(() => r([]), 8000))]),
       // (Silences of a local file — «Skip silences» —: jumped over quietly.)
       silences: async () => { if (!src.localPath) return []; const { silenceMap, canMapSilence } = await import('./silence'); return canMapSilence() ? silenceMap(src.localPath) : []; },
       query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath, imdbId: m?.imdbId, season: m?.season }) });
@@ -1547,7 +1549,7 @@ export function openPlayer(src: PlayerSource): void {
     const c = await import('./compat'); if (mpv || !c.compatHere() || playerGone) return;
     // (Whatever ffprobe says: a video playing a few seconds with not one frame drawn has a picture this view cannot decode.)
     const pic = () => { if (playerGone || converted) return; void import('./transcode').then((T) => { if (T.noPicture(video)) void noPictureHere(); }); };
-    window.setTimeout(pic, 5000); window.setTimeout(pic, 11000);
+    later(pic, 5000); later(pic, 11000);
     tracksFound = await c.probe(src.url).catch(() => null); if (playerGone) return;
     // (A picture this web view will not decode: the computer's ffmpeg turns it, sound and all, into one it does.)
     const T = await import('./transcode'); const why = T.pictureProblem(tracksFound?.video);
@@ -1559,7 +1561,7 @@ export function openPlayer(src: PlayerSource): void {
     }
     // (No answer from ffprobe: a video playing for a few seconds with no sound decoded is taken as one.)
     const check = () => { if (playerGone || beside) return; const n = (video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }).webkitAudioDecodedByteCount; if (n === 0 && video.currentTime > 3 && !video.paused) void startBeside(0, ''); };
-    window.setTimeout(check, 6000); window.setTimeout(check, 12000);
+    later(check, 6000); later(check, 12000);
   }
   // ---- a picture the web view cannot decode: converted by the computer's ffmpeg (./transcode), or mpv on a phone
   let converted: import('./transcode').Converted | null = null; let pictureTried = false;
