@@ -26,6 +26,7 @@ const KNOWN = {
   'video/jellyfinRemote.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'views/videos.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'ui/screensaver.ts': "the screensaver's «Your pictures» videos (left out on Android)",
+  'gif/result.ts': "a made MP4 looping in its result (Android: its still, src/gif/result.ts)",
   'player/cutTimeline.ts': "the clip sheet's timeline pictures grabbed from a silent copy (player/cut.ts: never on Android)",
 };
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
