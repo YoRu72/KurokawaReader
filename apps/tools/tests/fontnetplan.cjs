@@ -75,6 +75,8 @@ function makeFont(family, o = {}) {
   ok(`…in less time than one after another (${Date.now() - t0} ms)`, Date.now() - t0 < 600);
   ok('…the slow ones\' late answers let go (no second font kept)', mem.files.size === 1);
   // (fast sources: one after another, as before — nothing asked past the one that had it)
+  // (The slow ones asked before were not waited for: let them end first.)
+  while (inFlight > 0) await new Promise((r) => setTimeout(r, 20));
   for (const id of ['s1', 's2', 's3', 's4', 's5']) sites[`${id}.made-up.invalid`].delay = 0;
   await new Promise((x) => setTimeout(x, 700)); // (the slow ones of before: nobody waited for them)
   setup(s, { concurrency: 4, hedgeMs: 2500, width: 1 }); r = await M.ensureFonts(['Zeta Made Up']);

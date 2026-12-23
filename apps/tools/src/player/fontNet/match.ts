@@ -22,7 +22,7 @@ const STYLE = new Set(['regular', 'normal', 'book', 'roman', 'plain', 'bold', 'i
 const LETTER: Record<string, number> = { el: 200, l: 300, r: 400, m: 500, db: 600, d: 600, b: 700, eb: 800, h: 800, e: 800, ub: 900, u: 900 };
 /** Marks some foundries put after the name («… SIL», «… BT»); a release may drop them. */
 const AFTER = new Set(['sil', 'mt', 'bt', 'lt']);
-const NOISE = new Set(['font', 'fonts', 'ttf', 'otf', 'ttc', 'truetype', 'opentype', 'download', 'free']);
+const NOISE = new Set(['font', 'fonts', 'ttf', 'otf', 'ttc', 'truetype', 'opentype', 'download', 'free', 'خط', 'خطوط']);
 const ARTICLE = /^(el|al|ul|ال)(?=.{3})/;
 
 export interface Parts {
@@ -60,7 +60,7 @@ function read(name: string): Parts {
     else { const g = /^(DFP|DFG|DFHS|HGP|HGS|ACS|MCS|AF)(?=[A-Z][a-z])/.exec(s); if (g) { foundry = g[1].toLowerCase(); s = s.slice(g[0].length); } }
   }
   if (/^(df|hg)/.test(foundry)) foundry = foundry.slice(0, 2);
-  const w = split(s).filter((x) => !NOISE.has(x)); let cut = ''; let weight: number | null = null; let cjk = JP.has(foundry) || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s);
+  const every = split(s); const told = every.filter((x) => !NOISE.has(x)); const w = told.length ? told : every; let cut = ''; let weight: number | null = null; let cjk = JP.has(foundry) || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(s);
   // (From the end: style words, a weight number, then — past a cut — its subset word and the letter weights.)
   const at = w.findIndex((x, i) => i > 0 && CUT.test(x));
   if (at > 0) {
@@ -76,11 +76,13 @@ export const letterWeight = (name: string): number | null => partsOf(name).weigh
 
 /** Latin spellings of one word brought together (Arabic names have no one Latin spelling). */
 const soft = (s: string): string => s.replace(ARTICLE, '').replace(/ee|ei|ey|ie/g, 'i').replace(/oo|ou/g, 'u').replace(/o/g, 'u').replace(/e/g, 'i').replace(/y(?![aiu])/g, 'i').replace(/a[h]$/, 'a').replace(/q/g, 'k').replace(/dj|g/g, 'j').replace(/th/g, 't').replace(/(.)\1+/g, '$1');
-const AR_CONS: Record<string, string> = { ب: 'b', ت: 't', ث: 't', ج: 'j', ح: 'h', خ: 'x', د: 'd', ذ: 'd', ر: 'r', ز: 'z', س: 's', ش: 'c', ص: 's', ض: 'd', ط: 't', ظ: 'z', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: '', پ: 'p', چ: 'c', ژ: 'z', گ: 'j' };
-/** The consonants of an Arabic or a Latin-spelled Arabic word: what the two spellings share. */
-function bones(s: string): string {
+const AR_CONS: Record<string, string> = { ب: 'b', ت: 't', ث: 't', ج: 'j', ح: 'h', خ: 'x', د: 'd', ذ: 'd', ر: 'r', ز: 'z', س: 's', ش: 'c', ص: 's', ض: 'd', ط: 't', ظ: 'z', غ: 'g', ف: 'f', ق: 'k', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', پ: 'p', چ: 'c', ژ: 'z', گ: 'j' };
+/** The consonants of an Arabic or a Latin-spelled Arabic name, word by word (an article alone, and an «h» or «ه» that
+ *  ends a word, left out): what the two spellings share. */
+const bones = (core: string[]): string => core.filter((x) => !/^(el|al|ul|ال)$/.test(x)).map(bone).join('');
+function bone(s: string): string {
   const t = s.replace(ARTICLE, '');
-  const c = ARABIC.test(t) ? [...t].map((x) => AR_CONS[x] ?? '').join('')
+  const c = ARABIC.test(t) ? [...t.replace(/ه$/, '')].map((x) => AR_CONS[x] ?? '').join('')
     : t.replace(/kh/g, 'x').replace(/sh|ch/g, 'c').replace(/gh/g, 'G').replace(/th/g, 't').replace(/dh/g, 'd').replace(/dj|g/g, 'j').replace(/G/g, 'g').replace(/q/g, 'k').replace(/h$/, '').replace(/[aeiouwy]/g, '');
   return c.replace(/(.)\1+/g, '$1');
 }
@@ -106,8 +108,10 @@ export function matchScore(asked: string, offered: string): number {
     if (digits(ca) !== digits(cb)) return 0;
     const arA = ARABIC.test(ca), arB = ARABIC.test(cb);
     if (ca.replace(ARTICLE, '') === cb.replace(ARTICLE, '') && ca.replace(ARTICLE, '').length >= 4) s = 0.94;
-    else if (arA !== arB) { const x = bones(ca), y = bones(cb); s = x.length >= 3 && x === y ? 0.84 : 0; }
-    else if (!arA && Math.min(ca.length, cb.length) >= 5 && soft(ca).length >= 4 && soft(ca) === soft(cb)) s = 0.85;
+    else if (arA !== arB) { const x = bones(a.core), y = bones(b.core); s = x.length >= 3 && x === y ? 0.84 : 0; }
+    // (Only for a name with a foundry's mark is another spelling the same font: «Playwrite CO» and «… CU», «Molle» and
+    // «Mooli» are not. Without one the file has to prove it.)
+    else if (!arA && Math.min(ca.length, cb.length) >= 5 && soft(ca).length >= 4 && soft(ca) === soft(cb)) s = a.foundry || b.foundry ? 0.85 : 0.7;
   }
   if (!s) return 0;
   if (!!a.foundry !== !!b.foundry) s *= 0.93;
@@ -117,7 +121,7 @@ export function matchScore(asked: string, offered: string): number {
 /** What two names have in common when matchScore gives them anything (a name cut at 31 letters aside): a list of
  *  thousands is looked up by these instead of being compared name by name. */
 export function matchKeys(name: string): string[] {
-  const c = partsOf(name).core.join(''); const b = bones(c); return [...new Set([`n${normFamily(name)}`, `s${soft(c)}`, ...(b.length >= 3 ? [`b${b}`] : [])])];
+  const core = partsOf(name).core; const c = core.join(''); const b = bones(core); return [...new Set([`n${normFamily(name)}`, `s${soft(c)}`, ...(b.length >= 3 ? [`b${b}`] : [])])];
 }
 /** Whether a listed name is the font asked for, by its name alone; `weak`: also one its file must still prove. */
 export const isMatch = (asked: string, offered: string, weak = false): boolean => matchScore(asked, offered) >= (weak ? WEAK : STRONG);

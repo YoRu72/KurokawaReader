@@ -57,7 +57,7 @@ async function fetchOne(d: SourceDef, name: string, o: TryOpts): Promise<TryResu
   if (stop()) return { state: 'stopped' };
   if (r.result === 'challenge') { E.q.pause(host, r.url, r.file); return { state: 'check', host, label: d.label, source: d.id }; }
   // (A face without the letters of the lines is still a font to look at: said by its facts.)
-  if ((r.result !== 'saved' && !(r.result === 'wrongFont' && r.why === 'script')) || !r.files?.length) return { state: SAID[r.result] ?? 'failed' };
+  if ((r.result !== 'saved' && !(r.result === 'wrongFont' && r.why === 'script')) || !r.files?.length) return { state: r.result === 'offline' && E.d.online() ? 'failed' : SAID[r.result] ?? 'failed' }; // (One place that does not answer is not the device offline: the next one is asked.)
   const files = withFacts(r.files, d.label); const good = files.filter((f) => !isBroken(f.facts.damage)); if (!good.length) return { state: 'broken' };
   return { state: 'ready', font: hold({ family: name.trim(), files: good, source: d.id, label: d.label }) };
 }
