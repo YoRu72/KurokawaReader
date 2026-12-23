@@ -64,6 +64,7 @@ html:not(.pc) .prof-card { width: 132px; } html:not(.pc) .prof-card .prof-av { -
 html:not(.pc) .prof-swatch, html:not(.pc) .prof-glyph { width: 48px; height: 48px; }
 .prof-pin-row { flex-wrap: wrap; gap: 8px; }
 .prof-now { flex-wrap: wrap; gap: 10px; }
+:root:root.pc .settings-view .prof-now > .prof-now-who { flex: 1 1 200px; min-width: 200px; } /* (the name beside its buttons on one line, not squeezed by them) */
 .prof-now-who { display: inline-flex; align-items: center; gap: 10px; }
 .prof-now > .row-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 0; } /* (GAP1: the two buttons one width) */
 .prof-now > .row-actions > .btn { justify-content: center; }

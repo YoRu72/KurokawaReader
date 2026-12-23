@@ -823,6 +823,7 @@ kbd { font-family: var(--font-ui); background: var(--md-surface-container-highes
 /* (One cut after so many lines loses its «…» when it is pushed to the other side: its box is as wide as its words instead.) */
 :is(.book-meta .bt, .notes-head .bt, .queue-title, .src-title, .gs-title, .migrate-name, :is(.book-view, .catalog-view, .sources-view) > .topbar .title > span)[dir='auto'] { text-align: start; width: fit-content; max-width: 100%; }
 html:not(.pc) .dest-row { min-height: 48px; }
+html:not(.pc) .actions-row.eq > .btn.btn { min-height: 48px; }
 .dest-row.check-row { padding: 6px 12px; }   /* (a tag of a book: on or off, with the app's switch at the end of its line) */
 .actions-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 /* A row of buttons of one width (the labels wrap inside them instead of making them unequal). */
@@ -891,8 +892,6 @@ html:not(.pc) .dest-row { min-height: 48px; }
 .notes-view .plain-list li > button > span[dir='auto'] { align-self: flex-start; }
 .notes-view .plain-list li > button > span:first-child:has(> .kr-note-badge) { flex-wrap: nowrap; }
 .notes-view .plain-list li > button > span:first-child > .kr-note-badge + [dir='auto'] { flex: 0 1 auto; text-align: start; }
-html:not(.pc) .notes-head-row { gap: 0; }
-html:not(.pc) .notes-head-row > .icon-btn { margin-inline-start: -4px; }
 html:not(.pc) .notes-head { gap: 8px; }
 html:not(.pc) :is(.notes-view, .catalog-view) .plain-list li > :is(.del, .icon-btn) { width: 48px; height: 48px; }
 .run-name-input { text-overflow: ellipsis; }
@@ -1721,7 +1720,8 @@ html.pc .review-opts { flex-wrap: wrap; }   /* (a mouse has no way along a row c
 }
 .chip.check input[type=number] { width: 64px; height: 28px; min-height: 0; padding: 0 6px; border-radius: 8px; border: 0; background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); color: var(--text); font: inherit; }
 .snap-holder { margin-top: 10px; }
-.snap-kind { margin-top: 6px; } .snap-style { margin-top: 12px; }
+.snap-kind { margin-top: 6px; } .snap-style { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+html:not(.pc) .snap-sheet > .sheet-actions > .btn.btn { flex-direction: column; gap: 2px; min-width: 0; min-height: 56px; padding: 6px 8px; }   /* (three of one width) */
 /* (The options of a page cut: long labels wrap rather than run out of a phone's width.) */
 .snap-options { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .snap-options .segmented button { white-space: normal; height: auto; min-height: 40px; padding: 6px 10px; line-height: 1.25; }

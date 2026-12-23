@@ -35,7 +35,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   check('the browser opened from Downloads with no address', (await p.evaluate(() => window.__calls)).some((c) => c[0] === 'browse' && c[1] === ''));
   // The fix from the download's page.
   await p.goto(`http://127.0.0.1:${port}/#/task/t1`); await p.waitForSelector('.plan-note.bad button');
-  check('its page explains it', /does not let the app save|يسمح أندرويد 11 والأحدث للتطبيق بالحفظ في مجلداته/.test(await p.textContent('.plan-note.bad')));
+  check('its page explains it', /does not let the app save|لا يسمح أندرويد للتطبيق بالحفظ|يسمح أندرويد 11 والأحدث للتطبيق بالحفظ في مجلداته/.test(await p.textContent('.plan-note.bad')));
   await p.click('.plan-note.bad button'); await p.waitForSelector('.sheet .btn.primary');
   check('why, with the folder named', /A K Tools/.test(await p.textContent('.sheet')));
   await p.click('.sheet .btn.primary'); await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'resume'), null, { timeout: 8000 });

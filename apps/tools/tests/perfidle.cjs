@@ -29,7 +29,10 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     }, { kind });
     await p.goto(base + '#/'); await p.waitForSelector('.downloads-view .task-list', { state: 'attached' });
     if (kind === 'phone') { await p.goto(base + '#/settings/network').catch(() => undefined); await p.waitForTimeout(300); await p.goto(base + '#/'); await p.waitForSelector('.downloads-view .task-list', { state: 'attached' }); }
-    await p.waitForTimeout(1500); await p.clock.runFor(30000); // (the start's own work done: the first update checks, the starters)
+    await p.waitForTimeout(1500);
+    // (The start's own work done: the first update checks, the starters. In steps: what a timer of the start fetches takes real
+    // time, and would else be answered only in the minute that is counted.)
+    for (let i = 0; i < 10; i++) { await p.clock.runFor(3000); await p.waitForTimeout(100); }
     await p.evaluate(({ hidden, focused }) => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
       document.hasFocus = () => focused && !hidden; document.dispatchEvent(new Event('visibilitychange')); if (!focused || hidden) window.dispatchEvent(new Event('blur'));

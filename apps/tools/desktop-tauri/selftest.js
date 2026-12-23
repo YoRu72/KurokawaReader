@@ -1644,16 +1644,18 @@
     var fp = null; var fdata = []; for (var k = 0, x = 12345; k < 70000; k++) { x = (x * 1103515245 + 12345) % 2147483648; fdata.push(x >> 16 & 255); }
     fdata = u8(fdata);
     await check('fileUrl: ranges, types, refusals', true, async function () {
+      // (Windows now and then cuts a new loopback connection before the first byte: such a question is put once more, and said.)
+      var cut = []; var ask = async function (what, u, range, method) { try { return await req(u, range, method); } catch (e) { cut.push(what + ': ' + ((e && e.message) || e)); await env.sleep(300); try { return await req(u, range, method); } catch (e2) { throw new Error(what + ' twice: ' + ((e2 && e2.message) || e2)); } } };
       fp = await kt.writeTempBytes({ name: 'kt stream ✓.srt', b64: toB64(fdata), sub: 'kt-selftest-stream' });
       var u = await kt.fileUrl(fp); must(typeof u === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/f\?p=/.test(u), 'url ' + u);
-      var r = await req(u); must(r.status === 200 && same(await body(r), fdata), 'whole ' + r.status);
-      r = await req(u, 'bytes=100-199'); must(r.status === 206 && same(await body(r), part(fdata, 100, 199)), 'part ' + r.status);
-      r = await req(u, 'bytes=-10'); must(r.status === 206 && same(await body(r), part(fdata, 69990, 69999)), 'suffix ' + r.status);
-      r = await req(u, null, 'HEAD'); must(hd(r, 'content-type') === 'text/plain; charset=utf-8' && hd(r, 'content-length') === '70000', 'head ' + hd(r, 'content-type') + ' ' + hd(r, 'content-length'));
-      r = await req(u, 'bytes=70000-'); must(r.status === 416, '416? ' + r.status);
-      r = await req(badToken(u)); must(r.status === 403, 'wrong token ' + r.status);
-      r = await req(await kt.fileUrl(fp + '.none')); must(r.status === 404, 'missing ' + r.status);
-      return u.replace(/\/[0-9a-f]{32}\//, '/…/');
+      var r = await ask('whole', u); must(r.status === 200 && same(await body(r), fdata), 'whole ' + r.status);
+      r = await ask('part', u, 'bytes=100-199'); must(r.status === 206 && same(await body(r), part(fdata, 100, 199)), 'part ' + r.status);
+      r = await ask('suffix', u, 'bytes=-10'); must(r.status === 206 && same(await body(r), part(fdata, 69990, 69999)), 'suffix ' + r.status);
+      r = await ask('head', u, null, 'HEAD'); must(hd(r, 'content-type') === 'text/plain; charset=utf-8' && hd(r, 'content-length') === '70000', 'head ' + hd(r, 'content-type') + ' ' + hd(r, 'content-length'));
+      r = await ask('past the end', u, 'bytes=70000-'); must(r.status === 416, '416? ' + r.status);
+      r = await ask('wrong token', badToken(u)); must(r.status === 403, 'wrong token ' + r.status);
+      r = await ask('missing', await kt.fileUrl(fp + '.none')); must(r.status === 404, 'missing ' + r.status);
+      return u.replace(/\/[0-9a-f]{32}\//, '/…/') + (cut.length ? '; asked again after ' + cut.join(', ') : '');
     });
     var au = null, vu = null;
     await check('audioUrl / videoUrl', true, async function () {
