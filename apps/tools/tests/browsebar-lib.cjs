@@ -11,7 +11,7 @@ const site = (u) => { try { const h = new URL(u).hostname; return /^[\d.]+$/.tes
 exports.site = site;
 /** `run(o)`: evaluate the bar's `run` in the page, as no gesture. Returns the reader of the bar's commands. */
 exports.shell = (run, page, on = {}) => {
-  const st = { ask: null, more: 0, tabs: [], dropped: [], answers: [], rules: {}, asks: 0 };
+  const st = { ask: null, more: 0, tabs: [], dropped: [], answers: [], rules: {}, asks: 0, going: 0 };
   const show = () => run({ op: 'ask', ask: st.ask && { kind: st.ask.kind, to: st.ask.to, host: /^https?:/i.test(st.ask.to) ? new URL(st.ask.to).hostname : '', site: site(st.ask.to), app: st.ask.to.split(':')[0] + ':', back: false, page: site(page()), more: st.more } });
   const state = () => run({ op: 'state', back: true, fwd: true, tabs: [{ id: 't0', name: 'Page', under: site(page()), url: page(), private: false, active: true }, ...st.tabs.map((u, i) => ({ id: 't' + (i + 1), name: site(u) || u, under: '', url: u, private: false, active: false }))], site: site(page()), rule: st.rules[site(page())] || 'ask', marked: false, adblock: true, dropped: st.dropped.length, drops: st.dropped.map((u) => ['open', u]), private: false, ...(on.state || {}) });
   const cmd = (m) => {
@@ -29,7 +29,9 @@ exports.shell = (run, page, on = {}) => {
     }
     if (m.act === 'drop') { st.dropped.push(m.to); return state(); }
     if (m.act === 'go') return run({ op: 'go', url: m.url });
-    if (m.act === 'back' || m.act === 'forward') return run({ op: 'step', by: m.act === 'back' ? -1 : 1 });
+    // (Counted from the page that stands, as browser.rs step does: pressed again before the page came, one further.)
+    if (m.act === 'came') { st.going = 0; return undefined; }
+    if (m.act === 'back' || m.act === 'forward') { st.going += m.act === 'back' ? -1 : 1; return run({ op: 'step', by: st.going }); }
     if (m.act === 'tab' || m.act === 'new') { st.tabs.push(m.url || 'new'); return state(); }
     if (m.act === 'rule') { st.rules[m.site] = m.rule; return state(); }
     return undefined;
