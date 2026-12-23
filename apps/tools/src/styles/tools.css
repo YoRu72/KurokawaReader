@@ -1276,7 +1276,7 @@ html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 
 .files-view.eink .files-row.picked { background: var(--md-on-surface); color: var(--md-surface); }
 .recovery-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 10px 12px; border-radius: 14px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .recovery-note > svg { width: 20px; height: 20px; flex: none; } .recovery-note > .grow { flex: 1 1 0; min-width: 60%; }
-.recovery-more { display: flex; align-items: center; gap: 8px; flex-basis: 100%; }
+.recovery-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; flex-basis: 100%; } .recovery-more > .grow { flex: 1 1 200px; }
 .cmd-text { max-height: 140px; overflow: auto; font-size: 12px; }
 .recorder-log { max-height: 50vh; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; background: var(--md-surface-container); border-radius: 12px; padding: 10px; }
 .courses-outline { margin-top: 10px; } .courses-head { margin: 10px 0 4px; display: flex; flex-direction: column; } .courses-section { margin-top: 10px; } .courses-lecture { padding-inline-start: 18px; }
