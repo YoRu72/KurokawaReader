@@ -22,7 +22,9 @@ export const keysOf = (w: Pick<Work, 'key' | 'ids' | 'sourceRefs'>): string[] =>
 /* ---------- a group of entries taken for one work ---------- */
 const RANK = (f: WorkFacts): number => (f.from === 'al' ? 0 : f.from === 'md' ? 1 : f.from === 'mb' ? 2 : 3);
 interface Entry { f: WorkFacts; i: number; keys: Set<string>; names: Map<string, string>; parts: Set<number>; series: Set<string>; authors: string[] }
-interface Group { es: Entry[]; byHand: boolean }
+/** (Never changed once made: two groups joined are a new one. So what is worked out of a group is kept with it.) */
+interface Group { es: Entry[]; byHand: boolean; kept?: Map<unknown, unknown> }
+const once = <T>(g: Group, what: unknown, make: () => T): T => { const m = (g.kept ??= new Map()); if (!m.has(what)) m.set(what, make()); return m.get(what) as T; };
 
 const SCRIPT = (s: string): string => (/\p{Script=Latin}/u.test(s) ? 'latin' : /\p{Script=Arabic}/u.test(s) ? 'arabic' : /\p{Script=Hangul}/u.test(s) ? 'hangul' : /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s) ? 'cjk' : /\p{Script=Cyrillic}/u.test(s) ? 'cyrillic' : 'other');
 function entry(f: WorkFacts, i: number): Entry {
@@ -32,39 +34,43 @@ function entry(f: WorkFacts, i: number): Entry {
   if (f.titles.some((t) => t.kind === 'main' && series.has(normTitle(readTitle(t.text).base)))) { series.clear(); parts.clear(); }
   return { f, i, keys: new Set(keysOfFacts(f)), names, parts, series, authors: [...f.authors, ...(f.authorsAlt ?? [])] };
 }
-const all = <T>(g: Group, of: (e: Entry) => Iterable<T>): Set<T> => { const s = new Set<T>(); for (const e of g.es) for (const x of of(e)) s.add(x); return s; };
+const all = <T>(g: Group, of: (e: Entry) => Iterable<T>): Set<T> => once(g, of, () => { const s = new Set<T>(); for (const e of g.es) for (const x of of(e)) s.add(x); return s; });
+const NAMES = (e: Entry): Iterable<string> => e.names.keys(), PARTS = (e: Entry): Set<number> => e.parts, SERIES = (e: Entry): Set<string> => e.series, AL = (e: Entry): number[] => (e.f.ids.al ? [e.f.ids.al] : []);
+const FIRST = (e: Entry): string[] => (e.f.firstChapter ? [normTitle(e.f.firstChapter)] : []), MU = (e: Entry): string[] => (e.f.ids.mu ? [e.f.ids.mu] : []), KT = (e: Entry): string[] => (e.f.ids.kt ? [e.f.ids.kt] : []);
+const FORMAT = (f: WorkFacts): WorkFacts['format'] => f.format, ORIGIN = (f: WorkFacts): string | undefined => f.origin, YEAR = (f: WorkFacts): number | undefined => f.year;
 const meet = <T>(a: Set<T>, b: Set<T>): boolean => { for (const x of a) if (b.has(x)) return true; return false; };
 /** (A source of comics says so when an entry is a novel: silence means a comic.) */
-const novel = (g: Group): boolean | null => { const s = new Set(g.es.filter((e) => e.f.format || RANK(e.f) === 3).map((e) => e.f.format === 'novel')); return s.size === 1 ? [...s][0] : null; };
-const one = <T>(g: Group, of: (f: WorkFacts) => T | undefined): T | undefined => { for (const e of [...g.es].sort((a, b) => Number(!!a.f.edition) - Number(!!b.f.edition) || RANK(a.f) - RANK(b.f) || (a.f.at < b.f.at ? -1 : 1))) { const v = of(e.f); if (v !== undefined) return v; } return undefined; };
-const authorsOf = (a: Group, b: Group): 'same' | 'other' | 'unknown' => sameAuthors(a.es.flatMap((e) => e.authors), b.es.flatMap((e) => e.authors));
-const strength = (g: Group): number => (g.es.some((e) => e.f.ids.al) ? 3 : g.es.some((e) => RANK(e.f) < 3 || e.f.ids.md) ? 2 : 1);
+const novel = (g: Group): boolean | null => once(g, 'novel', () => { const s = new Set(g.es.filter((e) => e.f.format || RANK(e.f) === 3).map((e) => e.f.format === 'novel')); return s.size === 1 ? [...s][0] : null; });
+const one = <T>(g: Group, of: (f: WorkFacts) => T | undefined): T | undefined => once(g, of, () => { for (const e of [...g.es].sort((a, b) => Number(!!a.f.edition) - Number(!!b.f.edition) || RANK(a.f) - RANK(b.f) || (a.f.at < b.f.at ? -1 : 1))) { const v = of(e.f); if (v !== undefined) return v; } return undefined; });
+const WHO = (e: Entry): string[] => e.authors;
+const authorsOf = (a: Group, b: Group): 'same' | 'other' | 'unknown' => sameAuthors([...all(a, WHO)], [...all(b, WHO)]);
+const strength = (g: Group): number => once(g, 'strength', () => (g.es.some((e) => e.f.ids.al) ? 3 : g.es.some((e) => RANK(e.f) < 3 || e.f.ids.md) ? 2 : 1));
 
 /** What keeps two groups apart even when an id says they are one (catalogues do link a part, or a fan's work, to its
  *  whole series): different parts, a novel and a comic, two AniList works, other people with no name in common. */
 function blocked(a: Group, b: Group): boolean {
-  const pa = all(a, (e) => e.parts), pb = all(b, (e) => e.parts); if (pa.size && pb.size && !meet(pa, pb)) return true;
+  const pa = all(a, PARTS), pb = all(b, PARTS); if (pa.size && pb.size && !meet(pa, pb)) return true;
   const na = novel(a), nb = novel(b); if (na !== null && nb !== null && na !== nb) return true;
-  const ia = all(a, (e) => (e.f.ids.al ? [e.f.ids.al] : [])), ib = all(b, (e) => (e.f.ids.al ? [e.f.ids.al] : [])); if (ia.size && ib.size && !meet(ia, ib)) return true;
-  return authorsOf(a, b) === 'other' && !meet(all(a, (e) => e.names.keys()), all(b, (e) => e.names.keys()));
+  const ia = all(a, AL), ib = all(b, AL); if (ia.size && ib.size && !meet(ia, ib)) return true;
+  return !meet(all(a, NAMES), all(b, NAMES)) && authorsOf(a, b) === 'other';
 }
 /** With an equal title: is it the same work? 'no' something speaks against it, 'maybe' nothing proves it. */
 function weigh(a: Group, b: Group): 'yes' | 'maybe' | 'no' | null {
-  const series = new Set([...all(a, (e) => e.series), ...all(b, (e) => e.series)]); const nb = all(b, (e) => e.names.keys());
+  const series = new Set([...all(a, SERIES), ...all(b, SERIES)]); const nb = all(b, NAMES);
   // (The bare name of a series is not the name of its seventh part.)
-  const shared = [...all(a, (e) => e.names.keys())].filter((k) => nb.has(k) && !series.has(k)); if (!shared.length) return null;
+  const shared = [...all(a, NAMES)].filter((k) => nb.has(k) && !series.has(k)); if (!shared.length) return null;
   if (blocked(a, b)) return 'no';
   const who = authorsOf(a, b); if (who === 'other') return 'no';
   const doujin = (g: Group): boolean => g.es.some((e) => e.f.doujinshi); if (doujin(a) !== doujin(b) && who !== 'same') return 'no';
-  const fa = one(a, (f) => f.format), fb = one(b, (f) => f.format); if (fa && fb && fa !== fb) return 'no';
-  const oa = one(a, (f) => f.origin), ob = one(b, (f) => f.origin); if (oa && ob && oa !== ob && (who !== 'same' || Math.min(strength(a), strength(b)) > 1)) return 'no';
-  const edition = [a, b].some((g) => g.es.every((e) => e.f.edition)); const ya = one(a, (f) => f.year), yb = one(b, (f) => f.year); if (!edition && ya && yb && Math.abs(ya - yb) > 2) return 'no';
+  const fa = one(a, FORMAT), fb = one(b, FORMAT); if (fa && fb && fa !== fb) return 'no';
+  const oa = one(a, ORIGIN), ob = one(b, ORIGIN); if (oa && ob && oa !== ob && (who !== 'same' || Math.min(strength(a), strength(b)) > 1)) return 'no';
+  const edition = [a, b].some((g) => g.es.every((e) => e.f.edition)); const ya = one(a, YEAR), yb = one(b, YEAR); if (!edition && ya && yb && Math.abs(ya - yb) > 2) return 'no';
   if (who === 'same') return 'yes';
   if (ya && yb && Math.abs(ya - yb) <= 1 && oa && oa === ob) return 'yes';
-  const first = all(a, (e) => (e.f.firstChapter ? [normTitle(e.f.firstChapter)] : [])); if (meet(first, all(b, (e) => (e.f.firstChapter ? [normTitle(e.f.firstChapter)] : [])))) return 'yes';
+  if (meet(all(a, FIRST), all(b, FIRST))) return 'yes';
   if (new Set(shared.map(SCRIPT)).size > 1) return 'yes';
   // (The same entry in another database: not enough alone, enough beside an equal title.)
-  for (const k of ['mu', 'kt'] as const) if (meet(all(a, (e) => (e.f.ids[k] ? [e.f.ids[k]!] : [])), all(b, (e) => (e.f.ids[k] ? [e.f.ids[k]!] : [])))) return 'yes';
+  for (const k of [MU, KT]) if (meet(all(a, k), all(b, k))) return 'yes';
   return 'maybe';
 }
 
@@ -98,24 +104,30 @@ export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same
   for (const e of es) for (const k of e.f.editionOf ?? []) { const o = es.find((x) => x.f.at === k); if (o && !!o.f.doujinshi === !!e.f.doujinshi) unite(e, o); }
 
   // Equal titles with proof. Who fits two works that are not one another fits neither for certain.
-  const maybe = new Map<string, [Entry, Entry]>(); const note = (a: Group, b: Group): void => { const [x, y] = [a.es[0], b.es[0]].sort((p, q) => es.indexOf(p) - es.indexOf(q)); maybe.set(`${x.f.at}¦${y.f.at}`, [x, y]); };
+  const pos = new Map(es.map((e, i) => [e, i])); const order = (a: Group, b: Group): number => strength(b) - strength(a) || pos.get(a.es[0])! - pos.get(b.es[0])!;
+  const live = new Set(group.values()); const index = new Map<string, Set<Group>>(); const list = (g: Group): void => { for (const k of all(g, NAMES)) { const l = index.get(k); if (l) l.add(g); else index.set(k, new Set([g])); } }; for (const g of live) list(g);
+  const near = (g: Group): Set<Group> => { const out = new Set<Group>(); for (const k of all(g, NAMES)) for (const h of index.get(k)!) if (h !== g) out.add(h); return out; };
+  const said = new Map<Group, Map<Group, ReturnType<typeof weigh>>>(); const sayings = (g: Group): Map<Group, ReturnType<typeof weigh>> => { let m = said.get(g); if (!m) said.set(g, (m = new Map())); return m; };
+  const verdict = (g: Group, h: Group): ReturnType<typeof weigh> => { const had = sayings(g).get(h); if (had !== undefined) return had; const v = split(g, h) ? 'no' : weigh(g, h); sayings(g).set(h, v); sayings(h).set(g, v); return v; };
+  // (Against itself? Then the story that ran on, not its pilot, unless the entry says it is a one-shot.)
+  const clash = (xs: Group[]): boolean => xs.some((a, i) => xs.slice(i + 1).some((b) => blocked(a, b) || verdict(a, b) === 'no'));
+  const fits = (g: Group): { with?: Group; torn?: Group[] } => {
+    let hs = [...near(g)].filter((h) => verdict(g, h) === 'yes' && strength(h) >= strength(g));
+    if (clash(hs) && one(g, FORMAT) !== 'oneshot') hs = hs.filter((h) => one(h, FORMAT) !== 'oneshot');
+    return clash(hs) ? { torn: hs } : { with: hs.sort(order)[0] };
+  };
+  // (The best known first, one join at a time, each weighed again with all that is known of both. Only what stands near a
+  // join is looked at anew: a search over twenty sources brings hundreds of entries.)
+  const found = new Map<Group, ReturnType<typeof fits>>(); const fit = (g: Group): ReturnType<typeof fits> => { let f = found.get(g); if (!f) found.set(g, (f = fits(g))); return f; };
   for (let again = true; again;) {
-    again = false; const groups = [...new Set(group.values())]; const index = new Map<string, Group[]>();
-    for (const g of groups) for (const k of all(g, (e) => e.names.keys())) { const l = index.get(k); if (l) l.push(g); else index.set(k, [g]); }
-    const near = new Map<Group, Set<Group>>(); const yes = new Map<Group, Group[]>(); maybe.clear();
-    for (const l of index.values()) for (const g of l) for (const h of l) if (g !== h) (near.get(g) ?? near.set(g, new Set()).get(g)!).add(h);
-    const said = new Map<Group, Map<Group, ReturnType<typeof weigh>>>();
-    const verdict = (g: Group, h: Group): ReturnType<typeof weigh> => { const had = said.get(g)?.get(h); if (had !== undefined) return had; const v = split(g, h) ? 'no' : weigh(g, h); for (const [a, b] of [[g, h], [h, g]]) (said.get(a) ?? said.set(a, new Map()).get(a)!).set(b, v); return v; };
-    for (const g of groups) for (const h of near.get(g) ?? []) { const v = verdict(g, h); if (v === 'yes') (yes.get(g) ?? yes.set(g, []).get(g)!).push(h); else if (v === 'maybe') note(g, h); }
-    // (Against itself? Then the story that ran on, not its pilot, unless the entry says it is a one-shot.)
-    const fits = (g: Group): Group[] => {
-      let hs = (yes.get(g) ?? []).filter((h) => strength(h) >= strength(g)); const clash = (xs: Group[]): boolean => xs.some((a, i) => xs.slice(i + 1).some((b) => blocked(a, b) || verdict(a, b) === 'no'));
-      if (clash(hs) && one(g, (f) => f.format) !== 'oneshot') hs = hs.filter((h) => one(h, (f) => f.format) !== 'oneshot');
-      if (clash(hs)) { for (const h of hs) note(g, h); return []; } return hs;
-    };
-    // (The best known first, one join at a time, each weighed again with all that is known of both.)
-    for (const g of groups.sort((a, b) => strength(b) - strength(a) || es.indexOf(a.es[0]) - es.indexOf(b.es[0]))) { const h = fits(g).sort((a, b) => strength(b) - strength(a) || es.indexOf(a.es[0]) - es.indexOf(b.es[0]))[0]; if (h && unite(g.es[0], h.es[0])) { again = true; break; } }
+    again = false;
+    for (const g of [...live].sort(order)) {
+      const h = fit(g).with; if (!h) continue; const touched = new Set([...near(g), ...near(h)]); if (!unite(g.es[0], h.es[0])) continue; const both = group.get(g.es[0])!;
+      for (const x of [g, h]) { live.delete(x); found.delete(x); said.delete(x); for (const k of all(x, NAMES)) index.get(k)!.delete(x); } live.add(both); list(both); for (const x of [...touched, ...near(both)]) { found.delete(x); said.get(x)?.delete(g); said.get(x)?.delete(h); } again = true; break;
+    }
   }
+  const maybe = new Map<string, [Entry, Entry]>(); const note = (a: Group, b: Group): void => { const [x, y] = [a.es[0], b.es[0]].sort((p, q) => pos.get(p)! - pos.get(q)!); maybe.set(`${x.f.at}¦${y.f.at}`, [x, y]); };
+  for (const g of [...live].sort((a, b) => pos.get(a.es[0])! - pos.get(b.es[0])!)) { for (const h of near(g)) if (verdict(g, h) === 'maybe') note(g, h); for (const h of fit(g).torn ?? []) note(g, h); }
 
   /* ---- the cards ---- */
   const groups = [...new Set(group.values())]; const owner = new Map<number, Group>();
