@@ -1,15 +1,24 @@
-// Files handed to another phone or computer over Wi-Fi (a web share): the app serves them at an
-// address shown as a QR code and as text; the other device opens it in its browser and downloads. Stopped from
-// the same sheet, or when the app is closed.
-import { h, icon, openSheet, toast } from '../ui/dom';
-import { t, formatBytes, localDigits } from '../i18n';
+// Files handed to another phone or computer over Wi-Fi (a web share): the app serves them at an address shown as a QR
+// code and as text; the other device opens it in its browser. Asked for from Downloads (finished tasks), Videos and
+// Files (paths); its sheet and page load when it is opened (wifiSheet.ts, wifiPage.ts).
 import { ktPlugin } from '../native';
 import type { Task } from '../engine/types';
 import { localPathOf } from '../engine/localPath';
 
-type Api = { shareWifi(o: { paths: string[]; names: string[] }): Promise<{ url: string | null; files: number }>; shareWifiStop(): Promise<void>; shareWifiStatus(): Promise<{ running: boolean; url: string | null; sent: number; hits: number }> };
-const api = (): Api | null => { const d = window.kurokawaTools as unknown as Partial<Api> | undefined; if (d?.shareWifi) return d as Api; const p = ktPlugin() as unknown as Partial<Api> | null; return p?.shareWifi ? (p as Api) : null; };
-export const canShareWifi = (): boolean => !!api();
+/** How a share stands (KtShare.java's status, wifisend.rs's). */
+export type WifiShare = {
+  running: boolean; /** It ended by itself: nobody asked for anything for half an hour. */ idle?: boolean; url: string | null;
+  files: number; bytes: number; sent: number; /** Devices that opened it. */ hits: number; received: number; /** Files sent back. */ got: number;
+  upload: boolean; /** Where those land. */ into: string; /** The paths the app asked for. */ chosen: string[];
+};
+export type WifiShareApi = {
+  shareWifi(o: { paths: string[]; names: string[]; page: string; units: string[]; into: string; note: Record<'title' | 'sent' | 'got' | 'stop' | 'channel', string> } | { paths: string[]; names: string[]; add: true } | { upload: boolean }): Promise<WifiShare>;
+  shareWifiStop(): Promise<void>; shareWifiStatus(): Promise<WifiShare>;
+};
+export const wifiShareApi = (): WifiShareApi | null => { const d = window.kurokawaTools as unknown as Partial<WifiShareApi> | undefined; if (d?.shareWifi) return d as WifiShareApi; const p = ktPlugin() as unknown as Partial<WifiShareApi> | null; return p?.shareWifi ? (p as WifiShareApi) : null; };
+export const canShareWifi = (): boolean => !!wifiShareApi();
+
+export interface ShareItem { path: string; name: string }
 
 /** The finished files of these tasks, as paths the server reads. */
 export function filesOf(tasks: Task[]): { paths: string[]; names: string[] } {
@@ -24,20 +33,7 @@ export function filesOf(tasks: Task[]): { paths: string[]; names: string[] } {
   return { paths, names };
 }
 
-/** The share started for these files and its sheet: the code, the address, what was taken so far, Stop. */
-export async function shareWifiSheet(tasks: Task[]): Promise<void> {
-  const a = api(); if (!a) { toast(t('wifiShareUnavailable'), 'error'); return; }
-  const { paths, names } = filesOf(tasks); if (!paths.length) { toast(t('wifiShareNothing'), 'error'); return; }
-  const sh = openSheet(t('wifiShare'), t('close')); const body = h('div', { class: 'center' }, h('div', { class: 'spinner' })); sh.body.append(h('p', { class: 'hint' }, t('wifiShareHint')), body);
-  let timer = 0; const stop = async () => { clearInterval(timer); await a.shareWifiStop().catch(() => undefined); };
-  try {
-    const r = await a.shareWifi({ paths, names });
-    if (!r.url) { body.replaceChildren(h('p', { class: 'hint' }, t('wifiShareNoNetwork'))); return; }
-    const { qrSvg } = await import('../ui/qr'); const qr = h('div', { class: 'qr-box' }); qr.innerHTML = qrSvg(r.url, 220);
-    const addr = h('code', { class: 'sel', dir: 'ltr' }, r.url); const stat = h('p', { class: 'src' });
-    body.replaceChildren(qr, h('div', { class: 'kt-url' }, icon('link'), addr, h('button', { type: 'button', class: 'kt-copy', 'aria-label': t('copyLink'), onclick: () => void navigator.clipboard?.writeText(r.url!).then(() => toast(t('copied'))) }, icon('copy'))), h('p', { class: 'src' }, t('wifiShareFiles', { n: localDigits(r.files) })), stat);
-    timer = window.setInterval(async () => { const s = await a.shareWifiStatus().catch(() => null); if (!s) return; stat.textContent = t('wifiShareStats', { hits: localDigits(s.hits), sent: formatBytes(s.sent) }); if (!s.running) clearInterval(timer); }, 1500);
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { void stop(); sh.close(); } }, icon('close'), t('wifiShareStop')));
-    const mo = new MutationObserver(() => { if (!sh.el.isConnected) { mo.disconnect(); void stop(); } }); mo.observe(document.body, { childList: true });
-  } catch (e) { body.replaceChildren(h('p', { class: 'hint' }, String((e as Error).message ?? e))); }
-}
+/** Files and folders by their paths (a folder's files keep its name in front). */
+export async function shareWifiItems(items: ShareItem[]): Promise<void> { await (await import('./wifiSheet')).wifiSheet(items); }
+/** The finished files of these tasks. */
+export async function shareWifiSheet(tasks: Task[]): Promise<void> { const { paths, names } = filesOf(tasks); await shareWifiItems(paths.map((path, i) => ({ path, name: names[i] }))); }

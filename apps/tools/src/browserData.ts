@@ -7,7 +7,7 @@ import { t, getLang, localDigits, loadRest } from './i18n';
 
 export type SiteRule = 'allow' | 'block' | 'ask';
 export interface BrowserData { sites: { site: string; rule: 'allow' | 'block' }[]; adblock: boolean; bookmarks: { url: string; title: string; folder?: string }[]; folders: string[]; history: { url: string; title: string; at: number }[]; prefs: { engine?: string; bottom?: boolean } }
-export type BrowserOp = { op: 'state' } | { op: 'rule'; site: string; rule: SiteRule } | { op: 'adblock'; on: boolean } | { op: 'unmark'; url: string } | { op: 'clearHistory' } | { op: 'pref'; key: 'engine' | 'bottom'; value: string | boolean };
+export type BrowserOp = { op: 'state' } | { op: 'rule'; site: string; rule: SiteRule } | { op: 'adblock'; on: boolean } | { op: 'unmark'; url: string } | { op: 'clearHistory' } | { op: 'putHistory'; list: BrowserData['history'] } | { op: 'pref'; key: 'engine' | 'bottom'; value: string | boolean };
 /** The engines the shells know (KtBrowserBook.ENGINES, browserstore.rs), by their own sites' names; the first is the one until another is chosen. */
 export const ENGINES: Record<string, string> = { 'duckduckgo.com': 'https://duckduckgo.com/?q=', 'google.com': 'https://www.google.com/search?q=', 'bing.com': 'https://www.bing.com/search?q=', 'search.brave.com': 'https://search.brave.com/search?q=', 'startpage.com': 'https://www.startpage.com/sp/search?query=', 'ecosia.org': 'https://www.ecosia.org/search?q=' };
 export const engineOf = (d: BrowserData | null): string => ENGINES[d?.prefs.engine ?? ''] ?? ENGINES['duckduckgo.com'];
@@ -38,7 +38,7 @@ function words(): Record<string, string> {
     address: t('bwAddress'), back: t('bwBack'), forward: t('bwForward'), reload: t('bwReload'), stop: t('bwStop'), grab: t('bwGrab'), grabHint: t('bwGrabHint'), close: t('bwClose'), menu: t('bwMenu'),
     tabs: t('bwTabs'), tabsN: t('bwTabsN'), closeTab: t('bwCloseTab'), newTab: t('bwNewTab'), newPrivate: t('bwNewPrivate'), private: t('bwPrivate'), privateHint: t('bwPrivateHint'), privateNone: t('bwPrivateNone'),
     bookmark: t('bwBookmark'), unbookmark: t('bwUnbookmark'), bookmarks: t('bwBookmarks'), noBookmarks: t('bwNoBookmarks'), history: t('bwHistory'), noHistory: t('bwNoHistory'), clearHistory: t('bwClearHistory'), remove: t('bwRemove'),
-    find: t('bwFind'), findNone: t('bwFindNone'), prev: t('bwPrev'), next: t('bwNext'), desktop: t('bwDesktop'), adblock: t('bwAdblock'), adblockPc: t('bwAdblockPc'), blockedN: t('bwBlockedN'),
+    find: t('bwFind'), findNone: t('bwFindNone'), prev: t('bwPrev'), next: t('bwNext'), closeFind: t('close'), desktop: t('bwDesktop'), adblock: t('bwAdblock'), adblockPc: t('bwAdblockPc'), blockedN: t('bwBlockedN'),
     thisSite: t('bwThisSite'), ruleAsk: t('bwRuleAsk'), ruleAllow: t('bwRuleAllow'), ruleBlock: t('bwRuleBlock'), sites: t('bwSites'),
     askOpen: t('bwAskOpen'), askLeave: t('bwAskLeave'), askApp: t('bwAskApp'), openHere: t('bwOpenHere'), openTab: t('bwOpenTab'), openApp: t('bwOpenApp'), noApp: t('bwNoApp'), dontOpen: t('bwDontOpen'),
     copy: t('bwCopy'), copied: t('bwCopied'), blockSite: t('bwBlockSite'), allowSite: t('bwAllowSite'), alsoBlocked: t('bwAlsoBlocked'), siteBlocked: t('bwSiteBlocked'),

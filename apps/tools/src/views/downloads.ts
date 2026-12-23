@@ -2,10 +2,11 @@
 // resume, play, remove; filters over them (all, active, finished, failed) and the options sheet (filter, sort,
 // display, as the reader's Library has it); a search; selecting several for one action; the + for a new one.
 import { queuePlaces } from '../video/queue';
-import { missedSubs, missedText, missedButton } from '../downloads/subsMissed';
+import { missedSubs, missedText, missedButton, extrasNote } from '../downloads/subsMissed';
+import { personStep, takeStep } from '../downloads/failStep';
 import { swipeable } from '../ui/swipe';
 import { canBrowse, openBrowser } from '../browser';
-import { h, icon, iconButton, toast, openSheet, debounce } from '../ui/dom';
+import { h, icon, iconButton, toast, debounce } from '../ui/dom';
 import { t, formatBytes, localDigits, countNum, countLabel } from '../i18n';
 import { isStalled, phaseShort, steadyEta, retryLine } from '../downloads/live';
 import { getEngine, onEngineChange, displayName, isVideo, platformEngineProblem, retryPlatformEngine } from '../engine';
@@ -18,7 +19,6 @@ import { allCategories, categoryOf, categoryName } from '../downloads/categories
 import { dlPrefs, applyFilters, sortTasks, groupOf, activeFilters, downloadsOptionsSheet, showRoute } from './downloadsOptions';
 import { historyOf, sparkline } from './taskspark';
 import { torEngineBadge } from './engineInfo';
-import { offerUndo } from '../ui/undo';
 import { onBack } from '../ui/backstack';
 import { plainEngineError, failureOf, retryWhenOnline, videoWords, videoWordsReady, type Failure } from '../downloads/errors';
 import { tabLine, searchButton, twoPanes } from '../ui/phoneHeader';
@@ -37,7 +37,8 @@ export function removeWithUndo(xs: Task[], label: string): void {
   const hide = () => { for (const id of ids) held.add(id); heldChanged(); };
   const show = () => { for (const id of ids) held.delete(id); heldChanged(); };
   hide();
-  offerUndo(label, show, hide, { commit: async () => { for (const id of ids) { try { await eng.remove(id, false); } catch (er) { held.delete(id); heldChanged(); toast(String((er as Error).message ?? er), 'error'); } } } });
+  // (ui/undo.ts comes with the first thing to take back; were it not to come, nothing is removed.)
+  void import('../ui/undo').then((m) => m.offerUndo(label, show, hide, { commit: async () => { for (const id of ids) { try { await eng.remove(id, false); } catch (er) { held.delete(id); heldChanged(); toast(String((er as Error).message ?? er), 'error'); } } } }), show);
 }
 /** The add sheet, loaded on the first tap that opens it (it and the video panel are not on the first screen). */
 const addSheet = (...a: Parameters<typeof import('./add').addSheet>): void => { void import('./add').then((m) => m.addSheet(...a)); };
@@ -286,7 +287,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     // (A failure says its reason first — on a phone the line is cut at its end, where the reason was —; one waiting to ask
     // the server again says why and counts down to it.)
     const show = dlPrefs().show; const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const wait = retryLine(x, fmtEta);
-    const parts: string[] = [fail ? fail.short ?? fail.text : wait ?? (x.heldBy === 'metered' ? t('heldMetered') : x.heldBy === 'battery' ? t('heldBattery') : stateLabel(x.state))];
+    const parts: string[] = [fail ? fail.short ?? fail.text : wait ?? (x.heldBy === 'metered' ? t('heldMetered') : x.heldBy === 'battery' ? t('heldBattery') : x.heldBy === 'space' ? t('heldSpace') : stateLabel(x.state))];
     if (!show.size) { /* sizes hidden */ } else if (x.total > 0) parts.push(k(t('bytesOf', { done: formatBytes(x.done), total: formatBytes(x.total) }), 'sz'));
     // (Its size not known: a computer's Size column says «—» (with what came so far) rather than stay empty; a phone's line
     // says what came.)
@@ -295,7 +296,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     if ((x.kind === 'video' || x.meta?.hls) && (x.state === 'downloading' || x.state === 'metadata')) { const m = x.meta ?? {}; if (m.frags) parts.push(t('hlsPieces', { i: localDigits(String(m.frag ?? 0)), n: localDigits(String(m.frags)) })); if (m.phase) parts.push(phaseShort(m.phase)); }
     if (x.state === 'downloading' && isStalled(x)) parts.push(t('stalled'));
     // (A waiting video's place first after its state: on a phone the line is cut at its end.)
-    { const n = places.get(x.id); if (n) parts.splice(1, 0, t('vQueuedAt', { n: localDigits(n) })); }
+    { const n = wait ? 0 : places.get(x.id); if (n) parts.splice(1, 0, t('vQueuedAt', { n: localDigits(n) })); }
     if (x.kind === 'torrent' && x.state === 'downloading' && x.readyFile !== undefined && x.readyFile >= 0) parts.push(`▶ ${t('readyToPlay')}`);
     if (x.meta?.dhtFallback && x.state === 'downloading' && !x.peers && !x.seeds) parts.push(t('dhtAsked'));
     if (x.state === 'seeding' && x.upSpeed) parts.push(k(t('speedUp', { s: t('perSecond', { n: formatBytes(x.upSpeed) }) }), 'sp'));
@@ -303,6 +304,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     { const b = torEngineBadge(x); if (b) parts.push(b); }   // (stage M3: debuggable builds only)
     if (x.state === 'failed' && x.error && !fail) parts.push(plainEngineError(x.error) ?? x.error);
     if (missedSubs(x).length) parts.push(missedText(x));
+    if (extrasNote(x)) parts.push(extrasNote(x));
     { const n = noteOf(x.id); if (n) parts.push(`✎ ${n}`); }
     return parts;
   };
@@ -321,11 +323,12 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
         oncontextmenu: (e: Event) => { e.preventDefault(); const cur = tasks.find((y) => y.id === x.id) ?? x; // (A computer's right-click: its menu at the pointer; a phone's long press: choosing.)
           if (document.documentElement.classList.contains('pc') && !selecting) { taskMenu(cur, e); return; } if (!selecting) setSelecting(true); pick(cur); } },
         h('span', { class: 'task-kind' }, icon(x.kind === 'torrent' ? 'magnet' : catOf(x).icon)),
-        h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: nameDir(displayName(x)) }, ...nameNodes(displayName(x))), h('span', { class: 'task-line' }), h('span', { class: 'task-bar' }, h('i')))),
+        h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: nameDir(displayName(x)) }, ...nameNodes(displayName(x))), h('span', { class: 'task-line dots' }), h('span', { class: 'task-bar' }, h('i')))),
       h('span', { class: 'task-actions' }));
     // (A phone: swiped to the right, its first action — pause, resume, retry —; to the left, removed (Undo).)
-    swipeable(el, () => { const cur = tasks.find((y) => y.id === x.id) ?? x; const eng = getEngine();
+    swipeable(el, () => { const cur = tasks.find((y) => y.id === x.id) ?? x; const eng = getEngine(); const f = cur.state === 'failed' ? failureOf(cur.error, cur.kind) : null; const own = personStep(f);
       const right = ACTIVE.includes(cur.state) && eng.can.pause ? { label: t('pause'), icon: 'pause', run: () => void eng.pause(cur.id).catch((er) => toast(String(er.message ?? er), 'error')) }
+        : own ? { ...own, run: () => void takeStep(cur, f!) }
         : cur.state === 'paused' || cur.state === 'failed' ? { label: t(cur.state === 'failed' ? 'retry' : cur.heldBy ? 'downloadNow' : 'resume'), icon: cur.state === 'failed' ? 'refresh' : 'play', run: () => void eng.resume(cur.id, !!cur.heldBy).catch((er) => toast(String(er.message ?? er), 'error')) } : null;
       // (Off the list only, with Undo; its files stay — the ⋮ asks about those. Settings › «Swiping a download» turns the sides round.)
       const gone = { label: t('removeTask'), icon: 'trash', run: () => removeWithUndo([cur], t('tasksRemoved', { n: countNum(1) })) };
@@ -335,10 +338,10 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // (Keyed rows, each redrawn only when what it shows changed: a progress push of a long list touches the few rows that
   // moved, not every row's text and buttons — tests/rowpatch.cjs measures a list of 200 with 5 under way.)
   const seen = new WeakMap<HTMLElement, { key: string; acts: string }>();
-  const rowKey = (x: Task): string => { const m = x.meta ?? {}; const P = dlPrefs(); return [x.state, x.state === 'failed' && videoWordsReady(), x.done, x.total, x.downSpeed, x.upSpeed, x.eta, displayName(x), x.error, x.heldBy, x.peers, x.seeds, x.readyFile, m.phase, m.frag, m.frags, m.dhtFallback, m.subsMissed?.join(), m.subsTrying, noteOf(x.id), places.get(x.id), x.state === 'downloading' && isStalled(x), JSON.stringify(P.show), P.look, x.retryAt ? Math.ceil((x.retryAt - Date.now()) / 1000) : 0, x.retryWhy, Math.round((steadyEta(x) ?? -1) / 5)].join('|'); };
+  const rowKey = (x: Task): string => { const m = x.meta ?? {}; const P = dlPrefs(); return [x.state, x.state === 'failed' && videoWordsReady(), x.done, x.total, x.downSpeed, x.upSpeed, x.eta, displayName(x), x.error, x.heldBy, x.peers, x.seeds, x.readyFile, m.phase, m.frag, m.frags, m.dhtFallback, m.subsMissed?.join(), m.subsTrying, m.extrasMissed, noteOf(x.id), places.get(x.id), x.state === 'downloading' && isStalled(x), JSON.stringify(P.show), P.look, x.retryAt ? Math.ceil((x.retryAt - Date.now()) / 1000) : 0, x.retryWhy, Math.round((steadyEta(x) ?? -1) / 5)].join('|'); };
   const update = (el: HTMLElement, x: Task) => {
     const key = rowKey(x); const was = seen.get(el); if (was && was.key === key) return;
-    const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}|${missedSubs(x).join()}${x.meta?.subsTrying ?? ''}`;
+    const fail = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const actsKey = `${x.state}|${x.heldBy ?? ''}|${displayName(x)}|${x.files?.length ?? 0}|${fail?.step ?? ''}${fail?.noRetry ? '!' : ''}|${missedSubs(x).join()}${x.meta?.subsTrying ?? ''}`;
     { const hst = historyOf(x); const old = el.querySelector('.kt-spark'); const sp = x.state === 'downloading' ? sparkline(hst) : null; if (sp) { if (old) old.replaceWith(sp); else el.querySelector('.task-text')?.append(sp); } else old?.remove(); }
     { const keep = ['swiping', 'swipe-r', 'swipe-l', 'armed'].filter((c) => el.classList.contains(c)); el.className = `task-card state-${x.state}`; el.classList.add(...keep); el.classList.toggle('waiting', !!retryLine(x, fmtEta)); }
     setName(el.querySelector('.task-name') as HTMLElement, displayName(x));
@@ -352,7 +355,8 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
     const eng = getEngine();
     if (ACTIVE.includes(x.state) && eng.can.pause) acts.append(iconButton('pause', t('pause'), (e) => { e.stopPropagation(); void eng.pause(x.id).catch((er) => toast(String(er.message ?? er), 'error')); }));
     if (x.state === 'paused') acts.append(iconButton('play', t(x.heldBy ? 'downloadNow' : 'resume'), (e) => { e.stopPropagation(); void eng.resume(x.id, !!x.heldBy).catch((er) => toast(String(er.message ?? er), 'error')); }));
-    if (x.state === 'failed') acts.append(iconButton('refresh', t('retry'), (e) => { e.stopPropagation(); void eng.resume(x.id).catch(() => eng.remove(x.id, false).then(() => eng.add({ source: x.source, dir: x.dir, name: x.name, meta: x.meta }))).catch((er) => toast(String(er.message ?? er), 'error')); }));
+    // (A failure only the person can mend — a check, an age, a country —: its step alone, never «Try again».)
+    if (x.state === 'failed' && !fail?.noRetry) acts.append(iconButton('refresh', t('retry'), (e) => { e.stopPropagation(); void eng.resume(x.id).catch(() => eng.remove(x.id, false).then(() => eng.add({ source: x.source, dir: x.dir, name: x.name, meta: x.meta }))).catch((er) => toast(String(er.message ?? er), 'error')); }));
     // (The step that helps this failure, on the card itself: a new link — the bytes here kept —, another folder, the page.)
     if (x.state === 'failed' && fail) { const b = nextStep(x, fail); if (b) acts.append(b); }
     { const b = missedButton(x); if (b) acts.append(b); }
@@ -363,15 +367,16 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   };
   const nextStep = (x: Task, f: Failure): HTMLElement | null => {
     const eng = getEngine(); const mark = (b: HTMLElement, act: string) => { b.dataset.act = act; return b; };
+    const own = personStep(f); if (own) return mark(iconButton(own.icon, own.label, (e) => { e.stopPropagation(); void takeStep(tasks.find((z) => z.id === x.id) ?? x, f); }), f.step);
     if (f.step === 'newUrl' && x.kind === 'http' && eng.setUrl) return mark(iconButton('link', t('newLinkShort'), (e) => { e.stopPropagation(); const y = tasks.find((z) => z.id === x.id) ?? x; void menu().then((m) => m.newUrlSheet(y)); }), 'newUrl');
-    if (f.step === 'update') return mark(iconButton('download', t('videoUpdate'), (e) => { e.stopPropagation(); void import('../video/updateAsk').then((m) => m.updateAndSay()).then(() => eng.resume(x.id)).catch(() => undefined); }), 'update');
+    if (f.step === 'update') return mark(iconButton('download', t('videoUpdate'), (e) => { e.stopPropagation(); void import('../video/updateAsk').then((m) => m.updateAndSay(true)).then(() => eng.resume(x.id)).catch(() => undefined); }), 'update');
     if (f.step === 'chooseFolder') return mark(iconButton('folder', t('pickFolderShort'), (e) => { e.stopPropagation(); const y = tasks.find((z) => z.id === x.id) ?? x; void menu().then((m) => m.intoAnotherFolder(y)); }), 'chooseFolder');
     if (f.step === 'browser' && x.source.url && canBrowse()) return mark(iconButton('globe', t('openInBrowser'), (e) => { e.stopPropagation(); openBrowser(x.source.url!); }), 'browser');
     return null;
   };
   // (A card counting down to its next try is redrawn each second while there is one; the clock stops with the last.)
   let tickTimer = 0;
-  const tickIfWaiting = () => { const any = tasks.some((x) => x.state === 'downloading' && (x.retryAt ?? 0) > Date.now()); if (any && !tickTimer) tickTimer = window.setInterval(() => { if (!root.isConnected) return; if (!tasks.some((x) => x.state === 'downloading' && (x.retryAt ?? 0) > Date.now() - 1000)) { window.clearInterval(tickTimer); tickTimer = 0; } draw(); }, 1000); };
+  const tickIfWaiting = () => { const any = tasks.some((x) => (x.state === 'downloading' || (x.state === 'queued' && x.retryWhy === 'limited')) && (x.retryAt ?? 0) > Date.now()); if (any && !tickTimer) tickTimer = window.setInterval(() => { if (!root.isConnected) return; if (!tasks.some((x) => (x.state === 'downloading' || x.state === 'queued') && (x.retryAt ?? 0) > Date.now() - 1000)) { window.clearInterval(tickTimer); tickTimer = 0; } draw(); }, 1000); };
   const taskMenu = (x: Task, at?: Event) => { keepEvent(at); void menu().then((m) => m.openTaskMenu(x, at, { details: () => openTask(x.id) })); };
   let cleaned = false; const got = (all: Task[]) => { const ts = all.filter((x) => x.meta?.kind !== 'trailer'); raw = ts; tasks = ts.filter((x) => !held.has(x.id)); countFinished(ts); if (ts.some((x) => (x.meta?.megaKey || x.meta?.gdrive) && (x.state === 'failed' || x.state === 'done'))) void import('../downloads/cloud').then((c) => c.watch(getEngine(), ts)); if (!cleaned && ts.length) { cleaned = true; void autoClean(ts).then((n) => { if (n) toast(t('autoCleaned', { n: countNum(n) })); }); } paintSoon(); };
   // (Pushes come several times a second with downloads under way: the list is drawn at most once a frame and four

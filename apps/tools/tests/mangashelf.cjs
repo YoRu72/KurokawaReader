@@ -55,6 +55,18 @@ async function main() {
   ok('a random one: not the one just opened', S.anyOne(see().rows, 'al:4', 0).key !== 'al:4' && S.anyOne([see().rows[0]], see().rows[0].key, 0.99) && S.anyOne([], undefined, 0.5) === undefined);
   const b = S.badges(R[1], { badges: { downloaded: true, unread: true, local: true, lang: true } }); ok('badges: only those switched on, never a nought', JSON.stringify(b) === '{"downloaded":30,"unread":200,"local":true,"lang":"ar"}' && JSON.stringify(S.badges(R[2], { badges: { downloaded: true, unread: true, local: true, lang: false } })) === '{}');
 
+  {
+  // ---- the language its chapters were counted in; tags that may not be named; counts of a work never looked at
+  const auto = S.shelfRows({ entries: [entry(20, {}, { lang: undefined }), entry(21, {}, { lang: undefined }), entry(22, {}, { lang: 'ko' })], infos: new Map([['al:20', { total: 9, unread: 2, lang: 'ar' }], ['al:21', { total: 0, unread: 0, lang: 'ar' }], ['al:22', { total: 9, unread: 2, lang: 'ar' }]]), cats: [] });
+  ok('no language chosen: the one its chapters are counted in, on the badge and in the filter; none while there are none', auto.map((r) => r.lang ?? '-').join() === 'ar,-,ko' && keys(S.shelve(auto, { ...prefs, tabs: false, filter: { ...S.noFilter(), langs: { ar: 1 } } }, []).rows) === '20', auto.map((r) => r.lang));
+  const asked = { ...prefs, filter: { ...S.noFilter(), tags: { Hentai: 1, Drama: 1 } } }, now = S.filtersNow(asked); ok('18+ off: a tag for adults chosen before is not among the filters, and does not empty the shelf', Object.keys(now.filter.tags).join() === 'Drama' && S.filtersOn(now) === 1 && Object.keys(asked.filter.tags).length === 2 && S.filtersNow(prefs) === prefs, now.filter.tags);
+  const kn = (n, l) => ({ k: `n:${n}`, n, l: [l], f: 1 }); await N.editInfo('al:20', { total: 2, unread: 2, lang: 'ar' }); await K.keep().set(N.knownKey('al:20'), [kn(1, 'ar'), kn(2, 'ar'), kn(3, 'en'), kn(4, 'en')]); const re = await N.recount({ workKey: 'al:20', readKeys: ['n:1'] }, undefined); ok('counted again without a language said: in the one it was counted in', re.total === 2 && re.unread === 1 && re.lang === 'ar', re);
+  const none = await N.recount({ workKey: 'al:23', readKeys: [] }, 'en'); ok('counted again before any chapter is known: not said to have none', none.total === undefined && none.unread === undefined, none);
+  }
+
+  // ---- the buttons that empty a search are a whole finger wide on a phone (only a PC has them smaller)
+  const css = ['library', 'days'].map((n) => require('node:fs').readFileSync(`${F.SRC}/styles/manga-${n}.css`, 'utf8')).join('\n'); const small = [...css.matchAll(/([^{}]*\.(?:ml-x|mgd-x))\s*\{([^}]*)\}/g)].filter((m) => !/\.wide|html\.pc/.test(m[1]) && Number(/(?:^|[ ;])width: (\d+)px/.exec(m[2])?.[1] ?? 48) < 48).map((m) => m[1].trim()); ok('the button that empties a search: 48 px on a phone', small.length === 0 && css.includes('.ml-x {') && css.includes('.mgd-x {'), small);
+
   // ---- search
   const find = (q) => keys(see({}, q).rows.sort((a, b) => a.key < b.key ? -1 : 1));
   ok('search: names, authors, tags, notes, synopses, sources', find('berserk') === '1' && find('kentarou') === '1' && find('horror') === '1' && find('2016 film') === '1' && find('another world') === '4' && find('my folder') === '2' && find('alice') === '4');

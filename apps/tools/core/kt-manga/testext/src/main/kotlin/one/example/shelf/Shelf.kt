@@ -35,7 +35,8 @@ import org.jsoup.Jsoup
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-private val site: String get() = System.getProperty("kt.site")!!
+// (On a phone nobody says where the site is: tests/drive/mangasite.mjs is always there.)
+private val site: String get() = System.getProperty("kt.site") ?: "http://127.0.0.1:48080"
 
 class Factory : SourceFactory {
     override fun createSources(): List<Source> = listOf(Shelf(1, "en"), Shelf(2, "ja"), Old(), Trouble())

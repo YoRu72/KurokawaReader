@@ -20,6 +20,7 @@ const live: Check = {
 let begun = false;
 export function start(): void {
   if (begun) return; begun = true; register(appCheck); register(live); register(lists()); startClock();
+  void import('../notify/notify').then((m) => m.startNotify()).catch((e) => console.warn('notices', e)); void import('../tv/webhooks').then((m) => register(m.hooksCheck)).catch(() => undefined);
   // (What people follow is read from their lists: once the first screen has settled.)
   setTimeout(() => void Promise.all([import('./episodes'), import('../downloads/autoState')]).then(async ([E, AS]) => {
     register(await E.episodes()); let was: number | null = null;

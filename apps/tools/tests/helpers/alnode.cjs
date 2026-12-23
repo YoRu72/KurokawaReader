@@ -9,7 +9,7 @@ const path = require('node:path'); const esbuild = require('esbuild');
 const SRC = path.join(__dirname, '..', '..', 'src');
 const STUBS = {
   db: `export const openMeta = async () => ({ transaction: () => ({ objectStore: () => ({ getAllKeys: () => { const q = {}; q.result = [...globalThis.__w.db.keys()].filter((k) => k.startsWith('ainfo:')); queueMicrotask(() => q.onsuccess()); return q; } }) }) });
-    export const db = { getMeta: async (k) => { const x = globalThis.__w.db.get(k); return x === undefined ? undefined : JSON.parse(x); }, setMeta: async (k, v) => { globalThis.__w.db.set(k, JSON.stringify(v)); }, deleteMeta: async (k) => { globalThis.__w.db.delete(k); } }; export const uid = () => 'x';`,
+    export const db = { getMeta: async (k) => { const s = globalThis.__w.slowDb; if (s) await new Promise((r) => setTimeout(r, s)); const x = globalThis.__w.db.get(k); return x === undefined ? undefined : JSON.parse(x); }, setMeta: async (k, v) => { globalThis.__w.db.set(k, JSON.stringify(v)); }, deleteMeta: async (k) => { globalThis.__w.db.delete(k); } }; export const uid = () => 'x';`,
   settings: `export const getSettings = () => globalThis.__w.settings; export const updateSettings = (p) => Object.assign(globalThis.__w.settings, p); export const onSettingsChange = () => () => {};`,
   i18n: `export const t = (k) => k; export const localDigits = (n) => String(n); export const getLang = () => 'en';`,
   http: `export const request = (u, i) => globalThis.__w.net(u, i || {}); export const header = (r, n) => (r.headers || {})[n.toLowerCase()];`,

@@ -199,9 +199,10 @@ export function hearSource(a: EngineAnswer): void {
   let adult = false; if (a.ask === 'details') adult = word(a.answer as EngineManga, a.sourceId, String(a.args[1]), true); else if (a.ask === 'search' || a.ask === 'popular' || a.ask === 'latest') for (const m of (a.answer as EngineList | null)?.items ?? []) adult = word(m, a.sourceId, m.url, false) || adult;
   if (adult) { tell(); void relearn(); } else if (a.ask === 'details') tell(false, false);
 }
-/** Everything the catalogues answered of a work that was opened (workLoad.ts). */
+/** Everything the catalogues answered of a work that was opened (workLoad.ts). (A database asked only for what they miss —
+ *  `tie` — is heard when it says that it is for adults; that it says nothing of it means nothing.) */
 export function hearFacts(w: About, facts: readonly WorkFacts[]): void {
-  const say: Partial<Say> = {}; let y = 0; for (const f of facts) { const who = f.from === 'al' || f.from === 'md' || f.from === 'mb' ? f.from : null, n = factLevel(f); if (who && n) say[who] = Math.max(say[who] ?? 0, n); if (who) y = Math.max(y, YOUNG.indexOf(f.young)); }
+  const say: Partial<Say> = {}; let y = 0; for (const f of facts) { const n = factLevel(f), who = f.from === 'al' || f.from === 'md' || f.from === 'mb' ? f.from : f.tie && n >= ADULT ? 'src' : null; if (who && n) say[who] = Math.max(say[who] ?? 0, n); if (who || f.tie) y = Math.max(y, YOUNG.indexOf(f.young)); }
   if (Object.keys(say).length && put([...keysIn(w), ...facts.flatMap((f) => (f.from in say ? [f.at] : []))], { ...say, ...(y ? { young: y } : {}) })) { tell(); if (Object.values(say).some((n) => n >= ADULT)) void relearn(); }
 }
 const factLevel = (f: Pick<WorkFacts, 'rating' | 'adult'>): number => (f.adult ? Math.max(ADULT, levelOf(f.rating)) : f.rating ? levelOf(f.rating) : f.adult === false ? 1 : 0);

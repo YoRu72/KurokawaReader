@@ -7,6 +7,8 @@ import { t } from '../i18n';
 import { getSettings, updateSettings } from '../settings';
 import { navigate } from '../router';
 import { navPlacesAll } from './navPlaces';
+import { placesIn, placeLabel } from './placeEnv';
+import { openBrowser } from '../browser';
 import { themeById } from '../theme/themes';
 import { pushLayer } from './backstack';
 import { lockedPlaces } from '../library/parentalGate';
@@ -26,14 +28,13 @@ const keyOf = (id: string): string => { const k = appKeysOf(loadAppKeys())[id]?.
 /* ---- what it knows ---- */
 /** A section parental controls have locked for this profile: neither it nor what is in it is named here. */
 const shutOff = (sec: string): boolean => lockedPlaces(activeProfile().id).includes(sec);
-const place = (id: string, ic: string, label: string, path: string, sub?: string, words?: string): CmdItem => ({ id: `place:${id}`, kind: 'place', icon: ic, label, sub, words, run: () => navigate(path) });
+const place = (id: string, ic: string, label: string, path: string, x: Partial<CmdItem> = {}): CmdItem => ({ id: `place:${id}`, kind: 'place', icon: ic, label, ...x, run: () => (id === 'browser' ? openBrowser() : navigate(path)) });
 function places(): CmdItem[] {
-  const s = getSettings(); const all = navPlacesAll(s).filter((x) => !shutOff(x[0])).map(([id, ic, key, path]) => place(id, ic, t(key as 'navDownloads'), path));
-  const inside = (sec: string, tabs: [string, string, string][]): CmdItem[] => { const top = all.find((x) => x.id === `place:${sec}`); return top ? tabs.map(([tab, ic, label]) => place(`${sec}/${tab}`, ic, label, `/${sec}?tab=${tab}`, top.label, `${top.label} ${label}`)) : []; };
-  return [...all,
-    ...inside('anime', [['season', 'calendar', t('animeSeason')], ['schedule', 'clock', t('animeSchedule')], ['list', 'list', t('animeMyList')]]),
-    ...inside('tv', [['browse', 'grid', t('tvBrowse')], ['schedule', 'clock', t('animeSchedule')], ['watchlist', 'bookmark', t('tvWatchlist')]]),
-    place('addons', 'puzzle', t('addons'), '/addons'), place('battery', 'gauge', t('batTitle'), '/battery')];
+  return [...navPlacesAll(getSettings()).filter((x) => !shutOff(x[0])).flatMap(([id, ic, key, path]) => {
+    // (What is inside each: the table every menu of them reads, ui/placeTabs.ts. The settings' own pages are found as settings.)
+    const name = t(key as 'navDownloads'); const pages = id === 'settings' ? [] : placesIn(id).filter((x) => x.path !== path && !x.key.startsWith('q:'));
+    return [place(id, ic, name, path), ...pages.map((x) => place(`${id}/${x.key}`, x.icon, placeLabel(x), x.path, { sub: name, words: `${name} ${placeLabel(x)}`, inner: true }))];
+  }), place('addons', 'puzzle', t('addons'), '/addons'), place('battery', 'gauge', t('batTitle'), '/battery')];
 }
 async function titles(): Promise<CmdItem[]> {
   const s = getSettings(); const out = new Map<string, CmdItem>(); const has = (sec: 'anime' | 'tv'): boolean => s.addons.includes(sec) && !shutOff(sec);
@@ -48,16 +49,21 @@ async function titles(): Promise<CmdItem[]> {
   }
   if (has('tv')) for (const m of (await import('../tv/library')).watchlist()) add('tv', m.id, m.name, { type: m.type, sub: [t(m.type === 'movie' ? 'calFilm' : 'navTv'), m.year].filter(Boolean).join(' · '), image: m.poster });
   for (const c of (await import('../library/collections')).collections()) for (const x of c.items) if (has(x.kind)) add(x.kind, x.id, x.name, { type: x.type, sub: [c.name, x.year].filter(Boolean).join(' · '), image: x.poster });
+  if (s.addons.includes('manga') && !shutOff('manga')) {
+    // (Only what the section itself would show now: with things for adults hidden, none of them is named here either.)
+    const [L, U, P] = await Promise.all([import('../manga/library'), import('../views/manga/ui'), import('../manga/policy')]); await P.ready(); const sec = t('navManga');
+    for (const e of L.mangaLibrary()) { const label = U.titleOf(e.work); if (label) out.set(`title:manga:${e.workKey}`, { id: `title:manga:${e.workKey}`, kind: 'title', icon: 'book', label, sub: [sec, e.work.year].filter(Boolean).join(' · '), words: e.work.titles.map((x) => x.text).join(' '), run: () => navigate(`/manga/work/${encodeURIComponent(e.workKey)}`) }); }
+  }
   return [...out.values()];
 }
-async function downloads(): Promise<{ items: CmdItem[]; live: number; paused: number }> {
-  if (shutOff('downloads')) return { items: [], live: 0, paused: 0 };
+async function downloads(): Promise<{ items: CmdItem[]; live: number; paused: number; limits: boolean }> {
+  if (shutOff('downloads')) return { items: [], live: 0, paused: 0, limits: false };
   const E = await import('../engine'); const ts = (await E.getEngine().list().catch(() => [])).filter((x) => x.meta?.kind !== 'trailer');
   const state = (x: (typeof ts)[number]): string => (x.state === 'paused' ? t('statePaused') : x.state === 'done' ? t('stateDone') : x.state === 'failed' ? t('stateFailed') : x.state === 'seeding' ? t('stateSeeding') : x.total > 0 ? `${Math.round((x.done / x.total) * 100)}%` : t('stateDownloading'));
-  return { live: ts.filter((x) => ['downloading', 'metadata', 'checking', 'queued'].includes(x.state)).length, paused: ts.filter((x) => x.state === 'paused').length,
+  return { limits: E.getEngine().can.limits, live: ts.filter((x) => ['downloading', 'metadata', 'checking', 'queued'].includes(x.state)).length, paused: ts.filter((x) => x.state === 'paused').length,
     items: ts.sort((a, b) => b.addedAt - a.addedAt).map((x) => ({ id: `dl:${x.id}`, kind: 'download' as const, icon: 'download', label: E.displayName(x), hint: state(x), run: () => navigate(`/task/${encodeURIComponent(x.id)}`) })) };
 }
-function actions(d: { live: number; paused: number } | null): CmdItem[] {
+function actions(d: { live: number; paused: number; limits: boolean } | null): CmdItem[] {
   const act = (id: string, ic: string, label: string, run: () => void, hint = '', words?: string): CmdItem => ({ id: `act:${id}`, kind: 'action', icon: ic, label, hint, words, run });
   const each = async (from: string[], how: 'pause' | 'resume'): Promise<void> => { const eng = (await import('../engine')).getEngine(); const { toast } = await import('./dom'); await Promise.all((await eng.list()).filter((x) => from.includes(x.state)).map((x) => eng[how](x.id))).catch((e) => toast(String((e as Error)?.message ?? e), 'error')); };
   const s = getSettings(); const dark = document.documentElement.dataset.ui !== 'light'; const mb = window.kurokawaTools as unknown as { mini?(q: { action: string }): Promise<unknown> } | undefined;
@@ -65,7 +71,7 @@ function actions(d: { live: number; paused: number } | null): CmdItem[] {
     act('add', 'plus', t('addDownload'), () => void import('../views/add').then((m) => m.addSheet()), 'Ctrl+N', 'magnet torrent link url'),
     ...(d?.live ? [act('pause', 'pause', t('pauseAll'), () => void each(['downloading', 'metadata', 'checking', 'queued'], 'pause'))] : []),
     ...(d?.paused ? [act('resume', 'play', t('resumeAll'), () => void each(['paused'], 'resume'))] : []),
-    act('slow', 'clock', t('slowModeOn'), () => void import('../views/downloadsMore').then((m) => m.setSlowMode(!getSettings().slowMode)), t(s.slowMode ? 'cmdOn' : 'cmdOff'), t('dlmSlowHint')),
+    ...(d?.limits ? [act('slow', 'clock', t('slowModeOn'), () => void import('../views/downloadsMore').then((m) => m.setSlowMode(!getSettings().slowMode)), t(s.slowMode ? 'cmdOn' : 'cmdOff'), t('dlmSlowHint'))] : []),
     act('keys', 'keyboard', t('akShowKeys'), () => void import('./keyHints').then((m) => m.keyHintsSheet()), keyOf('showKeys')),
     act('refresh', 'refresh', t('kbReloadPage'), () => void import('./pcKeys').then((m) => m.refreshPage()), 'F5'),
     act('full', 'fullscreen', t('akFullscreen'), () => void runAppKey('fullscreen'), keyOf('fullscreen')),
@@ -144,7 +150,7 @@ export function commandBox(): void {
     if (!q) return []; const s = getSettings(); const e = encodeURIComponent(q);
     if (looksLikeLink(q)) return [{ id: 'find:link', kind: 'action', icon: 'download', label: t('cmdGetLink'), sub: q, run: () => void import('../views/add').then((m) => m.addSheet(q)) }];
     const to = (id: string, ic: string, where: string, path: string): CmdItem => ({ id: `find:${id}`, kind: 'action', icon: ic, label: t('cmdFind', { q: `⁨${q}⁩` }), hint: where, run: () => navigate(path) });
-    return [...(s.addons.includes('anime') && !shutOff('anime') ? [to('anime', 'search', t('navAnime'), `/anime?tab=search&q=${e}`)] : []), ...(s.addons.includes('tv') && !shutOff('tv') ? [to('tv', 'search', t('navTv'), `/tv?tab=search&q=${e}`)] : []), ...(shutOff('search') ? [] : [to('torrents', 'search', t('navSearch'), `/search?q=${e}`)])];
+    return [...(s.addons.includes('anime') && !shutOff('anime') ? [to('anime', 'search', t('navAnime'), `/anime?tab=search&q=${e}`)] : []), ...(s.addons.includes('tv') && !shutOff('tv') ? [to('tv', 'search', t('navTv'), `/tv?tab=search&q=${e}`)] : []), ...(s.addons.includes('manga') && !shutOff('manga') ? [to('manga', 'search', t('navManga'), `/manga/search?q=${e}`)] : []), ...(shutOff('search') ? [] : [to('torrents', 'search', t('navSearch'), `/search?q=${e}`)])];
   };
   const draw = (stay = false): void => {
     const q = input.value.trim(); const was = stay ? rows[at]?.item.id : undefined; rows = [];
@@ -165,6 +171,8 @@ export function commandBox(): void {
     draw(); if (asked || !fold(input.value).trim()) return; asked = true;
     void settingRows().then((xs) => { known.set = xs; if (live) draw(true); }).catch(() => undefined);
   });
+  // (A press on a heading or between the rows leaves the field its focus: the arrows and Esc are read there.)
+  el.addEventListener('mousedown', (e) => { if (e.target !== input) e.preventDefault(); });
   el.addEventListener('keydown', (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 6, PageUp: -6 }[e.key];
     if (step) { e.preventDefault(); mark(Math.abs(step) === 1 ? at + step : Math.max(0, Math.min(rows.length - 1, at + step))); }

@@ -102,20 +102,25 @@ export function never(w: Rated): boolean { const r = readOf(w); return (r.never 
 
 // A source lists an entry by its name alone; that it is one of those is only known from its page, or from a catalogue. So
 // the address is remembered once it is known (as a number, not as a name), and the row is not there the next time.
-const KEY = 'kt.manga.never', MOST = 4000; let known: Set<string> | null = null;
+// (What a chapter's name told stands in a list of its own: no card says it again, so it is not pushed out by those that do. In
+// this run none is forgotten, and all that one drawn list finds is written down once.)
+const KEY = 'kt.manga.never', TOLD = 'kt.manga.never.told', MOST = 4000; let known: Set<string> | null = null, told = new Set<string>(), owed = false;
 const numberOf = (text: string): string => { let a = 0x811c9dc5, b = 0x1b873593; for (const c of text) { const x = c.codePointAt(0)!; a = Math.imul(a ^ x, 0x01000193); b = Math.imul(b ^ x, 0x85ebca6b) ^ (b >>> 13); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 const addressesOf = (w: Rated): string[] => (w.sourceRefs ?? []).map((r) => `${r.sourceId}|${r.url}`);
 /** Also what a catalogue knows it by, and the key a stamp stands under. */
 const placesOf = (w: Rated): string[] => [...addressesOf(w), ...(w.ids?.al ? [`al:${w.ids.al}`] : []), ...(w.ids?.md ?? []).map((m) => `md:${m}`), ...(w.ids?.mb ? [`mb:${w.ids.mb}`] : []), ...(w.key ? [w.key.replace(/^src:/, '')] : [])];
 let changes = 0; // (counted, so that a work is not looked up in a list that is as it was)
 export const barsKnown = (): number => changes;
-function list(): Set<string> { if (!known) { let l: unknown; try { l = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* none */ } known = new Set(Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []); } return known; }
-function remember(places: readonly string[]): void {
-  const l = list(), more = places.map(numberOf).filter((n) => !l.has(n)); if (!more.length) return; for (const n of more) l.add(n); known = new Set([...l].slice(-MOST)); changes++; try { localStorage.setItem(KEY, JSON.stringify([...known])); } catch { /* full: for this run then */ }
+function kept(key: string): string[] { let l: unknown; try { l = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { /* none */ } return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []; }
+function list(): Set<string> { if (!known) { told = new Set(kept(TOLD)); known = new Set([...kept(KEY), ...told]); } return known; }
+function write(): void { owed = false; try { localStorage.setItem(TOLD, JSON.stringify([...told].slice(-MOST))); localStorage.setItem(KEY, JSON.stringify([...known!].filter((n) => !told.has(n)).slice(-MOST))); } catch { /* full: for this run then */ } }
+function remember(places: readonly string[], by?: Set<string>): void {
+  const l = list(), all = places.map(numberOf), more = all.filter((n) => !l.has(n)), late = by ? all.filter((n) => !by.has(n)) : []; if (!more.length && !late.length) return;
+  for (const n of more) l.add(n); for (const n of late) by!.add(n); if (more.length) changes++; if (!owed) { owed = true; queueMicrotask(write); }
 }
 /** Something that is no part of the work's card said it (the name of a chapter, chapterRule.ts): everything the work is known
  *  by is remembered, a catalogue's number too, since the card alone will never say so. */
-export const bar = (w: Rated): void => remember(placesOf(w));
+export const bar = (w: Rated): void => { list(); remember(placesOf(w), told); };
 /** never(), and what is remembered: what every list asks (policy.ts mayShow). One that a catalogue rates as not for adults is
  *  believed over an address. */
 export function barred(w: Rated): boolean {

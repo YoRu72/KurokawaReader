@@ -69,12 +69,19 @@ public class KtBrowserActivity extends Activity {
         boolean pending;
         /** Its start page is the app's own (not a blank window a page opened and writes in itself). */
         boolean mine;
+        /** The address not opened because of its certificate: the app's own word about it is on screen, not the site. */
+        String warned = "";
         /** Its pages, for Back; when it was last on screen; the address counted in the history last. */
         final KtBrowserNav.Steps steps = new KtBrowserNav.Steps(); long at; String counted = "";
         /** Who started the load under way: the app itself (every redirect of it goes), or a tapped link (each hop looked at). */
         int chain = CHAIN_NONE; String hopFrom = "";
         long tapAt; volatile String over = ""; final java.util.LinkedHashSet<String> visited = new java.util.LinkedHashSet<>(); final java.util.HashSet<String> refused = new java.util.HashSet<>();
         final List<String[]> dropped = new ArrayList<>(); int ads; Ask ask;
+        /** The way since an address was last typed (see `Trail`); a tab opened by a page goes on from its opener's. Nothing of a private tab's is kept. */
+        final List<JSONObject> trail = new ArrayList<>(); String startUrl;
+        Tab from(Tab o) { opener = o; if (!priv && !o.priv) { synchronized (o.trail) { trail.addAll(o.trail); } startUrl = o.startUrl; } return this; }
+        /** Its first page never came: a file it was opened for, a redirect not let through. */
+        boolean bare;
         /** Media the page asked for (a player's video, its playlist), seen as it loads. */
         final Map<String, String> media = new LinkedHashMap<>();
         /** Its cookies: the app's, or a private tab's own (asked for on the main thread, read on the web view's). */
@@ -171,9 +178,8 @@ public class KtBrowserActivity extends Activity {
 
     /* The way to a download, kept with it: the pages and what was tapped on each (its words, its link, its kind), so
        a link that runs out (signed links: itch.io, cloud storage) can be got again by going the same way. */
-    private final List<JSONObject> trail = new ArrayList<>();
     /** Replaying a way: the download it is for, the steps; told back as «relink». */
-    private String startUrl; private int replayAt = 0; private String replayId; private JSONArray replay; private Tab replayTab;
+    private int replayAt = 0; private String replayId; private JSONArray replay; private Tab replayTab;
     static final String TRAIL_JS = "(function(){if(window.__ktTrail)return;window.__ktTrail=1;document.addEventListener('click',function(e){var el=e.target&&e.target.closest?e.target.closest('a,button,input[type=submit],input[type=button],[role=button],[onclick]'):null;if(!el)return;var t=(el.innerText||el.value||el.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,80);var same=[].slice.call(document.querySelectorAll(el.tagName)).filter(function(x){return (x.innerText||x.value||x.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().slice(0,80)===t;});try{KtTrail.step(JSON.stringify({url:location.href,text:t,tag:el.tagName.toLowerCase(),href:el.getAttribute('href')||'',id:el.id||'',cls:(el.className&&el.className.baseVal===undefined?el.className:'').slice(0,80),n:same.indexOf(el)}));}catch(x){}},true);})();";
     /** A replay's step on this page: the element found (by its id, its link, its words and kind, its place among
      *  the same) and tapped; tried for a few seconds while the page fills in. */
@@ -197,7 +203,7 @@ public class KtBrowserActivity extends Activity {
     public class Trail {
         private final Tab t; Trail(Tab t) { this.t = t; }
         @android.webkit.JavascriptInterface public void over(String href) { t.over = href == null ? "" : href; }
-        @android.webkit.JavascriptInterface public void step(String json) { try { JSONObject o = new JSONObject(json); synchronized (trail) { trail.add(o); while (trail.size() > 30) trail.remove(0); } } catch (Exception ignored) {} }
+        @android.webkit.JavascriptInterface public void step(String json) { /* (a private tab's steps are no other tab's) */ if (t.priv) return; try { JSONObject o = new JSONObject(json); synchronized (t.trail) { t.trail.add(o); while (t.trail.size() > 30) t.trail.remove(0); } } catch (Exception ignored) {} }
         @android.webkit.JavascriptInterface public void replayed(int i) { h.post(() -> { replayAt = Math.max(replayAt, i); say(ui.w("step", "Step {n}", "n", ui.n(i))); /* (a step that opens something on the same page — a dialog —: the next one looked for there too) */ h.postDelayed(() -> { if (replay != null && t.wv != null) t.wv.evaluateJavascript(replayJs(replay, replayAt), null); }, 1600); }); }
         @android.webkit.JavascriptInterface public void missing(int i) { h.post(() -> say(ui.w("stepMissing", "The same button was not found; go on by hand"))); }
     }
@@ -208,7 +214,7 @@ public class KtBrowserActivity extends Activity {
     /* ---------- the screen ---------- */
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); try { String d = getIntent().getStringExtra(EXTRA_DRESS); if (d != null) { JSONObject o = new JSONObject(d); KtBrowserStore.keepDress(this, o.optJSONObject("words"), o.optJSONObject("look")); } } catch (Exception ignored) {}
-        ui = new KtBrowserUi(this, KtBrowserStore.dress(this)); adBlock = KtBrowserStore.adblock(this); bars();
+        KtPlugin.browserAlone(this); cleanPrivate(); ui = new KtBrowserUi(this, KtBrowserStore.dress(this)); adBlock = KtBrowserStore.adblock(this); bars();
         root = new FrameLayout(this) { @Override public boolean dispatchTouchEvent(MotionEvent e) { if (e.getActionMasked() == MotionEvent.ACTION_DOWN && snack != null && outside(snack, e)) noSnack(); return super.dispatchTouchEvent(e); } };
         root.setBackgroundColor(ui.bg()); root.setFitsSystemWindows(true); root.setFocusableInTouchMode(true); /* (the address is not what is focused first) */ root.setLayoutDirection(ui.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         stage = new FrameLayout(this); root.addView(stage); pullView = ui.iconView("reload", ui.onAccent(), 20); pullView.setBackground(ui.shape(ui.accent(), 20)); pullView.setElevation(ui.dp(4)); pullView.setVisibility(View.GONE); stage.addView(pullView, new FrameLayout.LayoutParams(ui.dp(40), ui.dp(40), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
@@ -335,7 +341,7 @@ public class KtBrowserActivity extends Activity {
         findIn.addTextChangedListener(new android.text.TextWatcher() { @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {} @Override public void onTextChanged(CharSequence s, int a, int b, int c) { if (cur != null && cur.wv != null) { if (s.length() == 0) { cur.wv.clearMatches(); findCount.setText(""); } else cur.wv.findAllAsync(s.toString()); } } @Override public void afterTextChanged(android.text.Editable e) {} });
         findIn.setOnEditorActionListener((v, id, ev) -> { if (cur != null && cur.wv != null) cur.wv.findNext(true); return true; });
         l.addView(findIn, new LinearLayout.LayoutParams(0, ui.dp(48), 1f)); findCount = ui.addr("", 13, ui.muted(), false); findCount.setPadding(ui.dp(8), 0, ui.dp(4), 0); l.addView(findCount);
-        l.addView(ui.iconButton("up", ui.w("prev", "Previous"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(false); })); l.addView(ui.iconButton("down", ui.w("next", "Next"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(true); })); l.addView(ui.iconButton("close", ui.w("dontOpen", "Close"), v -> find(false))); return l;
+        l.addView(ui.iconButton("up", ui.w("prev", "Previous"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(false); })); l.addView(ui.iconButton("down", ui.w("next", "Next"), v -> { if (cur != null && cur.wv != null) cur.wv.findNext(true); })); l.addView(ui.iconButton("close", ui.w("closeFind", "Close"), v -> find(false))); return l;
     }
     private void find(boolean on) {
         if (on) slide(false); findBar.setVisibility(on ? View.VISIBLE : View.GONE); place(); if (cur == null || cur.wv == null) return; if (!on && findIn.length() == 0 && !findIn.hasFocus()) return;
@@ -347,7 +353,7 @@ public class KtBrowserActivity extends Activity {
         if (cur == null) return; Tab t = cur; boolean typing = bar.hasFocus(), start = t.home(); String u = t.url();
         if (!typing) { bar.setText(start ? "" : KtBrowserNav.bare(u)); bar.setSelection(0); }
         // (The site's own sheet behind it: a lock, or a word of warning; how many tries were stopped.)
-        boolean plain = u.regionMatches(true, 0, "http:", 0, 5); KtBrowserUi.Icon li = ui.new Icon(start || typing ? "search" : t.priv ? "private" : plain ? "info" : "lock", plain && !typing && !start ? ui.error() : t.priv ? ui.accent() : ui.muted(), ui.dp(18)); li.badge = start || typing || t.dropped.isEmpty() ? "" : ui.n(Math.min(99, t.dropped.size())); lead.setImageDrawable(li); lead.setContentDescription(start || typing ? ui.w("address", "Address or search") : ui.w("siteSheet", "About this site"));
+        boolean plain = u.regionMatches(true, 0, "http:", 0, 5) || !t.warned.isEmpty(); KtBrowserUi.Icon li = ui.new Icon(start || typing ? "search" : t.priv ? "private" : plain ? "info" : "lock", plain && !typing && !start ? ui.error() : t.priv ? ui.accent() : ui.muted(), ui.dp(18)); li.badge = start || typing || t.dropped.isEmpty() ? "" : ui.n(Math.min(99, t.dropped.size())); lead.setImageDrawable(li); lead.setContentDescription(start || typing ? ui.w("address", "Address or search") : ui.w("siteSheet", "About this site"));
         boolean clear = typing && bar.length() > 0; reload.setVisibility(clear || !typing && !start ? View.VISIBLE : View.GONE); reload.setImageDrawable(ui.new Icon(clear || loading ? "close" : "reload", ui.fg(), ui.dp(20))); reload.setContentDescription(clear ? ui.w("clear", "Clear") : loading ? ui.w("stop", "Stop") : ui.w("reload", "Reload"));
         int kin = 0; for (Tab x : tabs) if (x.priv == t.priv) kin++; tabCount.setText(kin > 99 ? ui.n(99) + "+" : ui.n(kin)); tabCount.setTextSize(kin > 99 ? 9 : 13); ((View) tabCount.getParent()).setContentDescription(ui.w("tabsN", "Open tabs: {n}", "n", ui.n(kin)));
         backBtn.setAlpha(t.steps.back() >= 0 || t.opener != null && tabs.contains(t.opener) ? 1f : .38f); fwd.setAlpha(t.steps.forward() >= 0 ? 1f : .38f);
@@ -407,17 +413,17 @@ public class KtBrowserActivity extends Activity {
         List<Tab> up = new ArrayList<>(); for (Tab x : tabs) if (x.wv != null) up.add(x); java.util.Collections.sort(up, (x, y) -> Long.compare(x.at, y.at)); int n = up.size();
         for (Tab x : up) if (n > AWAKE && x != cur && x.ask == null && !x.priv && cur != null && x != cur.opener) { sleep(x); n--; }
     }
-    private void sleep(Tab t) { if (t.wv == null) return; if (!t.priv) { Bundle s = new Bundle(); t.wv.saveState(s); if (!s.isEmpty()) { t.asleep = s; KtBrowserKeep.keepState(this, t.id, s); } } t.want = t.url(); drop(t); }
+    private void sleep(Tab t) { if (t.wv == null) return; if (!t.priv && t.warned.isEmpty()) { Bundle s = new Bundle(); t.wv.saveState(s); if (!s.isEmpty()) { t.asleep = s; KtBrowserKeep.keepState(this, t.id, s); } } t.want = t.url(); drop(t); }
     /** The page as it is on screen, small, for the grid. */
     private void shoot(Tab t) {
         if (t == null || t.priv || t.wv == null || t.wv.getWidth() <= 0 || t.home() || t.wv.getParent() == null || t.wv.getVisibility() != View.VISIBLE) return;
         try { int w = Math.min(ui.dp(200), 480); float k = w / (float) t.wv.getWidth(); android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, Math.max(1, Math.min((int) (t.wv.getHeight() * k), w * 5 / 4)), android.graphics.Bitmap.Config.RGB_565); android.graphics.Canvas c = new android.graphics.Canvas(b); c.scale(k, k); c.translate(-t.wv.getScrollX(), -t.wv.getScrollY()); t.wv.draw(c); KtBrowserKeep.put(this, KtBrowserKeep.tab(t.id), b); } catch (Throwable ignored) {}
     }
     private void drop(Tab t) { if (t.wv == null) return; WebView w = t.wv; t.wv = null; if (w.getParent() != null) ((android.view.ViewGroup) w.getParent()).removeView(w); w.stopLoading(); w.destroy(); }
-    /** A tab closed; what it held goes to the ones closed lately (not a private one, not a start page). */
+    /** A tab closed; what it held goes to the ones closed lately (not a private one, not a start page, not one whose first page never came). */
     private int take(Tab t) {
         int at = tabs.indexOf(t); if (at < 0) return -1; if (t.ask != null && t.ask.held != null) drop(t.ask.held); t.ask = null; boolean web = t.url().matches("(?i)^https?:.*");
-        if (!t.priv && web && t != replayTab) { if (t.wv != null) sleep(t); try { KtBrowserStore.change(this, new JSONObject().put("op", "closed").put("tab", new JSONObject().put("id", t.id).put("url", t.url()).put("title", t.title).put("desktop", t.desktop))); } catch (Exception ignored) {} }
+        if (!t.priv && web && !t.bare && t != replayTab) { if (t.wv != null) sleep(t); try { KtBrowserStore.change(this, new JSONObject().put("op", "closed").put("tab", new JSONObject().put("id", t.id).put("url", t.url()).put("title", t.title).put("desktop", t.desktop))); } catch (Exception ignored) {} }
         tabs.remove(t); drop(t); if (homeOf == t) { homeOf = null; home.setVisibility(View.GONE); } if (t.priv) endPrivate(); return at;
     }
     private void closeQuietly(Tab t) { take(t); paintBar(); }
@@ -446,15 +452,18 @@ public class KtBrowserActivity extends Activity {
     }
     /** A link opened in a tab behind the page: the page stays, the way there is offered. */
     void openBehind(Tab from, String url, String ref, boolean priv) {
-        if (priv && !privateHere()) { privateTab(); return; } Tab n = new Tab(priv); n.opener = from; int at = from == null ? tabs.size() : tabs.indexOf(from) + 1; while (from != null && at < tabs.size() && tabs.get(at).opener == from) at++; tabs.add(at, n); n.wv = webView(n); n.at = System.currentTimeMillis(); load(n, url, ref); rest(); paintBar(); offer(n);
+        if (priv && !privateHere()) { privateTab(); return; } Tab n = new Tab(priv); if (from != null) n.from(from); int at = from == null ? tabs.size() : tabs.indexOf(from) + 1; while (from != null && at < tabs.size() && tabs.get(at).opener == from) at++; tabs.add(at, n); n.wv = webView(n); n.at = System.currentTimeMillis(); load(n, url, ref); rest(); paintBar(); offer(n);
     }
     private void offer(Tab n) { snack(ui.w("openedTab", "Opened in a new tab"), ui.w("goTo", "Go to it"), () -> { if (tabs.contains(n)) show(n); }); }
+    /** Android ended the app with a private tab open: what that left goes before anything can use it. Once a run, before any web view of its own. */
+    private static boolean cleaned;
+    private void cleanPrivate() { if (cleaned) return; cleaned = true; try { if (!privateHere()) return; androidx.webkit.ProfileStore.getInstance().deleteProfile(PRIVATE); } catch (Throwable e) { emptyPrivate(); } }
     /** The last private tab gone: its sign-ins and its store with it. */
     private void endPrivate() {
-        for (Tab t : tabs) if (t.priv) return; if (!privateHere()) return;
-        try { androidx.webkit.Profile p = androidx.webkit.ProfileStore.getInstance().getProfile(PRIVATE); if (p != null) { p.getCookieManager().removeAllCookies(null); p.getWebStorage().deleteAllData(); } } catch (Throwable ignored) {}
+        for (Tab t : tabs) if (t.priv) return; if (!privateHere()) return; emptyPrivate();
         h.postDelayed(() -> { try { androidx.webkit.ProfileStore.getInstance().deleteProfile(PRIVATE); } catch (Throwable ignored) { /* in use until the next start; it is empty */ } }, 1500);
     }
+    private static void emptyPrivate() { try { androidx.webkit.Profile p = androidx.webkit.ProfileStore.getInstance().getProfile(PRIVATE); if (p != null) { p.getCookieManager().removeAllCookies(null); p.getWebStorage().deleteAllData(); } } catch (Throwable ignored) {} }
     void privateTab() { if (!privateHere()) { say(ui.w("privateNone", "This phone's web view has no private tabs. Updating “Android System WebView” may add them.")); return; } newTab(null, true); }
 
     /* ---------- a page's web view ---------- */
@@ -476,7 +485,7 @@ public class KtBrowserActivity extends Activity {
         wv.setOnLongClickListener(v -> { WebView.HitTestResult hit = wv.getHitTestResult(); int ty = hit.getType(); String x = hit.getExtra() == null ? "" : hit.getExtra(); boolean both = ty == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE, pic = both || ty == WebView.HitTestResult.IMAGE_TYPE; String link = ty == WebView.HitTestResult.SRC_ANCHOR_TYPE ? x : both ? linkUnderTap(t) : ""; if (link.isEmpty() && (!pic || x.isEmpty())) return false; pull.cancel(); pullTo(0); linkMenu(t, link, pic ? x : ""); return true; });
         wv.setWebChromeClient(new Chrome(t)); wv.setWebViewClient(new Client(t));
         // A file the page downloads: to the app, with the page's cookies and address (the site expects them), its name and size.
-        wv.setDownloadListener((url, ua, cd, mime, len) -> { Tab from = t.page.isEmpty() && t.opener != null ? t.opener : t; if (t.pending) drop(t); hand(t, url, URLUtil.guessFileName(url, cd, mime), from.page, len); });
+        wv.setDownloadListener((url, ua, cd, mime, len) -> { Tab from = t.page.isEmpty() && t.opener != null ? t.opener : t; t.bare = t.page.isEmpty(); if (t.pending) drop(t); hand(t, url, URLUtil.guessFileName(url, cd, mime), from.page, len); });
         return wv;
     }
     /** The phone's own web view, said as a computer's: its version kept, so a site does not take it for an old one. */
@@ -493,7 +502,7 @@ public class KtBrowserActivity extends Activity {
         // (A way being replayed goes where it went before.)
         if (replay != null && t == replayTab) return "open".equals(kind) ? "tab" : "go";
         String v = KtWebRules.decide(kind, from, to, tapped, link, t.visited.contains(KtWebRules.siteOfUrl(to)), t.refused.contains(target(to)), rule(KtWebRules.siteOfUrl(to)), rule(KtWebRules.siteOfUrl(from)), adBlock);
-        if (v.equals("ask")) { if (t.ask == null) { t.ask = new Ask(kind, to, held); if (t == cur) drawAsk(); return v; } t.ask.more++; if (t == cur) drawAsk(); v = "drop"; }
+        if (v.equals("ask")) { if (t.ask == null) { t.ask = new Ask(kind, to, held); if (t == cur) drawAsk(); return v; } t.ask.more++; if (t == cur) askCount(t.ask); v = "drop"; }
         if (v.equals("drop")) { if (t.dropped.size() < 200) t.dropped.add(new String[] { kind, to }); if (held != null) drop(held); if (t == cur) paintBar(); }
         return v;
     }
@@ -506,15 +515,18 @@ public class KtBrowserActivity extends Activity {
     /** The web address an app's link offers when the app is not there. */
     static String fallback(String u) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("S\\.browser_fallback_url=([^;]+)").matcher(u); if (!m.find()) return ""; String f = android.net.Uri.decode(m.group(1)); return f.matches("(?i)^https?://.*") ? f : ""; }
 
+    private TextView askMore; private Ask askDrawn; private long askAt;
+    /** The count alone changed: the buttons stay as they are, so a page that keeps trying cannot take them from under the finger. */
+    private void askCount(Ask a) { if (askMore == null) return; askMore.setVisibility(a.more > 0 ? View.VISIBLE : View.GONE); askMore.setText(ui.w("alsoBlocked", "Also blocked: {n}", "n", ui.n(a.more))); }
     /** The box: where the page wants to go — the site large, the whole address under it — and what to do about it. */
     private void drawAsk() {
-        if (askBox != null) { stage.removeView(askBox); askBox = null; } if (cur == null || cur.ask == null) return; final Tab t = cur; final Ask a = t.ask; boolean app = a.kind.equals("app"), open = a.kind.equals("open");
+        if (askBox != null) { stage.removeView(askBox); askBox = null; askMore = null; } if (cur == null || cur.ask == null) return; final Tab t = cur; final Ask a = t.ask; if (a != askDrawn) { askDrawn = a; askAt = android.os.SystemClock.uptimeMillis(); } boolean app = a.kind.equals("app"), open = a.kind.equals("open");
         String host = KtWebRules.hostOf(a.to), site = KtWebRules.siteOf(host), page = t.site(), back = app ? fallback(a.to) : "";
         LinearLayout l = ui.col(); l.setBackground(ui.shape(ui.box(), 24)); l.setElevation(ui.dp(10)); l.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12)); l.setClickable(true); l.setLayoutDirection(root.getLayoutDirection());
         l.addView(ui.text(app ? ui.w("askApp", "This page wants to open another app") : open ? ui.w("askOpen", "This page wants to open a new window") : ui.w("askLeave", "This page wants to take you to another site"), 14, ui.muted(), false));
         TextView big = ui.addr(app ? appName(a.to) : host.isEmpty() ? a.to : host, 20, ui.fg(), true); big.setPadding(0, ui.dp(4), 0, ui.dp(2)); big.setMaxLines(2); big.setTextIsSelectable(true); if (!site.isEmpty() && host.length() > site.length()) { android.text.SpannableString sp = new android.text.SpannableString(host); sp.setSpan(new android.text.style.ForegroundColorSpan(ui.muted()), 0, host.length() - site.length(), 0); big.setText(sp); } if (ui.rtl) big.setGravity(Gravity.END); l.addView(big, KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP));
         TextView full = ui.addr(a.to, 13, ui.muted(), false); full.setTextIsSelectable(true); final int max = ui.dp(76); android.widget.ScrollView sv = new android.widget.ScrollView(this) { @Override protected void onMeasure(int w, int h) { super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(max, View.MeasureSpec.AT_MOST)); } }; sv.addView(full); l.addView(sv, KtBrowserUi.lp(KtBrowserUi.FULL, KtBrowserUi.WRAP));
-        if (a.more > 0) { TextView m = ui.text(ui.w("alsoBlocked", "Also blocked: {n}", "n", ui.n(a.more)), 13, ui.accent(), true); m.setPadding(0, ui.dp(6), 0, 0); l.addView(m); }
+        askMore = ui.text("", 13, ui.accent(), true); askMore.setPadding(0, ui.dp(6), 0, 0); l.addView(askMore); askCount(a);
         View no = ui.button(ui.w("dontOpen", "Don’t open"), true, v -> answer(t, null)), copy = ui.button(ui.w("copy", "Copy"), false, v -> copy(a.to));
         List<View> open1 = new ArrayList<>(); if (!app || !back.isEmpty()) open1.add(ui.button(ui.w("openHere", "Open here"), false, v -> answer(t, "here"))); open1.add(app ? ui.button(ui.w("openApp", "Open the app"), false, v -> answer(t, "app")) : ui.button(ui.w("openTab", "Open in a new tab"), false, v -> answer(t, "tab")));
         // (On a wide screen — a phone on its side, a tablet —: all in one row, so the page keeps some height.)
@@ -527,7 +539,8 @@ public class KtBrowserActivity extends Activity {
     private View choice(String icon, String label, View.OnClickListener on) { LinearLayout r = ui.row(icon, label, null, null, on); r.setMinimumHeight(ui.dp(48)); r.setPadding(ui.dp(4), 0, ui.dp(4), 0); KtBrowserUi.role(r); return r; }
     /** The box answered: null — not opened; here, tab, app; block — that site never again; allow — this page's site need not ask. */
     private void answer(Tab t, String how) {
-        final Ask a = t.ask; if (a == null) return; t.ask = null; if (t == cur) drawAsk(); String site = KtWebRules.siteOfUrl(a.to), page = t.site(), ref = t.page;
+        // (A second tap meant for the page, landing on a box that has only just come up, chooses nothing.)
+        final Ask a = t.ask; if (a == null || (how != null && android.os.SystemClock.uptimeMillis() - askAt < 450)) return; t.ask = null; if (t == cur) drawAsk(); String site = KtWebRules.siteOfUrl(a.to), page = t.site(), ref = t.page;
         if ("allow".equals(how)) { KtBrowserStore.setRule(this, page, "allow"); how = a.kind.equals("open") ? "tab" : "here"; }
         if ("block".equals(how)) { String s = site.isEmpty() ? page : site; KtBrowserStore.setRule(this, s, "block"); if (!site.isEmpty()) say(ui.w("siteBlocked", "{site} will not be opened again", "site", "\u2068" + site + "\u2069")); }
         if ("tab".equals(how) && a.held != null) { promote(t, a.held); if (!a.to.startsWith("about:")) load(a.held, a.to, ref); paintBar(); return; }
@@ -535,7 +548,7 @@ public class KtBrowserActivity extends Activity {
         if ("tab".equals(how)) openBehind(t, a.to, ref, t.priv);
         else if ("here".equals(how)) load(t, a.kind.equals("app") ? fallback(a.to) : a.to, ref);
         else if ("app".equals(how)) openApp(a.to);
-        else { t.refused.add(target(a.to)); if (t.dropped.size() < 200) t.dropped.add(new String[] { a.kind, a.to }); }
+        else { t.refused.add(target(a.to)); if (t.dropped.size() < 200) t.dropped.add(new String[] { a.kind, a.to }); if (t.page.isEmpty() && t.opener != null && tabs.contains(t.opener)) { t.bare = true; closeTab(t); return; } }
         paintBar();
     }
     /** A window held so far becomes a tab of its own, still tied to the page that opened it (a sign-in's window answers it): shown, as a link that asks for a window of its own is; Back returns to the page. */
@@ -551,7 +564,7 @@ public class KtBrowserActivity extends Activity {
             boolean tap = gesture || tapped(t); String site = t.site(); boolean free = "allow".equals(rule(site)) || (replay != null && t == replayTab);
             // (No tap asked for it: not opened; only counted — its address is not told before a window is made for it.)
             if (!tap && !free) { if (t.dropped.size() < 200) t.dropped.add(new String[] { "open", "" }); if (t == cur) paintBar(); return false; }
-            Tab held = new Tab(t.priv); held.pending = true; held.opener = t; held.desktop = t.desktop; held.tapAt = t.tapAt; held.wv = webView(held); ((WebView.WebViewTransport) result.obj).setWebView(held.wv); result.sendToTarget();
+            Tab held = new Tab(t.priv).from(t); held.pending = true; held.desktop = t.desktop; held.tapAt = t.tapAt; held.wv = webView(held); ((WebView.WebViewTransport) result.obj).setWebView(held.wv); result.sendToTarget();
             // (One that never says where it goes is let go.)
             h.postDelayed(() -> { if (held.pending && (t.ask == null || t.ask.held != held)) drop(held); }, 20000); return true;
         }
@@ -586,20 +599,22 @@ public class KtBrowserActivity extends Activity {
             if (!web) { Tab from = t.pending ? t.opener : t; if (t.pending) { drop(t); t.pending = false; } guard(from, "app", u, tap, false, null); return true; }
             if (!r.isForMainFrame()) return false;
             if (t.pending) return !held(u);
-            if (r.isRedirect() && t.chain != CHAIN_NONE) { if (t.chain == CHAIN_APP) return false; boolean ok = guard(t, "hop", u, tap, false, null).equals("go"); if (ok) t.hopFrom = u; return !ok; }
+            if (r.isRedirect() && t.chain != CHAIN_NONE) { if (t.chain == CHAIN_APP) { String s = KtWebRules.siteOfUrl(u); if ("block".equals(rule(s)) && !s.equals(KtWebRules.siteOfUrl(t.hopFrom))) { t.dropped.add(new String[] { "hop", u }); say(ui.w("siteBlocked", "{site} will not be opened again", "site", "\u2068" + s + "\u2069")); paintBar(); return true; } t.hopFrom = u; return false; } boolean ok = guard(t, "hop", u, tap, false, null).equals("go"); if (ok) t.hopFrom = u; return !ok; }
             // (The user's own link: the one the finger was on, seen, and leading just there.)
             boolean link = tap && !u.equals(t.over) && same(u, linkUnderTap(t)); if (!guard(t, "leave", u, tap, link, null).equals("go")) return true;
-            t.chain = CHAIN_LINK; t.hopFrom = u; return false;
+            t.chain = allowed(t) ? CHAIN_APP : CHAIN_LINK; t.hopFrom = u; return false;
         }
+        /** The page's site is allowed to open others: a redirect on the way is not asked about either. */
+        private boolean allowed(Tab from) { return "allow".equals(rule(from.site())); }
         private boolean same(String a, String b) { return a.equals(b) || a.equals(b + "/") || b.equals(a + "/"); }
         /** A held window's first address: whether it may load there now. */
         private boolean held(String u) {
             Tab from = t.opener; if (from == null) return false; String v = guard(from, "open", u, true, false, t); if (!v.equals("tab")) return false;
             if (replay != null && from == replayTab) { drop(t); load(from, u, from.page); return false; }
-            promote(from, t); t.chain = CHAIN_LINK; t.hopFrom = u; return true;
+            promote(from, t); t.chain = allowed(from) ? CHAIN_APP : CHAIN_LINK; t.hopFrom = u; return true;
         }
         @Override public void doUpdateVisitedHistory(WebView v, String u, boolean again) {
-            if (u == null) return; boolean moved = !KtWebRules.hostOf(u).equals(KtWebRules.hostOf(t.page)); t.page = u; t.chain = CHAIN_NONE; String s = KtWebRules.siteOfUrl(u); if (!s.isEmpty()) { t.visited.remove(s); t.visited.add(s); if (t.visited.size() > 40) t.visited.remove(t.visited.iterator().next()); } if (moved) t.refused.clear(); pagesOf(t);
+            if (u == null) return; if (!t.warned.isEmpty()) u = t.warned; boolean moved = !KtWebRules.hostOf(u).equals(KtWebRules.hostOf(t.page)); t.page = u; t.bare = false; t.chain = CHAIN_NONE; String s = KtWebRules.siteOfUrl(u); if (!s.isEmpty()) { t.visited.remove(s); t.visited.add(s); if (t.visited.size() > 40) t.visited.remove(t.visited.iterator().next()); } if (moved) t.refused.clear(); pagesOf(t);
             // (Gone back to: its name is known before it is told again.)
             android.webkit.WebHistoryItem it = again ? null : v.copyBackForwardList().getCurrentItem(); if (it != null && it.getTitle() != null && !it.getTitle().isEmpty()) t.title = it.getTitle();
             if (KtBrowserNav.start(u) && t.mine) t.title = ""; if (t == cur) { slide(false); paintBar(); }
@@ -631,7 +646,7 @@ public class KtBrowserActivity extends Activity {
             // (D5: said, not a blank page: the certificate is not the site's — the page is not opened.)
             String css = String.format("font:16px/1.6 sans-serif;padding:24px;color:#%06x;background:#%06x", ui.fg() & 0xFFFFFF, ui.bg() & 0xFFFFFF);
             String page = "<!doctype html><meta name=viewport content='width=device-width'><body dir='" + (ui.rtl ? "rtl" : "ltr") + "' style='" + css + "'><h2>" + android.text.Html.escapeHtml(ui.w("certTitle", "Not a trusted certificate")) + "</h2><p>" + android.text.Html.escapeHtml(ui.w("certBody", "{site} was not opened: its certificate is not the site's, so someone on the way could read or change what is sent.", "site", "\u2068" + (host == null ? "" : host) + "\u2069")) + "</p></body>";
-            h.post(() -> { if (t.wv != null) t.wv.loadDataWithBaseURL(null, page, "text/html", "utf-8", null); });
+            h.post(() -> { if (t.wv == null) return; t.warned = back; t.wv.loadDataWithBaseURL(null, page, "text/html", "utf-8", back); });
         }
         @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
             // (A held window sent somewhere by a form tells no address beforehand: stopped here and asked about all the same.)
@@ -646,6 +661,7 @@ public class KtBrowserActivity extends Activity {
             if (t.desktop) v.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}m.content='width=1100';})()", null);
         }
         @Override public void onPageFinished(WebView v, String u) {
+            if (!t.warned.isEmpty()) { t.title = ""; if (t == cur) { loading = false; prog.setVisibility(View.INVISIBLE); paintBar(); } return; }
             if (KtBrowserNav.start(u) && t.mine) { if (!KtBrowserNav.start(t.page)) return; t.title = ""; pagesOf(t); if (t == cur) { loading = false; prog.setVisibility(View.INVISIBLE); paintBar(); } return; }
             CookieManager.getInstance().flush(); v.evaluateJavascript(TRAIL_JS, null); if (v.getTitle() != null && !v.getTitle().isEmpty()) t.title = v.getTitle();
             // (A page may say it is done more than once: one visit, its title filled in.)
@@ -653,7 +669,7 @@ public class KtBrowserActivity extends Activity {
             if (t == cur) { loading = false; paintBar(); } if (replay != null && t == replayTab) v.evaluateJavascript(replayJs(replay, replayAt), (r) -> { if ("\"nostep\"".equals(r)) say(ui.w("stepMissing", "The same button was not found; go on by hand")); });
         }
         /** The page's process ended (out of memory, a crash): the page opened again, the app left standing. */
-        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { t.want = t.page; drop(t); if (t == cur && !isFinishing()) { say(ui.w("crashed", "The page stopped working and was opened again")); show(t); } return true; }
+        @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { if (!t.page.isEmpty()) t.want = t.page; drop(t); if (t == cur && !isFinishing()) { say(ui.w("crashed", "The page stopped working and was opened again")); show(t); } return true; }
     }
 
     /* ---------- going somewhere ---------- */
@@ -662,19 +678,19 @@ public class KtBrowserActivity extends Activity {
         String t = text == null ? "" : text.trim(); if (t.isEmpty() || cur == null) return;
         // (One rule with the page's and the computer's: KtWebRules.)
         String u = KtWebRules.addressOf(t, KtBrowserStore.engine(this)[1]); if (u.regionMatches(true, 0, "magnet:", 0, 7)) { hand(cur, u, null, null, 0); return; }
-        synchronized (trail) { trail.clear(); } startUrl = u; if (cur.ask != null) answer(cur, null); untype();
+        synchronized (cur.trail) { cur.trail.clear(); } cur.startUrl = u; if (cur.ask != null) { if (cur.ask.held != null) drop(cur.ask.held); cur.ask = null; drawAsk(); } untype();
         load(cur, u, null);
     }
     /** An address the user chose: it goes, and so do its redirects. */
     private void load(Tab t, String u, String ref) {
-        if (t.wv == null || u == null || u.isEmpty()) return; t.want = u; t.chain = CHAIN_APP; t.hopFrom = u; t.steps.touch(); if (t.home() && !KtBrowserNav.start(u)) t.page = ""; if (t == cur && !bar.hasFocus() && t.page.isEmpty()) paintBar();
+        if (t.wv == null || u == null || u.isEmpty()) return; t.want = u; t.warned = ""; t.chain = CHAIN_APP; t.hopFrom = u; t.steps.touch(); if (t.home() && !KtBrowserNav.start(u)) t.page = ""; if (t == cur && !bar.hasFocus() && t.page.isEmpty()) paintBar();
         if (ref != null && ref.startsWith("http")) t.wv.loadUrl(u, java.util.Collections.singletonMap("Referer", ref)); else t.wv.loadUrl(u);
     }
-    private void again() { if (cur == null || cur.wv == null) return; cur.chain = CHAIN_APP; if (cur.page.isEmpty()) load(cur, cur.want, null); else cur.wv.reload(); }
+    private void again() { if (cur == null || cur.wv == null) return; cur.chain = CHAIN_APP; if (!cur.warned.isEmpty()) load(cur, cur.warned, null); else if (cur.page.isEmpty()) load(cur, cur.want, null); else cur.wv.reload(); }
     /** The tab's page before this one, else the page that opened the tab. */
     private void back() { if (cur == null) return; if (cur.steps.back() >= 0) step(cur.steps.back()); else if (cur.opener != null && tabs.contains(cur.opener)) closeTab(cur); }
     /** To one of the tab's pages, by its place in the web view's list. */
-    private void step(int to) { if (cur == null || cur.wv == null || to < 0) return; cur.chain = CHAIN_APP; cur.steps.touch(); cur.wv.goBackOrForward(to - cur.steps.at()); }
+    private void step(int to) { if (cur == null || cur.wv == null || to < 0) return; cur.warned = ""; cur.chain = CHAIN_APP; cur.steps.touch(); cur.wv.goBackOrForward(to - cur.steps.at()); }
     /** Back or Forward held: the pages there, to jump to. */
     private void stepsSheet(boolean back) {
         if (cur == null || cur.wv == null) return; android.webkit.WebBackForwardList w = cur.wv.copyBackForwardList(); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1];
@@ -719,7 +735,7 @@ public class KtBrowserActivity extends Activity {
             if (t.priv) { String ck = t.jar.getCookie(url); if (ck != null && !ck.isEmpty()) o.put("cookie", ck); }
             // (The steps since an address was last typed: the way from that page to this file, on any site and across
             // sites — a page, its download page, a mirror —, not the searches before it.)
-            JSONArray tr = new JSONArray(); if (!t.priv) synchronized (trail) { for (JSONObject st : trail) tr.put(st); } if (tr.length() > 0) { JSONObject first = new JSONObject(); first.put("url", startUrl == null ? tr.getJSONObject(0).optString("url") : startUrl); first.put("start", true); JSONArray all = new JSONArray(); all.put(first); for (int k = 0; k < tr.length(); k++) all.put(tr.get(k)); o.put("trail", all); }
+            JSONArray tr = new JSONArray(); if (!t.priv) synchronized (t.trail) { for (JSONObject st : t.trail) tr.put(st); } if (tr.length() > 0) { JSONObject first = new JSONObject(); first.put("url", t.startUrl == null ? tr.getJSONObject(0).optString("url") : t.startUrl); first.put("start", true); JSONArray all = new JSONArray(); all.put(first); for (int k = 0; k < tr.length(); k++) all.put(tr.get(k)); o.put("trail", all); }
             KtPlugin.browserEvent(o); say(ui.w("sent", "Sent to the app")); finish();
         } catch (Exception ignored) {}
     }
@@ -792,9 +808,9 @@ public class KtBrowserActivity extends Activity {
     }
     /** What stands behind the address: who the page comes from and how, what it may do, what it keeps here. */
     private void siteSheet() {
-        final Tab t = cur; if (t == null || t.wv == null) return; final String u = t.url(), site = t.site(), host = KtWebRules.hostOf(u); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; boolean safe = u.regionMatches(true, 0, "https:", 0, 6);
+        final Tab t = cur; if (t == null || t.wv == null) return; final String u = t.url(), site = t.site(), host = KtWebRules.hostOf(u); LinearLayout l = ui.col(); final Dialog[] d = new Dialog[1]; boolean bad = !t.warned.isEmpty(), safe = !bad && u.regionMatches(true, 0, "https:", 0, 6);
         String by = ""; try { android.net.http.SslCertificate c = t.wv.getCertificate(); if (c != null && c.getIssuedBy() != null) by = c.getIssuedBy().getOName() == null || c.getIssuedBy().getOName().isEmpty() ? c.getIssuedBy().getCName() : c.getIssuedBy().getOName(); } catch (Throwable ignored) {}
-        l.addView(ui.row(safe ? "lock" : "info", safe ? ui.w("safe", "Encrypted connection") : ui.w("unsafe", "Connection not encrypted"), safe ? by == null || by.isEmpty() ? null : ui.w("certBy", "Certificate from {name}", "name", "\u2068" + by + "\u2069") : ui.w("unsafeHint", "What you send to this site can be read on the way"), null, null));
+        l.addView(ui.row(safe ? "lock" : "info", safe ? ui.w("safe", "Encrypted connection") : bad ? ui.w("certTitle", "Not a trusted certificate") : ui.w("unsafe", "Connection not encrypted"), bad ? null : safe ? by == null || by.isEmpty() ? null : ui.w("certBy", "Certificate from {name}", "name", "\u2068" + by + "\u2069") : ui.w("unsafeHint", "What you send to this site can be read on the way"), null, null));
         l.addView(ui.row("shield", ui.w("dohTitle", "DNS over HTTPS"), dohSaid(), null, v -> { d[0].dismiss(); dohDialog(); }));
         int stopped = t.dropped.size() + t.ads; if (stopped > 0) l.addView(ui.row("shield", ui.w("blockedN", "Blocked on this page: {n}", "n", ui.n(stopped)), t.dropped.isEmpty() ? null : ui.w("blockedTries", "Windows and jumps to other sites: {n}", "n", ui.n(t.dropped.size())), null, t.dropped.isEmpty() ? null : v -> { d[0].dismiss(); droppedSheet(t); }));
         l.addView(ui.row("camera", ui.w("devices", "Camera, microphone, location"), ui.w("devicesOff", "No site gets them in this browser"), null, null));
@@ -861,9 +877,12 @@ public class KtBrowserActivity extends Activity {
     /** The tabs kept for the next time: their addresses, their pages' states, how the last one looks. A private tab, a start page or a replay's is not. */
     private void keepTabs() {
         if (replay != null && tabs.size() <= 1) return; JSONArray a = new JSONArray(), gone = KtBrowserStore.closed(this); int at = 0; java.util.Set<String> ids = new java.util.HashSet<>(); for (int i = 0; i < gone.length(); i++) ids.add(gone.optJSONObject(i).optString("id")); if (cur != null) { cur.at = System.currentTimeMillis(); shoot(cur); if (cur.home() && !cur.priv) at = -1; }
-        for (Tab t : tabs) { String u = t.url(); if (t.priv || t == replayTab || !u.matches("(?i)^https?:.*")) continue; if (t == cur) at = a.length(); ids.add(t.id); try { a.put(new JSONObject().put("id", t.id).put("url", u).put("title", t.title).put("desktop", t.desktop).put("at", t.at).put("from", t.opener == null || !tabs.contains(t.opener) ? "" : t.opener.id)); } catch (Exception ignored) {} if (t.wv != null) { Bundle s = new Bundle(); t.wv.saveState(s); KtBrowserKeep.keepState(this, t.id, s); } }
+        for (Tab t : tabs) { String u = t.url(); if (t == cur && at >= 0) at = Math.max(0, a.length() - (t.bare ? 1 : 0)); /* (A tab opened for a file is not kept: shown again, it would only send the file again and close the browser.) */ if (t.bare || t.priv || t == replayTab || !u.matches("(?i)^https?:.*")) continue; ids.add(t.id); try { a.put(new JSONObject().put("id", t.id).put("url", u).put("title", t.title).put("desktop", t.desktop).put("at", t.at).put("from", t.opener == null || !tabs.contains(t.opener) ? "" : t.opener.id)); } catch (Exception ignored) {} if (t.wv != null && t.warned.isEmpty()) { Bundle s = new Bundle(); t.wv.saveState(s); KtBrowserKeep.keepState(this, t.id, s); } }
         KtBrowserStore.keepTabs(this, a, at); KtBrowserKeep.sweep(this, ids);
     }
-    @Override protected void onStop() { super.onStop(); keepTabs(); }
+    /** (Kept at once, not when Android gets to stopping it: the browser opened again right away finds them, and the one left writes nothing over it later.) */
+    private boolean left;
+    @Override public void finish() { if (!left) { keepTabs(); left = true; } super.finish(); }
+    @Override protected void onStop() { super.onStop(); if (!left) keepTabs(); }
     @Override protected void onDestroy() { probes.shutdownNow(); h.removeCallbacksAndMessages(null); boolean priv = false; for (Tab t : new ArrayList<>(tabs)) { priv |= t.priv; if (t.ask != null && t.ask.held != null) drop(t.ask.held); drop(t); } tabs.clear(); if (priv) endPrivate(); super.onDestroy(); }
 }

@@ -35,7 +35,10 @@ public class YoutubeDL { static final YoutubeDL I = new YoutubeDL(); public stat
   public static final Deque<Object[]> script = new ArrayDeque<>(); public static final List<List<String>> ran = Collections.synchronizedList(new ArrayList<>()); public static final List<String> destroyed = Collections.synchronizedList(new ArrayList<>());
   private final Map<String, Thread> running = new java.util.concurrent.ConcurrentHashMap<>();
   public void init(android.content.Context c) {}
+  /** The yt-dlp file a `--version` is asked of: one with «broken» in it does not start. */
+  public static java.io.File file = null; public static int started = 0;
   public YoutubeDLResponse execute(YoutubeDLRequest r, String id, kotlin.jvm.functions.Function3<? super Float, ? super Long, ? super String, kotlin.Unit> cb) throws Exception {
+    if (r.buildCommand().contains("--version")) { started++; if (new String(java.nio.file.Files.readAllBytes(file.toPath()), "ISO-8859-1").contains("does not start")) throw new Exception("zipimport.ZipImportError: can't find module"); return new YoutubeDLResponse(0, "2025.01.01\n", ""); }
     ran.add(r.buildCommand()); Object[] s = script.isEmpty() ? new Object[] { 0, 0, "{}", "" } : script.poll();
     if (id != null) running.put(id, Thread.currentThread());
     try { Thread.sleep(((Number) s[0]).longValue()); } catch (InterruptedException e) { throw new Exception("killed"); } finally { if (id != null) running.remove(id); }
@@ -47,9 +50,9 @@ printf 'import java.io.File; final class KtPacks { static String installed(andro
 printf 'import java.io.File; final class KtCookies { static File disposable(android.content.Context c, String jar) throws Exception { File f = File.createTempFile("jar", ".txt"); return f; } }' > "$D/src/KtCookies.java"
 echo 'final class KrDoh { static java.net.HttpURLConnection open(java.net.URL u) throws java.io.IOException { return (java.net.HttpURLConnection) u.openConnection(); } }' > "$D/src/KrDoh.java"
 sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtYtdlp.java" > "$D/src/KtYtdlp.java"
-sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/KtVideoFiles.java" > "$D/src/KtVideoFiles.java"
+for f in KtVideoFiles KtVideoNext KtYtdlpKeep; do sed 's/^package app.kurokawa.tools;//' "$HERE/../../native/android/$f.java" > "$D/src/$f.java"; done
 sed 's/^package app.kurokawa.tools;//; s/^final class KtVideo/public final class KtVideo/' "$HERE/../../native/android/KtVideo.java" > "$D/src/KtVideo.java"
 cp "$HERE/VideoT.java" "$D/src/"; cd "$D"
 javac -encoding UTF-8 -nowarn -cp "$J" -d out $(find src -name '*.java')
 # (File names in Arabic: Java writes them only where the system speaks UTF-8.)
-LC_ALL=C.UTF-8 java -cp "out:$J" VideoT "$@"
+LC_ALL=C.UTF-8 java -Dcases="$HERE/../../core/kt-core/src" -cp "out:$J" VideoT "$@"

@@ -43,6 +43,8 @@ export function findExtensions(list: readonly Extension[], q: string, langWords:
 }
 
 /* ---------- groups ---------- */
+// (One collator for all: with options, `localeCompare` makes its own for every pair, and there are 1,900 names.)
+const byWord = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 export interface ExtGroup { key: string; kind: 'pinned' | 'own' | 'lang' | 'many' | 'cannot'; lang?: Lang; items: Extension[] }
 /** Pinned ones first, then the reader's own servers, the languages they read in, those with several languages, every other
  *  language (the most extensions first), and at the end those that cannot run here. Each extension stands in one place. */
@@ -54,7 +56,7 @@ export function groupExtensions(list: readonly Extension[], o: { langs: readonly
     else if (e.langs.length === 1) to(e.langs[0], 'lang', e, e.langs[0]); else to('many', 'many', e);
   }
   g.get('pinned')?.items.sort((a, b) => place(a) - place(b));
-  const byName = (a: Extension, b: Extension): number => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }); for (const x of g.values()) if (x.kind !== 'pinned') x.items.sort(byName);
+  const byName = (a: Extension, b: Extension): number => byWord.compare(a.name, b.name); for (const x of g.values()) if (x.kind !== 'pinned') x.items.sort(byName);
   const mine = o.langs.map(base); const rank = (x: ExtGroup): number => (x.kind === 'pinned' ? 0 : x.kind === 'own' ? 1 : x.kind === 'cannot' ? 1000 : x.kind === 'many' ? 100 : mine.includes(x.lang!) ? 10 + mine.indexOf(x.lang!) : 500);
   return [...g.values()].sort((a, b) => rank(a) - rank(b) || b.items.length - a.items.length || (a.lang ?? '').localeCompare(b.lang ?? ''));
 }

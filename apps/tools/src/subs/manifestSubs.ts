@@ -1,5 +1,5 @@
 // Subtitles from the manifest add-ons the user installed (Settings → Anime) that serve the `subtitles` resource:
-// one request per add-on, to its own address only — the title's id, and the video's name and size when known —
+// one request per add-on, to its own address only — the title's id, and the video's name, size and fingerprint when known —
 // with nothing else sent (no key, no cookie). Each answer's items are direct links; an answer that is not the
 // expected shape is no results, not an error.
 import { providers, type ProviderEntry } from '../anime/providers';
@@ -38,7 +38,7 @@ export function subtitlesUrl(p: ProviderEntry, q: SubQuery): string | null {
   if (q.kitsuId && prefixes.includes('kitsu') && (movie || animeEp)) id = `kitsu:${q.kitsuId}${movie ? '' : `:${animeEp}`}`;
   else if (q.imdbId && /^tt\d+$/.test(q.imdbId) && takes(q.imdbId) && (movie || q.episode)) id = movie ? q.imdbId : `${q.imdbId}:${q.season ?? 1}:${q.episode}`;
   if (!id || (p.subtitles?.types?.length && !p.subtitles.types.includes(type))) return null;
-  const extra = [q.fileName ? `filename=${encodeURIComponent(q.fileName)}` : '', q.videoSize ? `videoSize=${Math.round(q.videoSize)}` : ''].filter(Boolean).join('&');
+  const extra = [q.fileName ? `filename=${encodeURIComponent(q.fileName)}` : '', q.videoSize ? `videoSize=${Math.round(q.videoSize)}` : '', q.videoHash ? `videoHash=${q.videoHash}` : ''].filter(Boolean).join('&');
   let base: URL; try { base = new URL(p.code); } catch { return null; }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
   const u = `${p.code.replace(/\/+$/, '')}/subtitles/${type}/${id}${extra ? `/${extra}` : ''}.json${p.query ?? ''}`;

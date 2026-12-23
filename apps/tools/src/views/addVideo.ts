@@ -196,7 +196,7 @@ export function videoPanel(onChange: () => void): VideoPanel {
         return null;
       }
       if (err.action === 'getDeno') return h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../ui/jsruntime').then((m) => m.offerDeno(true)) }, icon('download'), t('vGetDeno'));
-      if (err.action === 'update') return h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; void import('../video/updateAsk').then((m) => m.updateAndSay()).then(again, () => { b.disabled = false; }); } }, icon('refresh'), t('videoUpdate'));
+      if (err.action === 'update') return h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; void import('../video/updateAsk').then((m) => m.updateAndSay(true)).then(again, () => { b.disabled = false; }); } }, icon('refresh'), t('videoUpdate'));
       if (err.action === 'retry' || err.action === 'retryLater') return h('button', { type: 'button', class: 'btn tonal small', onclick: again }, icon('refresh'), t('vTryAgain'));
       return null;
     };

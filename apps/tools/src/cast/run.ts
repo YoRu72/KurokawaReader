@@ -17,19 +17,20 @@ import { mpvStart, watchedAt } from '../player/nextRules';
 import { mediaSessionOff, mediaSessionOn, type SessionControls } from '../player/mediaSession';
 import { castCall, castHere, find, type Device, type Status } from './bridge';
 import { CAST_KEY, castTaker } from './active';
-import { CastVideo, asVideo } from './video';
-import { subsOf, type Had, type TvSub } from './subs';
+import { CastVideo, asVideo, nextLabel } from './video';
+import { subsOf, type Had, type Like, type TvSub } from './subs';
+import { posterFor } from './poster';
 
 type Meta = Task['meta'];
 type Way = { url: string; token?: string };
-export interface Start { src: PlayerSource; at?: number; dur?: number; had?: Had; segs?: Segment[]; watched?: boolean; subDelay?: number }
+export interface Start { src: PlayerSource; at?: number; dur?: number; had?: Had; like?: Like; segs?: Segment[]; watched?: boolean; subDelay?: number }
 export interface Next { label: string; auto: boolean; go(): Promise<void> }
 export interface Cast {
   device: Device; src: PlayerSource; key: string; meta: Meta; title: string; line: string; art: string; video: CastVideo; tag: string;
   /** opening: on its way to the television; on: it has it; over: played to the end; error: `error` says why. */
-  phase: 'opening' | 'on' | 'over' | 'error'; error: string; wait: boolean;
+  phase: 'opening' | 'on' | 'over' | 'error'; error: string; wait: boolean; /** The television has begun it. */ begun?: boolean;
   subs: { name: string; lang: string }[]; sub: number; volume: number | null; next: Next | null; /** The next one is being opened. */ going: boolean;
-  watched: boolean; segs: Segment[]; subDelay: number; at: number; had?: Had; given?: TvSub[]; way?: Way; savedAt: number; offs: (() => void)[];
+  watched: boolean; segs: Segment[]; subDelay: number; at: number; had?: Had; like?: Like; given?: TvSub[]; way?: Way; savedAt: number; offs: (() => void)[];
 }
 export const STEP = 10;
 
@@ -67,7 +68,7 @@ function make(device: Device, src: PlayerSource, o: Omit<Start, 'src'>): Cast {
   const c: Cast = {
     device, src, key: keysOf(src).key, meta, title: meta?.title || src.name, line: meta?.episode ? t('episodeN', { n: localDigits(meta.episode) }) : meta?.title && meta.title !== src.name ? src.name : '',
     art: meta?.cover ?? '', tag: `${Date.now().toString(36)}-${++tags}`, phase: 'opening', error: '', wait: true, subs: [], sub: -1, volume: null, next: null, going: false,
-    watched: !!o.watched, segs: o.segs ?? [], subDelay: o.subDelay ?? 0, at, had: o.had, savedAt: 0, offs: [],
+    watched: !!o.watched, segs: o.segs ?? [], subDelay: o.subDelay ?? 0, at, had: o.had, like: o.like, savedAt: 0, offs: [],
     video: new CastVideo({ play: () => tell(c, 'play'), pause: () => tell(c, 'pause'), seek: (to) => tell(c, 'seek', { to }) }, at, o.dur && isFinite(o.dur) ? o.dur : mem?.duration ?? 0),
   };
   return c;
@@ -78,10 +79,12 @@ function follow(c: Cast): void {
   if (c.meta?.imdbId) void import('../sync/playerHook').then((m) => { if (!gone()) scr = m.attachScrobble(v, c.meta!); }).catch(() => undefined);
   if (c.src.server) { const sp = c.src.server; void import('../video/mediaServer').then((m) => { if (!gone()) srv = m.attachServerReport(v, sp); }).catch(() => undefined); }
   else if (c.meta?.srv) void import('../media/report').then((m) => { if (!gone()) srv = m.attachServerReport(v, c.meta!); }).catch(() => undefined);
+  // (Parental controls: the day's time runs on a television too, and ends it there.)
+  let curf: { close(): void } | null = null; if (localStorage.getItem('kt.parental')) void import('../views/parental').then((m) => { if (!gone()) curf = m.attachCurfew(v, () => { if (!gone()) stop(); }); }).catch(() => undefined);
   const ctl: SessionControls = { step: STEP, seekBy: (d) => { v.currentTime += d; }, seekTo: (s) => { v.currentTime = s; }, stop: () => stop(), ...(c.next ? { next: () => goNext() } : {}), extras: { background: () => true } };
   let off = mediaSessionOn(c.src, v, ctl);
   let desk: (() => void) | null = null; if (!onPhone()) void import('../player/deskSession').then((m) => { if (!gone()) desk = m.deskSessionOn(c.src, v, ctl, true); }).catch(() => undefined);
-  c.offs.push(() => { scr?.close(); srv?.close(); off(); desk?.(); mediaSessionOff(); });
+  c.offs.push(() => { scr?.close(); srv?.close(); curf?.close(); off(); desk?.(); mediaSessionOff(); });
   told.set(c, { watched: () => { scr?.watched(); srv?.watched?.(); }, next: () => { off(); ctl.next = c.next ? () => goNext() : undefined; off = mediaSessionOn(c.src, v, ctl); } });
 }
 const told = new WeakMap<Cast, { watched(): void; next(): void }>();
@@ -93,15 +96,15 @@ export async function castTo(device: Device, s: Start): Promise<void> {
   await open(c); if (was) free(was);
 }
 async function open(c: Cast): Promise<void> {
-  c.phase = 'opening'; c.error = ''; c.wait = true; changed();
+  c.phase = 'opening'; c.error = ''; c.wait = true; c.begun = false; changed();
   try {
     c.way ??= await reach(c.src);
-    if (!c.given) { const g = await subsOf(c.src, getSettings().subLangs, c.had); c.given = g.list; c.sub = g.on; c.subs = g.list.map(({ name, lang }) => ({ name, lang })); }
+    if (!c.given) { const g = await subsOf(c.src, getSettings().subLangs, c.had, c.like); c.given = g.list; c.sub = g.on; c.subs = g.list.map(({ name, lang }) => ({ name, lang })); }
   } catch { fail(c, 'source'); return; }
   if (now !== c) { free(c, true); return; }
   try {
     const hls = /\.m3u8(\?|$)/i.test(c.src.url) || /\.m3u8(\?|$)/i.test(c.src.name);
-    const r = await castCall('load', { device: c.device, url: c.way.url, name: c.src.name, mime: hls ? 'application/vnd.apple.mpegurl' : 'video/mp4', title: c.title, line: c.line, poster: c.art, dur: c.video.duration > 0 ? c.video.duration : 0, start: c.at, sub: c.sub, subs: c.given, tag: c.tag });
+    const r = await castCall('load', { device: c.device, url: c.way.url, name: c.src.name, mime: hls ? 'application/vnd.apple.mpegurl' : 'video/mp4', title: c.title, line: c.line, poster: posterFor(c.art), dur: c.video.duration > 0 ? c.video.duration : 0, start: c.at, sub: c.sub, subs: c.given, tag: c.tag });
     if (now !== c) return;
     c.phase = 'on'; feed(c, r); deaf = 0; if (!poll) poll = window.setInterval(() => void look(), 1000); record(c);
     void nextOf(c).then((n) => { if (now !== c || !n) return; c.next = n; told.get(c)?.next(); changed(); }).catch(() => undefined);
@@ -119,7 +122,7 @@ function feed(c: Cast, s: Status): void {
   // (Stopped with its own remote, or another device took it over.)
   if (s.state === 'stopped' || (!s.open && s.state !== 'ended' && s.state !== 'error')) { toast(t('tvcEnded', { name: `⁨${c.device.name}⁩` })); end(c); return; }
   if (s.state === 'error') { c.video.feed({ ...s, pos: c.video.currentTime }); fail(c, s.error || 'lost'); return; }
-  c.video.feed(s); if (s.hasVolume) c.volume = s.volume; c.sub = s.sub; c.wait = s.state === 'loading' || s.state === 'buffering';
+  c.video.feed(s); if (s.hasVolume) c.volume = s.volume; c.sub = s.sub; c.wait = s.state === 'loading' || s.state === 'buffering'; if (!c.wait) c.begun = true;
   const d = c.video.duration; const at = c.video.currentTime; const P = getPrefs();
   if (Math.abs(at - c.savedAt) >= 5) { c.savedAt = at; keep(c); }
   if (s.state === 'ended') { if (P.markWatched) seen(c); keep(c); void over(c, s.open); return; }
@@ -176,8 +179,21 @@ function hold(c: Cast, s: number): void { window.clearTimeout(linger); linger = 
 function take(src: PlayerSource): void {
   const c = now; if (!c) return; void import('../player/returnTo').then((r) => r.forgetPlayerOpen());
   if (keysOf(src).key === c.key && (c.phase === 'on' || c.phase === 'opening')) { void import('./controls').then((m) => m.castControls()); return; }
-  const P = getPrefs(); const at = mpvStart({ startAt: src.startAt, mem: memoryOfSource(src), resume: P.resume, autoResumeAsk: P.autoResumeAsk });
-  void castTo(c.device, { src, at });
+  const m = src.task?.meta ?? src.meta; const next = c.going; const show = (x: Meta) => (x?.anilistId ? `al:${x.anilistId}` : x?.imdbId ? `tt:${x.imdbId}` : '');
+  const go = (s: PlayerSource) => {
+    const P = getPrefs(); const at = mpvStart({ startAt: s.startAt, mem: memoryOfSource(s), resume: P.resume, autoResumeAsk: P.autoResumeAsk });
+    void castTo(c.device, { src: s, at, like: !show(m) || show(m) !== show(c.meta) ? undefined : c.subs.length ? { off: c.sub < 0, lang: c.subs[c.sub]?.lang || undefined } : c.like });
+  };
+  // (Subtitles chosen before a stream starts, when that is on: as for the player here. The next episode, with nobody at
+  // hand: only after one that was shown with a subtitle chosen so, and never waiting for an answer. The casting ended
+  // meanwhile: it plays here.)
+  if (!getSettings().subsBefore || src.picked || src.localPath || !show(m) || (next && !c.src.picked?.file)) { go(src); return; }
+  void import('../views/subsBefore').then((B) => B.chooseBefore({ meta: m!, name: src.name, wait: next ? 30 : undefined })).catch(() => undefined).then((picked) => { const s = { ...src, picked: picked ?? {} }; if (now) go(s); else if (!next) playHere(s); });
+}
+/** Played by this device. */
+function playHere(src: PlayerSource): void {
+  if (src.engine) { void import('../player/player').then((m) => m.openPlayer(src)); return; }
+  const { url, name, ...opts } = src; void import('../views/player').then((m) => m.openPlayer(url, name, opts));
 }
 
 // ---- the person's
@@ -199,29 +215,27 @@ export function stop(): void { const c = now; if (!c) return; if (c.phase !== 'e
 /** The television let go and the video carried on here, where it was. */
 export function here(): void {
   const c = now; if (!c) return; const at = c.video.currentTime || c.at; void castCall('stop').catch(() => undefined); end(c, false, true);
-  const src = { ...c.src, startAt: at > 1 && !c.video.ended ? at : undefined };
-  if (src.engine) { void import('../player/player').then((m) => m.openPlayer(src)); return; }
-  const { url, name, ...opts } = src; void import('../views/player').then((m) => m.openPlayer(url, name, opts));
+  playHere({ ...c.src, picked: c.src.picked ?? {}, startAt: at > 1 && !c.video.ended ? at : undefined });
 }
 
 function leave(c: Cast): void { if (c.phase !== 'error') keep(c); for (const f of c.offs.splice(0)) f(); if (c.watched && c.src.task) { const tk = c.src.task; window.setTimeout(() => void import('../downloads/episodeCache').then((x) => x.afterPlayback(tk)).then((gone) => { if (gone) toast(t('episodeDeletedWatched')); }).catch(() => undefined), 3000); } }
 function end(c: Cast, close = false, stay = false): void {
   if (now !== c) return; if (close) void castCall('stop').catch(() => undefined);
-  now = null; castTaker(null); window.clearInterval(poll); poll = 0; window.clearTimeout(linger); try { sessionStorage.removeItem(CAST_KEY); } catch { /* none */ }
+  now = null; castTaker(null); window.clearInterval(poll); poll = 0; window.clearTimeout(linger); try { localStorage.removeItem(CAST_KEY); } catch { /* none */ }
   leave(c); free(c, stay); changed();
 }
 
 // ---- the app's page loaded again while the television plays on
 function record(c: Cast): void {
   const { url, name, localPath, fileIndex, memKey, engine } = c.src;
-  try { sessionStorage.setItem(CAST_KEY, JSON.stringify({ tag: c.tag, device: c.device, key: c.key, src: { url, name, localPath, fileIndex, memKey, engine, meta: c.meta }, subs: c.subs, watched: c.watched, token: c.way?.token })); } catch { /* full */ }
+  try { localStorage.setItem(CAST_KEY, JSON.stringify({ tag: c.tag, device: c.device, key: c.key, src: { url, name, localPath, fileIndex, memKey, engine, meta: c.meta }, subs: c.subs, watched: c.watched, token: c.way?.token })); } catch { /* full */ }
 }
 export async function resume(): Promise<void> {
   let k: { tag: string; device: Device; key: string; src: PlayerSource; subs: Cast['subs']; watched: boolean; token?: string } | null = null;
-  try { k = JSON.parse(sessionStorage.getItem(CAST_KEY) ?? 'null'); } catch { /* none */ }
+  try { k = JSON.parse(localStorage.getItem(CAST_KEY) ?? 'null'); } catch { /* none */ }
   if (!k || now || !castHere()) return;
   const s = await castCall('status').catch(() => null); if (now) return;
-  if (!s?.open || s.tag !== k.tag || s.state === 'stopped' || s.state === 'error') { sessionStorage.removeItem(CAST_KEY); return; }
+  if (!s?.open || s.tag !== k.tag || s.state === 'stopped' || s.state === 'error') { localStorage.removeItem(CAST_KEY); return; }
   const c = make(k.device, k.src, { at: s.pos, dur: s.dur, watched: k.watched }); Object.assign(c, { key: k.key, tag: k.tag, subs: k.subs, phase: 'on', way: { url: '', token: k.token } });
   now = c; castTaker(take); follow(c); feed(c, s); poll = window.setInterval(() => void look(), 1000); void import('./bar').then((m) => m.castBar());
   void nextOf(c).then((n) => { if (now === c && n) { c.next = n; told.get(c)?.next(); changed(); } }).catch(() => undefined);
@@ -230,7 +244,7 @@ export async function resume(): Promise<void> {
 /** The line under the title, in the bar and over the controls. */
 export function stateLine(c: Cast): string {
   const name = `⁨${c.device.name}⁩`;
-  if (c.phase === 'error') return errorLine(c); if (c.going) return t('tvcGoing'); if (c.phase === 'opening') return t('tvcConnecting', { name }); if (c.phase === 'over') return c.next ? t('tvcNext', { name: `⁨${c.next.label}⁩` }) : t('tvcOver');
+  if (c.phase === 'error') return errorLine(c); if (c.going) return t('tvcGoing'); if (c.phase === 'opening' || (c.phase === 'on' && !c.begun)) return t('tvcConnecting', { name }); if (c.phase === 'over') return c.next ? t('tvcNext', { name: `⁨${nextLabel(c.title, c.next.label)}⁩` }) : t('tvcOver');
   return [c.line, t('tvcOn', { name })].filter(Boolean).join(' · ');
 }
 export function errorLine(c: Cast): string {

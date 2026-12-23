@@ -121,7 +121,10 @@ async function manifest() {
   // (0.28, a manga's page offered beside an anime's: two of the same sites' /manga/ and MangaDex's /title/, https only, in the filter that was there.)
   const MP = /(\n {6}<!-- An anime's) or a manga's page on AniList, MyAnimeList or MangaDex: offered to open in the app \(its page there\)( -->\s*<intent-filter>(?:(?!<\/intent-filter>)[\s\S])*?)\n {8}<data android:host="anilist\.co" android:pathPrefix="\/manga\/" \/>\n {8}<data android:host="myanimelist\.net" android:pathPrefix="\/manga\/" \/>\n {8}<data android:host="mangadex\.org" android:pathPrefix="\/title\/" \/>(?=\n {6}<\/intent-filter>)/;
   ok('a manga\'s page (0.28): three places beside an anime\'s, https, once', (out.match(new RegExp(MP.source, 'g')) || []).length === 1 && (MP.exec(out)?.[2].match(/android:scheme="[^"]*"/g) ?? []).join() === 'android:scheme="https"');
-  ok('no permission asked anew (beyond those three)', (out.match(/<uses-permission /g) || []).length === (before.match(/<uses-permission /g) || []).length + 3);
+  // (0.28, news of new chapters and episodes while the app is closed: a job of the system's scheduler, planned again after a restart.)
+  const UJ = [/<uses-permission android:name="android\.permission\.RECEIVE_BOOT_COMPLETED" \/>\n {4}/, / {4}<service android:name="\.KtUpdateJob" android:exported="false" android:permission="android\.permission\.BIND_JOB_SERVICE" \/>\n {4}<receiver android:name="\.KtNotify\$Press" android:exported="false" \/>\n {4}/];
+  ok('news while the app is closed (0.28): the restart permission, the job and the notices\' buttons, not exported, once each', UJ.every((re) => (out.match(new RegExp(re.source, 'g')) || []).length === 1));
+  ok('no permission asked anew (beyond those four)', (out.match(/<uses-permission /g) || []).length === (before.match(/<uses-permission /g) || []).length + 4);
   // (Android's matching over the result: who answers which file — disabled aliases left out.)
   const on = F.filter((f) => f.enabled);
   const who = (intent) => [...new Set(on.filter((f) => matches(f, intent)).map((f) => f.component.replace(/^\./, '')))].sort().join(',');
@@ -134,15 +137,17 @@ async function manifest() {
   ok('a picture: nobody from Kurokawa until «View with Kurokawa» is on', who(v('image/jpeg', '/d/a.jpg')) === '');
   ok('a folder (DocumentsUI\'s type): Open folder', who(v('vnd.android.document/directory', '/tree/primary%3ADownload')) === 'KtFolder');
   ok('«Open downloads»: Kurokawa Files', who({ action: 'android.intent.action.VIEW_DOWNLOADS' }) === 'KtBrowse');
-  ok('two archives shared: Extract with Kurokawa and Save to device', who({ action: 'android.intent.action.SEND_MULTIPLE', mime: 'application/zip' }) === 'KtArchiveShare,KtSave');
+  ok('a link shared: the app, «Save to device», «Share over Wi-Fi» and «Open in the browser», each by its own name', who({ action: 'android.intent.action.SEND', mime: 'text/plain' }) === 'KtBrowserShare,KtSave,KtSend,MainActivity', who({ action: 'android.intent.action.SEND', mime: 'text/plain' }));
+  ok('two archives shared: Extract with Kurokawa, Save to device and Share over Wi-Fi', who({ action: 'android.intent.action.SEND_MULTIPLE', mime: 'application/zip' }) === 'KtArchiveShare,KtSave,KtSend');
   ok('a manga backup by its ending, whatever its type is called: the Manga section, and nobody else', ['application/octet-stream', 'application/gzip2', 'application/x-unknown'].every((m) => who(v(m, '/d/mihon_2026-12-23_10-00.tachibk')) === 'KtMangaBackup'), who(v('application/octet-stream', '/d/mihon_2026-12-23_10-00.tachibk')));
-  ok('… shared: offered too, beside Save to device', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }) === 'KtMangaBackup,KtSave', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }));
+  ok('… shared: offered too, beside Save to device', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }) === 'KtMangaBackup,KtSave,KtSend', who({ action: 'android.intent.action.SEND', mime: 'application/octet-stream' }));
   // (With the off ones turned on: what they would take.)
   const all = F; const whoAll = (intent) => [...new Set(all.filter((f) => matches(f, intent)).map((f) => f.component.replace(/^\./, '')))].sort().join(',');
   ok('turned on: a .srt called octet-stream → Edit with Kurokawa (and the catch-all)', whoAll(v('application/octet-stream', '/d/ep03.ar.srt')) === 'KtAnyFile,KtText', whoAll(v('application/octet-stream', '/d/ep03.ar.srt')));
   ok('turned on: a picture → View with Kurokawa (and the catch-all)', whoAll(v('image/png', '/d/a.png')) === 'KtAnyFile,KtImage');
   // (The build's own check.)
   ok('the check: a pattern without a host is refused', M.checkFilters('<activity-alias android:name=".X"><intent-filter><action android:name="android.intent.action.VIEW" /><data android:scheme="content" /><data android:pathPattern=".*\\\\.zip" /></intent-filter></activity-alias>').some((f) => /without android:host/.test(f)));
+  ok('the check: one name declared twice is refused', M.checkFilters('<activity-alias android:name=".A"></activity-alias><activity-alias android:name=".A"></activity-alias>').some((f) => /declared twice/.test(f)));
   ok('the check: two components claiming the same action + type + pattern are refused', M.checkFilters('<activity-alias android:name=".A"><intent-filter><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent-filter></activity-alias><activity-alias android:name=".B"><intent-filter><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent-filter></activity-alias>').some((f) => /both claim/.test(f)));
   let threw = false; try { M.patchManifest(fixture.replace('</application>', '<activity-alias android:name=".KtImageCopy" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent-filter></activity-alias></application>')); } catch { threw = true; }
   ok('the build stops when a new filter claims what an alias claims', threw);
@@ -154,10 +159,13 @@ async function manifest() {
   // (0.28: a text shared to the app's browser, by a name of its own beside the app's.)
   const BS = /\n {4}<activity-alias android:name="\.KtBrowserShare"[\s\S]*?<\/activity-alias>/;
   ok('a shared text: the app, and its browser by its own name; no two aliases of one name', BS.test(out) && /android:label="@string\/kt_browse"/.test(BS.exec(out)?.[0] ?? '') && new Set([...out.matchAll(/<activity-alias android:name="([^"]+)"/g)].map((m) => m[1])).size === (out.match(/<activity-alias /g) || []).length);
-  const stripped = MS.reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(RL, '').replace(MP, '$1 page on AniList or MyAnimeList: offered to open in the app (the show\'s page)$2').replace(PB, '').replace(/\n[ \t]*<meta-data android:name="android\.app\.shortcuts"[^\n]*\/>/, '') // (the app's icon held: tests/navplaces.cjs)
+  const stripped = [...MS, ...UJ].reduce((o, re) => o.replace(re, ''), out).replace(BT, '').replace(RL, '').replace(MP, '$1 page on AniList or MyAnimeList: offered to open in the app (the show\'s page)$2').replace(PB, '').replace(/\n[ \t]*<meta-data android:name="android\.app\.shortcuts"[^\n]*\/>/, '') // (the app's icon held: tests/navplaces.cjs)
+    // (The Manga section's process: KtMangaService.java and the sites' own page.)
+    .replace(/\n {4}<!-- The Manga section's engine[^\n]*\n {4}<service android:name="\.KtMangaService"[^\n]*\n {4}<activity android:name="\.KtMangaPageActivity"[^\n]*/, '')
     // (The home screen widget: KtHome.java.)
     .replace(/\n {4}<receiver android:name="\.KtHome"[\s\S]*?<\/receiver>/, '')
     // (Android TV — tests/gamepad.cjs: the launcher category, the two features, the banner.)
+    /* («Share over Wi-Fi»: its keep-alive service, its entry in the Share menu) */.replace(/\n {4}<activity-alias android:name="\.KtSend"[\s\S]*?<\/activity-alias>/, '').replace(/\n {4}<service android:name="\.KtShare\$Fg"[^\n]*<\/service>/, '')
     .replace(/\n\s*<category android:name="android\.intent\.category\.LEANBACK_LAUNCHER" \/>/, '').replace(/<uses-feature android:name="android\.(software\.leanback|hardware\.touchscreen)" android:required="false" \/>\n\s*/g, '').replace(' android:banner="@drawable/kt_tv_banner"', '').replace(/\n {4}<service android:name="\.KtService\$Capture"[^\n]*<\/service>/, '').replace(/\n {4}<service android:name="\.KtFileService"[^\n]*<\/service>\n {4}<receiver android:name="\.KtFileService\$Actions"[^\n]*>/, '').replace(/\n[ \t]*<!-- open-with:start[\s\S]*?<!-- open-with:end -->/, '').replace(/\n {4}<intent><action android:name="android\.intent\.action\.VIEW" \/><data android:mimeType="\*\/\*" \/><\/intent>/, '')
     .replace(/(<data android:scheme="file" \/>\n)\s*<data android:host="\*" \/>\n(\s*<data android:mimeType="application\/octet-stream" \/>\n)((?:\s*<data android:pathPattern="[^"]*torrent" \/>\n)+)/i, (m, a, b) => `${a}${b}        <data android:pathPattern=".*\\\\.torrent" />\n        <data android:pathPattern=".*\\\\..*\\\\.torrent" />\n`);
   ok('nothing else in the manifest changed (snapshot of the output before)', stripped === before, (() => { const a = stripped.split('\n'), b = before.split('\n'); const i = a.findIndex((l, k) => l !== b[k]); return i < 0 ? 'lengths' : [i, a[i], b[i]]; })());
@@ -301,7 +309,7 @@ async function pages(C) {
   // In Files: «.ts» TypeScript opens as text, MPEG-TS not.
   { const { p } = await open('en', null);
     await p.evaluate((K) => { window.__put(`${K}/app.ts`, false, 60); window.__put(`${K}/clip.ts`, false, 5e8); }, K);
-    await p.evaluate(() => { location.hash = '#/files'; }); await p.waitForSelector('.files-row', { timeout: 15000 }); await p.waitForTimeout(500);
+    await p.evaluate(() => { localStorage.setItem('kt.files.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'), start: 'last' })); location.hash = '#/files'; }); await p.waitForSelector('.files-row', { timeout: 15000 }); await p.waitForTimeout(500);
     await p.click('.files-row:has(.files-name[title="app.ts"])'); await p.waitForTimeout(700);
     ok('«app.ts» (TypeScript): the text editor', !!(await p.$('.files-editor')) && /export const answer/.test(await p.$eval('.files-editor textarea', (t) => t.value)));
     await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
@@ -313,7 +321,7 @@ async function pages(C) {
   for (const lang of ['en', 'ar']) {
     const { p, errors } = await open(lang, null);
     await p.evaluate((K) => window.__put(`${K}/book.pdf`, false, 2e6), K);
-    await p.evaluate(() => { location.hash = '#/files'; }); await p.waitForSelector('.files-row', { timeout: 15000 }); await p.waitForTimeout(400);
+    await p.evaluate(() => { localStorage.setItem('kt.files.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'), start: 'last' })); location.hash = '#/files'; }); await p.waitForSelector('.files-row', { timeout: 15000 }); await p.waitForTimeout(400);
     const settings = async () => { await p.click('.files-view .topbar-actions button:last-child'); await p.waitForTimeout(300); await p.click(`.sheet .dest-row:has-text("${lang === 'en' ? 'Files settings' : 'إعدادات الملفات'}")`); await p.waitForTimeout(500); };
     await settings();
     ok(`[${lang}] Files settings: «Show Kurokawa in other apps» and «Default apps»`, !!(await p.$('.ow-open-settings')) && !!(await p.$('.ow-open-defaults')));

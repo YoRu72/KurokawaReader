@@ -1,6 +1,6 @@
 // The app's settings: kept in localStorage under one key, applied to the document (theme, accent) on change.
 import type { Limits } from './engine/types';
-import { applyTheme, themeById, THEMES, readEnv, resolveBlur, migrateLook, upsertTheme, removeTheme, DEFAULT_THEME, type BlurPref, type Blur, type ThemeDef, type Mode } from './theme/themes';
+import { applyTheme, themeById, THEMES, readEnv, resolveBlur, migrateLook, upsertTheme, removeTheme, DEFAULT_THEME, type BlurPref, type Blur, type ThemeDef, type Mode } from './theme/themesCore';
 import { migrateMain } from './theme/app';
 import type { MyTheme } from './theme/custom';
 import { myStore } from './myStore';
@@ -81,6 +81,12 @@ export interface Settings {
   maxActive: number;
   /** Video downloads at once (unset: 2 on a phone, 3 on a computer). */
   maxVideo?: number;
+  /** The speed of one video download, in bytes a second (0 or unset: none of its own). */
+  videoLimit?: number;
+  /** Which yt-dlp releases are followed: the newest stable and a nightly when a site changed («auto»), or one kind only. */
+  ytChannel?: 'auto' | 'stable' | 'nightly';
+  /** Downloads the app's end cut go on by themselves at the next start (on by default). */
+  continueAfterKill?: boolean;
   /** The bottom bar's places in the reader's order, and those left off it (Settings always stays). */
   navOrder?: string[]; navHidden?: string[];
   /** A phone's bar when not every place fits: its main places, in order (unset: the first four); the rest in its «≡» menu. */
@@ -319,12 +325,16 @@ let current: Settings = load();
 //  some are kept, so a start without any does not carry it: the page stays hidden that moment, as for the palettes.)
 const raw0 = myStore.load(); const hasMine0 = Array.isArray(raw0) && raw0.length > 0;
 migrateTheme(hasMine0);
-// (The palette themes — theme/palettes.ts — are fetched with Appearance; at the start only when the theme in use, or the
-//  base of one of the reader's, is not yet known: the page stays hidden that moment rather than flash another theme.)
+// (Of the themes only the main one comes with the start. The glass ones — theme/themes.ts — and the palette ones —
+//  theme/palettes.ts — are fetched with Appearance; at the start only when the theme in use, or the base of one of the
+//  reader's, is not yet known: the page stays hidden that moment rather than flash another theme.)
 const known = (id?: string) => THEMES.some((x) => x.id === id);
+let asked: string | undefined;   // (the theme they were last fetched for: once, were it none of them)
 if (hasMine0 || !known(current.theme)) {
   const html = document.documentElement; html.dataset.themeWait = '';
+  asked = current.theme;
   void (async () => {
+    await import('./theme/themes');
     let mine0: MyTheme[] = []; let toDef: ((m: MyTheme) => ThemeDef) | null = null;
     if (hasMine0) { const c = await import('./theme/custom'); toDef = c.toDef; mine0 = c.loadMine(myStore); for (const m of mine0) upsertTheme(toDef(m)); }
     if (!known(current.theme) || mine0.some((m) => !known(m.base))) {
@@ -406,6 +416,8 @@ export function applyChrome(s: Settings = current): void {
   const wantLight = s.uiMode === 'light' ? true : s.uiMode === 'dark' ? false : !!mql?.matches;
   const html = document.documentElement;
   const def = previewing ? previewing.def : themeById(s.theme);
+  // (Chosen where nothing had brought the themes yet — the main theme's note, a setting put back —: fetched, then laid on.)
+  if (!previewing && def.id !== s.theme && asked !== s.theme) { asked = s.theme; void import('./theme/themes').then(() => (known(asked) ? null : import('./theme/palettes'))).then(() => { if (known(current.theme)) applyChrome(); }).catch(() => { asked = undefined; }); }
   const plat = nativePlatform(); const env = readEnv(plat === 'android' ? 'android' : plat === 'desktop' ? 'desktop' : 'web', lowBattery && s.glassBattery !== false && !isPcNow());
   glassNow = resolveBlur(s.glassBlur ?? 'auto', env);
   const useThemeColours = (previewing ? previewing.useThemeColours : s.accent === 'theme') && !def.classic && !!(def.dark?.roles || def.light?.roles);

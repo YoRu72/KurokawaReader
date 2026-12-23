@@ -16,12 +16,14 @@ export function infoCss(): void { if (!document.getElementById('anime-info-css')
 /** How long an answer about this show holds: running or over, and the newest episode out. */
 export const hintOf = (a: Anime): { airing: boolean; aired?: number } => ({ airing: a.status === 'RELEASING' || a.status === 'NOT_YET_RELEASED', aired: a.nextAiring ? a.nextAiring.episode - 1 : a.status === 'FINISHED' ? a.episodes ?? undefined : undefined });
 
-/** The film database's pictures of the show, with the reader's own key: by the id its record gives. (A film's only when
- *  the year agrees: the record's id does not say whether it is a film's or a series', and the two are counted apart.) */
+/** The film database's pictures of the show, with the reader's own key: by the id its record gives. (That id does not say
+ *  whether it is a film's or a series', and the two are counted apart: only an animated title is taken, a film's when the
+ *  year agrees, a series' when it had begun by the show's year.) */
 export async function databaseShots(a: Anime, i: Info): Promise<Shot[]> {
   const kind = a.format === 'MOVIE' ? 'movie' : a.format === 'TV' || a.format === 'TV_SHORT' || a.format === 'ONA' ? 'tv' : null; if (!kind || !i.ids.tmdb) return [];
   const T = await import('../tv/tmdb'); if (!T.tmdbKey()) return []; const tm = await T.title(kind, i.ids.tmdb);
-  return kind === 'movie' && a.seasonYear && tm.year && Math.abs(Number(tm.year) - a.seasonYear) > 1 ? [] : tmdbShots(tm, T.img);
+  const off = a.seasonYear && tm.year ? Number(tm.year) - a.seasonYear : 0;
+  return !tm.genreIds.includes(16) || off > 1 || (kind === 'movie' && off < -1) ? [] : tmdbShots(tm, T.img);
 }
 
 /** The show's title in the app's language, under its name (for reading only: it is searched and saved by its name). */

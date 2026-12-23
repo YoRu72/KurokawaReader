@@ -6,6 +6,7 @@ import { t, formatRowDate, localDigits } from '../../i18n';
 import { mangaEngine, type EnginePref, type EngineRepo, type EngineSource } from '../../manga/engine';
 import { extensionsOf, hostOf, insteadOf, isOn, isPinned, orderPins, setOn, setPinned, setSourceOn, type Extension } from '../../manga/extList';
 import { langTag, UNKNOWN } from '../../manga/lang';
+import { adultOn } from '../../manga/policy';
 import { mangaPrefs, readingLangs, setMangaPrefs } from '../../manga/prefs';
 import { setPrivateSource, sourcesPrivate } from '../../manga/private';
 import { passedAt } from '../../manga/siteCheck';
@@ -16,11 +17,13 @@ const sourceLang = (s: EngineSource): string => { const l = langTag(s.lang); ret
 /** (A server of one's own is reached by its settings; the address it comes with is only an example.) */
 const useful = (s: EngineSource): boolean => /^https?:/i.test(s.home) && !s.ownServer;
 
-export function extensionSheet(e: Extension, all: readonly Extension[], repos: readonly EngineRepo[]): void {
-  styles(); const sh = openSheet(e.name, t('close')); sh.el.classList.add('mx-sheet', 'mx-ext');
+/** `whole`: with the sources that are not shown while what is for adults is off; it is switched as one. */
+export function extensionSheet(e: Extension, all: readonly Extension[], repos: readonly EngineRepo[], whole: Extension = e): void {
+  // (Closed with Back while a field is being written in, a browser does not say that the field was left.)
+  styles(); const sh = openSheet(e.name, t('close'), { onClose: () => sh.body.querySelectorAll('.mx-input input').forEach((i) => i.dispatchEvent(new Event('change'))) }); sh.el.classList.add('mx-sheet', 'mx-ext');
   const body: HTMLElement[] = []; const repo = repos.find((r) => r.id === e.repo || r.url === e.repo);
   const facts = h('div', { class: 'mx-facts' },
-    e.warning === 'safe' ? null : fact('alert', t(e.warning === 'adult' ? 'mangaExtAdults' : 'mangaExtMixed')),
+    e.warning === 'safe' || !adultOn() ? null : fact('alert', t(e.warning === 'adult' ? 'mangaExtAdults' : 'mangaExtMixed')),
     e.ownServer ? null : fact('globe', cap(langsText(e.langs, { own: true, most: 6 }))),
     fact('storage', repo ? h('bdi', null, repo.name) : t('mangaRepoOne'), t('version', { v: localDigits(e.version) })));
   if (!e.supported) {
@@ -34,7 +37,7 @@ export function extensionSheet(e: Extension, all: readonly Extension[], repos: r
   const which = (title: string, then: (s: EngineSource) => void) => (ev: Event): void => { if (sites.length === 1) then(sites[0]); else pickSheet(title, sites.map((s) => [s.id, hostOf(s.home)] as [string, string]), '', (id) => then(sites.find((s) => s.id === id)!), t('close'), ev); };
   const site = sites.length === 1 ? hostOf(sites[0].home) : ''; const kept = h('small', { class: 'mx-passed' }); const passed = (): void => { const at = site ? passedAt(site) : undefined; kept.hidden = !at; if (at) kept.replaceChildren(icon('check'), `${t('mangaSitePassed')} · ${formatRowDate(at)}`); }; passed();
   sh.body.append(...some(
-    switchRow(t('mangaExtUse'), null, isOn(e, mangaPrefs().off), (on) => { setMangaPrefs({ off: setOn(mangaPrefs().off, e, on) }); more?.dispatchEvent(new Event('mx-again')); }, 'mx-use'),
+    switchRow(t('mangaExtUse'), null, isOn(e, mangaPrefs().off), (on) => { setMangaPrefs({ off: setOn(mangaPrefs().off, whole, on) }); more?.dispatchEvent(new Event('mx-again')); }, 'mx-use'),
     // (A server of one's own is nothing without its address: its settings come before all else.)
     e.ownServer ? settings : null,
     switchRow(t('mangaExtPin'), t('mangaExtPinHint'), isPinned(e, mangaPrefs().sources), (on) => { setMangaPrefs({ sources: setPinned(mangaPrefs().sources, e, on) }); }, 'mx-pin'),
@@ -61,7 +64,7 @@ function settingsBlock(e: Extension): HTMLElement {
   el.append(h('div', { class: 'mx-prefs-head' }, h('h4', null, t('settings')), have.length > 1 ? pickButton(t('settings'), have.map((s) => [s.id, same ? sourceLang(s) : s.name] as [string, string]), at.id, (id) => { at = have.find((s) => s.id === id)!; void load(); }, t('close')) : null), box);
   async function load(): Promise<void> {
     const id = at.id; box.replaceChildren(waitBlock(t('loading')));
-    try { const list = await mangaEngine()!.prefs(id); if (at.id === id) box.replaceChildren(...list.map((p) => prefRow(id, p, e.ownServer))); } catch { if (at.id === id) box.replaceChildren(faultBlock(t('mangaExtSetFailed'), () => void load())); }
+    try { const list = await mangaEngine()!.prefs(id); if (at.id !== id) return; box.replaceChildren(...list.map((p) => prefRow(id, p, e.ownServer))); if (!list.length && have.length < 2) el.hidden = true; } catch (x) { const why = (x as { kind?: string }).kind; if (at.id === id) box.replaceChildren(faultBlock(why === 'untrusted' ? whyText(why) : t('mangaExtSetFailed'), () => void load())); }
   }
   void load(); return el;
 }
@@ -77,11 +80,14 @@ function prefRow(id: string, p: EnginePref, server: boolean): HTMLElement {
   // (What is typed is kept when the field is left. A secret is never shown again: only that there is one.)
   const done = h('span', { class: 'mx-done', 'aria-hidden': 'true' }, icon('check')); let was = p.secret ? '' : String(p.value ?? '');
   const input = h('input', { type: p.secret ? 'password' : 'text', dir: 'auto', value: was, placeholder: p.secret && p.kept ? '••••••••' : '', 'aria-label': p.secret && p.kept ? `${p.title} ${t('remotePassKept')}` : p.title, autocomplete: p.secret ? 'new-password' : 'off', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
-  input.addEventListener('change', async () => { const v = input.value.trim(); if (v === was) return; if (await keep(p.secret ? input.value : v)) { was = p.secret ? '' : v; done.classList.add('in'); setTimeout(() => done.classList.remove('in'), 1600); if (p.secret) { input.value = ''; input.placeholder = v ? '••••••••' : ''; } } else input.value = was; });
+  let sent: string | null = null; const kept = (): void => { input.placeholder = p.kept ? '••••••••' : ''; if (drop) drop.hidden = !p.kept; done.classList.add('in'); setTimeout(() => done.classList.remove('in'), 1600); };
+  input.addEventListener('change', async () => { const v = input.value.trim(); if (v === was || v === sent) return; sent = v; if (await keep(p.secret ? input.value : v)) { was = p.secret ? '' : v; if (p.secret) input.value = ''; kept(); } else input.value = was; sent = null; });
   input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') input.blur(); });
   const eye: HTMLButtonElement | null = p.secret ? iconButton('eye', t('syncReveal'), () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; eye!.replaceChildren(icon(show ? 'eyeOff' : 'eye')); const l = t(show ? 'syncHide' : 'syncReveal'); eye!.setAttribute('aria-label', l); eye!.title = l; }) : null;
+  // (What cannot be seen cannot be emptied by hand either.)
+  const drop: HTMLButtonElement | null = p.secret ? iconButton('trash', `${t('remove')} · ${p.title}`, async () => { if (await keep('')) { input.value = ''; kept(); input.focus(); } }) : null; if (drop) drop.hidden = !p.kept;
   eye?.addEventListener('pointerdown', (ev) => ev.preventDefault());
-  return h('div', { class: 'mx-line mx-tall' }, head, h('div', { class: 'mx-input' }, input, done, eye));
+  return h('div', { class: 'mx-line mx-tall' }, head, h('div', { class: 'mx-input' }, input, done, eye, drop));
 }
 
 /* ---------- the order of the pinned ones ---------- */

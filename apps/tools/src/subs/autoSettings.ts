@@ -54,7 +54,7 @@ async function clearDownloaded(btn: HTMLButtonElement): Promise<void> {
   const subs = (await eng.list().catch(() => [])).filter((x) => x.meta?.kind === 'subtitle');
   const { toast } = await import('../ui/dom');
   if (!subs.length) { toast(t('subClearDlNone')); return; }
-  const { confirmSheet } = await import('../ui/undo');
+  const { confirmSheet } = await import('../ui/askFirst');
   if (!(await confirmSheet(t('subClearDl'), [t('subClearDlAsk', { n: localDigits(subs.length) })], t('delete')))) return;
   btn.disabled = true; let n = 0;
   for (const x of subs) { try { await eng.remove(x.id, true); n++; } catch { /* one left */ } }

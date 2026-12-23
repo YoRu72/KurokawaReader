@@ -15,6 +15,8 @@ export interface SitePage { url: string; ua: string; waits: boolean; sure?: bool
 export interface Shell {
   /** Starts it, or answers with the one that runs. `fetch`: its pack may be fetched first (`progress`: 0–1). */
   open(o: { fetch: boolean; progress?: (part: number) => void; adult?: boolean }): Promise<Door>;
+  /** The switch for adults, said to what runs without the page (its downloads) and kept for when it is started without it. Starts nothing. */
+  told(adult: boolean): Promise<void>;
   close(): Promise<void>;
   /** Ended, and everything it has kept gone with it — extensions, what sites left, the reader's repositories — but for the chapters that were downloaded. */
   wipe(): Promise<void>;
@@ -27,6 +29,8 @@ let adult: boolean | undefined;
 const running = new Set<(on: boolean) => void>();
 /** Whether the reader sees what is for adults: a few sources ask (policy.ts says it, at its start and when it changes). */
 export function tellAdult(on: boolean): void { if (adult === on) return; adult = on; running.forEach((f) => f(on)); }
+/** Said although nothing has changed since: the page has only just learned of an engine that may run already. */
+export function tellAgain(): void { const on = adult; if (on !== undefined) running.forEach((f) => f(on)); }
 
 interface Fault { error?: { kind: EngineErrorKind; message: string; detail?: EngineError['detail'] } }
 const tell = (): void => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(MANGA_WAITING)); };
@@ -60,7 +64,7 @@ export function httpEngine(shell: Shell): MangaEngine {
       if (signal?.aborted) throw e; if (LINED.has(path)) { if (door === mine) { door = null; asks = []; } throw ended(e); }
       // (It has ended on its own: started again, once.)
       const again = await open({ fetch: false }); if (again.port === d.port && again.key === d.key) throw new EngineError('crashed', String((e as Error).message ?? e));
-      r = await send(again, path, body, signal);
+      try { r = await send(again, path, body, signal); } catch (x) { if (signal?.aborted) throw x; throw new EngineError('crashed', String((x as Error).message ?? x)); }
     }
     const said = (await r.json().catch((e: unknown) => { if (signal?.aborted) throw e; if (r.ok) throw ended(e); return {}; })) as T & Fault; const id = body?.sourceId;
     if (r.ok) { if (id && path !== 'site' && path !== 'cover') waitsNot(id); return said; }
@@ -69,7 +73,13 @@ export function httpEngine(shell: Shell): MangaEngine {
     throw err;
   }
   const list = (path: string) => (sourceId: string, page: number, signal?: AbortSignal) => ask<{ items: []; more: boolean }>(path, { sourceId, page }, signal);
-  running.add((on) => { if (door) void ask('options', { adult: on }).catch(() => undefined); });
+  // (What is asked next waits until the engine knows: it runs nothing of a source for adults while they are switched off.
+  // The shell hears it too: a phone starts the engine for a download without the page, as it was started last.)
+  running.add((on) => {
+    if (!door) { void shell.told(on).catch(() => undefined); return; }
+    const told = door.then(() => shell.open({ fetch: false, adult: on })).then(async (d) => { await send(d, 'options', { adult: on }).catch(() => undefined); return d; });
+    door = told; told.catch(() => { if (door === told) door = null; });
+  });
 
   return {
     async start(progress) { await (door ?? open({ fetch: true, progress })); },
@@ -94,7 +104,7 @@ export function httpEngine(shell: Shell): MangaEngine {
     closePage: () => shell.closePage(),
     repos: (refresh) => ask('repos', { refresh: !!refresh }),
     lookRepo: (url, signal) => ask('lookRepo', { url }, signal),
-    addRepo: (url, key) => ask('addRepo', { url, key }),
+    addRepo: (url, key, replace) => ask('addRepo', { url, key, replace }),
     async removeRepo(id) { await ask('removeRepo', { id }); },
     async setRepo(id, set) { await ask('setRepo', { id, on: set.on }); },
     waiting: () => ask<EngineWaiting[]>('waiting'),
@@ -105,7 +115,7 @@ export function httpEngine(shell: Shell): MangaEngine {
 
 /* ---------- the computer's ---------- */
 interface Desk {
-  mangaStart(o: { ua: string; version: string; code: number; adult?: boolean }): Promise<Door>; mangaStop(o?: { wipe?: boolean }): Promise<void>;
+  mangaStart(o: { ua: string; version: string; code: number; adult?: boolean; again?: boolean; told?: boolean }): Promise<Door>; mangaStop(o?: { wipe?: boolean }): Promise<void>;
   mangaPage(o: SitePage & { line: string; top: number }): Promise<{ passed: boolean; on?: string[] }>; mangaPageClose(): Promise<void>;
 }
 /** «0.28.3» as the number extensions compare: 2803. */
@@ -122,13 +132,16 @@ export function packFetcher(): { get(progress?: (part: number) => void): Promise
   return { get, lost: () => { looked = false; } };
 }
 export function deskShell(desk: Desk): Shell {
-  const pack = packFetcher();
+  const pack = packFetcher(); let often = false;
   return {
     async open({ fetch, progress, adult }) {
       if (fetch) await pack.get(progress);
-      try { return await desk.mangaStart({ ua: navigator.userAgent, version: APP_VERSION, code: codeOf(APP_VERSION), adult }); }
-      catch (e) { const why = String((e as Error).message ?? e); if (why === 'noPack') pack.lost(); throw new EngineError(why === 'noPack' || why === 'tooOften' ? 'no-engine' : 'crashed', why, why === 'noPack' || why === 'tooOften' ? {} : { ended: true }); }
+      // (It has ended by itself over and over and is left alone: started again only when the reader asks for it.)
+      const again = often && fetch;
+      try { const d = await desk.mangaStart({ ua: navigator.userAgent, version: APP_VERSION, code: codeOf(APP_VERSION), adult, ...(again ? { again } : {}) }); often = false; return d; }
+      catch (e) { const why = String((e as Error).message ?? e); if (why === 'noPack') pack.lost(); often = why === 'tooOften'; const off = why === 'noPack' || often; throw new EngineError(off ? 'no-engine' : 'crashed', why, off ? {} : { ended: true }); }
     },
+    async told(adult) { await desk.mangaStart({ ua: navigator.userAgent, version: APP_VERSION, code: codeOf(APP_VERSION), adult, told: true }); },
     close: () => desk.mangaStop(),
     wipe: () => desk.mangaStop({ wipe: true }),
     async page(p, words) {

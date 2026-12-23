@@ -128,7 +128,7 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     if (x.stage === 'downloading' || !held(x)) return [{ id: 'p', icon: 'pause', label: t('pause'), run: () => act(src!.pause([x.id])) }, del];
     if (stays(x)) return [{ id: 'o', icon: 'settings', label: t('stgOptions'), run: (e) => src!.options!(e) }, del];
     if (x.why === 'site') return [{ id: 's', icon: 'globe', label: t('subsOpenSite'), run: () => void goSite(x.site ?? '') }, del];
-    const again = x.why === 'failed' || x.why === 'space'; return [{ id: again ? 'r' : 'g', icon: again ? 'refresh' : 'play', label: t(again ? 'retry' : 'resume'), run: () => act(src!.resume([x.id])) }, del];
+    const again = x.why === 'failed' || x.why === 'space'; return [{ id: again ? 'r' : 'g', icon: again ? 'refresh' : 'play', label: t(again ? 'retry' : x.why === 'wifi' || x.why === 'battery' ? 'downloadNow' : 'resume'), run: () => act(src!.resume([x.id])) }, del];
   };
   const ratio = (x: StageItem): number => (x.total > 0 ? Math.min(1, x.done / x.total) : 0);
   const spanText = (g: Group): string => { const r = g.items.every((x) => x.no !== undefined) ? spanOf(g.items.map((x) => Math.floor(x.no!))) : null; return r && g.items.length > 1 ? `\u2066${r.map(([a, b]) => (a === b ? localDigits(a) : `${localDigits(a)}–${localDigits(b)}`)).join(', ')}\u2069` : ''; };
@@ -163,18 +163,18 @@ export function renderStages(host: HTMLElement, section: StageSection, at?: stri
     const el = n.el; const moving = ['swiping', 'swipe-r', 'swipe-l', 'armed', 'lifted'].filter((c) => el.classList.contains(c)); el.className = `task-card stg-row ${v.cls}`; el.classList.add(...moving);
     // (Its parts are built again only when what can be done with it changes; else the words and the bar alone.)
     if (n.acts !== acts || !el.firstChild) {
-      const text = h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: 'auto' }), h('span', { class: 'stg-tag', dir: 'auto', hidden: true }), h('span', { class: 'task-line' }), h('span', { class: 'task-bar', hidden: true }, h('i')));
+      const text = h('span', { class: 'task-text' }, h('span', { class: 'task-name', dir: 'auto' }), h('span', { class: 'stg-tag', dir: 'auto', hidden: true }), h('span', { class: 'task-line dots' }), h('span', { class: 'task-bar', hidden: true }, h('i')));
       const lead = l.kind === 'hidden' ? icon('eyeOff') : h('span', { class: 'stg-lead' });
       const main = v.main ? h('button', { type: 'button', class: 'task-main', onclick: () => look(cur.get(l.k) ?? l).main?.() }, lead, text, l.kind === 'group' ? h('span', { class: 'stg-chev', 'aria-hidden': 'true' }, icon('down')) : null) : h('div', { class: 'task-main' }, lead, text);
       const run = (id: string) => (e: Event) => { e.stopPropagation(); look(cur.get(l.k) ?? l).acts.find((a) => a.id === id)?.run(e); };
-      const btns = v.acts.map((a) => (a.word ? h('button', { type: 'button', class: 'btn tonal small stg-word', 'data-act': a.id, onclick: run(a.id) }, icon(a.icon), h('span', null, a.label)) : (() => { const b = iconButton(a.icon, a.label, run(a.id)); b.dataset.act = a.id; return b; })()));
+      const btns = v.acts.map((a) => (a.word ? h('button', { type: 'button', class: 'btn tonal small stg-word', 'data-act': a.id, title: a.label, onclick: run(a.id) }, icon(a.icon), h('span', null, a.label)) : (() => { const b = iconButton(a.icon, a.label, run(a.id)); b.dataset.act = a.id; return b; })()));
       el.replaceChildren(...(v.grip ? [grip(l.k, v.name)] : []), main, ...(btns.length ? [h('span', { class: 'task-actions' }, ...btns)] : [])); n.pic = undefined;
     }
     const q = <T extends HTMLElement = HTMLElement>(s: string): T | null => el.querySelector<T>(s);
     const lead = q('.stg-lead'); if (lead) { const pic = v.glyph ? `i:${v.glyph}` : v.pic ?? ''; if (n.pic !== pic) { n.pic = pic; lead.className = `stg-lead ${v.glyph ? 'glyph' : 'cover'}`; lead.replaceChildren(v.glyph ? icon(v.glyph) : v.pic ? src?.picture?.(v.pic) ?? cover(v.pic) : icon(section === 'manga' ? 'books' : 'film')); } }
     const set = (s: string, text: string): void => { const x = q(s); if (x && x.textContent !== text) x.textContent = text; };
     set('.task-name', v.name); { const tg = q('.stg-tag'); if (tg) { tg.hidden = !v.tag; set('.stg-tag', v.tag ?? ''); } }
-    q('.task-line')?.replaceChildren(...v.parts.flatMap((p, i) => [...(i ? [h('span', { class: 'sep' }, ' · ')] : []), h('span', { class: 'lp' + (p.k ? ` ${p.k}` : '') }, p.s)]));
+    q('.task-line')?.replaceChildren(...v.parts.flatMap((p, i) => [...(i ? [' '] : []), h('span', { class: 'lp' + (p.k ? ` ${p.k}` : '') }, p.s)]));
     { const b = q('.task-bar'); if (b) { b.hidden = v.bar === undefined; (b.firstElementChild as HTMLElement).style.transform = `scaleX(${(v.bar ?? 0).toFixed(4)})`; } }
     if (l.kind === 'group') q('.task-main')?.setAttribute('aria-expanded', String(!!v.unfolded));
     n.sig = sig; n.acts = acts; return el;

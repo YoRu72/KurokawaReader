@@ -69,6 +69,10 @@ pub mod contract {
         pub stats: kt_core::tormobile::Stats,
         /// Bytes here per file, when this build can say.
         pub file_done: Option<Vec<u64>>,
+        /// Bytes that came since the torrent last went on, whole pieces or not (torstall.rs).
+        pub fetched: u64,
+        /// The peers heard of since then, connected or not.
+        pub known: u64,
     }
     /// A magnet's metadata read without adding it (name, more than one file, files).
     #[derive(Clone, Debug)]

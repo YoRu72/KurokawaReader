@@ -491,7 +491,7 @@
       must(sameBytes(b64bytes(r.body), bytes.slice(1000, 2000)), 'bytes differ');
       var w = await kt.http({ url: base + sh.key + '/d/0/x', binary: true }); must(w.status === 200 && sameBytes(b64bytes(w.body), bytes), 'whole: ' + w.status);
       var e = await kt.http({ url: base + sh.key + '/d/0/x', headers: { Range: 'bytes=5000-' } }); must(e.status === 416, 'past the end: ' + e.status);
-      var st = await kt.shareWifiStatus(); must(st.running && st.sent >= 4000 && st.hits >= 3, short(st));
+      var st = await kt.shareWifiStatus(); must(st.running && st.sent >= 4000 && st.hits === 1 /* devices, not requests */, short(st));
       return 'sent ' + st.sent + ', hits ' + st.hits;
     });
     await check('wifi share: an upload refused, then stopped', true, async function () {
@@ -601,7 +601,10 @@
       return n + ' tabs';
     }, 30000);
     var at = function (re, what) { return waitA(async function () { var x = await browseWin(); return x && re.test(x.url) ? x : null; }, 15000, what); };
-    var stateIs = function (fn, what) { return waitA(async function () { var s = await b({ act: 'state' }); return fn(s) ? s : null; }, 10000, what); };
+    var stateIs = async function (fn, what) {
+      var s = {}; try { return await waitA(async function () { s = (await b({ act: 'state' })) || {}; return fn(s) ? s : null; }, 10000, what); }
+      catch (e) { throw new Error(((e && e.message) || e) + ' — ' + (s.tabs || []).length + ' tabs, start ' + s.start + ', back ' + s.back + ', forward ' + s.fwd); }
+    };
     await check('browser: Back to the page before, Forward to it again', win, async function () {
       await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'the second page');
       await stateIs(function (s) { return s.back; }, 'a way back'); await env.sleep(600);
@@ -612,7 +615,9 @@
       return 'back, forward, back';
     }, 60000);
     await check('browser: a new tab on the start page; closed, it comes back', win, async function () {
-      await b({ act: 'cmd', cmd: { act: 'new' } }); var s = await stateIs(function (x) { return x.tabs.length === 2 && x.start; }, 'the start page'); must(!s.back, 'a way back from a new tab');
+      // (One more than there were: the browser puts back the tabs of its last time, and this test's other part leaves one.)
+      var n0 = (await b({ act: 'state' })).tabs.length;
+      await b({ act: 'cmd', cmd: { act: 'new' } }); var s = await stateIs(function (x) { return x.tabs.length === n0 + 1 && x.start; }, 'the start page'); must(!s.back, 'a way back from a new tab');
       await env.sleep(600); await b({ act: 'cmd', cmd: { act: 'go', url: cfg.base + '/site/popup' } }); await at(/\/site\/popup/, 'a page from the start page');
       await b({ act: 'cmd', cmd: { act: 'close', id: '' } }); await at(/\/site\/$/, 'the first tab');
       await b({ act: 'cmd', cmd: { act: 'reopen' } }); await at(/\/site\/popup/, 'the closed tab again');
@@ -1344,6 +1349,60 @@
         var b = await kt.videoBinary({}); must(b.olds.indexOf(vt.version) < 0, 'still kept ' + short(b.olds));
         return 'back to ' + v.version;
       }, 30000);
+      var ended = function (id, ms) { return waitFor(function () { var x = cur(id); return x && (x.state === 'done' || x.state === 'failed') ? x : null; }, ms || 60000, 'the end of ' + id + ' (' + short(cur(id)) + ')'); };
+      var job = function (word) { return kt.add({ source: { url: 'https://' + word + '.test/watch?v=' + word }, dir: join(dir, word, os), video: { title: word, args: ['-f', 'b'] } }); };
+      await check('yt-dlp: a release marked bad is not taken again, one without a checksum refused', true, async function () {
+        await op({ op: 'serve', version: '2025.12.01' });
+        var u = await kt.videoUpdate(); must(u.updated === false && u.version === vt.version, 'the bad one again ' + short(u));
+        await op({ op: 'serve', version: '2026.01.05', noSum: true });
+        var e = await rejects(kt.videoUpdate()); must(e && /no checksum/.test(e.message), 'no line ' + short(e && e.message));
+        return u.version + ' kept; ' + e.message;
+      }, 60000);
+      await check('yt-dlp: a newer one that reads no site gives way to the last good by itself', true, async function () {
+        await op({ op: 'serve', version: '2026.01.10', mode: 'stale' });
+        var u = await kt.videoUpdate(); must(u.version === '2026.01.10', short(u));
+        var t = await job('plain'); var d = await ended(t.id);
+        must(d.state === 'done' && d.meta.wentBack === vt.version, d.state + ' ' + short(d.meta) + ' ' + (d.error || ''));
+        var v = await kt.videoVersion(); must(v.version === vt.version, 'running ' + short(v));
+        var u2 = await kt.videoUpdate(); must(u2.version === vt.version, 'taken again ' + short(u2));
+        await kt.remove(t.id, true);
+        return '2026.01.10 → ' + v.version;
+      }, 90000);
+      await check('yt-dlp: a nightly only for a fault of the site\'s, stable again as soon as it is newer', true, async function () {
+        await op({ op: 'serve', version: vt.version }); await op({ op: 'serve', version: '2026.01.12.101010', nightly: true });
+        var u = await kt.videoUpdate(); must(u.version === vt.version, 'unasked ' + short(u));
+        var n = await kt.videoUpdate({ changed: true }); must(n.version === '2026.01.12.101010', short(n));
+        var v = await kt.videoVersion(); must(v.nightly === true && v.date === '2026-01-12' && v.back === vt.version, short(v));
+        await op({ op: 'serve', version: '2026.01.20' });
+        var w = await kt.videoUpdate(); must(w.version === '2026.01.20', 'stable ' + short(w));
+        return n.version + ' → ' + w.version;
+      }, 120000);
+      await check('video queue: an expired address read again, a cut connection waited for', true, async function () {
+        var a = await job('expired'); var b = await job('cutoff');
+        await waitFor(function () { var x = cur(b.id); return x && x.state === 'downloading' && x.retryWhy === 'net' && x.retryAt > 0 ? x : null; }, 30000, 'the wait');
+        var x = await ended(a.id); var y = await ended(b.id);
+        must(x.state === 'done' && y.state === 'done' && !y.retryAt && !y.meta.tried, x.state + ' ' + (x.error || '') + ' ' + y.state + ' ' + (y.error || '') + short(y.meta));
+        await kt.remove(a.id, true); await kt.remove(b.id, true); return 'both done';
+      }, 90000);
+      await check('video queue: a site that asks to slow down is paused, others go on, one tried alone', true, async function () {
+        var a = await job('limit');
+        var q = await waitFor(function () { var x = cur(a.id); return x && x.state === 'queued' && x.retryWhy === 'limited' ? x : null; }, 30000, 'the pause');
+        must(q.retryAt > env.now() + 30000, 'until ' + q.retryAt);
+        var b = await kt.add({ source: { url: 'https://limit.test/other' }, dir: join(dir, 'limit', os), video: { title: 'other', args: ['-f', 'b'] } }); var c = await job('plain');
+        var z = await ended(c.id); must(z.state === 'done', 'another site ' + z.state + ' ' + (z.error || ''));
+        must(cur(b.id).state === 'queued' && cur(b.id).retryWhy === 'limited', 'the same site ' + short(cur(b.id)));
+        await kt.resume(a.id); var x = await ended(a.id); var y = await ended(b.id);
+        must(x.state === 'done' && y.state === 'done', x.state + ' ' + y.state);
+        await kt.remove(a.id, true); await kt.remove(b.id, true); await kt.remove(c.id, true); return 'paused, then both done';
+      }, 120000);
+      await check('video queue: what ran when the app was ended goes on by itself, when the setting says so', true, async function () {
+        var a = await job('killed'); var ps = await pids(join(join(dir, 'killed', os), 'kt-fake-pids.txt', os));
+        await op({ op: 'reopen' }); await gone(ps, 10000);
+        var p = await waitFor(function () { var x = cur(a.id); return x && x.state === 'paused' && x.meta.interrupted ? x : null; }, 10000, 'offered');
+        must(p, 'not marked'); await kt.configure({ continueAfterKill: true });
+        var d = await ended(a.id); must(d.state === 'done' && !d.meta.interrupted, d.state + ' ' + short(d.meta) + ' ' + (d.error || ''));
+        await kt.remove(a.id, true); return 'ended, gone on with, done';
+      }, 90000);
       await check('gallery-dl: fetched, checked, a gallery listed', vt.gallery, async function () {
         var g0 = await kt.galleryReady(); must(g0 && g0.ready === false, 'already there ' + short(g0));
         if (!vt.gallery) { var n = await rejects(kt.galleryList({ url: 'https://fake.test/g' })); must(n && /no binary/.test(n.message), short(n && n.message)); return 'no standalone gallery-dl for ' + os + ': ' + n.message; }

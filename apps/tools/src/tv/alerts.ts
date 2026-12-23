@@ -1,12 +1,10 @@
 // Release alerts, «where to watch» and the genres a profile watched — small stores on the device, and the check that
 // raises a notification when a title with an alert on has an episode aired that the stored list did not hold. When that is
-// looked at, and who is asked, is check/episodes.ts's; on a phone the notification is the app's own (the
-// channel of its finished jobs, through the plugin), on a computer a system notification beside the in-app message.
+// looked at, and who is asked, is check/episodes.ts's; how it is told is notify/notify.ts's.
 // The notification permission is asked only when the first alert is turned on.
-import { toast } from '../ui/dom';
 import { t } from '../i18n';
 import { pk } from '../library/profiles';
-import { ktPlugin, nativePlatform } from '../native';
+import type { Note } from '../notify/rules';
 import { alertNotice, uniqueNames, type AlertEp } from './extras';
 import type { TvMeta } from './cinemeta';
 
@@ -58,62 +56,41 @@ export function recordWhere(id: string, names: string[]): void {
   write(WHERE, all);
 }
 
-/* ---- telling the viewer */
-const hasNotification = (): boolean => typeof Notification !== 'undefined';
+/* ---- telling the viewer (notify/notify.ts: the app's one door for it) */
 /** Whether a notification can be shown now (the phone: allowed in the system; a computer: the page's permission). */
-export async function canNotify(): Promise<boolean> {
-  const p = ktPlugin() as unknown as { notifyAccess?(o: { ask?: boolean }): Promise<{ granted: boolean }> } | null;
-  if (p?.notifyAccess) return !!(await p.notifyAccess({}).catch(() => null))?.granted;
-  return hasNotification() && Notification.permission === 'granted';
-}
+export const canNotify = async (): Promise<boolean> => (await (await import('../notify/notify')).access()).granted;
 /** Asks for the permission (only when the first alert is turned on, or «Send a test notification» is tapped). */
-export async function askNotify(): Promise<boolean> {
-  const p = ktPlugin() as unknown as { notifyAccess?(o: { ask?: boolean }): Promise<{ granted: boolean }> } | null;
-  if (p?.notifyAccess) { await p.notifyAccess({ ask: true }).catch(() => null); for (let i = 0; i < 20; i++) { if (await canNotify()) return true; await new Promise((r) => setTimeout(r, 700)); } return false; }
-  if (!hasNotification()) return false; if (Notification.permission === 'granted') return true; if (Notification.permission === 'denied') return false;
-  try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
-}
-/** One notification: the app's own on a phone, the system's on a computer — and the same words in the app. */
-export async function tell(id: string, title: string, text: string, poster?: string): Promise<void> { toast(`${title} · ${text}`, 'info', 6000); await note(id, title, text, undefined, poster); }
-/** The notification alone. `open`: the page of the app it leads to, where a click on it is heard. */
-export async function note(id: string, title: string, text: string, open?: string, poster?: string): Promise<void> {
-  const p = ktPlugin() as unknown as { progressNote?(o: { id: string; title: string; text: string; done: boolean }): Promise<void> } | null;
-  if (p?.progressNote && nativePlatform() === 'android') { await p.progressNote({ id: `alert:${id}`, title, text, done: true }).catch(() => undefined); return; }
-  if (hasNotification() && Notification.permission === 'granted') { try { const n = new Notification(title, { body: text, silent: true, ...(poster ? { icon: poster } : {}) }); if (open) n.onclick = () => { window.focus(); location.hash = `#${open}`; n.close(); }; } catch { /* not here */ } }
-}
-/** Settings → Notifications: «Send a test notification». */
-export async function sendTest(): Promise<boolean> {
-  const ok = await askNotify(); await tell('test', t('alertTestTitle'), t('alertTestBody')); return ok;
+export const askNotify = async (): Promise<boolean> => (await import('../notify/notify')).wantAccess();
+export const pageOf = (a: Pick<AlertRec, 'id' | 'kind' | 'open'>): string => { const p = a.open?.replace(/^#/, '').replace(/\?.*$/, ''); return p && /^\/(anime|tv)\/./.test(p) ? p : a.kind === 'anime' ? `/anime/${a.id}` : `/tv/series/${a.id}`; };
+/** New episodes of a title as a notice: watched or downloaded from it, or put off. `text`: words of its own («with Arabic
+ *  subtitles»); the episodes alone make them otherwise. */
+export async function noteOf(a: AlertRec, eps: readonly AlertEp[], text?: string): Promise<Note> {
+  const adult = a.kind === 'anime' && !!Object.entries((await import('../check/episodes')).book()).find(([k, v]) => k.endsWith(`/a:${a.id}`) && v.a);
+  return { kind: 'episodes', key: `${a.kind}:${a.id}`, title: a.name, open: pageOf(a), ...(text ? { text } : {}), ...(a.poster ? { pic: a.poster } : {}), ...(adult ? { adult: true } : {}),
+    items: eps.map((e) => { const [s, n] = e.key.split(':').map(Number); return { k: e.key, t: e.label, ...(Number.isFinite(n) ? { n } : {}), ...(Number.isFinite(s) && a.kind === 'tv' ? { s } : {}) }; }), acts: [{ id: 'play' }, ...(a.kind === 'anime' ? [{ id: 'download' as const }] : []), { id: 'later' }] };
 }
 
 /* ---- the check */
 let busy = false;
-/** At most this many notices at once; past it, one more saying how many titles have news (a device back after long). */
-export const NOTIFY_CAP = 10;
 /** A notice of one check: the title, what is told and its words. */
 export interface AlertNote { a: AlertRec; fresh: AlertEp[]; season?: number; text: string }
 export const noteText = (fresh: AlertEp[], season?: number): string => season ? t('alertSeason', { n: season }) : fresh.length === 1 ? t('alertNewOne', { ep: fresh[0].label }) : t('alertNewMany', { n: fresh.length, ep: fresh[fresh.length - 1].label });
-/** The i-th notice of a check: shown, the one «more titles have news» in its place, or none (past the cap). */
-export const noticeSlot = (i: number): 'show' | 'more' | null => (i < NOTIFY_CAP ? 'show' : i === NOTIFY_CAP ? 'more' : null);
-const sayDefault = async (a: AlertRec, fresh: AlertEp[], season: number | undefined, i: number): Promise<void> => {
-  const slot = noticeSlot(i);
-  if (slot === 'show') await tell(a.id, t('alertNewTitle', { name: `⁨${a.name}⁩` }), noteText(fresh, season), a.poster);
-  else if (slot === 'more') await tell('more', t('alertsTitle'), t('alertMoreTitles'));
-};
 /** Looks at each title with an alert on: its episodes now against the stored list (alertNotice: fresh ones only, a
  *  season's start or the episodes, as the alert asks). `load` gives a title's data (injected so a test needs no network);
- *  `say` tells one (the i-th of this check). Each told alert is marked unseen (the badge), and the notices go on to the
- *  user's Discord / Telegram when set (tv/webhooks.ts). Answers the notices raised. */
-export async function checkAlerts(load: (a: AlertRec) => Promise<AlertEp[] | null>, say: (a: AlertRec, fresh: AlertEp[], season: number | undefined, i: number) => void | Promise<void> = sayDefault, post: ((notes: AlertNote[]) => Promise<unknown>) | null = postDefault): Promise<number> {
-  if (busy) return 0; busy = true; const notes: AlertNote[] = [];
+ *  `say` tells one (else all of them are told together). Each told alert is marked unseen (the badge), and the notices go
+ *  on to the user's Discord / Telegram when set (tv/webhooks.ts). Answers the notices raised. */
+export async function checkAlerts(load: (a: AlertRec) => Promise<AlertEp[] | null>, say: ((a: AlertRec, fresh: AlertEp[], season: number | undefined, i: number) => void | Promise<void>) | null = null, post: ((notes: AlertNote[]) => Promise<unknown>) | null = postDefault): Promise<number> {
+  if (busy) return 0; busy = true; const notes: AlertNote[] = [], known: [string, string[]][] = [];
   try {
     for (const a of alerts()) {
       let now: AlertEp[] | null = null; try { now = await load(a); } catch { now = null; }
       if (!now) continue;
-      const d = alertNotice(a.known, now, { episodes: a.episodes, seasons: a.seasons, since: a.at }); keepKnown(a.id, d.keep);
+      const d = alertNotice(a.known, now, { episodes: a.episodes, seasons: a.seasons, since: a.at }); if (d.tell && !a.ready && !say) known.push([a.id, d.keep]); else keepKnown(a.id, d.keep);
       if (d.tell && a.ready) { (await import('./readyAlerts')).hold(a, d.fresh); continue; }
-      if (d.tell) { const season = d.tell === 'season' ? d.season : undefined; await say(a, d.fresh, season, notes.length); notes.push({ a, fresh: d.fresh, season, text: noteText(d.fresh, season) }); markUnseen(a.id); }
+      if (d.tell) { const season = d.tell === 'season' ? d.season : undefined; await say?.(a, d.fresh, season, notes.length); notes.push({ a, fresh: d.fresh, season, text: noteText(d.fresh, season) }); markUnseen(a.id); }
     }
+    // (Known only once it is told: an app closed in between tells it the next time.)
+    if (known.length) { const N = await import('../notify/notify'); await N.tell(await Promise.all(notes.map((n) => noteOf(n.a, n.fresh, n.season ? n.text : undefined)))); for (const [id, keep] of known) keepKnown(id, keep); }
   } finally { busy = false; }
   if (notes.length && post) await post(notes).catch(() => undefined);
   return notes.length;

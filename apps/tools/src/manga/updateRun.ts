@@ -58,7 +58,7 @@ export async function untold(): Promise<{ found: Found[]; /** It was told: never
 }
 let telling: Promise<void> | null = null;
 /** Told once, also when the app was closed between the finding and the telling. */
-export function tellDue(): Promise<void> { return (telling ??= untold().then(async (u) => { if (u.found.length) await (await import('../views/manga/updateNotice')).tellNew(u.found); await u.done(); }).catch((e) => console.warn('manga', e)).finally(() => { telling = null; })); }
+export function tellDue(): Promise<void> { return (telling ??= untold().then(async (u) => { if (u.found.length) { void import('./jobHabits').then((m) => m.foundNew(u.found)).catch(() => undefined); await (await import('../views/manga/updateNotice')).tellNew(u.found); } await u.done(); }).catch((e) => console.warn('manga', e)).finally(() => { telling = null; })); }
 
 /* ---------- by itself ---------- */
 const HOUR = 36e5;

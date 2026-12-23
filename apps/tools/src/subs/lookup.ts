@@ -58,7 +58,7 @@ export async function enrich(c: TitleCard): Promise<TitleCard> {
   if (c.kind === 'anime' && c.ids.anilist && !c.epMap) {
     // (The show's own record — anime/info —, which its page and the stream search share: nothing asked twice.)
     const i = await (await import('../anime/info/index')).infoOf(c.ids.anilist, undefined, true).catch(() => null);
-    if (i && (i.at || i.eps.size)) { const map: Record<number, { s: number; e: number }> = {}; for (const [n, v] of i.eps) if (n > 0 && v.s && v.e) map[n] = { s: v.s, e: v.e }; c.epMap = map; c.ids.imdb ??= i.ids.imdb; c.ids.tvdb ??= i.ids.tvdb; }
+    if (i?.eps.size) { const map: Record<number, { s: number; e: number }> = {}; for (const [n, v] of i.eps) if (n > 0 && v.s && v.e) map[n] = { s: v.s, e: v.e }; c.epMap = map; c.ids.imdb ??= i.ids.imdb; c.ids.tvdb ??= i.ids.tvdb; }
   }
   if (c.kind === 'series' && c.ids.imdb && !c.seasons) { const r = await request(`https://v3-cinemeta.strem.io/meta/series/${c.ids.imdb}.json`).catch(() => null); if (r?.status === 200) { const m = (JSON.parse(r.body) as { meta?: { videos?: { season: number }[] } }).meta; if (m?.videos) c.seasons = Math.max(0, ...m.videos.map((v) => v.season)); } }
   return c;

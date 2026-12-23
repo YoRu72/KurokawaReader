@@ -14,7 +14,7 @@ import { langMatch, langTag, UNKNOWN } from './lang';
 import { few, firstIsWhole, partQueries } from './partFind';
 import { inParts, partsKnown, type PartsKnown } from './partPlace';
 import { onPassed } from './passes';
-import { asAsked, isNever, listsShown, mayShow, sourcesFor, type Asked } from './policy';
+import { asAsked, entrySays, isNever, listsShown, mayShow, sourcesFor, type Asked } from './policy';
 import { mangaPrefs, readingLangs } from './prefs';
 import { sourceMarks } from './releaseMarks';
 import { didWell, resting, wake, wantsReader, went } from './sourceHealth';
@@ -22,6 +22,7 @@ import { normTitle, readTitle } from './titles';
 import type { EditionId, Lang, Work, WorkFacts } from './types';
 import { entryMarks } from './verTags';
 import { keysOf, WorkPool } from './works';
+import { uploadsIn } from './workRows';
 import { setsOf } from './workStore';
 
 /** `none`: it does not have the work. `check`: the site wants to see the reader. `maybe`: it has something of that name,
@@ -64,7 +65,14 @@ export function namesFor(w: Pick<Work, 'titles' | 'origin'>, lang: string): stri
 /** What is known of the work as one more answer beside the extensions' (when its catalogues' own are not at hand). */
 export function factsOfWork(w: Work): WorkFacts {
   const from = w.ids.al ? 'al' : w.ids.md?.length ? 'md' : w.ids.mb ? 'mb' : w.key.replace(/^src:/, '').split('|')[0];
-  return { from, at: w.key, ids: w.ids, titles: w.titles, authors: w.authors, year: w.year, format: w.format, origin: w.origin, status: w.status, genres: w.genres, synopses: w.synopses, ...(w.parts ? { parts: w.parts } : {}), cover: w.cover, banner: w.banner, adult: w.adult || undefined, full: true, ...(w.doujinshi ? { doujinshi: true } : {}), ...(w.longStrip ? { longStrip: true } : {}), relations: w.relations, score: w.score, chapters: w.chapters, volumes: w.volumes, ...(w.resetsPerVolume ? { resetsPerVolume: true } : {}) };
+  return { from, at: w.key, ids: w.ids, titles: w.titles, authors: w.authors, year: w.year, format: w.format, origin: w.origin, status: w.status, genres: w.genres, synopses: w.synopses, ...(w.parts ? { parts: w.parts } : {}), cover: w.cover, banner: w.banner, adult: w.adult || undefined, full: true, ...(w.doujinshi ? { doujinshi: true } : {}), ...(w.longStrip ? { longStrip: true } : {}), relations: w.relations, score: w.score, chapters: w.chapters, volumes: w.volumes, ...(w.resetsPerVolume ? { resetsPerVolume: true } : {}), ...(w.magazines ? { magazines: w.magazines } : {}), ...(w.publishers ? { publishers: w.publishers } : {}), ...(w.began ? { began: w.began } : {}), ...(w.ended ? { ended: w.ended } : {}), ...(w.books ? { books: w.books } : {}) };
+}
+
+/** The names and the makers' spellings that other databases proved to be this work's (`tie`), put to its catalogue's own entry:
+ *  an extension's entry is weighed against them as well. */
+function alsoCalled(facts: readonly WorkFacts[]): readonly WorkFacts[] {
+  const side = facts.filter((f) => f.tie), own = [...facts].reverse().find((f) => !f.tie && /^(?:al|md|mb)$/.test(f.from)); if (!side.length || !own) return facts; const have = new Set(own.titles.map((t) => normTitle(t.text)));
+  const titles = side.flatMap((f) => f.titles).filter((t) => { const k = normTitle(t.text); if (have.has(k)) return false; have.add(k); return true; }); return [...facts, { ...own, titles: [...own.titles, ...titles], authorsAlt: [...new Set([...(own.authorsAlt ?? []), ...side.flatMap((f) => [...f.authors, ...(f.authorsAlt ?? [])])])] }];
 }
 
 export interface FeedOpts { engine: MangaEngine; work: Work; facts?: readonly WorkFacts[]; /** A computer: more at once. */ wide?: boolean; on: (f: Feed) => void; /** A list came that brought facts of its own (another name, a synopsis). */ onFacts?: (f: WorkFacts[]) => void }
@@ -72,7 +80,7 @@ export class ChapterFeed {
   private pool: WorkPool; private work: Work; private all = new Map<string, Slim>(); private state = new Map<string, AskState>(); private extra = new Map<string, Partial<FeedSource>>();
   /** By extension and address. */ private lists = new Map<string, List>(); private looked: Record<string, number> = {}; private none: Record<string, number> = {}; private outline: Outline | undefined; private table: ChapterTable = { rows: [], volumes: [], resets: false };
   private stopper = new AbortController(); private building: AbortController | null = null; private timer = 0; private done = false; private asked = new Set<string>(); private queue: Slim[] = []; private second: Slim[] = []; private tried = new Map<string, number>(); private busy = 0; private at?: number;
-  constructor(private o: FeedOpts) { this.work = o.work; this.pool = new WorkPool(handLinks()).add(...(o.facts?.length ? o.facts : [factsOfWork(o.work)]));
+  constructor(private o: FeedOpts) { this.work = o.work; this.pool = new WorkPool(handLinks()).add(...(o.facts?.length ? alsoCalled(o.facts) : [factsOfWork(o.work)]));
     // (Every extension of a site goes on after one pass, from wherever its page was opened.)
     this.offPassed = onPassed((stands) => { for (const s of [...this.all.values()]) { const x = this.extra.get(s.id); if (x?.why === 'needs-page' && (stands(s.home) || stands(x.page ?? ''))) this.again(s.id); } });
   }
@@ -145,7 +153,7 @@ export class ChapterFeed {
   /** Where each chapter's address stands in an extension's own list. */
   orderIn(id: string): ReadonlyMap<string, number> { return new Map(this.of(id).sort((a, b) => (b.p ?? 0) - (a.p ?? 0)).flatMap((l) => l.c).map((c, i) => [c.url, i])); }
   /** Better facts of the work: another name to look by, a catalogue's id that proves an entry. */
-  learn(facts: readonly WorkFacts[], work: Work): void { if (isNever(work)) { this.work = work; this.leave(); return; } this.pool.add(...facts); const more = work.titles.length > this.work.titles.length || (!!work.ids.al && !this.work.ids.al); this.work = work; if (more) for (const [id, s] of this.state) if ((s === 'none' || s === 'maybe') && !this.queue.some((q) => q.id === id) && this.all.has(id) && !(this.none[id] && !this.asked.has(id)) && this.fresh.has(id)) { this.asked.delete(id); this.tried.delete(id); this.queue.push(this.all.get(id)!); this.fresh.delete(id); this.done = false; } this.settle(); this.pump(); }
+  learn(facts: readonly WorkFacts[], work: Work): void { if (isNever(work)) { this.work = work; this.leave(); return; } this.pool.add(...alsoCalled(facts)); const was = this.work, tied = !!work.ids.al && !was.ids.al, more = work.titles.length > was.titles.length || tied; this.work = work; /* (Asked again only with a name it was not asked with.) */ const news = (id: string): boolean => tied || this.state.get(id) === 'maybe' || namesFor(work, this.all.get(id)!.lang).join('\n') !== namesFor(was, this.all.get(id)!.lang).join('\n'); if (more) for (const [id, s] of this.state) if ((s === 'none' || s === 'maybe') && !this.queue.some((q) => q.id === id) && this.all.has(id) && !(this.none[id] && !this.asked.has(id)) && this.fresh.has(id) && news(id)) { this.asked.delete(id); this.tried.delete(id); this.queue.push(this.all.get(id)!); this.fresh.delete(id); this.done = false; } this.settle(); this.pump(); }
   /** (Asked in this visit, with the names known until then.) */
   private fresh = new Set<string>();
   setOutline(x: Outline): void { this.outline = x; if (this.lists.size) this.later(); }
@@ -183,12 +191,18 @@ export class ChapterFeed {
    *  `maybe`, after their own page was asked: it often says who made it. */
   private async look(s: Slim, name: string, maybe: { url: string; title: string }[]): Promise<EngineManga[]> {
     const engine = this.o.engine, signal = this.stopper.signal, at = (m: EngineManga): string => `src:${s.id}|${m.url}`;
-    const found = (await this.within(LOOK, (sg) => engine.search(s.id, name, 1, undefined, sg))).items.filter((m) => mayShow(asAsked(m, s), 'library')).slice(0, 25); if (signal.aborted) return [];
-    this.pool.add(...found.map((m) => sourceFacts(m, s))); const yes = (): EngineManga[] => found.filter((m) => this.verdict(at(m)) === 'yes'); if (yes().length) return yes();
-    for (const m of found.filter((x) => this.verdict(at(x)) === 'maybe').slice(0, 3)) {
-      const whole = await this.within(LOOK, (sg) => engine.details(s.id, m.url, sg)).catch((e: unknown) => { if (kindOf(e) === 'needs-page') throw e; return null; }); if (signal.aborted) return []; if (whole) this.pool.add(sourceFacts({ ...m, ...whole }, s, { full: true }));
-      const as = asAsked({ ...m, ...whole }, s); if (!mayShow(as, 'library')) continue; this.rated.set(at(m), as);
-      const v = this.verdict(at(m)); if (v === 'yes') return yes(); if (v === 'maybe' && !maybe.some((x) => x.url === m.url)) maybe.push({ url: m.url, title: m.title });
+    const found = (await this.within(LOOK, (sg) => engine.search(s.id, name, 1, undefined, sg))).items.slice(0, 25), pages = new Map<string, EngineManga>(); if (signal.aborted) return [];
+    this.pool.add(...found.map((m) => sourceFacts(m, s)));
+    // (What it is called there is one more name of the work, and may tell that it is never shown.)
+    const yes = (): EngineManga[] | null => {
+      const mine = found.filter((m) => this.verdict(at(m)) === 'yes'); if (!mine.length) return null; const says = mine.map((m) => entrySays(this.work, pages.get(m.url) ?? m, s)); if (says.includes('work')) { this.leave(); return []; }
+      return mine.filter((m, i) => !says[i] && mayShow(asAsked(pages.get(m.url) ?? m, s), 'library'));
+    };
+    const first = yes(); if (first) return first;
+    for (const m of found.filter((x) => this.verdict(at(x)) === 'maybe' && mayShow(asAsked(x, s), 'library')).slice(0, 3)) {
+      const page = await this.within(LOOK, (sg) => engine.details(s.id, m.url, sg)).catch((e: unknown) => { if (kindOf(e) === 'needs-page') throw e; return null; }); if (signal.aborted) return []; if (page) { pages.set(m.url, { ...m, ...page }); this.pool.add(sourceFacts({ ...m, ...page }, s, { full: true })); }
+      const now = yes(); if (now) return now; const as = asAsked({ ...m, ...page }, s); if (!mayShow(as, 'library')) continue; this.rated.set(at(m), as);
+      if (this.verdict(at(m)) === 'maybe' && !maybe.some((x) => x.url === m.url)) maybe.push({ url: m.url, title: m.title });
     }
     return [];
   }
@@ -202,7 +216,7 @@ export class ChapterFeed {
     return [...out.values()].slice(0, ENTRIES);
   }
   /** The parts nobody has so far: only they are worth looking for at an extension that has nothing else of the work. */
-  private lacking(s: Slim): string[] { if (!this.parts || !(this.apart || this.onlyFirst || this.work.doujinshi || this.work.format === 'oneshot')) return []; return partQueries(this.parts, new Set([...this.table.rows.flatMap((r) => (r.number === null ? [] : [Math.floor(r.number)])), ...[...this.lists.values()].flatMap((l) => l.p ?? [])]), s.lang, FIRST); }
+  private lacking(s: Slim): string[] { if (!this.parts || !(this.apart || this.onlyFirst || this.work.doujinshi || this.work.format === 'oneshot')) return []; return partQueries(this.parts, new Set([...this.table.rows.flatMap((r) => (r.number === null || !uploadsIn(r).some((x) => x.places.some((p) => this.has(p.sourceId))) ? [] : [Math.floor(r.number)])), ...[...this.lists.values()].flatMap((l) => l.p ?? [])]), s.lang, FIRST); }
   private async ask(s: Slim): Promise<void> {
     const signal = this.stopper.signal, engine = this.o.engine; const had = this.has(s.id); if (!had) this.state.set(s.id, 'asking'); this.fresh.add(s.id); this.tell(); let again = false, later = false;
     try {
@@ -261,10 +275,12 @@ export class ChapterFeed {
   }
   private async save(): Promise<void> { if (this.left) return; await db.setMeta(KEY + this.work.key, { v: 1, at: Date.now(), lists: [...this.lists.values()], none: this.none, looked: this.looked } satisfies Kept).catch(() => undefined); }
 }
+/** The extensions that are here; null without the engine. (Asked once by whoever looks at many works.) */
+export const sourcesNow = async (): Promise<EngineSource[] | null> => (await engineNow()?.sources().catch(() => null)) ?? null;
 /** What the extensions listed of a work when they were last asked: of those that are here and work, not longer ago than a
  *  week. Without the engine nothing is known. */
-export async function listsNow(w: Pick<Work, 'key' | 'ids' | 'sourceRefs'>): Promise<SourceList[]> {
-  const here = await engineNow()?.sources().catch(() => null); if (!here) return []; const by = new Map(here.map((s) => [s.id, s])), now = Date.now();
+export async function listsNow(w: Pick<Work, 'key' | 'ids' | 'sourceRefs'>, sources = sourcesNow()): Promise<SourceList[]> {
+  const here = await sources; if (!here) return []; const by = new Map(here.map((s) => [s.id, s])), now = Date.now();
   for (const k of keysOf(w)) { const v = await db.getMeta<Kept>(KEY + k).catch(() => undefined); if (v?.v !== 1 || !Array.isArray(v.lists)) continue;
     return v.lists.filter((l) => l?.s?.id && Array.isArray(l.c) && now - l.at < KEEP && by.has(l.s.id) && !resting(by.get(l.s.id)!, now)).map((l) => ({ sourceId: l.s.id, lang: l.s.lang, edition: l.e, ...(l.t ? { title: l.t } : {}), chapters: l.c })); } return [];
 }

@@ -9,7 +9,8 @@ import { parseCues, sniffFormat, decodeSubtitle, cuesToSrt, type Cue } from '../
 import { readLocal } from '../player/files';
 import { pickFiles } from '../archives';
 import { History } from '../theme/history';
-import { undoScope, dirtyGuard, confirmSheet } from '../ui/undo';
+import { undoScope } from '../ui/undo';
+import { dirtyGuard, confirmSheet } from '../ui/askFirst';
 
 type Plug = { filesWrite(o: { path: string; text: string }): Promise<unknown>; dubMake?(o: { id: string; lang: string; video: string; out: string; cues: string }): Promise<{ path: string }>; dubCancel?(o: { id: string }): Promise<void>; addListener?(ev: string, fn: (e: { id: string; done: number; total: number; phase: string }) => void): Promise<{ remove(): void }> };
 type Desk = { writeText?(o: { path: string; text: string }): Promise<unknown> };

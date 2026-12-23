@@ -198,11 +198,11 @@ export function takesId(p: ProviderEntry, type: string, id: string): boolean {
   return !!r.types?.includes(type) && (!r.idPrefixes?.length || r.idPrefixes.some((x) => id.startsWith(x)));
 }
 /** A title's data from the enabled add-ons that give it for this type and id, asked in their order: the first answer
- *  that reads as a title. Null when none does. */
-export async function addonMeta(type: string, id: string, ps?: ProviderEntry[]): Promise<TvMeta | null> {
+ *  that reads as a title. Null when none does (`failed`: told of each that could not be asked). */
+export async function addonMeta(type: string, id: string, ps?: ProviderEntry[], failed?: (e: unknown) => void): Promise<TvMeta | null> {
   for (const p of (ps ?? (await installed())).filter((x) => x.enabled && takesId(x, type, id))) {
     const u = resourceUrl(p, 'meta', type, id); if (!u) continue;
-    try { const j = await getJson(p, u, META_TTL, false); const m = mapMeta(unwrapMeta(j), p.id); if (m) return m; } catch { /* the next add-on */ }
+    try { const j = await getJson(p, u, META_TTL, false); const m = mapMeta(unwrapMeta(j), p.id); if (m) return m; } catch (e) { failed?.(e); /* the next add-on */ }
   }
   return null;
 }

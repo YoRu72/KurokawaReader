@@ -1,7 +1,6 @@
 // When downloads finish, as Prism does it: a sound (eleven to choose from, Prism's own), another when one fails and
 // another when everything has finished, at the volume set; and the «Download complete» card — the file, how long
-// it took and its average speed, and what to do with it.
-// On a computer, a system notification too when the app is not in front.
+// it took and its average speed, and what to do with it. The notices are notify/notify.ts's.
 import { h, icon, toast } from '../ui/dom';
 import { t, formatBytes } from '../i18n';
 import { getEngine, displayName, onEngineChange, mainFilePath } from '../engine';
@@ -41,7 +40,9 @@ export function startDoneWatch(): void {
         if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { void import('../player/loadedPill').then((m) => m.loadedPill(x.meta?.prefetched === true)); void prefetchFonts(x); }
       } else if (was && was !== x.state) {
         if (x.state === 'done' || (x.state === 'seeding' && was !== 'done' && was !== 'paused')) { if (p.on) playSound('complete'); if (p.card) doneCard(x); notify(x); void scanDone(x); void checkSha(x); void prefetchFonts(x); }
-        else if (x.state === 'failed') { if (p.on && p.failed) playSound('failed'); }
+        else if (x.state === 'failed') { if (p.on && p.failed) playSound('failed'); notify(x); }
+        // (Taken up again, or done after all: the notice of its failure is old.)
+        if (was === 'failed') void import('../notify/notify').then((m) => m.gone('failed', x.id)).catch(() => undefined);
       }
     }
     for (const x of ts) seen.set(x.id, x.state);
@@ -53,8 +54,7 @@ export function startDoneWatch(): void {
   onEngineChange((e) => { off(); first = true; off = e.onChange(look); });
 }
 function notify(x: Task): void {
-  if (!getSettings().notifyDone || !document.hidden || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  try { new Notification(t('doneTitle'), { body: displayName(x), silent: true }); } catch { /* not here */ }
+  void import('../notify/notify').then((m) => m.download({ id: x.id, name: displayName(x), ok: x.state !== 'failed', ...(x.state === 'failed' && x.error ? { why: x.error.split('\n')[0].slice(0, 120) } : {}) })).catch(() => undefined);
 }
 
 /** The card: the file, its time and average speed, and what to do with it. */

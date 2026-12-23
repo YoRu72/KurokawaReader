@@ -6,7 +6,7 @@
 // gives a little and resists, a flick closes it at the finger's speed, a pull let go returns it without passing its place.
 // A list being put in order makes room under the finger. Downloads close up when one leaves; the speed's digits roll and
 // the text stays the text. With reduced motion, and in a WebView without element.animate, all of it is there and nothing
-// moves. Everything is over in 300 ms and touches only transform and opacity.
+// moves. A list of a hundred episodes read half-way stays where it is when a late answer draws the page anew. Everything is over in 300 ms and touches only transform and opacity.
 const { chromium } = require('playwright'); const http = require('node:http'); const fs = require('node:fs'); const path = require('node:path'); const esbuild = require('esbuild');
 const DIST = process.env.KT_DIST || path.join(__dirname, '..', 'dist'); const SRC = path.join(__dirname, '..', 'src');
 const at = process.argv.indexOf('--shots'); const SHOTS = at > 0 ? process.argv[at + 1] : ''; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
@@ -22,7 +22,7 @@ const answer = (q, v) => {
   if (/Viewer/.test(q)) return { Viewer: { id: 9001, name: 'Test Viewer', mediaListOptions: { scoreFormat: 'POINT_10' } } };
   if (/MediaListCollection/.test(q)) return { MediaListCollection: { lists: [] } };
   if (/trending:/.test(q)) return { trending: { media: M(20) }, airing: { media: M(20, 20) }, season: { media: M(20, 40) }, top: { media: M(20, 60) }, movies: { media: M(20, 80) } };
-  if (/Media\(id/.test(q)) return { Media: media((v.id || 100) - 100) };
+  if (/Media\(id/.test(q)) return { Media: media((v.id || 100) - 100, v.id === 160 ? { episodes: 1100 } : {}) };
   if (/GenreCollection/.test(q)) return { GenreCollection: ['Action', 'Drama'], MediaTagCollection: [] };
   return { Page: { pageInfo: { hasNextPage: false }, media: M(20), studios: [], airingSchedules: [] } };
 };
@@ -145,6 +145,13 @@ const line = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0]
     ok('a row dragged two places down: the two it passed have moved up to make room', Math.abs(t1[1][1] - t0[0][1]) <= 1 && Math.abs(t1[2][1] - t0[1][1]) <= 1 && t1[3][1] === t0[3][1], [t0, t1]); await up(); await sleep(420); const t2 = await tops();
     ok('let go, the list is in the new order, every row in its place and nothing left on them', t2.map((x) => x[0]).join() === 'Clockwork Garden,Seven Winters,Paper Moons,Glass Rivers,Night Ferry' && t2.every((x, i) => Math.abs(x[1] - t0[i][1]) <= 1) && (await p.evaluate(() => ![...document.querySelectorAll('#ro-try .ro-row')].some((r) => r.style.transform) && !document.querySelector('.sorting'))), t2);
     await ctx.close(); }); }
+  /* ---------- a late answer never moves the list under the reader ---------- */
+  for (const lang of ['en', 'ar']) { await part(`a long list ${lang}`, async () => { const { ctx, p } = await open('#/anime/160', { lang }); await p.waitForSelector('.ep-row', { timeout: 30000 }); await sleep(1500);
+    for (let k = 0; k < 30; k++) { await p.evaluate(() => document.querySelector('.anime-entry-view > .body').scrollBy(0, 110)); await sleep(30); } await sleep(300);
+    const at = () => p.evaluate(() => { const r = [...document.querySelectorAll('.ep-row')].find((x) => x.getBoundingClientRect().bottom > 300); return { ep: r?.dataset.ep, y: Math.round(r?.getBoundingClientRect().top ?? 0) }; }); const a = await at();
+    await p.evaluate(() => { window.__row = document.querySelector('.ep-row'); window.dispatchEvent(new CustomEvent('kt-anime-watched', { detail: { id: 160, ep: 1 } })); }); await p.waitForFunction(() => !window.__row.isConnected, null, { timeout: 10000 }); await sleep(500); const b = await at();
+    ok(`a list of a hundred read half-way (${lang}): drawn anew, the same episode stands where it stood`, Number(a.ep) > 10 && a.ep === b.ep && Math.abs(a.y - b.y) <= 2, [a, b]); await shot(p, `long-list-${lang}`); await ctx.close(); }); }
+
   /* ---------- a computer: as it was ---------- */
   { await part('computer', async () => { const { ctx, p } = await open('#/anime/100', { w: 1440, h: 900 }); await p.waitForSelector('.ep-row', { timeout: 30000 }); await sleep(700); const o = await p.evaluate(() => getComputedStyle(document.querySelector('.anime-entry-view .topbar .title > *')).opacity); ok('a wide window: the name stays in the bar', !(await p.evaluate(() => document.documentElement.classList.contains('pc'))) || o === '1', o); await shot(p, 'title-1440-en'); await ctx.close(); }); }
   ok('no error in the page', errs.length === 0, errs);

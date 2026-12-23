@@ -509,11 +509,13 @@ async function cap2(br, port, lang, kind) {
     ok(`${L} [${stage}]: one episode for the file; no result twice in the list (path, moment, content)`, ep.length === 1 && new Set(paths).size === paths.length && !twinT && new Set(sums).size === sums.length, { eps: ep.length, paths, twinT });
     if (dom.length) ok(`${L} [${stage}]: Results draws each once (tiles = list)`, new Set(dom).size === dom.length && dom.length === xs.length, { dom: dom.length, list: xs.length });
   };
+  // (A phone's tabs step aside while the page is read down; back at its top they are there again, as for a reader.)
+  const toTabs = async () => { if (!pc) await p.evaluate(() => { for (const x of document.querySelectorAll('.cap-view *')) if (x.scrollTop) x.scrollTop = 0; }); };
   const galleryOnce = async (stage) => {
-    await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gal-tiles .cap-rtile[data-path]', { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(300);
+    await toTabs(); await p.click('.cap-tabs [data-tab="gallery"]'); await p.waitForSelector('.cap-gal-tiles .cap-rtile[data-path]', { timeout: 20000 }).catch(() => undefined); await p.waitForTimeout(300);
     const g = await p.$$eval('.cap-gal-tiles .cap-rtile[data-path]', (e) => e.map((x) => x.dataset.path)); const xs = (await lib(p)).episodes.flatMap((e) => e.batches.flatMap((b) => b.items));
     ok(`${L} [${stage}]: the Gallery lists each result once (tiles = list)`, new Set(g).size === g.length && g.length === xs.length, { gallery: g.length, list: xs.length });
-    await p.click('.cap-tabs [data-tab="episodes"]'); await p.waitForSelector(`${card} [data-act="results"]`);
+    await toTabs(); await p.click('.cap-tabs [data-tab="episodes"]'); await p.waitForSelector(`${card} [data-act="results"]`);
     if (!(await p.$(`${card} .cap-results`))) { await p.click(`${card} [data-act="results"]`); await p.waitForSelector(`${card} .cap-results .cap-rtile img[src]`, { timeout: 20000 }).catch(() => undefined); }
   };
   await noDupes('after pick again and a restart'); await galleryOnce('after pick again');
@@ -716,7 +718,7 @@ async function cap3(br, port, lang, kind) {
   const wantS = lang === 'ar' ? /تم حفظ 3 صور/ : /Saved 3 images/;
   ok(`${L}: the selection saved — said, in the target`, await until(p, (re) => new RegExp(re).test([...document.querySelectorAll('.toast, .cap-res-note')].map((x) => x.textContent).join(' ')), wantS.source, 20000) && walk(target).filter((f) => /\.png$/.test(f)).length === 3, walk(target).map((f) => path.basename(f)));
   await p.click(`${card} .cap-selbar .cap-sel-done`);
-  ok(`${L}: the card — «Saved 3 of 5»`, await until(p, ([sel, re]) => new RegExp(re).test(document.querySelector(`${sel} .cap-ep-state`)?.textContent || ''), [card, (lang === 'ar' ? /حُفظ 3 من 5/ : /Saved 3 of 5/).source], 8000), (await cardLine()).text);
+  ok(`${L}: the card — «Saved 3 of 5»`, await until(p, ([sel, re]) => new RegExp(re).test(document.querySelector(`${sel} .cap-ep-state`)?.textContent || ''), [card, (lang === 'ar' ? /تم حفظ 3 من 5/ : /Saved 3 of 5/).source], 8000), (await cardLine()).text);
   // (The outcome said inside the results, never a toast over a button or a switch.)
   const over = await p.evaluate(() => { const ts = [...document.querySelectorAll('.toast')].map((x) => x.getBoundingClientRect()); const cs = [...document.querySelectorAll('.cap-view .cap-selbar button, .cap-view .cap-res-savebar button, .cap-view input')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()); return [...document.querySelectorAll('.toast')].filter((t) => { const a = t.getBoundingClientRect(); return cs.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom); }).map((t) => t.textContent); });
   ok(`${L}: the save card never over the bars' buttons or a switch`, !over.length, over);

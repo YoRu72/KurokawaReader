@@ -24,7 +24,7 @@ export function trackCard(o: TrackTarget): HTMLElement | null {
   if (!tr && !sk) return null;
   const by = { ...(o.imdb ? { imdb: o.imdb } : {}), ...(o.mal ? { mal: o.mal } : {}), ...(o.anilist ? { anilist: o.anilist } : {}) };
   const chips = h('div', { class: 'chips trk-chips' });
-  const grid = h('div', { class: 'tv-act-grid trk-acts' });
+  const grid = h('div', { class: 'trk-acts' });
   const card = h('section', { class: 'card trk-card', 'aria-label': t('trkTitle') }, h('h3', null, t('trkTitle')), chips, grid);
   // ---- Simkl's community score (needs only the client id)
   if (sk) void X.simklScore(by).then((s) => { if (s) chips.append(h('span', { class: 'chip small trk-score', title: t('trkVotes', { n: localDigits(s.votes) }) }, icon('star'), `Simkl ${localDigits(s.rating.toFixed(1))}`, h('small', null, ` · ${t('trkVotes', { n: localDigits(s.votes) })}`))); }).catch(() => undefined);

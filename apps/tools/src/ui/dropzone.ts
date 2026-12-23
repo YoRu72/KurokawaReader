@@ -32,9 +32,15 @@ export function startDropAndKeys(): void {
   window.addEventListener('dragenter', (e) => { if (!carries(e) || sheetOpen()) return; e.preventDefault(); void show(Array.from(e.dataTransfer!.items).map((x) => ({ kind: x.kind, type: x.type }))); });
   // (Left the window: the pointer went to nothing of the page's.)
   window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) hide(); });
-  window.addEventListener('dragover', (e) => { if (!wanted) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; veil?.at(e.clientX, e.clientY); });
+  // (A file or a link nobody here takes — a sheet in front, a video over the player — is refused: left to itself the
+  // window would open it in the app's place. A field still takes text, a file field its file.)
+  const stray = (e: DragEvent): boolean => {
+    if (own || e.defaultPrevented || !e.dataTransfer) return false; const ty = Array.from(e.dataTransfer.types); const el = e.target as Element | null; const field = el?.closest?.('input, textarea, [contenteditable]') as HTMLInputElement | null;
+    return ty.includes('Files') ? field?.type !== 'file' : ty.includes('text/uri-list') && !field;
+  };
+  window.addEventListener('dragover', (e) => { if (!wanted) { if (stray(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'none'; } return; } e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; veil?.at(e.clientX, e.clientY); });
   window.addEventListener('drop', (e) => {
-    if (!wanted) return; e.preventDefault(); const area = veil?.at(e.clientX, e.clientY) ?? 'download'; hide();
+    if (!wanted) { if (stray(e)) e.preventDefault(); return; } e.preventDefault(); const area = veil?.at(e.clientX, e.clientY) ?? 'download'; hide();
     const dt = e.dataTransfer; if (!dt) return; const files = Array.from(dt.files); const text = dt.getData('text/uri-list') || dt.getData('text/plain');
     void import('./dropAreas').then((m) => m.dropOn(area, files, text)).catch((x) => toast(String((x as Error)?.message ?? x), 'error'));
   });

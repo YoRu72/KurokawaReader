@@ -160,8 +160,10 @@ fn remove_by_hand(d: &Path, ids: &Value) {
     for (k, p) in files(d) {
         let Some(j) = read(&p).filter(|j| j["id"].as_str().is_some_and(|i| gone.contains(i))) else { continue };
         if let Some(f) = j["file"].as_str().filter(|f| f.ends_with(".cbz")).map(PathBuf::from) {
+            // (Not another file put under that name since.)
+            let made = std::fs::metadata(&f).is_ok_and(|m| Some(m.len()) == j["bytes"].as_u64());
             // (Its folder too when that was the last one in it: a folder that is not empty stays.)
-            if std::fs::remove_file(&f).is_ok() {
+            if made && std::fs::remove_file(&f).is_ok() {
                 let _ = f.parent().map(std::fs::remove_dir);
             }
         }
@@ -266,7 +268,7 @@ mod tests {
         std::fs::create_dir_all(d.join("pages").join(&b)).unwrap();
         std::fs::create_dir_all(&book).unwrap();
         std::fs::write(book.join("1.cbz"), "x").unwrap();
-        std::fs::write(d.join(format!("{}.json", a)), json!({ "id": "one", "stage": "ready", "file": book.join("1.cbz") }).to_string()).unwrap();
+        std::fs::write(d.join(format!("{}.json", a)), json!({ "id": "one", "stage": "ready", "bytes": 1, "file": book.join("1.cbz") }).to_string()).unwrap();
         std::fs::write(d.join(format!("{}.json", b)), json!({ "id": "two", "stage": "downloading" }).to_string()).unwrap();
         std::fs::write(d.join("order.json"), json!([b, a]).to_string()).unwrap();
         std::fs::write(d.join("options.json"), "{}").unwrap();
@@ -275,6 +277,12 @@ mod tests {
         remove_by_hand(&d, &json!(["one", "two"]));
         assert!(kept(&d).is_empty() && !book.exists() && !d.join("pages").join(&b).exists() && d.join("options.json").exists());
         assert!(!unfinished(&d));
+        // Another file under that name is its reader's.
+        std::fs::create_dir_all(&book).unwrap();
+        std::fs::write(book.join("1.cbz"), "theirs").unwrap();
+        std::fs::write(d.join(format!("{}.json", a)), json!({ "id": "one", "stage": "ready", "bytes": 1, "file": book.join("1.cbz") }).to_string()).unwrap();
+        remove_by_hand(&d, &json!(["one"]));
+        assert!(kept(&d).is_empty() && book.join("1.cbz").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

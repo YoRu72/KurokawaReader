@@ -80,7 +80,7 @@ final class KtManga {
     static Bundle open(Context c, Bundle start) throws Exception {
         final Context app = c.getApplicationContext(); if (!here()) throw new IllegalStateException("tooOld");
         synchronized (LINE) {
-            Link l = link; Bundle at = l == null ? null : l.door; if (at != null) return at;
+            Link l = link; Bundle at = l == null ? null : l.door; if (at != null) { if (start != null) keep(app, start); return at; }
             if (KtPacks.installed(app, KtPacks.MANGA) == null) throw new IllegalStateException("noPack");
             if (start != null) keep(app, start); else start = kept(app); if (start == null) throw new IllegalStateException("not started yet");
             for (int turn = 0; ; turn++) {
@@ -103,7 +103,7 @@ final class KtManga {
     static void reachChanged() { Link l = link; if (l != null) { Bundle b = new Bundle(); way(b); l.tell(KtMangaService.REACH, b); } }
 
     /** Nobody asks any more: it ends, unless chapters are being downloaded. */
-    static void leave() { synchronized (LINE) { Link l = link; link = null; if (l != null) { l.ended = true; l.door = null; l.unbind(); } } }
+    static void leave(Context c) { if (KtMangaJobs.unfinished(c.getApplicationContext())) return; synchronized (LINE) { Link l = link; link = null; if (l != null) { l.ended = true; l.door = null; l.unbind(); } } }
 
     /** Ended whatever it does, its process with it: before its pack is changed. `wipe`: with all it has kept, but for the chapters. Waits for it. */
     static void end(Context c, boolean wipe) throws Exception {
@@ -155,14 +155,15 @@ final class KtManga {
     static void forgive(Context c) { prefs(c).edit().putLong("forgiven", System.currentTimeMillis()).apply(); }
 
     /* ---------- the page's calls (KtPlugin) ---------- */
-    /** mangaStart { ua, version, code, adult?, again? } → { port, key }. */
+    /** mangaStart { ua, version, code, adult?, again?, told? } → { port, key }. `told`: nothing is started, the switch for adults is only said, to the engine that runs and for the next one. */
     static void start(Context c, PluginCall call) {
         Bundle b = new Bundle(); b.putString("ua", call.getString("ua", "")); b.putString("version", call.getString("version", "0")); b.putInt("code", call.getInt("code", 0)); Boolean adult = call.getBoolean("adult", null); if (adult != null) b.putString("adult", adult ? "on" : "off");
+        if (Boolean.TRUE.equals(call.getBoolean("told", false))) { try { if (kept(c) != null) keep(c, b); Bundle at = door(); if (at != null && adult != null) KtMangaJobs.ask(at, "/options", new JSONObject().put("adult", adult.booleanValue()).toString(), 20_000); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } return; }
         try { if (Boolean.TRUE.equals(call.getBoolean("again", false))) forgive(c); Bundle at = open(c, b); JSObject r = new JSObject(); r.put("port", at.getInt("port")); r.put("key", at.getString("key")); call.resolve(r); }
         catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
     }
     /** mangaStop { wipe? }. */
-    static void stop(Context c, PluginCall call) { try { if (Boolean.TRUE.equals(call.getBoolean("wipe", false))) end(c, true); else leave(); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
+    static void stop(Context c, PluginCall call) { try { if (Boolean.TRUE.equals(call.getBoolean("wipe", false))) end(c, true); else leave(c); call.resolve(); } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); } }
 
     /** mangaPage { url, ua, waits, sure?, passes?, words, dress } → KtMangaPageActivity, whose answer is { passed, other?, chose? }. */
     static Intent page(Context c, PluginCall call) {

@@ -13,7 +13,7 @@ import { barred, higher, olderOf, unsure } from './rated';
 import { besideEach, CROWD, earTitle, isHouse, letters, likenesses, makersOf, marksBeyond, marksDiffer, otherPart, ownWords, printOf, sameStory, sameWords, shareNamePart, taleOf, taleWords, telling, volumeOf, withoutVolume, type Likeness, type Print, type Tale } from './proofs';
 import { oneChapter, partKey, partsOf, type Part } from './parts';
 import { nameKeys, normTitle, partOf, readTitle, sameAuthors, scriptOf } from './titles';
-import type { Edition, SourceRef, Synopsis, Work, WorkFacts, WorkRelation, WorkTitle } from './types';
+import type { Edition, SourceRef, Synopsis, VolumeBook, Work, WorkFacts, WorkRelation, WorkTitle } from './types';
 
 /** What the user joined or split by hand: pairs of keys (a work's, or a source entry's «src:…»). */
 export interface HandLinks { same: [string, string][]; apart: [string, string][] }
@@ -30,7 +30,8 @@ export const keysOfFacts = (f: Pick<WorkFacts, 'at' | 'ids'>): string[] => [...n
 export const keysOf = (w: Pick<Work, 'key' | 'ids' | 'sourceRefs'>): string[] => [...new Set([w.key, ...(w.ids.al ? [`al:${w.ids.al}`] : []), ...(w.ids.md ?? []).map((m) => `md:${m}`), ...(w.ids.mb ? [`mb:${w.ids.mb}`] : []), ...w.sourceRefs.map((r) => `src:${r.sourceId}|${r.url}`)])];
 
 /* ---------- what one entry says, read once ---------- */
-const RANK = (f: WorkFacts): number => (f.from === 'al' ? 0 : f.from === 'md' ? 1 : f.from === 'mb' ? 2 : 3);
+// (The databases that only add to a work — `tie` — come after the three catalogues; their names are never its own.)
+const RANK = (f: WorkFacts): number => (f.from === 'al' ? 0 : f.from === 'md' ? 1 : f.from === 'mb' ? 2 : f.tie ? 2.5 : 3);
 /** «single»: a catalogue calls it a manga, of one chapter — which is what others call a one-shot. */
 type Shape = 'novel' | 'oneshot' | 'single' | 'series';
 interface Name { text: string; main: boolean; /** Nothing was read off it. */ whole: boolean }
@@ -354,7 +355,9 @@ function take(es: readonly Entry[]): void {
   }
 }
 
-export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same: [], apart: [] }): WorksOut {
+export function buildWorks(all0: readonly WorkFacts[], hand: HandLinks = { same: [], apart: [] }): WorksOut {
+  // (What was proved to speak of one work is put to its card at the end: it joins nothing, and nothing joins by it.)
+  const facts = all0.filter((f) => !f.tie), told = new Map(all0.filter((f) => f.tie).map((f) => [f.at, f]));
   // One entry said twice: the fuller answer, else the newer.
   const last = new Map<string, { f: WorkFacts; i: number; r: WorkFacts }>();
   facts.forEach((f, i) => { const had = last.get(f.at); if (!had) last.set(f.at, { f, i, r: f }); else if (!had.f.full || f.full) last.set(f.at, { f: f.firstChapter || !had.f.firstChapter ? f : { ...f, firstChapter: had.f.firstChapter }, i: had.i, r: f }); });
@@ -449,11 +452,12 @@ export function buildWorks(facts: readonly WorkFacts[], hand: HandLinks = { same
   for (const l of byWho.values()) for (let i = 1; i < l.length; i++) for (let j = 0; j < i; j++) { const a = l[j], b = l[i]; if (alike(a, b) && !verdict(a, b) && !split(a, b)) note(a, b); }
 
   /* ---- the cards ---- */
-  const owner = new Map<number, Group>();
+  const owner = new Map<number, Group>(); const besideIt = new Map<Group, WorkFacts[]>();
+  for (const f of told.values()) { const g = f.tie!.map((k) => groups.find((x) => x.es.some((e) => e.keys.has(k)))).find((x) => !!x); if (g) besideIt.set(g, [...(besideIt.get(g) ?? []), f]); }
   // (Two groups that both name one AniList work: the entry of AniList itself keeps it, else the strongest.)
   for (const g of groups) for (const e of g.es) if (e.f.ids.al && (!owner.has(e.f.ids.al) || e.f.from === 'al')) owner.set(e.f.ids.al, g);
-  const of = new Map<string, string>(); const cards = groups.map((g) => ({ g, w: card(g, (al) => owner.get(al) === g, g.es.flatMap((e) => ties.get(e) ?? [])), at: Math.min(...g.es.map((e) => e.i)) })).sort((a, b) => a.at - b.at);
-  for (const { g, w } of cards) for (const k of [...g.es.map((e) => e.f.at), ...keysOf(w)]) if (!of.has(k)) of.set(k, w.key);
+  const of = new Map<string, string>(); const cards = groups.map((g) => ({ g, w: card(g, (al) => owner.get(al) === g, g.es.flatMap((e) => ties.get(e) ?? []), besideIt.get(g)), at: Math.min(...g.es.map((e) => e.i)) })).sort((a, b) => a.at - b.at);
+  for (const { g, w } of cards) for (const k of [...g.es.map((e) => e.f.at), ...keysOf(w), ...(besideIt.get(g) ?? []).map((f) => f.at)]) if (!of.has(k)) of.set(k, w.key);
   const cardOf = new Map(cards.map((c) => [c.g, c.w])), keyed = new Map(cards.map((c) => [c.w.key, c.w]));
   // (What a tie says of the other work's age is what everyone says of it, once it is known.)
   const aged = (r: WorkRelation): WorkRelation => { const o = keyed.get(r.key); if (!o) return r; const rating = higher(r.rating, o.rating), young = olderOf(r.young, o.young); return { ...r, ...(r.adult || o.adult ? { adult: true } : {}), ...(rating ? { rating } : {}), ...(young ? { young } : {}), ...(unsure(o) ? { mixed: true } : {}) }; };
@@ -489,9 +493,11 @@ function alike(a: Group, b: Group): boolean {
   return !((sa === 'series' && sb === 'oneshot') || (sa === 'oneshot' && sb === 'series') || (ya && yb && Math.abs(ya - yb) > 2) || (oa && ob && oa !== ob) || (all(a, PARTS).size !== all(b, PARTS).size));
 }
 
-function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelation[]): Work {
-  // What is said of the plain printing first, then AniList, MangaDex, MangaBaka, the sources.
-  const es = [...g.es].sort(first), who = [...all(g, WHO)]; const top = <T>(of: (f: WorkFacts) => T | undefined): T | undefined => { for (const e of es) { const v = of(e.f); if (v !== undefined && (!Array.isArray(v) || v.length)) return v; } return undefined; };
+/** The order the databases beside a work speak in: the ones that tell of comics first. */
+const BESIDE = ['mu', 'kt', 'bg', 'wd', 'ma'];
+function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelation[], beside: readonly WorkFacts[] = []): Work {
+  // What is said of the plain printing first, then AniList, MangaDex, MangaBaka, the sources, and what was asked beside them.
+  const es: (Pick<Entry, 'f' | 'keys' | 'part'> & Partial<Pick<Entry, 'r'>>)[] = [...[...g.es].sort(first), ...[...beside].sort((a, b) => BESIDE.indexOf(a.from) - BESIDE.indexOf(b.from)).map((f) => ({ f, keys: new Set(keysOfFacts(f)) }))], who = [...all(g, WHO)]; const top = <T>(of: (f: WorkFacts) => T | undefined): T | undefined => { for (const e of es) { const v = of(e.f); if (v !== undefined && (!Array.isArray(v) || v.length)) return v; } return undefined; };
   const al = [...new Set(es.map((e) => e.f.ids.al).filter((x): x is number => !!x && owns(x)))][0]; const md = [...new Set(es.filter((e) => e.f.from === 'md').concat(es.filter((e) => e.f.from !== 'md')).flatMap((e) => e.f.ids.md ?? []))]; const mb = top((f) => f.ids.mb);
   const ids: Work['ids'] = { ...(al ? { al } : {}), ...(top((f) => f.ids.mal) && (al || !es.some((e) => e.f.ids.al)) ? { mal: top((f) => f.ids.mal) } : {}), ...(md.length ? { md } : {}), ...(mb ? { mb } : {}), ...(top((f) => f.ids.mu) ? { mu: top((f) => f.ids.mu) } : {}), ...(top((f) => f.ids.kt) ? { kt: top((f) => f.ids.kt) } : {}) };
   const key = al ? `al:${al}` : md.length ? `md:${md[0]}` : mb ? `mb:${mb}` : es[0].f.at;
@@ -513,13 +519,22 @@ function card(g: Group, owns: (al: number) => boolean, ties: readonly WorkRelati
 
   const editions: Edition[] = [{ id: 'main', ...(es.find((e) => e.f.from === 'md' && !e.f.edition) ? { md: es.find((e) => e.f.from === 'md' && !e.f.edition)!.f.ids.md![0] } : {}) }];
   for (const e of es) if (e.f.edition && e.f.edition !== 'main') { const own = e.f.from === 'md' ? e.f.ids.md?.[0] : undefined; const had = editions.find((x) => x.id === e.f.edition && (!own || !x.md || x.md === own)); if (had) { if (own && !had.md) had.md = own; } else editions.push({ id: e.f.edition, ...(own ? { md: own } : {}), ...(e.f.editionLabel ? { label: e.f.editionLabel } : {}) }); }
-  const sourceRefs: SourceRef[] = es.filter((e) => e.f.ref).map((e) => ({ ...e.f.ref!, ...(e.part ?? e.r.chapter ? { part: e.part ?? e.r.chapter } : {}), linkedBy: g.byHand && e.f.ref!.linkedBy !== 'id' ? 'user' : e.f.ref!.linkedBy }));
-  const get = <K extends keyof WorkFacts>(k: K): Partial<Record<K, NonNullable<WorkFacts[K]>>> => { const v = top((f) => f[k]); return (v === undefined ? {} : { [k]: v }) as Partial<Record<K, NonNullable<WorkFacts[K]>>>; };
+  const sourceRefs: SourceRef[] = es.filter((e) => e.f.ref).map((e) => ({ ...e.f.ref!, ...(e.part ?? e.r?.chapter ? { part: e.part ?? e.r?.chapter } : {}), linkedBy: g.byHand && e.f.ref!.linkedBy !== 'id' ? 'user' : e.f.ref!.linkedBy }));
+  const books = shelfOf(es); const get = <K extends keyof WorkFacts>(k: K): Partial<Record<K, NonNullable<WorkFacts[K]>>> => { const v = top((f) => f[k]); return (v === undefined ? {} : { [k]: v }) as Partial<Record<K, NonNullable<WorkFacts[K]>>>; };
   return {
     key, ids, titles, authors: top((f) => (f.authors.length ? f.authors : undefined)) ?? [], ...get('year'), format: shape(g) === 'oneshot' ? 'oneshot' : top((f) => f.format) ?? 'manga', ...get('origin'), ...get('status'), ...get('genres'), synopses, ...get('cover'), ...get('banner'),
     adult: adultFrom.length > 0, ...(adultFrom.length ? { adultFrom } : {}), ...(rating ? { rating } : {}), ...(tags.length ? { tags } : {}), ...(young ? { young } : {}), ...(es.some((e) => e.f.doujinshi) ? { doujinshi: true } : {}), ...(es.some((e) => e.f.longStrip) && !es.some((e) => e.f.origin === 'ja' && RANK(e.f) < 3) ? { longStrip: true } : {}),
     ...(relations.length ? { relations } : {}), ...get('score'), ...get('popularity'), editions, sourceRefs, ...(es.some((e) => e.f.resetsPerVolume) ? { resetsPerVolume: true } : {}), ...get('chapters'), ...get('volumes'),
+    ...get('magazines'), ...get('publishers'), ...exact('began', es), /* (One that still runs has no last day, whoever closed its first part.) */ ...(top((f) => f.status) === 'ongoing' ? {} : exact('ended', es)), ...(books.length ? { books } : {}),
   };
+}
+/** The first voice's day; a later one's where that is the same day said more exactly. */
+function exact(k: 'began' | 'ended', es: readonly Pick<Entry, 'f'>[]): Partial<Pick<Work, 'began' | 'ended'>> { const l = es.map((e) => e.f[k]).filter((x): x is string => !!x); if (!l.length) return {}; return { [k]: l.find((x) => x.length > 7 && x.startsWith(l[0])) ?? l[0] }; }
+const volumeAt = (v: string): number => (Number.isFinite(Number(v)) ? Number(v) : 1e9);
+/** Each volume once in each language; a day outranks a month, and what one voice left out another adds. */
+function shelfOf(es: readonly Pick<Entry, 'f'>[]): VolumeBook[] {
+  const by = new Map<string, VolumeBook>(); for (const e of es) for (const b of e.f.books ?? []) { const k = `${b.volume}|${b.lang}`, had = by.get(k); if (!had) { by.set(k, { ...b }); continue; } if (b.day && (had.day?.length ?? 0) < b.day.length) had.day = b.day; if (!had.isbn && b.isbn) had.isbn = b.isbn; }
+  return [...by.values()].sort((a, b) => volumeAt(a.volume) - volumeAt(b.volume) || (a.volume < b.volume ? -1 : a.volume > b.volume ? 1 : a.lang < b.lang ? -1 : 1));
 }
 
 /* ---------- two works with one name ---------- */
@@ -566,7 +581,9 @@ export class WorkPool {
   out(): WorksOut { return (this.made ??= buildWorks(this.facts, this.hand)); }
   /** (Without those that are never shown: rated.ts. The rest of what may be seen is policy.ts shown().) */
   works(): Work[] { return this.out().works.filter((w) => !barred(w)); }
-  get(key: string): Work | undefined { const k = this.out().of.get(key); return this.works().find((w) => w.key === k); }
+  get(key: string): Work | undefined { const w = this.whole(key); return w && !barred(w) ? w : undefined; }
+  /** Also one that is never shown: for whoever has it on the screen and must be told so. */
+  whole(key: string): Work | undefined { const { of, works } = this.out(), k = of.get(key); return works.find((w) => w.key === k); }
   /** The facts behind one work: to keep looking at it alone, and to take another answer into account. */
   factsOf(key: string): WorkFacts[] { const { of } = this.out(); const k = of.get(key); return k ? this.facts.filter((f) => of.get(f.at) === k) : []; }
 }

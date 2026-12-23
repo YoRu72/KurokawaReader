@@ -68,6 +68,7 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
     const nyaa = groups.find((g) => /^Nyaa/.test(g.head)); if (!nyaa || nyaa.rows < 2) errors.push('the Nyaa group with its rows');
     const pack = await p.$$eval('.torrent-list .stream-group .result-row', (e) => e.filter((x) => /Batch/.test(x.innerText)).map((x) => x.querySelector('.result-title').textContent));
     if (!pack.some((x) => /Season 1/.test(x))) errors.push('the season pack still offered, marked Batch');
+    if (await p.$('.src-filter-btn[aria-expanded=false]')) await p.click('.src-filter-btn');
     await p.click('.provider-chips .chip:has-text("Torrentio")');
     const one = await p.$$eval('.torrent-list .stream-group', (e) => e.map((x) => x.dataset.source)); console.log('one source:', one.join(','));
     if (one.filter((x) => x !== 'best').length !== 1) errors.push('a source chip shows that source alone');
@@ -91,14 +92,14 @@ const MEDIA = (id, n) => ({ id, idMal: id, title: { romaji: `Sousou no Frieren $
   console.log('episode sheet:', epRows.join(' | '));
   if (!epRows.some((x) => /Watch now/.test(x)) || !epRows.some((x) => /Choose a release/.test(x))) errors.push('episode sheet');
   // Watch now, as in another app: the releases to choose from (searched by any name), the best first; the pick remembered.
-  await p.locator('.ep-sheet .dest-row', { hasText: 'Watch now' }).click(); await p.waitForSelector('.sheet .torrent-name'); await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 });
-  if (!(await p.$('.sheet .hint'))) errors.push('the watching sheet says what it is for');
+  await p.locator('.ep-sheet .dest-row', { hasText: 'Watch now' }).click(); await p.waitForSelector('.sheet .src-mode'); await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 });
+  if ((await p.$eval('.src-mode [aria-pressed=true]', (e) => e.dataset.mode)) !== 'stream') errors.push('the watching sheet says what a tap does: «Watch» pressed');
   await p.click('.torrent-list .result-row >> nth=0'); await p.waitForTimeout(600);
   const picked = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.watchPick') || '{}')); console.log('remembered:', JSON.stringify(picked));
   if (!Object.values(picked).length) errors.push('the release picked to watch remembered');
   // A range reviewed before adding (another app's): episodes 4–5, each with its pick.
   await p.keyboard.press('Escape'); await p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim').forEach((e) => e.remove()));
-  await p.click('.anime-episodes .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row');
+  await p.click('.tv-actions .ep-dl-menu'); await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet .num-row');
   await p.fill('.sheet .num-row input >> nth=0', '4'); await p.dispatchEvent('.sheet .num-row input >> nth=0', 'change'); await p.fill('.sheet .num-row input >> nth=1', '5'); await p.dispatchEvent('.sheet .num-row input >> nth=1', 'change');
   await p.click('.sheet .btn.primary'); await p.waitForSelector('.range-row.review', { timeout: 30000 }); await p.waitForTimeout(4000);
   const review = await p.$$eval('.range-row.review', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').slice(0, 90)));

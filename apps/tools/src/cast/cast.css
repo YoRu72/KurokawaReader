@@ -1,6 +1,8 @@
 .kt-castbar .kt-cast-pic { display: contents; }
+/* (The bar keeps its left-to-right order: an Arabic line sits by the cover too.) */
+.kt-castbar .kt-mini-text > * { text-align: left; }
 .kt-castbar .kt-mini-text small { opacity: .78; }
-.kt-castbar.bad .kt-mini-text small { color: var(--md-error); opacity: 1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.kt-castbar.bad .kt-mini-text small { color: var(--md-error); opacity: 1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .kt-castbar.bad .kt-mini-line { display: none; }
 .kt-castbar button[disabled] { opacity: .5; }
 .kt-cast-head { display: flex; align-items: center; gap: 14px; }
@@ -12,6 +14,8 @@
 .kt-cast-msg { margin: 16px 0 4px; line-height: 1.5; color: var(--md-error); }
 .kt-cast-deck { margin: 14px 0 6px; }
 .kt-cast-seek input { display: block; width: 100%; height: 32px; margin: 0; accent-color: var(--md-primary); }
+/* (The place runs left to right in Arabic too, its filled part with it: base.css turns every slider there.) */
+.kt-cast-seek input::-webkit-slider-runnable-track, html[dir='rtl'] .kt-cast-seek input[type='range']::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--md-primary) 0 var(--fill-at), var(--md-secondary-container) var(--fill-at)); }
 .kt-cast-times { display: flex; justify-content: space-between; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--md-on-surface-variant); }
 .kt-cast-btns { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; }
 .kt-cast-btns .icon-btn, .kt-cast-gap { width: 48px; height: 48px; min-width: 48px; }
@@ -21,7 +25,10 @@
 .kt-cast-btns [disabled] { opacity: .45; }
 .kt-cast-gap[hidden], .kt-cast-sheet [hidden], .kt-cast-find [hidden], .kt-castbar [hidden] { display: none; }
 .kt-cast-subs { display: grid; gap: 8px; }
+html:not(.pc) .kt-cast-sheet .sheet-actions > .btn { flex: 1 1 40%; justify-content: center; }
 .kt-cast-find .lan-row { min-height: 60px; }
+.kt-cast-find .lan-list:empty { min-height: 0; }
+.sheet.kt-cast-find .lan-wait.row { justify-content: flex-start; }
 .kt-cast-none { display: grid; justify-items: center; gap: 6px; padding: 24px 12px 12px; text-align: center; }
 .kt-cast-none svg { width: 36px; height: 36px; color: var(--md-on-surface-variant); margin-bottom: 6px; }
 .kt-cast-none .hint { max-width: 34ch; margin: 0; }

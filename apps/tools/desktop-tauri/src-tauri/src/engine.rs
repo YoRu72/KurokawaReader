@@ -1265,7 +1265,14 @@ impl Engine {
             ("addUri", vec![json!([link]), opts])
         };
         self.call("removeDownloadResult", vec![json!(id)])?;
-        self.call(method, params)?;
+        if let Err(e) = self.call(method, params.clone()) {
+            // (Refused with what it had: added with its place alone — it is off aria2's list by now, and would be gone.)
+            let mut plain = params;
+            if let Some(Value::Object(o)) = plain.last_mut() {
+                o.retain(|k, _| matches!(k.as_str(), "gid" | "dir" | "out" | "continue" | "header"));
+            }
+            self.call(method, plain).map_err(|_| e)?;
+        }
         Ok(())
     }
 

@@ -112,10 +112,10 @@ final class KtStream {
         java.util.Map<String, String> qm = query(path);
         if (u == null || !isHttp(u) || !signed(u + "\n" + hj, qm)) { out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII)); out.flush(); return; }
         org.json.JSONObject hd = new org.json.JSONObject(hj);
-        java.net.HttpURLConnection c = null; java.net.URL url = new java.net.URL(u);
+        java.net.HttpURLConnection c = null; java.net.URL url = new java.net.URL(u); final java.net.URL given = url;
         for (int hop = 0; hop < 6; hop++) {
             c = KrDoh.open(url); c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setRequestMethod("HEAD".equals(method) ? "HEAD" : "GET");
-            for (java.util.Iterator<String> it = hd.keys(); it.hasNext(); ) { String k = it.next(); c.setRequestProperty(k, hd.optString(k)); }
+            for (java.util.Iterator<String> it = hd.keys(); it.hasNext(); ) { String k = it.next(); if (KtDlRules.sendsOn(given, url, k)) c.setRequestProperty(k, hd.optString(k)); }   // (a cloud's sign-in is not sent on to the storage it redirects to)
             if (!hd.has("User-Agent") && !hd.has("user-agent")) c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36");
             if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();

@@ -201,7 +201,7 @@ const shot = async (p, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recu
         filesRoots: async () => ({ allFiles: true, roots: [{ kind: 'app', path: '/storage/emulated/0/Download/Kurokawa', name: 'Kurokawa', readable: true, free: 12e9, total: 64e9 }] }),
         filesList: async ({ path }) => ({ exists: true, entries: listOf(path) }), filesThumb: async () => ({ url: null }) }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin, Filesystem: {} }, PluginHeaders: [] };
-      try { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'], uiScale: 125, uiScaleFixed: true })); localStorage.setItem('kr.lang', 'en'); } catch { /* about:blank */ }
+      try { if (!localStorage.getItem('kt.files.prefs')) localStorage.setItem('kt.files.prefs', JSON.stringify({ start: 'last' })); if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'], uiScale: 125, uiScaleFixed: true })); localStorage.setItem('kr.lang', 'en'); } catch { /* about:blank */ }
     });
     const T = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     await p.goto(base + '/#/'); await p.waitForSelector('.bottom-nav'); await p.waitForTimeout(400);

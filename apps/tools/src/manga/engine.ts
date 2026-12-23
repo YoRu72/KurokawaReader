@@ -47,6 +47,7 @@ export interface EngineRepoLook {
   /** The address that answered, as it is kept. */ url: string; name: string; key: string; extensions: number; adult: number; langs: string[];
   /** How many (and how many for adults) no repository here has yet. */ fresh: number; freshAdult: number;
   /** The repository here with the same address or the same key and list. */ has?: string;
+  /** How many would be used in place of one that is here (how many of those for adults), and the names of the others. */ replaces?: number; replacesAdult?: number; replaced?: string[];
 }
 /** A site's check: `who` passes it (its page by itself, the reader, or either), and what it `asks` for. */
 export interface EngineCheck { /** Its name in site-checks.json; for the log, never shown. */ kind: string; who: 'self' | 'person' | 'either'; asks: 'browser' | 'work' | 'tap' | 'tick' | 'pictures' | 'slide' | 'code' | 'hold' | 'other' }
@@ -97,8 +98,9 @@ export interface MangaEngine {
   repos(refresh?: boolean): Promise<EngineRepo[]>;
   /** Reads the list at exactly this address (manga/repos.ts finds the addresses); the look is thrown away afterwards. */
   lookRepo(url: string, signal?: AbortSignal): Promise<EngineRepoLook>;
-  /** `key`: the one shown in the look. The list is read again, and one signed otherwise is refused (`key-changed`). */
-  addRepo(url: string, key: string): Promise<EngineRepo>;
+  /** `key`: the one shown in the look. The list is read again, and one signed otherwise is refused (`key-changed`).
+   *  `replace` (true): what it has now may be used in place of another repository's; what comes later never is by itself. */
+  addRepo(url: string, key: string, replace?: boolean): Promise<EngineRepo>;
   /** One of the reader's own; adding it again with the same key brings it back as it was. */
   removeRepo(id: string): Promise<void>;
   setRepo(id: string, set: { on: boolean }): Promise<void>;

@@ -9,7 +9,7 @@ import { engineNow } from '../../manga/chapterFeed';
 import { offline, PageError } from '../../manga/chapterPages';
 import type { ChapterTable } from '../../manga/chapters';
 import { EngineError } from '../../manga/engine';
-import { addJobs, jobFor, jobsOf, onJobs, planOf, type MangaJob } from '../../manga/jobs';
+import { addJobs, jobFor, jobsOf, onJobs, planOf, resumeJobs, type MangaJob } from '../../manga/jobs';
 import { keptChapter } from '../../manga/keptChapter';
 import { langTag } from '../../manga/lang';
 import { PeekRun, shelf, type PeekPlace } from '../../manga/peekPages';
@@ -20,7 +20,7 @@ import type { ChapterRow, Release, Work } from '../../manga/types';
 import { uploadsOf, type Spot, type Upload } from '../../manga/workRows';
 import { pageThumb } from './pageThumb';
 import { pageWhy, siteOf } from './pageWhy';
-import { bdiLang, face, glyph, iso, langName, lines, nPages, num, styles } from './readerUi';
+import { bdiLang, face, glyph, iso, langName, nPages, num, styles } from './readerUi';
 import { readThroughSite, siteBlock } from './sitePage';
 import { openBook } from './workUi';
 
@@ -52,10 +52,13 @@ export function openPeek(o: PeekAt): { close: () => void } {
   const may = (): boolean => mayShow({ ...o.work, mine: true }, 'library') && chapterShown(o.work, o.row.title ?? o.name); if (!may()) return { close: () => undefined };
   styles(); if (!document.getElementById('pk-css')) document.head.append(h('style', { id: 'pk-css' }, css as string));
   const { work: w, row } = o; const kept = jobsOf(w).filter((j) => j.chapterKey === row.key && j.stage === 'ready');
-  const ways: Way[] = o.uploads.map((u): Way => { const job = kept.find((j) => langTag(j.release.lang) === langTag(u.lang) && sameRelease([j.release], u.spots.flatMap((s) => s.choice.releases))); const at = o.at?.upload.key === u.key ? u.spots.find((s) => s.sourceId === o.at!.spot.sourceId) : undefined; return way(u, at ?? u.spots[0], job); });
+  const ways: Way[] = o.uploads.map((u): Way => { const job = kept.find((j) => langTag(j.release.lang) === langTag(u.lang) && sameRelease([j.release], u.spots.flatMap((s) => s.choice.releases))); const at = o.at?.upload.key === u.key ? u.spots.find((s) => s.sourceId === o.at!.spot.sourceId) : undefined;
+    // (On the device it is the file of one of its places: that one is opened, or the reader would fetch the same pages from another.)
+    const its = job && (u.spots.find((s) => s.releaseId === job.release.id) ?? u.spots.find((s) => sameRelease([job.release], s.choice.releases))); return way(u, its ?? at ?? u.spots[0], job); });
   // (One on the device that no list names any more is a release too.)
   for (const j of kept) if (!ways.some((x) => x.job === j)) { const r: Release = { ...j.release, access: 'open' }, u = uploadsOf([{ lang: r.lang, groups: r.groups, edition: r.edition, releases: [r], covers: 'whole', complete: true, access: 'open', ...(r.pages ? { pages: r.pages } : {}) }])[0]; ways.push(way(u, u.spots[0], j)); }
-  if (!ways.length) return { close: () => undefined };
+  // (Tapped twice: one sheet.)
+  if (!ways.length || document.querySelector('.pk-sheet')) return { close: () => undefined };
   function way(u: Upload, s: Spot, job?: MangaJob): Way { return { u, s, ...(job ? { job } : {}), run: null, grid: h('div', { class: 'pk-grid', dir: modeFor(w) === 2 ? 'rtl' : 'ltr' }), cells: [], sight: new Set(), io: null, drawn: new Set() }; }
   const asked = ways.find((x) => x.u.key === o.at?.upload.key); let cur = (o.at?.chosen ? asked : undefined) ?? ways.find((x) => x.job) ?? asked ?? ways[0]; let gone = false, keepTop = 0;
 
@@ -72,16 +75,16 @@ export function openPeek(o: PeekAt): { close: () => void } {
   function lead(x: Way): string { return x.u.groups.length ? x.u.groups.join(' + ') : o.face(x.s.sourceId).name; }
   function chip(x: Way): HTMLElement {
     const langs = new Set(ways.map((y) => langTag(y.u.lang))).size > 1, twin = ways.some((y) => y !== x && lead(y) === lead(x) && y.u.lang === x.u.lang);
-    return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(x === cur), onclick: (e: Event) => { if (x !== cur) show(x); (e.currentTarget as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }, x.job ? icon('download') : null, h('span', { dir: 'auto' }, lead(x)), langs ? h('small', null, bdiLang(x.u.lang)) : null, twin && x.u.groups.length ? h('small', { dir: 'auto' }, o.face(x.s.sourceId).name) : x.u.pages ? h('small', null, num(x.u.pages)) : null);
+    return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(x === cur), onclick: (e: Event) => { if (x !== cur) show(x); (e.currentTarget as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' }); } }, x.job ? icon('download') : null, h('span', { dir: 'auto' }, lead(x)), langs ? h('small', null, bdiLang(x.u.lang)) : null, twin && x.u.groups.length ? h('small', { dir: 'auto' }, o.face(x.s.sourceId).name) : x.job?.total || x.u.pages ? h('small', null, num(x.job?.total || x.u.pages!)) : null);
   }
   function show(x: Way): void {
     if (x !== cur) { cur.io?.disconnect(); cur.io = null; cur.sight.clear(); cur.run?.rest(); } keepTop = sh.body.scrollTop; cur = x; [...chips.children].forEach((c, i) => c.setAttribute('aria-pressed', String(ways[i] === x)));
-    draw(); if (!refused(x)) { x.run ??= begin(x); x.run.start(); }
+    draw(); if (!refused(x)) { x.run ??= begin(x); if (x.run.trouble?.why === 'offline' && !offline()) x.run.again(); else x.run.start(); }
   }
   /** Not to be read here at all: kept on a site of its own, or not free yet. */
   function refused(x: Way): 'external' | 'locked' | 'gone' | null { if (x.job || triesOf(x.u, x.s).length) return null; const l = x.s.choice.releases.map((r) => r.places.find((p) => p.sourceId === x.s.sourceId)?.access ?? r.access); return l.includes('locked') ? 'locked' : l.includes('external') ? 'external' : 'gone'; }
   function begin(x: Way): PeekRun {
-    return new PeekRun({ tries: triesOf(x.u, x.s), ...(x.job ? { file: () => keptChapter(w, row, x.job!.release.lang) } : {}) }, {
+    return new PeekRun({ tries: triesOf(x.u, x.s), ...(x.job ? { file: async () => { const r = x.job!.release, f = await keptChapter(w, row, r.lang, r); return f?.releaseId === r.id ? f : null; } } : {}) }, {
       addresses: async (id, url, signal) => { const e = engineNow(); if (!e) throw new PageError(offline() ? 'offline' : 'source'); return (await e.pages(id, url, signal)).map((p) => p.src); },
       told: () => { if (x === cur && !gone) draw(); }, page: (p, b) => { if (gone) return; void put(x, p.at, b); },
     });
@@ -107,6 +110,9 @@ export function openPeek(o: PeekAt): { close: () => void } {
     if (list.length > x.cells.length) { x.grid.classList.remove('wait'); x.grid.querySelector('.pk-more')?.remove(); const add = list.slice(x.cells.length).map((p) => cell(x, p.at)); x.cells.push(...add); x.grid.append(...add); fresh = true; if (!run!.whole) x.grid.append(h('button', { type: 'button', class: 'pk-page pk-more', disabled: true, 'aria-label': t('tryAgain'), onclick: () => x.run?.again() })); }
     { const m = x.grid.querySelector<HTMLButtonElement>('.pk-more'), lost = !!run?.tail; if (m && m.disabled === lost) { m.disabled = !lost; m.classList.toggle('lost', lost); m.replaceChildren(...(lost ? [icon('refresh')] : [])); } }
     if (!list.length && !x.grid.classList.contains('wait')) { x.grid.classList.add('wait'); x.grid.replaceChildren(...Array.from({ length: Math.min(SKELETON, x.u.pages || SKELETON) }, () => h('span', { class: 'pk-page', 'aria-hidden': 'true' })), h('span', { class: 'pk-sr', role: 'status' }, t('mrGetting'))); }
+    // (Asked for again: no longer lost.)
+    for (const c of x.grid.querySelectorAll<HTMLElement>('.pk-page.lost[data-at]')) { const i = Number(c.dataset.at); if (list[i]?.state !== 'error') mark(x, i, false); }
+    sh.el.classList.toggle('pk-held', !!why);
     // (With pages to look at, what went wrong stands above them; without, in their place.)
     const say = no ? refusal(x, no) : why ? trouble(x, why) : null, some = !no && x.drawn.size > 0; sh.el.classList.toggle('pk-still', !!say && !some);
     const sig = say ? `${ways.indexOf(x)}|${say.textContent}` : '', had = stage.querySelector<HTMLElement>(':scope > .pk-say'), up = say && had?.dataset.sig === sig ? had : say; if (up) up.dataset.sig = sig;
@@ -117,7 +123,7 @@ export function openPeek(o: PeekAt): { close: () => void } {
   function own(x: Way): boolean { return !!x.job && (!x.run || x.run.onDevice); }
   function drawSub(): void {
     const x = cur, kept = own(x), id = x.run?.place?.sourceId ?? x.s.sourceId, f = o.face(id), n = x.run?.whole ? x.run.pages.length : x.u.pages; const by = x.u.groups.length ? x.u.groups.map(iso).join(' + ') : null;
-    sub.replaceChildren(kept ? h('span', { class: 'mr-face own' }, icon('download')) : face(f), h('span', null, lines(kept ? t('mrOnDevice') : iso(f.name), by && by !== iso(f.name) ? by : null, iso(langName(x.u.lang)), n ? nPages(n).replace(/ /g, '\u00a0') : null)));
+    sub.replaceChildren(kept ? h('span', { class: 'mr-face own' }, icon('download')) : face(f), h('span', { class: 'pk-facts' }, h('span', null, ...[kept ? t('mrOnDevice') : iso(f.name), by && by !== iso(f.name) ? by : null, iso(langName(x.u.lang)), n ? nPages(n) : null].filter((v): v is string => !!v).map((v) => h('span', null, h('span', null, v))))));
   }
 
   /* ---------- what cannot be shown, and what helps ---------- */
@@ -148,11 +154,11 @@ export function openPeek(o: PeekAt): { close: () => void } {
   function go(page?: number): void { const { u } = cur, id = cur.run?.place?.sourceId; const s = (id && u.spots.find((v) => v.sourceId === id)) || cur.s; sh.close(); o.read(u, s, page); }
   const job = (): MangaJob | undefined => jobFor(w, row.key, cur.u.lang);
   function drawGet(): void {
-    get.hidden = o.canKeep === false || !!refused(cur) || own(cur); const j = job(), ready = j?.stage === 'ready', sig = `${j?.stage}|${j ? Math.round((j.done / Math.max(1, j.total)) * 20) : ''}`; if (get.dataset.sig === sig) return; get.dataset.sig = sig; get.disabled = !!j;
-    get.replaceChildren(j && !ready ? h('span', { class: 'mr-ring', style: { '--part': String(j.total ? j.done / j.total : 0) } }) : icon(ready ? 'check' : 'download'), h('span', null, t(ready ? 'mrOnDevice' : j ? 'mrDownloading' : 'mrDownload')));
+    get.hidden = o.canKeep === false || !!refused(cur) || own(cur); const j = job(), ready = j?.stage === 'ready', held = !!j && !ready && (!!j.error || j.pause === 'user'), sig = `${j?.stage}|${held}|${j ? Math.round((j.done / Math.max(1, j.total)) * 20) : ''}`; if (get.dataset.sig === sig) return; get.dataset.sig = sig; get.disabled = !!j && !held;
+    get.replaceChildren(j && !ready && !held ? h('span', { class: 'mr-ring', style: { '--part': String(j.total ? j.done / j.total : 0) } }) : icon(ready ? 'check' : 'download'), h('span', null, t(ready ? 'mrOnDevice' : j && !held ? 'mrDownloading' : 'mrDownload')));
   }
   async function keep(): Promise<void> {
-    get.disabled = true; try { const p = planOf(w, o.table, [row], { title: o.title, choice: cur.s.choice }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t('mwDlHad')); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { get.disabled = !!job(); drawGet(); }
+    get.disabled = true; const had = job(); try { if (had) { await resumeJobs([had.id]); return; } const p = planOf(w, o.table, [row], { title: o.title, choice: cur.s.choice }); if (p.jobs.length) await addJobs(p.jobs); toast(p.chapters ? t('mwDlAdded', { n: num(p.chapters) }) : t('mwDlHad')); } catch { toast(t('mwDlFail'), 'error', 4000); } finally { get.dataset.sig = ''; drawGet(); }
   }
   /** The arrow keys go from page to page. */
   function keys(e: KeyboardEvent): void {

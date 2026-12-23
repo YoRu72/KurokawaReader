@@ -17,6 +17,7 @@ type PlayOpts = { task?: Task; fileIndex?: number; localPath?: string; playlist?
   /** An online source as the site gives it (its headers, HLS or not): another app gets it through the relay; the app's own player gets `inAppUrl()` (the proxy the web view needs). */ origin?: { url: string; headers: Record<string, string>; hls?: boolean }; inAppUrl?: () => Promise<string>;
   /** The app's own player: a fresh address when the one it plays has expired (src/player/streamGuard.ts). */ renew?: () => Promise<string>;
   /** The screen opened at once while the source is still being found (src/player/starting.ts): the real player takes its place. */ start?: import('../player/starting').Start;
+  /** Its subtitles were asked about already (a video brought back from a television — src/cast/run.ts). */ picked?: import('../subs/before').PickedSubs;
   /** Called when the player is left (back, the end): the chooser the stream was picked in is put back. */ after?: () => void;
   /** The way to choose another stream when this one fails (the chooser again). */ another?: () => void;
   /** The start asked again (Try again on the start's failure sheet). */ retry?: () => void;
@@ -75,8 +76,8 @@ async function inApp(url: string, name: string, opts: PlayOpts): Promise<void> {
   }
   if (opts.start?.cancelled) return;
   // (Subtitles chosen before a stream starts, when that is on: views/subsBefore.ts.)
-  const m = opts.task?.meta ?? opts.meta; let picked: import('../subs/before').PickedSubs | undefined;
-  if (getSettings().subsBefore && !opts.localPath && !opts.forCaller && (m?.anilistId || m?.imdbId)) { picked = await import('./subsBefore').then((B) => B.chooseBefore({ meta: m, name })).catch(() => undefined); if (opts.start?.cancelled) return; }
+  const m = opts.task?.meta ?? opts.meta; let picked = opts.picked;
+  if (!picked && getSettings().subsBefore && !opts.localPath && !opts.forCaller && (m?.anilistId || m?.imdbId)) { picked = await import('./subsBefore').then((B) => B.chooseBefore({ meta: m, name })).catch(() => undefined); if (opts.start?.cancelled) return; }
   const { start: _s, retry: _r, ...rest } = opts; void _s; void _r;
   const { openPlayer: full } = await import('../player/player'); full({ url, name, ...rest, engine, ...(picked ? { picked } : {}) });
 }

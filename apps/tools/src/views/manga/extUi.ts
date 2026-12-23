@@ -21,6 +21,8 @@ export async function readyEngine(progress?: (part: number) => void): Promise<Ma
 export const num = (n: number): string => localDigits(n.toLocaleString('en-US'));
 /** A name inside a sentence keeps its own direction. */
 export const iso = (s: string): string => `\u2068${s}\u2069`;
+/** A site's name in a line of text: it is not broken at its hyphens. */
+export const isoSite = (s: string): string => iso(s.replace(/-/g, '-\u2060'));
 export const countExt = (n: number): string => (n === 1 ? t('mangaExt1') : t('mangaExtN', { n: num(n) }));
 const names = new Map<string, string>();
 /** A language's name: in the app's language, or in its own (`own`), so that its readers find it whatever the app speaks. */
@@ -35,17 +37,18 @@ const bases = (langs: readonly string[]): { list: string[]; all: boolean } => { 
 /** «العربية, English», «12 languages», «every language». */
 export function langsText(langs: readonly string[], o: { own?: boolean; most?: number } = {}): string {
   const { list } = bases(langs); if (list.length > 24 || !list.length) return t('mangaLangsAll');
-  const most = o.most ?? 2; return list.length <= most ? list.map((l) => iso(langName(l, o.own))).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ') : t('mangaLangsN', { n: num(list.length) });
+  const most = o.most ?? 2; return list.length <= most ? list.map((l) => (o.own ? iso(langName(l, true)) : langName(l))).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ') : t('mangaLangsN', { n: num(list.length) });
 }
 /** At the start of a line of its own. */
 export const cap = (s: string): string => s.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase());
 /** A repository's second line: how many, and what is special about it. */
 export function repoLine(r: EngineRepo, most: boolean): string {
   const adult = adultOn(), c = repoCounts(r, adult); if (r.ownServer && r.builtIn) return t('mangaExtOwnFor');
-  if (!r.builtIn) return `${iso(repoPlace(r.url))} · ${iso(countExt(c.all))}`;
-  const what = most || !c.only || c.only >= c.all ? (r.langs.length ? langsText(r.langs) : '') : t('mangaExtOnly', { n: num(c.only) }); return [countExt(c.all), what].filter(Boolean).map(iso).join(' · ');
+  // (A list that was never read has no number yet. A number stays with its word when the line breaks.)
+  const count = c.all ? countExt(c.all).replace(/ /g, '\u00a0') : ''; if (!r.builtIn || !count) return [repoPlace(r.url), count].filter(Boolean).map(iso).join(' · ');
+  const what = most || !c.only || c.only >= c.all ? (r.langs.length ? langsText(r.langs) : '') : t('mangaExtOnly', { n: num(c.only) }); return [count, what].filter(Boolean).map(iso).join(' · ');
 }
-const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing', crashes: 'mangaWhyCrashes' };
+const WHY: Record<string, Key> = { 'own-solver': 'mangaWhySolver', 'own-network': 'mangaWhyNetwork', 'own-loader': 'mangaWhyLoader', lib: 'mangaWhyLib', 'too-old': 'mangaWhyLib', 'phone-only': 'mangaWhyPhone', 'needs-browser': 'mangaWhyBrowser', missing: 'mangaWhyMissing', crashes: 'mangaWhyCrashes', untrusted: 'mangaWhySigned' };
 export const whyText = (why: string | undefined): string => t(WHY[why ?? ''] ?? 'mangaWhyMissing');
 
 /* ---------- parts ---------- */

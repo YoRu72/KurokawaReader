@@ -48,7 +48,7 @@ export const updatePrefs = choice<UpdatePrefs>('kt.manga.updates', (x) => { cons
 export interface Wish { lang?: Lang; key?: ChapterKey; from?: number; at: number }
 export interface Watched { work: Work; wishes: Wish[] }
 const watchKey = (work: string): string => `watch:${work}`;
-const card = (w: Work): Work => ({ ...w, synopses: [], relations: undefined, parts: partsKept(w), titles: w.titles.slice(0, 6) });
+const card = (w: Work): Work => ({ ...w, synopses: [], relations: undefined, books: undefined, parts: partsKept(w), titles: w.titles.slice(0, 6) });
 const sameWish = (a: Omit<Wish, 'at'>, b: Omit<Wish, 'at'>): boolean => a.lang === b.lang && a.key === b.key && a.from === b.from;
 export const watched = (k: Keep = keep()): Promise<Map<string, Watched>> => k.many<Watched>('watch:');
 /** Works need not be in the library for this: they are asked for with it until it is out. */

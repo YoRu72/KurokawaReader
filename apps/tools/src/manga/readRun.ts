@@ -54,7 +54,7 @@ export interface RunHost {
   listWait?: number;
 }
 
-const LIST_WAIT = 30_000, FIRST_PAGES = 2; let numbers = 0;
+const LIST_WAIT = 30_000, FIRST_PAGES = 2, /** (On the page between two chapters.) */ SHOWN = 3; let numbers = 0;
 const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); no(new Error('aborted')); }, { once: true }); });
 /** Of several faults the one to tell: what the reader can do something about first. */
 const RANK: PageError['why'][] = ['offline', 'needs-page', 'limited', 'silent', 'network', 'source', 'expired', 'unreadable', 'locked', 'gone'];
@@ -113,7 +113,7 @@ export class ReadRun {
   /** The list of a chapter's pages, from the first way and place that answers. */
   private async load(c: RunChapter, file = true): Promise<void> {
     c.state = 'list'; c.why = undefined; const signal = c.stop.signal; const f = file ? await this.host.file?.(c.row, c.way.lang).catch(() => null) : null; if (signal.aborted) return;
-    if (f?.count) { c.file = f; const w = c.ways.find((x) => x.releases.some((r) => r.id === f.releaseId)); if (w) c.way = w; this.fill(c, [Array.from({ length: f.count }, (_, i) => ({ name: `${i + 1}` }))]); return; }
+    if (f?.count) { c.file = f; const w = c.ways.find((x) => x.releases.some((r) => r.id === f.releaseId || r.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId))); if (w) c.way = w; this.fill(c, [Array.from({ length: f.count }, (_, i) => ({ name: `${i + 1}` }))]); return; }
     let why: PageError | undefined;
     for (let w = 0; w < c.ways.length; w++) {
       const pieces: Piece[] = []; let bad = false;
@@ -207,7 +207,7 @@ export class ReadRun {
   /** What the viewer shows: the pages, or a page between two chapters. */
   seen(pages: readonly number[], kind: 'page' | 'before' | 'after' | 'between'): void {
     if (this.closed) return; if (kind === 'before') { void this.reach(-1); return; }
-    this.past = kind === 'after' || kind === 'between'; if (kind === 'after') { void this.reach(1); return; } if (kind === 'between' || !pages.length) return;
+    this.past = kind === 'after' || kind === 'between'; if (kind === 'after') { void this.reach(1); return; } if (kind === 'between') { const last = this.chapters[this.chapters.length - 1]; if (last !== this.cur) this.ahead(last); return; } if (!pages.length) return;
     const list = pages.map((i) => this.source.pages[i]).filter(Boolean); const c = list.length ? this.byNo(list[0].chapter) : undefined; if (!c?.pages) return;
     if (c !== this.cur) { const back = this.cur && this.chapters.indexOf(c) < this.chapters.indexOf(this.cur); if (this.cur && !back) this.finish(this.cur, [this.page], true); this.cur?.pages?.rest(); this.cur = c; if (!back) this.want = 0; }
     this.page = Math.max(...list.map((p) => p.at)); if (c.back && this.page < c.pages.pages.length / 2) c.back = c.done = false; c.pages.look(list[0].at);
@@ -229,7 +229,7 @@ export class ReadRun {
   }
   /** The first pictures of the chapter after the one read, once he is near its end or has gone past it. */
   private past = false;
-  private ahead(next: RunChapter): void { const c = this.cur; if (!c?.pages || this.past || firstAhead(this.page, c.pages.pages.length)) next.pages?.start(FIRST_PAGES); }
+  private ahead(next: RunChapter): void { const c = this.cur; if (!c?.pages || this.past || firstAhead(this.page, c.pages.pages.length)) next.pages?.start(this.past ? SHOWN : FIRST_PAGES); }
   /** (The place that answered may be another than the best one: what changed is said of what was opened.) */
   private changed(a: RunChapter, b: RunChapter): Change {
     const from = this.sourceOf(a), to = this.sourceOf(b), has = [...b.row.releases, ...(b.row.parts ?? []).flatMap((p) => p.releases)].some((r) => langMatch(r.lang, this.lang) > 0 && r.places.some((p) => p.sourceId === from && (p.access ?? 'open') === 'open')); const { source: _s, ...rest } = b.change;

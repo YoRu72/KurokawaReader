@@ -2,7 +2,7 @@
 // screen; a computer keeps the chosen one large beside the grid. Which covers there are: manga/coverSet.ts; the full
 // screen view: views/pictureViewer.ts, the app's own for any list of pictures.
 import css from '../../styles/manga-covers.css' with { type: 'text' };
-import { h, icon, iconButton, fadeEdges, openSheet, toast } from '../../ui/dom';
+import { h, icon, iconButton, fadeEdges, openSheet, patchKids, toast } from '../../ui/dom';
 import { pushLayer } from '../../ui/backstack';
 import { offerUndo } from '../../ui/undo';
 import { canShareFiles } from '../../ui/shareMany';
@@ -18,6 +18,7 @@ import { coverOf, mayShow, onPolicyChange, sourcesAllowed } from '../../manga/po
 import { onRated } from '../../manga/rating';
 import type { Work } from '../../manga/types';
 import { copyCover, saveCovers, saveOne, shareCover } from './coverSave';
+import { booksOf, dayText } from './volumeDay';
 
 const isPc = (): boolean => document.documentElement.classList.contains('pc');
 /** An address of the engine on this device, or bytes already here: shown as it is. */
@@ -46,7 +47,7 @@ const whoHas = (c: Cover): string[] => [...new Set([c, ...c.copies].flatMap((r) 
 /** The chapter or part of the work it stands for («Chapter 3», «Chapter 3–5»). */
 const partOf = (c: Cover): string => { const p = c.parts ?? []; if (!p.length) return ''; const run = p.length > 1 && p.every((n, i) => !i || n === p[i - 1] + 1); return t('chapterN', { n: p.length === 1 ? localDigits(p[0]) : `\u2068${localDigits(run ? `${p[0]}–${p[p.length - 1]}` : p.join(getLang() === 'ar' ? '، ' : ', '))}\u2069` }); };
 /** What a cover is called: its volume, its chapter, or who has it. */
-const nameOf = (c: Cover): string => (c.volume !== undefined ? (c.kind === 'chapter' ? t('chapterN', { n: localDigits(c.volume) }) : volumeName(c.volume)) : c.from === 'work' ? t('mcOriginal') : c.by ?? c.note ?? t('mcOthers'));
+const nameOf = (c: Cover): string => (c.volume !== undefined ? (c.kind === 'chapter' ? t('chapterN', { n: localDigits(c.volume) }) : volumeName(c.volume)) : c.from === 'work' ? t('mcOriginal') : c.by ?? CATALOGUES[c.from] ?? c.note ?? t('mcOthers'));
 
 /* ---------- the engine ---------- */
 type EngineOf = () => Promise<MangaEngine | null> | MangaEngine | null;
@@ -93,7 +94,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
   /** A picture nobody has rated, of a work nobody has rated: blurred while the reader wants nothing for adults. */
   const veil = (c: Cover): boolean => !c.rating && coverOf(w, 'library') !== 'show';
   /** What stands beside its name: the chapter, the language, the edition, and who else has it. */
-  const under = (c: Cover): string => { const who = whoHas(c).filter((n) => n !== nameOf(c) && (c.volume === undefined || !Object.values(CATALOGUES).includes(n))); return [partOf(c), speech(c), c.kind === 'back' ? t('mcBack') : '', editionOf(c), c.volume !== undefined ? c.note ?? '' : '', who.length > 4 ? `${who.slice(0, 3).join(getLang() === 'ar' ? '، ' : ', ')} \u2068+${localDigits(who.length - 3)}\u2069` : who.join(getLang() === 'ar' ? '، ' : ', ')].filter(Boolean).join(' · '); };
+  const under = (c: Cover): string => { const who = whoHas(c).filter((n) => n !== nameOf(c) && (c.volume === undefined || !Object.values(CATALOGUES).includes(n))); return [partOf(c), speech(c), c.kind === 'back' ? t('mcBack') : '', editionOf(c), c.note !== nameOf(c) ? c.note ?? '' : '', who.length > 4 ? `${who.slice(0, 3).join(getLang() === 'ar' ? '، ' : ', ')} \u2068+${localDigits(who.length - 3)}\u2069` : who.join(getLang() === 'ar' ? '، ' : ', ')].filter(Boolean).join(' · '); };
 
   /* ---------- the pictures ---------- */
   const cards = new Map<string, Card>(); let line: (() => void)[] = []; const idle = (f: () => void): void => { line.push(f); if (line.length === 1) setTimeout(step, 60); };
@@ -149,20 +150,31 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
     kinds.hidden = !typed(); if (typed()) { const names: Record<CoverKind, string> = { volume: t('mcVolumes'), back: t('mcBacks'), chapter: t('chapters'), other: t('mcOthers') }; const now = kind === 'front' ? 'volume' : kind; kinds.replaceChildren(...set.kinds.map((k) => chip(names[k.kind], k.n, k.kind === now, () => { if (now === k.kind) return; kind = k.kind; lang = null; picked = false; draw(); body.scrollTo({ top: 0 }); }, { 'data-key': `kind:${k.kind}`, 'data-kind': k.kind }))); } else kind = 'front';
     if (keep) view.querySelector<HTMLElement>(`.mc-chip[data-key="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true }); if (!pc) for (const x of [langs, kinds]) if (!x.hidden) fadeEdges(x);
   };
+  /** So much wider than high that a card would show a slice of it: it takes a row of its own. */
+  const banner = (c: Cover): boolean => c.volume === undefined && (c.w && c.h ? c.w > c.h * 2 : !!c.wide);
   interface Cap { text: string; lang?: string; /** How many more have it. */ plus?: number; sub?: string }
-  const gridOf = (cs: Cover[], cap: (c: Cover) => Cap): HTMLElement => h('div', { class: 'mc-grid' }, ...cs.map((c) => { const k = card(c); k.el.classList.toggle('veil', veil(c)); const { text, lang: l, plus, sub } = cap(c); k.cap.replaceChildren(...(plus ? [h('bdi', null, text), h('small', { dir: 'ltr' }, `+${localDigits(plus)}`)] : [text])); if (plus) k.cap.removeAttribute('dir'); else k.cap.dir = 'auto'; k.sub.hidden = !sub; k.sub.textContent = sub ?? ''; if (l) k.cap.lang = l; else k.cap.removeAttribute('lang'); k.el.setAttribute('aria-label', [nameOf(c), under(c)].filter(Boolean).join(' · ')); return k.el; }));
-  const section = (name: string, cs: Cover[], cap: (c: Cover) => Cap, extra: Record<string, string> = {}): HTMLElement => h('section', { class: 'mc-sec', style: { containIntrinsicBlockSize: `auto ${46 + Math.ceil(cs.length / cols) * (rowH() + (cs[0].volume === undefined ? 17 : 0) + GAP)}px` }, ...extra }, h('h2', { class: 'mc-h' }, h('span', { dir: 'auto' }, name), h('small', null, covers(cs.length))), gridOf(cs, cap));
+  const gridOf = (cs: Cover[], cap: (c: Cover) => Cap): HTMLElement => h('div', { class: 'mc-grid' }, ...cs.map((c) => { const k = card(c); k.el.classList.toggle('veil', veil(c)); k.el.classList.toggle('wide', banner(c)); const { text, lang: l, plus, sub } = cap(c); k.cap.replaceChildren(...(plus ? [h('bdi', null, text), h('small', { dir: 'ltr' }, `+${localDigits(plus)}`)] : [text])); if (plus) k.cap.removeAttribute('dir'); else k.cap.dir = 'auto'; k.sub.hidden = !sub; k.sub.textContent = sub ?? ''; if (l) k.cap.lang = l; else k.cap.removeAttribute('lang'); k.el.setAttribute('aria-label', [nameOf(c), under(c)].filter(Boolean).join(' · ')); return k.el; }));
+  /** When a volume came out and its number in the trade, one line for each edition that is known. */
+  const books = (v: string | undefined): HTMLElement | null => { const l = v === undefined ? [] : booksOf(w, v, getLang()).slice(0, 3); return l.length ? h('p', { class: 'mc-books' }, ...l.map((b) => h('span', null, h('bdi', { lang: b.lang }, langName(b.lang)), b.day ? h('time', { dir: 'auto' }, dayText(b.day)) : null, b.isbn ? h('bdi', { dir: 'ltr' }, `ISBN ${b.isbn}`) : null))) : null; };
+  /** (A volume whose covers are as they were keeps its place and its nodes: a long series has two thousand cards, and every
+   *  extension that answers draws the page again.) */
+  let kept = new Map<string, { sig: string; el: HTMLElement }>(), keeping = kept;
+  const section = (name: string, cs: Cover[], cap: (c: Cover) => Cap, extra: Record<string, string> = {}): HTMLElement => {
+    const sig = JSON.stringify([cs.map((c) => [c.id, veil(c), banner(c), cap(c), nameOf(c), under(c)]), cs[0].kind === 'chapter' ? null : books(cs[0].volume)?.textContent]), was = kept.get(name); const stays = was?.sig === sig && was.el.parentNode === grid && cs.every((c) => card(c).el.closest('.mc-sec') === was.el);
+    const el = stays ? was.el : build(name, cs, cap, extra); keeping.set(name, { sig, el }); return el;
+  };
+  const build = (name: string, cs: Cover[], cap: (c: Cover) => Cap, extra: Record<string, string>): HTMLElement => h('section', { class: 'mc-sec', style: { containIntrinsicBlockSize: `auto ${46 + Math.ceil(cs.length / cols) * (rowH() + (cs[0].volume === undefined ? 17 : 0) + GAP)}px` }, ...extra }, h('h2', { class: 'mc-h' }, h('span', { dir: 'auto' }, name), h('small', null, covers(cs.length))), cs[0].kind === 'chapter' ? null : books(cs[0].volume), gridOf(cs, cap));
   const rowH = (): number => ((grid.clientWidth || 380) - GAP * (cols - 1)) / cols * 1.5 + 32;
   const skeleton = (n: number): HTMLElement => h('div', { class: 'mc-grid mc-skel', 'aria-hidden': 'true' }, ...Array.from({ length: n }, () => h('span', { class: 'mc-card' }, h('span', { class: 'mc-pic' }), h('span', { class: 'mc-cap' }))));
   function draw(): void {
-    if (gone) return; twin.clear(); drawChips(); const cs = list(); const top = body.scrollTop;
+    if (gone) return; twin.clear(); drawChips(); const cs = list(); const top = body.scrollTop; keeping = new Map();
     // (Under one without a volume: who has it, and how many more; then which chapter, in which language.)
-    // (Under a volume's: how many extensions have that picture too.)
-    const extra = (c: Cover): number => whoHas(c).filter((n) => !Object.values(CATALOGUES).includes(n)).length;
-    const nm = (c: Cover): Cap => (c.volume !== undefined ? { text: nameOf(c) } : { text: nameOf(c), plus: whoHas(c).filter((n) => n !== nameOf(c)).length, sub: [partOf(c), speech(c), editionOf(c)].filter(Boolean).join(' · ') }); const own = (c: Cover): Cap => (c.volume === undefined ? nm(c) : { text: c.lang === UNKNOWN ? '' : speech(c), lang: c.lang === UNKNOWN ? undefined : c.lang, plus: extra(c) }); const vols = cs.filter((c) => c.volume !== undefined), rest = cs.filter((c) => c.volume === undefined);
+    // (Under a volume's: which extension has that picture too, and how many more; all of them are named where it is large.)
+    const others = (c: Cover): string => { const n = [...new Set([...c.copies.flatMap((r) => (r.ref !== undefined && r.by ? [r.by] : [])), ...whoHas(c)])].filter((x) => !Object.values(CATALOGUES).includes(x)); return n.length > 1 ? `${n[0]} \u2068+${localDigits(n.length - 1)}\u2069` : n[0] ?? ''; };
+    const nm = (c: Cover): Cap => (c.volume !== undefined ? { text: nameOf(c), sub: others(c) } : { text: nameOf(c), plus: whoHas(c).filter((n) => n !== (c.by ?? CATALOGUES[c.from])).length, sub: [partOf(c), speech(c), editionOf(c), c.note !== nameOf(c) ? c.note : ''].filter(Boolean).join(' · ') }); const own = (c: Cover): Cap => (c.volume === undefined ? nm(c) : { text: c.lang === UNKNOWN ? '' : speech(c), lang: c.lang === UNKNOWN ? undefined : c.lang, sub: others(c) }); const vols = cs.filter((c) => c.volume !== undefined), rest = cs.filter((c) => c.volume === undefined);
     const parts: HTMLElement[] = !cs.length ? [] : lang !== null ? [gridOf(cs, nm)] : [...byVolume(vols).map((p) => section(p.covers[0].kind === 'chapter' ? nameOf(p.covers[0]) : volumeName(p.volume!), p.covers, own, { 'data-volume': p.volume! })), ...(rest.length ? [vols.length ? section(t('mcOthers'), rest, nm) : gridOf(rest, nm)] : [])];
     const bare = busy && !vols.length; if (bare) { if (parts.length) parts[0] = h('div', { class: 'mc-grid' }, ...[...parts[0].children], ...[...skeleton(Math.max(3, cols * 3 - rest.length)).children].map((x) => { x.classList.add('mc-ghost'); return x as HTMLElement; })); else parts.push(skeleton(cols * 3)); }
-    if (!parts.length) parts.push(empty()); grid.replaceChildren(...parts); body.scrollTop = top; const ids = new Set(cs.map((c) => c.id)); for (const [id, k] of cards) if (!ids.has(id)) { hide(k); near.unobserve(k.el); cards.delete(id); }
+    if (!parts.length) parts.push(empty()); kept = keeping; for (const x of [...grid.children]) if (!parts.includes(x as HTMLElement)) x.remove(); patchKids(grid, parts); body.scrollTop = top; const ids = new Set(cs.map((c) => c.id)); for (const [id, k] of cards) if (!ids.has(id)) { hide(k); near.unobserve(k.el); cards.delete(id); }
     const n = pool().length; const nl = languages(pool(), first).length; const words = bare ? t('loading') : n ? covers(n) : ''; count.replaceChildren(h('bdi', null, title), ...(words ? [h('span', null, `\u00a0· ${words}`)] : [])); total.textContent = bare ? t('loading') : !n ? '' : nl > 1 ? t('mcInLangs', { covers: covers(n), langs: inLangs(nl) }) : covers(n);
     void probe(); wait.hidden = !busy && !probing; body.classList.toggle('mc-bare', !cs.length && !busy); part.hidden = busy || !failed.length || !cs.length; saveBtn.hidden = !set.covers.length || bare; marks(); if (pc) drawSide(); follow();
   }
@@ -231,7 +243,7 @@ export function openCovers(w: Work, o: { at?: string; title?: string; feed?: () 
   /** Save many: what is on the page, or one language's. */
   const openSave = (e: MouseEvent): void => {
     const sh = openSheet(t('mcSaveMany'), t('close'), { at: e, menu: true }); const row = (label: Node | string, cs: Cover[], act: string, ic: string): HTMLElement => h('button', { type: 'button', class: 'dest-row', 'data-act': act, onclick: () => { sh.close(); void saveCovers(w, title, cs, set.covers); } }, icon(ic), h('span', { class: 'grow' }, label), h('small', { class: 'mc-n' }, localDigits(cs.length)));
-    const all = pool(); sh.body.append(row(t('mcSaveShown'), list(), 'shown', 'download'), ...languages(all, first).filter((l) => l.lang !== lang).map((l) => row(h('bdi', { lang: l.lang }, langName(l.lang, short(l.lang))), all.filter((c) => c.lang === l.lang), `lang:${l.lang}`, 'images')));
+    const all = pool(); sh.body.append(row(t('mcSaveShown'), list(), 'shown', 'download'), ...languages(all, first).filter((l) => l.lang !== lang).map((l) => row(h('bdi', { lang: l.lang }, langName(l.lang, short(l.lang))), all.filter((c) => langsOf(c).includes(l.lang)), `lang:${l.lang}`, 'images')));
   };
 
   /* ---------- keys ---------- */

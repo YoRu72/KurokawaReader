@@ -269,6 +269,8 @@ struct Session {
     snap: Mutex<Snap>,
     /// Raised by every load and by stop: what is being waited for in an older one is given up.
     generation: AtomicU64,
+    /// Told to stop: a load that comes now waits for its end and starts a casting of its own.
+    ending: AtomicBool,
     done: AtomicBool,
 }
 
@@ -289,6 +291,9 @@ fn worker(se: Arc<Session>, server: serve::Server, rx: Receiver<Cmd>) {
     let mut quiet = Instant::now();
     // (What is being cast now, by its load's number: once a newer one was asked for, nothing more is said of this one.)
     let mine = std::cell::Cell::new(0u64);
+    // (A Chromecast's connection dropped while it played: where to go on from, and when that was last done.)
+    let mut redo: Option<(f64, Option<usize>)> = None;
+    let mut redone: Option<Instant> = None;
     let set = |f: &mut dyn FnMut(&mut Snap)| {
         let mut s = se.snap.lock().unwrap();
         if se.generation.load(Ordering::SeqCst) == mine.get() {
@@ -304,7 +309,7 @@ fn worker(se: Arc<Session>, server: serve::Server, rx: Receiver<Cmd>) {
             Err(RecvTimeoutError::Disconnected) => Some(Cmd::Stop),
         };
         let before = se.snap.lock().unwrap().clone();
-        let mut again: Option<(f64, Option<usize>, u64)> = None;
+        let mut again: Option<(f64, Option<usize>, u64)> = redo.take().map(|(at, sub)| (at, sub, mine.get()));
         match cmd {
             Some(Cmd::Stop) => {
                 if let Some(s) = screen.as_mut() {
@@ -380,6 +385,7 @@ fn worker(se: Arc<Session>, server: serve::Server, rx: Receiver<Cmd>) {
             _ => {}
         }
         if let Some((start, sub, generation)) = again {
+            server.shows(sub);
             set(&mut |x| {
                 x.state = "loading";
                 x.error = "";
@@ -400,16 +406,23 @@ fn worker(se: Arc<Session>, server: serve::Server, rx: Receiver<Cmd>) {
                 }
             };
             // (A lost Chromecast connection is opened again; a DLNA television has none.)
-            let r = match screen.take().map(Ok).unwrap_or_else(|| new_screen(&se.device)) {
-                Ok(mut s) => {
-                    let r = wait(0).and_then(|_| s.load(&media, start, sub, &mut wait));
-                    set(&mut |x| x.has_volume = s.has_volume());
-                    if r != Err(Fault::Lost) {
-                        screen = Some(s);
+            // (It hangs up on who says nothing, as while a torrent's first bytes were waited for: then once more, anew.)
+            let mut stale = screen.is_some() && se.device.kind == Kind::Chromecast;
+            let r = loop {
+                let r = match screen.take().map(Ok).unwrap_or_else(|| new_screen(&se.device)) {
+                    Ok(mut s) => {
+                        let r = wait(0).and_then(|_| s.load(&media, start, sub, &mut wait));
+                        set(&mut |x| x.has_volume = s.has_volume());
+                        if r != Err(Fault::Lost) {
+                            screen = Some(s);
+                        }
+                        r
                     }
-                    r
+                    Err(e) => Err(e),
+                };
+                if r != Err(Fault::Lost) || !std::mem::take(&mut stale) {
+                    break r;
                 }
-                Err(e) => Err(e),
             };
             fails = 0;
             idle = 0;
@@ -511,6 +524,13 @@ fn worker(se: Arc<Session>, server: serve::Server, rx: Receiver<Cmd>) {
                     }
                 }
             }
+            // (The connection dropped, not the television: it plays on. Joined again by itself, once in half a minute.)
+            Err(Fault::Lost) if se.device.kind == Kind::Chromecast && now != "paused" && redone.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) => {
+                redone = Some(Instant::now());
+                screen = None;
+                let x = se.snap.lock().unwrap();
+                redo = Some((place(&x), x.sub));
+            }
             Err(f) => {
                 fails += 1;
                 if f == Fault::Refused || fails >= if se.device.kind == Kind::Dlna { 4 } else { 1 } {
@@ -555,6 +575,7 @@ fn status(se: Option<&Arc<Session>>) -> J {
 }
 
 fn give_up(se: &Arc<Session>, wait: Duration) {
+    se.ending.store(true, Ordering::SeqCst);
     se.generation.fetch_add(1, Ordering::SeqCst);
     let _ = se.tx.lock().unwrap().send(Cmd::Stop);
     let end = Instant::now() + wait;
@@ -574,9 +595,11 @@ fn load(a: &J) -> Result<J, String> {
     let sub = a.get("sub").map(|x| x.number()).filter(|n| *n >= 0.0 && (*n as usize) < subs.len()).map(|n| n as usize);
     let mut g = NOW.lock().unwrap();
     let old = g.clone().filter(|s| !s.done.load(Ordering::SeqCst));
-    let same = old.as_ref().is_some_and(|s| s.device.id == device.id && s.device.host == device.host && s.device.av == device.av);
+    let one = old.as_ref().is_some_and(|s| s.device.id == device.id && s.device.host == device.host && s.device.av == device.av);
+    let same = one && old.as_ref().is_some_and(|s| !s.ending.load(Ordering::SeqCst));
     if let (Some(o), false) = (&old, same) {
-        give_up(o, Duration::from_secs(4));
+        // (The same television, being stopped just now: its «stop» must not come after the new video.)
+        give_up(o, Duration::from_secs(if one { 10 } else { 4 }));
     }
     let se = match old.filter(|_| same) {
         Some(s) => s,
@@ -584,7 +607,7 @@ fn load(a: &J) -> Result<J, String> {
             let here = net::toward(tv).ok_or("no-network")?;
             let server = serve::Server::open(here, token()?).map_err(|e| format!("no-network ({})", e))?;
             let (tx, rx) = channel();
-            let se = Arc::new(Session { n: COUNT.fetch_add(1, Ordering::SeqCst) + 1, device, tx: Mutex::new(tx), snap: Mutex::new(Snap { state: "loading", error: "", item: 0, pos: 0.0, dur: 0.0, volume: None, has_volume: false, sub: None, at: Instant::now(), tag: String::new() }), generation: AtomicU64::new(0), done: AtomicBool::new(false) });
+            let se = Arc::new(Session { n: COUNT.fetch_add(1, Ordering::SeqCst) + 1, device, tx: Mutex::new(tx), snap: Mutex::new(Snap { state: "loading", error: "", item: 0, pos: 0.0, dur: 0.0, volume: None, has_volume: false, sub: None, at: Instant::now(), tag: String::new() }), generation: AtomicU64::new(0), ending: AtomicBool::new(false), done: AtomicBool::new(false) });
             let s = se.clone();
             std::thread::Builder::new().name("kt-cast".into()).spawn(move || worker(s, server, rx)).map_err(|e| e.to_string())?;
             *g = Some(se.clone());

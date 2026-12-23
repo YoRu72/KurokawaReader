@@ -18,6 +18,7 @@ import { fold } from '../util/arNorm';
 import { hear } from '../nativeHear';
 import * as L from './vlib';
 import { readMem, writeMem, memoryMoved, memoriesMoved, memoryGone } from './vlibMem';
+import { canShareWifi, shareWifiItems } from '../downloads/wifishare';
 import type { Vid, Mem, LibPrefs } from './vlib';
 import type { PlItem } from '../video/playlists';
 
@@ -75,10 +76,10 @@ const follow = (vs: Vid[]): void => { followed = import('../player/followFile').
 
 /* ---------- playing (LIB-03: the whole folder as the queue, each address asked for only when it plays) ---------- */
 async function urlOf(path: string): Promise<string | null> { const { localFileUrl } = await import('../player/files'); return localFileUrl(path); }
-export async function playList(list: { path: string; name: string }[], i: number): Promise<void> {
+export async function playList(list: { path: string; name: string }[], i: number, startAt?: number): Promise<void> {
   const v = list[i]; if (!v) return; const url = await urlOf(v.path); if (!url) { toast(t('playerCantPlay'), 'error'); return; }
   const playlist = list.map((x, k) => ({ url: k === i ? url : `kt-local:${x.path}`, name: x.name, localPath: x.path }));
-  const { openPlayer } = await import('./player'); await openPlayer(url, v.name, { localPath: v.path, playlist });
+  const { openPlayer } = await import('./player'); await openPlayer(url, v.name, { localPath: v.path, playlist, ...(startAt ? { startAt } : {}) });
 }
 
 /* ---------- pictures (LIB-31): a cover beside the video, the frame chosen, the phone's or a computer's way ---------- */
@@ -281,6 +282,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
       ...(canJobs() ? [b('trash', t('delete'), () => deleteSheet(vs, leave))] : []),
       b('check', t('vlMarkAs'), () => markSheet(vs, () => { leave(); })),
       ...(plug()?.shareFile ? [b('share', t('share'), () => { leave(); void share(vs); })] : []),
+      ...(canShareWifi() ? [b('wifi', t('wifiShare'), () => { leave(); void shareWifiItems(vs); })] : []),
       b('info', t('details'), () => (one ? void mediaInfoSheet(one.path, one.name, one.size) : summarySheet(vs))),
       b('pin', t('vlPin'), () => { for (const v of vs) L.togglePin(v.path, viewKey, pr.pinsIsolate); leave(); }),
       ...(plug() ? [b('lock', t('vaultLock'), () => void toVault(vs.map((v) => v.path), leave))] : []),
@@ -316,6 +318,7 @@ function drawLib(body: HTMLElement, c: Ctx): void {
     if (mem[v.path]?.pos) top.tile('refresh', t('videosFromStart'), () => { const m = readMem(); if (m[v.path]) { m[v.path] = { ...m[v.path], pos: 0 }; writeMem(m); } void playList(inList, inList.indexOf(v)); });
     top.tile('list', t('plAddTo'), () => addToPlaylist([plItem(v)]));
     if (plug()?.shareFile) top.tile('share', t('share'), () => void share([v]));
+    if (canShareWifi()) top.tile('wifi', t('wifiShare'), () => void shareWifiItems([v]));
     marks.row('check', t('vlMarkAs'), () => markSheet([v], draw));
     marks.row('pin', pinOn ? t('vlUnpin') : t('vlPin'), () => { L.togglePin(v.path, viewKey, pr.pinsIsolate); draw(); });
     marks.row('grid', t('vlSelect'), () => { sel.clear(); choose(v.path, 'one'); });
@@ -330,7 +333,8 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   };
 
   search.addEventListener('input', debounce(() => { if (body.isConnected) draw(); }, 150));
-  c.offs.push(onBack(() => { if (!body.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
+  // (A phone's field goes with its words, in the one step of its button above.)
+  if (!c.top) c.offs.push(onBack(() => { if (!body.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
   draw();
 }
 let onChanged: (() => void) | null = null;

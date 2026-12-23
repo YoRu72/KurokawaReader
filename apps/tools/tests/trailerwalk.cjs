@@ -62,14 +62,14 @@ async function walk(br, base, lang) {
     // the add-on off: the page on YouTube
     {
       const { ctx, p } = await openPage(br, vp, lang, false);
-      await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.trailer-btn'); await p.click('.trailer-btn'); await p.waitForTimeout(600);
+      await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-more-btn'); await p.click('.tv-more-btn'); await p.click('.trailer-btn'); await p.waitForTimeout(600);
       const s = await tr(p);
       ok(`${tag}: the Video add-on off: «Trailer» opens the YouTube page, nothing downloaded`, s.opened.length === 1 && s.opened[0] === `https://www.youtube.com/watch?v=${YT}` && s.adds.length === 0 && !(await p.$('.kt-start')), s);
       await ctx.close();
     }
     const { ctx, p } = await openPage(br, vp, lang, true);
-    await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.trailer-btn'); await p.waitForTimeout(300);
-    await p.click('.trailer-btn'); await p.waitForSelector('.kt-start'); await p.waitForFunction(() => window.__tr.adds.length === 1);
+    await p.goto(`${base}#/tv/movie/tt3100007`); await p.waitForSelector('.tv-more-btn'); await p.waitForTimeout(300);
+    await p.click('.tv-more-btn'); await p.click('.trailer-btn'); await p.waitForSelector('.kt-start'); await p.waitForFunction(() => window.__tr.adds.length === 1);
     let s = await tr(p); const a1 = s.adds[0]?.args;
     ok(`${tag}: the player's screen at once, «${say.getting}…»`, (await startText(p))?.includes(say.getting), await startText(p));
     ok(`${tag}: one download of the trailer page into the app's cache folder`, s.adds.length === 1 && s.adds[0].url === `https://www.youtube.com/watch?v=${YT}` && /kurokawa-trailers$/.test(s.adds[0].dir ?? ''), s.adds);
@@ -90,14 +90,14 @@ async function walk(br, base, lang) {
     await shot(p, `trailer-failed-${vp.n}-${lang}`);
     await p.locator('.kt-problem button', { hasText: say.yt }).click(); await p.waitForTimeout(400);
     s = await tr(p);
-    ok(`${tag}: «${say.yt}» opens the page and leaves the screen`, s.opened.includes(`https://www.youtube.com/watch?v=${YT}`) && !(await p.$('.kt-start')) && !!(await p.$('.trailer-btn')), s.opened);
+    ok(`${tag}: «${say.yt}» opens the page and leaves the screen`, s.opened.includes(`https://www.youtube.com/watch?v=${YT}`) && !(await p.$('.kt-start')) && !!(await p.$('.tv-more-btn')), s.opened);
     // Back while it downloads
-    await p.click('.trailer-btn'); await p.waitForFunction(() => window.__tr.adds.length === 3); await p.waitForTimeout(200);
+    await p.click('.tv-more-btn'); await p.click('.trailer-btn'); await p.waitForFunction(() => window.__tr.adds.length === 3); await p.waitForTimeout(200);
     await p.click('.kt-start .kt-top button'); await p.waitForTimeout(400);
     s = await tr(p);
-    ok(`${tag}: Back while it downloads: the download removed, the page as it was`, s.removed.includes('tr3') && !(await p.$('.kt-start')) && !!(await p.$('.trailer-btn')), s.removed);
+    ok(`${tag}: Back while it downloads: the download removed, the page as it was`, s.removed.includes('tr3') && !(await p.$('.kt-start')) && !!(await p.$('.tv-more-btn')), s.removed);
     // one that finishes: the player takes over, kept
-    await p.click('.trailer-btn'); await p.waitForFunction(() => window.__tr.adds.length === 4);
+    await p.click('.tv-more-btn'); await p.click('.trailer-btn'); await p.waitForFunction(() => window.__tr.adds.length === 4);
     await emit(p, { id: 'tr4', state: 'done', done: 100, total: 100, files: [{ index: 0, path: `trailer-${YT}-720p.mp4`, size: 100, done: 100, priority: 1 }] });
     await p.waitForFunction(() => !document.querySelector('.kt-start'), null, { timeout: 8000 }).catch(() => undefined);
     const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('kt.trailers') || '{}'));
@@ -107,9 +107,9 @@ async function walk(br, base, lang) {
     ok(`${tag}: the player is titled «Trailer · Paper Lanterns», not the cache file's name; no «Download complete» card`, pv.text.includes('Paper Lanterns') && !pv.text.includes(`trailer-${YT}`) && !pv.card, pv);
     await shot(p, `trailer-playing-${vp.n}-${lang}`);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400); await p.evaluate(() => document.querySelectorAll('.player-view').forEach((e) => e.remove()));
-    await p.goto(`${base}#/tv/movie/tt3100007?again`); await p.waitForSelector('.trailer-btn'); await p.waitForTimeout(300);
+    await p.goto(`${base}#/tv/movie/tt3100007?again`); await p.waitForSelector('.tv-more-btn'); await p.waitForTimeout(300);
     const before = (await tr(p)).adds.length; await p.evaluate(() => { window.__tr.played = null; });
-    await p.click('.trailer-btn'); await p.waitForTimeout(1200);
+    await p.click('.tv-more-btn'); await p.click('.trailer-btn'); await p.waitForTimeout(1200);
     ok(`${tag}: a second «Trailer» downloads nothing (the kept file plays)`, (await tr(p)).adds.length === before && !(await p.$('.kt-problem')) && (await p.evaluate(() => window.__tr.played)) === `/tmp/kurokawa-trailers/trailer-${YT}-720p.mp4`, (await tr(p)).adds.length);
     ok(`${tag}: no native dialog`, p.dialogs === 0);
     // the trailers are not the user's downloads: not in the Downloads list
@@ -125,7 +125,7 @@ async function walk(br, base, lang) {
       const row = await r.evaluate((label) => { const r = [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label)); const b = r?.querySelector('button'); return r ? { btn: b?.textContent.trim(), h: Math.round(b?.getBoundingClientRect().height ?? 0) } : null; }, en ? 'Trailer size' : 'جودة الإعلان');
       ok(`${tag}: Settings has «Trailer size», 1080p as chosen`, !!row && /1080p/.test(row.btn ?? ''), row);
       if (SHOTS && row) { await r.evaluate((label) => [...document.querySelectorAll('.row, .field')].find((e) => e.textContent.includes(label))?.scrollIntoView({ block: 'center' }), en ? 'Trailer size' : 'جودة الإعلان'); await shot(r, `trailer-setting-${vp.n}-${lang}`); }
-      await r.goto(`${base}#/tv/movie/tt3100007`); await r.waitForSelector('.trailer-btn'); await r.waitForTimeout(300); await r.click('.trailer-btn');
+      await r.goto(`${base}#/tv/movie/tt3100007`); await r.waitForSelector('.tv-more-btn'); await r.waitForTimeout(300); await r.click('.tv-more-btn'); await r.click('.trailer-btn');
       await r.waitForFunction(() => window.__tr.adds.length === 1, null, { timeout: 5000 }).catch(() => undefined);
       const a = (await tr(r)).adds[0]?.args;
       ok(`${tag}: Trailer size 1080p: joined up to 1080, named trailer-${YT}-1080p`, /^res:1080,/.test(val(a, '-S') ?? '') && val(a, '-o') === `trailer-${YT}-1080p.%(ext)s`, a);
@@ -134,10 +134,10 @@ async function walk(br, base, lang) {
     // an anime's page: the trailer among the links, a button
     {
       const { ctx: c2, p: q } = await openPage(br, vp, lang, true);
-      await q.goto(`${base}#/anime/1001`); const chip = await q.waitForSelector('.trailer-chip', { timeout: 10000 }).catch(() => null);
+      await q.goto(`${base}#/anime/1001`); const chip = await q.waitForSelector('.tv-more-btn', { timeout: 10000 }).then(async () => { await q.waitForTimeout(500); await q.click('.tv-more-btn'); return q.waitForSelector('.trailer-btn', { timeout: 5000 }); }).catch(() => null);
       const info = chip ? await chip.evaluate((e) => ({ tag: e.tagName, h: Math.round(e.getBoundingClientRect().height), links: [...document.querySelectorAll('a.chip')].filter((a) => /youtube/.test(a.href)).length })) : null;
       ok(`${tag}: an anime's page: «Trailer» among the links is a button, no YouTube link left`, info?.tag === 'BUTTON' && info.links === 0, info);
-      if (chip) { await q.waitForTimeout(500); await q.evaluate(() => document.querySelector('.trailer-chip')?.scrollIntoView({ block: 'center' })); await shot(q, `trailer-anime-chip-${vp.n}-${lang}`); await q.click('.trailer-chip'); await q.waitForSelector('.kt-start'); await q.waitForFunction(() => window.__tr.adds.length === 1, null, { timeout: 5000 }).catch(() => undefined); const s2 = await tr(q); ok(`${tag}: …it starts the same download`, s2.adds.length === 1 && s2.adds[0].url === `https://www.youtube.com/watch?v=${YT}`, s2.adds); }
+      if (chip) { await q.waitForTimeout(500); await shot(q, `trailer-anime-chip-${vp.n}-${lang}`); await q.click('.trailer-btn'); await q.waitForSelector('.kt-start'); await q.waitForFunction(() => window.__tr.adds.length === 1, null, { timeout: 5000 }).catch(() => undefined); const s2 = await tr(q); ok(`${tag}: …it starts the same download`, s2.adds.length === 1 && s2.adds[0].url === `https://www.youtube.com/watch?v=${YT}`, s2.adds); }
       ok(`${tag}: no page error`, q.errs.length === 0 && p.errs.length === 0, [...q.errs, ...p.errs]);
       await c2.close();
     }

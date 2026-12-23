@@ -28,23 +28,37 @@ function fakeShell(fault) {
   const files = new Map(); const alive = new Set(); const seen = [];
   const st = { yt: null, olds: [], served: { version: '2025.11.20', mode: 'ok', badSum: false }, gdl: null, pack: null, probeBeside: false };
   const tasks = []; const pushTasks = () => emit('tasks', tasks);
+  const ran = new Set(); const limited = new Set();
   let pid = 100; let cancelFlag = false;
   const TOKEN = '0123456789abcdef0123456789abcdef';
   const lab = { base: 'http://127.0.0.1:9', dir: '/tmp/kt-selftest-vt-1', os: 'linux', gallery: true, version: '2025.11.20', packSha256: 'cafe', packSize: 1000 };
-  const fetchYt = async (first) => {
-    const s = st.served; seen.push('GET /yt/download/yt-dlp_linux ' + (first ? '' : '')); if (first) seen.push('GET /yt/download/yt-dlp_linux bytes=500-');
+  // (Versions side by side: the marks of the bad ones, the newest kept one older than the one that runs.)
+  const bad = new Set(); const older = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0; const takes = (v) => (!bad.has(v) || fault.takesBad) && (!st.yt || older(st.yt, v));
+  const backTo = () => st.olds.filter((v) => !bad.has(v) && older(v, st.yt)).sort((a, b) => (older(a, b) ? 1 : -1))[0] || null;
+  const goBack = () => { const o = backTo(); if (!o) throw new Error('nothing to roll back to'); bad.add(st.yt); st.yt = o; st.olds = st.olds.filter((v) => v !== o); return o; };
+  const fetchYt = async (first, served = st.served) => {
+    const s = served; seen.push('GET /yt/download/yt-dlp_linux ' + (first ? '' : '')); if (first) seen.push('GET /yt/download/yt-dlp_linux bytes=500-');
     for (let i = 1; i <= 3; i++) { emit('update', { pct: i * 33, got: i * 100, total: 300, what: 'yt-dlp' }); await sleep(2); }
     if (s.badSum) throw new Error('yt-dlp: checksum mismatch');
+    if (s.noSum) throw new Error('yt-dlp: no checksum in the release');
     const old = st.yt;
-    if (old) { st.olds.unshift(old); st.olds = st.olds.slice(0, 3); }
-    if (s.mode === 'broken' && !fault.keepBroken) { if (old) { st.olds.shift(); st.yt = old; throw new Error(`kt-video:rolledback:yt-dlp:${old}`); } st.yt = null; throw new Error('kt-video:broken:yt-dlp'); }
+    if (old && old !== s.version) { st.olds.unshift(old); st.olds = st.olds.slice(0, 3); }
+    if (s.mode === 'stale') st.stale = s.version;
+    if (s.mode === 'broken' && !fault.keepBroken) { bad.add(s.version); if (old) { st.olds.shift(); st.yt = old; throw new Error(`kt-video:rolledback:yt-dlp:${old}`); } st.yt = null; throw new Error('kt-video:broken:yt-dlp'); }
     st.yt = s.version;
   };
   const job = async (t) => {
     const set = (o) => { Object.assign(t, o); pushTasks(); };
     const url = t.source.url;
     if ((t.meta.args || []).includes('--exec')) return set({ state: 'failed', error: 'invalid options' });
+    // (The queue's own steps: a site that asked to slow down holds its videos; the app ended in the middle and opened again.)
+    const word = new URL(url).hostname.split('.')[0]; const once = (w) => word === w && !ran.has(w) && ran.add(w); const wait = () => new Promise((r) => { t.wake = r; });
+    const hold = async () => { set({ state: 'queued', retryWhy: 'limited', retryAt: Date.now() + 60000 }); await wait(); delete t.retryWhy; delete t.retryAt; };
+    if (once('limit')) { limited.add(word); await hold(); limited.delete(word); setTimeout(() => tasks.filter((x) => x !== t && x.retryWhy === 'limited').forEach((x) => x.wake()), 30); } else if (limited.has(word) && !fault.tryAll) await hold();
     set({ state: 'downloading' });
+    if (once('killed')) { const a = ++pid, b = ++pid; alive.add(a); alive.add(b); t.pids = [a, b]; files.set(t.dir + '/kt-fake-pids.txt', `${a} ${b}`); await wait(); delete t.meta.interrupted; set({ state: 'downloading' }); }
+    if (once('cutoff')) { set({ retryWhy: 'net', retryAt: Date.now() + 3000 }); await sleep(120); delete t.retryWhy; delete t.retryAt; }
+    if (st.yt && st.stale === st.yt) t.meta = { ...t.meta, wentBack: goBack() };
     if (/fail/.test(url)) { await sleep(5); return set({ state: 'failed', error: '[generic] Unsupported URL: ' + url }); }
     if (/slow/.test(url)) { const a = ++pid, b = ++pid; alive.add(a); alive.add(b); t.pids = [a, b]; files.set(t.dir + '/kt-fake-pids.txt', `${a} ${b}`); for (let i = 1; i < 400 && alive.has(a); i++) { set({ done: i * 1000, total: 1e8 }); await sleep(20); } return; }
     for (const [ph, fr] of [['info'], ['video', 40], ['audio'], ['merge'], ['embed']]) { t.meta = { ...t.meta, phase: ph, ...(fr ? { frag: 40, frags: fr } : {}) }; if (!fr) { delete t.meta.frag; delete t.meta.frags; } set({ done: 1, total: 120000 }); await sleep(5); }
@@ -60,7 +74,8 @@ function fakeShell(fault) {
     platform: 'desktop',
     onTasks: (cb) => { const off = sub('tasks')(cb); cb(JSON.parse(JSON.stringify(tasks))); return off; },
     onUpdateProgress: sub('update'), onPackProgress: sub('pack'), onFfmpegProgress: sub('ff'),
-    videoVersion: async () => ({ version: st.yt, ready: !!st.yt }),
+    videoVersion: async () => ({ version: st.yt, ready: !!st.yt, ...(st.yt ? { date: st.yt.split('.').slice(0, 3).join('-'), nightly: st.yt.split('.').length > 3, back: backTo(), channel: 'auto' } : {}) }),
+    configure: async (o) => { if (o.continueAfterKill && !fault.staysPaused) tasks.filter((t) => t.meta.interrupted).forEach((t) => t.wake()); },
     videoReady: async () => { if (!st.yt) await fetchYt(true); return { ok: true, version: st.yt }; },
     isVideoHost: async (u) => /youtube\.com|youtu\.be/.test(u),
     videoInfo: async (o) => { if (/fail/.test(o.url)) throw new Error('ERROR: [generic] Unsupported URL: ' + o.url); if (o.playlist) return { _type: 'playlist', title: 'Fake list', entries: [{ id: 'a' }, { id: 'b' }] };
@@ -68,13 +83,13 @@ function fakeShell(fault) {
     add: async (o) => { const t = { id: 'v' + (++pid), kind: 'video', engine: 'native', name: o.video.title, source: o.source, dir: o.dir, state: 'queued', done: 0, total: 0, files: [], meta: { kind: 'video', quality: o.video.label, args: o.video.args } }; tasks.push(t); pushTasks(); void job(t); return JSON.parse(JSON.stringify(t)); },
     list: async () => JSON.parse(JSON.stringify(tasks)),
     remove: async (id, del) => { const i = tasks.findIndex((t) => t.id === id); if (i < 0) return; const t = tasks[i]; t.state = 'removed'; if (t.pids) t.pids.forEach((p) => alive.delete(p)); tasks.splice(i, 1); if (del) for (const k of [...files.keys()]) if (t.files[0] ? k.startsWith(`${t.dir}/${t.files[0].path.replace(/\.\w+$/, '')}${fault.deletesAlike ? '' : '.'}`) : k.startsWith(t.dir + '/Fake video')) files.delete(k); pushTasks(); },
-    resume: async (id) => { const t = tasks.find((x) => x.id === id); t.meta = { ...t.meta, subsTrying: true }; pushTasks(); await sleep(5); files.set(`${t.dir}/${t.files[0].path.replace(/\.\w+$/, '')}.ar.vtt`, 'x'); t.meta = { ...t.meta }; delete t.meta.subsMissed; delete t.meta.subsTrying; pushTasks(); },
+    resume: async (id) => { const t = tasks.find((x) => x.id === id); if (t.state !== 'done') { t.wake(); return; } t.meta = { ...t.meta, subsTrying: true }; pushTasks(); await sleep(5); files.set(`${t.dir}/${t.files[0].path.replace(/\.\w+$/, '')}.ar.vtt`, 'x'); t.meta = { ...t.meta }; delete t.meta.subsMissed; delete t.meta.subsTrying; pushTasks(); },
     writeText: async (o) => { files.set(o.path, o.text); },
     pathInfo: async (p) => ({ exists: files.has(p), dir: false, size: (files.get(p) || '').length }),
     exists: async (ps) => ps.map((p) => files.has(p)),
-    videoUpdate: async () => { const tag = st.served.version; if (tag !== st.yt) await fetchYt(false); return { version: st.yt, latest: tag, updated: true }; },
+    videoUpdate: async (o) => { const tag = st.served.version; const n = st.nightly; const was = st.yt; if (takes(tag)) await fetchYt(false); else if (o && o.changed && n && takes(n.version)) await fetchYt(false, n); return { version: st.yt, latest: tag, updated: st.yt !== was }; },
     videoBinary: async () => ({ path: '/x/bin/yt-dlp', managed: true, olds: [...st.olds], min: '2025.11.12' }),
-    videoRollback: async () => { const o = st.olds.shift(); if (!o) throw new Error('nothing to roll back to'); st.yt = o; return { version: o }; },
+    videoRollback: async () => ({ version: goBack() }),
     galleryReady: async () => ({ ready: !!st.gdl, version: st.gdl }),
     galleryList: async (o) => { st.gdl = '1.30.2'; if (/fail/.test(o.url)) throw new Error("[gallery-dl][error] No suitable extractor found for '" + o.url + "'"); return { title: 'Fake gallery', items: [{ name: 'one.jpg' }, { name: '2.png', headers: { Referer: 'https://fake.test/' } }] }; },
     packStatus: async () => ({ ffmpeg: { version: st.pack, size: st.pack ? 1000 : 0 }, python: { version: null, size: 0 }, platform: 'linux', arch: 'x64' }),
@@ -115,7 +130,8 @@ function fakeShell(fault) {
     const o = args.o;
     switch (o.op) {
       case 'setup': return lab;
-      case 'serve': st.served = { version: o.version, mode: o.mode || 'ok', badSum: !!o.badSum }; return true;
+      case 'serve': st[o.nightly ? 'nightly' : 'served'] = { version: o.version, mode: o.mode || 'ok', badSum: !!o.badSum, noSum: !!o.noSum }; return true;
+      case 'reopen': for (const t of tasks) if (t.state === 'downloading' && t.pids) { t.pids.forEach((x) => alive.delete(x)); t.pids = null; t.state = 'paused'; t.meta = { ...t.meta, interrupted: true }; } pushTasks(); return true;
       case 'seen': return [...seen];
       case 'pids': { const t = files.get(o.file); if (!t) throw new Error('ENOENT'); return t.split(' ').map(Number); }
       case 'alive': return o.pids.map((p) => alive.has(p));
@@ -144,8 +160,8 @@ async function partOne() {
   const good = await runP5(lib, fakeShell({}));
   const bad = good.filter((r) => r.required && !r.ok);
   ok('every P5 check passes against a shell that behaves', bad.length === 0, bad);
-  ok('…and there are all of them (19)', good.length === 19, good.map((r) => r.name));
-  for (const [fault, name] of [['flatName', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['deletesAlike', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['keepBroken', 'yt-dlp: a broken newer release is rolled back at once'], ['childLives', 'ffmpeg: cancel ends its whole tree'], ['noResume', 'ffmpeg pack: a wrong checksum refused, a cancel, a resumed install'], ['anyToken', 'transcode stream: the bytes ffmpeg makes, x264 after the cards\' encoders fail']]) {
+  ok('…and there are all of them (25)', good.length === 25, good.map((r) => r.name));
+  for (const [fault, name] of [['flatName', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['deletesAlike', 'yt-dlp: a list\'s folder, a subtitle refused and asked for again, only its own files deleted'], ['keepBroken', 'yt-dlp: a broken newer release is rolled back at once'], ['takesBad', 'yt-dlp: a release marked bad is not taken again, one without a checksum refused'], ['tryAll', 'video queue: a site that asks to slow down is paused, others go on, one tried alone'], ['staysPaused', 'video queue: what ran when the app was ended goes on by itself, when the setting says so'], ['childLives', 'ffmpeg: cancel ends its whole tree'], ['noResume', 'ffmpeg pack: a wrong checksum refused, a cancel, a resumed install'], ['anyToken', 'transcode stream: the bytes ffmpeg makes, x264 after the cards\' encoders fail']]) {
     const r = await runP5(lib, fakeShell({ [fault]: true }));
     const failed = r.filter((x) => x.required && !x.ok).map((x) => x.name);
     ok(`a shell with «${fault}» fails «${name}»`, failed.includes(name), failed);
@@ -177,7 +193,7 @@ function pretendIpc() {
       case 'kt_http': return /KurokawaTools-packs\.json$/.test(a.o.url) ? { status: 200, headers: {}, body: JSON.stringify({ versions: { deno: '2.5.0' }, packs: { deno: { 'linux-x64': { file: 'KurokawaTools-pack-deno-linux-x64.gz', size: 4e7, sha256: 'ab'.repeat(32) } } } }) } : null;
       case 'kt_pack_install': if (a.o && a.o.name === 'deno') { emit('kt:packProgress', { name: 'deno', done: 4e7, total: 4e7 }); window.__deno = a.o.version; } return null;
       case 'kt_video_ready': return { ok: true, version };
-      case 'kt_video_version': return { version, ready: true };
+      case 'kt_video_version': return { version, ready: true, date: version.replace(/\./g, '-'), nightly: false, channel: 'auto', back: olds[0] || null };
       case 'kt_video_info': return JSON.stringify(window.__jsMissing && !window.__deno ? { ...raw, jsRuntime: 'missing' } : raw); // (text, as vtools.rs answers)
       case 'kt_is_video_host': return /youtube\.com/.test(a.u);
       case 'kt_video_binary': return { path: '/home/u/.local/share/kt/bin/yt-dlp', managed: true, olds, min: '2025.11.12' };
@@ -225,7 +241,7 @@ async function partTwo() {
     const ver = await p.waitForFunction(() => /2025\.12\.01/.test(document.querySelector('#video').innerText), null, { timeout: 5000 }).then(() => true, () => false);
     ok('Settings → Video shows the version (kt_video_version)', ver);
     const back = await p.waitForFunction(() => [...document.querySelectorAll('#video button')].find((b) => !b.hidden && /2025\.11\.20/.test(b.innerText)), null, { timeout: 5000 }).then(() => true, () => false);
-    ok('the rollback button names the kept version (kt_video_binary)', back);
+    ok('«Go back» names the kept version (kt_video_version)', back);
     if (back) {
       await p.evaluate(() => [...document.querySelectorAll('#video button')].find((b) => !b.hidden && /2025\.11\.20/.test(b.innerText)).click());
       const rolled = await p.waitForFunction(() => window.__calls.some((c) => c[0] === 'kt_video_rollback'), null, { timeout: 5000 }).then(() => true, () => false);

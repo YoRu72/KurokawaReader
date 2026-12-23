@@ -138,6 +138,11 @@ const ids = (xs) => xs.map((x) => x.id).join(',');
     ok('anime: Completed only — watching, again, paused, dropped, planned and unlisted stay', an('COMPLETED') && !['CURRENT', 'REPEATING', 'PAUSED', 'DROPPED', 'PLANNING', ''].some((s) => an(s)));
     put('kt.anime.library', { items: { 7: { status: 'COMPLETED', src: 'app' }, 8: { status: 'CURRENT', src: 'al' }, 9: { status: 'PLANNING', src: 'files' } } });
     ok('…the app\'s own list counts with no account, is the newest word with one, and says nothing of a title there for its files', an('', 7) && !an('COMPLETED', 8) && an('COMPLETED', 9) && !an('', 9));
+    { const d = H.animeDone(); const was = d({ id: 8 }); put('kt.anime.library', { items: { 7: { status: 'COMPLETED', src: 'app' }, 8: { status: 'COMPLETED', src: 'al' }, 9: { status: 'PLANNING', src: 'files' } } });
+      ok('…as the list stood when asked: a show finished after it is the next drawing\'s', !was && !d({ id: 8 }) && H.animeDone()({ id: 8 })); put('kt.anime.library', { items: { 7: { status: 'COMPLETED', src: 'app' }, 8: { status: 'CURRENT', src: 'al' }, 9: { status: 'PLANNING', src: 'files' } } }); }
+    // a tracking service's own suggestions (views/trackRails.ts)
+    put('kt.tv.seen', { tt1: now, 'tt4:1:1': now }); const sg = [{ imdb: 'tt1', name: 'a' }, { imdb: 'tt4', name: 'b' }, { anilist: 7, name: 'c' }];
+    ok('a service\'s suggestions without what was finished; one begun, and one with no IMDb id, stay', H.suggested(sg, H.leftOut('tv')).map((x) => x.name).join() === 'b,c');
     // the hero: what is left out never reaches it
     const U = await load('ui/homeHero.ts'); const done = H.animeDone(); const hs = [{ id: 7 }, { id: 11 }, { id: 8 }].filter((a) => !done(a));
     ok('the hero is picked from what is left', U.pickHeroItems([{ key: 'trending', items: hs }], { id: (a) => String(a.id), art: () => true, source: ['trending'] }).map((a) => a.id).join() === '11,8');
@@ -147,6 +152,12 @@ const ids = (xs) => xs.map((x) => x.id).join(',');
     ok('…and leaves with the next drawing', H.leftOut('tv')({ id: 'tt2' }));
     const e = { id: 21, entry: { status: 'CURRENT' } }; const a1 = H.leftOut('anime'); a1(e); e.entry = { status: 'COMPLETED' }; H.sameDrawing(); const a2 = H.leftOut('anime');
     ok('…an anime the same', !a2(e) && H.leftOut('anime')(e));
+    // (A page put back on the screen is told by one name, main.ts's; a page listening for another never hears it.)
+    {
+      const fs = require('node:fs'); const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.ts$/.test(f)); const sent = /app\.appendChild\(current\); window\.dispatchEvent\(new Event\('([^']+)'\)\)/.exec(fs.readFileSync(path.join(SRC, 'main.ts'), 'utf8'))?.[1];
+      const deaf = files.filter((f) => /addEventListener\('kt:(kept|shown|return|come)[^']*'/.test(fs.readFileSync(path.join(SRC, f), 'utf8').replaceAll(`'${sent}'`, "''")));
+      ok('a page come back to: one name, never Back\'s own, and heard by all who wait for it', !!sent && sent !== 'kt:back' && !deaf.length, [sent, deaf]);
+    }
     // a home put away under a page opened from it, and come back to
     {
       const was = globalThis.window; const bus = new EventTarget(); globalThis.window = bus; const body = { isConnected: true }; const back = () => bus.dispatchEvent(new Event('kt:returned')); let again = 0;

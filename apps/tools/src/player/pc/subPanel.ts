@@ -28,7 +28,7 @@ import { holdRepeat } from '../hold';
 
 export interface PanelRow { id: string; slot: Slot; name: string; lang?: string; fmt: string; external: boolean; imported: boolean; forced: boolean; sdh: boolean; isDefault: boolean; machine: boolean; synced: boolean; on: boolean; second: boolean; /** (REX) An added file: taken out of the list by its «×». */ removable?: boolean }
 export type SyncView = { phase: 'idle' } | { phase: 'working'; done: number; of: number; /** Not reading yet: more of the stream is to load first. */ wait?: boolean } | { phase: SyncPhase | 'refused' | 'slow'; by?: number; scaled?: boolean };
-export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; showKey?: string | null; series: boolean }
+export interface SearchAsk { title: string; /** The file's year (a film's). */ year?: number; anilistId?: number; imdbId?: string; season?: number; episode?: number; videoName?: string; /** What plays, for its fingerprint (subs/fileHash.ts). */ file?: import('../../subs/fileHash').HashFile; showKey?: string | null; series: boolean }
 export interface SubPanelHost {
   rows(): PanelRow[]; langName(code?: string): string;
   pick(slot: Slot | null): Promise<void>; second(slot: Slot | null): Promise<void>;
@@ -45,7 +45,7 @@ export interface SubPanelHost {
   addFile(): void; voice(): void; addPack(kind: 'folder' | 'archive'): void; hasShow(): Promise<boolean>;
   packRows(close: () => void): Promise<HTMLElement | null>; foundRows(close: () => void): HTMLElement | null; auto(): { state: 'none' | 'looking' | 'done' | 'failed'; n: number }; autoAgain(): void;
   canTranslate(): boolean; translate(target: string, keep: boolean, status: HTMLElement): void; exportSrt(): void;
-  searchAsk(): Promise<SearchAsk>; loadFiles(files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean>;
+  searchAsk(): Promise<SearchAsk>; /** `exact`: made for this very file — its times are not looked at again. */ loadFiles(files: { name: string; bytes: Uint8Array }[], lang?: string, exact?: boolean): Promise<boolean>;
   fontsLine(close: () => void): HTMLElement;
   /** «Pop out subtitles» (pc/subPop.ts): here (the computer's shell), open now, and the switch. */
   canPop(): boolean; popOpen(): boolean; togglePop(): Promise<boolean>;

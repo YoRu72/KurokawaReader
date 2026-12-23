@@ -1,0 +1,14 @@
+/* Settings → Notifications (src/views/notifyCard.ts) and the list of what was told (src/views/alertsManager.ts). */
+.nt-rows > .row.nt-no { background: var(--md-surface-container-high); border-radius: 14px; margin-inline: -8px; padding: 10px 8px; }
+.nt-rows > .hook-head:first-child { margin-top: 0; padding-top: 0; border-top: 0; } .nt-rows > .nt-no + .hook-head { margin-top: 8px; border-top: 0; }
+.nt-rows > .row { padding-block: 8px; }
+.nt-rows .nt-times { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 2px 0 12px; }
+.nt-rows .nt-time { display: inline-flex; align-items: center; gap: 10px; }
+.nt-rows .nt-time input { min-height: 40px; min-width: 112px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 12px; background: var(--md-surface-container-high); color: var(--md-on-surface); font: inherit; font-size: 15px; } html:not(.pc) .nt-rows .nt-time input { min-height: 48px; }
+.nt-rows .nt-look { display: grid; gap: 4px; margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--md-on-surface-variant); }
+.nt-rows .nt-tray { margin-top: 12px; }
+.alerts-sheet .nt-head { margin: 4px 0 6px; font-size: 14px; font-weight: 600; color: var(--md-on-surface-variant); } .alerts-sheet .alerts-list + .nt-head { margin-top: 18px; }
+.alerts-sheet .nt-item { display: grid; gap: 2px; min-width: 0; padding: 6px 0; } .alerts-sheet .nt-item .alert-open { width: 100%; }
+.alerts-sheet .nt-item .alert-poster.none svg { width: 22px; height: 22px; }
+.alerts-sheet .nt-item .nt-text { display: block; margin: 0; overflow-wrap: anywhere; line-height: 1.4; } .alerts-sheet .nt-item .nt-when { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--md-on-surface-dim); }
+.alerts-sheet .nt-acts { display: flex; flex-wrap: wrap; gap: 6px; padding-inline-start: 42px; } html:not(.pc) .alerts-sheet .nt-acts .btn { min-height: 48px; }

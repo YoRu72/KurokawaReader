@@ -81,6 +81,8 @@ pub fn stats(rid: usize) -> Result<Live, String> {
     Ok(Live {
         stats: Stats { state: if t.paused { "paused".into() } else { "live".into() }, have_metadata: true, progress_bytes: t.have, total_bytes: t.size, down_bps: if t.paused { 0 } else { 1000 }, up_bps: 0, peers: 1, finished: t.have >= t.size, ..Default::default() },
         file_done: Some(vec![t.have]),
+        fetched: t.have,
+        known: 1,
     })
 }
 pub fn pause(rid: usize) -> Result<bool, String> {
@@ -104,7 +106,7 @@ pub fn remove(rid: usize, _delete: bool) -> Result<(), String> {
 pub fn only_files(rid: usize, _only: &[usize]) -> Result<(), String> {
     m().2.get(&rid).map(|_| ()).ok_or_else(|| "gone".into())
 }
-pub fn read(rid: usize, file: usize, off: u64, len: usize, _timeout_ms: u64) -> Result<Vec<u8>, String> {
+pub fn read(rid: usize, file: usize, off: u64, len: usize, _timeout_ms: u64, _again: &mut dyn FnMut()) -> Result<Vec<u8>, String> {
     let g = m();
     let t = g.2.get(&rid).ok_or("gone")?;
     if file != 0 || off >= t.size {

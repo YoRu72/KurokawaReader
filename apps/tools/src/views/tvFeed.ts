@@ -14,6 +14,7 @@ import { tmdbPoster } from './tvTmdb';
 import { tvGenreName } from './tvDiscover';
 import * as lib from '../tv/library';
 import { pk } from '../library/profiles';
+import { netReason } from '../ui/netReason';
 
 /** What was watched or put in the watchlist before the key was given (or never opened since) taught to the taste — a few
  *  titles each visit, each once, so a long history does not spend the key's requests at once. */
@@ -36,7 +37,7 @@ const SESSION: Record<F.Bucket, string> = { morning: 'tmMorning', afternoon: 'tm
 export const langName = (code: string): string => { try { return new Intl.DisplayNames([getLang()], { type: 'language' }).of(code) ?? code; } catch { return code; } };
 /** Films and series of one query, one of each in turn, without what was voted down. */
 const both = (params: (k: T.TmdbKind) => Record<string, string>) => async (page: number): Promise<T.TmdbCard[]> => {
-  const [mv, tv] = await Promise.all((['movie', 'tv'] as const).map((k) => T.discover(k, params(k), page).catch(() => [] as T.TmdbCard[])));
+  let bad = 0; let why: unknown; const [mv, tv] = await Promise.all((['movie', 'tv'] as const).map((k) => T.discover(k, params(k), page).catch((e) => { bad++; why = e; return [] as T.TmdbCard[]; }))); if (bad === 2) throw why;
   const out: T.TmdbCard[] = []; for (let i = 0; i < Math.max(mv.length, tv.length); i++) { if (tv[i]) out.push(tv[i]); if (mv[i]) out.push(mv[i]); }
   return out;
 };
@@ -49,7 +50,7 @@ export function feedRows(live: () => boolean, done: (x: { id: string }) => boole
   const keep = (cs: T.TmdbCard[]) => F.rankByTaste(cs.filter(fits), a).slice(0, 20);
   const row = (title: string, ic: string, ask: (page: number) => Promise<T.TmdbCard[]>, key: string) => {
     const r = rail(title, ic); r.el.classList.add('tm-feed-row'); r.el.dataset.row = key; box.append(r.el);
-    r.reload = () => void wholeRow(ask, fits).then((cs) => { if (live()) r.fill(keep(cs).map((c) => tmdbPoster(c))); }).catch(() => { if (live()) r.el.hidden = true; });
+    r.reload = () => void wholeRow(ask, fits).then((cs) => { if (live()) r.fill(keep(cs).map((c) => tmdbPoster(c))); }).catch((e) => { if (!live()) return; if (/HTTP 401/.test(String((e as Error)?.message ?? e))) r.el.hidden = true; else r.fail(netReason(e), e); });
     r.reload(); asks.push(r.reload);
   };
   // (The queue's door: a wide button, first.)

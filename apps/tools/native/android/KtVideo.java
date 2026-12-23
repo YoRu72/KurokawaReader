@@ -10,6 +10,8 @@ import com.yausername.youtubedl_android.YoutubeDLResponse;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -42,26 +44,81 @@ final class KtVideo {
     private static File stamp(Context ctx) { return new File(home(ctx), "yt-dlp.checked"); }
     /** Held (read) by every run: Python opens the file again and again as it imports, so it may not change meanwhile. */
     private static final java.util.concurrent.locks.ReentrantReadWriteLock use = new java.util.concurrent.locks.ReentrantReadWriteLock();
+    /** The versions here and which of them runs (KtYtdlpKeep): the one in use at bin(), the others beside it by their names. */
+    private static File keepDir(Context ctx) { return new File(home(ctx), "yt-dlp.keep"); }
+    private static File keepFile(Context ctx) { return new File(home(ctx), "yt-dlp.state"); }
+    private static KtYtdlpKeep keep; private static String keepOf = "";
+    private static final Object KEEP = new Object();
+    /** «auto», «stable» or «nightly» (Settings → Video, kept by the engine's configure). */
+    static volatile String channel = "auto";
+    private static KtYtdlpKeep keep(Context ctx) { synchronized (KEEP) {
+        String at = keepFile(ctx).getPath(); if (keep == null || !keepOf.equals(at)) { keep = KtYtdlpKeep.read(keepFile(ctx)); keepOf = at; }
+        // (The first time: the one here did its work until today.)
+        if (keep.current.isEmpty()) { String have = KtYtdlp.versionOf(bin(ctx)); if (have != null && !keep.bad.contains(have)) { keep.current = have; if (keep.good.isEmpty()) keep.good = have; } }
+        return keep; } }
+    private static List<String> here(Context ctx) { List<String> l = new ArrayList<>(); String[] ns = keepDir(ctx).list(); if (ns != null) for (String n : ns) if (KtYtdlpKeep.isVersion(n)) l.add(n); String h = KtYtdlp.versionOf(bin(ctx)); if (h != null && !l.contains(h)) l.add(h); return l; }
     /** yt-dlp in place: the APK carries only a placeholder of it (see overlay.mjs), which youtubedl-android unpacks the
      *  first time; the real one is the Python pack's when that is newer than the one here (an app updated from an older
      *  version kept one that no longer runs), else — none, or one too old for youtubedl-android's own flags — the newest. */
     private static void ensureYtdlp(Context ctx) throws Exception {
-        File y = bin(ctx); String have = KtYtdlp.versionOf(y); File fromPack = new File(KtPacks.dir(ctx, "python"), "yt-dlp"); String pack = KtYtdlp.versionOf(fromPack);
-        if (pack != null && (have == null || KtYtdlp.older(have, pack))) { KtYtdlp.copy(fromPack, y); have = pack; }
+        File y = bin(ctx); String have = KtYtdlp.versionOf(y); File fromPack = new File(KtPacks.dir(ctx, "python"), "yt-dlp"); String pack = KtYtdlp.versionOf(fromPack); KtYtdlpKeep k = keep(ctx);
+        // (None in place — the app ended while one was being put there —: the one in use, or the last good one, from beside it.)
+        if (have == null) for (String v : new String[] { k.current, k.good }) { File f = new File(keepDir(ctx), v); if (!v.isEmpty() && KtYtdlp.versionOf(f) != null) { KtYtdlp.copy(f, y); have = KtYtdlp.versionOf(y); break; } }
+        if (pack != null && !k.bad.contains(pack)) {
+            if (have == null) { KtYtdlp.copy(fromPack, y); synchronized (KEEP) { k.placed(pack); k.write(keepFile(ctx)); } }
+            else if (KtYtdlp.older(have, pack) && !next(ctx).isFile()) KtYtdlp.copy(fromPack, next(ctx));   // (tried first, the one here kept)
+        }
         swapIn(ctx); have = KtYtdlp.versionOf(y);
         if (have != null && !KtYtdlp.older(have, KtYtdlp.OLDEST)) return;
-        fetch(ctx); if (KtYtdlp.versionOf(y) == null) throw new IllegalStateException("pack:python");
+        fetch(ctx, false); if (KtYtdlp.versionOf(y) == null) throw new IllegalStateException("pack:python");
     }
+    /** The yt-dlp file brought to what the state says, when no run holds it: one fetched meanwhile — started once first, and
+     *  taken away again when it does not —, or the one gone back to. */
     private static void swapIn(Context ctx) {
-        File n = next(ctx); if (!n.isFile() || !use.writeLock().tryLock()) return;
-        try { String v = KtYtdlp.versionOf(n), have = KtYtdlp.versionOf(bin(ctx)); if (v == null || (have != null && !KtYtdlp.older(have, v))) { n.delete(); return; } bin(ctx).getParentFile().mkdirs(); if (!n.renameTo(bin(ctx))) Log.w(TAG, "the new yt-dlp could not be put in place"); }
-        finally { use.writeLock().unlock(); }
+        KtYtdlpKeep k = keep(ctx); File n = next(ctx), aside = new File(keepDir(ctx), k.current); boolean fresh = n.isFile();
+        if (!fresh && (k.current.isEmpty() || k.current.equals(KtYtdlp.versionOf(bin(ctx))) || !aside.isFile())) return;
+        if (!use.writeLock().tryLock()) return;
+        try {
+            String have = KtYtdlp.versionOf(bin(ctx)), v = KtYtdlp.versionOf(fresh ? n : aside);
+            if (fresh && (v == null || k.bad.contains(v) || v.equals(have) || have != null && !KtYtdlp.older(have, v) && !("stable".equals(channel) && KtYtdlpKeep.isNightly(have)))) { n.delete(); return; }
+            if (v == null) { aside.delete(); return; }
+            place(ctx, fresh ? n : aside, v, have, fresh);
+        } finally { use.writeLock().unlock(); }
     }
-    /** The newest release looked for now → the version that runs next. Throws when it could not be looked for. */
-    private static String fetch(Context ctx) throws java.io.IOException {
-        File st = stamp(ctx);
-        try { String v = KtYtdlp.fetchNewer(bin(ctx), next(ctx), net); touch(st, System.currentTimeMillis()); swapIn(ctx); return v != null ? v : KtYtdlp.versionOf(bin(ctx)); }
-        catch (java.io.IOException e) { touch(st, System.currentTimeMillis() - CHECK_MS + 3600_000L); throw e; }   // (looked for again in an hour, not before every look)
+    /** `from` put in the place of `have`, which is kept beside it; `test`: asked its version, and `have` back when it does not answer. */
+    private static void place(Context ctx, File from, String v, String have, boolean test) {
+        File y = bin(ctx), old = have == null ? null : new File(keepDir(ctx), have); KtYtdlpKeep k = keep(ctx);
+        y.getParentFile().mkdirs(); keepDir(ctx).mkdirs();
+        if (old != null && !y.renameTo(old)) { Log.w(TAG, "yt-dlp " + have + " could not be put aside"); return; }
+        if (!from.renameTo(y)) { Log.w(TAG, "yt-dlp " + v + " could not be put in place"); if (old != null) old.renameTo(y); return; }
+        if (test && !starts()) {
+            // (The one before must start, else it is the phone — no room, no memory — and not the new one.)
+            y.delete(); boolean back = old != null && old.renameTo(y), fault = back && starts();
+            synchronized (KEEP) { if (fault) k.broken(v); k.write(keepFile(ctx)); }
+            Log.w(TAG, "yt-dlp " + v + " does not start" + (fault ? "" : ", nor does the one before")); return;
+        }
+        synchronized (KEEP) { if (!v.equals(k.current)) k.placed(v); k.write(keepFile(ctx)); for (String x : k.sweep(here(ctx))) new File(keepDir(ctx), x).delete(); }
+    }
+    static long START_TIMEOUT_MS = 45_000;
+    /** Whether the yt-dlp in place answers `--version` (asked twice: a phone short of memory ends a process too). */
+    private static boolean starts() {
+        for (int i = 0; i < 2; i++) {
+            final String pid = "start-" + infoSeq.incrementAndGet(); java.util.concurrent.Future<YoutubeDLResponse> f = infoRun.submit(() -> { YoutubeDLRequest r = requestWithoutUrl(); if (r == null) r = new YoutubeDLRequest("https://localhost/"); r.addOption("--version"); return YoutubeDL.getInstance().execute(r, pid, null); });
+            try { YoutubeDLResponse a = f.get(START_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS); if (a.getExitCode() == 0 && a.getOut() != null && !a.getOut().trim().isEmpty()) return true; }
+            catch (Exception e) { try { YoutubeDL.getInstance().destroyProcessById(pid); } catch (Throwable ignored) {} f.cancel(true); Log.w(TAG, "yt-dlp --version: " + e); if (e instanceof InterruptedException) { Thread.currentThread().interrupt(); return false; } }
+        }
+        return false;
+    }
+    /** The release to run looked for now → the version that runs next. Throws when it could not be looked for, or did not start. */
+    private static String fetch(Context ctx, boolean changed) throws java.io.IOException {
+        File st = stamp(ctx); KtYtdlpKeep k = keep(ctx);
+        try {
+            String v = KtYtdlp.fetchNewer(bin(ctx), next(ctx), net, k, channel, changed); touch(st, System.currentTimeMillis()); swapIn(ctx);
+            // (Looked at once no other download is just putting it in place.)
+            String have; boolean waits; use.readLock().lock(); try { have = KtYtdlp.versionOf(bin(ctx)); waits = next(ctx).isFile(); } finally { use.readLock().unlock(); }
+            if (v != null && !v.equals(have) && !waits) throw new java.io.IOException(!k.bad.contains(v) ? "kt-video:nostart:yt-dlp" : have == null ? "kt-video:broken:yt-dlp" : "kt-video:rolledback:yt-dlp:" + have);
+            return v != null ? v : have;   // (still waiting beside the old one while a run holds that: put in place before the next)
+        } catch (java.io.IOException e) { if (!String.valueOf(e.getMessage()).startsWith("kt-video:")) touch(st, System.currentTimeMillis() - CHECK_MS + 3600_000L); throw e; }   // (looked for again in an hour, not before every look)
     }
     private static void touch(File f, long at) { try { f.getParentFile().mkdirs(); f.createNewFile(); f.setLastModified(at); } catch (java.io.IOException ignored) {} }
     static final long CHECK_MS = 24 * 3600_000L;
@@ -73,12 +130,25 @@ final class KtVideo {
     static void fresh(Context ctx) {
         File st = stamp(ctx); long now = System.currentTimeMillis(); if (st.isFile() && now - st.lastModified() < CHECK_MS && st.lastModified() <= now) return;
         String have = KtYtdlp.versionOf(bin(ctx)); if (!checking.compareAndSet(false, true)) return;
-        Runnable look = () -> { try { fetch(ctx); } catch (Throwable e) { Log.w(TAG, "yt-dlp not checked: " + e); } finally { checking.set(false); } };
+        Runnable look = () -> { try { fetch(ctx, false); } catch (Throwable e) { Log.w(TAG, "yt-dlp not checked: " + e); } finally { checking.set(false); } };
         Thread t = new Thread(look, "kt-ytdlp-check"); t.setDaemon(true); t.start();
         if (have == null || KtYtdlp.ageDays(have, now) > 30) try { t.join(FRESH_WAIT_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
     /** «Update yt-dlp»: the version that runs from now on; throws with the reason when the release could not be read. */
-    static String update(Context ctx) throws Exception { init(ctx); return fetch(ctx); }
+    static String update(Context ctx) throws Exception { return update(ctx, false); }
+    /** `changed`: a page or a download failed the way it does when the site has changed — a nightly is taken when stable has nothing newer. */
+    static String update(Context ctx, boolean changed) throws Exception { init(ctx); return fetch(ctx, changed); }
+    /** «Go back»: the version before the one in use, which is marked bad so that no update brings it again → the version that runs. */
+    static String goBack(Context ctx) throws Exception {
+        init(ctx); KtYtdlpKeep k = keep(ctx); String to; synchronized (KEEP) { to = k.goBack(here(ctx)); if (to != null) k.write(keepFile(ctx)); }
+        if (to == null) throw new Exception("nothing to roll back to"); swapIn(ctx); return to;   // (a download under way keeps the old one until it ends)
+    }
+    /** What Settings shows: { version, date, nightly, channel, checked, back (the version «Go back» goes to), bad }. */
+    static JSONObject status(Context ctx) throws org.json.JSONException {
+        String v = version(ctx); JSONObject o = new JSONObject(); o.put("version", v == null ? JSONObject.NULL : v); o.put("ready", v != null); if (v == null) return o;
+        KtYtdlpKeep k = keep(ctx); String d = KtYtdlpKeep.dateOf(v), back = k.backTo(here(ctx)); if (d != null) o.put("date", d); o.put("nightly", KtYtdlpKeep.isNightly(v)); o.put("channel", channel);
+        if (stamp(ctx).isFile()) o.put("checked", stamp(ctx).lastModified()); if (back != null) o.put("back", back); o.put("bad", new org.json.JSONArray(k.bad)); return o;
+    }
     static String version(Context ctx) { try { init(ctx); return KtYtdlp.versionOf(bin(ctx)); } catch (Throwable e) { return null; } }
     /** The yt-dlp each download last ran with: of several that fail together the first brings the newer one, and the others
      *  — their failure was the old one's — must see that it changed too. */
@@ -179,49 +249,70 @@ final class KtVideo {
     /** Runs one download; blocks until it ends; `id` lets it be cancelled with cancel(). Throws on failure. */
     /** The exact arguments of the last attempt, by download id (shown as «the command», taken as the start of «edit and try again»). */
     static final java.util.Map<String, java.util.List<String>> lastCommand = new java.util.concurrent.ConcurrentHashMap<>();
-    /** What is tried when a run fails the way another way mends: the site limiting requests or a connection cut — once
-     *  more, slower; a fault after the download (ffmpeg, a cover, tags) — the plainest format with nothing embedded.
-     *  (No YouTube «player client» is forced: which one works changes by the month and yt-dlp's own choice follows it,
-     *  the ones once named here answer 403 now. No --impersonate either: this Python has no curl_cffi for it.) */
-    static final String[][] LADDER = {
-        { },                                                                  // as asked
-        { "--retry-sleep", "exp=1:30", "--sleep-requests", "1" },             // a 429, a 5xx, a cut connection
-        { "-f", "b/bv*+ba", "--no-embed-metadata", "--no-embed-thumbnail" },  // a fault after the download
-    };
-    static int stepFor(String err, int step) {
-        String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT);
-        if (e.contains("postprocess") || e.contains("ffmpeg") || e.contains("merging") || e.contains("embed")) return 2;
-        if (e.contains("429") || e.contains("too many requests") || e.contains("http error 5") || e.contains("timed out") || e.contains("connection reset") || e.contains("incomplete")) return 1;
-        return -1;   // (not a fault another way mends: a private video, a missing file, a wrong address)
-    }
-    static File run(Context ctx, String id, String url, File dir, JSONObject meta, Progress pr) throws Exception {
+    /** A failure this run could not mend by itself: what the engine does about it — «wait» for the network, «pause» the
+     *  site, «disk» (pause everything), or «stop» (told as it is) — see KtVideoNext. */
+    static final class Halt extends Exception { final String step; Halt(String step, Exception e) { super(e.getMessage(), e); this.step = step; } }
+    /** The speed one video may take, bytes a second (0: no limit): the videos' own setting, and the limit over all downloads. */
+    static volatile long limit = 0, limitAll = 0;
+    static long limitNow() { long a = limit, b = limitAll; return a <= 0 ? Math.max(0, b) : b <= 0 ? a : Math.min(a, b); }
+    /** What was tried for a download, kept with it: a fault met again after a pause is not begun from nothing. (No YouTube
+     *  «player client» is ever forced: which one works changes by the month and yt-dlp's own choice follows it. No
+     *  --impersonate either: this Python has no curl_cffi for it.) */
+    static KtVideoNext.Tried tried(JSONObject meta) { return KtVideoNext.Tried.of(meta == null ? "" : meta.optString("tried", "")); }
+    static void putTried(JSONObject meta, KtVideoNext.Tried t) { if (meta != null) try { String s = t.text(); if (s.isEmpty()) meta.remove("tried"); else meta.put("tried", s); } catch (Exception ignored) {} }
+    /** The person asks again: everything may be tried anew. */
+    static void forgetTried(JSONObject meta) { if (meta != null) for (String k : new String[] { "tried", "stepArgs", "healed", "wentBack", "noInfo" }) meta.remove(k); }
+    static File run(Context ctx, String id, String url, File dir, JSONObject meta0, Progress pr) throws Exception {
         init(ctx); fresh(ctx);
-        Exception first = null; int step = meta != null && meta.has("ladderStep") ? meta.optInt("ladderStep", 0) : 0;
-        for (int attempt = 0; attempt < LADDER.length; attempt++) {
-            try { File out = runOnce(ctx, id, url, dir, meta, pr, step); if (out != null && meta != null && meta.has("bilingual")) { try { bilingual(out, meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } } return out; }
-            catch (Exception e) {
+        final JSONObject meta = meta0 == null ? new JSONObject() : meta0; KtVideoNext.Tried t = tried(meta); Exception first = null; boolean trial = false;
+        try { for (;;) {
+            try {
+                File out = runOnce(ctx, id, url, dir, meta, pr);
+                String v = ranWith.get(id); synchronized (KEEP) { KtYtdlpKeep k = keep(ctx); if (trial) k.verdict(true); else if (v != null) k.works(v); k.write(keepFile(ctx)); } trial = false;
+                if (t.plain) meta.put("extrasMissed", true);
+                if (out != null && meta.has("bilingual")) { try { bilingual(out, meta.optString("bilingual")); } catch (Throwable e) { Log.w(TAG, "bilingual", e); } }
+                return out;
+            } catch (Exception e) {
                 if (cancelled(id)) throw e;
-                // (The page read before could not be used — its addresses expired, or it was refused —: read again, once, at once.)
-                if (meta != null && meta.optBoolean("infoUsed", false) && !meta.optBoolean("noInfo", false)) { try { meta.put("noInfo", true); } catch (Exception ignored) {} attempt--; continue; }
+                String err = String.valueOf(e.getMessage()), kind = KtVideoNext.kind(err), ran = ranWith.get(id); if (ran == null) ran = String.valueOf(KtYtdlp.versionOf(bin(ctx)));
                 if (first == null) first = e;   // (what is told in the end: the run as asked, not the last thing tried)
-                // (A site that changed: most «it stopped working» is an old yt-dlp. A newer one looked for once a
-                // download, and with one, tried again once, at the same step.)
-                if (healable(e.getMessage()) && meta != null && !meta.optBoolean("healTried", false)) {
-                    try { meta.put("healTried", true); } catch (Exception ignored) {}
-                    String before = ranWith.get(id); if (before == null) before = version(ctx); pr.on(0, 0, 0, null, "yt-dlp update"); String after = null;
-                    try { after = update(ctx); } catch (Exception up) { Log.w(TAG, "yt-dlp not updated: " + up); }
-                    boolean newer = after != null && !after.equals(before) && swapped(ctx, before, id);
+                for (boolean again = false; !again; ) {
+                    t.saved = meta.optBoolean("infoUsed", false) && !meta.optBoolean("noInfo", false); synchronized (KEEP) { t.canBack = keep(ctx).canBack(); }
+                    String step = KtVideoNext.next(kind, t); again = true;
+                    switch (step) {
+                        // (The page read before could not be used — its addresses expired, or it was refused —, or a fresh one's did: read again.)
+                        case "read": meta.put("noInfo", true); t.read = true; break;
+                        case "update": {
+                            t.update = true; pr.on(0, 0, 0, null, "yt-dlp update"); String after = KtYtdlp.versionOf(bin(ctx));
+                            // (Another download brought the newer one while this one still ran with the old: that is the update.)
+                            if (after == null || !KtYtdlp.older(ran, after)) try { after = update(ctx, kind.equals("changed")); } catch (Exception up) { after = null; Log.w(TAG, "yt-dlp not updated: " + up); }
+                            if (after != null && !after.equals(ran) && swapped(ctx, ran, id)) { meta.put("healed", after); first = null; } else again = false;
+                            break;
+                        }
+                        case "back": {
+                            t.back = true; String to; synchronized (KEEP) { KtYtdlpKeep k = keep(ctx); to = kind.equals("engine") ? k.broken(ran) : k.suspect(); k.write(keepFile(ctx)); } trial = !kind.equals("engine");
+                            if (to != null && !to.isEmpty() && swapped(ctx, ran, id)) { meta.put("wentBack", to); first = null; } else again = false;
+                            break;
+                        }
+                        case "slower": t.slower = true; steps(meta, step, err); break;
+                        case "short": t.shorter = true; steps(meta, step, err); break;
+                        case "plain": t.plain = true; steps(meta, step, err); break;
+                        default: {
+                            // (The extras failed twice, but the video itself is whole: kept.)
+                            File there = kind.equals("after") ? whole(dir, id) : null; if (there != null) { meta.put("extrasMissed", true); return there; }
+                            boolean plain = step.equals("stop") && !kind.equals("person") && !kind.equals("never"); throw new Halt(step, plain ? first : e);
+                        }
+                    }
                     if (cancelled(id)) throw e;
-                    if (newer) { try { meta.put("healed", after); } catch (Exception ignored) {} first = null; attempt--; continue; }
+                    putTried(meta, t); if (again && !step.equals("update") && !step.equals("back")) pr.on(0, 0, 0, null, "retry: " + step);
                 }
-                int next = stepFor(e.getMessage(), step); if (next <= step) throw first;
-                step = next; pr.on(0, 0, 0, null, "retry: " + String.join(" ", LADDER[step]));
             }
-        }
-        throw first;
+        } } finally { if (trial) synchronized (KEEP) { KtYtdlpKeep k = keep(ctx); k.verdict(false); k.write(keepFile(ctx)); } }
     }
-    /** kt-core videotools.rs healable: a failure a newer yt-dlp often mends. */
-    static boolean healable(String err) { String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT); for (String k : new String[] { "unable to extract", "failed to extract", "failed to parse", "nsig extraction failed", "player response", "please report this issue", "update yt-dlp", "yt-dlp -u", "signature solving failed", "n challenge solving failed", "http error 403", "requested format is not available", "only images are available", "needs to be reloaded", "no such option" }) if (e.contains(k)) return true; return false; }
+    private static void steps(JSONObject meta, String step, String err) throws org.json.JSONException { meta.put("stepArgs", (meta.optString("stepArgs", "") + " " + String.join(" ", KtVideoNext.stepArgs(step, err))).trim()); }
+    /** The file each run was writing, by download id: the joined one, once yt-dlp has named it. */
+    private static final java.util.Map<String, String> wrote = new java.util.concurrent.ConcurrentHashMap<>();
+    private static File whole(File dir, String id) { String w = wrote.get(id); if (w == null || !w.equals(KtVideoFiles.streamBase(w))) return null; File f = new File(w); return f.isFile() && f.length() > 0 && !new File(w + ".part").exists() ? f : null; }
     /** A request with no address of its own (the page read before given with --load-info-json); null when this
      *  youtubedl-android has no such constructor — the download then asks the site again, as before. */
     private static YoutubeDLRequest requestWithoutUrl() { try { return YoutubeDLRequest.class.getConstructor(java.util.List.class).newInstance(new java.util.ArrayList<String>()); } catch (Throwable e) { return null; } }
@@ -250,7 +341,9 @@ final class KtVideo {
     private static long ms(String t) { String[] p = t.replace('.', ',').split("[:,]"); long h = Long.parseLong(p[0]), m = Long.parseLong(p[1]), s = Long.parseLong(p[2]); String f = p.length > 3 ? p[3] : "0"; while (f.length() < 3) f += "0"; return ((h * 60 + m) * 60 + s) * 1000 + Long.parseLong(f.substring(0, 3)); }
     private static final java.util.Set<String> stopped = java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private static boolean cancelled(String id) { return stopped.remove(id); }
-    private static File runOnce(Context ctx, String id, String url, File dir, JSONObject meta, Progress pr, int step) throws Exception {
+    /** Before a run: a stop asked while none was under way is forgotten (it would end the next at its first fault). */
+    static boolean begin(String id) { stopped.remove(id); return true; }
+    private static File runOnce(Context ctx, String id, String url, File dir, JSONObject meta, Progress pr) throws Exception {
         boolean audioOnly = meta != null && meta.optBoolean("audioOnly", false); String format = meta != null ? meta.optString("format", "") : ""; String container = meta != null ? meta.optString("container", "") : "";
         int idx = meta != null ? meta.optInt("playlistIndex", 0) : 0;
         // (The page read moments ago for the chooser, when still fresh: the site is not asked again.)
@@ -292,8 +385,10 @@ final class KtVideo {
         String sbMode = meta != null ? meta.optString("sponsorMode", meta.optBoolean("sponsorblock", false) ? "remove" : "off") : "off"; String sbCats = meta != null ? meta.optString("sponsorCats", "sponsor") : "sponsor"; if (sbCats.isEmpty()) sbCats = "sponsor";
         if ("remove".equals(sbMode)) r.addOption("--sponsorblock-remove", sbCats); else if ("mark".equals(sbMode)) { r.addOption("--sponsorblock-mark", sbCats); r.addOption("--embed-chapters"); }
         }
-        // The step of the ladder, then the reader's own arguments («edit and try again»: whole words, split on spaces, quotes kept together).
-        { String[] st = LADDER[step]; for (int i = 0; i < st.length; i++) { if (st[i].startsWith("-") && i + 1 < st.length && !st[i + 1].startsWith("-")) r.addOption(st[i], st[++i]); else r.addOption(st[i]); } }
+        // (The speed allowed: with it one piece at a time — each piece's connection would take the whole of it.)
+        { long lim = limitNow(); if (lim > 0) { r.addOption("--limit-rate", String.valueOf(lim)); r.addOption("-N", "1"); } }
+        // What another try adds (KtVideoNext.stepArgs), then the reader's own arguments («edit and try again»: whole words, split on spaces, quotes kept together).
+        { String more = meta != null ? meta.optString("stepArgs", "") : ""; if (!more.isEmpty()) { String[] st = more.split(" "); for (int i = 0; i < st.length; i++) { if (st[i].startsWith("-") && i + 1 < st.length && !st[i + 1].startsWith("-")) r.addOption(st[i], st[++i]); else r.addOption(st[i]); } } }
         String extra = meta != null ? meta.optString("extraArgs", "") : "";
         if (!extra.isEmpty()) { java.util.List<String> xs = splitArgs(extra); for (int i = 0; i < xs.size(); i++) { String a = xs.get(i); if (a.startsWith("-") && i + 1 < xs.size() && !xs.get(i + 1).startsWith("-")) { r.addOption(a, xs.get(++i)); } else r.addOption(a); } }
         String jar = meta != null ? meta.optString("cookieJar", "") : ""; if (!jar.isEmpty()) { try { r.addOption("--cookies", KtCookies.disposable(ctx, jar).getAbsolutePath()); } catch (Exception e) { Log.w(TAG, "cookie jar: " + e); } }
@@ -304,7 +399,7 @@ final class KtVideo {
         r.addOption("--print", "before_dl:KT|%(resolution)s|%(vcodec)s|%(acodec)s|%(ext)s|%(filesize_approx)s|%(duration)s");
         r.addOption("--print", "after_move:KTFILE|%(filepath)s");
         r.addOption("--print", "after_move:KTSUB|%(requested_subtitles|)l|%(requested_subtitles.:.filepath|)j");
-        lastCommand.put(id, r.buildCommand()); live.remove(id);
+        lastCommand.put(id, r.buildCommand()); live.remove(id); wrote.remove(id);
         final String[] dest = { null }, made = { null }; final long[] last = { 0 }; final int[] dests = { 0 }; final boolean[] side = { false };
         // (What it leaves on the storage, for the day it is deleted: the parts it is split into, a whole list's files; and the subtitles the site refused.)
         final java.util.List<String> parts = strings(meta, "parts"), all = strings(meta, "made");
@@ -315,7 +410,7 @@ final class KtVideo {
                   if (l0.startsWith("KTSUB|")) { java.util.List<String> no = KtVideoFiles.subsMissed(l0); if (meta != null) { if (no.isEmpty() || all.size() > 1) meta.remove("subsMissed"); else meta.put("subsMissed", new org.json.JSONArray(no)); } return kotlin.Unit.INSTANCE; }
                   String part = KtVideoFiles.part(l0); if (part != null) { part = KtVideoFiles.rel(dir, part); if (meta != null && !parts.contains(part)) { parts.add(part); meta.put("parts", new org.json.JSONArray(parts)); } return kotlin.Unit.INSTANCE; } }
                 // (A subtitle or a live chat is fetched before the video: neither a stream of it nor its name, and its few bytes are not the download's.)
-                note(id, line, dest, dests); Matcher d = DEST.matcher(line.trim()); if (d.find()) { side[0] = KtVideoFiles.beside(d.group(1)); if (!side[0]) dest[0] = d.group(1); }
+                note(id, line, dest, dests); Matcher d = DEST.matcher(line.trim()); if (d.find()) { side[0] = KtVideoFiles.beside(d.group(1)); if (!side[0]) { dest[0] = d.group(1); wrote.put(id, dest[0]); } }
                 if (side[0]) return kotlin.Unit.INSTANCE;
                 Matcher m = LINE.matcher(line); long total = 0, speed = 0, done = 0;
                 if (m.find()) { total = (long) (Double.parseDouble(m.group(2)) * unit(m.group(3))); done = (long) (total * Double.parseDouble(m.group(1)) / 100.0); if (m.group(4) != null) speed = (long) (Double.parseDouble(m.group(4)) * unit(m.group(5))); }

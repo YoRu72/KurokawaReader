@@ -25,11 +25,14 @@ import { lazyThumb, phoneThumb, placeImg, drawThumb, pcThumbable, pcVideo, dropT
 import { mpvOnly, videoStill } from '../ui/videoStill';
 import { mimeMatches, mimeOfName, pickResult, kindsAsked, type PickRequest } from './pickLogic';
 import { kindOfFile } from './taskFiles';
+import { canShareWifi, shareWifiItems } from '../downloads/wifishare';
 import { isArc, arcPath, parseArc, arcName, looksArchive, canExtractName } from './filesArc';
 import { isApps, appsPath, parseApps, appsAvailable } from './filesApps';
 import { nameDotExt } from '../ui/nameExt';
+import { gather, clashes, namesakes, planned, sentBy, clipFolders, type Plan } from './filesGather';
 import { sizeOf, calcSize, watchSize, sizeRunning, putIndexed, indexTurn, type SizeInfo } from './filesSize';
-import { askIndex, folderSizes, openIndex } from './filesIndex';
+import { askIndex, folderSizes, hasIndex, openIndex } from './filesIndex';
+import { curTab, readTabs } from './filesTabsStore';
 import { Listings, inParts, mergeRows, sameOrder, type Listed } from './filesListCache';
 import { refitTopbar } from '../ui/fitTopbar';
 import { folderIcon } from './filesGlyph';
@@ -113,7 +116,7 @@ const rootIcon = (kind: string): string => ({ app: 'download', downloads: 'downl
 
 /* ---------- what is kept: the view, the sort, hidden files, the last folder, the clipboard ---------- */
 export type Prefs = { view: 'list' | 'grid' | 'gallery'; /** Columns chosen by pinching, per view and kind of folder (`grid:media`, `gallery:plain`…). */ cols?: Record<string, number>; sort: 'name' | 'date' | 'size' | 'type'; desc: boolean; /** Folders listed before files (on unless off). */ foldersFirst?: boolean; hidden: boolean; last?: string; kind: string; /** Two panes side by side on a wide screen. */ dual?: boolean; lastB?: string;
-  /** The folder the page opens on (empty: the last one when `rememberLast`, else the first storage). */ home?: string; rememberLast?: boolean; counts?: boolean; thumbs?: boolean; density?: 'comfortable' | 'compact'; /** The text of names and details in the lists (normal when not set). */ textSize?: 'small' | 'large' | 'larger'; confirmDelete?: boolean; /** A folder's size shown in its row once counted (Calculate size); on unless off. */ dirSizes?: boolean; /** A file's size and date left out of its row (the phone's «Fields» chips). */ hideSize?: boolean; hideDate?: boolean; keepOn?: boolean; eink?: boolean; backUp?: boolean; /** After copying or moving: the engine's size check (the default), or the content compared too. */ verify?: 'size' | 'full'; /** Copy, move, delete and extract jobs: one at a time (waiting in the queue, the default) or together. */ jobsMode?: 'one' | 'together' };
+  /** The folder the page opens on (empty: the last one when `rememberLast`, else the first storage). */ home?: string; rememberLast?: boolean; /** What Files opens on: its Home, or the last folder (a start folder set earlier counts as the second). */ start?: 'home' | 'last'; counts?: boolean; thumbs?: boolean; density?: 'comfortable' | 'compact'; /** The text of names and details in the lists (normal when not set). */ textSize?: 'small' | 'large' | 'larger'; confirmDelete?: boolean; /** A folder's size shown in its row once counted (Calculate size); on unless off. */ dirSizes?: boolean; /** A file's size and date left out of its row (the phone's «Fields» chips). */ hideSize?: boolean; hideDate?: boolean; keepOn?: boolean; eink?: boolean; backUp?: boolean; /** After copying or moving: the engine's size check (the default), or the content compared too. */ verify?: 'size' | 'full'; /** Copy, move, delete and extract jobs: one at a time (waiting in the queue, the default) or together. */ jobsMode?: 'one' | 'together' };
 const PREFS = 'kt.files.prefs';
 /** The view button cycles list, grid, gallery; each says what a tap switches TO. */
 const NEXT_VIEW: Record<Prefs['view'], Prefs['view']> = { list: 'grid', grid: 'gallery', gallery: 'list' };
@@ -132,7 +135,7 @@ const sortFor = (p: string): SortSet | null => { try { return (JSON.parse(localS
 const noteRecent = (p: string): void => { try { const a = JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]; if (a[0] === p) return; localStorage.setItem(RECENT, JSON.stringify([p, ...a.filter((x) => x !== p)].slice(0, 8))); } catch { /* none */ } };
 // (One clipboard for the page — both panes —: a copy stays on it until replaced or cleared; a cut until its move has gone
 // through — what was left behind stays cut. `busy`: the move under way, while it runs nothing more is pasted from it.)
-let clipboard: { op: 'copy' | 'move'; paths: string[]; busy?: string } | null = null;
+let clipboard: import('./filesGather').Clip | null = null;
 const clipWatch = new Set<() => void>();
 /** Where each folder was scrolled to, kept while the app runs: coming back to a folder (Back, a breadcrumb) finds it there.
  *  A picker that is left keeps nothing here: the next request starts at its folder's top, the recent folders in view. */
@@ -150,6 +153,9 @@ const STAGE = '.kurokawa-extract-';
 const subJobs = new Map<string, (ev: JobEvent) => void>();
 /** Jobs started plainly (the engine checked the sizes), and moves that were a rename on one storage (nothing copied to check). */
 const sizeChecked = new Set<string>(); const renamedMoves = new Set<string>();
+/** By job: what was answered about the names taken (views/filesPaste.ts), what a move took and the names it asked about
+ *  (for Undo), and who waits for the end of a job no message is to tell. */
+const plans = new Map<string, Plan>(); const moves = new Map<string, { paths: string[]; dest: string; asked: Set<string> }>(); const waits = new Map<string, (ev: JobEvent) => void>();
 let stagesSwept = false;
 /** What a paste found gone from the clipboard (said on its bar): '' none, 'all' every item, else how many. Any new
  *  clipboard puts it down. */
@@ -250,6 +256,15 @@ const kindRe = (): RegExp | null => KINDS.find(([k]) => k === prefs.kind)?.[2] ?
 
 /* ---------- the view ---------- */
 const COLLECTIONS: [string, string, string][] = [['recent', 'filesRecent', 'history'], ['image', 'filesKindImages', 'images'], ['audio', 'filesKindMusic', 'music'], ['video', 'filesKindVideo', 'film'], ['doc', 'filesKindDocs', 'file'], ['archive', 'filesKindArchives', 'archive'], ['apk', 'filesKindApps', 'apps']];
+/** The pages that are no folder (views/filesPages.ts draws them), with their titles. `page://kind`, or `page://kind/scope`,
+ *  names one wherever a path is meant. */
+const PAGES: Record<string, string> = { home: 'navFiles', storage: 'filesStoragePage', find: 'search', big: 'filesLargestFiles', old: 'fpOld', shots: 'filesScreenshots', temp: 'filesLeftovers', apks: 'filesInstallers', dups: 'fpTwins' };
+/** Files opens on its Home, unless the reader asked for the last folder or had set a folder of their own to start in. */
+export const homeFirst = (): boolean => !!fsx() && (prefs.start ? prefs.start === 'home' : !prefs.home);
+/** The place of the tab in front when Files was last used; '' with fewer than two. */
+let tabsSeen = false; const frontTab = (): string => { try { const s = readTabs(localStorage.getItem('kt.files.tabs')); return (s && curTab(s)?.at) ?? ''; } catch { return ''; } };
+/** The item to bring into view in the folder opened next («Show in its folder»). */
+let seek = '';
 const BOOKMARKS = 'kt.files.bookmarks';
 const bookmarks = (): { name: string; path: string }[] => { try { return JSON.parse(localStorage.getItem(BOOKMARKS) ?? '[]') as { name: string; path: string }[]; } catch { return []; } };
 const saveBookmarks = (b: { name: string; path: string }[]) => { try { localStorage.setItem(BOOKMARKS, JSON.stringify(b)); } catch { /* none */ } };
@@ -275,7 +290,7 @@ const pickRecent = (): string[] => readJson<string[]>(PICK_RECENT, []).filter((x
 export type PickMode = { req: PickRequest; done: (paths: string[]) => void | Promise<string[] | { refused: string[]; why?: string } | void>; cancel: () => void };
 type PaneOpts = { embedded?: boolean; side?: 'a' | 'b'; peer?: () => Pane | null; pick?: PickMode; /** Opened by another app («Open with»): its folders walked inside the page; Back at `start` hands back to that app. */ handedIn?: { start: string; leave: () => void } };
 /** Two panes when the reader asked and the screen is wide enough, else one. */
-export function filesView(route: { p?: string; save?: string; c?: string; f?: string }): HTMLElement {
+export function filesView(route: { p?: string; save?: string; c?: string; t?: string; f?: string }): HTMLElement {
   const wide = () => window.matchMedia('(min-width: 840px)').matches;
   if (!prefs.dual || !wide() || route.save || route.c) return filesPane(route);
   let a: Pane | null = null, b: Pane | null = null;
@@ -287,7 +302,7 @@ export function filesView(route: { p?: string; save?: string; c?: string; f?: st
   root.dispose = () => { mq.removeEventListener('change', onChange); a?.dispose?.(); b?.dispose?.(); };
   return root;
 }
-export function filesPane(route: { p?: string; save?: string; c?: string; f?: string }, po: PaneOpts = {}): Pane {
+export function filesPane(route: { p?: string; save?: string; c?: string; t?: string; f?: string }, po: PaneOpts = {}): Pane {
   // (A picker, like a pane beside another, keeps the address as it is: its folders are walked inside the page.)
   const pk = po.pick; const quiet = !!po.embedded || !!pk || !!po.handedIn;
   // (Another app's picker: like the reference pickers, a list with each folder's count and date — its own view.)
@@ -338,7 +353,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   let filterBtn!: HTMLElement; let sortBtn!: HTMLElement; // (on a phone these three live in the ⋮ sheet: the bar keeps the name its room)
   const root = h('div', { class: 'view files-view' },
     h('header', { class: 'topbar' }, iconButton('menu', t('filesDrawer'), () => drawer()), backBtn, headEl, h('div', { class: 'topbar-actions' }, jobsBtn,
-      iconButton('search', t('search'), () => { if (pk) { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; draw(); } return; } if (canEverywhere()) { void everywhere(); return; } if (phoneNow() && !pk) { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; } draw(); return; } if (plug() && !collection) { void import('./filesMore').then((m) => m.searchSheet(at, roots.find((x) => at === x.path || at.startsWith(x.path + '/'))?.path ?? at, prefs.hidden, (e) => void open(e), (d) => go(d))); return; } search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; draw(); } }),
+      iconButton('search', t('search'), () => { if (pk) { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; draw(); } return; } if (canFind()) { openCollection('find', at); return; } if (canEverywhere()) { void everywhere(); return; } if (phoneNow() && !pk) { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; } draw(); return; } if (plug() && !collection) { void import('./filesMore').then((m) => m.searchSheet(at, roots.find((x) => at === x.path || at.startsWith(x.path + '/'))?.path ?? at, prefs.hidden, (e) => void open(e), (d) => go(d))); return; } search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; draw(); } }),
       filterBtn = iconButton('filter', t('filesFilterHere'), () => { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { search.value = ''; query = ''; draw(); } }),
       viewBtn,
       sortBtn = iconButton('sort', t('sortBy'), () => sortSheet()),
@@ -347,15 +362,20 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   root.querySelector('.topbar')?.append(selHead);
   // (Extractions left half done — a stop, a crash, a full disk: Finish, Restore the archive, or Leave as is.)
   if (!quiet) void import('./extractShelf').then((m) => m.shelfBanner(shelfEl)).catch(() => {});
-  body.append(sizeNote, listEl, subHost, status, jobsEl);
+  const pageEl = h('div', { class: 'files-page', hidden: true }); body.append(pageEl, sizeNote, listEl, subHost, status, jobsEl);
   const jobsRo = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const n = jobsEl.childElementCount ? jobsEl.offsetHeight : 0; if (n) root.style.setProperty('--jobs-h', `${n}px`); else root.style.removeProperty('--jobs-h'); }) : null; jobsRo?.observe(jobsEl);
   // (A phone's button tapped twice in a blink — a thumb's bounce —: done once. Only a finger's taps; a mouse's are its own.)
   { let byTouch = false; let last: { el: Element | null; at: number } = { el: null, at: 0 };
     root.addEventListener('pointerdown', (e) => { byTouch = e.pointerType === 'touch'; }, true);
     root.addEventListener('click', (e) => { if (!byTouch) return; const b = (e.target as Element).closest?.('button, [role="button"]'); if (!b) return; const now = performance.now(); if (last.el === b && now - last.at < 450) { e.stopPropagation(); e.preventDefault(); return; } last = { el: b, at: now }; }, true); }
-  let at = mendScheme(route.p ?? (route.c ? '' : pk ? pickStart(pk.req.caller) || prefs.home || '' : (prefs.rememberLast === false ? prefs.home ?? '' : (po.side === 'b' ? prefs.lastB : prefs.last) ?? prefs.home ?? ''))); let remotes: Conn[] = [];
+  let front = ''; if (!route.p && !route.c && !route.save && !quiet) {
+    // (The first time after a start: the tab that was in front — Home would take its place, and the folder kept there be lost.)
+    front = tabsSeen ? '' : frontTab(); if (front.startsWith('page://')) { const [k, ...sc] = front.slice(7).split('/'); route = { ...route, c: k, p: sc.join('/') || undefined }; front = ''; } else if (!front && homeFirst()) route = { ...route, c: 'home' };
+  }
+  if (!quiet) tabsSeen = true;
+  let at = mendScheme(route.c ? '' : route.p ?? (front || (pk ? pickStart(pk.req.caller) || prefs.home || '' : (prefs.rememberLast === false ? prefs.home ?? '' : (po.side === 'b' ? prefs.lastB : prefs.last) ?? prefs.home ?? '')))); let remotes: Conn[] = [];
   let vroots: VRoots = { shell: null, trees: [], shizuku: false };
-  const remoteNow = (): Conn | null => (isRemote(at) ? remotes.find((c) => c.id === parseRemote(at).id) ?? null : null); void remoteNow; let collection: string | null = route.c ?? null; let entries: Entry[] = []; let query = ''; let selecting = false; const picked = new Set<string>(); let roots: Root[] = []; let allFiles = true; let gone = false;
+  const remoteNow = (): Conn | null => (isRemote(at) ? remotes.find((c) => c.id === parseRemote(at).id) ?? null : null); void remoteNow; let collection: string | null = route.c ?? null; let scope = route.c && route.c in PAGES ? route.p ?? '' : ''; let page: import('./filesPages').Page | null = null; const onPage = (): boolean => !!collection && collection in PAGES; let entries: Entry[] = []; let query = ''; let selecting = false; const picked = new Set<string>(); let roots: Root[] = []; let allFiles = true; let gone = false;
   // (Pictures: asked for only as rows come near the screen, a few at a time — ui/thumbs.ts —; the phone's from its
   // plugin, which keeps them on disk; a computer's drawn here from the shell's address of the file.)
   const thumbOf = async (path: string, name: string, px: number): Promise<string | null> => {
@@ -377,7 +397,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // others, and the folder, to show; never a blank page.)
     if (fx) { try { const r = await within(fx.filesRoots(), 6000); if (!r) throw new Error('slow'); roots = (Array.isArray(r.roots) ? r.roots : []).filter((x) => x && typeof x.path === 'string').map((x) => ({ ...x, name: rootName(x) })); allFiles = r.allFiles !== false; } catch { roots = []; } }
     else { const d = desk(); const home = d?.homeDir ? (await within(d.homeDir().catch(() => ''), 6000)) ?? '' : ''; roots = home ? [{ kind: 'phone', path: home, name: t('filesHome'), readable: true }] : []; }
-    rootsRow.replaceChildren(...roots.filter((r) => r.kind !== 'remote' && r.kind !== 'saf' && r.kind !== 'root').map((r) => h('button', { type: 'button', class: 'chip' + (at === r.path || at.startsWith(r.path + '/') ? ' on' : ''), onclick: () => { if (!r.readable) { void askAccess(); return; } go(r.path); } },
+    // (Of storages one inside the other — the app's folder on the phone's storage — the innermost is where this is.)
+    const here = roots.filter((r) => at === r.path || at.startsWith(r.path + '/')).sort((a, b) => b.path.length - a.path.length)[0];
+    rootsRow.replaceChildren(...roots.filter((r) => r.kind !== 'remote' && r.kind !== 'saf' && r.kind !== 'root').map((r) => h('button', { type: 'button', class: 'chip' + (r === here ? ' on' : ''), onclick: () => { if (!r.readable) { void askAccess(); return; } go(r.path); } },
       icon(rootIcon(r.kind)), h('span', null, r.name), r.free !== undefined ? h('small', { class: 'src' }, ` ${formatBytes(r.free)}`) : null)));
     remotes = (await within(connections().catch(() => [] as Conn[]), 4000)) ?? []; for (const c of remotes) roots.push({ kind: 'remote', path: `remote://${c.id}`, name: c.name, readable: true });
     vroots = (await within(vfsRoots().catch(() => vroots), 4000)) ?? vroots; if (vroots.shell) roots.push({ kind: 'root', path: 'root://', name: t('filesRootStorage'), readable: true }); for (const tr of vroots.trees) roots.push({ kind: 'saf', path: `saf://${tr.id}`, name: tr.name, readable: true });
@@ -392,10 +414,13 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     try { const local = await m.arcFetch(e.path); await open({ ...e, path: local }); } catch (err) { toast(String((err as Error).message ?? err), 'error', 5000); }
   };
   const askAccess = async () => { const pl = plug(); if (!pl) return; const sh = openSheet(t('filesAccessTitle'), t('close')); sh.body.append(h('p', { class: 'hint' }, t('filesAccessHint'))); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); void pl.filesAccess({ ask: true }); } }, icon('key'), t('filesAccessAllow'))); };
-  const syncBack = () => { const hide = !collection && (!upOf(at) || (phoneNow() && prefs.view === 'list')); if (backBtn.hidden !== hide) { backBtn.hidden = hide; requestAnimationFrame(() => refitTopbar(root.querySelector('.topbar'))); } };
+  const syncBack = () => { const hide = collection === 'home' || !collection && (!upOf(at) || (phoneNow() && prefs.view === 'list')); if (backBtn.hidden !== hide) { backBtn.hidden = hide; requestAnimationFrame(() => refitTopbar(root.querySelector('.topbar'))); } };
   const drawCrumbs = () => {
     syncBack(); { const up = collection ? null : upOf(at); const rt = roots.find((x) => x.path === at); pathEl.firstElementChild!.textContent = up ? readablePath(up) : rt && !collection ? [rt.name, rt.free !== undefined ? formatBytes(rt.free) : ''].filter(Boolean).join(' · ') : ''; }
-    if (collection) { root.dataset.at = `c:${collection}`; root.dataset.top = topOf(prefs.last ?? '') ?? ''; crumbs.hidden = true; setPath(false); const c = COLLECTIONS.find(([k]) => k === collection); crumbs.replaceChildren(h('button', { type: 'button', class: 'crumb', onclick: () => drawer() }, t((c?.[1] ?? 'filesRecent') as 'filesRecent'))); titleEl.textContent = t((c?.[1] ?? 'filesRecent') as 'filesRecent'); titleEl.removeAttribute('dir'); return; }
+    if (collection) { root.dataset.at = `c:${collection}`; root.dataset.top = homeNow() ? 'c:home' : topOf(prefs.last ?? '') ?? ''; }
+    root.toggleAttribute('data-home', homeNow());
+    if (onPage()) { crumbs.hidden = true; setPath(false); titleEl.textContent = t(PAGES[collection!] as 'navFiles'); titleEl.removeAttribute('dir'); return; }
+    if (collection) { crumbs.hidden = true; setPath(false); const c = COLLECTIONS.find(([k]) => k === collection); crumbs.replaceChildren(h('button', { type: 'button', class: 'crumb', onclick: () => drawer() }, t((c?.[1] ?? 'filesRecent') as 'filesRecent'))); titleEl.textContent = t((c?.[1] ?? 'filesRecent') as 'filesRecent'); titleEl.removeAttribute('dir'); return; }
     // (Inside an archive: the folder there, or the archive's own name at its top — decoded, never «%2Fstorage%2F…».)
     const rootHere = roots.find((x) => x.path === at); if (rootHere) setTitle(rootHere.name); else if (isApps(at) && at === 'apps://') setTitle(t('appsTitle')); else setTitle(placeName(at) || t('navFiles'), !isArc(at) || !!parseArc(at).inner);
     const r = roots.find((x) => at === x.path || at.startsWith(x.path + '/')); const base = r?.path ?? (isApps(at) ? 'apps://' : isArc(at) ? arcPath(parseArc(at).archive) : isRemote(at) ? `remote://${parseRemote(at).id}` : at.startsWith('saf://') ? at.replace(/^(saf:\/\/[^/]*).*$/, '$1') : at.startsWith('root://') ? 'root://' : '/'); const rest = at.slice(base.length).split('/').filter(Boolean);
@@ -413,11 +438,23 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // the way up by Back steps back through that history when the folder above is the step before, else takes its place.)
   const scrollNow = (): number => Math.max(window.scrollY, body.scrollTop);
   let movedOn = false; // (this page has gone elsewhere: its scroll was kept then, not again when it is taken down)
-  const keepScroll = () => { if (movedOn) return; const k = collection ? `c:${collection}` : at; if (k && shownAt === k) scrollMemo.set(k, scrollNow()); };
+  const keepScroll = () => { if (movedOn) return; const k = placeNow(); if (k && shownAt === k) scrollMemo.set(k, scrollNow()); };
   // (The tab opened without a folder in its address — the one left last —: named in it before going on, so that Back finds it.)
+  const homeNow = (): boolean => !quiet && !pk && homeFirst(); // (Home is the top of Files: ui/placeAgain.ts)
   const nameIt = () => { if (!quiet && !collection && !route.p && !movedOn) replaceAddress(`/files?p=${encodeURIComponent(at)}`); };
-  const go = (path: string, how: 'push' | 'replace' | 'back' = 'push') => { if (gone) return; keepScroll(); nameIt(); collection = null; path = mendScheme(path); const was = at; at = /^[a-z]+:\/\/$/.test(path) ? path : /^(\/|[A-Za-z]:\/)/.test(path) ? resolvePath(path) : path.replace(/\/+$/, '') || '/'; if (po.side === 'b') prefs.lastB = at; else if (!pk && (quiet || !isVisit())) prefs.last = at; savePrefs(); picked.clear(); selecting = false; search.value = ''; query = ''; search.hidden = true; try { pcCtl?.bar(); } catch { /* drawn again with the listing */ } if (!quiet) { movedOn = true; if (how === 'back') goPrev(); else navigate(`/files?p=${encodeURIComponent(at)}`, how === 'replace' || was === at); } void load(); };
-  const openCollection = (kind: string) => { if (gone) return; keepScroll(); nameIt(); collection = kind; picked.clear(); selecting = false; query = ''; search.hidden = true; if (!quiet) { movedOn = true; navigate(`/files?c=${kind}`); } void load(); };
+  const go = (path: string, how: 'push' | 'replace' | 'back' = 'push') => { if (gone) return; if (path.startsWith('page://')) { const [k, ...sc] = path.slice(7).split('/'); openCollection(k, sc.join('/'), how); return; } keepScroll(); nameIt(); dropPage(); collection = null; path = mendScheme(path); const was = at; at = /^[a-z]+:\/\/$/.test(path) ? path : /^(\/|[A-Za-z]:\/)/.test(path) ? resolvePath(path) : path.replace(/\/+$/, '') || '/'; if (po.side === 'b') prefs.lastB = at; else if (!pk && (quiet || !isVisit())) prefs.last = at; savePrefs(); picked.clear(); selecting = false; search.value = ''; query = ''; search.hidden = true; try { pcCtl?.bar(); } catch { /* drawn again with the listing */ } if (!quiet) { movedOn = true; if (how === 'back') goPrev(); else navigate(`/files?p=${encodeURIComponent(at)}`, how === 'replace' || was === at); } void load(); };
+  const openCollection = (kind: string, p = '', how: 'push' | 'replace' | 'back' = 'push') => { if (gone) return; keepScroll(); nameIt(); dropPage(); collection = kind; scope = kind in PAGES ? p : ''; picked.clear(); selecting = false; query = ''; search.hidden = true; if (!quiet) { movedOn = true; if (how === 'back') goPrev(); else navigate(`/files?c=${kind}${scope ? `&p=${encodeURIComponent(scope)}` : ''}${kind === 'find' ? `&t=${Date.now()}` : ''}`, how === 'replace'); } void load(); };
+  /** The page of its own taken down: the pane goes to a folder, or is let go. */
+  const dropPage = () => { if (!page) return; page.dispose?.(); page.bar?.remove(); page = null; ownView(); pageEl.replaceChildren(); pageEl.hidden = true; root.classList.remove('files-on-page', 'files-paged', 'files-bar-on', 'files-at-home'); };
+  /** A page put up: over the list — always as a list, whatever view the folders have — or in its place. */
+  const mountPage = (p: import('./filesPages').Page) => {
+    page = p; pageEl.replaceChildren(p.el); pageEl.hidden = false; root.classList.toggle('files-paged', !p.list); root.classList.toggle('files-at-home', collection === 'home');
+    if (p.list && !pageView && prefs.view !== 'list') { pageView = prefs.view; prefs.view = 'list'; pagedView = true; }
+    if (p.bar) { root.classList.toggle('files-bar-on', phoneNow()); if (phoneNow()) headEl.after(p.bar); else pageEl.prepend(p.bar); requestAnimationFrame(() => refitTopbar(root.querySelector('.topbar'))); }
+  };
+  let pagedView = false; const ownView = () => { if (!pagedView) return; pagedView = false; if (pageView) { prefs.view = pageView; pageView = null; } };
+  /** Whether the search page can look in here: a folder of this device, by the index or by the phone's own walk. */
+  const canFind = (): boolean => !pk && !po.handedIn && (!!plug() || hasIndex()) && !collection && !!at && !isVirtual(at) && !isArc(at) && !isApps(at);
   /** The place above `p`: the folder up; inside an archive the folder up there, and from its top the folder that holds
    *  the archive; null at a storage's top (the top of Files). */
   const upOf = (p: string): string | null => {
@@ -442,10 +479,13 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     if (phoneNow() && !pk && clipboard && !clipboard.busy && canJobs() && at === clipAt && !isArc(at)) { clipAt = ''; setClip(null); return true; } // (a phone's paste bar, in the folder where it was filled: Back only puts the clipboard down; walking on, Back walks up)
     if (ew) { ew.close(); return true; }
     if (!search.hidden) { search.value = ''; query = ''; search.hidden = true; draw(); return true; }
-    return placeBack();
+    return page?.back?.() || placeBack();
   };
   const placeBack = (): boolean => {
     if (quiet ? at === startAt : previousPath() !== undefined) return false;
+    if (collection === 'home') return false;
+    // (Opened from nowhere: a page of Files, or the top of a storage, goes up to Home where Files has one.)
+    if (homeFirst() && !quiet && (collection || !upOf(at))) { openCollection('home', '', 'replace'); return true; }
     if (collection) { const back = prefs.last && !prefs.last.startsWith('c:') ? prefs.last : roots[0]?.path; if (back) { goUp(back); return true; } return false; }
     const up = upOf(at); if (up) { goUp(up); return true; }
     return false;
@@ -467,7 +507,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
         kind === 'failed' ? h('button', { type: 'button', class: 'btn text files-state-report', onclick: () => void import('./bugReport').then((m) => m.reportError(new Error(`${t('filesShowFailed')} ${why}`))) }, icon('note'), t('bugRepThis')) : null));
   };
   /** The place asked for: its folder or collection, and whether hidden files are in the listing. */
-  const placeNow = (): string => (collection ? `c:${collection}` : at);
+  const placeNow = (): string => (collection ? `c:${collection}${scope ? `:${scope}` : ''}${collection === 'find' ? `#${route.t ?? ''}` : ''}` : at);
   const listKey = (): string => `${placeNow()}${prefs.hidden ? '|hidden' : ''}`;
   // (What is on the screen now: whose listing the rows are — null while a spinner or a card stands there —, and how they
   // were drawn: a setting changed since then is drawn anew, a listing read again changes only its changed rows.)
@@ -481,7 +521,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     if (pcm && !pcCtl && !phoneNow() && !pk && !po.handedIn) pcCtl = pcm.mount(pcHost());
     const want = placeNow(); if (want !== shownAt) { entries = []; picked.clear(); selecting = false; shownAt = want; drawnKey = null; }
     sortOver = collection || !phoneNow() ? null : sortFor(at);
-    try { drawCrumbs(); pcCtl?.at(at); } catch { /* the way here is drawn again next time */ }
+    syncTabs(); root.classList.toggle('files-on-page', onPage()); try { drawCrumbs(); pcCtl?.at(onPage() ? placeAt() : at); } catch { /* the way here is drawn again next time */ }
     drawPaste(); status.textContent = ''; fab.hidden = !!collection || isArc(at);
     if (drawnKey === listKey()) { listEl.querySelector(':scope > .files-state')?.remove(); if (drawnLook !== look()) try { draw(scrollNow()); } catch { drawnKey = null; } if (drawnKey) return; }
     const kept = listings.get(listKey()); drawnKey = null;
@@ -491,7 +531,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   /** The answer laid over what is shown: only what changed is drawn, what is in sight stays where it is. */
   const applyRows = (now: Entry[]) => {
     const m = mergeRows(entries, now); listings.put(listKey(), m.rows); if (!m.added.length && !m.gone.length && !m.changed.length && sameOrder(entries, m.rows)) return;
-    setEntries(m.rows); const list = shown(); const byDay = !!collection || prefs.sort === 'date';
+    setEntries(m.rows); const list = shown(); const byDay = !!collection || prefs.sort === 'date'; if (page) { holdPlace((ensure) => draw(0, ensure, true), new Set(list.map((e) => e.path))); drawSel(); return; }
     if (!byDay && list.length && sameOrder(fastList, list)) { for (let i = 0; i < list.length; i++) fastList[i] = list[i]; const ch = new Set(m.changed); for (const e of list) if (ch.has(e.path)) refreshRow(e.path, e); pcCtl?.sync(list); paintSizeNote(list); }
     else holdPlace((ensure) => draw(0, ensure, true), new Set(list.map((e) => e.path)));
     drawSel();
@@ -516,6 +556,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const my = ++loadSeq; const want = placeNow(); const again = drawnKey === listKey(); const stale = () => gone || my !== loadSeq; const first = firstLoad; firstLoad = false;
     // (Gone on to another place: the router is building that place's own page. Drawn here only if none has come.)
     if (movedOn && want !== shownAt) { await new Promise((r) => setTimeout(r, 500)); if (stale()) return; }
+    if (onPage() && !page) { try { const m = await import('./filesPages'); if (stale()) return; const made = await m.makePage(collection!, scope, route.t ?? '', pageHost()); if (stale()) { made.dispose?.(); return; } mountPage(made); } catch (e) { if (stale()) return; pageEl.hidden = true; listEl.replaceChildren(stateCard('failed', String((e as Error)?.message ?? e))); return; } }
     await arrive(stale); if (stale()) return; if (!collection && !pk && !isVirtual(at)) noteRecent(at); void checkWritable();
     const key = listKey(); const keep = (list: unknown, hid: string[]): Entry[] => sane(list).filter((e) => !e.name.startsWith(STAGE) && !hid.includes(e.path));
     const still = window.setTimeout(() => { if (!stale() && !drawnKey) listEl.replaceChildren(stateCard('still')); }, STILL_MS);
@@ -527,7 +568,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     };
     let got: Entry[] = []; let note = ''; let missing = false; let failed = false;
     try {
-      if (collection) { const pl = plug(); const r = pl ? await pl.filesCollection({ kind: collection, limit: 600 }) : { entries: [] }; if (stale()) return; got = sane(r.entries); }
+      if (page) { const r = await page.load(); if (stale()) return; got = sane(r); }
+      else if (collection) { const pl = plug(); const ix = collection === 'recent' && pl ? null : await askIndex<{ entries?: Entry[]; sure?: boolean }>('search', { text: '', kinds: collection === 'recent' ? ['image', 'video', 'audio', 'doc', 'archive'] : [collection], sort: 'date', desc: true, hidden: false, limit: collection === 'recent' ? 600 : 5000 }); if (stale()) return; const r = ix?.entries && (ix.sure !== false || !pl) ? { entries: ix.entries } : pl ? await pl.filesCollection({ kind: collection, limit: 600 }) : { entries: [] }; if (stale()) return; got = sane(r.entries); }
       else {
         // (The listing and the module that knows the folders left out, side by side.)
         let hid: string[] | null = null; const asked = listDir(at, (rows) => { if (stale()) return false; if (hid && (drawnKey !== key || rows.length > entries.length)) { clearTimeout(still); put(keep(rows, hid)); listEl.classList.add('reading'); } return true; }); asked.catch(() => undefined);
@@ -549,10 +591,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // («Show in folder»: the item itself in the middle of the screen, marked a moment — once, not when come back to.)
     if (route.f && first && lastMove() !== 'pop') { const f = entries.find((x) => x.name === route.f); if (f) { if (!rowEls.get(f.path)?.el?.isConnected) draw(0, f.path); requestAnimationFrame(() => { const el = rowEls.get(f.path)?.el; if (stale() || !el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('files-found'); setTimeout(() => el.classList.remove('files-found'), 2600); }); } }
     askSizes();
+    if (seek && !collection) { const e = entries.find((x) => x.path === seek); seek = ''; if (e) { if (!rowEls.get(e.path)?.el.isConnected) draw(0, e.path); requestAnimationFrame(() => { const el = rowEls.get(e.path)?.el; if (stale() || !el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('files-found'); setTimeout(() => el.classList.remove('files-found'), 2400); }); } }
   };
   /** Read again because the reader asked: the index looks over its places too (what other apps changed deeper down). */
   const reread = async () => { const looked = askIndex('refresh', { olderThan: 60_000 }); await load(); void looked.then(() => askSizes()); };
-  const shown = (): Entry[] => { if (pcCtl) sortOver = pcCtl.sortSet(); const re = kindRe(); const list = entries.filter((e) => (!re || e.dir || re.test(e.ext ?? '')) && (!query || fold(e.name).includes(query))); return collection ? list.sort((a, b) => b.mtime - a.mtime) : sortEntries(list); };
+  const shown = (): Entry[] => { if (page) return entries.slice(); if (pcCtl) sortOver = pcCtl.sortSet(); const re = kindRe(); const list = entries.filter((e) => (!re || e.dir || re.test(e.ext ?? '')) && (!query || fold(e.name).includes(query))); return collection ? list.sort((a, b) => b.mtime - a.mtime) : sortEntries(list); };
   // ---- columns of the grid and the gallery: pinched (phone) or Ctrl + wheel (computer), kept per view and kind of folder
   let mediaFolder = false;
   const colKey = () => `${prefs.view}:${mediaFolder ? 'media' : 'plain'}`;
@@ -628,7 +671,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     }).catch(() => undefined);
   };
   /** A phone's list: «..» first when there is a folder above — its own row, in no selection, sort or count. */
-  const upRow = (): HTMLElement[] => [...(pcCtl?.details() ? [pcCtl.header()] : []), ...upRow0()];
+  const upRow = (): HTMLElement[] => [...(pcCtl?.details() && !page ? [pcCtl.header()] : []), ...upRow0()];
   const upRow0 = (): HTMLElement[] => { syncBack(); const up = collection || !phoneNow() || prefs.view !== 'list' ? null : upOf(at); return up ? [h('div', { class: 'files-uprow', role: 'button', tabindex: '0', 'aria-label': t('filesUpRow'), onclick: () => { if (!selecting) goUp(up); } }, h('span', { class: 'files-ic' }, folderIcon('', true)), h('span', { class: 'grow files-main' }, h('span', { class: 'files-name', dir: 'ltr' }, '..')))] : []; };
   let moreIo: IntersectionObserver | null = null; let chunkIo: IntersectionObserver | null = null;
   // ---- child counts of folders, asked for on demand: only the folder rows on screen (and one screenful ahead), in batches
@@ -668,20 +711,20 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     moreIo?.disconnect(); moreIo = null; chunkIo?.disconnect(); chunkIo = null; let had = keep ? new Map(rowEls) : null; const focused = keep && listEl.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     if (!keep) dropThumbs(listEl); rowEls.clear(); cntReset(); drawnLook = look();
     paintSizeNote(list);
-    if (!list.length) { dropThumbs(listEl); fastList = []; syncFast(); subEl.textContent = ''; listEl.replaceChildren(...upRow(), query || !phoneNow() || collection || entries.length || pk ? h('p', { class: 'empty small' }, query ? t('filesNothingMatches') : t('folderEmpty')) : emptyBox()); return; }
+    if (!list.length) { dropThumbs(listEl); fastList = []; syncFast(); subEl.textContent = ''; listEl.replaceChildren(...upRow(), page ? page.empty?.() ?? h('p', { class: 'empty small' }, t('filesNothingMatches')) : query || !phoneNow() || collection || entries.length || pk ? h('p', { class: 'empty small' }, query ? t('filesNothingMatches') : t('folderEmpty')) : emptyBox()); return; }
     // (Big folders drawn in slices: the first screenfuls at once, the rest as the list is scrolled towards — a folder of
     // twenty thousand entries opens as fast as one of twenty. Each slice is a block of its own, and a block a few screens
     // away from what is seen keeps only its height — its rows let go, drawn again when it comes back near —: the page
     // holds a few hundred rows, not every one scrolled past, and stays as quick at the end of the folder as at its top.
     // (In a grid a block holds whole lines: a multiple of the columns.))
-    const byDay = !!collection || prefs.sort === 'date'; let drawn = 0;
+    const byDay = !page && (!!collection || prefs.sort === 'date'); let drawn = 0;
     const cols = prefs.view !== 'list' && listEl.isConnected ? Math.max(1, getComputedStyle(listEl).gridTemplateColumns.split(' ').filter((x) => x && x !== 'none').length) : 1;
     const CHUNK = cols * Math.ceil(120 / cols);
     const rowFor = (e: Entry): HTMLElement => { const o = had?.get(e.path); if (!o || o.e !== e) return safeRow(e); had!.delete(e.path); rowEls.set(e.path, o); cntWant(o.el, e); return o.el; };
     const rowsOf = (from: number, to: number): DocumentFragment => {
       const frag = document.createDocumentFragment(); let lastDay = '';
       if (byDay) for (let i = from - 1; i >= 0; i--) if (!list[i].dir) { lastDay = dayOf(list[i].mtime); break; }
-      for (let i = from; i < to; i++) { const e = list[i]; if (byDay && !e.dir) { let day = ''; try { day = dayOf(e.mtime); } catch { /* none */ } if (day !== lastDay) { lastDay = day; frag.append(h('div', { class: 'files-section' }, day)); } } frag.append(rowFor(e)); }
+      for (let i = from; i < to; i++) { const e = list[i]; if (byDay && !e.dir) { let day = ''; try { day = dayOf(e.mtime); } catch { /* none */ } if (day !== lastDay) { lastDay = day; frag.append(h('div', { class: 'files-section' }, day)); } } const sec = page?.section?.(e, list[i - 1]); if (sec) frag.append(sec); frag.append(rowFor(e)); }
       return frag;
     };
     chunkIo = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => {
@@ -756,8 +799,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const when = e.mtime > 0 && !prefs.hideDate ? (prefs.view !== 'list' ? formatDateShort(e.mtime) : formatDate(e.mtime)) : '';
     const known = e.dir && prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null; const knownText = known && !(known.bytes === 0 && e.count === 0) ? `${known.about ? '≈ ' : ''}${formatBytes(known.bytes)}` : '';
     const meta = ae.sub ? joinMeta([ae.sub, ae.pkg && e.dir && !ae.special ? formatBytes(e.size) : '']) : e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? cntText(e.count) : '', knownText, isArc(e.path) ? when : '']) : collection ? joinMeta([formatBytes(e.size), baseOf(parentOf(e.path))]) : joinMeta([e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '', when]);
-    const dense = denseNow();
-    const metaD = dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', knownText]) : e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '') : meta;
+    const dense = denseNow(); const pmetaP = page?.meta?.(e);
+    const metaD = pmetaP !== undefined ? pmetaP : dense && !ae.sub && !collection ? (e.dir ? joinMeta([e.count !== undefined && e.count >= 0 ? (e.count === 0 ? t('filesRowEmpty') : cntText(e.count)) : '', knownText]) : e.size >= 0 && !prefs.hideSize ? formatBytes(e.size) : '') : meta;
     if (pk) {
       // (The picker's row: a folder opens; a file is chosen — or, of another kind than asked, greyed and said so.)
       const ok = e.dir || pickable(e);
@@ -771,9 +814,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       rowEls.set(e.path, { el: pr, e });
       return pr;
     }
-    if (pcCtl?.details()) { const pr = pcCtl.row(e, ic); rowEls.set(e.path, { el: pr, e }); return pr; }
+    if (pcCtl?.details()) { const pr = pcCtl.row(e, ic, page ? { name: page.name?.(e), sub: metaD } : undefined); rowEls.set(e.path, { el: pr, e }); return pr; }
     const el = h('div', { class: 'files-row' + (picked.has(e.path) ? ' picked' : '') + (e.hidden ? ' hidden-file' : ''), role: 'button', tabindex: '0', 'data-p': e.path, onclick: () => { if (selecting) { toggle(e); return; } void open(e); } },
-      ic, h('span', { class: 'grow files-main' }, nameEl(e.name, e.dir), h('small', { class: waitCnt ? 'src cnt-wait' : 'src' }, ...metaNodes(metaD))),
+      ic, h('span', { class: 'grow files-main' }, page?.name?.(e) ?? nameEl(e.name, e.dir), h('small', { class: waitCnt ? 'src cnt-wait' : 'src' }, ...metaNodes(metaD))),
       trail(e)); rowEls.set(e.path, { el, e });
     // (A computer's right-click: the item's menu at the pointer; a long press — or a right-click while choosing —: choosing.)
     onLongPress(el, (ev) => { if (ev.type === 'contextmenu' && !selecting && document.documentElement.classList.contains('pc')) { itemSheet(e, ev); return; } if (!selecting) { selecting = true; } toggle(e); if (phoneNow() && ev.type === 'pointerdown' && picked.has(e.path)) startDrag(e, ev as PointerEvent); });
@@ -798,7 +841,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // let-go item gives its place up. Two or more chosen: each shows its number where the tick was.)
   let orderOf = new Map<string, number>();
   const reorder = () => { orderOf = new Map(); let i = 0; for (const p of picked) orderOf.set(p, ++i); };
-  const trail = (e: Entry): HTMLElement => { if (denseNow()) return h('span', { class: 'files-date' }, formatRowDate(e.mtime)); if (!selecting) return iconButton('more', t('more'), (ev) => { ev.stopPropagation(); itemSheet(e, ev); }); const on = picked.has(e.path); const n = orderOf.get(e.path); return on && picked.size > 1 && n ? h('span', { class: 'files-check order', 'data-on': 'true', 'data-n': String(n), 'aria-label': t('btPicked', { n: localDigits(n) }) }, localDigits(n)) : h('span', { class: 'files-check', 'data-on': String(on) }, icon(on ? 'check' : 'circle')); };
+  const trail = (e: Entry): HTMLElement => { if (denseNow()) return h('span', { class: 'files-date' }, page?.end?.(e) ?? formatRowDate(e.mtime)); if (!selecting) return iconButton('more', t('more'), (ev) => { ev.stopPropagation(); itemSheet(e, ev); }); const on = picked.has(e.path); const n = orderOf.get(e.path); return on && picked.size > 1 && n ? h('span', { class: 'files-check order', 'data-on': 'true', 'data-n': String(n), 'aria-label': t('btPicked', { n: localDigits(n) }) }, localDigits(n)) : h('span', { class: 'files-check', 'data-on': String(on) }, icon(on ? 'check' : 'circle')); };
   const applySel = () => {
     reorder(); pcCtl?.sel();
     for (const [p, { el, e }] of rowEls) {
@@ -813,11 +856,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   type SelAct = { ic: string; label: string; prio: number; run?: () => void; off?: boolean; danger?: boolean };
   let selActs: SelAct[] = []; let selMore = false;
   const paintSelBar = (): void => {
-    const n = picked.size; let k = selActs.length;
+    const n = picked.size; let k = selActs.length; const size = selSize(paintSelBar);
     const draw1 = (): SelAct[] => {
       const keep = new Set([...selActs].sort((x, y) => x.prio - y.prio).slice(0, k)); const hid = selActs.filter((x) => !keep.has(x));
       const btn = (x: SelAct) => { const b = iconButton(x.ic, x.label, x.run); if (x.off) { b.disabled = true; b.classList.add('files-off'); } return b; };
-      selBar.replaceChildren(h('span', { class: 'files-selcount' }, countItems(n)), ...selActs.filter((x) => keep.has(x)).map(btn),
+      selBar.replaceChildren(h('span', { class: 'files-selcount' }, countItems(n), size ? h('small', { class: 'sel-size' }, size) : null), ...selActs.filter((x) => keep.has(x)).map(btn),
         ...(selMore || hid.length ? [iconButton('more', t('more'), () => selectionSheet(hid))] : []), iconButton('close', t('close'), leaveSel));
       return hid;
     };
@@ -846,15 +889,20 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       ...(canJobs() ? [{ ic: 'copy', label: t('filesCopy'), prio: 2, run: () => copyPicked('copy') }, { ic: 'scissors', label: t('filesCut'), prio: 3, run: () => copyPicked('move') }] : []),
       ...(n > 1 ? [{ ic: 'pen', label: t('filesBatchRename'), prio: 4, run: () => void batchRename() }] : []),
       ...(comparePair() ? [{ ic: 'columns', label: t('filesCompare'), prio: 4, run: () => { const pr = comparePair(); if (pr) runCompare(pr); } }] : []),
+      ...(dirPair() ? [{ ic: 'columns', label: t('fpCmp'), prio: 4, run: () => { const d = dirPair(); if (d) compareTrees(...d); } }] : []),
       ...(po.peer?.() ? [{ ic: 'swap', label: t('filesToOtherPane'), prio: 7, run: () => { const ps = [...picked]; leaveSel(); pickSheet(t('filesToOtherPane'), [['copy', t('filesCopy'), 'copy'], ['move', t('filesMove'), 'scissors']], 'copy', (op) => void po.peer!()!.dropIn(op as 'copy' | 'move', ps), t('cancel')); } }] : []),
       { ic: 'trash', label: t('delete'), prio: 5, danger: true, run: () => void confirmDelete([...picked]) },
       ...(plug() && !isVirtual(at) ? [{ ic: 'lock', label: t('vaultLock'), prio: 8, run: () => { const ps = [...picked]; leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); } }] : []),
       ...(one ? [{ ic: 'pen', label: t('rename'), prio: 4, run: () => renameSheet(one) }] : []),
       { ic: 'share', label: t('share'), prio: 6, run: () => void shareMany([...picked]) },
+      ...(wifiOk([...picked]) ? [{ ic: 'wifi', label: t('wifiShare'), prio: 7, run: () => wifiSend([...picked]) }] : []),
       ...(capturable([...picked]).length ? [{ ic: 'aperture', label: t('capInCapture'), prio: 7, run: () => toCapture(capturable([...picked])) }] : [])];
     paintSelBar();
   };
   const leaveSel = () => { selecting = false; picked.clear(); applySel(); drawSel(); };
+  /** «Share over Wi-Fi» for these, when all are real files or folders of this device. */
+  const wifiOk = (ps: string[]): boolean => canShareWifi() && ps.length > 0 && !ps.some((p) => isVirtual(p) || isArc(p) || isApps(p));
+  const wifiSend = (ps: string[]): void => { leaveSel(); void shareWifiItems(ps.map((path) => ({ path, name: baseOf(path) || path }))); };
   /** Video files sent to the Capture section (it lists them and, as set there, captures them by itself). */
   const capturable = (ps: string[]): Entry[] => ps.map((p) => entries.find((x) => x.path === p)).filter((x): x is Entry => !!x && !x.dir && !isVirtual(x.path) && !isArc(x.path) && kindOfFile(x.name) === 'video');
   const toCapture = (es: Entry[]): void => { if (!es.length) return; leaveSel(); void import('../capture/live').then(async (m) => { await m.addFiles(es.map((x) => ({ src: x.path, name: x.name, size: x.size > 0 ? x.size : undefined, mtime: x.mtime > 0 ? x.mtime : undefined }))); navigate('/capture'); }); };
@@ -877,15 +925,25 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const multiMoreSheet = (): void => {
     const sh = openSheet(t('filesSelCount', { n: localDigits(picked.size) }), t('close')); const ps = [...picked];
     const act = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
-    const vids = capturable(ps); const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps)), ...(vids.length ? [act('aperture', t('capInCaptureN', { n: localDigits(vids.length) }), () => toCapture(vids))] : [])];
-    const g2: HTMLElement[] = [act('pen', t('filesBatchRename'), () => void batchRename()), ...(arcOk() ? [act('archive', t('filesCompress'), () => void compress(ps))] : []), ...(comparePair() ? [act('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); })] : [])];
+    const vids = capturable(ps); const g1: HTMLElement[] = [act('share', t('share'), () => void shareMany(ps)), ...(wifiOk(ps) ? [act('wifi', t('wifiShare'), () => wifiSend(ps))] : []), ...(vids.length ? [act('aperture', t('capInCaptureN', { n: localDigits(vids.length) }), () => toCapture(vids))] : [])];
+    const g2: HTMLElement[] = [act('pen', t('filesBatchRename'), () => void batchRename()), ...(arcOk() ? [act('archive', t('filesCompress'), () => void compress(ps))] : []), ...(comparePair() ? [act('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); })] : []), ...(dirPair() ? [act('columns', t('fpCmp'), () => { const d = dirPair(); if (d) { leaveSel(); compareTrees(...d); } })] : [])];
     const g3: HTMLElement[] = plug() && !isVirtual(at) ? [act('lock', t('vaultLock'), () => { leaveSel(); void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!ps.every((x) => /\.kurokawa$/i.test(x)), ps, jobRow, () => void load()); }); })] : [];
     sh.body.append(...[g1, g2, g3].filter((g) => g.length).map((g) => h('div', { class: 'dest-list more-grp' }, ...g)));
   };
+  // (How much is chosen: files by their size, folders as the index or a count knows them; what is not known yet is asked
+  // for once the choosing rests, and until then the sum is «at least» that.)
+  const selFound = new Map<string, number>(); let selT = 0;
+  const selSize = (repaint: () => void): string => {
+    const by = new Map(entries.map((e) => [e.path, e] as const)); let sum = 0, about = false, any = false; const ask: string[] = [];
+    for (const p of picked) { const e = by.get(p); if (!e) continue; if (!e.dir) { if (e.size >= 0) { sum += e.size; any = true; } continue; } const k = sizeOf(p, e.mtime); if (k) { sum += k.bytes; about ||= !!k.about; any = true; } else if (selFound.has(p)) { sum += selFound.get(p)!; any = true; } else ask.push(p); }
+    window.clearTimeout(selT);
+    if (ask.length && hasIndex() && !isVirtual(at) && !isArc(at)) selT = window.setTimeout(() => { void askIndex<{ sizes?: Record<string, [number, number, number, boolean]> }>('sizes', { paths: ask.slice(0, 500) }).then((r) => { if (gone || !r?.sizes) return; let n = 0; for (const [p, v] of Object.entries(r.sizes)) if (Array.isArray(v)) { selFound.set(p, v[0]); n++; } if (n && selecting) repaint(); }); }, 160);
+    return any ? `${ask.length ? '≥ ' : about ? '≈ ' : ''}${formatBytes(sum)}` : '';
+  };
   /** A phone's selection: the header (close, count, select all, invert) and the bar at the bottom — five equal slots. */
   const paintPhoneSel = (n: number, one: Entry | undefined, all: () => void): void => {
-    const root_ = document.documentElement; root_.classList.add('files-selecting'); selBar.classList.add('phone-sel');
-    selHead.replaceChildren(iconButton('close', t('close'), leaveSel), h('span', { class: 'files-selcount grow' }, t('filesSelCount', { n: localDigits(n) })), iconButton('check', t('filesSelectAll'), all), iconButton('swap', t('filesInvert'), invertSel));
+    const root_ = document.documentElement; root_.classList.add('files-selecting'); selBar.classList.add('phone-sel'); const size = selSize(() => drawSel());
+    selHead.replaceChildren(iconButton('close', t('close'), leaveSel), h('span', { class: 'files-selcount grow' }, h('span', null, t('filesSelCount', { n: localDigits(n) })), size ? h('small', { class: 'sel-size' }, size) : null), ...(canLook(one) ? [iconButton('eye', t('fpPeek'), () => look1(one))] : []), iconButton('check', t('filesSelectAll'), all), iconButton('swap', t('filesInvert'), invertSel));
     const arc = isArc(at); const ps = () => [...picked];
     const slot = (id: string, ic: string, label: string, run: () => void, off = false): HTMLElement => { const b = h('button', { type: 'button', 'aria-label': label, 'data-icon': ic, class: 'sel-slot' + (id === 'delete' ? ' danger' : '') + (off ? ' files-off' : ''), 'data-slot': id, onclick: run }, icon(ic), h('span', { class: 'sel-lbl' }, label)) as HTMLButtonElement; if (off) b.disabled = true; return b; };
     const slots: HTMLElement[] = [];
@@ -903,7 +961,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   let clipAt = '';
   const copyPicked = (op: 'copy' | 'move', paths = [...picked]) => {
     if (!paths.length) return; const fromArc = paths.some(isArc); const o = fromArc ? 'copy' : op;
-    setClip({ op: o, paths }); clipAt = at; if (fromArc && op === 'move') toast(t('arcCutAsCopy')); if (selecting) leaveSel(); // (the clipboard bar says the rest)
+    // (A phone gathers: copied here, then in another folder, both wait on the clipboard until they are pasted. A computer's
+    // Ctrl+C starts anew, as everywhere on one.)
+    setClip(phoneNow() ? gather(clipboard, o, paths) : { op: o, paths }); clipAt = at; if (fromArc && op === 'move') toast(t('arcCutAsCopy')); if (selecting) leaveSel(); // (the clipboard bar says the rest)
   };
 
   // ---- the picker: what is chosen (kept while folders are walked), the bar with Cancel and Select
@@ -1000,6 +1060,45 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void pl.openWith({ path: e.path, mime: 'text/plain', title: e.name }) }, icon('external'), t('openWith')));
     try { const r = await pl.filesHead({ path: e.path, max: 300000 }); pre.textContent = r.text + (r.size > 300000 ? `\n…` : ''); } catch (err) { pre.textContent = String((err as Error).message ?? err); }
   };
+  // ---- quick look (views/filesPeek.ts): a phone's sheet, a computer's Space and its preview pane
+  const peekHost = (): import('./filesPeek').PeekHost => {
+    const url = async (e: Entry) => (isVirtual(e.path) ? null : isArc(e.path) ? (await import('./filesArc')).arcUrl(e.path) : (await import('../player/files')).localFileUrl(e.path)); const pp = plug() as unknown as { filesMeta?(o: { path: string }): Promise<import('./filesPeek').Meta> } | null;
+    return {
+      iconOf: (e) => (e.dir ? 'folder' : ICON[kindOfFile(e.name)] ?? 'file'), thumb: (el, e) => { if (/^(image|video|ebook)$/.test(kindOfFile(e.name)) || /\.(apk|pdf)$/i.test(e.name)) thumbInto(el, e); }, url,
+      // (The phone's own scaled picture, turned as the camera held it; one that moves, or is drawn, is shown itself.)
+      still: async (e) => { const k = kindOfFile(e.name); if (isVirtual(e.path)) return null; if (/\.(gif|webp|svg|apng)$/i.test(e.name)) return url(e); if (k === 'image') return (await thumbOf(e.path, e.name, 1280).catch(() => null)) ?? url(e); return k === 'video' && !isArc(e.path) ? videoStill(e.path, 1280) : thumbOf(e.path, e.name, 1280); },
+      head: async (e) => { if (isVirtual(e.path) || isArc(e.path)) return null; const pl = plug(); if (pl) return (await pl.filesHead({ path: e.path, max: 24_000 })).text; const d = window.kurokawaTools as unknown as { readFile?(p: string): Promise<ArrayBuffer> } | undefined; return d?.readFile && e.size < 2_000_000 ? new TextDecoder().decode((await d.readFile(e.path)).slice(0, 24_000)) : null; },
+      meta: async (e) => (pp?.filesMeta && !isVirtual(e.path) && !isArc(e.path) ? pp.filesMeta({ path: e.path }) : null),
+      inside: async (e) => { if (e.dir) return sane((await listDir(e.path)).entries).filter((x) => prefs.hidden || !x.name.startsWith('.')).sort((x, y) => Number(y.dir) - Number(x.dir) || x.name.localeCompare(y.name, undefined, { numeric: true })); if (isVirtual(e.path) || isArc(e.path) || !arcOk()) return null; try { return (await (await import('./filesArc')).arcList(arcPath(e.path))).entries; } catch { return null; } },
+      size: async (e) => { const k = sizeOf(e.path, e.mtime); if (k) return { bytes: k.bytes, files: k.files, folders: k.folders, sure: !k.about }; const r = isVirtual(e.path) || isArc(e.path) ? null : await askIndex<{ sizes?: Record<string, [number, number, number, boolean]> }>('sizes', { paths: [e.path] }); const v = r?.sizes?.[e.path]; return Array.isArray(v) ? { bytes: v[0], files: v[1], folders: v[2], sure: v[3] !== false } : null; },
+      open: (e) => { if (selecting) leaveSel(); void open(e); }, info: (e) => void propertiesSheet(e), share: plug() && !isVirtual(at) && !isArc(at) ? (e) => void shareMany([e.path]) : null, del: (e) => void confirmDelete([e.path]),
+      follow: phoneNow() ? undefined : (e) => { picked.clear(); picked.add(e.path); selecting = true; rowEls.get(e.path)?.el.scrollIntoView({ block: 'nearest' }); applySel(); drawSel(); },
+    };
+  };
+  const look1 = (e: Entry): void => { const l = shown().filter((x) => x === e || !x.dir); void import('./filesPeek').then((m) => { if (!gone) m.peek(l, Math.max(0, l.indexOf(e)), peekHost()); }); };
+  const canLook = (e: Entry | undefined): e is Entry => !!e && !isApps(e.path) && !(e as AppEntry).special;
+  // ---- tabs (views/filesTabs.ts): loaded once there are two, or one is asked for
+  let tabRow: import('./filesTabs').TabsRow | null = null; const tabAt = (): string => (collection ? `page://${collection}${scope ? `/${scope}` : ''}` : at);
+  const nameOfPlace = (p: string): string => { if (!p.startsWith('page://')) return roots.find((x) => x.path === p)?.name ?? (placeName(p) || baseOf(p) || p); const k = p.slice(7).split('/')[0]; return t((PAGES[k] ?? COLLECTIONS.find(([c]) => c === k)?.[1] ?? 'navFiles') as 'navFiles'); };
+  const tabs = async (): Promise<import('./filesTabs').TabsRow | null> => {
+    if (quiet || tabRow) return tabRow; const m = await import('./filesTabs'); if (gone || tabRow) return tabRow;
+    tabRow = m.tabsRow({ at: tabAt, go: (p) => go(p, 'replace'), name: nameOfPlace, icon: (p) => (p === 'page://home' ? 'home' : p === 'page://storage' ? 'chart' : p.startsWith('page://find') ? 'search' : p.startsWith('page://') ? 'files' : isArc(p) ? 'archive' : roots.some((x) => x.path === p) ? 'storage' : 'folder'), fresh: () => (homeFirst() ? 'page://home' : roots[0]?.path ?? at) });
+    root.querySelector(':scope > .topbar')?.after(tabRow.el); tabRow.sync(); return tabRow;
+  };
+  const openTab = (p: string, front = false): void => void tabs().then((x) => x?.open(p, front));
+  const syncTabs = (): void => { if (quiet) return; if (tabRow) tabRow.sync(); else { try { if (localStorage.getItem('kt.files.tabs')) void tabs(); } catch { /* none */ } } };
+  listEl.addEventListener('auxclick', (ev) => { if (ev.button !== 1 || quiet) return; const p = (ev.target as HTMLElement).closest<HTMLElement>('.files-row')?.dataset.p; const e = entries.find((x) => x.path === p); if (e?.dir) { ev.preventDefault(); openTab(e.path); } });
+  // ---- two folders compared, with all that is in them (views/filesTree.ts)
+  const compareTrees = (a: string, b: string): void => { void import('./filesTree').then((m) => m.treeSheet(a, b, { name: nameOfPlace, where: readablePath, iconOf: (e) => (e.dir ? 'folder' : ICON[kindOfFile(e.name)] ?? 'file'), list: async (p) => { const r = await listDir(p, () => !gone); return r.exists === false ? null : sane(r.entries).filter((x) => !x.name.startsWith(STAGE) && x.name !== '.kurokawa-trash'); }, copy: (ps, d, over) => startJob('copy', ps, d, undefined, undefined, over.length ? { each: Object.fromEntries(over.map((x): [string, 'replace'] => [x, 'replace'])) } : undefined), go: (p, f) => { seek = f; go(p); } })); };
+  const dirPair = (): [string, string] | null => { if (picked.size !== 2 || !fsx()) return null; const two = [...picked].map((x) => entries.find((e) => e.path === x)); return two.every((e) => e?.dir && !isVirtual(e.path) && !isArc(e.path) && !isApps(e.path)) ? [two[0]!.path, two[1]!.path] : null; };
+  const canCompareHere = (): boolean => !!fsx() && !collection && !isVirtual(at) && !isArc(at) && !isApps(at);
+  /** This folder beside another: the other pane's, else one of the tabs, the folders visited last, the bookmarks. */
+  const compareWith = (): void => {
+    const other = po.peer?.()?.pathNow(); if (other && other !== at) { compareTrees(at, other); return; }
+    const recent = (() => { try { return JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]; } catch { return []; } })();
+    const l = [...new Set([...(tabRow?.places() ?? []), ...recent, ...bookmarks().map((x) => x.path)])].filter((p) => p !== at && /^(\/|[A-Za-z]:)/.test(p)).slice(0, 24); if (!l.length) { toast(t('fmCompareHint'), 'info'); return; }
+    pickSheet(t('fpCmpWith'), l.map((p): [string, string, string] => [p, `${nameOfPlace(p)} — ${readablePath(parentOf(p))}`, 'folder']), '', (p) => compareTrees(at, p), t('cancel'));
+  };
   const openAs = (e: Entry) => pickSheet(t('filesOpenAs'), MIMES.map(([m, l, ic]): [string, string, string] => [m, t(l as 'filesAsAny'), ic]), mimeOf(e.name), (m) => void plug()?.openWith({ path: e.path, mime: m, title: e.name }), t('close'));
 
   // ---- the drawer: storages (with their used space), bookmarks, collections — Solid Explorer's, from the side
@@ -1010,6 +1109,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const here = roots.filter((r) => !collection && (at === r.path || at.startsWith(r.path.replace(/\/+$/, '') + '/'))).sort((a, b) => b.path.length - a.path.length)[0];
     const storage = (r: Root) => { const used = r.total && r.free !== undefined ? Math.round(((r.total - r.free) / r.total) * 100) : null; return item(rootIcon(r.kind), r.name, used === null ? r.path : h('span', { class: 'files-usage' }, h('span', { class: 'files-usage-bar' + (used > 90 ? ' full' : '') }, h('i', { style: { width: `${used}%` } })), h('small', { class: 'src' }, t('filesFreeOf', { free: formatBytes(r.free!), total: formatBytes(r.total!) }))), () => { if (!r.readable) { void askAccess(); return; } go(r.path); }, undefined, r === here && at === r.path); };
     const bm = bookmarks();
+    if (fsx()) sh.body.append(section('', item('home', t('filesHome'), null, () => openCollection('home'), undefined, collection === 'home'), ...(plug() || hasIndex() ? [item('chart', t('filesStoragePage'), null, () => openCollection('storage'), undefined, collection === 'storage')] : [])));
     sh.body.append(section(t('filesStorages'), ...roots.map(storage)));
     // Bookmarks: opened by a tap; the kebab edits (a name, pinned to the home screen, moved up, removed).
     const bmMenu = (b: { name: string; path: string }) => {
@@ -1023,7 +1123,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     };
     if (bm.length) sh.body.append(section(t('fmFav'), ...bm.map((b) => item('bookmark', b.name, readablePath(b.path), () => go(b.path), iconButton('more', t('more'), (ev) => { ev.stopPropagation(); bmMenu(b); }), !collection && b.path === at, () => bmMenu(b)))));
     { let rc: string[] = []; try { rc = (JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]).slice(0, 8); } catch { /* none */ } if (rc.length) sh.body.append(section(t('fmRecentFolders'), ...rc.map((p) => item('history', placeName(p), readablePath(p), () => go(p), undefined, !collection && p === at)))); }
-    if (plug()) sh.body.append(section(t('filesCollections'), ...COLLECTIONS.map(([k, label, ic]) => item(ic, t(label as 'filesRecent'), null, () => openCollection(k), undefined, collection === k))), section('', item('trash', t('filesTrash'), null, () => void import('./filesMore').then((m) => m.trashSheet(() => void load())))));
+    if (plug() || hasIndex()) sh.body.append(section(t('filesCollections'), ...COLLECTIONS.map(([k, label, ic]) => item(ic, t(label as 'filesRecent'), null, () => openCollection(k), undefined, collection === k))));
+    if (plug()) sh.body.append(section('', item('trash', t('filesTrash'), null, () => void import('./filesMore').then((m) => m.trashSheet(() => void load())))));
     if (rplug()) {
       const redo = () => { sh.close(); void loadRoots().then(() => drawer()); };
       sh.body.append(section(t('remoteNetwork'), ...remotes.map((c) => item(kindIcon(c.kind), c.name, describe(c), () => go(`remote://${c.id}`), iconButton('more', t('more'), (ev) => { ev.stopPropagation(); connectionMenu(c, () => void loadRoots()); }))),
@@ -1066,7 +1167,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const fabSheet = () => {
     const sh = openSheet(t('create'), t('close'));
     const act = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
-    sh.body.append(h('div', { class: 'dest-list' }, act('folderPlus', t('newFolder'), () => newFolderSheet()), ...(!phoneNow() && canPaste() ? [act('copy', t('filesPaste'), () => void paste())] : []), ...(!phoneNow() && clipboard && !clipboard.busy ? [act('close', t('filesClipClear'), () => setClip(null))] : []), act('bookmarkAdd', t('filesBookmarkHere'), () => { const b = bookmarks(); if (!b.some((x) => x.path === at)) { b.push({ name: placeName(at) || at, path: at }); saveBookmarks(b); } toast(t('filesBookmarked')); }), ...(plug() ? [act('upload', t('filesSavedShared'), () => void saveSharedSheet())] : [])));
+    sh.body.append(h('div', { class: 'dest-list' }, act('folderPlus', t('newFolder'), () => newFolderSheet()), ...(plug() && !isVirtual(at) && !isArc(at) ? [act('filePlus', t('fpNewText'), () => void newText('')), act('paste', t('fpPasteText'), () => void navigator.clipboard.readText().then((x) => (x ? newText(x) : toast(t('fpNoText')))).catch(() => toast(t('fpNoText'))))] : []), ...(!phoneNow() && canPaste() ? [act('copy', t('filesPaste'), () => void paste())] : []), ...(!phoneNow() && clipboard && !clipboard.busy ? [act('close', t('filesClipClear'), () => setClip(null))] : []), act('bookmarkAdd', t('filesBookmarkHere'), () => { const b = bookmarks(); if (!b.some((x) => x.path === at)) { b.push({ name: placeName(at) || at, path: at }); saveBookmarks(b); } toast(t('filesBookmarked')); }), ...(plug() ? [act('upload', t('filesSavedShared'), () => void saveSharedSheet())] : [])));
   };
 
   // ---- sheets: an item's, the selection's, sort, more, rename, new folder, properties, delete
@@ -1080,14 +1181,17 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const lists = (xs: HTMLElement[]): HTMLElement[] => { if (!rest) return [h('div', { class: 'dest-list' }, ...xs)]; const gs = new Map<string, HTMLElement[]>(); for (const x of xs) { const k = x.dataset.g ?? '9'; (gs.get(k) ?? gs.set(k, []).get(k)!).push(x); } return [...gs.keys()].sort().map((k) => h('div', { class: 'dest-list more-grp' }, ...gs.get(k)!)); };
     sh.body.append(h('p', { class: 'src', dir: 'ltr' }, readablePath(e.path)), ...lists([
       ...G(0, [act('external', t('open'), () => void open(e))]),
+      ...G(1, canLook(e) ? [act('eye', t('fpPeek'), () => look1(e))] : []), ...G(1, e.dir && !quiet ? [act('tabPlus', t('fpOpenTab'), () => { if (selecting) leaveSel(); openTab(e.path); })] : []),
       ...G(1, (pl && !e.dir ? [act('apps', t('openWith'), () => { if (pl.appsFor) void chooseThenOpen(e); else void pl.openWith({ path: e.path, mime: mimeOf(e.name), title: e.name }); }), act('type', t('filesOpenAs'), () => openAs(e))] : [])),
       ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && desk()?.openPath ? [act('apps', t('openWith'), () => void chooseThenOpen(e))] : [])),
       // (A computer: an audio file played by the music engine — the folder's audio files from this one on as the queue; 0.28, music/gate.ts.)
       ...G(1, (!pl && !e.dir && !isVirtual(e.path) && !isArc(e.path) && musicOn() && /\.(mp3|flac|m4a|aac|ogg|oga|opus|wav|wv|ape|aiff?|wma|mka)$/i.test(e.name) && (desk() as { musicPlay?: unknown } | null)?.musicPlay ? [act('music', t('musicPlay'), () => void import('../music/musicBar').then((M) => { const q = entries.filter((x) => !x.dir && M.isAudioName(x.name)); const i = Math.max(0, q.findIndex((x) => x.path === e.path)); void M.playMusic(q.length ? q.map((x) => x.path) : [e.path], q.length ? i : 0); }))] : [])),
       ...G(1, (pl ? [act('share', t('share'), () => void pl.shareFile({ path: e.path, title: e.name }))] : [])),
+      ...G(1, (wifiOk([e.path]) ? [act('wifi', t('wifiShare'), () => wifiSend([e.path]))] : [])),
       ...G(1, (capturable([e.path]).length ? [act('aperture', t('capInCapture'), () => toCapture([e]))] : [])),
       ...G(0, (canJobs() ? [act('copy', t('filesCopy'), () => copyPicked('copy', [e.path])), act('scissors', t('filesCut'), () => copyPicked('move', [e.path]))] : [])),
       ...G(0, [act('pen', t('rename'), () => renameSheet(e))]),
+      ...G(4, canJobs() && !isVirtual(e.path) && !collection ? [act('copy', t('fpDuplicate'), () => { leaveSel(); void startJob('copy', [e.path], parentOf(e.path)); })] : []),
       ...G(4, (pl ? [act('lock', /\.kurokawa$/i.test(e.name) ? t('vaultUnlock') : t('vaultLock'), () => void import('./filesMore').then((m) => { if (!m.canVault()) { toast(t('vaultUnavailable'), 'error'); return; } m.vaultSheet(!/\.kurokawa$/i.test(e.name), [e.path], jobRow, () => void load()); }))] : [])),
       ...G(4, (e.path.startsWith('root://') ? [act('terminal', t('filesPermissions'), () => rootOpsSheet(e))] : [])),
       ...G(4, (pl && e.dir ? [act('eyeOff', t('filesHideFolder'), () => void import('./filesMore').then((m) => { m.hidePath(e.path); toast(t('filesHiddenNow')); void load(); })), act('images', t('filesNomedia'), () => void import('./filesMore').then((m) => m.toggleNomedia(e.path)).then((on) => toast(on ? t('filesNomediaOn') : t('filesNomediaOff'))).catch((err) => toast(String((err as Error).message ?? err), 'error')))] : [])),
@@ -1136,16 +1240,17 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   };
   // (A phone's ⋮: one sheet — View, Sort, Show, This folder, Tools — built in views/filesMenu.ts; what it opens is this page's own.)
   const moreSheet = () => {
+    if (onPage()) { pageMenu(); return; }
     if (phoneNow() && !pk) {
       const A = (ic: string, label: string, run: () => void) => ({ ic, label, run }); const real = !isVirtual(at) && !isArc(at) && !collection;
       const bmd = bookmarks().some((x) => x.path === at);
       void import('./filesMenu').then((m) => m.moreMenu({
         prefs, savePrefs, at, setOver: (o) => { sortOver = o; }, redraw: (w) => { if (w === 'view') { applyView(); po.peer?.()?.restyle(); } else if (w === 'hidden') void load(); else draw(); },
-        folder: [...(real ? [A('folderPlus', t('newFolder'), () => newFolderSheet())] : []), A('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }), A('refresh', t('refresh'), () => void reread()),
+        folder: [...(real ? [A('folderPlus', t('newFolder'), () => newFolderSheet())] : []), A('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }), A('refresh', t('refresh'), () => void reread()), ...(quiet ? [] : [A('tabPlus', t('fpNewTab'), () => openTab(homeFirst() ? 'page://home' : at, true))]),
           ...(real ? [A(bmd ? 'bookmark' : 'bookmarkAdd', bmd ? t('fmUnbookmark') : t('filesBookmarkHere'), () => { if (bmd) saveBookmarks(bookmarks().filter((x) => x.path !== at)); else { const b = bookmarks(); b.push({ name: placeName(at) || at, path: at }); saveBookmarks(b); toast(t('filesBookmarked')); } })] : []),
           A('info', t('properties'), () => void propertiesSheet({ name: placeName(at), path: at, dir: true, size: 0, mtime: 0 }))],
-        tools: [...(plug() ? [A('chart', t('filesAnalyzer'), () => pickSheet(t('filesAnalyzer'), roots.filter((r) => r.readable).map((r): [string, string, string] => [r.path, r.name, 'storage']), roots[0]?.path ?? '', (path) => { const r = roots.find((x) => x.path === path)!; void import('./filesMore').then((mm) => mm.analyzerSheet(r, (e) => void open(e), (d) => go(d), (paths) => void confirmDelete(paths))); }, t('close')))] : []),
-          ...(real && fileHost() ? [A('copy', t('filesDups'), () => findDups()), A('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); else { selecting = true; applySel(); drawSel(); toast(t('fmCompareHint'), 'info'); } })] : []),
+        tools: [...(plug() ? [A('chart', t('filesStoragePage'), () => openCollection('storage', real ? at : ''))] : []),
+          ...(real && fileHost() ? [A('copy', t('filesDups'), () => (plug() ? openCollection('dups', at) : findDups())), A('columns', t('filesCompare'), () => { const pr = comparePair(); if (pr) runCompare(pr); else { selecting = true; applySel(); drawSel(); toast(t('fmCompareHint'), 'info'); } })] : []), ...(canCompareHere() ? [A('columns', t('fpCmpWith'), compareWith)] : []),
           ...(plug() ? [A('shield', t('filesVerify'), () => void import('./filesMore').then((mm) => mm.filesSettingsSheet(at, () => { void loadRoots(); void load(); }))), A('jobs', t('filesJobs'), () => jobsBtn.click()), A('trash', t('filesTrash'), () => void import('./filesMore').then((mm) => mm.trashSheet(() => void load())))] : [])],
         more: [...(plug() ? [A('trash', t('filesTrashSetting'), () => void import('./filesMore').then((mm) => { mm.setTrashOn(!mm.trashOn()); toast(mm.trashOn() ? t('filesTrashOn') : t('filesTrashOff')); }))] : []),
           A('settings', t('filesSettings'), () => void import('./filesMore').then((mm) => mm.filesSettingsSheet(at, () => { void loadRoots(); void load(); }))), A('eyeOff', t('filesHiddenFolders'), () => void import('./filesMore').then((mm) => mm.hiddenSheet((p) => go(p), () => void load()))),
@@ -1170,9 +1275,19 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       ...(plug() && !isVirtual(at) ? [act('pin', t('filesPinHome'), () => void pinHome(at, baseOf(at) || at))] : []),
       ...(plug() ? [act('key', t('archiveForgetPw'), () => void import('../archives').then((a) => { a.forgetPasswords(); a.setRememberPasswords(false); toast(t('done')); }))] : []),
       ...(!isVirtual(at) && !isArc(at) && !isApps(at) && !collection && fileHost() ? [act('copy', t('filesDups'), () => findDups())] : []),
+      ...(canCompareHere() ? [act('columns', po.peer?.() ? t('fpCmpPanes') : t('fpCmpWith'), compareWith)] : []), ...(quiet ? [] : [act('tabPlus', t('fpNewTab'), () => openTab(homeFirst() ? 'page://home' : at, true))]),
       act('info', t('properties'), () => void propertiesSheet({ name: placeName(at), path: at, dir: true, size: 0, mtime: 0 })),
       ...(plug() ? [act('upload', t('filesSavedShared'), () => void saveSharedSheet())] : []),
       ...(plug() && !allFiles ? [act('key', t('filesAccessAllow'), () => void askAccess())] : [])));
+  };
+  /** A page's ⋮: only what means something where there is no folder. */
+  const pageMenu = () => {
+    const sh = openSheet(t(PAGES[collection!] as 'navFiles'), t('close')); const line = (ic: string, label: string, run: () => void) => h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); run(); } }, icon(ic), h('span', { class: 'name' }, label)); const more = import('./filesMore');
+    sh.body.append(h('div', { class: 'dest-list' }, ...(page?.menu?.() ?? []).map((x) => line(x.ic, x.label, x.run)),
+      ...(page?.list && entries.length ? [line('check', t('filesSelectAll'), () => { selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); })] : []),
+      line('refresh', t('refresh'), () => void reread()), ...(quiet ? [] : [line('tabPlus', t('fpNewTab'), () => openTab(roots[0]?.path || tabAt(), true))]), ...(collection === 'home' && plug() ? [line('jobs', t('filesJobs'), () => jobsBtn.click())] : []),
+      line('settings', t('filesSettings'), () => void more.then((m) => m.filesSettingsSheet(at, () => { void loadRoots(); void load(); }))), line('eyeOff', t('filesHiddenFolders'), () => void more.then((m) => m.hiddenSheet((p) => go(p), () => void load()))),
+      ...(plug() && !allFiles ? [line('key', t('filesAccessAllow'), () => void askAccess())] : [])));
   };
   // ---- renaming many at once: the sheet (views/filesBatchUi.ts), its run a job with progress and Cancel, then an Undo
   const renameOne = async (dir: string, from: string, to: string): Promise<void> => {
@@ -1209,14 +1324,25 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const extIn = e.dir ? null : h('input', { type: 'text', value: ext, dir: 'ltr', placeholder: t('extension'), class: 'ext-in', spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
     const compose = () => { const n = inp.value.trim(); const x = (extIn?.value ?? '').trim().replace(/^\.+/, ''); return extIn && x && n ? `${n}.${x}` : n; };
     sh.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('fileName')), extIn ? nameDotExt(inp, extIn) : inp));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = compose(); if (!name || name === e.name) { sh.close(); return; } try { if (isVirtual(e.path)) { await vfs.rename(e.path, name); } else { const r = await pl.filesRename({ path: e.path, name }); if (r && r.ok === false) throw new Error(t('filesFailed')); /* (LIB-20) where a video was left follows its new name */ void import('./vlibMem').then((m) => m.memoryMoved(e.path, r?.path || `${parentOf(e.path)}/${name}`)); } sh.close(); leaveSel(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('rename')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = compose(); if (!name || name === e.name) { sh.close(); return; } try { if (isVirtual(e.path)) { await vfs.rename(e.path, name); } else { const r = await pl.filesRename({ path: e.path, name }); if (r && r.ok === false) throw new Error(t('filesFailed')); /* (LIB-20) where a video was left follows its new name */ { const to = r?.path || `${parentOf(e.path)}/${name}`; void import('./vlibMem').then((m) => m.memoryMoved(e.path, to)); undoing((m, host) => m.renamed(e.path, to, host)); } } sh.close(); leaveSel(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('rename')));
     setTimeout(() => { inp.focus(); inp.select(); }, 50);
   };
   const newFolderSheet = () => {
     const pl = fsx(); if (!pl) return; if (isArc(at)) { toast(t('arcReadOnly'), 'info'); return; } const sh = openSheet(t('newFolder'), t('cancel')); const inp = h('input', { type: 'text', dir: 'auto', placeholder: t('folderNamePlaceholder') }) as HTMLInputElement;
     sh.body.append(h('label', { class: 'field' }, h('span', null, t('fileName')), inp));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = inp.value.trim(); if (!name) return; try { if (isVirtual(at)) { await vfs.mkdir(at, name); } else { const r = await pl.filesMkdir({ path: `${at}/${name}` }); if (!r.ok) throw new Error(t('filesCannotMake')); } sh.close(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('create')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = inp.value.trim(); if (!name) return; try { if (isVirtual(at)) { await vfs.mkdir(at, name); } else { const r = await pl.filesMkdir({ path: `${at}/${name}` }); if (!r.ok) throw new Error(t('filesCannotMake')); undoing((m, host) => m.made(`${at}/${name}`, host)); } sh.close(); void load(); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); } } }, icon('check'), t('create')));
     setTimeout(() => inp.focus(), 50);
+  };
+  /** A text file made here: empty, and opened to be written in; or with the text that was copied. A name in use gets a number. */
+  const newText = async (text: string) => {
+    const m = await import('./filesMore'); const have = new Set(((await namesIn(at)) ?? []).map((x) => x.toLowerCase())); const first = text.trim().split('\n')[0].replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 40); const stem = first || t('fpNewText');
+    const sh = openSheet(t('fpNewText'), t('cancel')); let n = 1; let name = stem; while (have.has(`${name}.txt`.toLowerCase())) name = `${stem} (${++n})`;
+    const inp = h('input', { type: 'text', value: name, dir: 'auto', class: 'grow', spellcheck: 'false' }) as HTMLInputElement; const ext = h('input', { type: 'text', value: 'txt', dir: 'ltr', class: 'ext-in', spellcheck: 'false', autocapitalize: 'off' }) as HTMLInputElement;
+    sh.body.append(h('div', { class: 'field' }, h('span', { class: 'label' }, t('fileName')), nameDotExt(inp, ext)));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => {
+      const full = [inp.value.trim(), ext.value.trim().replace(/^\.+/, '')].filter(Boolean).join('.'); if (!inp.value.trim()) return; const st = await fsx()?.filesStat({ path: `${at}/${full}`, shallow: true } as never).catch(() => null); if (have.has(full.toLowerCase()) || (st && st.exists !== false)) { toast(t('filesNameTakenTitle'), 'error'); return; }
+      try { const path = `${at}/${full}`; const io = m.fileIo(path); if (!io?.write) throw new Error(t('filesFailed')); await io.write(new TextEncoder().encode(text)); sh.close(); await load(); if (!text) await m.editorSheet({ name: full, path, dir: false, size: 0, mtime: Date.now() }, () => void load()); else toast(t('filesDone')); } catch (err) { toast(fsErr(String((err as Error).message ?? err)), 'error'); }
+    } }, icon('check'), t('create'))); setTimeout(() => { inp.focus(); inp.select(); }, 50);
   };
   const propertiesSheet = async (e: Entry, auto = false) => {
     const pl = plug(); const fx = fsx(); const offs: (() => void)[] = []; const sh = openSheet(t('properties'), t('close'), { onClose: () => { for (const f of offs.splice(0)) f(); } }); const rows = h('div', { class: 'files-props' });
@@ -1240,9 +1366,10 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   };
   const confirmDelete = async (paths: string[]) => {
     const pl = plug(); if (!pl) { if (deskJobs()) deskDelete(paths); return; } if (paths.some(isArc)) { toast(t('arcReadOnly'), 'info'); return; }
-    if (prefs.confirmDelete === false) { const m0 = await import('./filesMore'); if (m0.trashOn() && !paths.some((p) => p.includes('/.kurokawa-trash/') || isVirtual(p))) { leaveSel(); try { trashed(await m0.toTrash(paths)); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } return; } }
+    if (prefs.confirmDelete === false && !page?.warn?.(paths)) { const m0 = await import('./filesMore'); if (m0.trashOn() && !paths.some((p) => p.includes('/.kurokawa-trash/') || isVirtual(p))) { leaveSel(); try { trashed(await m0.toTrash(paths)); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } return; } }
     const sh = openSheet(t('delete'), t('cancel'));
     sh.body.append(h('p', null, t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')));
+    { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fp-warn' }, icon('alert'), w)); }
     const m = await import('./filesMore'); const toBin = m.trashOn() && !paths.some((p) => p.includes('/.kurokawa-trash/') || isVirtual(p));
     sh.body.append(h('p', { class: 'hint' }, toBin ? t('filesDeleteToTrash') : t('filesDeleteForeverHint')));
     // (With the recycle bin on, a second way: gone from the phone at once, the bin passed by.)
@@ -1259,9 +1386,9 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       void load(); if (left.length) toast(t('filesTrashSystemFailed', { n: localDigits(left.length) }), 'error'); else toast(t('filesMovedToTrash', { n: localDigits(moved) }));
     };
     const canBin = !!deskJobs()?.deletePath;
-    if (canBin && prefs.confirmDelete === false) { void toBin(); return; }
+    if (canBin && prefs.confirmDelete === false && !page?.warn?.(paths)) { void toBin(); return; }
     const sh = openSheet(t('delete'), t('cancel'));
-    sh.body.append(h('p', null, canBin ? t('filesTrashSystemAsk', { n: localDigits(paths.length) }) : t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')), h('p', { class: 'hint' }, canBin ? t('filesTrashSystemHint') : t('filesDeleteForeverHint')));
+    sh.body.append(h('p', null, canBin ? t('filesTrashSystemAsk', { n: localDigits(paths.length) }) : t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')), h('p', { class: 'hint' }, canBin ? t('filesTrashSystemHint') : t('filesDeleteForeverHint'))); { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fp-warn' }, icon('alert'), w)); }
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal danger', onclick: () => { sh.close(); leaveSel(); void startJob('delete', paths); } }, icon('trash'), t('filesDeleteForever')));
     if (canBin) sh.actions.append(h('button', { type: 'button', class: 'btn primary danger', onclick: () => { sh.close(); void toBin(); } }, icon('trash'), t('filesTrashSystem')));
   };
@@ -1269,7 +1396,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // reader is asked whether to delete it for good.)
   const trashed = (r: { moved: string[]; failed: string[]; failedPaths?: string[] }) => {
     void load(); const left = r.failedPaths ?? [];
-    if (!left.length) { if (r.failed.length) toast(t('filesSomeFailed', { n: localDigits(r.failed.length), why: r.failed[0] }), 'error'); else toast(t('filesMovedToTrash', { n: localDigits(r.moved.length) })); return; }
+    if (!left.length) { if (r.failed.length) toast(t('filesSomeFailed', { n: localDigits(r.failed.length), why: r.failed[0] }), 'error'); else undoing((m, host) => m.binned(r.moved, host)); return; }
     const sh = openSheet(t('delete'), t('cancel')); sh.body.append(h('p', null, t('filesTrashFailedAsk', { n: localDigits(left.length), why: r.failed[0] ?? '' })), h('p', { class: 'hint', dir: 'auto' }, left.slice(0, 5).map(baseOf).join(' · ') + (left.length > 5 ? ' …' : '')));
     sh.actions.append(h('button', { type: 'button', class: 'btn primary danger', onclick: () => { sh.close(); void startJob('delete', left); } }, icon('trash'), t('filesDeleteForever')));
   };
@@ -1281,13 +1408,13 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     await queued(job);
   };
   const watchArchiveJob = (id: string, done: Promise<unknown>, name: string) => { const el = jobRow(id, t('filesExtracting', { name }), () => void import('../archives').then((m) => m.cancelArchive(id))); done.then(() => { el.remove(); void load(); toast(t('filesExtracted', { name })); }, (err) => { el.remove(); toast(String((err as Error).message ?? err), 'error'); }); };
-  const compress = async (paths: string[]) => { const m = await import('./filesMore'); leaveSel(); await m.makeArchiveSheet(paths, at, (id, label, done, cancel) => { const el = jobRow(id, label, cancel); void done.then(() => el.remove(), () => el.remove()); }, () => void load()); };
+  const compress = async (paths: string[]) => { const m = await import('./filesMore'); leaveSel(); await m.makeArchiveSheet(paths, collection ? parentOf(paths[0]) : at, (id, label, done, cancel) => { const el = jobRow(id, label, cancel); void done.then(() => el.remove(), () => el.remove()); }, () => void load()); };
   const zipSheet = async (paths: string[]) => {
     const { createZip } = await import('../archives'); const sh = openSheet(t('filesZip'), t('cancel'));
     const stem = paths.length === 1 ? baseOf(paths[0]).replace(/\.[^.]+$/, '') : baseOf(at) || 'archive';
     const inp = h('input', { type: 'text', value: `${stem}.zip`, dir: 'auto' }) as HTMLInputElement;
     sh.body.append(h('label', { class: 'field' }, h('span', null, t('fileName')), inp), h('p', { class: 'hint' }, t('filesZipHint', { n: localDigits(paths.length) })));
-    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = inp.value.trim() || `${stem}.zip`; sh.close(); leaveSel(); const out = `${at}/${name.endsWith('.zip') ? name : name + '.zip'}`; const el = jobRow('zip', t('filesZipping', { name }), () => undefined); try { const r = await createZip(out, paths, (p) => { const b = el.querySelector('.files-job-bar i') as HTMLElement | null; if (b && p.total) b.style.width = `${Math.round((p.done / p.total) * 100)}%`; }); el.remove(); if (r.cancelled) return; void load(); toast(t('filesZipped', { name: r.path ? baseOf(r.path) : name })); } catch (err) { el.remove(); toast(String((err as Error).message ?? err), 'error'); } } }, icon('archive'), t('filesZip')));
+    sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: async () => { const name = inp.value.trim() || `${stem}.zip`; sh.close(); leaveSel(); const out = `${collection ? parentOf(paths[0]) : at}/${name.endsWith('.zip') ? name : name + '.zip'}`; const el = jobRow('zip', t('filesZipping', { name }), () => undefined); try { const r = await createZip(out, paths, (p) => { const b = el.querySelector('.files-job-bar i') as HTMLElement | null; if (b && p.total) b.style.width = `${Math.round((p.done / p.total) * 100)}%`; }); el.remove(); if (r.cancelled) return; void load(); toast(t('filesZipped', { name: r.path ? baseOf(r.path) : name })); } catch (err) { el.remove(); toast(String((err as Error).message ?? err), 'error'); } } }, icon('archive'), t('filesZip')));
   };
 
   // ---- the jobs: copy / move / delete, with their progress, cancel and the question when a name is taken
@@ -1309,7 +1436,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   /** A job given to the queue: it starts at once when it may, else waits its turn (and says so). */
   const queued = async (job: import('./filesQueue').QJob): Promise<boolean> => { const m = await useQueue(); const where = m.enqueue(job, qhost); if (where === 'duplicate') return false; if (where === 'waiting') toast(t('filesJobQueued', { n: localDigits(m.snapshot().waiting.length) })); return true; };
   /** True when the job was asked for: it starts now or waits its turn in the queue (its events come once it starts). */
-  const startJob = async (op: 'copy' | 'move' | 'delete', paths: string[], dest?: string, id = nid('fj'), label0?: string): Promise<boolean> => {
+  const startJob = async (op: 'copy' | 'move' | 'delete', paths: string[], dest?: string, id = nid('fj'), label0?: string, told?: Plan): Promise<boolean> => {
     const pl = jobs(); if (!pl) return false;
     // (An archive's entries: taken out, as a copy — an archive is not changed from here, so never deleted or moved out of.)
     if (paths.length && paths.every(isArc)) { if (op === 'delete' || !dest) { toast(t('arcReadOnly'), 'error'); return false; } if (isArc(dest)) { toast(t('arcNoPaste'), 'error'); return false; } void extractEntries(paths, dest); return false; }
@@ -1320,12 +1447,40 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // (An extraction's move into place is a part of the extraction's own place in the queue.)
     if (stagings.has(id)) return launchJob(op, paths, dest, id, label0);
     const remote = (srcV || dstV) && op !== 'delete'; const n = countItems(paths.length);
+    // (The names already taken there, asked about once and before anything is copied.)
+    if (told) plans.set(id, told); else if (!remote && !label0 && dest && op !== 'delete') { const q = await askNames(paths, dest, op === 'move'); if (!q) return false; const twins = namesakes(paths); if (q.names.size || twins.length) plans.set(id, { ...q.plan, twins }); if (op === 'move') { const two = new Set(twins.map((p) => baseOf(p).toLowerCase())); moves.set(id, { paths, dest, asked: new Set([...q.names, ...paths.map(baseOf).filter((n) => two.has(n.toLowerCase()))]) }); } }
     const label = label0 ?? (remote ? (srcV ? t('remoteDownloading', { n }) : t('remoteUploading', { n })) : op === 'delete' ? t('filesDeleting', { n }) : op === 'move' ? t('filesMoving', { n }) : t('filesCopying', { n }));
     const dropped = () => { const c = clipboard; if (c?.busy === id) setClip({ op: 'move', paths: c.paths }); };
     const job: import('./filesQueue').QJob = { id, kind: remote ? 'remote' : op, label, what: whatOf(paths), from: parentOf(paths[0]), to: dest, cancel: () => liveJobs.get(id)?.cancel(), dropped,
       ...(!remote && !label0 && op !== 'delete' && dest ? { save: { op, paths, dest } } : {}),
       start: async () => { const ok = await launchJob(op, paths, dest, id, label0); if (!ok) dropped(); return ok; } };
     return queued(job);
+  };
+  /** What to do about the names taken in `dest`: nothing to ask, or the answers; null when the paste was called off. */
+  const askNames = async (paths: string[], dest: string, move: boolean): Promise<{ plan: Plan; names: Set<string> } | null> => {
+    const none = { plan: {}, names: new Set<string>() }; let there: Entry[] = [];
+    try { const pp = plug(); there = pp ? (await pp.filesList({ path: dest, hidden: true, counts: false })).entries ?? [] : await listAll(dest); } catch { return none; }
+    const have = new Set(there.map((e) => e.name.toLowerCase())); const hit = paths.filter((p) => parentOf(p) !== dest && have.has(baseOf(p).toLowerCase())); if (!hit.length) return none;
+    const by = new Map(entries.map((e) => [e.path, e] as const)); const items: Entry[] = [];
+    for (const p of hit.slice(0, 1000)) { const e = by.get(p) ?? await fsx()?.filesStat({ path: p, shallow: true } as never).then((s) => (s && s.exists !== false ? { ...s, path: p, name: baseOf(p) } as Entry : null), () => null); if (e) items.push(e); }
+    const list = clashes(items, dest, there); if (!list.length) return none; const m = await import('./filesPaste'); if (gone) return null;
+    const plan = await m.askClashes(list, { name: placeName(dest) || baseOf(dest), all: paths.length, move, icon: (e) => { const el = h('span', { class: 'files-ic' + (e.dir ? ' dir' : '') }, icon(e.dir ? 'folder' : ICON[kindOfFile(e.name)] ?? 'file')); if (!e.dir) thumbInto(el, e as Entry); return el; } });
+    return plan && { plan, names: new Set(hit.map(baseOf)) };
+  };
+  /** A name taken while the job runs: answered from what was said before it began, else asked now. */
+  const nameTaken = (ev: JobEvent): void => { const mv = moves.get(ev.id); if (mv && ev.from) mv.asked.add(sentBy(mv.paths, ev.from)); const a = planned(plans.get(ev.id), ev); if (a) void jobs()?.filesAnswer({ id: ev.id, answer: a }); else conflictSheet(ev); };
+  /** A job without a message of its own — Undo's —, waited for. */
+  const quietJob = (op: 'move' | 'delete', paths: string[], dest?: string): Promise<void> => new Promise((ok, no) => {
+    const id = nid('fu'); let off: { remove(): void } | null = null; const end = (ev: JobEvent) => { off?.remove(); off = null; if (ev.status === 'done' && !ev.failed?.length) ok(); else no(new Error(ev.status === 'cancelled' ? t('filesCancelled') : ev.message ?? ev.failed?.[0] ?? t('filesFailed'))); }; waits.set(id, end);
+    // (Undo pressed after Files was left: no page of Files hears the engine then, so its end is listened for here too.)
+    const jp = jobs(); if (gone && jp) void listen<JobEvent>(jp as never, 'files', (ev) => { if (ev.id === id && ends(ev)) end(ev); }).then((s) => { off = s as { remove(): void }; });
+    void launchJob(op, paths, dest, id).then((on) => { if (!on) { waits.delete(id); ok(); } });
+  });
+  /** Undo's way to the storage (views/filesUndo.ts); a place of the network has none. */
+  const undoing = (run: (m: typeof import('./filesUndo'), host: import('./filesUndo').UndoHost) => void): void => {
+    const fx = fsx(); if (!fx) return; const bin = plug() as unknown as { filesTrashList(): Promise<{ items: { slot: string; from: string; at: number }[] }>; filesTrashRestore(o: { slot: string }): Promise<unknown> } | null; const newName = async (path: string, name: string) => { const r = await fx.filesRename({ path, name }); if (r && r.ok === false) throw new Error(t('filesFailed')); const to = r?.path || `${parentOf(path)}/${name}`; void import('./vlibMem').then((m) => m.memoryMoved(path, to)); return to; };
+    void import('./filesUndo').then((m) => run(m, { bin: bin ? { list: async () => (await bin.filesTrashList()).items, restore: (slot) => bin.filesTrashRestore({ slot }), put: async (ps) => (await import('./filesMore')).toTrash(ps) } : null,
+      rename: newName, mkdir: async (p) => { const r = await fx.filesMkdir({ path: p }); if (!r.ok) throw new Error(t('filesCannotMake')); }, names: namesIn, job: quietJob, reload: () => { if (!gone) void load(); else for (const f of clipWatch) f(); } }));
   };
   /** The job itself, started now (what the queue calls when its turn comes). True when it was started. */
   const launchJob = async (op: 'copy' | 'move' | 'delete', paths: string[], dest?: string, id = nid('fj'), label0?: string): Promise<boolean> => {
@@ -1342,7 +1497,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     }
     const label = label0 ?? (op === 'delete' ? t('filesDeleting', { n: countItems(paths.length) }) : op === 'move' ? t('filesMoving', { n: countItems(paths.length) }) : t('filesCopying', { n: countItems(paths.length) }));
     ownRow(id, label, () => void pl.filesCancel({ id }));
-    try { await pl.filesJob({ id, op, paths, dest, conflict: 'ask' }); if (plug()) liveNote(id, { label, kind: op, from: parentOf(paths[0] ?? ''), to: dest, what: whatOf(paths) }); return true; } catch (err) { liveJobs.delete(id); jobsEl.querySelector(`[data-id="${id}"]`)?.remove(); toast(String((err as Error).message ?? err), 'error'); return false; }
+    try { await pl.filesJob({ id, op, paths, dest, conflict: (plans.get(id)?.twins?.length ? undefined : plans.get(id)?.all) ?? 'ask' }); if (plug()) liveNote(id, { label, kind: op, from: parentOf(paths[0] ?? ''), to: dest, what: whatOf(paths) }); return true; } catch (err) { liveJobs.delete(id); jobsEl.querySelector(`[data-id="${id}"]`)?.remove(); toast(String((err as Error).message ?? err), 'error'); return false; }
   };
   // ---- «Verify after copying»: the Full check (views/filesVerify.ts)
   const rootOf = (p: string): string => roots.filter((r) => p === r.path || p.startsWith(r.path.replace(/\/+$/, '') + '/')).sort((a, b) => a.path.length - b.path.length)[0]?.path ?? '';  // (the shortest: the storage itself — the app's folder lies inside the phone's)
@@ -1364,8 +1519,8 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     const bar = (pct: number, meta: string) => { Q?.progress(id, pct, meta); const el = jobsEl.querySelector(`[data-id="${id}"]`); if (!el) return; (el.querySelector('.files-job-bar i') as HTMLElement).style.width = `${pct}%`; (el.querySelector('.files-job-meta') as HTMLElement).textContent = meta; };
     const stage = `${dest.replace(/\/+$/, '')}/${STAGE}v-${id}`;
     run = mod.runVerified({
-      start: async (sid, sop, sp, sd, conflict, on) => { subJobs.set(sid, (ev) => { on(ev); if (ev.status !== 'progress' && ev.status !== 'conflict') subJobs.delete(sid); }); try { await pl.filesJob({ id: sid, op: sop, paths: sp, dest: sd, conflict }); } catch (e) { subJobs.delete(sid); throw e; } },
-      cancelSub: (sid) => void pl.filesCancel({ id: sid }), ask: (ev) => conflictSheet(ev as JobEvent),
+      start: async (sid, sop, sp, sd, conflict, on) => { const pn = plans.get(id); if (pn) plans.set(sid, pn); subJobs.set(sid, (ev) => { on(ev); if (ev.status !== 'progress' && ev.status !== 'conflict') subJobs.delete(sid); }); try { await pl.filesJob({ id: sid, op: sop, paths: sp, dest: sd, conflict }); } catch (e) { subJobs.delete(sid); throw e; } },
+      cancelSub: (sid) => void pl.filesCancel({ id: sid }), ask: (ev) => nameTaken(ev as JobEvent),
       list: listAll, mkdir: async (p) => { await fx.filesMkdir({ path: p }); }, hash,
       progress: bar,
       words: { copying: (n) => t('filesVerifyCopying', { name: n }), checking: (n, i, c) => t('filesVerifyChecking', { name: n, i: localDigits(i), n: localDigits(c) }), placing: t('filesVerifyPlacing'), mismatch: (n) => t('filesVerifyMismatch', { name: n }), kept: (n) => t('filesVerifyKept', { name: n }) },
@@ -1416,14 +1571,18 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     if (!c || !show) { clipBar.replaceChildren(); return; }
     const why = pasteBlock(); const one = c.paths.length === 1; const fromArc = c.paths.every(isArc);
     const what = one ? nameEl(baseOf(c.paths[0]), false, 'files-clip-name') : h('b', { class: 'files-clip-name' }, t('filesClipCount', { n: localDigits(c.paths.length) }));
-    const how = c.busy ? t('filesPasteBusy') : clipGone ? t('filesClipSomeGone', { n: localDigits(Number(clipGone)) }) : fromArc ? t('filesClipExtract') : c.op === 'copy' ? t('filesClipCopy') : t('filesClipMove');
+    const from = one ? 1 : clipFolders(c.paths).length;
+    const how = c.busy ? t('filesPasteBusy') : clipGone ? t('filesClipSomeGone', { n: localDigits(Number(clipGone)) }) : fromArc ? t('filesClipExtract') : `${c.op === 'copy' ? t('filesClipCopy') : t('filesClipMove')}${from > 1 ? ` · ${t('fpClipFrom', { n: localDigits(from) })}` : ''}`;
+    const list = one ? null : () => { if (clipboard && !clipboard.busy) void import('./filesPaste').then((m) => m.clipSheet(() => clipboard, { icon: iconFor, where: (d) => readablePath(d), drop: (p) => { const now = clipboard; if (!now || now.busy) return; const rest = now.paths.filter((x) => x !== p); setClip(rest.length ? { ...now, paths: rest } : null); }, clear: () => setClip(null) })); };
     const pasteB = h('button', { type: 'button', class: 'btn filled small files-clip-paste', title: why ?? t('filesPaste'), onclick: () => void paste() }, icon('paste'), h('span', null, t('filesPaste'))) as HTMLButtonElement;
     pasteB.disabled = !!why;
     clipBar.replaceChildren(h('span', { class: 'files-clip-ic' }, icon(c.op === 'move' ? 'scissors' : 'copy')),
-      h('span', { class: 'files-clip-text' }, what, h('small', { class: 'files-clip-why' + (why ? ' blocked' : '') }, why ?? how)),
+      h(list ? 'button' : 'span', { class: 'files-clip-text', ...(list ? { type: 'button', onclick: list, title: t('fpClipTitle') } : {}) }, what, h('small', { class: 'files-clip-why' + (why ? ' blocked' : '') }, why ?? how)),
       pasteB, iconButton('close', t('filesClipClear'), () => { if (!clipboard?.busy) setClip(null); }));
   };
   clipWatch.add(drawClip);
+  /** A small icon for a path not listed here (the clipboard's, a clash's). */
+  const iconFor = (p: string): HTMLElement => { const e = entries.find((x) => x.path === p); const name = baseOf(p); return h('span', { class: 'files-ic' + (e?.dir ? ' dir' : '') }, icon(e?.dir ? 'folder' : ICON[kindOfFile(name)] ?? 'file')); };
   const drawPaste = drawClip;
   // (A copy stays on the clipboard, to paste again elsewhere; a cut is marked busy while its move runs, and what the move
   // left behind stays cut. Entries of an archive are taken out, never moved.)
@@ -1439,7 +1598,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // page was ended —: the bar says so, and no job starts; what is still there stays on it for the next Paste.)
     const missing = await gonePaths(c.paths); if (clipboard !== c) return;
     if (missing.length) { const rest = c.paths.filter((p) => !missing.includes(p)); setClip(rest.length ? { op: c.op, paths: rest } : c, rest.length ? String(missing.length) : 'all'); return; }
-    if (c.op === 'copy') { await startJob('copy', c.paths, at); return; }
+    if (c.op === 'copy') { if (await startJob('copy', c.paths, at) && clipboard === c) c.used = true; /* (still there to paste again; the next copy starts anew) */ return; }
     const id = nid('fj'); setClip({ ...c, busy: id });
     if (!(await startJob('move', c.paths, at, id)) && clipboard?.busy === id) setClip({ op: 'move', paths: c.paths });
   };
@@ -1496,14 +1655,17 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // (Another part's job — none of this pane's —: its end only reads the folder again.)
     if (!el && !rec) { if (ends(ev)) void load(); return; }
     if (ev.status === 'progress') { if (!el) return; rowTell(el, ev, ev.name ?? ''); return; }
-    if (ev.status === 'conflict') { conflictSheet(ev); return; }
+    if (ev.status === 'conflict') { nameTaken(ev); return; }
     { const q = asks.findIndex((a) => a.id === ev.id); if (q >= 0) asks.splice(q, 1); }
     el?.remove(); void load();
     if (rec) { rec.ended = true; setTimeout(() => liveJobs.delete(ev.id), 2000); }
     liveNote(ev.id, null);
     // (An archive's entries moved in from their hidden folder: the folder goes, whatever happened.)
     const stage = stagings.get(ev.id); if (stage) { stagings.delete(ev.id); void jobs()?.filesJob({ id: nid('fq'), op: 'delete', paths: [stage] }).catch(() => undefined); }
-    if (ev.status === 'done') { if (ev.failed?.length) summarySheet(ev); else if (ev.left) toast(t('filesLeftInPlace', { n: localDigits(ev.left) }), 'info', 5000); else if (ev.skipped) toast(t('filesDoneSkipped', { n: localDigits(ev.skipped) })); else if (renamedMoves.has(ev.id)) toast(t('filesVerifyRenamed'), 'info', 5000); else if (ev.verified !== undefined) toast(t('filesVerifiedDone', { n: localDigits(ev.verified) })); else if (sizeChecked.has(ev.id)) toast(t('filesDoneSizes')); else toast(t('filesDone')); sizeChecked.delete(ev.id); renamedMoves.delete(ev.id); }
+    plans.delete(ev.id); const mv = moves.get(ev.id); moves.delete(ev.id); const waiting = waits.get(ev.id); waits.delete(ev.id); if (waiting) { waiting(ev); return; }
+    const offered = ev.status === 'done' && !!mv && !ev.failed?.length && !ev.left; if (offered) undoing((m, host) => { if (!m.moved(mv!.paths, mv!.dest, ev.remaining ?? [], mv!.asked, host)) toast(t('filesDone')); });
+    if (offered) { sizeChecked.delete(ev.id); renamedMoves.delete(ev.id); }
+    else if (ev.status === 'done') { if (ev.failed?.length) summarySheet(ev); else if (ev.left) toast(t('filesLeftInPlace', { n: localDigits(ev.left) }), 'info', 5000); else if (ev.skipped) toast(t('filesDoneSkipped', { n: localDigits(ev.skipped) })); else if (renamedMoves.has(ev.id)) toast(t('filesVerifyRenamed'), 'info', 5000); else if (ev.verified !== undefined) toast(t('filesVerifiedDone', { n: localDigits(ev.verified) })); else if (sizeChecked.has(ev.id)) toast(t('filesDoneSizes')); else toast(t('filesDone')); sizeChecked.delete(ev.id); renamedMoves.delete(ev.id); }
     else if (ev.status === 'cancelled') { if (ev.failed?.length) summarySheet(ev); else toast(ev.left ? t('filesCancelledLeft', { n: localDigits(ev.left) }) : t('filesCancelled')); }
     else if (ev.status === 'failed') toast(ev.message ?? t('filesFailed'), 'error');
   };
@@ -1523,12 +1685,19 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     // (Closed unanswered — the button, Escape, the scrim, or another sheet over it —: the job is cancelled, not left waiting.)
     const sh = openSheet(t('filesNameTakenTitle'), t('cancel'), { stack: !!document.querySelector('.sheet'), onClose: () => { if (!answered) void pl.filesCancel({ id: ev.id }); asking = null; const next = asks.shift(); if (next) conflictSheet(next); } });
     asking = { id: ev.id, el: sh.el };
-    const name = baseOf(ev.to ?? ''); const all = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    const name = baseOf(ev.to ?? ''); const all = h('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement;
     sh.body.append(h('p', null, t('filesNameTakenAsk', { name: `\u2068${name}\u2069` })),
       h('div', { class: 'files-compare' }, h('div', null, h('small', { class: 'src' }, t('filesIncoming')), h('span', null, ...(ev.dir ? [t('filesAFolder')] : metaNodes(joinMeta([formatBytes(ev.size ?? 0), ev.mtime ? formatDate(ev.mtime) : '']))))), h('div', null, h('small', { class: 'src' }, t('filesExisting')), h('span', null, ...metaNodes(joinMeta([formatBytes(ev.existingSize ?? 0), ev.existingMtime ? formatDate(ev.existingMtime) : '']))))),
-      h('label', { class: 'check-row' }, all, h('span', null, t('filesSameForRest'))), h('p', { class: 'hint' }, t('replaceNoUndo')));   // (undo-redo) said plainly: Replace cannot be taken back
+      h('label', { class: 'switch-row' }, h('span', null, t('filesSameForRest')), all), h('p', { class: 'hint' }, t('replaceNoUndo')));   // (undo-redo) said plainly: Replace cannot be taken back
     const answer = (a: string) => { answered = true; sh.close(); void pl.filesAnswer({ id: ev.id, answer: a + (all.checked ? 'All' : '') }); };
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => answer('skip') }, t('skip')), h('button', { type: 'button', class: 'btn tonal', onclick: () => answer('keep') }, t('keepBoth')), h('button', { type: 'button', class: 'btn primary', onclick: () => answer('replace') }, t('replace')));
+  };
+
+  // ---- what other apps shared to «Share over Wi-Fi»: off the waiting list, into its sheet
+  const sendShared = async () => {
+    const pl = plug(); if (!pl) return; const items = readShared(await pl.sharedPending().catch(() => null)); replaceAddress('/files');
+    if (!items.length) { toast(t('filesNothingShared'), 'error'); return; }
+    void pl.sharedDrop?.({ uris: items.map((x) => x.uri) }); void shareWifiItems(items.map((x) => ({ path: x.uri, name: x.name })));
   };
 
   // ---- what other apps shared to «Save to device»
@@ -1639,7 +1808,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   // (Laid out by then: the page is put in its place just after this returns.)
   const mounted = () => new Promise<void>((res) => { requestAnimationFrame(() => res()); setTimeout(res, 60); });
   // (A folder seen before in this run is there at once: the storages, asked first otherwise, are read again behind it.)
-  const begin = async () => { if (lastRoots.length && (at || collection)) { roots = lastRoots; if (listings.get(listKey())) { const my = loadSeq; await mounted(); await arrive(() => gone || my !== loadSeq); if (gone) return; } } try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
+  const begin = async () => { if (lastRoots.length && (at || collection)) { roots = lastRoots; if (listings.get(listKey())) { const my = loadSeq; await mounted(); await arrive(() => gone || my !== loadSeq); if (gone) return; } } try { await loadRoots(); } catch { /* the storages' row stays as it is */ } drawKinds(); if (gone) return; if (!at && !collection) { listEl.replaceChildren(noStorage()); return; } await load(); if (route.save === 'wifi') void sendShared(); else if (route.save) void saveSharedSheet(); if (!pk && po.side !== 'b' && localStorage.getItem('kt.files.renamejob')) void import('./filesBatchUi').then((m) => m.interruptedBanner(batchHost([]), body)); };
   void begin();
   let wake: { release(): Promise<void> } | null = null;
   if (prefs.keepOn) void (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => undefined);
@@ -1672,6 +1841,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
     if (po.peer?.() && !isMine()) return; drawActive();
     const mod = ev.ctrlKey || ev.metaKey; const k = ev.key.toLowerCase();
     const one = picked.size === 1 ? entries.find((e) => e.path === [...picked][0]) : undefined;
+    if (!phoneNow() && !quiet && mod && (k === 't' || k === 'w' || ev.key === 'Tab')) { ev.preventDefault(); void tabs().then((x) => { if (k === 't') { if (ev.shiftKey) x?.reopen(); else x?.open(homeFirst() ? 'page://home' : tabAt()); } else if (k === 'w') x?.close(); else x?.step(ev.shiftKey ? -1 : 1); }); return; }
     if (pcCtl?.key(ev)) return;
     if (mod && k === 'a') { ev.preventDefault(); selecting = true; for (const e of shown()) picked.add(e.path); applySel(); drawSel(); }
     else if (mod && (k === 'c' || k === 'x') && picked.size && canJobs()) { ev.preventDefault(); copyPicked(k === 'c' ? 'copy' : 'move'); }
@@ -1690,14 +1860,26 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const unSwipe = swipeToOpen(root, () => drawer());
   // (Pulled down at the top: the folder read again — what another app changed shows.)
   const unPull = po.embedded ? () => undefined : pullToRefresh(root, () => reread(), { scroller: () => body });
-  root.dispose = () => { jobsRo?.disconnect(); offFades?.(); offFades = null; if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); if (!pk) keepScroll(); gone = true; cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
+  root.dispose = () => { jobsRo?.disconnect(); offFades?.(); offFades = null; if (pk && pageView) { prefs.view = pageView; pageView = null; } pcCtl?.dispose(); pcCtl = null; pcObs.disconnect(); stopSub?.(); stopSub = null; window.visualViewport?.removeEventListener('resize', onVv); if (!pk) keepScroll(); gone = true; page?.dispose?.(); page = null; ownView(); cntReset(); dragOff?.(); document.documentElement.classList.remove('files-selecting'); offPath(); mqW.removeEventListener('change', onMqW); clearTimeout(mqT); watchSelBar(false); clipWatch.delete(drawPaste); paneWatch.delete(drawActive); for (const r of liveJobs.values()) if (r.owner === me) r.owner = null; unSwipe(); unPull(); for (const [ev, fn] of [['touchstart', onTouchStart], ['touchmove', onTouchMove], ['touchend', onTouchEnd], ['touchcancel', onTouchEnd], ['wheel', onWheel]] as const) listEl.removeEventListener(ev, fn as EventListener); fast?.dispose(); fast = null; moreIo?.disconnect(); chunkIo?.disconnect(); dropThumbs(listEl); sub?.remove(); offQ?.(); offQ = null; offUnfinished?.(); unBack(); window.removeEventListener('keydown', onKeys); window.removeEventListener('scroll', onScrollKeep); body.removeEventListener('scroll', onScrollKeep); window.removeEventListener('kt:filesearch', onEverywhere); ew?.dispose(); ew = null; void wake?.release().catch(() => undefined); };
+  /** Where the pane is, as one address: a folder's path, or a page's (`page://home`). */
+  const placeAt = (): string => (onPage() ? `page://${collection}${scope ? `/${scope}` : ''}` : at);
+  /** What a page of its own (views/filesPages.ts) may reach of this pane. */
+  const pageHost = (): import('./filesPages').PageHost => ({
+    root, plug: () => plug() as unknown as import('./filesPages').PagePlug | null, list: async (p) => { const r = await listDir(p, () => !gone); return { exists: r.exists, entries: sane(r.entries) }; }, stat: async (p) => { try { return await fsx()!.filesStat({ path: p, shallow: true } as never); } catch { return null; } }, hash: hashOf(),
+    roots: () => roots, remotes: () => remotes, access: () => allFiles, askAccess: () => void askAccess(), again: () => { void loadRoots().catch(() => undefined).then(() => { if (!gone) void load(); }); },
+    open: (e) => void open(e), menu: (e, ev) => itemSheet(e, ev), go: (p, find) => { seek = find ?? ''; go(p); }, page: (kind, p) => openCollection(kind, p), canNet: () => !!rplug(), addNet: () => connectionSheet(null, () => { void loadRoots().then(() => { if (!gone) void load(); }); }), netMenu: (c) => connectionMenu(c, () => { void loadRoots().then(() => { if (!gone) void load(); }); }), canApps: appsAvailable,
+    trash: () => void import('./filesMore').then((m) => m.trashSheet(() => void load())), bookmarks, saveBookmarks,
+    rows: (list, fresh) => { if (gone || !page) return; const rows = sane(list); listings.put(listKey(), rows); setEntries(rows); drawnKey = listKey(); draw(0, '', !fresh); drawSel(); if (fresh && scrollNow()) scrollThere(0.01); }, shown: () => entries, redraw: () => { if (!gone) draw(scrollNow()); },
+    // (A page wants the sheet of the folders alone: the panel behind it goes with it, the page asks again.)
+    everywhere: canEverywhere() ? () => void everywhere().then(() => ew?.manage(() => { ew?.close(); void openIndex(true).then(() => { if (!gone && page) void load(); }); })) : null, picked: () => picked, select: (ps) => { picked.clear(); for (const x of ps) picked.add(x); selecting = picked.size > 0; applySel(); drawSel(); }, del: (ps) => void confirmDelete(ps), thumb: (el, e) => thumbInto(el, e), jobRow, settings: () => void import('./filesMore').then((m) => m.filesSettingsSheet(at, () => { void loadRoots(); void load(); })),
+  });
   /** What the computer's file manager (views/filesPc.ts) may reach of this pane. */
   const pcHost = (): import('./filesPc').PcHost => ({
     root, body, listEl, side: po.side, dual: !!po.embedded, peer: () => po.peer?.() ?? null,
     sizeText: (e) => { const k = prefs.dirSizes !== false && sizeable(e) ? sizeOf(e.path, e.mtime) : null; return k ? `${k.about ? '≈ ' : ''}${formatBytes(k.bytes)}` : ''; },
-    at: () => at, back: placeBack, visit: () => at === startAt, go: (p, how = 'push') => go(p, how), goUp: () => { const up = upOf(at); if (up) goUp(up); }, upOf: () => (collection ? null : upOf(at)), load: () => void load(), roots: () => roots,
+    at: () => (onPage() ? placeAt() : at), pageName: (p) => t((PAGES[p.slice(7).split('/')[0]] ?? 'navFiles') as 'navFiles'), hasHome: () => !!fsx(), hasStorage: () => hasIndex() || !!plug(), back: () => !!page?.back?.() || placeBack(), visit: () => at === startAt, go: (p, how = 'push') => go(p, how), goUp: () => { const up = upOf(at); if (up) goUp(up); }, upOf: () => (collection ? null : upOf(at)), load: () => void load(), roots: () => roots,
     shown, entries: () => entries, picked, setSel: (ps) => { picked.clear(); for (const x of ps) picked.add(x); selecting = picked.size > 0; applySel(); drawSel(); },
-    open: (e) => void open(e), itemMenu: (e, ev) => itemSheet(e, ev), rowOf: (p) => rowEls.get(p)?.el, redraw: () => draw(window.scrollY),
+    open: (e) => void open(e), peek: (e) => { if (canLook(e)) look1(e); }, preview: async () => (await import('./filesPeek')).peekView(peekHost()), itemMenu: (e, ev) => itemSheet(e, ev), rowOf: (p) => rowEls.get(p)?.el, redraw: () => draw(window.scrollY),
     ensure: (p) => { let el = rowEls.get(p)?.el; if (!el?.isConnected) { draw(0, p); el = rowEls.get(p)?.el; } el?.scrollIntoView({ block: 'nearest' }); el?.focus({ preventScroll: true }); },
     listDir: async (p) => { const r = await listDir(p); return { exists: r.exists, entries: sane(r.entries) }; },
     stat: async (p) => { const fx = fsx(); if (!fx || isVirtual(p)) return null; try { const r = await fx.filesStat({ path: p }); return { exists: r.exists !== false, dir: !!r.dir }; } catch { return null; } },

@@ -8,6 +8,8 @@
 // steppers; the results can hide HI/SDH, keep only forced ones and be sorted by source («n of m» shown); each row says
 // its downloads, its short release label (subs/releaseLabel.ts), has its details and «Download to disk». What was
 // asked, the filters, the results and the scroll are kept while the same video plays, so the panel opens as it was.
+// What plays is also asked for by its fingerprint, beside the search (subs/exactFile.ts): a subtitle made for this very
+// file comes first among those of its language, marked «Exact file».
 import { h, toast } from '../../ui/dom';
 import { t, localDigits, getLang } from '../../i18n';
 import { getSettings } from '../../settings';
@@ -21,7 +23,7 @@ import type { TitleCard } from '../../subs/lookup';
 
 export const PAGE = 20;
 const numOf = (v: string): number | undefined => { const s = v.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)); if (!s) return undefined; const n = Number(s); return Number.isFinite(n) && n >= 0 ? n : undefined; };
-interface Found { query: SubQuery; title: string; results: SubResult[]; failed: string[]; /** Each failed source and its error (for what it asks: a key, a site's check). */ fails: { a: import('../../addons').AddonEntry; e: Error }[]; sources: number; /** The work searched (for «too new»). */ card?: TitleCard }
+interface Found { query: SubQuery; title: string; results: SubResult[]; failed: string[]; /** Each failed source and its error (for what it asks: a key, a site's check). */ fails: { a: import('../../addons').AddonEntry; e: Error }[]; sources: number; /** The work searched (for «too new»). */ card?: TitleCard; /** The sources still being asked by the video's fingerprint: done when their answers are in `results`. */ asked?: Promise<void> | null }
 /** Forced: said by the source, or by the name. */
 export const isForced = (r: SubResult): boolean => !!r.forced || /(^|[^a-z])forced([^a-z]|$)/i.test(r.title);
 /** A download count, short («1.2K»), in the app's language and digits. */
@@ -75,7 +77,7 @@ export function searchSection(host: SubPanelHost): HTMLElement {
     if (k) { q.value = k.words; seIn.value = k.season; epIn.value = k.episode; card = k.card; Object.assign(fl, k.filters); shown = k.shown; }
     else { q.value = a.title; if (a.season != null) seIn.value = String(a.season); if (a.episode != null) epIn.value = String(a.episode); }
     showNums(card ? card.kind === 'series' : a.series); paintBack(); paintKind(); status.textContent = t('psSearchAsk');
-    if (k?.found) { const top = k.scroll; last = k.found; const my = ++token; await draw(k.found, false, my); const put = () => { const s = scroller(); if (s) s.scrollTop = top; if (kept) kept.scroll = top; }; put(); requestAnimationFrame(() => { put(); armScroll(); }); }
+    if (k?.found) { const top = k.scroll; last = k.found; const my = ++token; const put = () => { const s = scroller(); if (s) s.scrollTop = top; if (kept) kept.scroll = top; }; await showing(k.found, my, put); put(); requestAnimationFrame(() => { put(); armScroll(); }); }
   });
   const toPlaying = () => { if (!ask) return; card = null; q.value = ask.title; seIn.value = ask.season != null ? String(ask.season) : ''; epIn.value = ask.episode != null ? String(ask.episode) : ''; showNums(ask.series); paintBack(); paintKind(); closeSug(); void run(); };
   // ---- the title suggestions (the works the words match; arrows move, Enter picks, Escape closes)
@@ -119,7 +121,7 @@ export function searchSection(host: SubPanelHost): HTMLElement {
     busyNow = busy; const mine = ++drawing; const stale = () => my !== token || mine !== drawing;
     const S = await import('../../subs/search'); if (stale()) return;
     const ranked = await S.rankForEpisode(f.results, { langs: getSettings().subLangs, episode: f.query.episode, season: f.query.season, videoName: ask?.videoName }); if (stale()) return;
-    const verdicts = new Map(rankByRelease(ranked.map((x, i) => ({ id: String(i), text: x.r.title, external: true })), host.stream()).map((v) => [Number(v.id), v]));
+    const verdicts = new Map(rankByRelease(ranked.map((x, i) => ({ id: String(i), text: x.r.title, external: true, synced: x.r.exact })), host.stream()).map((v) => [Number(v.id), v]));
     const vis = applyFilters(ranked.map((x, i) => ({ ...x, i })), fl);
     status.replaceChildren(...(busy ? [h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 12, 2.4))] : []), busy ? t('psSearching', { n: localDigits(f.sources - f.failed.length), m: localDigits(f.sources) }) : ranked.length ? t('psFound', { n: localDigits(ranked.length) }) : '');
     filters.hidden = !ranked.length;
@@ -142,17 +144,23 @@ export function searchSection(host: SubPanelHost): HTMLElement {
     more.replaceChildren(...(vis.length > shown ? [h('button', { type: 'button', class: 'pcx-sp-again', onclick: () => { shown += PAGE; keep(); void draw(f, busy, my); } }, t('psShowMore', { n: localDigits(Math.min(PAGE, vis.length - shown)) }))] : []));
     keep(); armScroll();
   };
+  /** The search by title done: what it found drawn, and drawn again once the answers to the fingerprint are in (with
+   *  nothing found yet, still searching until then). */
+  const showing = async (f: Found, my: number, after?: () => void) => {
+    const more = f.asked; await draw(f, !!more && !f.results.length, my);
+    if (more) void more.then(async () => { if (my !== token) return; await draw(f, false, my); after?.(); });
+  };
   const resultRow = (x: { r: SubResult; pack?: boolean; format?: string }, pct: number | undefined, f: Found): HTMLElement => {
     const r = x.r; const label = releaseLabel(r.title); const forced = isForced(r);
     const main = h('button', { type: 'button', class: 'pcx-sp-res', onclick: async () => {
       main.classList.add('busy'); main.setAttribute('aria-busy', 'true');
-      try { const { fetchResult } = await import('../../subs/findSheet'); const files = await fetchResult(r, f.query); const ok = files.length ? await host.loadFiles(files, r.language) : false; main.classList.toggle('done', ok); main.classList.toggle('fail', !ok); }
+      try { const { fetchResult } = await import('../../subs/findSheet'); const files = await fetchResult(r, f.query); const ok = files.length ? await host.loadFiles(files, r.language, r.exact) : false; main.classList.toggle('done', ok); main.classList.toggle('fail', !ok); }
       catch (e) { main.classList.add('fail'); void import('../../subs/why').then((W) => W.loadFailed(e as Error, r.site)); } finally { main.classList.remove('busy'); main.removeAttribute('aria-busy'); }
     } }, h('span', { class: 'pcx-sp-badge', dir: 'ltr' }, (r.language ?? '?').toUpperCase().slice(0, 3)),
       // (S20: the short release label for its title — the whole name its tooltip and in its details)
       h('span', { class: 'pcx-track-text' }, h('span', { class: 'pcx-track-title', dir: 'auto', title: r.title, dataset: { raw: r.title } }, label ?? r.title),
         h('span', { class: 'pcx-sp-meta' }, h('span', { dir: 'auto' }, r.site), ...(r.downloads ? [h('span', { class: 'pcx-sp-dl', title: t('ssxDownloads', { n: localDigits(r.downloads) }), 'aria-label': t('ssxDownloads', { n: localDigits(r.downloads) }) }, pcIcon('download', 11, 2.4), h('span', { dir: 'ltr' }, compactCount(r.downloads)))] : []),
-          ...(x.pack ? [h('span', { class: 'pcx-sp-tag info' }, t('subsBadgeSeason'))] : []), ...classLabels({ hearingImpaired: !!r.hi, forced, machineTranslated: !!r.ai }, t, 'compact').map((c) => h('span', { class: `pcx-sp-tag ${c.kind === 'forced' ? 'info' : 'warn'}` }, c.label)), ...(x.format ? [h('span', { dir: 'ltr' }, x.format)] : []))),
+          ...(r.exact ? [h('span', { class: 'pcx-sp-tag exact' }, t('subsExactFile'))] : []), ...(x.pack ? [h('span', { class: 'pcx-sp-tag info' }, t('subsBadgeSeason'))] : []), ...classLabels({ hearingImpaired: !!r.hi, forced, machineTranslated: !!r.ai }, t, 'compact').map((c) => h('span', { class: `pcx-sp-tag ${c.kind === 'forced' ? 'info' : 'warn'}` }, c.label)), ...(x.format ? [h('span', { dir: 'ltr' }, x.format)] : []))),
       h('span', { class: 'pcx-sp-est', title: pct === undefined ? `${t('psMatch')}: ${t('psUnknown')}` : `${t('psMatch')}: ${localDigits(pct)}%` }, h('span', { class: pct === undefined ? 'mute' : pct >= 90 ? 'acc' : pct >= 70 ? '' : 'mute', dir: 'ltr' }, pct === undefined ? '—' : `${localDigits(pct)}%`)));
     const details = h('div', { class: 'pcx-sp-details', hidden: true, role: 'region', 'aria-label': t('ssxDetails') });
     const info = h('button', { type: 'button', class: 'pcx-sp-ibtn pcx-sp-info', 'aria-expanded': 'false', 'aria-label': t('ssxDetails'), title: t('ssxDetails'), onclick: () => {
@@ -182,8 +190,10 @@ export function searchSection(host: SubPanelHost): HTMLElement {
     status.replaceChildren(h('span', { class: 'pcx-sp-spin' }, pcIcon('loader', 12, 2.4)), t('loading'));
     const S = await import('../../subs/search'); const srcs = await S.subtitleSources(); if (my !== token) return;
     if (!srcs.length) { status.textContent = t('subsNoSources'); return; }
-    const key = searchKey({ title: card ? `${card.kind}:${JSON.stringify(card.ids)}` : words, season, episode, langs: getSettings().subLangs, sources: srcs.map((a) => a.id) });
-    const hit = cachedSearch<Found>(key); if (hit) { last = hit; await draw(hit, false, my); return; }
+    // (Still what plays: its fingerprint read meanwhile, and what was found kept for this file.)
+    const file = !card && !!ask && words === ask.title && season === ask.season && episode === ask.episode ? ask.file : undefined; const FH = file ? await import('../../subs/fileHash') : null; const hash = FH && file ? FH.fileHash(file) : null; if (my !== token) return;
+    const key = searchKey({ title: card ? `${card.kind}:${JSON.stringify(card.ids)}` : words, season, episode, langs: getSettings().subLangs, sources: srcs.map((a) => a.id) }) + (FH && file ? FH.hashKey(file) : '');
+    const hit = cachedSearch<Found>(key); if (hit) { last = hit; await showing(hit, my); return; }
     let query: SubQuery; let title = words; let used: TitleCard;
     try {
       const L = await import('../../subs/lookup'); const same = !card && !!ask && words === ask.title;
@@ -197,14 +207,17 @@ export function searchSection(host: SubPanelHost): HTMLElement {
       }
       const c = await L.enrich(used); if (my !== token) return; used = c; title = c.title; query = S.queryFor(c, season, episode, getSettings().subLangs); if (same && ask?.videoName) query.fileName = ask.videoName;
     } catch (e) { if (my === token) { status.textContent = ''; list.replaceChildren(h('div', { class: 'pcx-sp-empty' }, h('p', { dir: 'auto' }, String((e as Error).message ?? e)), retry())); } return; }
+    const X = hash ? await import('../../subs/exactFile') : null; if (my !== token) return; if (X) query = X.withKnown(query, file);
     const f: Found = { query, title, results: [], failed: [], fails: [], sources: srcs.length, card: used }; let left = srcs.length; last = f;
     void draw(f, true, my);
+    // (Its answers go into what is found whenever they come, also into the results kept.)
+    if (X && hash) f.asked = X.searchExact(query, hash, (rs) => { f.results = X.mergeExact(f.results, rs); if (my === token) void draw(f, left > 0, my); }).then(() => { f.asked = null; });
     await S.searchSubtitles(query, (a, res) => {
       if (my !== token) return; left--;
-      if (res instanceof Error) { f.failed.push(`${a.name}: ${res.message.split('\n')[0].slice(0, 120)}`); f.fails.push({ a, e: res }); } else f.results = f.results.concat(res);
+      if (res instanceof Error) { f.failed.push(`${a.name}: ${res.message.split('\n')[0].slice(0, 120)}`); f.fails.push({ a, e: res }); } else f.results = X ? X.mergeExact(f.results, res) : f.results.concat(res);
       void draw(f, left > 0, my);
     });
-    if (my !== token) return; if (f.failed.length < f.sources) keepSearch(key, f); void draw(f, false, my);
+    if (my !== token) return; if (f.failed.length < f.sources) keepSearch(key, f); await showing(f, my); if (my !== token) return;
     void import('../../subs/autoOffer').then((m) => m.offerAuto(1500));
   };
   return box;

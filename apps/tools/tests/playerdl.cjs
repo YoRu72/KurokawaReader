@@ -52,6 +52,10 @@ setTimeout(() => { console.log('FAIL timed out'); process.exit(1); }, 180000).un
   await p.evaluate(() => { const x = { ...window.__tasks[0], state: 'done', done: 100e6, total: 100e6, downSpeed: 0 }; window.__tasks = [x]; window.__emit('tasksChanged', { tasks: [x] }); }); await sleep(300);
   ok('done: «Show in folder»', await p.$eval('.kt-dlnow', (e) => e.dataset.state).catch(() => '') === 'done' && !!(await p.$('.kt-dlnow [data-act="folder"]')));
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `playerdl-done-${LANG}.png`) });
+  // («Show in folder» on a phone is the app's own Files: the video lets go, or Files would open unseen under it.)
+  await p.evaluate(() => { const k = window.Capacitor.Plugins.KurokawaTools; k.filesRoots ??= async () => ({ roots: [] }); document.querySelector('.kt-dlnow [data-act="folder"]').click(); }); await p.waitForFunction(() => location.hash.startsWith('#/files') && !document.querySelector('.kt-player'), null, { timeout: 8000 }).catch(() => undefined);
+  const inFiles = await p.evaluate(() => ({ h: decodeURIComponent(location.hash), player: !!document.querySelector('.kt-player'), sheet: !!document.querySelector('.sheet') })); ok('its tap: Files at the folder, the player gone from over it', inFiles.h.startsWith('#/files?p=/d&f=Lantern Grove 01.webm') && !inFiles.player && !inFiles.sheet, inFiles);
+  await p.evaluate(() => window.__ktBack.goBack()); await sleep(600); ok('Back: the page the video was opened from', await p.evaluate(() => (location.hash || '#/') === '#/' && !document.querySelector('.kt-player')));
   // ---- a video of the app's own (no online address): no such tool
   await p.evaluate(() => { document.querySelectorAll('.sheet, .sheet-scrim').forEach((x) => x.remove()); document.querySelector('.kt-player')?.dispatchEvent(new Event('kt-close')); }); await p.waitForFunction(() => !document.querySelector('.kt-player'), null, { timeout: 5000 }).catch(() => undefined);
   await open({ localPath: '/videos/Lantern Grove 01.webm' }); await grid();

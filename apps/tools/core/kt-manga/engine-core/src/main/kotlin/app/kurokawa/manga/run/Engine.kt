@@ -113,8 +113,9 @@ class Engine(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Mutex>?) = size > 200 && !eldest!!.value.isLocked
     }
 
-    /** Works for adults are hidden until the reader switches them on. */
+    /** Works for adults are hidden until the reader switches them on: until then nothing of an extension that is for them is fetched or run. */
     @Volatile private var adult = false
+    private fun may(e: ExtensionEntry) = adult || e.warning != Warning.ADULT
 
     internal val pictures = Pictures(now)
     /** Where the addresses of covers and of a chapter's pages lead; set by the server. */
@@ -184,7 +185,7 @@ class Engine(
     }
 
     /** Extensions somebody will want soon: fetched and checked, not run. */
-    fun ahead(ids: List<Long>): WireAhead { val all = catalogue(); return ahead.want(ids.mapNotNull(all::of)) }
+    fun ahead(ids: List<Long>): WireAhead { val all = catalogue(); return ahead.want(ids.mapNotNull(all::of).filter(::may)) }
 
     // ---- repositories
 
@@ -263,7 +264,12 @@ class Engine(
 
     // ---- one source
 
-    private fun entry(id: Long): ExtensionEntry = catalogue().of(id) ?: throw Fault(FaultKind.GONE, "the source is in no list any more")
+    private fun entry(id: Long): ExtensionEntry {
+        val e = catalogue().of(id) ?: throw Fault(FaultKind.GONE, "the source is in no list any more")
+        // (The page leaves these out before it asks. It is said again here, where the extension would be loaded.)
+        if (!may(e)) throw Fault(FaultKind.GONE, "works for adults are switched off")
+        return e
+    }
 
     /** What a question is about. An extension is asked eight of a kind at once; how much its site is asked is less: [Places]. */
     private enum class Kind(val wire: String?) { LIST("list"), WORK("work"), PAGES("pages"), PICTURE("picture"), INSIDE(null) }
@@ -499,6 +505,8 @@ class Engine(
             this.adult = adult
             describeApp(host.versionCode, host.versionName, adult)
             synchronized(leveled) { leveled.clear() }
+            if (!adult) { ahead.want(emptyList()); extensions.clear() }
+            if (queue.isInitialized()) queue.value.look()
         }
     }
 
@@ -534,6 +542,7 @@ class Engine(
             override fun pages(source: Long, url: String, note: String?, asked: Asked) = pageList(source, url, asked, note)
             override fun picture(source: Long, page: Picture, sink: PictureSink, asked: Asked) { load(Pictures.Link(source, true, page), sink, asked) }
             override fun reader(site: String) = readers.of(site)
+            override fun may(source: Long) = index.again().of(source)?.let(::may) != false
         }, host.ground, told = { onJobs(it) })
     }
     /** The queue, which goes on with what it has as soon as somebody looks at it. */

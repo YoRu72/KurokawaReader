@@ -401,6 +401,13 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
 - Choosing a run of videos by holding its first and its last, and all of them into a playlist: read at the same commit,
   `ui/browser/selection/SelectionManager.kt`, `SelectionState.kt` and `ui/browser/dialogs/AddToPlaylistDialog.kt`.
   Written anew in TypeScript, no file copied: `runOf` and `pick` in `src/views/vlib.ts`.
+- Files shared over Wi-Fi with Play, «Download all» as one ZIP and sending back: read at the same commit,
+  `feature/webshare/WebShareServer.kt`, `WebShareService.kt` and `WebShareActivity.kt`. Written anew, no file copied:
+  `native/android/KtShareServer.java`, `native/android/KtShare.java`, `desktop-tauri/src-tauri/src/sharelogic.rs`,
+  `desktop-tauri/src-tauri/src/wifisend.rs`, `src/downloads/wifiPage.ts`, `src/downloads/wifiSheet.ts`.
+- Shorts that play in the feed: read at the same commit, `ui/browser/shorts/ShortsScreen.kt` and `ShortsPlayerHost.kt`
+  (one player behind all pages, the hold on either side, the thin bar, an upright clip filling the screen when at most
+  15 % of its width is cut). Written anew in TypeScript, no file copied: `src/views/shortsPlay.ts`, `src/views/shortsRules.ts`.
 
 ## Subtitles lined up with the speech of a stream — after Harbor
 
@@ -409,6 +416,14 @@ Copyright (c) 2026 Harbor, MIT License: <https://github.com/crazyrabbit0/harbor>
 `src-tauri/src/subsync/extract.rs` (the player's name apart from the other headers, the seek before the input, a limit
 in time) and `src/lib/subtitles/autosync/pipeline.ts` (what may be asked of a stream). Written anew for this app's
 ffmpeg route; finding the speech and lining the subtitle up are the app's own.
+
+## The subtitle made for this very file — after Harbor
+
+`src/subs/fileHash.ts` (Tools 0.28) works out a video's fingerprint — its size and its first and last 64 KB — as
+**Harbor**'s `src-tauri/src/subsync/moviehash.rs` does; `src/subs/exactFile.ts` and the sources
+`repo/tools/subs/opensubtitles.mjs` and `podnapisi.mjs` ask by it as its `src/lib/subtitles/autosync/opensubtitles.ts`
+and `sub-source-podnapisi.ts` do. Copyright (c) 2026 Harbor, MIT License:
+<https://github.com/crazyrabbit0/harbor>. Written anew on this app's own range reads and sources.
 
 ## Manga: chapter numbers — ported from Mihon
 
@@ -442,17 +457,29 @@ with the app, and it is shown as it was written there.
   free for personal, non-commercial use with credit — this is that credit.
 - **MangaDex** (<https://mangadex.org>): titles, synopses, volumes and covers, by its public API and within its limits.
 - **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
+- **Bangumi** (<https://bgm.tv>): the volumes of a work with their days, numbers and covers, its magazine, its Chinese
+  name and what readers wrote of it. The texts and data are its readers' work, licensed CC BY-SA; they are shown as written.
+- **Media Arts Database** of Japan's Agency for Cultural Affairs (<https://mediaarts-db.artmuseums.go.jp>): the volumes of
+  older Japanese works, with their days and numbers. Free to reuse when the source is named and changes are stated: only
+  the volume, its day, its book number and its publisher are read.
+- **Wikidata** (<https://www.wikidata.org>): names of works and people in many languages, and the works' numbers elsewhere;
+  CC0, public domain.
+- **MangaUpdates** (<https://www.mangaupdates.com>) and **Kitsu** (<https://kitsu.io>): the magazine and the publisher of a
+  work, by their public APIs.
+- Each of these five is asked about one opened work, only for what is missing there, and can be switched off in the settings.
 - About a person (picture, a few words, their own links): AniList, MangaDex, **MangaUpdates**
   (<https://www.mangaupdates.com>), MyAnimeList through **Jikan** (<https://jikan.moe>), and **Wikipedia**
   (<https://www.wikipedia.org>), whose text is CC BY-SA 4.0 by its authors and is always shown with a link to its article.
 - `tests/data/manga/` holds a few of their public answers, cut short, for the tests: facts and addresses only, no
   pictures and nothing of any account.
 
-## File jobs' speed and time left — from RustyFiles
+## File jobs' speed and time left, the storage page's treemap, the folder comparison — from RustyFiles
 
 The moving average behind a file job's speed and time left (`core/kt-core/src/transferpace.rs` and its Java twin
 `native/android/KtPace.java`, Tools 0.28) is adapted from **RustyFiles** (`crates/rf-core/src/transfer.rs`: `SpeedMeter`,
-`eta_secs`), licensed under the MIT License:
+`eta_secs`); so are the rectangles of the storage page (`src/views/treemap.ts`, from `crates/rf-core/src/treemap.rs`) and
+the rules by which two folders are compared (`src/views/filesTreeWalk.ts`, from `crates/rf-core/src/treecompare.rs`).
+Licensed under the MIT License:
 
 > Copyright (c) 2026 Özer Güzel (gelenmedya)
 >

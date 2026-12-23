@@ -867,10 +867,10 @@
       "descriptions": {
         "ar": "opensubtitles.com: أكبر مكتبة ترجمات. يعمل بدون مفتاح، أو بمفتاح API المجاني الخاص بك (opensubtitles.com/consumers) إذا أضفته."
       },
-      "version": "0.2.1",
+      "version": "0.3.0",
       "module": "subs/opensubtitles.mjs",
-      "sha256": "524508b0a6bec0563e4e66d5941c4de0c6d2bdad31d19b17fd57ce46edd2299c",
-      "size": 5126,
+      "sha256": "18d2badb057db9e8d2f43215eec0fe845042265d2609c4e3fdf589cd43e122e4",
+      "size": 7092,
       "icon": "subtitles",
       "settings": [
         {
@@ -922,10 +922,10 @@
       "descriptions": {
         "ar": "podnapisi.net: الأفلام والمسلسلات بلغات كثيرة، بدون مفتاح."
       },
-      "version": "0.2.0",
+      "version": "0.3.0",
       "module": "subs/podnapisi.mjs",
-      "sha256": "90768e3745c1c8849cd595a94f2d78a5a00d2d218e9fee3b9233ddb637d0c3fb",
-      "size": 2387,
+      "sha256": "4ee8a94ff34def9af11d6ddd1c523fa43a3e462516192911fc53f4c94e854db4",
+      "size": 4843,
       "icon": "subtitles"
     },
     {
@@ -1065,7 +1065,8 @@
       ],
       "packs": [
         "python",
-        "ffmpeg"
+        "ffmpeg",
+        "deno"
       ]
     },
     {

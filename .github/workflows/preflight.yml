@@ -61,6 +61,14 @@ on:
         description: 'With androdrive: drive the APK of this earlier run (its artifact KurokawaTools-android-test) instead of building one'
         type: string
         default: ''
+      mangadrive:
+        description: 'Drive the Manga section of the real Android app, with the engine pack of this commit, in an emulator (builds both itself; with app «none» it runs alone)'
+        type: boolean
+        default: false
+      mangadrive_apk_run:
+        description: 'With mangadrive: the APK and the pack of this earlier run (its artifact KurokawaTools-android-manga-test) instead of building them'
+        type: string
+        default: ''
   # (Every branch but main: on work-* every push runs (quick, or full as below); on any other branch — ccr-*, claude/* — only
   # a push whose head commit message contains «[full]» does anything, the full run; any other push there stays silent: the
   # plan job is skipped, and so is every job after it.)
@@ -79,9 +87,10 @@ on:
 permissions:
   contents: read
 
+# (A manga drive by itself has a group too: a newer one of the same branch takes its place, and nothing else does.)
 # (A silent push — not work-*, no «[full]» — gets a group of its own, so it never cancels a full run of its branch in progress.)
 concurrency:
-  group: preflight-${{ github.ref }}-${{ inputs.only && format('only-{0}', github.run_id) || inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
+  group: preflight-${{ github.ref }}-${{ inputs.only && format('only-{0}', github.run_id) || inputs.mangadrive && inputs.app == 'none' && 'mangadrive' || inputs.app || (github.event_name == 'push' && !startsWith(github.ref_name, 'work-') && !contains(github.event.head_commit.message, '[full]') && format('silent-{0}', github.run_id)) || 'push' }}
   cancel-in-progress: true
 
 jobs:
@@ -215,7 +224,7 @@ jobs:
           # (the jobs that start beside the shards, for the «jobs wait in the queue» line: GitHub runs 20 at once here; the Tools
           # Tauri check is three Windows machines that start together — build, self-test, installer —, and the Windows drive
           # starts with them too, waiting for the build's program)
-          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }} ${{ inputs.windrive == true }}
+          OTHER: ${{ steps.p.outputs.android_tools }} ${{ steps.p.outputs.android_reader }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_tools }} ${{ steps.p.outputs.tauri_reader }} ${{ steps.p.outputs.rust_android }} ${{ inputs.androdrive == true }} ${{ inputs.mangadrive == true }} ${{ inputs.windrive == true }}
         run: |
           set -u
           other=$(printf '%s\n' $OTHER | grep -c '^true$' || true)
@@ -335,7 +344,7 @@ jobs:
   # for or not; the check's own result is read in its jobs, not counted here.)
   verdict:
     name: "Preflight verdict [full: ${{ needs.plan.outputs.full_apps }}]"
-    needs: [plan, preflight, windrive, androdrive, tauri-tools]
+    needs: [plan, preflight, windrive, androdrive, mangadrive, tauri-tools]
     # (Also when a shard failed; not when the whole run was cancelled by a newer push: then nobody wants a verdict; not on a
     # silent push, whose plan was skipped.)
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
@@ -366,7 +375,7 @@ jobs:
           FULL: ${{ needs.plan.outputs.full_apps }}
           QUICK: ${{ needs.plan.outputs.quick }}
           NOTE: ${{ needs.plan.outputs.diff_note }}
-          JOBS: '{"Windows drive (mpv in the real app)": "${{ needs.windrive.result }}", "Android drive (mpv in the real app)": "${{ needs.androdrive.result }}"}'
+          JOBS: '{"Windows drive (mpv in the real app)": "${{ needs.windrive.result }}", "Android drive (mpv in the real app)": "${{ needs.androdrive.result }}", "Android drive (manga in the real app)": "${{ needs.mangadrive.result }}"}'
         run: |
           drives=$(node -e "console.log(Object.values(JSON.parse(process.env.JOBS)).some((r) => r && r !== 'skipped'))")
           if [ "$ANY" != true ] && [ "$drives" != true ]; then echo "### Preflight verdict: nothing to check (no app and no drive is part of this run)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
@@ -600,3 +609,126 @@ jobs:
         if: always()
         env: { OUTCOME: '${{ steps.drive.outcome }}' }
         run: '[ "$OUTCOME" = success ]'
+
+  # (By hand only — input mangadrive —, never on a push or «[full]»: the Manga section of the real Android app — a debug APK and
+  # the engine pack, both of this commit — in an x86_64 emulator with KVM, driven by tests/drive/mangaandroid.mjs against a
+  # repository, extensions and a site of our own that the driver serves; a few real sources are asked a question or two at the
+  # end, for figures only. No release is read or written. Then the engine alone once more on Android 8. Artifacts:
+  # mangadrive-shots (pictures, logs, the table), and the APK with the pack as KurokawaTools-android-manga-test. A round with
+  # those of an earlier run — mangadrive_apk_run, with app «none» — builds nothing.)
+  mangadrive:
+    name: Android drive (manga in the real app)
+    needs: plan
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.mangadrive && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # (The last one named is the one in use: the app is built with 17, the engine with 21.)
+      - uses: actions/setup-java@v4
+        if: inputs.mangadrive_apk_run == ''
+        with: { distribution: temurin, java-version: "21\n17" }
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.mangadrive_apk_run == ''
+        with: { gradle-version: '8.14.3' }
+      - name: The engine pack, and a repository of our own
+        if: inputs.mangadrive_apk_run == ''
+        shell: bash
+        run: |
+          set -o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          test -f "$ANDROID_HOME/platforms/android-35/data/api-versions.xml" || { yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null; } || true
+          JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" bash apps/tools/tests/drive/mangadrive-prep.sh pack "$RUNNER_TEMP" 2>&1 | tee "$RUNNER_TEMP/pack.log" | tail -n 80
+      - name: Build the test APK (debug, trusts the drive's own certificate)
+        if: inputs.mangadrive_apk_run == ''
+        working-directory: apps/tools
+        shell: bash
+        run: |
+          set -o pipefail
+          npm install --no-audit --no-fund && npm run build
+          { npx cap add android && node native/android/overlay.mjs && npx cap sync android; } 2>&1 | tail -n 30
+          bash tests/drive/mangadrive-prep.sh trust "$RUNNER_TEMP" android
+          cd android && sed -i 's/^networkTimeout=.*/networkTimeout=120000/' gradle/wrapper/gradle-wrapper.properties && sed -i '/^org.gradle.jvmargs=/d' gradle.properties && echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' >> gradle.properties && chmod +x gradlew
+          (./gradlew --version >/dev/null 2>&1 || ./gradlew --version >/dev/null 2>&1 || true)
+          bash "$GITHUB_WORKSPACE/scripts/gradle-build.sh" "$RUNNER_TEMP/build.log" assembleDebug --no-daemon | grep -vE "^\s*$" | tail -n 60
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk"; ls -la "$RUNNER_TEMP/manga"
+      - uses: actions/upload-artifact@v4
+        if: inputs.mangadrive_apk_run == ''
+        with: { name: KurokawaTools-android-manga-test, path: '${{ runner.temp }}/manga', retention-days: 7, if-no-files-found: error }
+      - uses: actions/download-artifact@v4
+        if: inputs.mangadrive_apk_run != ''
+        with: { name: KurokawaTools-android-manga-test, path: '${{ runner.temp }}/manga', run-id: '${{ inputs.mangadrive_apk_run }}', github-token: '${{ github.token }}' }
+      - name: KVM for the emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          # (Two system images and two disks of a phone: what no step here uses makes room for them.)
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup || true; df -h / | tail -n 1
+      - name: Drive (emulator, Android 14)
+        id: drive
+        continue-on-error: true
+        timeout-minutes: 60
+        env: { KT_DRIVE_ARGS: '--real' }
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          disable-animations: true
+          script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk"
+      - name: The engine alone (emulator, Android 8)
+        id: old
+        if: always() && steps.drive.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disk-size: 4000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          disable-animations: true
+          script: bash apps/tools/tests/drive/mangadrive-run.sh "$RUNNER_TEMP" "$RUNNER_TEMP/manga/KurokawaTools-manga-test-debug.apk" old
+      # (Judged by what the driver itself said at its end: an emulator that will not shut down is no fault of the app.)
+      - name: Summary
+        id: sum
+        if: always()
+        shell: bash
+        run: |
+          w="$RUNNER_TEMP/mangadrive"; mkdir -p "$w"; cp "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/pack.log" "$w/" 2>/dev/null || true
+          said() { case "$(cat "$1" 2>/dev/null)" in 0) echo ok;; '') echo 'did not come to its end';; *) echo 'NOT OK';; esac; }
+          new=$(said "$w/code"); old=$(said "$w/old/code"); echo "all=$([ "$new$old" = okok ] && echo ok)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Manga in the real Android app: $new (Android 14), $old (Android 8, the engine alone)"
+            echo ""
+            cat "$w/summary.md" 2>/dev/null || echo "(no table: read the step that failed)"
+            echo ""
+            cat "$w/old/summary.md" 2>/dev/null || true
+            echo ""
+            echo "**Not proven by an emulator:** the engine's two native libraries for arm64 and arm (JavaScript, Zstandard; the emulator runs the x86_64 ones, everything else in the pack is the same file for all), how a phone's maker treats an app in the background, real speed, and a site's real check (none is touched)."
+            echo ""
+            echo "Pictures and logs: artifact **mangadrive-shots**. The app and its pack: **KurokawaTools-android-manga-test**."
+          } | tee "$w/table.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mangadrive-shots
+          retention-days: 7
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/mangadrive
+      - name: Verdict
+        if: always()
+        env: { ALL: '${{ steps.sum.outputs.all }}' }
+        run: '[ "$ALL" = ok ]'

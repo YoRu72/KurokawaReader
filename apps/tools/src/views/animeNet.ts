@@ -32,7 +32,7 @@ export function reasonOf(e: unknown): string {
 export function plainFault(e: unknown): unknown {
   const m = String((e as Error)?.message ?? e); if (al.faultKind(e)) return e;
   // (An answer with a status came over the network, whatever the system says of it.)
-  const kind: al.FaultKind | undefined = /^HTTP 429/.test(m) ? 'busy' : /^HTTP 5/.test(m) ? 'server' : /^HTTP |JSON|unexpected token/i.test(m) ? 'bad' : navigator.onLine === false ? 'offline' : /time(d)?[\s_-]?out|abort/i.test(m) ? 'timeout' : /fetch|network|load failed|connect/i.test(m) ? 'cut' : undefined;
+  const kind: al.FaultKind | undefined = /^HTTP 429|too many requests/i.test(m) ? 'busy' : /^HTTP 5/.test(m) ? 'server' : /^HTTP |JSON|unexpected token/i.test(m) ? 'bad' : navigator.onLine === false ? 'offline' : /time(d)?[\s_-]?out|abort/i.test(m) ? 'timeout' : /fetch|network|load failed|connect/i.test(m) ? 'cut' : undefined;
   return kind ? Object.assign(new Error(m), { kind }) : e;
 }
 
@@ -58,7 +58,7 @@ export const REASK = [5000, 15000];
 /** The wait before the n-th re-ask (0, 1) of a list first asked at `t0` — never before a pause is over —, or null
  *  after the last, or for a fault no re-ask mends (offline: asked when back online; a bad answer). */
 export function reaskIn(n: number, t0: number, e: unknown): number | null {
-  const at = REASK[n]; const k = al.faultKind(e); if (at === undefined || k === 'offline' || k === 'bad') return null;
+  const at = REASK[n]; const k = al.faultKind(e); if (at === undefined || k === 'offline' || k === 'bad' || (e as { own?: number })?.own === 404) return null;
   return Math.max(al.scaled(at) - (Date.now() - t0), k === 'busy' || al.isLimited(e) ? al.heldFor(e) + 400 : 0, al.scaled(300));
 }
 

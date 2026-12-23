@@ -10,7 +10,7 @@ const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const STUBS = {
   db: `const s = globalThis.__store; export const openMeta = async () => ({ transaction: () => ({ objectStore: () => ({ getAllKeys: () => { const q = {}; q.result = [...s.keys()].filter((k) => k.startsWith('ainfo:')); setTimeout(() => q.onsuccess(), 0); return q; } }) }) });
-    export const db = { getMeta: async (k) => (s.has(k) ? JSON.parse(s.get(k)) : undefined), setMeta: async (k, v) => { s.set(k, JSON.stringify(v)); }, deleteMeta: async (k) => { s.delete(k); } };`,
+    export const db = { getMeta: async (k) => (s.has(k) ? JSON.parse(s.get(k)) : undefined), setMeta: async (k, v) => { if (globalThis.__hang) await new Promise(() => {}); s.set(k, JSON.stringify(v)); }, deleteMeta: async (k) => { s.delete(k); } };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const header = (r, n) => r.headers && r.headers[n];`,
   anilist: `export const idsOf = (id) => globalThis.__info.idsFor(id);`, 'anime/covers': `export const coverOf = (a) => a.cover;`,
 };
@@ -80,5 +80,9 @@ const Z = 'api.ani.zip', A = 'arm.haglund.dev'; const count = (h) => asked.filte
   const left = [...globalThis.__store.keys()].filter((k) => /\d$/.test(k)).sort(); ok('past the limit the show opened longest ago goes', left.join() === 'ainfo:1,ainfo:3' && (await S.usage()).bytes <= 150000, [left, await S.usage()]);
   await S.write(1, 'arm', { at: 1, ids: { anidb: 9 } }); const r1 = await S.read(1); ok('one service\'s answer never touches another\'s', !!r1.by.anizip && r1.by.arm.ids.anidb === 9);
   ok('nothing of it in localStorage', Object.keys(ls).filter((k) => k !== 'kt.anime.epart').length === 0, Object.keys(ls));
+  net = { [Z]: json('x', 503), [A]: json({ anidb: 8, kitsu: 8, myanimelist: 8, imdb: 'tt0000008' }) }; const half = { kind: 'anime', title: 'x', titles: [], ids: { anilist: 70 } }; await L.enrich(half);
+  ok('the episode host down: the subtitles\' numbering is not taken for known (and empty)', half.ids.imdb === 'tt0000008' && half.epMap === undefined, half);
+  // (Last: from here the database never answers a write.)
+  globalThis.__hang = true; net[Z] = json(answer()); const h1 = await Promise.race([I.infoOf(71), nap(1500)]); ok('a database that never answers holds neither the page nor the ids', h1?.eps.size === 2 && (await Promise.race([I.idsFor(72), nap(1500)]))?.anidb === 8, h1);
   fs.rmSync(dir, { recursive: true, force: true }); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

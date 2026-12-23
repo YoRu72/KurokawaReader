@@ -61,7 +61,7 @@ async function rulePart() {
   const out = esbuild.buildSync({ entryPoints: [path.join(ROOT, 'src', 'browser.ts')], bundle: true, format: 'cjs', platform: 'node', write: false, external: ['./native', './downloads/*', './ui/*', './i18n'] });
   const m = { exports: {} }; try { new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, () => ({})); } catch (e) { ok('[rule] the page\'s rule loads', false, String(e)); return; }
   const ts = (x) => m.exports.addressOf ? m.exports.addressOf(x, 'S:').url : `(no addressOf)`;
-  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`${src.slice(a, b)}; return addr;`)() : null;
+  const src = raw('INIT_JS'); const a = src.indexOf('function addr(v,e){'); const b = src.indexOf('\nvar FX='); const js = a >= 0 && b > a ? new Function(`const A = Reflect.apply, trm = String.prototype.trim, rex = RegExp.prototype.exec, enc = encodeURIComponent, is = (r, s) => r.exec(s) !== null; ${src.slice(a, b)}; return addr;`)() : null;
   const bar = (x) => (js ? (js(x) ?? '').replace(/^https:\/\/duckduckgo\.com\/\?q=/, 'S:') : '(no addr)');
   let java = null; try { const { execFileSync } = require('node:child_process'); const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-webrules-'));
     execFileSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', d, path.join(ROOT, 'native', 'android', 'KtWebRules.java'), path.join(__dirname, 'native', 'WebT.java')], { stdio: 'pipe' });

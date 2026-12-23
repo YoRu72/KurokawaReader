@@ -123,14 +123,16 @@ r = await M.ensureFonts(['alpha-test-sans']); ok('…asked again (another spelli
   ok('3. similar names on the result page (… Pro, …s): not taken, nothing downloaded', r['Delta Face'] === 'notFound' && !A.hits.some((h) => h.startsWith('/face/') || h.startsWith('/get/')) && mem.files.size === 0, [r, A.hits]);
 
   // 4. a wrong name table on the first source, the right one on the second
+  // (The sources are asked side by side, so `tried` stands in the order they answered.)
+  const said = (x, id) => (x.tried.find((y) => y.source === id) || {}).result;
   A.fonts = { 'Echo Made Up': { bytes: makeFont('Some Other Face') } }; B.fonts = { 'Echo Made Up': { bytes: makeFont('Echo Made Up') } }; setup();
   r = await M.ensureFonts(['Echo Made Up']); st = M.stateOf('Echo Made Up');
-  ok('4. another family in the name table: thrown away («wrongFont»), the next source tried and saved', r['Echo Made Up'] === 'saved' && st.tried[0].result === 'wrongFont' && st.source === 'b' && only('Echo Made Up'), st);
+  ok('4. another family in the name table: thrown away («wrongFont»), the next source tried and saved', r['Echo Made Up'] === 'saved' && said(st, 'a') === 'wrongFont' && st.source === 'b' && only('Echo Made Up'), st);
 
   // 5. a page with status 200 in place of a font
   A.fonts = { 'Fox Made Up': { bytes: Buffer.from('<html><body>Download will start soon</body></html>') } }; B.fonts = {}; setup();
   r = await M.ensureFonts(['Fox Made Up']); st = M.stateOf('Fox Made Up');
-  ok('5. a page (200) in place of a font: refused by its first bytes, nothing kept', r['Fox Made Up'] === 'wrongFont' && st.tried[0].result === 'wrongFont' && mem.files.size === 0, st);
+  ok('5. a page (200) in place of a font: refused by its first bytes, nothing kept', r['Fox Made Up'] === 'wrongFont' && said(st, 'a') === 'wrongFont' && mem.files.size === 0, st);
 
   // 6. a zip with one font and other files (a nested archive never opened)
   A.fonts = { 'Golf Made Up': { ext: 'zip', bytes: makeZip([['readme.txt', Buffer.from('hello')], ['inner.zip', makeZip([['x/Golf Made Up.ttf', makeFont('Golf Made Up')]])], ['fonts/GolfMadeUp-Regular.ttf', makeFont('Golf Made Up'), true], ['preview.png', Buffer.alloc(40)]]) } }; setup();

@@ -5,6 +5,7 @@
 // through kt_browser_data, in the shape `op` answers (src/browserData.ts).
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
@@ -26,6 +27,8 @@ pub const ENGINES: [(&str, &str); 6] = [
 pub struct Store {
     path: Option<PathBuf>,
     v: Value,
+    /// When a page's title told again was last written down: one that changes all the time is not written each time.
+    again: Option<Instant>,
 }
 
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
@@ -45,7 +48,7 @@ impl Store {
                 }
             }
         }
-        Store { path, v }
+        Store { path, v, again: None }
     }
     /// Written whole beside itself, then put in its place.
     fn save(&self) {
@@ -87,6 +90,9 @@ impl Store {
     }
     pub fn list(&self, k: &str) -> Vec<Value> {
         self.v[k].as_array().cloned().unwrap_or_default()
+    }
+    pub fn count(&self, k: &str) -> usize {
+        self.v[k].as_array().map(|a| a.len()).unwrap_or(0)
     }
     pub fn marked(&self, url: &str) -> bool {
         self.v["bookmarks"].as_array().map(|a| a.iter().any(|x| x["url"].as_str() == Some(url))).unwrap_or(false)
@@ -235,6 +241,19 @@ impl Store {
                 self.v["history"] = json!(l);
             }
             "clearHistory" => self.v["history"] = json!([]),
+            // (Put back: what is there by now stays, the rest among it by its time.)
+            "putHistory" => {
+                let mut l = self.rows("history");
+                for x in o["list"].as_array().into_iter().flatten() {
+                    let u = x["url"].as_str().unwrap_or("");
+                    if !u.is_empty() && at(&l, u).is_none() {
+                        l.push(x.clone());
+                    }
+                }
+                l.sort_by_key(|x| std::cmp::Reverse(x["at"].as_u64().unwrap_or(0)));
+                l.truncate(HISTORY);
+                self.v["history"] = json!(l);
+            }
             "closed" => {
                 if o["tab"]["url"].as_str().unwrap_or("").is_empty() {
                     return;
@@ -260,6 +279,12 @@ impl Store {
                 }
             }
             _ => return,
+        }
+        if o["op"] == "visited" && o["again"].as_bool().unwrap_or(false) {
+            if self.again.map(|t| t.elapsed() < Duration::from_secs(20)).unwrap_or(false) {
+                return;
+            }
+            self.again = Some(Instant::now());
         }
         self.save();
     }

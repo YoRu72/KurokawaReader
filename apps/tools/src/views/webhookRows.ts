@@ -3,6 +3,7 @@
 // with «Send a test». Loaded with the card.
 import { h, icon, toast } from '../ui/dom';
 import { t } from '../i18n';
+import { getSettings } from '../settings';
 
 const row = (label: string, control: Node, hint?: string | Node) => h('div', { class: 'row' }, h('span', null, label, hint ? h('small', { class: 'src' }, hint) : null), control);
 
@@ -26,13 +27,14 @@ export async function notificationRows(): Promise<HTMLElement> {
   };
   const draw = (): void => {
     box.replaceChildren(
-      row(t('alertsTitle'), M.alertsBell(), t('alertsHint')),
+      row(t('alertsTitle'), (() => { const b = M.alertsBell(); b.classList.add('row-go'); return b; })(), t('alertsHint')),
       h('h4', { class: 'hook-head' }, t('webhookSection')), h('p', { class: 'hint' }, t('webhookHint')),
       row(t('webhookDiscord'), input('discord', 'url', 'https://discord.com/api/webhooks/…'), dState),
       h('div', { class: 'row-actions hook-actions' }, dTest),
       row(t('webhookTgToken'), input('tgToken', 'password', '123456:ABC…'), t('webhookTgTokenHint')),
       row(t('webhookTgChat'), input('tgChat', 'text', '-1001234567890'), tState),
-      h('div', { class: 'row-actions hook-actions' }, tTest));
+      h('div', { class: 'row-actions hook-actions' }, tTest),
+      ...(getSettings().addons.includes('manga') ? [h('label', { class: 'row switch-row' }, h('span', null, t('ckHookManga')), h('input', { type: 'checkbox', role: 'switch', 'data-hook': 'manga', checked: !!W.hookConfig().manga, onchange: (e: Event) => W.setHookConfig({ manga: (e.target as HTMLInputElement).checked }) }))] : []));
     update();
   };
   draw(); return box;

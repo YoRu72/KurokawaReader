@@ -109,17 +109,17 @@ function cert() {
 }
 
 async function chromecast(o = {}) {
-  const tv = { said: [], fetched: [], app: null, media: null, vol: 0.5, muted: false, clock: new Clock(), dur: o.dur || 1440, refuse: false, name: o.name || 'Bedroom', pings: 0, pongs: 0, conns: 0 };
+  const tv = { said: [], fetched: [], app: null, media: null, vol: 0.5, muted: false, clock: new Clock(), dur: o.dur || 1440, refuse: false, name: o.name || 'Bedroom', pings: 0, pongs: 0, conns: 0, /** Hangs up on a sender silent for this long (ms), as a real one does. */ hangUp: 0 };
   let ids = 0; const socks = new Set();
   const all = (ns, from, j) => { for (const s of socks) if (!s.destroyed) s.write(pack(from, '*', ns, j)); };
   const receiver = (id) => ({ type: 'RECEIVER_STATUS', requestId: id, status: { applications: tv.app ? [tv.app] : [], volume: { level: tv.vol, muted: tv.muted } } });
   const status = (id, more = {}) => ({ type: 'MEDIA_STATUS', requestId: id, status: tv.media ? [{ mediaSessionId: tv.media.id, playerState: tv.media.state, currentTime: tv.clock.now, activeTrackIds: tv.media.tracks, media: { contentId: tv.media.url, duration: tv.dur }, ...more }] : [] });
   const srv = tls.createServer({ ...cert(), minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2' }, (s) => {
     socks.add(s); tv.conns++; let buf = Buffer.alloc(0); const open = new Set();
-    const beat = setInterval(() => s.write(pack('receiver-0', 'sender-kt', `${NS}tp.heartbeat`, { type: 'PING' })), 1000);
+    let heard = Date.now(); const beat = setInterval(() => (tv.hangUp && Date.now() - heard > tv.hangUp ? s.destroy() : s.write(pack('receiver-0', 'sender-kt', `${NS}tp.heartbeat`, { type: 'PING' }))), 1000);
     s.on('close', () => { socks.delete(s); clearInterval(beat); }); s.on('error', () => {});
     s.on('data', (d) => {
-      buf = Buffer.concat([buf, d]);
+      heard = Date.now(); buf = Buffer.concat([buf, d]);
       while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32BE(0)) { const n = buf.readUInt32BE(0); const m = unpack(buf.subarray(4, 4 + n)); buf = buf.subarray(4 + n); void take(m); }
     });
     const back = (m, j) => s.write(pack(m.to, m.from, m.ns, j));
@@ -174,14 +174,15 @@ async function chromecast(o = {}) {
     /** Closed with the television's remote. */
     quit() { this.app = null; this.media = null; this.clock.halt(); all(`${NS}receiver`, 'receiver-0', receiver(0)); },
     drop() { for (const s of socks) s.destroy(); },
-    off() { dns.close(); for (const s of socks) s.destroy(); srv.close(); },
+    off() { try { dns.close(); } catch { return; /* off already */ } for (const s of socks) s.destroy(); srv.close(); },
   });
 }
 
 /** The app's own loopback relay, as small as the engine needs: one file with ranges, and one HLS playlist of its parts. */
 async function relay(file = Buffer.alloc(4096, 'x')) {
   const seen = [];
-  const s = http.createServer((q, r) => {
+  const s = http.createServer(async (q, r) => {
+    if (q.url.endsWith('/slow.mkv')) await new Promise((ok) => setTimeout(ok, 5000));   // (a torrent's first bytes)
     seen.push(`${q.method} ${q.url} ${q.headers.range || ''}`.trim()); const at = `http://127.0.0.1:${s.address().port}/r/tok`;
     if (q.url === '/r/tok/v/list.m3u8') { r.setHeader('Content-Type', 'application/vnd.apple.mpegurl'); return r.end(`#EXTM3U\n#EXTINF:6,\n${at}/u/0\n#EXT-X-ENDLIST\n`); }
     if (q.url === '/r/tok/u/0') { r.setHeader('Content-Type', 'video/mp2t'); return r.end('segment'); }

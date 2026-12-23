@@ -17,6 +17,7 @@ import { ChapterFeed, engineNow, type Feed, type FeedSource } from '../../manga/
 import type { ChapterTable } from '../../manga/chapters';
 import { coverFor, coversOf, type Cover } from '../../manga/covers';
 import { allSaid, KeptIn } from '../../manga/lastPlaces';
+import { markedRead } from '../../manga/jobHabits';
 import { addJobs, habitOf, jobFor, jobsOf, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
 import { editInfo, infoOf, toggleMark, type WorkInfo } from '../../manga/known';
 import { langMatch, langTag } from '../../manga/lang';
@@ -43,7 +44,7 @@ import { between, findNumber, groupsOf, isSingle, langSpans, listItems, mirrorsO
 import { editSets, plainView, preferSource, sawRead, setDefaultView, setsOf, useSource, viewOf, type ListView } from '../../manga/workStore';
 import { openCovers } from './covers';
 import { coverAgain, coverMissing } from './coverView';
-import { personLink } from './person';
+import { nameAddress, personLink } from './person';
 import { openReader } from './reader';
 import { openReleases, ReleasePanel, sidePanel, type PanelDo, type PanelNow } from './releaseSheet';
 import { RowList } from './rowList';
@@ -51,9 +52,10 @@ import { openSite, passSite } from './sitePage';
 import { tagChip } from '../tagTap';
 import { mangaWords } from './tagRoad';
 import { ageActs, veil } from './veil';
+import { spanDays, volumeDay } from './volumeDay';
 import { everySheet, extensionSheet, goSheet, groupsSheet, librarySheet, menu, statusName, viewSheet } from './workSheets';
 import { partYears } from '../../manga/partPlace';
-import { nParts, packOf, PartHeights, partHead, partName, partSub, tile } from './partUi';
+import { nParts, packOf, PartHeights, partHead, partName, partsHere, partSub, tile } from './partUi';
 import { art, bdiLang, faces, isPc, iso, nChapters, nExts, nLangs, nPages, nReleases, num, openBook, spanText, stateBlock, styles, type Key, workArt } from './workUi';
 import type { MangaAdd } from '../stagesAddManga';
 
@@ -118,8 +120,8 @@ class WorkPage {
   private allowed(w: Work): boolean { return mayShow({ ...w, mine: true }, 'library'); }
   private async load(fresh = false): Promise<void> {
     await loadAliases().catch(() => undefined); const signal = this.stopper.signal; if (signal.aborted) return; if (!mayShow({ key: this.key }, 'library')) { this.nothing(); return; }
-    try { await loadWork(this.key, (l) => { if (!this.gone) this.know(l.work, l.facts, l.entry); }, { signal, fresh }); } catch { if (!signal.aborted && !this.work) { this.state(stateBlock('alert', t('mwFail'), t('mwFailNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => { this.host.classList.remove('mw-nothing'); this.waiting(); void this.load(); } }, icon('refresh'), t('retry')))); } return; }
-    if (!signal.aborted && this.work) { this.host.classList.add('mw-known'); if (libraryEntry(this.work)) refreshWork(this.work); this.drawText(); void this.covers(); void this.outline(); window.setTimeout(() => this.ties(), 600); }
+    try { await loadWork(this.key, (l) => { if (!this.gone) this.know(l.work, l.facts, l.entry); }, { signal, fresh, more: true }); } catch { if (!signal.aborted && !this.work) { this.state(stateBlock('alert', t('mwFail'), t('mwFailNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => { this.host.classList.remove('mw-nothing'); this.waiting(); void this.load(); } }, icon('refresh'), t('retry')))); } return; }
+    if (!signal.aborted && this.work && !this.gone) { this.host.classList.add('mw-known'); if (libraryEntry(this.work)) refreshWork(this.work); this.drawText(); void this.covers(); void this.outline(); window.setTimeout(() => this.ties(), 600); }
   }
   private know(w: Work, facts: WorkFacts[], entry?: AlMangaEntry | null): void {
     if (!this.allowed(w)) { this.nothing(); return; } const first = !this.work; this.work = w; this.facts = facts; if (entry !== undefined) this.entry = entry;
@@ -159,11 +161,14 @@ class WorkPage {
   private tag(g: { id: string | null; name: string }, cls = 'mw-tag'): HTMLElement { return tagChip({ s: 'manga', name: g.name, ...(g.id ? { id: g.id } : {}) }, cls); }
   private drawText(): void {
     const w = this.work!, app = getLang(), user = mangaPrefs().languages, langs = synopsisLangs(w.synopses, { app, user }), s = pickSynopsis(w.synopses, { work: choicesFor(w).synopsisLang, app, user }); const title = this.title();
-    const names = [...new Map(w.titles.filter((x) => x.text !== title).map((x) => [x.text.toLowerCase(), x])).values()], tags = this.tags().slice(3); const sig = JSON.stringify([s, langs, names.map((x) => x.text), tags, this.host.classList.contains('mw-known')]); if (sig === this.text.dataset.sig) return; this.text.dataset.sig = sig;
+    const names = [...new Map(w.titles.filter((x) => x.text !== title).map((x) => [x.text.toLowerCase(), x])).values()], tags = this.tags().slice(3); const made: [Key, string[], 'magazine' | 'publisher' | null][] = [[(w.magazines?.length ?? 0) > 1 ? 'mnmMagazines' : 'mwMagazine', w.magazines ?? [], 'magazine'], [(w.publishers?.length ?? 0) > 1 ? 'mnmPublishers' : 'mwPublisher', w.publishers ?? [], 'publisher'], ['mwRan', spanDays(w), null]];
+    const sig = JSON.stringify([s, langs, names.map((x) => x.text), tags, made, this.host.classList.contains('mw-known')]); if (sig === this.text.dataset.sig) return; this.text.dataset.sig = sig;
     const kids: Node[] = [];
     if (langs.length > 1) { const row = h('div', { class: 'mw-syn-langs', role: 'group', 'aria-label': t('mwSynopsisIn') }, icon('globe'), ...langs.map((l) => h('button', { type: 'button', class: 'chip small', 'aria-pressed': String(l === s?.lang), onclick: () => { choose(w, { synopsisLang: l }); this.list.steady(() => this.drawText()); } }, bdiLang(l)))); fadeEdges(row); kids.push(row); }
     if (s) kids.push(...clampable(h('p', { class: 'mw-syn', dir: 'auto', lang: s.lang }, s.text), t('more'), t('apLess'), isPc() ? 5 : 3)); else if (!this.host.classList.contains('mw-known')) kids.push(h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone w70' }));
-    if (names.length) { const line = h('p', { class: 'mw-names' }, ...names.flatMap((x, i) => [i ? h('i', null, ' · ') : '', h('bdi', x.lang ? { lang: langTag(x.lang) } : null, x.text)])); kids.push(h('div', { class: 'mw-other' }, h('small', null, t('mwOtherNames')), ...clampable(line, t('more'), t('apLess'), 2))); }
+    if (names.length) { const line = h('p', { class: 'mw-names', dir: 'auto' }, ...names.flatMap((x, i) => [i ? h('i', null, ' · ') : '', h('bdi', x.lang ? { lang: langTag(x.lang) } : null, x.text)])); kids.push(h('div', { class: 'mw-other' }, h('small', null, t('mwOtherNames')), ...clampable(line, t('more'), t('apLess'), 2))); }
+    // (Where it came out and when: each on its own line, the names lead to what else came out there.)
+    const lines = made.filter(([, l]) => l.length).map(([label, l, sort]) => h('div', null, h('dt', null, t(label)), h('dd', null, ...l.slice(0, 5).flatMap((x, i) => [i ? h('i', null, sort ? ' · ' : ' – ') : '', sort ? h('button', { type: 'button', class: 'mw-tag', onclick: () => navigate(nameAddress({ sort, names: [x] })) }, h('bdi', null, x)) : h('bdi', null, x)])))); if (lines.length) kids.push(h('dl', { class: 'mw-made' }, ...lines));
     if (tags.length) { const row = h('div', { class: 'mw-tags' }, ...tags.slice(0, 16).map((g) => this.tag(g, 'chip small'))); fadeEdges(row); kids.push(row); } this.text.replaceChildren(...kids);
   }
 
@@ -193,12 +198,12 @@ class WorkPage {
   /* ---------- volume covers ---------- */
   private async covers(): Promise<void> {
     const w = this.work!; if (!w.ids.al && !w.ids.md?.length && !w.ids.mb) return; if (w.format !== 'oneshot' && !this.coverList) this.list.steady(() => this.coverRow.replaceChildren(h('h2', null, t('mwCovers')), h('div', { class: 'mw-vols' }, ...Array.from({ length: isPc() ? 4 : 5 }, () => h('span', { class: 'mw-vol' }, h('i', { class: 'mw-bone' }))))));
-    const nth = (v: string): number => (Number.isNaN(Number(v)) ? 1e6 : Number(v)); let got = false; const put = (list: Cover[], done: boolean): void => {
-      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = [...new Set(list.map((c) => c.volume).filter((v): v is string => !!v))].sort((a, b) => nth(a) - nth(b)); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done) this.list.steady(() => this.coverRow.replaceChildren()); return; } if (got && !done) return; got = true;
+    const nth = (v: string): number => (Number.isNaN(Number(v)) ? 1e6 : Number(v)); let got = 0, drawn = ''; const put = (list: Cover[], done: number): void => {
+      if (this.stopper.signal.aborted || !this.work) return; this.coverList = list; const vols = [...new Set(list.map((c) => c.volume).filter((v): v is string => !!v))].sort((a, b) => nth(a) - nth(b)); /* (A one-shot's only volume has the cover shown above already.) */ if (!vols.length || (vols.length === 1 && w.format === 'oneshot')) { if (done === 3) this.list.steady(() => this.coverRow.replaceChildren()); return; } if (done <= got) return; got = done; const sig = list.map((c) => c.full).join('\n'); if (sig === drawn) return; drawn = sig;
       const pc = isPc(), show = pc ? vols.slice(0, 12) : vols, langs = readingLangs(), title = this.title(); const open = (at?: string) => (): void => openCovers(this.work!, { ...(at ? { at } : {}), title, feed: () => this.feedOf?.now() ?? null }); const row = h('div', { class: 'mw-vols' }, ...show.map((v) => { const c = coverFor(list, v, { langs, origin: w.origin }); return h('button', { type: 'button', class: 'mw-vol', 'aria-label': t('mwVol', { n: v }), onclick: open(v) }, art(c?.small, 'fill'), h('small', null, t('mwVol', { n: num(v) }))); }));
       this.list.steady(() => this.coverRow.replaceChildren(h('header', null, h('h2', null, t('mwCovers')), h('button', { type: 'button', class: 'mw-all', onclick: open() }, t('mwAllN', { n: num(vols.length) }), icon('chevronRight'))), row)); if (!pc) fadeEdges(row);
     };
-    try { const r = await coversOf(w, { onPart: (c) => put(c, false) }); put(r.covers, true); } catch { put(this.coverList ?? [], true); }
+    try { const r = await coversOf(this.work!, { net: { signal: this.stopper.signal }, onPart: (c, both) => put(c, both ? 2 : 1) }); put(r.covers, 3); } catch { put(this.coverList ?? [], 3); }
   }
   private async outline(): Promise<void> { const w = this.work!; if (!w.ids.md?.length || w.format === 'oneshot') return; const o = await mdOutline(w).catch(() => []); if (o.length) this.feedOf?.setOutline(o); }
 
@@ -261,7 +266,7 @@ class WorkPage {
     const f = this.feed; if (!any && !f?.sources.length) { this.langRow.replaceChildren(); return; } const now = this.lang(), kids: HTMLElement[] = []; const pick = (l: Lang | undefined) => (): void => { choose(this.work!, { lang: l }); editSets(this.work!, { lang: l ?? ALL }); this.chapters(); };
     const w = this.work!, eds = [...new Set(this.table.rows.flatMap((r) => uploadsIn(r).map((x) => x.edition)))]; if (eds.length > 1) { const cur = this.edition(); kids.push(h('div', { class: 'mw-chips mw-eds', role: 'group', 'aria-label': t('mwEditions') }, ...eds.map((e) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(e === cur), onclick: () => { editSets(w, { edition: e === 'main' ? undefined : e }); this.chapters(); } }, t(EDITION[e]))))); }
     if (any && !this.single) { const card = (l: Lang | undefined, name: Node | string, line: string, miss?: number): HTMLElement => h('button', { type: 'button', class: 'mw-lang', 'data-lang': l ?? ALL, 'aria-pressed': String(l === undefined ? !now : !!now && langMatch(l, now) === 2), onclick: pick(l) }, h('b', null, name), h('small', null, line), miss ? h('small', { class: 'mw-miss' }, t('mwMissingN', { n: num(miss) })) : null);
-      const row = h('div', { class: 'mw-lang-row', role: 'group' }, ...(this.spans.length > 1 ? [card(undefined, t('mwAllLangs'), this.table.parts ? nParts(this.table.parts) : nChapters(this.whole()))] : []), ...this.spans.map((s) => card(s.lang, bdiLang(s.lang), spanText(s, false, !!this.table.parts), s.missing))); fadeEdges(row); const old = this.langRow.querySelector('.mw-lang-row'), x = old?.scrollLeft ?? 0; if (this.spans.length) kids.push(row); if (x) requestAnimationFrame(() => { row.scrollLeft = x; }); }
+      const row = h('div', { class: 'mw-lang-row', role: 'group' }, ...(this.spans.length > 1 ? [card(undefined, t('mwAllLangs'), this.table.parts ? nParts(partsHere(this.table.rows)) : nChapters(this.whole()))] : []), ...this.spans.map((s) => card(s.lang, bdiLang(s.lang), spanText(s, false, !!this.table.parts), s.missing))); fadeEdges(row); const old = this.langRow.querySelector('.mw-lang-row'), x = old?.scrollLeft ?? 0; if (this.spans.length) kids.push(row); if (x) requestAnimationFrame(() => { row.scrollLeft = x; }); }
     if (f?.sources.length && any) { const has = f.sources.filter((s) => s.state === 'ok' && s.count), waits = f.sources.some((s) => s.state === 'check' || s.state === 'maybe' || !!s.maybe?.length);
       kids.push(h('button', { type: 'button', class: 'mw-extcard', onclick: () => this.openExts() }, faces(has.filter((s) => !s.off).map((s) => s.source), 6), h('span', { class: 'grow mw-two' }, h('b', null, nExts(has.filter((s) => !s.off).length)), h('small', null, !f.done ? t('mwAsking', { a: num(f.asked), n: num(f.of) }) : waits ? t('mwExtWaits') : t('mwExtPick'))), !f.done ? h('span', { class: 'spinner tiny' }) : waits ? h('i', { class: 'mw-dot' }) : null, icon('chevronRight'))); }
     const sig = JSON.stringify([now, this.spans, eds, this.edition(), this.single, f?.asked, f?.of, f?.done, f?.sources.map((s) => [s.source.id, s.state, s.off, s.count])]); if (sig === this.langRow.dataset.sig) return; this.langRow.dataset.sig = sig; const had = this.langRow.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.lang : undefined; this.langRow.replaceChildren(...kids); if (had) this.langRow.querySelector<HTMLElement>(`[data-lang="${had}"]`)?.focus({ preventScroll: true });
@@ -272,7 +277,7 @@ class WorkPage {
     const lang = this.lang(), at = this.places(); const r = listItems(this.table, { view: this.view, marks: this.marks!, marked: this.marked, downloaded: (k) => this.jobsBy.get(k)?.stage === 'ready', ...(lang ? { lang } : {}), ...(at ? { place: at } : {}), strays: this.off }); this.items = r.items; this.shown = r.shown; if (this.single) return;
     const filtered = Object.keys(this.view.filter).length > 0, shown = r.items.reduce((c, x) => c + Number(x.kind === 'row' && !this.off.has(x.key)), 0), n = lang ? this.spans.find((s) => langMatch(s.lang, lang) === 2)?.count ?? r.all : this.whole(); const next = this.info.next && w.status !== 'finished' && this.info.next > Date.now() - 864e5 ? this.info.next : 0;
     const sig = JSON.stringify([n, filtered, r.shown, r.all, this.tab, this.view, next]); if (sig === this.head.dataset.sig) return; this.head.dataset.sig = sig; const tab = (id: 'list' | 'rel', label: string): HTMLElement => h('button', { type: 'button', role: 'tab', class: 'mw-tab', 'aria-selected': String(this.tab === id), 'data-tab': id, onclick: () => this.showTab(id) }, label);
-    this.list.el.setAttribute('aria-label', t(this.table.parts ? 'mwPartsList' : 'mwListTitle')); this.head.replaceChildren(h('div', { class: 'mw-tabs', role: 'tablist' }, tab('list', this.table.parts ? nParts(lang ? n : this.table.parts) : nChapters(n)), tab('rel', t('mwRelated'))), ...(this.tab === 'list' ? [h('div', { class: 'mw-tools' }, r.all > 30 ? iconButton('hash', t('mwGoTo'), (e) => this.goTo(e)) : null, h('span', { class: filtered ? 'mw-lit' : '' }, iconButton('filter', t('filters'), () => this.openView())), iconButton('sort', this.view.up ? t('epSortOldest') : t('epSortNewest'), () => { this.setView({ ...this.view, up: !this.view.up }); toast(t(this.view.up ? 'epSortOldest' : 'epSortNewest'), 'info', 1400); }))] : []));
+    this.list.el.setAttribute('aria-label', t(this.table.parts ? 'mwPartsList' : 'mwListTitle')); this.head.replaceChildren(h('div', { class: 'mw-tabs', role: 'tablist' }, tab('list', this.table.parts ? nParts(lang ? n : partsHere(this.table.rows)) : nChapters(n)), tab('rel', t('mwRelated'))), ...(this.tab === 'list' ? [h('div', { class: 'mw-tools' }, r.all > 30 ? iconButton('hash', t('mwGoTo'), (e) => this.goTo(e)) : null, h('span', { class: filtered ? 'mw-lit' : '' }, iconButton('filter', t('filters'), () => this.openView())), iconButton('sort', this.view.up ? t('epSortOldest') : t('epSortNewest'), () => { this.setView({ ...this.view, up: !this.view.up }); toast(t(this.view.up ? 'epSortOldest' : 'epSortNewest'), 'info', 1400); }))] : []));
     this.under.replaceChildren(...(this.tab === 'list' && filtered ? [h('p', { class: 'mw-dim mw-filtered' }, h('span', null, t('mwFiltered', { n: num(shown), all: num(n) })), h('button', { type: 'button', class: 'btn text small', onclick: () => this.setView({ ...this.view, filter: {} }) }, t('clearFilters')))] : []), ...(this.tab === 'list' && next ? [h('p', { class: 'mw-dim' }, t('mwNext', { d: formatDate(next) }))] : []));
   }
   private shown = 0;
@@ -312,11 +317,13 @@ class WorkPage {
   private uploads(r: ChapterRow): Upload[] { const lang = this.lang(), taste = this.taste(), set = this.now().set ??= JSON.stringify([taste.lang, taste.groups, taste.chosen, taste.home, taste.before, taste.first, taste.sources, taste.edition, taste.out, [...(taste.waiting ?? [])]]); const had = this.ups.get(r); if (had && had.lang === lang && had.set === set) return had.list; const all = uploadsOf(ranked(r, taste), this.mirrors), list = lang ? all.filter((u) => langMatch(u.lang, lang) === 2) : all; this.ups.set(r, { lang, set, list }); return list; }
   private src(id: string): FeedSource | undefined { return this.feed?.sources.find((s) => s.source.id === id); }
   private sig(x: Item): string {
-    if (x.kind === 'volume') return `v${x.volume}|${x.aside}|${x.n}|${x.read}`; if (x.kind === 'gap') return `g${x.from}|${x.to}|${x.elsewhere}|${this.lang()}`; const r = x.row, j = this.jobsBy.get(r.key), u = this.uploads(r);
+    if (x.kind === 'volume') return `v${x.volume}|${x.aside}|${x.n}|${x.read}|${this.dayOf(x)}`; if (x.kind === 'gap') return `g${x.from}|${x.to}|${x.elsewhere}|${this.lang()}`; const r = x.row, j = this.jobsBy.get(r.key), u = this.uploads(r);
     return JSON.stringify([r.number, r.title, r.sub, r.piece, this.view.names, this.marks!.isRead(r), this.marked.has(r.key), j?.stage, j?.pause, j && j.stage === 'downloading' ? Math.round((j.done / Math.max(1, j.total)) * 20) : 0, this.place?.key === r.key && !this.place.done ? this.place.page : 0, this.picked.size > 0, this.picked.has(r.key), this.side?.panel.chapter?.key === r.key, this.view.by === 'date', this.alone(r), u.map((y) => [y.lang, y.pages, y.access, y.spots.map((s) => s.sourceId)])]);
   }
+  /** The day a volume came out. */
+  private dayOf(x: Item & { kind: 'volume' }): string { return x.aside || x.volume === 'none' ? '' : volumeDay(this.work!, x.volume, this.lang()); }
   private draw(x: Item): HTMLElement {
-    if (x.kind === 'volume') return h('div', { class: 'mw-volhead' }, h('b', { dir: 'auto' }, x.aside ? t('mwOutside') : x.volume === 'none' ? t('mwNoVolume') : t('mwVolumeN', { n: num(x.volume) })), h('small', null, x.read && x.read < x.n ? `${num(x.read)}/${num(x.n)}` : nChapters(x.n)), x.read >= x.n ? icon('check') : null);
+    if (x.kind === 'volume') return h('div', { class: 'mw-volhead' }, h('b', { dir: 'auto' }, x.aside ? t('mwOutside') : x.volume === 'none' ? t('mwNoVolume') : t('mwVolumeN', { n: num(x.volume) })), h('small', null, x.read && x.read < x.n ? `${num(x.read)}/${num(x.n)}` : nChapters(x.n)), x.read >= x.n ? icon('check') : null, this.dayOf(x) ? h('time', { dir: 'auto' }, this.dayOf(x)) : null);
     if (x.kind === 'gap') { const p = !!this.table.parts, text = x.from === x.to ? t(p ? 'mwPartGap1' : 'mwGap1', { a: num(x.from) }) : t(p ? 'mwPartGapN' : 'mwGapN', { a: num(x.from), b: num(x.to) }); return h('div', { class: 'mw-gap' }, h('span', { dir: 'auto' }, text), x.elsewhere ? h('button', { type: 'button', class: 'btn text small', onclick: () => { choose(this.work!, { lang: undefined }); editSets(this.work!, { lang: ALL }); this.chapters(); } }, t('mwGapElse')) : null); }
     const r = x.row, read = this.marks!.isRead(r), mark = this.marked.has(r.key), sel = this.picked.has(r.key), choosing = this.picked.size > 0, ups = this.uploads(r), lang = this.lang(); const j = this.jobsBy.get(r.key), name = this.name(r); const here = this.place?.key === r.key && !this.place.done && !read ? this.place : null;
     const ids = [...new Set(ups.flatMap((u) => u.spots.map((s) => s.sourceId)))], langs = new Set(ups.map((u) => langTag(u.lang))).size; const facts: (string | HTMLElement)[] = [];
@@ -365,7 +372,7 @@ class WorkPage {
       if (this.gone || this.stopper.signal.aborted) return; openPeek({ work: this.work!, row: r, name: this.name(r), title: this.title(), uploads: list, table: this.table, face: (id) => this.src(id)?.source ?? { name: id }, ...(at ? { at: { ...at, chosen: !!chosen } } : {}), outside: (u, s) => this.read(r, s, u), read: (u, s, page) => { this.sheet?.close(); this.read(r, s, u, page, !!chosen || u.key !== at?.upload.key, true); } });
     });
   }
-  /** `exact`: these very pages were looked at, not another release kept on the device. */
+  /** `byHand`: chosen among several. `exact`: these very pages were looked at, not another release kept on the device. */
   private read(r: ChapterRow, spot: Spot, u: Upload, page?: number, byHand = false, exact = false): void {
     const w = this.work!; if (u.access === 'open') sawRead(w, { lang: u.lang, groups: u.groups, source: spot.sourceId }, { byHand }); const place = spot.choice.releases[0].places.find((p) => p.sourceId === spot.sourceId);
     if (u.access === 'external' || u.access === 'locked') { const s = this.src(spot.sourceId)?.source; const url = s ? webAddress(place?.url, s.home) : ''; if (s && url) { if (u.access === 'locked') void openSite(s as never, url).catch(() => undefined); else void openExternal(url); } return; }
@@ -387,7 +394,7 @@ class WorkPage {
   /* ---------- marks and selection ---------- */
   private async setRead(rows: readonly ChapterRow[], on: boolean): Promise<void> {
     const w = this.work!, t0 = this.from!, change = rows.filter((r) => this.marks!.isRead(r) !== on); if (!change.length) return; const put = async (x: boolean): Promise<void> => { await markChapters(w, t0, change, x).catch(() => undefined); this.library(); };
-    this.pickNone(); void put(on); this.library(); offerUndo(t(on ? 'mwDidRead' : 'mwDidUnread', { n: num(change.length) }), () => put(!on), () => put(on));
+    this.pickNone(); void put(on); this.library(); if (on) markedRead(w, change.map((r) => r.key)); offerUndo(t(on ? 'mwDidRead' : 'mwDidUnread', { n: num(change.length) }), () => put(!on), () => put(on));
   }
   private async bookmark(rows: readonly ChapterRow[], on: boolean): Promise<void> { const w = this.work!; let i = this.info; for (const r of rows) i = await toggleMark(w.key, r.key, on); this.info = i; this.marked = new Set(i.marks ?? []); this.pickNone(); this.chapters(); }
   /** `range`: from the last one touched to this one. */

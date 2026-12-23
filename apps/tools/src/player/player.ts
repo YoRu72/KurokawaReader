@@ -449,7 +449,7 @@ export function openPlayer(src: PlayerSource): void {
   }
   async function redownload(tk: Task) {
     const E = await import('../engine'); const name = E.displayName(tk);
-    const { confirmSheet } = await import('../ui/undo'); if (!(await confirmSheet(t('redownload'), [t('confirmRedownload', { name })], t('redownload'), false))) return;
+    const { confirmSheet } = await import('../ui/askFirst'); if (!(await confirmSheet(t('redownload'), [t('confirmRedownload', { name })], t('redownload'), false))) return;
     try { const eng = E.getEngine(); goingOn = true; close(); await eng.remove(tk.id, true); await eng.add({ source: tk.source, dir: tk.dir, name: tk.kind === 'http' ? name : undefined, meta: tk.meta }); toast(t('taskAdded', { name })); } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
   }
   // Waiting (torrentplayer's honest status): after a moment, why — what the swarm gives now, from how many peers.
@@ -717,7 +717,7 @@ export function openPlayer(src: PlayerSource): void {
   let sheets: import('./thumbs').PreviewSource | null = null;
   const ensurePreview = (): SeekPreview => { if (!preview) { preview = new SeekPreview(sheets, fmtTime, () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9), chrome.pcSeek ? chrome.pcSeek.chapterLine : chapterName); bar.parentElement!.append(preview.el); } return preview; };
   // (An HDR picture — mpv says PQ or HLG — tone-mapped in its previews, or they come out grey and washed.)
-  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; if (src.localPath) { const sp = new SpriteSheets(src.localPath, video.duration, hdr); sheets = sp; void sp.start(video.currentTime, mayMakeNow); } else if (Number.isFinite(video.duration)) { const { StreamFrames } = await import('./streamFrames'); if (playerGone || sheets) return; const sf = new StreamFrames(src.url, src.headers, video.duration, hdr, mayMakeNow); sheets = sf; sf.onReady(() => { if (hoverX !== null && !playerGone) previewAt(hoverX); }); } if (preview) { preview.dispose(); preview = null; } }, 2000), { once: true });
+  video.addEventListener('playing', () => window.setTimeout(async () => { if (playerGone || sheets || !canPreview() || !(video.duration > 0)) return; const hdr = !!mpv && /^(pq|hlg)$/.test((await mpv.get('video-dec-params/gamma').catch(() => null)) ?? ''); if (playerGone || sheets) return; if (src.localPath) { const sp = new SpriteSheets(src.localPath, video.duration, hdr); sheets = sp; void sp.start(video.currentTime, mayMakeNow); } else if (Number.isFinite(video.duration)) { const m = await import('./streamFrames').catch(() => null); if (!m || playerGone || sheets) return; const sf = new m.StreamFrames(src.url, src.headers, video.duration, hdr, mayMakeNow); sheets = sf; sf.onReady(() => { if (hoverX !== null && !playerGone) previewAt(hoverX); }); } if (preview) { preview.dispose(); preview = null; } }, 2000), { once: true });
   // (No picture to show — a stream coming, one that needs headers, the setting off —: the time alone, in a bubble over the bar.)
   // (A stream's frames are asked for on hover: until one is made — and when none can be — the time alone, as before, in
   // the pill (a computer) or the bubble; a made picture then swaps in where the pointer or the finger still is.)
@@ -965,7 +965,7 @@ export function openPlayer(src: PlayerSource): void {
    *  moment: on the side opposite the finger (a physical side, not mirrored in Arabic; REX Player's place), at the
    *  screen's edge, 56 px wide and vertically centred, clear of the centre buttons (0.27.1). `right`: drawn at the right edge. */
   function showLevel(kind: 'vol' | 'bright', v: number, right = true, maxIn?: number, note?: string) {
-    const fixed = kind === 'bright' && !!devBright?.here && devBright.fixed !== null; levelAuto.hidden = !fixed; level.classList.remove('auto');
+    const fixed = kind === 'bright' && !!devBright?.here && devBright.fixed !== null; levelAuto.hidden = !fixed; level.classList.toggle('with-auto', fixed); level.classList.remove('auto');
     const max = maxIn ?? (kind === 'vol' ? volMax() : 1.6); const shown = video.muted && kind === 'vol' ? 0 : v;
     levelFill.style.height = `${Math.max(0, Math.min(100, (shown / max) * 100))}%`; levelPct.textContent = note ?? `${localDigits(Math.round(shown * 100))}%`;
     levelIcon.replaceChildren(icon(kind === 'bright' ? 'brightness' : shown === 0 ? 'volumeOff' : 'volume')); level.classList.toggle('left', !right); level.classList.toggle('over', kind === 'vol' && shown > 1);
@@ -2205,11 +2205,15 @@ export function openPlayer(src: PlayerSource): void {
   function canOpenWith() { return !!window.kurokawaTools || !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.(); }
   /** A television (src/cast): the video handed over where it is with the subtitle on screen, this player closed. */
   function castTv() {
+    // (A message of this player's with a button — «Subtitle added … Change» — would lie over the televisions and outlive it.)
+    const quiet = () => document.querySelectorAll('.toast.with-action:not(.undo-snack)').forEach((e) => e.remove()); quiet();
     void Promise.all([import('../cast/devices'), import('../cast/subs')]).then(([D, U]) => D.castSheet((d) => {
       if (playerGone) return; const m = src.task?.meta ?? src.meta; const cur = S.current; const tr = S.tracks.filter((x) => x.cues.length); const sid = cur ? 0 : mpv?.sid() ?? 0;
-      const s = { src, at: video.ended ? 0 : video.currentTime, dur: video.duration, watched: watchedSent, segs: skipH?.segments() ?? [], subDelay: S.subDelay,
-        had: { list: tr.map((x) => U.tvSub(x, S.subDelay)), on: cur ? tr.indexOf(cur) : -1, stream: sid ? mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid)?.ffIndex : undefined } };
-      const at = location.hash; goingOn = true; handingOver = true; close();
+      const s = { src, at: video.ended || video.duration === Infinity ? 0 : video.currentTime, dur: video.duration, watched: watchedSent, segs: skipH?.segments() ?? [], subDelay: S.subDelay,
+        // (None at all here — or not read yet, a server's still on their way —: looked for as the television is told.)
+        had: S.tracks.length || mpv?.tracks().some((x) => x.type === 'sub') ? { list: tr.map((x) => U.tvSub(x, S.subDelay)), on: cur ? tr.indexOf(cur) : -1, stream: sid ? mpv?.tracks().find((x) => x.type === 'sub' && x.id === sid)?.ffIndex : undefined } : undefined };
+      const at = location.hash; goingOn = true; handingOver = true; close(); quiet();
+      document.querySelector('.toast.with-action:not(.undo-snack)')?.remove(); // (Its «Change» is this player's, gone now.)
       void import('../cast/run').then((R) => R.castTo(d, s)); void import('./returnTo').then((r) => r.playerClosed({ watched: s.watched, meta: m, at }));
     }));
   }

@@ -23,7 +23,7 @@ import { buildWorks, type HandLinks } from './works';
 /** Kept for a work: when it was asked about, when it may be again, and when all the extensions may (`h`); the covers
  *  found; `p`: its picture is kept here. */
 interface Rec { at?: number; next?: number; /** How often in a row a catalogue was busy or away. */ x?: number; h?: number; y?: 1; c?: Named[]; p?: 1 }
-const DAY = 864e5, MIN = 60_000; const gone = (): Error => new DOMException('not wanted any more', 'AbortError'); const aborted = (e: unknown): boolean => (e as { name?: string; kind?: string })?.name === 'AbortError' || (e as { kind?: string })?.kind === 'cancelled';
+const DAY = 864e5, MIN = 60_000; /* (Every write is the whole library, and every list is drawn anew after it: a few at once, not one by one.) */ const SOON = 5000, LATE = 20_000; const gone = (): Error => new DOMException('not wanted any more', 'AbortError'); const aborted = (e: unknown): boolean => (e as { name?: string; kind?: string })?.name === 'AbortError' || (e as { kind?: string })?.kind === 'cancelled';
 interface Want { signal: AbortSignal; prio: number; /** Told of every cover as soon as somebody has one, with what is known of the work by then. */ found?: (c: Named, work: Work) => void }
 
 /** One question for many: what comes within a moment goes together, what is on the screen first. */
@@ -63,7 +63,7 @@ export const lacks = (w: Work): boolean => !known(w) || !w.cover || !ratingOf(w)
 
 export class Filler {
   private recs = new Map<string, Rec>(); private jobs = new Map<string, { p: Promise<Known | null>; wants: Set<Want>; stop: AbortController }>(); private made = new Map<string, { facts: WorkFacts[]; did: Set<string> }>();
-  private out = new Map<string, Work>(); private ops = new Map<string, Rec>(); private timer: { at: number; t: ReturnType<typeof setTimeout> } | null = null; private rest = new Map<string, { n: number; until: number }>(); private said = 0; private names = new Map<string, WorkFacts[]>(); private on: Promise<void> | null = null; private all = false; private full = false;
+  private out = new Map<string, Work>(); private ops = new Map<string, Rec>(); private timer: { at: number; t: ReturnType<typeof setTimeout> } | null = null; private rest = new Map<string, { n: number; until: number }>(); private said = 0; private names = new Map<string, WorkFacts[]>(); private on: Promise<void> | null = null; private all = false; private full = 0;
   private mdAll: Batch<WorkFacts>; private alAll: Batch<WorkFacts>; private malAll: Batch<WorkFacts>; private named: Batch<WorkFacts[]>;
   constructor(private d: FillDeps, private pace = 1200) {
     this.mdAll = new Batch(100, async (ids, net) => { const l = await d.md(ids, net); return new Map(l.map((f) => [f.at.slice(3), f])); });
@@ -118,7 +118,7 @@ export class Filler {
    *  and what the one before knew of whom it is for stays.) */
   private async put(w: Work, had: { work: Work; mine: WorkFacts[] }, more: Partial<Rec>, prio: number): Promise<void> {
     const old = await this.rec(w.key), heard = this.made.get(w.key)?.facts, now = heard ? this.join(w, heard) : had, got = now.mine.length >= had.mine.length ? now : had, c = named(got.mine).map((x) => ({ ...x, url: lasting(x.url) ?? '' })).filter((x) => x.url); const rec: Rec = { ...old, ...more, ...(got.mine.length ? { y: 1 as const } : {}), c: [...c, ...(old.c ?? []).filter((x) => !c.some((y) => y.url === x.url))].slice(0, 12) };
-    this.recs.set(w.key, rec); if (!this.d.get(w.key)) return; /* (Not the library's: known until the app closes.) */ this.ops.set(w.key, rec); if (got.mine.length) this.out.set(w.key, carried(got.work, this.out.get(w.key))); this.later(prio < 2 ? 700 : 8000);
+    this.recs.set(w.key, rec); if (!this.d.get(w.key)) return; /* (Not the library's: known until the app closes.) */ this.ops.set(w.key, rec); if (got.mine.length) this.out.set(w.key, carried(got.work, this.out.get(w.key))); this.later(prio < 2 ? SOON : LATE);
   }
 
   /** The extensions, all of them side by side, till `signal` stops it: a good cover is found, or (`one`) somebody who has
@@ -173,12 +173,14 @@ export class Filler {
   async at<T>(s: EngineSource, o: { signal: AbortSignal; prio: number }, f: () => Promise<T>): Promise<T> { try { const v = await this.d.turn(s, o, f); this.d.went(s, 'ok'); return v; } catch (e) { const k = (e as { kind?: EngineErrorKind }).kind; if (k && !aborted(e)) this.d.went(s, k); throw e; } }
 
   /** A cover's address that worked, for the card. */
-  address(key: string, url: string): void { const w = this.out.get(key) ?? this.d.get(key); if (!w || w.cover === url) return; this.out.set(key, { ...w, cover: url }); this.later(4000); }
+  address(key: string, url: string): void { const w = this.out.get(key) ?? this.d.get(key); if (!w || w.cover === url) return; this.out.set(key, { ...w, cover: url }); this.later(LATE); }
   private later(ms: number): void { const at = this.d.now() + ms; if (this.timer && this.timer.at <= at) return; if (this.timer) clearTimeout(this.timer.t); const t = setTimeout(() => { this.timer = null; void this.flush(); }, ms); (t as unknown as { unref?: () => void }).unref?.(); this.timer = { at, t }; }
   /** Written down: the cards in one go, then that they were asked about. */
   async flush(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer.t); this.timer = null; } const list = [...this.out].map(([key, work]) => ({ key, work })), ops = [...this.ops]; this.out.clear(); this.ops.clear();
-    if (list.length && !this.full && !this.d.write(list)) this.full = true; if (ops.length) await this.d.keep().write(ops.map(([k, r]) => [`fill:${k}`, r])).catch(() => undefined);
+    // (No room: they are asked about again another day, not only when their time is over.)
+    if (list.length && (this.full > this.d.now() || !this.d.write(list))) { if (this.full <= this.d.now()) this.full = this.d.now() + 10 * MIN; const left = new Set(list.map((x) => x.key)); for (const o of ops) if (left.has(o[0])) { const day = this.d.now() + DAY; o[1] = { ...o[1], next: Math.min(o[1].next ?? day, day), ...(o[1].h ? { h: Math.min(o[1].h, day) } : {}) }; this.recs.set(o[0], o[1]); } }
+    if (ops.length) await this.d.keep().write(ops.map(([k, r]) => [`fill:${k}`, r])).catch(() => undefined);
   }
 
   /** Goes through the library, if it is not at it already: what nobody was asked about yet, and covers not kept yet. */
@@ -260,4 +262,4 @@ function lazy(): FillDeps {
 export function wakeFill(): void {
   void load().then(() => filler().wake()).then(() => { clearTimeout(again); if (waitsFill()) again = setTimeout(() => wakeFill(), 10 * MIN); }).catch(() => undefined);
 }
-if (typeof window !== 'undefined') { window.addEventListener('online', () => { if (waitsFill()) wakeFill(); }); window.addEventListener('pagehide', () => { if (one) void one.flush(); }); }
+if (typeof window !== 'undefined') { window.addEventListener('online', () => { if (waitsFill()) wakeFill(); }); const put = (): void => { if (one) void one.flush(); }; window.addEventListener('pagehide', put); if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') put(); }); }

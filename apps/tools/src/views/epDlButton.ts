@@ -60,7 +60,7 @@ export function epDlButton(state: EpDl, o: EpDlOptions): EpDlButton {
   b.update = (s: EpDl) => {
     cur = s; b.dataset.st = s.kind;
     const label = epDlLabel(s); b.setAttribute('aria-label', label); b.title = label;
-    if (text) text.textContent = s.kind === 'none' ? t('epDownloadBest') : label;
+    if (text) text.textContent = s.kind === 'none' ? t('epDlStart') : label;
     arc.setAttribute('stroke-dashoffset', String(circ * (1 - Math.min(1, Math.max(0.03, s.pct / 100)))));
     num.textContent = s.kind === 'downloading' ? localDigits(s.pct) : '';
     if (glyphOf !== GLYPH[s.kind]) { glyphOf = GLYPH[s.kind]; glyph.replaceChildren(...(glyphOf ? [icon(glyphOf)] : [])); }

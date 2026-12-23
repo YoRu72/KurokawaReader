@@ -26,7 +26,7 @@ export const fsBridge = (): FsBridge | null => { const d = window.kurokawaTools 
 
 /** What the Files page lends: opening an entry, its usual menu, going to a folder, and the in-folder filter. */
 export type Ctx = { open(e: Entry): void; menu(e: Entry, ev: Event): void; go(dir: string): void; filter(): void; onClose(): void };
-export type Everywhere = { el: HTMLElement; focus(): void; close(): void; dispose(): void };
+export type Everywhere = { el: HTMLElement; focus(): void; /** The sheet of the folders to search; `done` once it is closed. */ manage(done?: () => void): void; close(): void; dispose(): void };
 
 const KINDS: [string, string, string][] = [['video', 'filesKindVideo', 'film'], ['audio', 'filesKindMusic', 'music'], ['picture', 'filesKindImages', 'images'], ['document', 'filesKindDocs', 'file'], ['archive', 'filesKindArchives', 'archive'], ['folder', 'fsKindFolder', 'folder']];
 const KIND_ICON: Record<string, string> = { video: 'film', audio: 'music', picture: 'images', document: 'file', archive: 'archive', folder: 'folder', other: 'file' };
@@ -234,8 +234,8 @@ export function openEverywhere(host: HTMLElement, ctx: Ctx): Everywhere {
   const schedule = () => { clearTimeout(poll); if (gone || !st || !st.busy) return; poll = window.setTimeout(() => { void refresh().then(() => { if (!gone && (input.value.trim() || filtersOn())) void search(true); }); }, 900); };
 
   // ---- the folders to search
-  const manageSheet = () => {
-    const sh = openSheet(t('fsManage'), t('close'), { onClose: () => { if (!gone) void refresh().then(() => void search()); } });
+  const manageSheet = (done?: () => void) => {
+    const sh = openSheet(t('fsManage'), t('close'), { onClose: () => { if (gone) return; if (done) done(); else void refresh().then(() => void search()); } });
     sh.el.classList.add('fs-sheet');
     const draw = (s: Status) => {
       if (!sh.el.isConnected) return; st = s;
@@ -290,5 +290,5 @@ export function openEverywhere(host: HTMLElement, ctx: Ctx): Everywhere {
   }
   drawChips(); drawState(); void refresh();
   focusT = window.setTimeout(() => { if (!gone) input.focus(); }, 30);
-  return { el, focus: () => { input.focus(); input.select(); }, close, dispose };
+  return { el, focus: () => { input.focus(); input.select(); }, manage: manageSheet, close, dispose };
 }

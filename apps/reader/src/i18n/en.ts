@@ -34,17 +34,14 @@ export const en = {
   showQuote: 'A line from my highlights on the library page',
   readInOrder: 'Read in order',
   readInOrderHint: 'These books are read one after the other: when one ends, scrolling on opens the next. Arrange them, then start. You can change or stop the order any time from the reader\'s menu.',
- 
   orderKept: 'Reading order kept',
   orderCleared: 'Reading order cleared',
   stopOrder: 'Stop reading in order',
   nextInOrder: 'Next',
   remove: 'Remove',
- 
   speedReading: 'Speed reading',
   speedWpm: 'Words per minute',
   wpm: 'wpm',
- 
   pause: 'Pause',
   nextVolume: 'Next volume',
   volumeOf: 'volume {n} of {total}',

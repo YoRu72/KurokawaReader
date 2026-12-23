@@ -43,6 +43,19 @@ ok('a file with no type (an .mkv): all three', A([file('')]) === 'download,play,
 ok('a torrent: download or play', A([file('application/x-bittorrent')]) === 'download,play');
 ok('a link: download or play', A([{ kind: 'string', type: 'text/uri-list' }]) === 'download,play');
 ok('without the player only the download', A([file('')], false) === 'download' && A([{ kind: 'string', type: 'text/plain' }], false) === 'download');
+{ const P = [I('place:tv', 'place', 'TV'), I('place:tv/schedule', 'place', 'Schedule', { inner: true, words: 'TV Schedule' })];
+  ok('a page inside a place: found when looked for, not listed before', flat(C.rankCommands(P, '')).join() === 'place:tv' && flat(C.rankCommands(P, 'schedule'))[0] === 'place:tv/schedule'); }
+// ---- a drag nobody takes: refused, or the window would open the file in the app's place
+{ const Z = await load('src/ui/dropzone.ts'); const on = {}; const was = global.addEventListener; global.addEventListener = (n, f) => { (on[n] ??= []).push(f); }; const sheet = { open: true }; global.document.querySelector = () => (sheet.open ? {} : null); Z.startDropAndKeys(); global.addEventListener = was;
+  const send = (n, types, field, taken) => { const e = { type: n, defaultPrevented: !!taken, dataTransfer: { types, items: [], files: [], getData: () => '', dropEffect: 'move' }, target: { closest: () => field ?? null }, preventDefault() { this.defaultPrevented = true; } }; for (const f of on[n]) f(e); return e; };
+  const o = send('dragover', ['Files']); ok('a file over a sheet: refused', o.defaultPrevented && o.dataTransfer.dropEffect === 'none', o.dataTransfer.dropEffect);
+  ok('let go there: the window does not open it', send('drop', ['Files']).defaultPrevented && send('drop', ['text/uri-list']).defaultPrevented);
+  ok('a field takes text, a file field its file', !send('dragover', ['text/plain', 'text/uri-list'], { type: 'text' }).defaultPrevented && !send('dragover', ['Files'], { type: 'file' }).defaultPrevented && send('dragover', ['Files'], { type: 'text' }).defaultPrevented);
+  ok('what a page takes itself is left to it', send('dragover', ['Files'], null, true).dataTransfer.dropEffect === 'move');
+  send('dragstart', []); ok('a drag begun in the page is the page\'s', !send('dragover', ['text/uri-list']).defaultPrevented); }
+// ---- a place moved in the sidebar
+{ const R = await load('src/ui/railMenu.ts'); ok('a place moved up steps over the one shown before it; a hidden one keeps its place', R.railOrder(['a', 'x', 'b', 'c'], ['a', 'b', 'c'], 'b', -1).join() === 'b,x,a,c' && R.railOrder(['a', 'b'], ['a', 'b'], 'a', -1).join() === 'a,b');
+}
 // ---- the page's keys on «?»
 try { const K = await load('src/ui/keyHints.ts'); const all = ['downloads', 'files', 'anime'].map((s) => K.pageKeys(s));
   ok('each page lists its keys, each with a name', all.every((l) => l.length >= 5 && l.every(([a, ...k]) => a && k.length)));

@@ -11,15 +11,17 @@ import { h, openSheet, toast } from '../../ui/dom';
 import { fetchPicture, PageError } from '../../manga/chapterPages';
 import { EngineError } from '../../manga/engine';
 import { engineNow } from '../../manga/chapterFeed';
+import { chapterOpens } from '../../manga/conductor';
 import { keptChapter } from '../../manga/keptChapter';
 import { langMatch, langTag } from '../../manga/lang';
-import { finishedReading, habitOf, jobFor, jobsOf, onJobs, planOf, addJobs, startJobs } from '../../manga/jobs';
+import { finishedReading, readOn } from '../../manga/jobHabits';
+import { habitOf, jobFor, jobsOf, onJobs, planOf, addJobs, startJobs } from '../../manga/jobs';
 import type { MangaJob } from '../../manga/jobsNative';
 import { infoOf, recount, toggleMark, type WorkInfo } from '../../manga/known';
 import { addToLibrary, chooseLang, libraryEntry, marksFor, placeOf, preferGroup, savePlace } from '../../manga/library';
 import { noteReading, ReadClock } from '../../manga/history';
 import { waysToRead, type Around } from '../../manga/nextUp';
-import { shelf } from '../../manga/peekPages';
+import { shelf, webAt } from '../../manga/peekPages';
 import { mayShow } from '../../manga/policy';
 import { readingLangs } from '../../manga/prefs';
 import { placesIn } from '../../manga/placeIn';
@@ -35,14 +37,14 @@ import { shownTitle } from '../../manga/titles';
 import type { ChapterTable } from '../../manga/chapters';
 import type { ChapterKey, ChapterRow, Lang, Release, Work } from '../../manga/types';
 import { unwish, watched, wishFor, type Wish } from '../../manga/updates';
-import { mirrorsOf, uploadsIn, uploadsOf, withoutGroups, type Spot, type Upload } from '../../manga/workRows';
+import { mirrorsOf, uploadsIn, uploadsOf, withoutGroups, type Mirrors, type Spot, type Upload } from '../../manga/workRows';
 import { isWhole } from '../../manga/releaseOrder';
 import { editSets, sawRead, setsOf, viewOf } from '../../manga/workStore';
 import { ComicViewer, isHorizontal, isStrip, type Mode, type Pressed } from '../../../../../shared/comic-ts/viewer';
 import { stepOf } from '../../../../../shared/comic-ts/zones';
 import { standClear, watchNotes } from '../../../../../shared/comic-ts/notes';
 import { Card, type BetweenHost } from './readerBetween';
-import { ChapterList, WaysList } from './readerList';
+import { ChapterList, sameWay, WaysList } from './readerList';
 import { pageMenu } from './readerPage';
 import { pageWhy, siteOf } from './pageWhy';
 import { MODE_NAME, modeTiles, settingsPanel, TURN_NAME, type SettingsHost } from './readerSettings';
@@ -115,7 +117,7 @@ class Reader {
       table: () => this.rows, around: () => this.around(), ahead: () => (readerPrefs().aheadWifi && metered() ? 'few' : 'all'),
       addresses: async (id, url, signal) => { const key = `${id}|${url}`; if (this.got?.key === key) { const l = this.got.list; this.got = null; return l; } const seen = shelf.takeList(id, url); if (seen && !this.run?.chapters.some((c) => c.pieces.some((p) => p.srcs === seen))) return seen; const e = engineNow(); if (!e) throw new PageError(navigator.onLine === false ? 'offline' : 'source'); return (await e.pages(id, url, signal)).map((p) => p.src); },
       picture: (src, signal, tell, silent) => { const b = shelf.takePicture(src); return b ? Promise.resolve(b) : fetchPicture(src, signal, tell, silent); },
-      file: async (row, lang) => { const f = await keptChapter(w, row, lang), x = this.exact; return f?.releaseId && x?.key === row.key && x.release.id !== f.releaseId && !x.release.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId) ? null : f; }, run: () => this.changed(), told: () => this.soon(),
+      file: async (row, lang) => { const x = this.exact, f = await keptChapter(w, row, lang, x?.key === row.key ? x.release : undefined); return f?.releaseId && x?.key === row.key && x.release.id !== f.releaseId && !x.release.places.some((p) => `${p.sourceId}|${p.url}` === f.releaseId) ? null : f; }, run: () => this.changed(), told: () => this.soon(),
       swapped: (c, _page, by) => { this.jump = true; this.changed(); if (by === 'dead') this.hint('refresh', t('mrMovedTo', { b: iso(this.from(c)) })); this.last(c); },
       back: (p) => this.viewer?.retry(p.index), read: (c, last) => this.done(c, last), health: (id, ok) => { this.trouble.set(id, ok ? 0 : (this.trouble.get(id) ?? 0) + 1); },
     }, habitOf(w).lang ?? readingLangs()[0]);
@@ -152,7 +154,7 @@ class Reader {
     // (Where he was in it, whichever copy that was: noted for the chapter.)
     if (page === 'kept' || (typeof page === 'object' && page.pages === undefined)) { const me = (this.looking = {}), was = (await placesIn(this.work!).catch(() => null))?.get(row.key); if (this.closed || this.looking !== me) return; this.looking = null; page = page === 'kept' ? was ?? 0 : was?.page === page.page ? was : page; }
     this.wanted = page; run.prefer = prefer; this.jump = true;
-    const ok = await run.open(row, ways, page); if (this.closed || (!ok && run.unread?.row !== row)) return; run.prefer = undefined; this.jump = false; if (ok) this.last(run.cur!); else this.lost(run.unread!);
+    const there = chapterOpens(); let ok = false; try { ok = await run.open(row, ways, page); } finally { if (ok && run.cur) void run.source.size(run.indexOf(run.cur, run.page)).then(there, there); else there(); } if (this.closed || (!ok && run.unread?.row !== row)) return; run.prefer = undefined; this.jump = false; if (ok) this.last(run.cur!); else this.lost(run.unread!);
   }
   /** What was read last, to go on from there another day. */
   private last(c: RunChapter): void {
@@ -211,7 +213,7 @@ class Reader {
     setGoOn: (l) => { this.own = setOwn(this.work!, { goOn: l }); const run = this.run!; run.rethink(); if (l) void run.reach(1); this.draw(); },
     inLang: (row, l) => { const run = this.run!, c = run.cur!, dir = this.after(row, c.row) ? 1 : -1; void run.other(row, waysToRead(row, this.rows.rows, { lang: l, groups: c.way.groups, edition: c.way.edition }, this.around()), dir); },
     open: (row, ways) => void this.open(row, ways, 0), choose: (c) => this.releases(c), again: (dir) => this.run!.again(dir), why: (c) => this.whyOf(c), outside: (_row, c) => void openExternal(c.releases[0]?.places[0]?.url ?? ''),
-    wished: (row) => this.wishes.some((w) => w.lang === this.run!.lang && (row ? w.key === row.key : !w.key)), work: (key) => { this.close(true); navigate(`/manga/work/${encodeURIComponent(key)}`); }, leave: () => this.close(),
+    wished: (row) => this.wishes.some((w) => w.lang === this.run!.lang && (row ? w.key === row.key : !w.key)), work: (key) => { this.close(true); navigate(`/manga/work/${encodeURIComponent(key)}`); }, leave: () => this.close(), carries: (id, l) => this.mirrors.get(`${id}|${langTag(l)}`),
     wish: (row) => {
       const w = this.work!, wish: Omit<Wish, 'at'> = { lang: this.run!.lang, ...(row ? { key: row.key } : { from: Math.floor(Math.max(0, ...this.rows.rows.map((r) => r.number ?? 0))) }) }; const had = this.wishes.find((x) => x.lang === wish.lang && x.key === wish.key);
       void (had ? unwish(w.key, had) : wishFor(w, wish)).then((o) => { this.wishes = o?.wishes ?? []; this.draw(); if (!had) toast(t('mrWillTell')); }).catch(() => toast(t('mrPageFailed'), 'error'));
@@ -221,7 +223,8 @@ class Reader {
 
   /* ---------- what cannot be had ---------- */
   private words(e: PageError): { title: string; note: string | null } { return pageWhy(e, this.table.faces.get(e.detail.sourceId ?? '')?.name); }
-  private others(c: RunChapter, not?: string): number { return this.run!.waysOf(c).filter((w) => w.releases.every((r) => r.places.some((p) => p.sourceId !== not && !this.run!.waiting.has(p.sourceId)))).length; }
+  /** How many other extensions have it. */
+  private others(c: RunChapter, not?: string): number { return new Set(this.run!.waysOf(c).flatMap((w) => w.releases[0].places.map((p) => p.sourceId)).filter((id) => id !== not && !this.run!.waiting.has(id))).size; }
   private whyOf(c: RunChapter): HTMLElement {
     const e = c.why ?? new PageError('gone'), run = this.run!; const again = (): void => { if (run.unread === c) void this.open(c.row, c.ways, this.wanted); else run.again(run.wait(-1) === c ? -1 : 1); };
     if (e.why === 'needs-page' && e.detail.sourceId) { const n = this.others(c, e.detail.sourceId); return siteBlock(this.siteOf(e), () => void this.pass(c, e, again), n ? { n, take: () => this.releases(c) } : undefined); }
@@ -261,9 +264,12 @@ class Reader {
   private note(how: 'turn' | 'now' | 'leave' = 'turn'): void {
     clearTimeout(this.noteTimer); const at = Date.now(); if (how === 'turn' && at - this.noted < 400) { this.noteTimer = window.setTimeout(() => this.note('now'), 400 - (at - this.noted)); return; }
     const c = this.run?.cur, w = this.work; if (!c?.pages || !w || c.back || !this.viewer) return; const releaseId = c.way.releases[0].id; if (this.hidden(c)) return; const page = this.run!.page, pages = c.pages.pages.length; this.noted = at;
-    if (!c.done) savePlace(w, c.row, { releaseId, page, pages }); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
+    if (!c.done) savePlace(w, c.row, { releaseId, page, pages }); if ((page + 1) / pages > 0.25) this.fetchNext(c); if (how !== 'leave' && at - this.histAt < 5000) return; this.histAt = at;
     quietly(noteReading(w, { key: c.row.key, number: c.row.number, title: c.row.title, lang: c.way.lang, releaseId, page, pages, seconds: this.clock.take(), ...(c.done ? { done: true } : {}) }));
   }
+  /** The chapters after this one put in the downloads, when he wants that: once for a chapter, and again when all are listed. */
+  private nextOf = '';
+  private fetchNext(c: RunChapter): void { const k = `${c.row.key} ${this.table.done}`; if (this.nextOf === k) return; this.nextOf = k; quietly(readOn(this.work!, this.rows, c.row.key, c.way.lang)); }
   private done(c: RunChapter, last: boolean): void {
     const w = this.work!, id = c.way.releases[0].id, pages = c.pages!.pages.length; if (this.hidden(c)) return; this.finished.add(c); const row = this.rows.rows.find((r) => r.key === c.row.key) ?? c.row;
     quietly(chapterFinished(w, this.rows, row, { releaseId: id, pages, last: last && this.table.done }).then(() => { const e = libraryEntry(w); return e ? recount(e, this.run!.lang, undefined, this.rows) : undefined; }));
@@ -310,7 +316,7 @@ class Reader {
     if (b.mode) { setGlyph(b.mode, `m${this.mode}`); } const p = readerPrefs(), strip = isStrip(this.mode); b.crop?.setAttribute('aria-pressed', String(p[cropKey(this.mode)])); if (b.pairs) { b.pairs.hidden = strip; b.pairs.setAttribute('aria-pressed', String(p.dual !== 'never')); } this.root.classList.toggle('no-cut', this.phone && !p.cutout);
     const down = this.mode >= 3 && p.rail !== 'foot'; this.rail.hidden = !down || !c?.pages; this.rail.dataset.side = p.rail; this.rail.style.setProperty('--rail', String(p.railHeight)); if (!c?.pages) { this.foot.hidden = !this.viewer; return; } this.foot.hidden = false;
     const name = chapterName(c.row); if (this.titleEl.textContent !== name) this.titleEl.textContent = name; const own = c.file ? t('mrOnDevice') : this.from(c), sub = [own, langName(c.way.lang), groupsLine(c.way.groups, own), this.hidden(c) ? '~' : ''].join('|');
-    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(this.hidden(c) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', { dir: 'auto' }, lines(own, langFact(c.way.lang), groupsLine(c.way.groups, own)))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
+    if (this.subEl.dataset.k !== sub) { this.subEl.dataset.k = sub; const f = this.table.faces.get(run!.sourceOf(c) ?? ''); this.subEl.replaceChildren(...(this.hidden(c) ? [glyph('mask')] : []), c.file ? glyph('download') : face(f ?? { name: own || '?' }), h('span', null, lines(own && iso(own), langFact(c.way.lang), groupsLine(c.way.groups, own)))); this.subEl.parentElement!.setAttribute('aria-label', `${name}, ${own}, ${langName(c.way.lang)}. ${t('mrWays')}`); }
     setGlyph(b.mark, this.isMarked(c.row) ? 'markOn' : 'mark'); b.mark.setAttribute('aria-pressed', String(this.isMarked(c.row)));
     const all = c.pages.pages.length, shown = (this.viewer?.pagesShown ?? []).map((i) => run!.source.pages[i]).filter((x) => x?.chapter === c.no).map((x) => x.at + 1), at = shown.length ? Math.max(...shown) : run!.page + 1, label = shown.length > 1 ? `${num(Math.min(...shown))}–${num(at)}` : num(at), rtl = this.mode === 2;
     this.sliders.forEach((s) => { s.max = String(all); s.disabled = all < 2; if (!s.classList.contains('up')) s.dir = rtl ? 'rtl' : 'ltr'; if (document.activeElement !== s || !this.slideTimer) { s.value = String(at); this.fill(s, at, all); } s.setAttribute('aria-valuetext', t('mrPageOf', { n: label, all: num(all) })); });
@@ -390,9 +396,12 @@ class Reader {
       keep: (r, l) => { const plan = planOf(w, this.rows, [r], { title: shownTitle(w), prefs: { ...habitOf(w), lang: l } }); if (!plan.jobs.length) { toast(t('mrNoWays'), 'error'); return; } void addJobs(plan.jobs).then(() => this.soon()).catch(() => toast(t('mrPageFailed'), 'error')); },
       open: (r, l) => this.pickRow(r, l), releases: () => this.releases(), peek: (r, l) => this.peek(r, l),
     });
-    const sort = btn('sort', t('mrOrder'), () => list.flip()); this.put('list', t('mrChapters'), list.el, () => list.draw(), sort); list.draw(); requestAnimationFrame(() => list.toNow());
+    const sort = btn('sort', t('mrOrder'), () => list.flip()); this.put('list', t(this.rows.parts ? 'mwPartsList' : 'mrChapters'), list.el, () => list.draw(), sort); list.draw(); requestAnimationFrame(() => list.toNow());
   }
   private keeps = false;
+  /** Which extension shows whose uploads: worked out once for a list. */
+  private carried: { of: ChapterTable; m: Mirrors } | null = null;
+  private get mirrors(): Mirrors { const of = this.rows; if (this.carried?.of !== of) this.carried = { of, m: mirrorsOf(of) }; return this.carried.m; }
   private langs(): Lang[] {
     const n = new Map<Lang, number>(); for (const r of this.rows.rows.length ? this.rows.rows : this.rows.volumes) for (const l of new Set(uploadsIn(r).filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))) n.set(l, (n.get(l) ?? 0) + 1); const mine = [this.run!.lang, ...readingLangs()].map(langTag); const at = (l: Lang): number => { const i = mine.indexOf(l); return i < 0 ? 99 : i; };
     return [...n].sort((a, b) => at(a[0]) - at(b[0]) || b[1] - a[1]).map((x) => x[0]);
@@ -404,10 +413,10 @@ class Reader {
   /** A chapter's pages as small pictures, before it is opened. What is held of it already is not asked for again. */
   private peek(r: ChapterRow, lang: Lang, of?: { choice: Choice; sourceId: string }): void {
     const run = this.run!, w = this.work!, c = run.cur; const ways = [...waysToRead(r, this.rows.rows, { lang, groups: c?.way.groups ?? [], edition: c?.way.edition ?? 'main', ...(c ? { sourceId: run.sourceOf(c) } : {}) }, this.around()), ...choicesOf(r, this.around()).filter((x) => langTag(x.lang) === langTag(lang) && (x.access === 'locked' || x.access === 'external'))].filter((x) => langTag(x.lang) === langTag(of?.choice.lang ?? lang));
-    const list = uploadsOf(of && !ways.some((x) => holds(x, of.choice.releases[0])) ? [of.choice, ...ways] : ways, mirrorsOf(this.rows)); void import('./peek').then(({ openPeek, sameRelease }) => {
+    const list = uploadsOf(of && !ways.some((x) => sameWay(x, of.choice)) ? [of.choice, ...ways] : ways, this.mirrors); void import('./peek').then(({ openPeek, sameRelease }) => {
       if (this.closed) return; const u = of && list.find((x) => sameRelease(of.choice.releases, x.spots.flatMap((s) => s.choice.releases))), s = u?.spots.find((x) => x.sourceId === of!.sourceId) ?? u?.spots[0];
       for (const x of run.chapters) if (x.row.key === r.key && !x.file) for (const [i, p] of x.pieces.entries()) { shelf.keepList(p.places[p.at].sourceId, p.places[p.at].url, p.srcs); for (const n of x.pages?.pages ?? []) if (n.piece === i && n.data) shelf.keepPicture(p.srcs[n.k], n.data); }
-      openPeek({ work: w, row: r, name: chapterName(r), title: shownTitle(w), uploads: list, table: this.rows, face: (id) => this.table.faces.get(id) ?? { name: id }, ...(u && s ? { at: { upload: u, spot: s, chosen: true } } : {}), canKeep: this.keeps, dark: true, outside: (_u, x) => void openExternal(x.choice.releases[0].places[0].url), read: (x, y, page) => this.readAt(r, x, y, page, sameRelease) });
+      openPeek({ work: w, row: r, name: chapterName(r), title: shownTitle(w), uploads: list, table: this.rows, face: (id) => this.table.faces.get(id) ?? { name: id }, ...(u && s ? { at: { upload: u, spot: s, chosen: true } } : {}), canKeep: this.keeps, dark: true, outside: (y, x) => { const f = this.table.faces.get(x.sourceId), at = webAt(x.choice.releases[0].places.find((p) => p.sourceId === x.sourceId)?.url, f?.home); if (at) void (y.access === 'locked' && f ? openSite({ id: f.id, name: f.name, home: f.home ?? '' }, at).catch(() => undefined) : openExternal(at)); }, read: (x, y, page) => this.readAt(r, x, y, page, sameRelease) });
     });
   }
   private readAt(r: ChapterRow, u: Upload, s: Spot, page: number | undefined, same: (a: readonly Release[], b: readonly Release[]) => boolean): void {
@@ -421,15 +430,17 @@ class Reader {
   private releases(c: RunChapter | null = this.run?.cur ?? null, only?: ChapterRow): void {
     const run = this.run; if (!run) return; const key = c?.row.key ?? only?.key; if (!key) return; const row = (): ChapterRow => this.rows.rows.find((r) => r.key === key) ?? this.rows.volumes.find((r) => r.key === key) ?? c?.row ?? only!; const live = (): RunChapter | null => (c ? run.byNo(c.no) ?? c : null);
     const list = new WaysList({
-      faces: this.table.faces, asking: () => !this.table.done, now: () => { const x = live(); return x?.pages && !x.file ? { way: x.way, sourceId: run.sourceOf(x), lang: x.way.lang } : null; },
-      ways: () => { const r = row(), a = this.around(), all = choicesOf(r, a), tags = [...new Set(all.filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))], order = this.langs(); const x = live(); return tags.sort((p, q) => order.indexOf(p) - order.indexOf(q)).map((lang) => ({ lang, ways: [...waysToRead(r, this.rows.rows, { lang, groups: x?.way.groups ?? [], edition: x?.way.edition ?? 'main', ...(x ? { sourceId: run.sourceOf(x) } : {}) }, a).filter((w) => langTag(w.lang) === lang), ...all.filter((w) => langTag(w.lang) === lang && (w.access === 'locked' || w.access === 'external'))] })); },
+      faces: this.table.faces, asking: () => !this.table.done, now: () => { const x = live(); return x?.pages ? { way: x.way, lang: x.way.lang, ...(x.file ? { file: true } : { sourceId: run.sourceOf(x) }) } : null; },
+      ways: () => { const r = row(), a = this.around(), all = choicesOf(r, a), tags = [...new Set(all.filter((x) => x.access !== 'gone').map((x) => langTag(x.lang)))], order = this.langs(); const x = live(); return tags.sort((p, q) => order.indexOf(p) - order.indexOf(q)).map((lang) => ({ lang, ways: uploadsOf([...waysToRead(r, this.rows.rows, { lang, groups: x?.way.groups ?? [], edition: x?.way.edition ?? 'main', ...(x ? { sourceId: run.sourceOf(x) } : {}) }, a).filter((w) => langTag(w.lang) === lang), ...all.filter((w) => langTag(w.lang) === lang && (w.access === 'locked' || w.access === 'external'))], this.mirrors) })); },
       pick: (choice, sourceId) => void this.take(live(), row(), choice, sourceId), peek: (choice, sourceId) => this.peek(row(), choice.lang, { choice, sourceId }),
     });
     const bodyEl = h('div', null, h('p', { class: 'mr-note', dir: 'auto' }, chapterName(row())), list.el); this.put('ways', t('mrWays'), bodyEl, () => list.draw()); list.draw();
   }
   private async take(c: RunChapter | null, row: ChapterRow, choice: Choice, sourceId: string): Promise<void> {
     const run = this.run!, w = this.work!; this.exact = null; if (choice.access === 'external') { void openExternal(choice.releases[0].places.find((p) => p.sourceId === sourceId)?.url ?? choice.releases[0].places[0].url); return; } if (this.phone) this.panel?.close();
-    if (!isPrivate(w, sourceId)) { if (choice.groups[0]) preferGroup(w, choice.groups[0]); editSets(w, { hand: choice.groups.length ? undefined : sourceId }); sawRead(w, { lang: choice.lang, groups: choice.groups, source: sourceId }, { byHand: true }); } const rest = c ? run.waysOf(c, choice.lang).filter((x) => !holds(x, choice.releases[0])) : [];
+    // (The one that is read already.)
+    if (c && !c.file && this.viewer && run.chapters.includes(c) && run.sourceOf(c) === sourceId && sameWay(c.way, choice)) { this.unlay(); return; }
+    if (!isPrivate(w, sourceId)) { if (choice.groups[0]) preferGroup(w, choice.groups[0]); editSets(w, { hand: choice.groups.length ? undefined : sourceId }); sawRead(w, { lang: choice.lang, groups: choice.groups, source: sourceId }, { byHand: true }); } const rest = c ? run.waysOf(c, choice.lang).filter((x) => !sameWay(x, choice)) : [];
     if (!c || !run.chapters.includes(c) || !this.viewer) { this.speak(choice.lang, sourceId); await this.open(row, [choice, ...rest], c && c === run.unread ? this.wanted : 0, sourceId); return; }
     this.hint('refresh', t('mrChanging', { b: iso(this.table.faces.get(sourceId)?.name ?? sourceId) })); this.tip.classList.add('in'); clearTimeout(this.tipTimer); run.prefer = sourceId; const ok = await run.swap(c, [choice], 'hand'); run.prefer = undefined; if (this.closed) return;
     if (!ok) { this.tip.classList.remove('in'); toast(t('mrNotChanged', { b: iso(this.table.faces.get(sourceId)?.name ?? sourceId) }), 'error', 5000); return; }

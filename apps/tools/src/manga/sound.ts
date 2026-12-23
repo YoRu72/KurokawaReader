@@ -15,14 +15,21 @@ const SYLLABLE = /[가-힣]/;
 /** Hangul splits by arithmetic: 588 syllables share each first letter, in the order of U+1100…. */
 const first = (c: string): string => String.fromCharCode(0x1100 + Math.floor((c.charCodeAt(0) - 0xac00) / 588));
 
+// (The shelf is made anew at every change of the library: a name is listened to once.)
+const known = new Map<string, string>();
+function bonesOf(name: string): string {
+  const had = known.get(name); if (had !== undefined) return had; const s = scriptOf(name), x = s === 'latin' || s === 'arabic' ? together((s === 'latin' ? latinBones : bones)(name)) : '';
+  if (known.size > 60_000) known.clear(); known.set(name, x); return x;
+}
+function firstsOf(names: readonly string[]): Sounds['firsts'] {
+  const f = new Map<string, number[]>();
+  for (const name of names) if (SYLLABLE.test(name)) { let out = ''; const at: number[] = []; for (const w of fold(name).split(/[^가-힣]+/)) { if (!w) continue; at.push(out.length); for (const c of w) out += first(c); } f.set(out, at); }
+  return [...f].map(([s, at]) => ({ s, at }));
+}
+/** Each half only when it is asked for: Arabic typing never needs the Korean one. */
 export function soundsOf(names: readonly string[]): Sounds {
-  const b = new Set<string>(), f = new Map<string, number[]>();
-  for (const name of names) {
-    const s = scriptOf(name);
-    if (s === 'latin' || s === 'arabic') { const x = together((s === 'latin' ? latinBones : bones)(name)); if (x.length > 2) b.add(x); }
-    if (SYLLABLE.test(name)) { let out = ''; const at: number[] = []; for (const w of fold(name).split(/[^가-힣]+/)) { if (!w) continue; at.push(out.length); for (const c of w) out += first(c); } f.set(out, at); }
-  }
-  return { bones: [...b], firsts: [...f].map(([s, at]) => ({ s, at })) };
+  let b: string[] | undefined, f: Sounds['firsts'] | undefined;
+  return { get bones() { return (b ??= [...new Set(names.map(bonesOf).filter((x) => x.length > 2))]); }, get firsts() { return (f ??= firstsOf(names)); } };
 }
 
 // (A keyboard joins two first letters typed one after the other into one sign: ㄱ and ㅅ are ㄳ. Folding makes a final of it.)

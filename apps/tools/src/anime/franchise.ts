@@ -2,6 +2,7 @@
 // by side (the first TV series of it, else the earliest), and a search result's sequels and prequels, walked through
 // AniList's relations (series only, nearest first, 20 at most).
 import type { Anime } from '../anilist';
+import { learn, openEnds, readOn, type AskShows, type Known, type WalkEdge } from './seasonWalk';
 
 const FORMAT_RANK: Record<string, number> = { TV: 0, TV_SHORT: 1, ONA: 2, OVA: 3, MOVIE: 4 };
 const SKIP_FORMATS = new Set(['MUSIC', 'SPECIAL']);
@@ -41,7 +42,7 @@ export function dedupeFranchises<A extends Anime>(list: A[], first = false): A[]
 
 /* ---------- sequels and prequels ---------- */
 export interface Relation { id: number; name: string; year?: number; format?: string; cover?: string; kind: 'prequel' | 'sequel'; upcoming: boolean }
-export interface RawEdge { relationType?: string | null; node?: { id: number; format?: string | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: { english?: string | null; romaji?: string | null; userPreferred?: string | null } | null; coverImage?: { large?: string | null } | null } | null }
+export interface RawEdge { relationType?: string | null; node?: { id: number; format?: string | null; status?: string | null; seasonYear?: number | null; startDate?: { year?: number | null } | null; title?: { english?: string | null; romaji?: string | null; userPreferred?: string | null; native?: string | null } | null; coverImage?: { large?: string | null } | null } | null }
 export const MAX_RELATIONS = 20;
 /** The walk itself, over any way of reading a show's relation edges: away from the show by SEQUEL and PREQUEL edges
  *  (films left out), each step's direction kept, so a prequel's prequel is a prequel. Prequels newest first, then
@@ -67,15 +68,24 @@ export async function walkRelations(rootId: number, edgesOf: (id: number) => Pro
   }
   return out.slice(0, MAX_RELATIONS).sort((a, b) => (a.kind !== b.kind ? (a.kind === 'prequel' ? -1 : 1) : a.kind === 'prequel' ? (b.year ?? 0) - (a.year ?? 0) : (a.year ?? 0) - (b.year ?? 0)));
 }
-const EDGES = `query ($id: Int) { Media(id: $id, type: ANIME) { relations { edges { relationType(version: 2) node { id type format status seasonYear startDate { year } title { english romaji userPreferred } coverImage { large } } } } } }`;
-const edgeMem = new Map<number, RawEdge[]>();
-/** A show's sequels and prequels from AniList (each show's edges asked once a session, behind what the screen asks). */
-export async function animeRelations(id: number, signal?: AbortSignal): Promise<Relation[]> {
+/* ---------- asked of AniList ---------- */
+const NODE = 'id type format status seasonYear startDate { year } title { english romaji userPreferred native } coverImage { large }';
+const EDGES = `query ($ids: [Int]) { Page(perPage: 25) { media(id_in: $ids, type: ANIME) { id relations { edges { relationType(version: 2) node { ${NODE} relations { edges { relationType(version: 2) node { ${NODE} } } } } } } } } }`;
+/** (What was read in this session, by the seasons of a page and by the search's best match alike.) */
+export const readShows: Known = new Map();
+/** Some shows' relations and theirs, in one request, behind what the screen asks. */
+export const askShows = (signal?: AbortSignal): AskShows => async (ids) => {
   const al = await import('../anilist');
-  return walkRelations(id, async (x) => {
-    const had = edgeMem.get(x); if (had) return had;
-    const d = await al.gql<{ Media?: { relations?: { edges?: (RawEdge & { node?: { type?: string } })[] } } }>(EDGES, { id: x }, false, false, { signal, prio: 2 });
-    const edges = (d.Media?.relations?.edges ?? []).filter((e) => (e.node as { type?: string } | null)?.type !== 'MANGA');
-    edgeMem.set(x, edges); return edges;
-  });
+  const d = await al.gql<{ Page?: { media?: ({ id: number; relations?: { edges?: WalkEdge[] } } | null)[] } }>(EDGES, { ids }, false, false, { signal, prio: 2 });
+  const got = (d.Page?.media ?? []).filter((m) => !!m).map((m) => ({ id: m!.id, edges: m!.relations?.edges ?? [] }));
+  if (readShows.size > 400) readShows.clear(); for (const g of got) learn(readShows, g.id, g.edges);
+  return got;
+};
+/** A show's sequels and prequels from AniList: two steps a request, three requests at most, and those only once the show
+ *  has stood as the best match for a moment (`still`). */
+export async function animeRelations(id: number, signal?: AbortSignal, still?: () => boolean): Promise<Relation[]> {
+  if (still && !readShows.has(id)) { const al = await import('../anilist'); await new Promise((r) => setTimeout(r, al.scaled(1200))); if (signal?.aborted || !still()) return []; }
+  const whole = await readOn(readShows, (k) => openEnds(k, id, MAX_RELATIONS), askShows(signal), 3);
+  if (!whole && !readShows.has(id)) return [];
+  return walkRelations(id, async (x) => (readShows.get(x) ?? []) as RawEdge[], Infinity);
 }

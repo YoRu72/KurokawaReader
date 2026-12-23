@@ -43,7 +43,7 @@ async function phoneSuite(browser, port, z, lang) {
   ok(L('the tab bar is out of the way and the FAB hidden'), !(await vis('.bottom-nav')) && !(await vis('.files-fab')));
   const head = await p.evaluate(() => document.querySelector('.files-selhead')?.innerText ?? '');
   ok(L('the header: the count'), head.includes(fill(S.filesSelCount, { n: '1' })), head);
-  ok(L('the header: close, select all, invert'), (await p.$$eval('.files-selhead .icon-btn', (e) => e.length)) === 3);
+  ok(L('the header: close, quick look (one file chosen), select all, invert'), (await p.$$eval('.files-selhead .icon-btn', (e) => e.map((x) => x.dataset.icon).join())) === 'close,eye,check,swap');
   ok(L('the one-bar header is replaced'), !(await vis('.topbar .files-head')));
   if (lang === 'en') await p.emulateMedia({ colorScheme: 'dark' });
   await p.waitForTimeout(800); await shot(lang === 'en' ? 'F2b-select-en-dark' : 'sel-ar');

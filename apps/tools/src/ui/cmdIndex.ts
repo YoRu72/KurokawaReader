@@ -12,6 +12,7 @@ export interface CmdItem {
   id: string; kind: CmdKind; icon: string; label: string;
   /** A second line, and other words it is looked for by. */
   sub?: string; words?: string;
+  /** A page inside a place: only looked for, not in the list before anything is typed. */ inner?: boolean;
   /** A picture in the icon's place. */ image?: string;
   /** Its key, or what it is set to, at the row's end. */ hint?: string;
   run: () => void;
@@ -46,7 +47,7 @@ export function rankCommands(items: CmdItem[], query: string, recent: string[] =
   if (!q) {
     const last = recent.map((id) => items.find((x) => x.id === id)).filter((x): x is CmdItem => !!x).slice(0, 5); const used = new Set(last.map((x) => x.id));
     const rest = (kind: CmdKind, n = 99): CmdGroup => ({ kind, items: items.filter((x) => x.kind === kind && !used.has(x.id)).slice(0, n) });
-    return [{ kind: 'recent' as const, items: last }, rest('place'), rest('action', 6)].filter((g) => g.items.length);
+    return [{ kind: 'recent' as const, items: last }, { kind: 'place' as const, items: rest('place').items.filter((x) => !x.inner) }, rest('action', 6)].filter((g) => g.items.length);
   }
   const at = new Map(recent.map((id, i) => [id, recent.length - i]));
   return ORDER.map((kind) => {

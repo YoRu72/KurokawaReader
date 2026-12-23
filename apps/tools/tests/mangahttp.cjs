@@ -71,7 +71,9 @@ const kind = async (p) => { try { await p; return 'answered'; } catch (e) { retu
   const E4 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async () => { throw new Error('noPack'); } })); globalThis.__packs.want = async () => { throw new Error('HTTP 404'); };
   ok('a question alone fetches nothing', (await kind(E4.sources())) === 'no-engine'); ok('no pack and no way to it', (await kind(E4.start())) === 'network');
   globalThis.__packs.want = async () => { throw new Error('cancelled'); }; ok('the reader stopped the download', (await kind(E4.start())) === 'AbortError');
-  globalThis.__packs.want = async () => []; await E.stop(); ok('ended', did.at(-1)[0] === 'stop');
+  globalThis.__packs.want = async () => []; let falls = true; const tries = []; const E5 = M.httpEngine(M.deskShell({ ...desk, mangaStart: async (o) => { tries.push(!!o.again); if (falls && !o.again) throw new Error('tooOften'); return { port: old, key: KEY }; } }));
+  ok('ended over and over: left alone', (await kind(E5.sources())) === 'no-engine' && (await kind(E5.sources())) === 'no-engine' && tries.join() === 'false,false', tries); falls = false; await E5.start(); await E5.stop(); await E5.start(); ok('until its reader tries again, once', tries.slice(2).join() === 'true,false', tries);
+  await E.stop(); ok('ended', did.at(-1)[0] === 'stop');
 
   // Put in its place only where a shell has it, and never over another one.
   const H = await load('src/manga/engineHere.ts'); H.putEngine(); ok('no shell, no engine', globalThis.__ktMangaEngine === undefined);

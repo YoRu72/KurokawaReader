@@ -395,7 +395,7 @@ public class KurokawaPlugin extends Plugin {
                 // where it was; one whose name is never asked for again is swept after a day.)
                 KrDownloader.Opts opt = new KrDownloader.Opts(); opt.state = new File(dir, name + ".part.state");
                 sweepParts(dir);
-                KrDownloader.Result res = KrDownloader.fetch(url, out, connections, KrDownloader.patient(u -> open(u, headers), this::online, cancelled, 10 * 60_000L), cancelled, got, info, report, opt);
+                KrDownloader.Result res = KrDownloader.fetch(url, out, connections, KrDownloader.patient(u -> open(u, headers, url), this::online, cancelled, 10 * 60_000L), cancelled, got, info, report, opt);
                 final long fTotal = res.total;
                 if (cancelled.get()) { out.delete(); opt.state.delete(); call.reject("cancelled"); return; }
                 if (fTotal > 0 && out.length() != fTotal) { out.delete(); call.reject("Download failed: incomplete (" + out.length() + " of " + fTotal + ")"); return; }
@@ -466,7 +466,9 @@ public class KurokawaPlugin extends Plugin {
 
     /** A connection with the app's identity — the headers given, else the web view's User-Agent and the cookies
      *  the site set it (a site's check once passed in the browser lane is passed here too). */
-    private java.net.HttpURLConnection open(java.net.URL url, JSObject headers) throws java.io.IOException {
+    private java.net.HttpURLConnection open(java.net.URL url, JSObject headers) throws java.io.IOException { return open(url, headers, url); }
+    /** `given`: the address the headers were given for; what signs in there is not sent on to another host its redirects lead to. */
+    private java.net.HttpURLConnection open(java.net.URL url, JSObject headers, java.net.URL given) throws java.io.IOException {
         // (With DNS over HTTPS the site is asked at the address its resolver gives; its redirects are followed by the
         // caller, by their names.)
         java.net.HttpURLConnection c = KrDoh.open(url);
@@ -474,7 +476,7 @@ public class KurokawaPlugin extends Plugin {
         boolean hasUa = false, hasCookie = false;
         if (headers != null) {
             java.util.Iterator<String> it = headers.keys();
-            while (it.hasNext()) { String k = it.next(); String v = headers.optString(k, null); if (v == null) continue; if (k.equalsIgnoreCase("user-agent")) hasUa = true; if (k.equalsIgnoreCase("cookie")) hasCookie = true; c.setRequestProperty(k, v); }
+            while (it.hasNext()) { String k = it.next(); String v = headers.optString(k, null); if (v == null || !KrDownloader.sendsOn(given, url, k)) continue; if (k.equalsIgnoreCase("user-agent")) hasUa = true; if (k.equalsIgnoreCase("cookie")) hasCookie = true; c.setRequestProperty(k, v); }
         }
         if (!hasUa) { String ua = null; try { ua = android.webkit.WebSettings.getDefaultUserAgent(getContext()); } catch (Exception ignored) {} c.setRequestProperty("User-Agent", ua != null ? ua : "KurokawaReader"); }
         if (!hasCookie) { try { String ck = android.webkit.CookieManager.getInstance().getCookie(url.toString()); if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck); } catch (Exception ignored) {} }

@@ -181,10 +181,10 @@ const OLD = {
     const { p, ctx } = await page(PHONE, { theme: 'frost', __migrated: 1 }); await go(p, '#/settings/appearance', '.tg-card[data-theme="classic"]');
     await p.click('.tg-card[data-theme="classic"] .tg-pick'); await p.waitForFunction(() => document.documentElement.dataset.theme === 'classic');
     await go(p, '', '.downloads-view .dl-status');
-    const got = await p.evaluate((keys) => { const o = {}; for (const q of keys) { const e = document.querySelector(q); o[q] = e ? getComputedStyle(e).backgroundColor : null; } o.text = getComputedStyle(document.body).color; o.topbarFilter = getComputedStyle(document.querySelector('.topbar')).backdropFilter; return o; }, Object.keys(OLD.default).filter((k) => k !== 'text' && k !== 'topbarFilter'));
+    const got = await p.evaluate((keys) => { const o = {}; for (const q of keys) { const e = document.querySelector(q); o[q] = e ? getComputedStyle(e).backgroundColor : null; } const on = document.querySelector('.downloads-view .tabline > .chip.on'); o.tabOn = on ? getComputedStyle(on, '::after').backgroundColor : null; o.tabInk = on ? getComputedStyle(on).color : null; o.text = getComputedStyle(document.body).color; o.topbarFilter = getComputedStyle(document.querySelector('.topbar')).backdropFilter; return o; }, Object.keys(OLD.default).filter((k) => k !== 'text' && k !== 'topbarFilter'));
     // (0.21: the one change on purpose — a chosen chip and the bottom bar's place a step lighter and cooler, told at a glance.)
-    // (The phone's filters are one line of words since: the chosen one is underlined, not filled.)
-    const SELECTED = { '.chip': 'rgba(0, 0, 0, 0)', '.nav-item.active .nav-pill': 'rgb(58, 64, 75)' };
+    // (0.28: on a phone the states are a line of tabs: no fill of their own, the chosen one underlined in the accent.)
+    const SELECTED = { '.chip': 'rgba(0, 0, 0, 0)', tabOn: 'rgb(201, 204, 210)', tabInk: 'rgb(228, 228, 230)', '.nav-item.active .nav-pill': 'rgb(58, 64, 75)' };
     const diff = Object.entries({ ...OLD.default, ...SELECTED }).filter(([k, v]) => got[k] !== v);
     ok('Expressive 3, in one tap, gives back the old default\'s computed colours exactly (its selected tone a step clearer)', diff.length === 0, JSON.stringify(diff.map(([k]) => [k, got[k]])));
     await ctx.close();

@@ -80,7 +80,7 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
     await settle(p, () => document.querySelector('.ep-row[data-ep="2"]')?.dataset.state === 'downloading');
     const old = await p.$$eval('.anime-episodes button', (b) => b.filter((x) => /ep-get-missing|ep-season-dl/.test(x.className) || x.closest('.ep-main-actions') || (x.querySelector('svg') && x.dataset.icon === 'bell')).length);
     ok(`${tag} anime: the old loose buttons gone`, old === 0 && !(await p.$('.ep-main-actions')), old);
-    ok(`${tag} anime: one «Download» button in the episodes' head`, (await p.$$('.anime-episodes .card-head .ep-dl-menu')).length === 1);
+    ok(`${tag} anime: one «Download» button among the title's actions`, (await p.$$('.tv-actions .ep-dl-menu')).length === 1 && (await p.$$('.ep-dl-menu')).length === 1);
     const rings = await p.$$eval('.ep-row', (r) => r.map((x) => { const b = x.querySelector('.ep-actions > .ep-dl'); const rc = b?.getBoundingClientRect(); return { n: Number(x.dataset.ep), st: b?.dataset.st ?? null, play: !!x.querySelector('.ep-actions > [data-icon=play]'), o: b ? getComputedStyle(b).opacity : null, w: rc?.width ?? 0, h: rc?.height ?? 0, right: rc ? Math.max(rc.right, innerWidth - rc.left) : 0, title: x.querySelector('.ep-text').getBoundingClientRect().width }; }));
     const by = Object.fromEntries(rings.map((x) => [x.n, x]));
     ok(`${tag} anime: rows' rings — 1 Play, 2 downloading, 3 paused, 4 waiting, 5–8 idle`, by[1].play && !by[1].st && by[2].st === 'downloading' && by[3].st === 'paused' && by[4].st === 'queued' && [5, 6, 7, 8].every((n) => by[n].st === 'none'), rings.slice(0, 8));
@@ -94,7 +94,7 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
     ok(`${tag} anime: the button says the menu is closed`, await p.$eval('.ep-dl-menu', (b) => b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-haspopup') === 'true'));
     ok(`${tag} anime: the menu opens`, await open(p));
     let rows = await menuRows(p);
-    ok(`${tag} anime: season (4 episodes), only unwatched (2), choose, new episodes (off)`, rows.length === 4 && /ep-menu-season/.test(rows[0].cls) && /4/.test(digits(rows[0].text)) && !rows[0].off && /ep-menu-unwatched/.test(rows[1].cls) && /2/.test(digits(rows[1].text)) && /ep-menu-choose/.test(rows[2].cls) && /ep-menu-auto/.test(rows[3].cls) && rows[3].sw === false, rows);
+    ok(`${tag} anime: season (4 episodes), only unwatched (2), choose, a whole release, new episodes (off)`, rows.length === 5 && /ep-menu-season/.test(rows[0].cls) && /4/.test(digits(rows[0].text)) && !rows[0].off && /ep-menu-unwatched/.test(rows[1].cls) && /2/.test(digits(rows[1].text)) && /ep-menu-choose/.test(rows[2].cls) && /ep-menu-release/.test(rows[3].cls) && /ep-menu-auto/.test(rows[4].cls) && rows[4].sw === false, rows);
     ok(`${tag} anime: «Download new episodes» is a switch`, await p.$$eval('.ep-menu-dl [role=switch]', (s) => s.length === 1 && s[0].type === 'checkbox'));
     ok(`${tag} anime: menu rows ≥ 40 px`, await p.$$eval('.ep-menu-dl .menu-card > :is(button, label)', (r) => r.every((x) => x.getBoundingClientRect().height >= 40)));
     if (!phone) {
@@ -129,7 +129,7 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
     // ---------- The series ----------
     p = await page(vp, phone);
     await p.goto(`${BASE}/#/tv/series/tt1234567`); await p.waitForSelector('.ep-row .ep-dl', { timeout: 20000 }); await p.waitForTimeout(300);
-    ok(`${tag} tv: one «Download» button by «Season seen»`, (await p.$$('.anime-episodes .ep-dl-menu')).length === 1);
+    ok(`${tag} tv: one «Download» button among the title's actions`, (await p.$$('.tv-actions .ep-dl-menu')).length === 1 && (await p.$$('.ep-dl-menu')).length === 1);
     await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `tv-${kind}-closed`);
     ok(`${tag} tv: the menu opens`, await open(p));
     rows = await menuRows(p);

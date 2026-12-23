@@ -21,7 +21,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     ['ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.', 'android', 'ageGate', 'signIn'],
     ['ERROR: [youtube] abc: Private video. Sign in if you\'ve been granted access to this video', 'electron', 'private', 'signIn'],
     ['ERROR: [youtube] abc: Join this channel to get access to members-only content like this video', 'tauri', 'members', 'signIn'],
-    ['ERROR: [instagram] x: Requested content is not available, rate-limit reached or login required. Use --cookies', 'tauri', 'rateLimit', 'retryLater'],
+    ['ERROR: [instagram] x: Requested content is not available, rate-limit reached or login required. Use --cookies', 'tauri', 'signIn', 'signIn'],
     ['ERROR: [youtube] abc: HTTP Error 429: Too Many Requests', 'android', 'rateLimit', 'retryLater'],
     ['ERROR: [youtube] abc: The uploader has not made this video available in your country', 'tauri', 'geo', null],
     ['ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader', 'electron', 'gone', null],
@@ -37,12 +37,16 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     ['ERROR: [generic] Unsupported URL: https://example.test/page', 'tauri', 'unsupported', null],
     ['ERROR: Unable to download webpage: <urlopen error [Errno -2] Name or service not known>', 'tauri', 'network', 'retry'],
     ['something else entirely', 'tauri', 'other', 'retry'],
+    ['ERROR: [BiliBili] 1: This video is not available from your location due to geo restriction', 'android', 'geo', null],
+    ['ERROR: [generic] x: This video is DRM protected', 'tauri', 'drm', null],
+    ["ERROR: unable to open for writing: [Errno 36] File name too long: '/x/y.mp4'", 'android', 'nameLong', 'retry'],
+    ['kt-video:nostart:yt-dlp', 'tauri', 'noStart', 'update'],
     ['ERROR: [youtube] abc: Sign in to confirm your age.', 'web', 'ageGate', null],
   ];
   for (const [line, shell, kind, action] of T) { const r = E.videoError(new Error(line), shell); ok(`table: ${kind} on ${shell}`, r.kind === kind && r.action === action && !!r.key && !/^ERROR/.test(r.raw), r); }
   ok('table: the raw line tidied (the «ERROR: [site] abc:» prefix off)', E.rawLine(new Error('ERROR: [youtube] abc: Video unavailable')) === 'Video unavailable');
   ok('table: every key is a string the app has', (() => { const en = fs.readFileSync(path.join(__dirname, '..', 'src/i18n/en.ts'), 'utf8'); return T.every(([l, s]) => new RegExp(`\\b${E.videoError(l, s).key}:`).test(en)) && /\bvErrNoJsElectron:/.test(en); })());
-  ok('table: healable kinds', E.healable('outdated') && E.healable('noJs') && !E.healable('private'));
+  ok('table: healable kinds', E.healable('outdated') && E.healable('noJs') && E.healable('noStart') && !E.healable('private'));
 }
 const serve = () => http.createServer((req, res) => {
   // (A short link's server: a 301 to the post. The fake bridge plays the shell's request layer, which follows it: it asks for the hop's target.)

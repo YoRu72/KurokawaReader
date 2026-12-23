@@ -75,8 +75,8 @@ const L = LANG === 'ar'
   check('idle: a tap starts finding the best release', await p.$$eval('.toast', (t) => t.length > 0));
   // The film.
   await p.goto(movie); await p.waitForSelector('.tv-movie .ep-dl'); await p.waitForTimeout(300);
-  const mv = await p.$eval('.tv-movie .ep-dl', (b) => ({ st: b.dataset.st, l: b.querySelector('.ep-dl-l')?.textContent, prev: b.previousElementSibling?.classList.contains('primary'), h: b.getBoundingClientRect().height }));
-  check('the film\'s button beside Play, labelled', mv.st === 'downloading' && mv.l === L.cancel && mv.prev && mv.h >= 40, mv);
+  const mv = await p.$eval('.tv-movie .ep-dl', (b) => ({ st: b.dataset.st, l: b.querySelector('.ep-dl-l')?.textContent, prev: !!b.closest('.tv-actions')?.querySelector(':scope > .btn.primary'), h: b.getBoundingClientRect().height }));
+  check('the film\'s button under Play, labelled', mv.st === 'downloading' && mv.l === L.cancel && mv.prev && mv.h >= 40, mv);
   check('the film\'s old «Download the best» button gone', !(await p.$$eval('.tv-movie .btn.tonal', (b) => b.some((x) => x.querySelector('svg') && /best/i.test(x.textContent)))));
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `tv-movie-pc-${LANG}.png`) });
   await p.context().close();
@@ -86,7 +86,7 @@ const L = LANG === 'ar'
   const ph = await p.$$eval('.ep-row .ep-dl', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return { o: getComputedStyle(x).opacity, w: r.width, h: r.height, right: r.right, vw: innerWidth }; }));
   check('phone: every ring shown, idle too', ph.every((x) => x.o === '1'), ph);
   const tx = await p.$$eval('.ep-row', (r) => r.map((x) => ({ w: x.querySelector('.ep-title').getBoundingClientRect().width, pic: x.querySelector('.ep-pic').getBoundingClientRect().width, badge: x.querySelector('.ep-badge.dl')?.textContent ?? null })));
-  check('phone: a narrow number tile, the title given the room', tx.every((x) => x.pic <= 48 && x.w >= 130), tx);
+  check('phone: the same picture as an anime\'s row, the title given the room', tx.every((x) => x.pic >= 70 && x.pic <= 96 && x.w >= 130), tx);
   check('phone: the badge kept for screen readers', tx.slice(1).every((x) => !!x.badge), tx);
   check('phone: a 40 px target, inside the screen', ph.every((x) => x.w >= 40 && x.h >= 40 && x.right <= x.vw), ph);
   if (SHOTS) { await shots(p, 'phone'); await p.goto(movie); await p.waitForSelector('.tv-movie .ep-dl'); await p.waitForTimeout(300); await p.$eval('.tv-movie', (e) => e.scrollIntoView()); await p.screenshot({ path: path.join(SHOTS, `tv-movie-phone-${LANG}.png`) }); }

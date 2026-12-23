@@ -173,7 +173,7 @@ const MEDIA_AL = () => ({ id: ID, idMal: IDMAL, title: { romaji: 'Hoshizora Kiss
   await setting('animeTrackAfterWatch', true); await setting('anilistPending', {});
   // A change of the user's own, queued while offline: put on the entry as AniList has it then.
   await page(true); state.progress = 2; state.score = 0; await page(true);
-  state.failAll = true; await p.click('.progress-ctl button[data-icon="plus"]');
+  state.failAll = true; await p.click('.wl-btn.on'); await p.click('.progress-ctl button[data-icon="plus"]');
   await settle(() => Object.keys(JSON.parse(localStorage.getItem('kt.settings')).anilistPending || {}).length === 1);
   state.failAll = false; state.progress = 7; state.score = 9;   // (changed on AniList's site meanwhile)
   await p.evaluate(() => window.dispatchEvent(new Event('online')));

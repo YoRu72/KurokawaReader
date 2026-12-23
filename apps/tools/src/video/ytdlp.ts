@@ -27,7 +27,9 @@ export const looksLikeFile = (url: string): boolean => { try { const p = new URL
 export const videoSupported = (): boolean => { const p = getPlatform(); return (p === 'desktop' && !!window.kurokawaTools?.videoInfo) || (p === 'android' && !!ktPlugin()); };
 export const videoEnabled = (): boolean => videoSupported() && getSettings().addons.includes(VIDEO_ADDON);
 
-interface Bridge { videoJsRuntime?(): Promise<{ missing: boolean; seen?: boolean; installed: string | null } | null>; videoInfo?(o: { url: string; playlist?: boolean; items?: string; cookiesFromBrowser?: string }): Promise<unknown>; videoCookies?(o: { op: string; url?: string; site?: string }): Promise<unknown>; videoReady?(): Promise<unknown>; videoVersion?(): Promise<{ version: string | null; ready: boolean }>; videoUpdate?(): Promise<{ version: string | null; updated?: boolean; latest?: string }> }
+interface Bridge { videoJsRuntime?(): Promise<{ missing: boolean; seen?: boolean; installed: string | null } | null>; videoInfo?(o: { url: string; playlist?: boolean; items?: string; cookiesFromBrowser?: string }): Promise<unknown>; videoCookies?(o: { op: string; url?: string; site?: string }): Promise<unknown>; videoReady?(): Promise<unknown>; videoVersion?(): Promise<VideoStatus>; videoUpdate?(o?: { changed?: boolean }): Promise<{ version: string | null; updated?: boolean; latest?: string }>; videoRollback?(): Promise<{ version: string | null }> }
+/** The yt-dlp that runs: its version and that version's day, the releases followed (`channel`: only where versions are kept side by side), and the one «Go back» would bring. */
+export interface VideoStatus { version: string | null; ready: boolean; date?: string; nightly?: boolean; channel?: string; back?: string | null }
 const desk = (): Bridge | null => (window.kurokawaTools as unknown as Bridge | undefined) ?? null;
 /** The Tauri shell's own codes for a new yt-dlp / gallery-dl that did not start (stage P5: the one before put back, or
  *  none and it was removed) in the page's language; any other error as it came. */
@@ -39,7 +41,7 @@ export async function toolError<T>(p: Promise<T>): Promise<T> {
     throw new Error(m[1] === 'rolledback' ? t('videoNewFailedBack', { tool: m[2], v: m[3] ?? '' }) : t('videoNewFailed', { tool: m[2] }));
   }
 }
-const plug = () => ktPlugin() as unknown as { videoInfo(o: { url: string; playlist?: boolean; items?: string; cookieJar?: string; token?: string }): Promise<{ json: string; infoId?: string }>; videoInfoCancel?(o: { token: string }): Promise<unknown>; videoWarm?(): Promise<{ ready: boolean; ms?: number }>; videoVersion(): Promise<{ version: string | null; ready: boolean }>; videoUpdate(): Promise<{ version: string | null }> } | null;
+const plug = () => ktPlugin() as unknown as { videoInfo(o: { url: string; playlist?: boolean; items?: string; cookieJar?: string; token?: string }): Promise<{ json: string; infoId?: string }>; videoInfoCancel?(o: { token: string }): Promise<unknown>; videoWarm?(): Promise<{ ready: boolean; ms?: number }>; videoVersion(): Promise<VideoStatus>; videoUpdate(o?: { changed?: boolean }): Promise<{ version: string | null }>; videoRollback?(): Promise<{ version: string | null }> } | null;
 
 // (Kept ten minutes: the sheet, the add that follows and a second look at the same link cost one yt-dlp run, not three.)
 const INFO_TTL = 10 * 60 * 1000;
@@ -108,13 +110,17 @@ function within<T>(p: Promise<T>, ms: number, onLate?: () => void): Promise<T> {
 }
 /** The looks kept are forgotten (a component arrived that changes what yt-dlp sees). */
 export function forgetPageInfo(url?: string): void { if (!url) { cache.clear(); return; } for (const k of [...cache.keys()]) if (k.endsWith(`|${url}`)) cache.delete(k); }
-export async function videoVersion(): Promise<string | null> { try { const d = desk(); if (d?.videoVersion) return (await d.videoVersion()).version; const k = plug(); return k ? (await k.videoVersion()).version : null; } catch { return null; } }
-export async function updateVideo(): Promise<string | null> { readyOnce = null; const d = desk(); if (d?.videoUpdate) return (await toolError(d.videoUpdate())).version; const k = plug(); return k ? (await k.videoUpdate()).version : null; }
+export async function videoStatus(): Promise<VideoStatus | null> { try { const d = desk(); return (d?.videoVersion ? await d.videoVersion() : await plug()?.videoVersion()) ?? null; } catch { return null; } }
+export const videoVersion = async (): Promise<string | null> => (await videoStatus())?.version ?? null;
+/** The newest yt-dlp fetched. `changed`: asked because a site changed — with «Automatic» a nightly build may be taken when the newest stable is already here. */
+export async function updateVideo(changed = false): Promise<string | null> { readyOnce = null; const o = { changed }; const d = desk(); if (d?.videoUpdate) return (await toolError(d.videoUpdate(o))).version; const k = plug(); return k ? (await k.videoUpdate(o)).version : null; }
+/** Back to the version that worked before; the one left is not taken again. */
+export async function rollbackVideo(): Promise<string | null> { readyOnce = null; cache.clear(); const p = desk()?.videoRollback?.() ?? plug()?.videoRollback?.(); return p ? (await toolError(p)).version : null; }
 /** Self-healing, once a session: a look that failed the way an old yt-dlp fails (the site changed) → a newer yt-dlp
  *  looked for → the version it brought, or null when there was none newer (nothing to try again with). */
 let healed: Promise<string | null> | null = null;
 export function healOnce(): Promise<string | null> {
-  if (!healed) healed = (async () => { const before = await videoVersion(); const after = await updateVideo().catch(() => { healed = null; return null; }); return after && after !== before ? after : null; })();
+  if (!healed) healed = (async () => { const before = await videoVersion(); const after = await updateVideo(true).catch(() => { healed = null; return null; }); return after && after !== before ? after : null; })();
   return healed;
 }
 /** Once a day, quietly: yt-dlp follows the sites as they change, so it is kept current. One owner per build: Electron's
@@ -128,6 +134,7 @@ export function autoUpdateVideo(): void {
     const { getEngine } = await import('../engine'); const busy = (await getEngine().list().catch(() => [])).some((x) => x.kind === 'video' && x.state === 'downloading');
     if (busy) { if (tries < 12) setTimeout(() => void go(tries + 1), 10 * 60000); return; }
     await updateVideo(); try { localStorage.setItem('kt.video.checked', String(Date.now())); } catch { /* full */ }
+    if (shellKind() === 'tauri') await (await import('../ui/jsruntime')).denoToo();
   };
   setTimeout(() => void go(0).catch(() => undefined), 20000);
 }

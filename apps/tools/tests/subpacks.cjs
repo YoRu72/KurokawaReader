@@ -62,7 +62,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   }, [port, LANG, AL_ID]);
   const clear = () => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
   const page = async () => { await p.goto(`http://127.0.0.1:${port}/#/anime/${AL_ID}`); await p.waitForSelector('.ep-row[data-ep="3"] button[data-icon="play"]', { timeout: 15000 }); };
-  const packSheet = async () => { await clear(); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); };
+  const packSheet = async () => { await clear(); await p.click('.tv-more-btn'); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); };
   const cue = (re, ms = 10000) => p.waitForFunction((src) => new RegExp(src).test(document.querySelector('.kt-subs')?.textContent || ''), re.source, { timeout: ms }).then(() => true, () => false);
   const subsNow = () => p.evaluate(() => document.querySelector('.kt-subs')?.textContent || '');
   const play = async (e) => { await clear(); await p.click(`.ep-row[data-ep="${e}"] button[data-icon="play"]`); await p.waitForSelector('.kt-player video.kt-video'); };
@@ -129,7 +129,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   await subsSheet(); ok('…and the player\'s sheet offers to assign one', !!(await p.$('.sheet .kt-sub-adds .kt-subadd[data-act="pack"]')) && !(await p.$('.sheet .kt-pack')) && !(await p.$('.sheet .pack-picked')));
   await closePlayer();
   // The TV page has the control too.
-  await p.goto(`http://127.0.0.1:${port}/#/tv/series/tt1234567`); await p.waitForSelector('.subs-btn', { timeout: 10000 }).catch(() => undefined);
+  await p.goto(`http://127.0.0.1:${port}/#/tv/series/tt1234567`); await p.waitForSelector('.tv-more-btn', { timeout: 10000 }).catch(() => undefined); await p.click('.tv-more-btn');
   ok('the TV title page has the Subtitles control', !!(await p.$('.subs-btn')));
   if (await p.$('.subs-btn')) { await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); ok('…opening the pack sheet', !!(await p.$('.pack-sheet .pack-pick-folder'))); }
   ok(`${LANG}: the page laid out ${LANG === 'ar' ? 'right to left' : 'left to right'}`, (await p.evaluate(() => document.documentElement.dir || 'ltr')) === (LANG === 'ar' ? 'rtl' : 'ltr'));

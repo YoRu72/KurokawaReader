@@ -491,7 +491,7 @@ html.pc .kt-player.pcx .pcx-sp-menu[hidden] { display: none; }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-mi { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; font: 400 13px var(--font-ui); color: #fff; }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-mi:hover:not(:disabled) { background: rgb(255 255 255 / .08); }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-mi:disabled { color: rgb(255 255 255 / .3); cursor: not-allowed; }
-html.pc .kt-player.pcx .pcx-sp-mi small { font: 400 11px var(--font-ui); color: rgb(255 255 255 / .5); }
+html.pc .kt-player.pcx .pcx-sp-mi small { max-width: 50%; text-align: end; font: 400 11px var(--font-ui); color: rgb(255 255 255 / .5); }
 html.pc .kt-player.pcx .pcx-sp-mi .grow, html.pc .kt-player.pcx .pcx-sp-row .grow, html.pc .kt-player.pcx .pcx-sp-lang .grow { flex: 1; min-width: 0; }
 html.pc .kt-player.pcx .pcx-sp-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 128px minmax(0, 1fr) minmax(190px, 34%); }
 html.pc .kt-player.pcx .pcx-sp-rail { display: flex; flex-direction: column; gap: 2px; padding: 8px; overflow-y: auto; border-inline-end: 1px solid rgb(255 255 255 / .06); background: rgb(0 0 0 / .12); scrollbar-width: thin; }
@@ -543,6 +543,7 @@ html.pc .kt-player.pcx .pcx-sp-meta .acc { color: var(--kt-accent, var(--md-prim
 html.pc .kt-player.pcx .pcx-sp-tag { padding: 0 4px; border-radius: 4px; font: 700 11px/1.45 var(--font-ui); text-transform: uppercase; letter-spacing: .1em; }
 html.pc .kt-player.pcx .pcx-sp-tag.warn { background: rgb(252 165 165 / .14); color: #fecaca; box-shadow: inset 0 0 0 1px rgb(252 165 165 / .3); }
 html.pc .kt-player.pcx .pcx-sp-tag.info { background: rgb(147 197 253 / .14); color: #bfdbfe; box-shadow: inset 0 0 0 1px rgb(147 197 253 / .3); }
+html.pc .kt-player.pcx .pcx-sp-tag.exact { background: color-mix(in srgb, var(--kt-accent, var(--md-primary)) 26%, transparent); color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kt-accent, var(--md-primary)) 55%, transparent); }
 html.pc .kt-player.pcx .pcx-sp-tag.plain { background: rgb(255 255 255 / .06); color: rgb(255 255 255 / .7); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
 html.pc .kt-player.pcx .pcx-pop .pcx-sp-sec { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 28px; height: 28px; margin: 0 2px; border-radius: 6px; font: 700 10px var(--font-ui); text-transform: uppercase; letter-spacing: .1em; color: rgb(255 255 255 / .55); opacity: 0; transition: opacity .15s; }
 html.pc .kt-player.pcx .pcx-sp-row:is(:hover, :focus-within) .pcx-sp-sec, html.pc .kt-player.pcx .pcx-pop .pcx-sp-sec.on { opacity: 1; }

@@ -63,6 +63,8 @@ class ExtensionStore(
     private val locks = HashMap<String, Any>()
     /** Updates that could not be had, by file, and when. */
     private val failed = HashMap<String, Long>()
+    /** Files that were not what their key had signed, and when: every question would fetch them again otherwise. */
+    private val unsigned = HashMap<String, Long>()
 
     init {
         dir.mkdirs()
@@ -84,6 +86,7 @@ class ExtensionStore(
         if (!Libs.runs(e.lib)) return Why.LIB
         if (!e.left && formats.none { address(e, it) != null }) return Why.PHONE_ONLY
         synchronized(this) { state.refused[e.of()]?.takeIf { it.code >= e.code } }?.let { Why.of(it.why) }?.let { return it }
+        if (lately(unsigned, e)) return Why.UNTRUSTED
         if (marked(e)) return Why.CRASHES
         // By its name alone: another repository's copy is the same extension, and a higher number says nothing about what is
         // in it. Some of these cannot be told by [Contents], so only a file that was looked at for a release lifts it.
@@ -140,7 +143,10 @@ class ExtensionStore(
     }
 
     /** Its update was tried a moment ago and could not be had: until it is tried again the file that is here is the newest there is. */
-    fun isBehind(e: ExtensionEntry): Boolean = synchronized(failed) { failed["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
+    fun isBehind(e: ExtensionEntry): Boolean = lately(failed, e)
+
+    private fun lately(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"]?.let { System.nanoTime() - it < TimeUnit.MINUTES.toNanos(AGAIN) } == true }
+    private fun note(what: HashMap<String, Long>, e: ExtensionEntry) = synchronized(what) { what["${e.of()} ${e.code}"] = System.nanoTime() }
 
     /**
      * A checked file of [e], fetched first when it is not here or an update is out. An older file from the list than the
@@ -156,8 +162,9 @@ class ExtensionStore(
         try {
             fetch(e)
         } catch (x: Exception) {
-            if (here == null || !here.file.exists() || (x as? Fault)?.kind in ABOUT_ITSELF) throw x
-            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }.also { synchronized(failed) { failed["${e.of()} ${e.code}"] = System.nanoTime() } }
+            // (Only where there is no older one that goes on: that one is as good as before.)
+            if (here == null || !here.file.exists() || (x as? Fault)?.kind in ABOUT_ITSELF) { if ((x as? Fault)?.kind == FaultKind.UNTRUSTED) note(unsigned, e); throw x }
+            runCatching { checked(here.file, e, here.code) }.getOrElse { throw x }.also { note(failed, e) }
         }
     }
 
@@ -231,8 +238,8 @@ class ExtensionStore(
 
     companion object {
         /** Raised when the marks in [Contents] or what a host can do change. */
-        const val RULES = 5
-        /** Minutes until an update that could not be had is tried again. */
+        const val RULES = 6
+        /** Minutes until an update that could not be had, or a file that was not signed as it should be, is tried again. */
         private const val AGAIN = 10L
         /** Days that the version before stays, and what its name ends in meanwhile. */
         private const val KEPT = 14L
@@ -248,6 +255,6 @@ class ExtensionStore(
         }
 
         fun refusal(e: ExtensionEntry, why: Why): Fault =
-            Fault(if (why == Why.OWN_SOLVER) FaultKind.OWN_SOLVER else FaultKind.UNSUPPORTED, "${e.name}: ${why.wire}")
+            Fault(when (why) { Why.OWN_SOLVER -> FaultKind.OWN_SOLVER; Why.UNTRUSTED -> FaultKind.UNTRUSTED; else -> FaultKind.UNSUPPORTED }, "${e.name}: ${why.wire}")
     }
 }

@@ -47,7 +47,7 @@ export function keepLine(mode: 'phone' | 'windows', rs: KeepResult[]): string {
 export async function saveFonts(list: StoredFont[]): Promise<string | null> {
   let r = await saveToFolder(list);
   if (r.state !== 'ok') {
-    const { confirmSheet } = await import('../../ui/undo');
+    const { confirmSheet } = await import('../../ui/askFirst');
     if (!(await confirmSheet(t(r.state === 'noFolder' ? 'fnNoFolderAsk' : 'fnNoAccess'), [t('fnNoFolderLine')], t('fnChooseFolder'), false))) return null;
     const F = await import('../fontDir'); await F.chooseFolder().catch(() => null);
     if (!getSettings().playerFontsTree) return null;

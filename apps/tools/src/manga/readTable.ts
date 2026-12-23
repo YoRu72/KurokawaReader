@@ -5,6 +5,7 @@ import { ChapterFeed, engineNow, type Feed } from './chapterFeed';
 import type { ChapterTable } from './chapters';
 import { keptRows, withKept } from './lastPlaces';
 import { fullWork } from './library';
+import { chapterShown } from './policy';
 import type { ChapterRow, Work, WorkFacts } from './types';
 import { keysOf } from './works';
 
@@ -23,7 +24,11 @@ export class ReadTable {
 
   async start(): Promise<void> {
     const g = given.get(this.key); let work: Work | null = g?.work ?? (await fullWork(this.key)); if (g?.table) this.table = g.table; for (const f of g?.sources ?? []) this.faces.set(f.id, f);
-    if (!work) { try { const { loadWork } = await import('./workLoad'); await loadWork(this.key, (l) => { if (!work) { work = l.work; this.begin(work, l.facts); } }, { signal: this.stop.signal }); } catch (e) { this.error = e; } if (!work) { this.done = true; this.tell(); } return; }
+    if (!work) {
+      const asked = import('./workLoad').then((m) => m.loadWork(this.key, (l) => { if (!work) { work = l.work; this.begin(work, l.facts); } }, { signal: this.stop.signal })).catch((e: unknown) => { if (!work) this.error = e; });
+      const mine = await this.fromDevice(); await (mine ? Promise.race([asked, new Promise((r) => setTimeout(r, 3000))]) : asked); if (work || this.stop.signal.aborted) return;
+      if (mine) { work = mine; this.error = undefined; this.begin(work); } else { this.done = true; this.tell(); } return;
+    }
     if (this.stop.signal.aborted) return; if (g?.done && g.table?.rows.length) { this.work = work; this.done = true; this.tell(); return; } this.begin(work, g?.facts);
   }
   private begin(work: Work, facts?: readonly WorkFacts[]): void {
@@ -36,12 +41,19 @@ export class ReadTable {
     // (A list that has nothing yet does not take away what was handed over.)
     if (f.table.rows.length || f.table.volumes.length || f.done) if (f.table.rows.length >= this.table.rows.length || f.done) this.table = withKept(f.table, this.extra); const all = f.sources.filter((s) => !s.off); this.unheard = all.length > 0 && all.every((s) => s.state === 'failed' || s.state === 'resting'); this.done = f.done; this.tell();
   }
+  /** A work that is neither in the library nor known to anybody who answers now (no connection): what its downloads say of it. */
+  private async fromDevice(): Promise<Work | null> {
+    try {
+      const { jobShown, mangaJobs, startJobs } = await import('./jobs'); await startJobs(); const j = mangaJobs().find((x) => x.workKey === this.key && x.stage === 'ready' && jobShown(x)); if (!j) return null;
+      const { bareWork } = await import('./coverOf'); return { synopses: [], editions: [], ...bareWork(j.workKey, j.workTitle, { ...j.work, ...(j.cover ? { cover: j.cover } : {}) }) } as unknown as Work;
+    } catch { return null; }
+  }
   /** Chapters on the device that no list names (their extension is gone, nobody has answered yet). */
   private extra: ChapterRow[] = [];
   private async kept(): Promise<void> {
     try {
       const { jobsOf, startJobs } = await import('./jobs'); await startJobs(); const w = this.work; if (!w || this.stop.signal.aborted) return;
-      this.extra = keptRows(jobsOf(w));
+      this.extra = keptRows(jobsOf(w).filter((j) => chapterShown(w, j.info.title)));
       if (this.extra.length) { this.table = withKept(this.table, this.extra); this.tell(); }
     } catch { /* no downloads here */ }
   }

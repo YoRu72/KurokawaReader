@@ -137,7 +137,7 @@ export function findSubsSheet(o: FindOptions): void {
     // («Save too»: downloaded into the Subtitles folder as well, and applied all the same.)
     const save = async () => { try { await saveSubtitle(r, query, title); } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); } };
     const apply = async (andSave = false) => { if (andSave) void save(); try { const fs = await get(); if (o.showKey) (await import('./search')).rememberApplied(o.showKey, season, ep, r); await o.onPick(r, query, () => sh.close(), fs); } catch (e) { (await import('./why')).loadFailed(e as Error, r.site); } };
-    const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
+    const badges = [h('span', { class: 'lang-badge' }, (r.language ?? '?').toUpperCase()), ...(x.format ? [h('span', { class: 'chip small sub-badge' }, x.format)] : []), ...(r.exact ? [h('span', { class: 'chip small sub-badge exact' }, t('subsExactFile'))] : []), ...(x.pack ? [h('span', { class: 'chip small sub-badge pack' }, t('subsBadgeSeason'))] : []), ...(x.applied ? [h('span', { class: 'chip small sub-badge on' }, t('subsAppliedBefore'))] : [])];
     const preview = async () => {
       if (!pv.hidden) { pv.hidden = true; return; }
       pv.hidden = false; pv.replaceChildren(h('div', { class: 'spinner small' }));

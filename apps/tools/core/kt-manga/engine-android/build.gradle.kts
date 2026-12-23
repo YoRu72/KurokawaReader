@@ -38,6 +38,8 @@ dependencies {
     implementation("kt-manga:engine-core")
     implementation("kt-manga:source-api")
     implementation(libs.quickjs.phone)
+    // (Dispatchers.Main, which every extension with a web page of its own goes through. Found by its name, not linked to.)
+    implementation(libs.coroutines.phone)
     dexer(libs.r8)
     // (The tests run on a computer, with the stand-ins a computer's engine has.)
     testImplementation("kt-manga:android-shim")

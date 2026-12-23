@@ -10,6 +10,8 @@ import { coverOf } from '../anime/covers';
 import { watchlist } from './library';
 import { mySeries, myAnimeIds, isMyAnime } from './calendarMine';
 import { meta } from './cinemeta';
+import { mazeDays } from './mazeDay';
+import { scaled } from './tvCache';
 export { mySeries } from './calendarMine';
 import { fromMaze, fromSeries, fromAiring, fromDub, fromTmdbMovies, fromMovieMeta, mergeMovies, mapLimit, monthDays, monthSpan, type CalItem, type MazeEp, type DubEntry, type TmdbMovieRow } from './calendarCore';
 
@@ -23,51 +25,51 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function json<T>(url: string): Promise<T> {
   const k = 'u:' + url; const c = kept<T>(k); if (c !== undefined) return c;
   for (let i = 0; ; i++) {
-    const r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: 20_000 });
-    if (r.status === 429 && i < 2) { await sleep(1500 * (i + 1)); continue; }
+    const r = await request(url, { headers: { Accept: 'application/json' }, timeoutMs: scaled(20_000) });
+    if (r.status === 429 && i < 2) { await sleep(scaled(1500 * (i + 1))); continue; }
     if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
     return keep(k, JSON.parse(r.body) as T);
   }
 }
 
 export type Progress = (done: number, total: number) => void;
+/** What a month's source is asked with. */
+export interface MonthOpts { /** The items so far. */ part?: (items: CalItem[]) => void; count?: Progress; /** Told once when some of it did not come (the rest is given). */ lacks?: (why: unknown) => void; /** The month still on screen: asked for no further once it is not. */ live?: () => boolean; signal?: AbortSignal }
 
 /** The schedule service's whole month: two lists a day, three asked at a time; `part` is told as days come in. */
-export async function tvMonth(y: number, m: number, part?: (items: CalItem[]) => void, count?: Progress): Promise<CalItem[]> {
+export async function tvMonth(y: number, m: number, o: MonthOpts = {}): Promise<CalItem[]> {
   const mine = new Set([...mySeries(), ...watchlist().map((w) => w.id)]);
-  const urls = monthDays(y, m).flatMap((d) => [`https://api.tvmaze.com/schedule/web?date=${d}`, `https://api.tvmaze.com/schedule?country=US&date=${d}`]);
-  const got: MazeEp[][] = []; let done = 0, failed = 0; count?.(0, urls.length);
-  await mapLimit(urls, 3, async (u, i) => { got[i] = await json<MazeEp[]>(u).catch(() => { failed++; return []; }); count?.(++done, urls.length); part?.(fromMaze(got.flat(), mine)); });
-  if (failed === urls.length) throw new Error('TVmaze: nothing came back');
-  return fromMaze(got.flat(), mine);
+  const d = await mazeDays(monthDays(y, m), { live: o.live, count: o.count, part: (x) => o.part?.(fromMaze(x.eps.flat(), mine)) });
+  if (d.missing.length) o.lacks?.(d.why); return fromMaze(d.eps.flat(), mine);
 }
 
 /** Your own series, each looked up on the catalogue (four at a time), their episodes in the month. */
-export async function myTvMonth(y: number, m: number, part?: (items: CalItem[]) => void, count?: Progress): Promise<CalItem[]> {
-  const ids = mySeries().slice(0, 80); const out: CalItem[][] = []; let done = 0; count?.(0, ids.length);
-  await mapLimit(ids, 4, async (id, i) => { out[i] = await seriesMonth(id, y, m); count?.(++done, ids.length); part?.(out.flat()); });
-  return out.flat();
+export async function myTvMonth(y: number, m: number, o: MonthOpts = {}): Promise<CalItem[]> {
+  const ids = mySeries().slice(0, 80); const out: CalItem[][] = []; let done = 0; let bad = 0; let why: unknown; o.count?.(0, ids.length);
+  await mapLimit(ids, 4, async (id, i) => { if (o.live && !o.live()) return; try { out[i] = await seriesMonth(id, y, m); } catch (e) { bad++; why ??= e; } o.count?.(++done, ids.length); o.part?.(out.flat()); });
+  if (bad && bad === ids.length) throw why; if (bad) o.lacks?.(why); return out.flat();
 }
 
 /** One series' episodes in the month: the catalogue's list, or — when the catalogue has none for it — the schedule
  *  service's (looked up by its IMDb id), with yours as the mark. */
 async function seriesMonth(id: string, y: number, m: number): Promise<CalItem[]> {
-  const mm = await meta('series', id).catch(() => null);
+  let why: unknown; const mm = await meta('series', id, { keep: false }).catch((e) => { why = e; return null; });
   if (mm?.videos?.length) return fromSeries(mm, y, m);
   try {
     const show = await json<{ id: number; name: string; image?: { medium?: string } | null; network?: { name: string } | null; webChannel?: { name: string } | null }>(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(id)}`);
     const eps = await json<MazeEp[]>(`https://api.tvmaze.com/shows/${show.id}/episodes`);
     const { start, end } = monthSpan(y, m);
     return fromMaze(eps.filter((e) => { const at = Date.parse(e?.airstamp ?? ''); return at >= start && at <= end; }).map((e) => ({ ...e, show: { ...show, externals: { imdb: id } } })), new Set([id]));
-  } catch { return mm ? fromSeries(mm, y, m) : []; }
+  } catch (e) { if (mm) return fromSeries(mm, y, m); if ((e as Error)?.message === 'HTTP 404') return []; throw why ?? e; }
 }
 
 /** AniList's airing schedule over the month (up to fifteen pages of fifty), adult titles only when allowed. */
-export async function animeMonth(y: number, m: number): Promise<CalItem[]> {
-  const adult = !!getSettings().animeAdult; const k = `anime:${y}-${m}:${adult ? 1 : 0}`;
+export async function animeMonth(y: number, m: number, o: MonthOpts = {}): Promise<CalItem[]> {
+  const adult = !!getSettings().animeAdult; const k = `anime:${y}-${m}:${adult ? 1 : 0}`; const fit = (xs: al.AiringItem[]) => xs.filter((x) => adult || !x.media.isAdult);
+  const out = (xs: al.AiringItem[]) => fromAiring(xs.map((x) => ({ ...x, media: { ...x.media, cover: coverOf(x.media) } })), ((ids) => (id: number, st?: string) => isMyAnime(ids, id, st))(myAnimeIds()), (mm) => titleOf(mm as al.Anime));
   let items = kept<al.AiringItem[]>(k);
-  if (!items) { const { start, end } = monthSpan(y, m); items = keep(k, (await al.airing(Math.floor(start / 1000), Math.floor(end / 1000), undefined, adult, 15)).filter((x) => adult || !x.media.isAdult)); }
-  return fromAiring(items.map((x) => ({ ...x, media: { ...x.media, cover: coverOf(x.media) } })), ((ids) => (id: number, st?: string) => isMyAnime(ids, id, st))(myAnimeIds()), (mm) => titleOf(mm as al.Anime));
+  if (!items) { const { start, end } = monthSpan(y, m); items = keep(k, fit(await al.airing(Math.floor(start / 1000), Math.floor(end / 1000), { signal: o.signal, part: (xs: al.AiringItem[]) => o.part?.(out(fit(xs))) }, adult, 15))); }
+  return out(items);
 }
 
 export const DUB_FEED = 'https://raw.githubusercontent.com/RockinChaos/AniSchedule/master/raw/dub-schedule.json';
@@ -87,24 +89,26 @@ export const tmdbKey = (): string => (getSettings().pluginTmdbKey ?? '').trim();
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Your watchlist's films whose release date falls in the month, each looked up on the catalogue (four at a time). */
-export async function myMovieMonth(y: number, m: number): Promise<CalItem[]> {
+export async function myMovieMonth(y: number, m: number, o: MonthOpts = {}): Promise<CalItem[]> {
   // (A film saved with a year two or more back has nothing left to come out: not asked about.)
   const old = new Date().getFullYear() - 1;
   const ids = watchlist().filter((w) => w.type === 'movie' && /^tt\d+$/.test(w.id) && !(Number(String(w.year ?? '').slice(0, 4)) > 0 && Number(String(w.year).slice(0, 4)) < old)).map((w) => w.id).slice(0, 80);
-  const out = await mapLimit(ids, 4, (id) => meta('movie', id).then((mm) => fromMovieMeta(mm, y, m)).catch(() => [] as CalItem[]));
-  return out.flat();
+  let bad = 0; let why: unknown;
+  const out = await mapLimit(ids, 4, (id) => (o.live && !o.live() ? Promise.resolve([]) : meta('movie', id, { keep: false }).then((mm) => fromMovieMeta(mm, y, m)).catch((e) => { if ((e as Error)?.message !== 'not found') { bad++; why ??= e; } return [] as CalItem[]; })));
+  if (bad && bad === ids.length) throw why; if (bad) o.lacks?.(why); return out.flat();
 }
 
 /** The month's films: TMDB's releases (two pages of the month by popularity, and the upcoming list's in the month) when
  *  a key is set, with your own films; without a key, your own films only. */
-export async function movieMonth(y: number, m: number): Promise<CalItem[]> {
-  const key = tmdbKey(); const mine = myMovieMonth(y, m);
-  if (!key) return mine;
+export async function movieMonth(y: number, m: number, o: MonthOpts = {}): Promise<CalItem[]> {
+  const key = tmdbKey(); if (!key) return myMovieMonth(y, m, o);
+  const mine = myMovieMonth(y, m, o).catch((e) => { o.lacks?.(e); return [] as CalItem[]; });
   const first = `${y}-${pad(m + 1)}-01`; const last = `${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`;
   const k = encodeURIComponent(key);
   const disc = (page: number) => `${TMDB}/discover/movie?api_key=${k}&primary_release_date.gte=${first}&primary_release_date.lte=${last}&sort_by=popularity.desc&include_adult=false&with_runtime.gte=30&page=${page}`;
-  const pages = await Promise.all([disc(1), disc(2), `${TMDB}/movie/upcoming?api_key=${k}&page=1`].map((u) => json<{ results?: TmdbMovieRow[] }>(u).then((j) => j.results ?? [], () => null)));
-  if (pages.every((p) => p === null)) throw new Error('TMDB: nothing came back');
+  let why: unknown; const pages = await Promise.all([disc(1), disc(2), `${TMDB}/movie/upcoming?api_key=${k}&page=1`].map((u) => json<{ results?: TmdbMovieRow[] }>(u).then((j) => j.results ?? [], (e) => { why ??= e; return null; })));
+  if (pages.every((p) => p === null)) { const own = await mine; if (!own.length) throw why; o.lacks?.(why); return own; }
+  if (why !== undefined) o.lacks?.(why);
   return mergeMovies(await mine, fromTmdbMovies(pages.flatMap((p) => p ?? []), y, m));
 }
 

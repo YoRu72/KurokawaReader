@@ -96,7 +96,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   await p.evaluate(() => { globalThis.__ktPluginLimitMs = 4000; });
   await p.evaluate(() => { location.hash = '#/tv/movie/tt0000603'; }); await p.waitForSelector('.tv-movie', { timeout: 15000 });
   const t0 = Date.now();
-  await p.locator('.tv-movie .btn.text').first().click();
+  await p.click('.tv-more-btn'); await p.click('.th-choose');
   await p.waitForSelector('.torrent-list .result-row', { timeout: 20000 }).catch(() => undefined);
   const firstAt = Date.now() - t0;
   // (Each source is its own group, shown as it answers: the good plugin's rows come first, the hanging one's group stays
@@ -128,7 +128,7 @@ const enc = (text, pass) => { const salt = crypto.randomBytes(8); let d = Buffer
   // The «Ask for streams from» setting: «installed add-ons only» leaves the plugins out.
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings') || '{}'); s.pluginScope = 'addons'; localStorage.setItem('kt.settings', JSON.stringify(s)); });
   await p.reload(); await p.evaluate(() => { location.hash = '#/tv/movie/tt0000603'; }); await p.waitForSelector('.tv-movie');
-  const before = siteHits.length; await p.locator('.tv-movie .btn.text').first().click(); await p.waitForSelector('.torrent-list .empty, .torrent-list .result-row', { timeout: 15000 });
+  const before = siteHits.length; await p.click('.tv-more-btn'); await p.click('.th-choose'); await p.waitForSelector('.torrent-list .empty, .torrent-list .result-row', { timeout: 15000 });
   ok('«Installed add-ons only»: no plugin asked', siteHits.length === before && !(await p.$('.torrent-list .result-row')));
   await p.screenshot({ path: path.join(__dirname, 'shot-plugins.png') });
   console.log(errors.length ? 'page errors ' + JSON.stringify(errors) : '', fails ? `${fails} FAILED` : 'all passed');

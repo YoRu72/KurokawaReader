@@ -68,7 +68,7 @@ export function openPane(c: Ctx, close: () => void, kept: (family: string) => vo
 
   /* ---------- drawn ---------- */
   function draw(s: Subject | null, stay = false): void {
-    const x = s ? shownOf(s) : null; el.classList.toggle('empty', !x);
+    const x = s ? shownOf(s) : null; el.classList.toggle('no-font', !x);
     if (!x) { shownKey = ''; el.replaceChildren(...(s ? [] : [h('div', { class: 'fp-open-none' }, icon('type'), h('p', null, t('fpPickOne')))])); if (s) close(); return; }
     const top = x.id === shownKey ? el.querySelector('.fp-open-body')?.scrollTop ?? 0 : 0; if (x.id !== shownKey) { script = ''; letters = 0; } shownKey = x.id; void stay;
     const f = x.family; const use = f ? A.usesOf(f) : null; const line = lineFor(x.scripts, c.samples()); const main = x.lines.find((l) => !l.italic && l.weight >= 400) ?? x.lines[0]; const k = f ? kindOf(f, c.samples().on) : null;

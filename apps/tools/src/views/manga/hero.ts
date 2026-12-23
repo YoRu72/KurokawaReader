@@ -2,6 +2,7 @@
 // is, its synopsis, «Read» and «+ Library». It turns by itself, never while somebody is at it, and not where movement is
 // switched off; a swipe or a dot turns it too.
 import { getLang, localDigits, t } from '../../i18n';
+import { dotted } from '../../ui/cards';
 import { h, icon, onLongPress } from '../../ui/dom';
 import { continueReading } from '../../manga/library';
 import { readingLangs } from '../../manga/prefs';
@@ -24,7 +25,7 @@ export function mangaHero(): Hero {
     const s = h('div', { class: 'mgs-hero-slide', 'data-key': w.key }, backArt(w, 'mgs-hero-back'),
       h('div', { class: 'mgs-hero-in' },
         h('button', { type: 'button', class: 'mgs-hero-cover', 'aria-label': title, onclick: open }, coverArt(w)),
-        h('div', { class: 'mgs-hero-text' }, h('h2', { dir: 'auto' }, h('button', { type: 'button', onclick: open }, title)), h('p', { class: 'mgs-hero-facts' }, facts(kindOf(w), ...genresOf(w, 3), w.year && localDigits(String(w.year)))), syn ? h('p', { class: 'mgs-hero-syn', dir: 'auto', lang: syn.lang }, syn.text) : null),
+        h('div', { class: 'mgs-hero-text' }, h('h2', { dir: 'auto' }, h('button', { type: 'button', onclick: open }, title)), h('p', { class: 'mgs-hero-facts dots' }, ...dotted(facts(kindOf(w), ...genresOf(w, 3), w.year && localDigits(String(w.year))))), syn ? h('p', { class: 'mgs-hero-syn', dir: 'auto', lang: syn.lang }, syn.text) : null),
         h('div', { class: 'mgs-hero-btns' }, h('button', { type: 'button', class: 'mgs-pill main', onclick: () => (read ? void goOn(read) : open()) }, icon('book'), t('mgsRead')), libButton(w))));
     onLongPress(s, (e) => workMenu(w, e)); return s;
   }

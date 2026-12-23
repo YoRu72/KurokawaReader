@@ -119,7 +119,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: on the disk → Play`, r[10].acts[0] === 'play', r[10]);
     ok(`${name}: extras apart (1)`, /1/.test(digits(await p.$eval('.ep-extras summary', (e) => e.textContent).catch(() => ''))));
     const sum = digits(await p.$eval('.ep-summary', (e) => e.textContent));
-    ok(`${name}: header count 4 of 12 · 3 coming · 5 missing`, /4\D+12/.test(sum) && /\b3\b/.test(sum) && /\b5\b/.test(sum), sum);
+    ok(`${name}: the list's count 4 of 12 · 3 coming`, /4\D+12/.test(sum) && /\b3\b/.test(sum), sum);
     // (Pictures: the host's, the streaming one only by its number, a local frame, the number tile; lazy — scrolled in.)
     for (const n of [1, 4, 5, 10]) { await p.$eval(`.ep-row[data-ep="${n}"]`, (e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200); }
     await settle(p, () => !!document.querySelector('.ep-row[data-ep="10"] .ep-pic img'), 4000);
@@ -133,11 +133,12 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: nothing wider than the screen`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `list-${name}`);
     // Filters.
-    await p.click('.ep-filters .chip >> nth=2'); const miss = (await rows(p)).map((x) => x.n);
+    const showOnly = async (v) => { await p.click('.ep-filter-btn'); await p.click(`.ep-filter-sheet [data-act="show"] [data-v="${v}"]`); await p.keyboard.press('Escape'); await settle(p, () => !document.querySelector('.ep-filter-sheet'), 3000); };
+    await showOnly('missing'); const miss = (await rows(p)).map((x) => x.n);
     ok(`${name}: «Missing» → 5, 8, 9, 11, 12`, JSON.stringify(miss) === '[5,8,9,11,12]', miss);
-    await p.click('.ep-filters .chip >> nth=1'); const have = (await rows(p)).map((x) => x.n);
+    await showOnly('have'); const have = (await rows(p)).map((x) => x.n);
     ok(`${name}: «Downloaded» → 1, 2, 7, 10`, JSON.stringify(have) === '[1,2,7,10]', have);
-    await p.click('.ep-filters .chip >> nth=0');
+    await showOnly('all');
     // The row's menu.
     await p.click('.ep-row[data-ep="7"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu .dest-row');
     const acts = await p.$$eval('.ep-menu .dest-row', (e) => e.map((x) => x.dataset.act));
@@ -147,10 +148,10 @@ const MOD = `export default { async test() { return true; }, async single() { re
     // The episode downloads menu (the old loose buttons gone): the season's 5 missing, no «only unwatched» (the same
     // five), «Choose episodes…» → the adding sheet: the next to watch that is not here (5), a range from it to the last (12),
     // the unwatched, all; what is here or coming never counted.)
-    ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.anime-episodes .ep-dl-menu')).length === 1);
+    ok(`${name}: the old loose buttons gone, one «Download» menu button`, !(await p.$('.ep-main-actions, .ep-get-missing, .ep-season-dl')) && (await p.$$('.tv-actions .ep-dl-menu')).length === 1);
     await p.click('.ep-dl-menu'); await p.waitForSelector('.ep-menu-dl .dest-row');
     const mrows = await p.$$eval('.ep-menu-dl .menu-card > :is(button, label)', (r) => r.map((x) => x.className + ' ' + x.innerText.replace(/\s+/g, ' ')));
-    ok(`${name}: menu — the season (5), choose; no unwatched row (the same), no switch (finished)`, mrows.length === 2 && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
+    ok(`${name}: menu — the season (5), choose, a whole release; no unwatched row (the same), no switch (finished)`, mrows.length === 3 && /ep-menu-release/.test(mrows[2]) && /ep-menu-season/.test(mrows[0]) && /5/.test(digits(mrows[0])) && /ep-menu-choose/.test(mrows[1]), mrows);
     await p.click('.ep-menu-choose'); await p.waitForSelector('.sheet.stg-add .stg-opt[data-kind=part]'); await p.click('.stg-add .stg-opt[data-kind=part]');
     const nums = await p.$$eval('.stg-add .stg-nums input', (e) => e.filter((x) => x.offsetParent).map((x) => x.value)).then((x) => x.map((y) => Number(digits(y))));
     const adds = await p.$$eval('.stg-add .stg-opt', (e) => e.map((x) => [x.dataset.kind, x.querySelector('.c').textContent])).then((x) => x.map(([k, c]) => `${k} ${/\d+/.exec(digits(c))?.[0]}`));
@@ -158,7 +159,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
     ok(`${name}: «Choose episodes…» → episode 5, or 5 to 12, only what is not here counted (5)`, JSON.stringify(nums) === '[5,12]' && JSON.stringify(adds) === '["one 1","part 5","new 5","all 5"]', { nums, adds });
     if (name === 'phone412' || name === 'pc') {
       // The batch picker: only the missing episodes ticked, the rest said. (The stand-in source installed as a user would.)
-      await p.click('.anime-episodes .card-head .btn.tonal'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' ' + await p.evaluate(() => document.querySelector('.sheet')?.textContent?.slice(0, 400))); });
+      await p.click('.ep-dl-menu'); await p.click('.ep-menu-release'); await p.waitForSelector('.sheet .result-row', { timeout: 20000 }).catch(async (e) => { throw new Error(e.message + ' ' + await p.evaluate(() => document.querySelector('.sheet')?.textContent?.slice(0, 400))); });
       await p.click('.sheet .result-row'); await p.waitForSelector('.pick-files .pick-row', { timeout: 10000 });
       const picked = await p.$$eval('.pick-files .pick-row', (e) => e.filter((x) => x.querySelector('input').checked).map((x) => x.querySelector('.pick-name').textContent));
       const said = digits(await p.$eval('.pick-files .pick-skipped', (e) => e.textContent).catch(() => ''));
@@ -182,7 +183,7 @@ const MOD = `export default { async test() { return true; }, async single() { re
       ok(`${name}: then «4 % · 12 MB of 280 MB»`, await settle(p, () => /4/.test(document.querySelector('.dl-float .dlf-pct')?.textContent ?? '') && /280/.test(document.querySelector('.dl-float .dlf-pct')?.textContent ?? '')));
     }
     if (name === 'pc') {
-      await p.click('.ep-filters .icon-btn'); await p.waitForSelector('.ep-list.ep-grid');
+      await p.click('.ep-filter-btn'); await p.click('.ep-filter-sheet .ep-grid-sw'); await p.keyboard.press('Escape'); await p.waitForSelector('.ep-list.ep-grid');
       ok('pc: grid view, remembered', await p.evaluate(() => localStorage.getItem('kt.anime.epGrid') === '1'));
       await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, 'grid-pc');
       await settle(p, () => [...document.querySelectorAll('.ep-row[data-ep="5"] .ep-actions > .icon-btn')].filter((b) => b.offsetParent).length >= 3, 5000);

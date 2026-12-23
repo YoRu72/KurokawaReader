@@ -31,7 +31,6 @@ async function openPage(br, o) {
   await ctx.addInitScript(NOTE); p.dialogs = 0; p.on('dialog', (d) => { p.dialogs++; void d.dismiss(); });
   return { ctx, p };
 }
-const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-tools .btn')].filter((b) => b.offsetParent); const w = bs.map((b) => Math.round(b.getBoundingClientRect().width)); const h = bs.map((b) => Math.round(b.getBoundingClientRect().height)); const r = bs.map((b) => b.getBoundingClientRect()); const touching = r.some((a, i) => r.some((c, j) => j > i && Math.abs(a.top - c.top) < 4 && (Math.abs(a.right - c.left) < 6 || Math.abs(c.right - a.left) < 6))); return { n: bs.length, w, h, touching, oneLine: r.every((a) => Math.abs(a.top - r[0].top) < 2) }; })()`;
 
 (async () => {
   const web = F.serve(); const base = `http://127.0.0.1:${web.address().port}/`; const br = await chromium.launch();
@@ -41,18 +40,19 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
       await p.addInitScript(() => localStorage.setItem('kt.tv.seen', JSON.stringify({ 'tt3000001:1:1': Date.now() - 9e6, 'tt3000001:1:2': Date.now() - 8e6, 'tt3000001:1:3': Date.now() - 7e6 })));
       await p.goto(`${base}#/tv/series/tt3000001`); await p.waitForSelector('.tv-entry .ep-row'); await p.waitForTimeout(500);
       const chip = await p.$eval('.p14-rating', (e) => e.textContent.trim()).catch(() => '');
-      ok(`${tag}: one neutral rating chip «${lang === 'ar' ? 'التقييم' : 'Rating'} 7.4»`, chip === (lang === 'ar' ? 'التقييم 7.4' : 'Rating 7.4') && (await p.$$('.p14-rating')).length === 1, chip);
+      ok(`${tag}: one rating, a star and 7.4, among the facts`, chip === '7.4' && (await p.$$('.p14-rating')).length === 1, chip);
       ok(`${tag}: no other site's name or mark on the page`, !(await p.evaluate(() => /imdb|rotten|metacritic|tmdb|anilist/i.test(document.body.innerText + [...document.querySelectorAll('[aria-label],[title]')].map((e) => e.getAttribute('aria-label') + e.title).join(' ')))));
       ok(`${tag}: the advisory line is plain text`, await p.$eval('.p14-advisory', (e) => /TV-14/.test(e.textContent)).catch(() => false));
       ok(`${tag}: each episode with a rating shows it small`, (await p.$$eval('.ep-row .ep-rate', (e) => e.length)) >= 4);
-      const eq = await p.evaluate(equalWidths);
-      // (Three tools — rating grid, random episode, AI «Find an episode» — in one row of equal columns at every width: none left alone on a line.)
-      ok(`${tag}: the tools row: three buttons of equal width on one line, ${min}px tall at least, not touching`, eq.n === 3 && Math.max(...eq.w) - Math.min(...eq.w) <= 1 && eq.oneLine && eq.h.every((x) => x >= min) && !eq.touching, eq);
+      // (The tools — rating grid, random episode, AI «Find an episode» — rows of the list's one choices sheet.)
+      await p.click('.ep-filter-btn'); await p.waitForSelector('.ep-filter-sheet .p14-grid-btn'); await p.waitForTimeout(300);
+      const eq = await p.$$eval('.ep-filter-sheet :is(.p14-grid-btn, .p14-random, .p14-ai)', (b) => b.map((x) => x.getBoundingClientRect().height));
+      ok(`${tag}: the list's choices hold the three tools, ${min}px tall at least`, eq.length === 3 && eq.every((h) => h >= min - 0.5), eq);
+      await shot(p, `choices-${vp.pc ? 'pc' : vp.n}-${lang}`); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
       ok(`${tag}: no horizontal overflow`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-      if (SHOTS) await p.$eval('.p14-tools', (e) => e.scrollIntoView({ block: 'center' }));
       await shot(p, `title-${vp.pc ? 'pc' : vp.n}-${lang}`);
       // the rating grid
-      await p.click('.p14-grid-btn'); await p.waitForSelector('.p14-grid-sheet');
+      await p.click('.ep-filter-btn'); await p.click('.p14-grid-btn'); await p.waitForSelector('.p14-grid-sheet');
       const cells = await p.$$eval('.p14-grid-sheet .p14-cell:not(.none)', (c) => c.map((x) => ({ t: x.textContent.trim(), bg: getComputedStyle(x).backgroundColor, cls: x.className })));
       ok(`${tag}: the grid holds the 7 rated episodes, one decimal each`, cells.length === 7 && cells.every((c) => /^\d\.\d$/.test(c.t.replace(/[٠-٩]/g, '0'))), cells.length);
       ok(`${tag}: the grid's colours are cool (no yellow, amber or orange)`, cells.every((c) => !warm(c.bg)), cells.map((c) => c.bg));
@@ -60,9 +60,10 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
       await surface(p, tag, '.p14-grid-sheet', 'the rating grid'); await shot(p, `grid-${vp.pc ? 'pc' : vp.n}-${lang}`);
       await p.keyboard.press('Escape'); await p.waitForTimeout(500); if (await p.$('.p14-grid-sheet')) await p.click('.p14-grid-sheet .sheet-head .icon-btn'); await p.waitForTimeout(400);
       // the random episode: unwatched first (1.1-1.3 are seen)
-      const got = []; for (let i = 0; i < 4; i++) { await p.click('.p14-random'); await p.waitForSelector('.ep-sheet', { timeout: 4000 }).catch(() => undefined); got.push(await p.evaluate(() => /S(\d+)E(\d+)/.exec(document.querySelector('.ep-sheet .sheet-head h3')?.textContent.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)) ?? '')?.slice(1, 3).join(':'))); await p.keyboard.press('Escape'); await p.waitForTimeout(450); if (await p.$('.ep-sheet')) await p.click('.ep-sheet .sheet-head .icon-btn'); await p.waitForTimeout(350); }
+      const got = []; for (let i = 0; i < 4; i++) { await p.click('.ep-filter-btn'); await p.click('.p14-random'); await p.waitForSelector('.ep-sheet', { timeout: 4000 }).catch(() => undefined); got.push(await p.evaluate(() => /S(\d+) ?E(\d+)/.exec(document.querySelector('.ep-sheet .sheet-head h3')?.textContent.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)) ?? '')?.slice(1, 3).join(':'))); await p.keyboard.press('Escape'); await p.waitForTimeout(450); if (await p.$('.ep-sheet')) await p.click('.ep-sheet .sheet-head .icon-btn'); await p.waitForTimeout(350); }
       ok(`${tag}: the random episode is an unwatched aired one (never 1.1-1.3, never the unaired 2.3, never a special)`, got.every((k) => ['1:4', '2:1', '2:2'].includes(k)), got);
       // the alert switch
+      await p.click('.tv-more-btn'); await p.waitForSelector('.tv-more-menu .p14-alert'); await p.waitForTimeout(300);
       const sw = p.locator('.p14-alert input'); ok(`${tag}: the alert switch is a switch, off at first`, (await sw.getAttribute('role')) === 'switch' && !(await sw.isChecked()));
       ok(`${tag}: its row is ${min}px tall at least`, await p.$eval('.p14-alert', (e, m) => e.getBoundingClientRect().height >= m, min));
       await sw.click(); await p.waitForTimeout(600);
@@ -70,7 +71,7 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
       ok(`${tag}: turning it on keeps the aired episodes and asks the permission once`, st.a.length === 1 && st.a[0].id === 'tt3000001' && st.a[0].known.length === 6 && st.asked === 1, st);
       ok(`${tag}: the alert keeps the title's picture and page`, st.a[0]?.poster === 'https://img.example/poster/1.png' && /#\/tv\/series\/tt3000001/.test(st.a[0]?.open ?? ''), st.a[0]);
       // what it tells: two switches under it, both on; the last one on cannot be turned off
-      await p.waitForSelector('.alert-kinds input'); const kinds = p.locator('.alert-kinds input');
+      await p.waitForSelector('.alert-kinds input'); const kinds = p.locator('.alert-kinds > .switch-row input');
       ok(`${tag}: under it, «every new episode» and «a new season» switches, both on, ${min}px tall`, (await kinds.count()) === 2 && (await kinds.nth(0).isChecked()) && (await kinds.nth(1).isChecked()) && (await p.$$eval('.alert-kinds .switch-row', (r, m) => r.every((x) => x.getBoundingClientRect().height >= m), min)) && (await kinds.nth(0).getAttribute('role')) === 'switch');
       await shot(p, `alerts-${vp.pc ? 'pc' : vp.n}-${lang}`);
       await kinds.nth(0).click(); await p.waitForTimeout(200);
@@ -81,9 +82,9 @@ const equalWidths = `(() => { const bs = [...document.querySelectorAll('.p14-too
       // settings → notifications → the test notice
       await p.goto(`${base}#/settings/notifications`); await p.waitForSelector('#notifications .notify-test'); await p.waitForTimeout(500);
       ok(`${tag}: Settings → Notifications has «Send a test notification», ${min}px tall`, await p.$eval('#notifications .notify-test', (b, m) => b.getBoundingClientRect().height >= m - 8, min));
-      await p.click('#notifications .notify-test'); await p.waitForTimeout(700);
+      await p.click('#notifications .notify-test'); await p.waitForFunction(() => window.__notes.length > 0, null, { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(700);
       const notes = await p.evaluate(() => window.__notes);
-      ok(`${tag}: the test shows one notification (system) and the in-app message`, notes.length === 1 && notes[0].t.length > 3 && (await p.$$('.toast')).length >= 1, notes);
+      ok(`${tag}: the test shows one notification of the system`, notes.length === 1 && notes[0].t.length > 3, notes);
       await shot(p, `notify-${vp.pc ? 'pc' : vp.n}-${lang}`);
       // the list of alerts (its badge cleared by opening it) and Discord / Telegram
       await p.evaluate(() => { localStorage.setItem('kt.tv.alerts', JSON.stringify([{ id: 'tt3000001', kind: 'tv', name: 'Glass Harbour', known: ['1:1'], poster: 'https://img.example/poster/1.png', open: '#/tv/series/tt3000001', episodes: true, seasons: true }, { id: '900001', kind: 'anime', name: 'Paper Comets', known: null, episodes: false, seasons: true }])); localStorage.setItem('kt.tv.alertsUnseen', JSON.stringify(['tt3000001'])); });

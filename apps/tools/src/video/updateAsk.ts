@@ -4,7 +4,8 @@ import { t } from '../i18n';
 import { toast } from '../ui/dom';
 import { updateVideo } from './ytdlp';
 
-export async function updateAndSay(): Promise<string | null> {
+/** `changed`: pressed beside a failure that says the site changed. */
+export async function updateAndSay(changed = false): Promise<string | null> {
   toast(t('videoGetting'));
-  try { const v = await updateVideo(); toast(t('videoUpdated', { v: v ?? '' })); return v; } catch (e) { toast(t('videoUpdateFailed', { why: String((e as Error)?.message ?? e) }), 'error'); throw e; }
+  try { const v = await updateVideo(changed); toast(t('videoUpdated', { v: v ?? '' })); return v; } catch (e) { toast(t('videoUpdateFailed', { why: String((e as Error)?.message ?? e) }), 'error'); throw e; }
 }

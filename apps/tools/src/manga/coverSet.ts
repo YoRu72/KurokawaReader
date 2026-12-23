@@ -7,9 +7,11 @@ import { db } from '../db';
 import type { Feed } from './chapterFeed';
 import type { Progress, SourceMemory } from './coverSources';
 import type { EngineSource, MangaEngine } from './engine';
-import { langTag, UNKNOWN } from './lang';
+import { langMatch, langTag, UNKNOWN } from './lang';
 import { mbImages, mbOf } from './mangabaka';
 import { mdCovers, type MdCover } from './mangadex';
+import type { MoreCover } from './moreTie';
+import { moreCovers } from './moreVoices';
 import type { EditionId, Lang, Work } from './types';
 
 export type CoverKind = 'volume' | 'back' | 'chapter' | 'other';
@@ -17,7 +19,7 @@ export type CoverRating = 'safe' | 'suggestive' | 'erotica' | 'explicit';
 /** One picture as one of the askers gives it. `small` fills a card, `big` a screen, `full` is what is saved. */
 export interface RawCover {
   /** 'md', 'mb', 'al', 'mu', 'kt', 'mal', 'work' (the picture the work already shows), 'kept' (the chosen one, when nobody
-   *  gives it any more), or a source's id. */
+   *  gives it any more), or a source's id, or a database's of moreVoices.ts. */
   from: string;
   /** Who that is, where a reader has to be told (an extension's name). */
   by?: string;
@@ -68,10 +70,11 @@ export interface CoverSet { covers: Cover[]; kinds: { kind: CoverKind; n: number
 /** How many of the 64 bits differ. Measured on 1,800 pairs of real covers: the same picture 0–4, another edition's in the
  *  same place 14 and more; two volumes of one series can come as near as 0, so only covers of one place are compared
  *  this freely. */
-export function hashFar(a: string, b: string): number {
-  let n = 0; for (let i = 0; i < 16; i++) { let x = (parseInt(a[i] ?? '0', 16) ^ parseInt(b[i] ?? '0', 16)) & 15; while (x) { n += x & 1; x >>= 1; } }
-  return n;
-}
+export function hashFar(a: string, b: string): number { const [x0, x1] = halves(a), [y0, y1] = halves(b); return bits(x0 ^ y0) + bits(x1 ^ y1); }
+/** (A long series has two thousand covers, and every extension's is held against all of them at each answer.) */
+const read = new Map<string, readonly [number, number]>();
+function halves(h: string): readonly [number, number] { let v = read.get(h); if (!v) { if (read.size > 20_000) read.clear(); read.set(h, (v = [parseInt(h.slice(0, 8), 16) | 0, parseInt(h.slice(8, 16), 16) | 0])); } return v; }
+function bits(x: number): number { let v = x - ((x >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24; }
 const SAME_PLACE = 10; const ANYWHERE = 2;
 /** The difference hash of a picture's pixels (RGBA), made the way MangaBaka makes its own — grey, down to 9 × 8 by the
  *  Lanczos filter of the Pillow library —, because a plain average ends 5 to 14 bits away from it. */
@@ -120,6 +123,8 @@ export function fromMangaBaka(rows: readonly MbRow[]): RawCover[] {
   });
 }
 
+export const fromMore = (rows: readonly MoreCover[]): RawCover[] => rows.map((r) => ({ from: r.from, by: r.by, id: r.full, kind: 'volume', volume: r.volume, lang: langTag(r.lang), small: r.small, big: r.big, full: r.full, ...(r.adult ? { rating: 'erotica' as const } : {}) }));
+
 /* ---------- one set ---------- */
 /** The stricter of what two askers say of one picture. */
 const STRICT: CoverRating[] = ['safe', 'suggestive', 'erotica', 'explicit'];
@@ -134,7 +139,7 @@ const SIGNED = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/i\/c\/(-?\d+)\/\d+\/([
 /** An address without the size asked for: the same for every size of one picture, also where an extension shows a
  *  catalogue's. (AniList has its sizes in folders.) */
 const picture = (raw: string): string => { const u = unsigned(raw)?.url ?? raw, h = hostOf(u); return /(?:^|\.)mangabaka\.(?:dev|org)$/.test(h) ? u.slice(u.lastIndexOf('/') + 1) : /(?:^|\.)anilist\.co$/.test(h) ? u.replace(/\/(?:small|medium|large)\/([^/]+)$/, '/$1') : u.replace(/\.(?:256|512)\.jpg$/, ''); };
-const hostOf = (u: string): string => { try { return new URL(u).hostname; } catch { return ''; } };
+const hostOf = (u: string): string => /^https?:\/\/([^/:?#]+)/i.exec(u)?.[1].toLowerCase() ?? '';
 /** A picture's number: its address without the size; an extension's (its address is the engine's, new every session) by the
  *  extension and the entry it came from. */
 const CATALOGUE = /^(?:md|mb|al|mu|kt|mal|work|kept)$/;
@@ -198,16 +203,17 @@ export function coverSet(raws: readonly RawCover[], o: SetOpts = {}): CoverSet {
   // (Those that show one picture and say nothing of it: AniList's, an extension's. Usually it is the first volume's. A work
   // of one volume has one drawing in ten sizes and crops, so there they are compared as freely as covers of one place. With
   // more volumes the next one can look as near, and so can the next chapter: there only what is hardly different is one.)
-  const free = o.single && !raws.some((r) => r.volume !== undefined) ? SAME_PLACE : ANYWHERE; const pics = new Map<string, Cover>(); for (const c of out) for (const r of c.copies) pics.set(picture(r.full), c);
+  const free = o.single && !raws.some((r) => r.volume !== undefined) ? SAME_PLACE : ANYWHERE; const pics = new Map<string, Cover>(), named = new Map<string, Cover>(); for (const c of out) { for (const r of c.copies) pics.set(picture(r.full), c); for (const i of c.ids) if (!named.has(i)) named.set(i, c); }
+  const seen: [number, number, Cover][] = []; const saw = (c: Cover, r: RawCover): void => { if (r.hash) seen.push([...halves(r.hash), c]); }; for (const c of out) for (const r of c.copies) saw(c, r);
   const like = (r: RawCover): Cover | undefined => {
-    let best: Cover | undefined; let far = 65; if (!r.hash) return undefined;
-    for (const c of out) { const most = c.parts && r.part !== undefined && !c.parts.includes(r.part) ? ANYWHERE : free; for (const x of c.copies) if (x.hash) { const d = hashFar(x.hash, r.hash); if (d <= most && d < far) { far = d; best = c; } } } return best;
+    let best: Cover | undefined; let far = 65; if (!r.hash) return undefined; const [p, q] = halves(r.hash);
+    for (const [x, y, c] of seen) { const d = bits(x ^ p) + bits(y ^ q); if (d < far && d <= (c.parts && r.part !== undefined && !c.parts.includes(r.part) ? ANYWHERE : free)) { far = d; best = c; } } return best;
   };
   const mine = new Set<Cover>();
   const put = (r: RawCover): void => {
-    const pic = picture(r.full), id = idOf(r); let c = out.find((x) => x.ids.includes(id)) ?? pics.get(pic) ?? like(r);
-    if (!c) { c = add(r); mine.add(c); if (r.lang !== UNKNOWN) c.langs = [r.lang]; if (r.part !== undefined) c.parts = [r.part]; pics.set(pic, c); return; }
-    join(c, r, false); pics.set(pic, c); if (!mine.has(c)) return;
+    const pic = picture(r.full), id = idOf(r); let c = named.get(id) ?? pics.get(pic) ?? like(r);
+    if (!c) { c = add(r); named.set(id, c); saw(c, r); mine.add(c); if (r.lang !== UNKNOWN) c.langs = [r.lang]; if (r.part !== undefined) c.parts = [r.part]; pics.set(pic, c); return; }
+    join(c, r, false); pics.set(pic, c); named.set(id, c); saw(c, r); if (!mine.has(c)) return;
     // (All of them only show it: the best copy is drawn, what the entries say of themselves is gathered.)
     if (r.lang !== UNKNOWN && !c.langs?.includes(r.lang)) { c.langs = [...(c.langs ?? []), r.lang]; c.lang = c.langs[0]; }
     if (c.parts && r.part !== undefined) { if (!c.parts.includes(r.part)) c.parts = [...c.parts, r.part].sort((x, y) => x - y); } else if (r.from !== 'kept') delete c.parts;
@@ -220,7 +226,7 @@ export function coverSet(raws: readonly RawCover[], o: SetOpts = {}): CoverSet {
   if (o.allow) out = out.filter((c) => !c.rating || o.allow!(c.rating));
   const rank = langRank(out, o.langs ?? []);
   // (Without a volume: the catalogues' own picture of the work first, then by language, part and extension; a banner last.)
-  const first = (c: Cover): number => (c.volume !== undefined || !mine.has(c) ? 1 : c.wide || (c.w && c.h && c.w > c.h * 1.1) ? 3 : c.all.some((f) => CATALOGUE.test(f) && f !== 'kept') ? 0 : 1);
+  const first = (c: Cover): number => (c.volume !== undefined ? 1 : c.wide || (c.w && c.h && c.w > c.h * 1.1) ? 3 : !mine.has(c) ? 1 : c.all.some((f) => CATALOGUE.test(f) && f !== 'kept') ? 0 : 1);
   out.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || cmp(volumeOrder(a.volume), volumeOrder(b.volume)) || (a.volume ?? '').localeCompare(b.volume ?? '') || first(a) - first(b) || (a.late ?? 0) - (b.late ?? 0) || rank(a.lang) - rank(b.lang) || a.lang.localeCompare(b.lang)
     || (mine.has(a) && mine.has(b) ? (a.parts?.[0] ?? 0) - (b.parts?.[0] ?? 0) || (a.by ?? '').localeCompare(b.by ?? '') : 0));
   return { covers: out, kinds: KINDS.map((kind) => ({ kind, n: out.filter((c) => c.kind === kind).length })).filter((k) => k.n) };
@@ -297,12 +303,14 @@ export interface CoverLoad {
 export function loadCovers(w: Work, on: (a: CoverAsk) => void, o: LoadOpts = {}): CoverLoad {
   const now = o.now ?? Date.now(); const parts = new Map<string, RawCover[]>(); const failed = new Set<string>(); let open = 1; let saved: Saved = { v: V, parts: {} }; const seen = new Map<string, { hash: string; w?: number; h?: number }>(); let more: Progress | undefined, late = 0, chosen: SetOpts['chosen'], src: ReturnType<typeof import('./coverSources').askSources> | undefined;
   const stop = o.signal ?? new AbortController().signal; const live = (): boolean => !stop.aborted; const single = oneVolume(w);
-  const ORDER = ['work', 'md', 'mb', 'al', 'kt', 'mu', 'mal']; const rank = (k: string): number => { const i = ORDER.indexOf(k); return i === 0 ? 99 : i < 0 ? 50 : i; };
+  const ORDER = ['work', 'md', 'mb', 'al', 'kt', 'mu', 'mal', 'more']; const rank = (k: string): number => { const i = ORDER.indexOf(k); return i === 0 ? 99 : i < 0 ? 50 : i; };
   const looks = (r: RawCover): RawCover => { const x = seen.get(r.full); return !x || r.hash ? r : { ...r, hash: x.hash, ...(x.w && !r.w ? { w: x.w, h: x.h } : {}) }; };
   const raws = (): RawCover[] => [...parts.entries()].sort(([a], [b]) => rank(a) - rank(b) || (rank(a) === 50 ? (a < b ? -1 : 1) : 0)).flatMap(([, r]) => r).map(looks);
   let later: ReturnType<typeof setTimeout> | undefined; const tell = (): void => { clearTimeout(later); later = undefined; if (live()) on({ set: coverSet(raws(), { ...o, single, chosen: chosen && (looks(chosen) as typeof chosen) }), busy: open > 0, failed: [...failed], ...(more ? { more } : {}) }); };
-  // (A dozen extensions answer in one moment: drawn together.)
-  const soonTell = (): void => { later ??= setTimeout(tell, 60); };
+  // (A dozen extensions answer in one moment: drawn together. Those found by name come for a minute: a few times a second.)
+  const soonTell = (): void => { later ??= setTimeout(tell, open > 0 ? 60 : 300); };
+  /** (Nobody is asked any more: what waits to be told is told.) */
+  const last = (): void => { if (later) tell(); };
   let writing: ReturnType<typeof setTimeout> | undefined; const keep = (): void => { clearTimeout(writing); writing = undefined; void db.setMeta(dbKey(w.key), saved).catch(() => undefined); };
   const part = async (key: string, ask: () => Promise<RawCover[]>): Promise<void> => {
     const old = saved.parts[key]; if (old) parts.set(key, old.raws);
@@ -319,7 +327,7 @@ export function loadCovers(w: Work, on: (a: CoverAsk) => void, o: LoadOpts = {})
         work: w, engine: eng, memory: (saved.src ??= S.newMemory()), signal: stop, now, tap: o.tap, again: o.again, atOnce: o.atOnce, only: o.sources, feed: o.feed,
         got: (key, r, after) => { parts.set(`src:${key}`, [after ? { ...r, late: ++late } : r]); soonTell(); }, failed: () => { failed.add('src'); }, kept: () => { writing ??= setTimeout(keep, 400); }, on: (p) => { more = p.of || p.rest ? p : undefined; soonTell(); }, settled: settle,
       });
-      const flush = (): void => { if (writing) keep(); }; stop.addEventListener('abort', flush, { once: true }); others = src.done.catch(() => { failed.add('src'); }).then(() => { flush(); settle(); }); await first;
+      const flush = (): void => { if (writing) keep(); }; stop.addEventListener('abort', flush, { once: true }); others = src.done.catch(() => { failed.add('src'); }).then(() => { flush(); settle(); last(); }); await first;
     } catch { if (live()) failed.add('src'); } finally { settle(); }
   };
   const own = (u: string): RawCover[] => [{ from: 'work', kind: 'other', lang: UNKNOWN, small: u, big: u, full: u }];
@@ -335,10 +343,13 @@ export function loadCovers(w: Work, on: (a: CoverAsk) => void, o: LoadOpts = {})
       ...(w.ids.mb || w.ids.al ? [part('mb', async () => { const id = w.ids.mb ?? (await mbOf(w, net))?.ids.mb; return id ? fromMangaBaka(await mbImages(id, net)) : []; })] : []),
       ...(w.ids.al ? [part('al', () => anilistCover(w.ids.al!))] : []), ...coverAskers(w).map(([key, ask]) => part(key, () => ask(net))), sources(),
     ];
-    open--; tell(); await Promise.all(jobs); tell();
+    open--; tell(); await Promise.all(jobs);
+    // (Then the volumes that neither has in the language it was made in. What the databases say is kept by themselves, not
+    // here: one may be switched off tomorrow. That one is away is nothing to tell, they only add.)
+    const has = new Set([...(parts.get('md') ?? []), ...(parts.get('mb') ?? [])].filter((r) => r.kind === 'volume' && !!r.volume && !!w.origin && langMatch(r.lang, w.origin) > 0).map((r) => r.volume!)); if (live()) { open++; const got = await moreCovers(w, has, net).catch(() => []); open--; if (got.length) parts.set('more', fromMore(got)); } tell();
   })();
   let soon = 0; let news = false;
-  return { done, all: done.then(() => others), rest: () => { void src?.rest(); }, learn: (c, hash, wide, high) => {
+  return { done, all: done.then(() => others), rest: () => { void src?.rest().then(last); }, learn: (c, hash, wide, high) => {
     if (seen.has(c.full)) return; seen.set(c.full, { hash, ...(wide && high && !CATALOGUE.test(c.from) ? { w: wide, h: high } : {}) });
     // (Kept with the answer, so the next visit begins with what was learnt. Told together: a screen full of covers learns
     // a dozen at once.)

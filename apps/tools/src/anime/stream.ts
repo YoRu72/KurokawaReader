@@ -5,7 +5,7 @@
 // headers) or downloaded with yt-dlp.
 import { providers, load, type ProviderEntry, type SeanimeClass } from './providers';
 import { similar } from './anitomy';
-import { titlesOf, type Anime } from '../anilist';
+import { titlesOf, scaled, type Anime } from '../anilist';
 import { ktPlugin } from '../native';
 
 export interface StreamHit { id: string; title: string; url: string; subOrDub: 'sub' | 'dub' | 'both' }
@@ -18,10 +18,10 @@ export async function streamProviders(): Promise<ProviderEntry[]> { return (awai
 const insts = new Map<string, Inst>();
 async function inst(p: ProviderEntry): Promise<Inst> {
   let i = insts.get(p.id); if (i) return i;
-  const cls = await load(p); if (!(cls as SeanimeClass).__seanime) throw new Error(`${p.name}: not a streaming extension`);
+  const cls = await timeout(load(p), 20000, p.name); if (!(cls as SeanimeClass).__seanime) throw new Error(`${p.name}: not a streaming extension`);
   i = new (cls as SeanimeClass)(); insts.set(p.id, i); return i;
 }
-const timeout = <T>(x: Promise<T>, ms: number, what: string): Promise<T> => Promise.race([x, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: timed out`)), ms))]);
+const timeout = <T>(x: Promise<T>, ms: number, what: string): Promise<T> => Promise.race([x, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: timed out`)), scaled(ms)))]);
 export async function settingsOf(p: ProviderEntry): Promise<{ episodeServers: string[]; supportsDub: boolean }> { const s = (await inst(p)).getSettings?.() ?? {}; return { episodeServers: s.episodeServers ?? [], supportsDub: !!s.supportsDub }; }
 
 const mediaOf = (a: Anime) => ({ id: a.id, idMal: a.idMal, status: a.status, format: a.format, englishTitle: a.titleEnglish, romajiTitle: a.titleRomaji, episodeCount: a.episodes ?? -1, absoluteSeasonOffset: 0, synonyms: a.synonyms ?? [], isAdult: a.isAdult, startDate: a.startDate });

@@ -76,12 +76,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const total = async () => digits(await p.textContent('.sp-sheet .sp-total'));
     const goState = () => p.$eval('.sp-sheet .sp-go', (b) => ({ off: b.disabled, text: b.textContent }));
     const ticks = () => p.$$eval('.sp-sheet .sp-ep', (els) => els.map((e) => ({ ep: e.dataset.ep, file: e.dataset.file, on: e.querySelector('.sp-tick')?.getAttribute('aria-checked') === 'true', off: e.classList.contains('off') })));
-    const openSheet = async () => { await p.click('.anime-episodes .sp-season-btn'); return settle(() => !!document.querySelector('.sp-sheet .sp-ep .sp-tick') && !document.querySelector('.sp-sheet .sp-status .spinner'), 60000); };
+    const openSheet = async () => { await p.click('.tv-actions .ep-dl-menu'); await settle(() => !!document.querySelector('.ep-menu-season:not(:disabled)'), 10000); await p.click('.ep-menu-season'); return settle(() => !!document.querySelector('.sp-sheet .sp-ep .sp-tick') && !document.querySelector('.sp-sheet .sp-status .spinner'), 60000); };
 
     await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="anime"] .btn', { timeout: 15000 }); await p.click('.addon-row[data-id="anime"] .btn');
     ok(`${tag}: the Anime add-on and the stand-in installed`, await settle(() => JSON.parse(localStorage.getItem('kt.settings')).addons.includes('anime-standin'), 20000));
     await p.goto(`${BASE}/#/anime/${ID}`);
-    ok(`${tag}: «Season» on the show's page`, await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:not(:disabled)'), 20000));
+    ok(`${tag}: «Season» on the show's page`, await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000));
     ok(`${tag}: the sheet opens with the episodes found`, await openSheet());
 
     // ---------- episode by episode ----------
@@ -133,7 +133,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // ---------- the batch: its files not to be had first ----------
     // (A fresh page: the files read above are kept for a while per torrent.)
-    await p.reload(); await settle(() => !!document.querySelector('.anime-episodes .sp-season-btn:not(:disabled)'), 20000);
+    await p.reload(); await settle(() => !!document.querySelector('.tv-actions .ep-dl-menu'), 20000);
     await p.evaluate(() => { window.__added = []; window.__calls = []; window.__info = 'fail'; });
     ok(`${tag}: opens again`, await openSheet());
     await p.click('.sp-sheet .sp-batch .sp-take');

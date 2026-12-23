@@ -34,6 +34,8 @@ interface Chapters {
     fun picture(source: Long, page: Picture, sink: PictureSink, asked: Asked)
     /** What the reader does at this site at the moment: they go first. */
     fun reader(site: String): Reader
+    /** Not for a source for adults while the reader has them switched off: what is to come from there waits. */
+    fun may(source: Long): Boolean = true
 }
 enum class Reader { AWAY, NEAR, WAITING }
 
@@ -165,11 +167,14 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
             halt(j)
             File(dir, "${j.key}.json").delete()
             File(pagesDir, j.key).deleteRecursively()
-            j.file?.let(::File)?.let { f -> if (f.extension == "cbz" && f.delete()) f.parentFile?.let { d -> if (d.list()?.isEmpty() == true) d.delete() } }
+            j.file?.let(::File)?.let { f -> if (f.extension == "cbz" && made(j, f) && f.delete()) f.parentFile?.let { d -> if (d.list()?.isEmpty() == true) d.delete() } }
             gone += ++seq to id; while (gone.size > 2000) gone.removeFirst()
         }
         moved.signalAll(); saveOrder(); turn()
     }
+
+    /** The very file this queue wrote for it: not another one its reader has put under that name since. */
+    private fun made(j: Job, f: File) = f.length() == j.bytes || j.isIn(Cbz.read(f)?.second)
 
     fun list(): List<JsonObject> = lock.withLock { jobs.values.map { it.whole() } }
 
@@ -189,11 +194,11 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
     }
 
     fun standing(): Standing = lock.withLock {
-        val alive = jobs.values.filter { it.alive }; val busy = alive.filter { it.stage == Job.RUNNING }
+        val alive = jobs.values.filter(::goes); val busy = alive.filter { it.stage == Job.RUNNING }
         Standing(active(), busy.size, ready, failed, busy.sumOf { it.speed }, if (busy.isEmpty()) alive.firstOrNull()?.pause else null, busy.firstOrNull()?.takeIf { !options.flag("quiet") || (it.asked["work"] as? JsonObject)?.flag("adult") != true }?.asked?.text("workTitle"))
     }
 
-    /** The machine's net or its disk may be another now. */
+    /** The machine's net or its disk may be another now, or what the reader wants to see. */
     fun look() = lock.withLock { jobs.values.forEach { it.notBefore = 0 }; turn() }
 
     override fun close() {
@@ -205,12 +210,15 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
     // ---- the queue
 
     private fun touch(j: Job) { j.seq = ++seq; moved.signalAll(); say() }
-    private fun save(j: Job) = File(dir, "${j.key}.json").replaceWith(j.whole().toString())
+    /** (Not once it is closed: how a chapter was then is how the next one finds it, whatever its threads still say while they end.) */
+    private fun save(j: Job) { if (!closed) File(dir, "${j.key}.json").replaceWith(j.whole().toString()) }
     private fun saveOrder() = File(dir, "order.json").replaceWith(JsonArray(jobs.values.map { JsonPrimitive(it.key) }).toString())
     private fun halt(j: Job) { runs.values.filter { it.job === j }.forEach { it.stop() } }
 
     /** Chapters that go on by themselves: none but those under way, while the folder they go to cannot be written. */
-    private fun active() = if (stuck()) runs.size else jobs.values.count { it.alive }
+    private fun active() = if (stuck()) runs.size else jobs.values.count(::goes)
+    private fun goes(j: Job) = j.alive && !held(j)
+    private fun held(j: Job) = j.ways.getOrNull(j.place)?.let { !chapters.may(it.source) } == true
     private fun stuck() = jobs.values.any { it.error == "folder" }
 
     /** Told once a second, and at once when nothing is left to do or something is again. */
@@ -231,7 +239,10 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
     /** Starts what can be started, and says of the rest what it waits for. */
     private fun turn() {
         if (closed) return
-        val waiting = jobs.values.filter { it.alive && it.stage == Job.WAITING }
+        // (Neither failed nor counted: it goes on where it was once its source is there again.)
+        runs.values.filter { held(it.job) }.forEach { r -> r.job.pause = HIDDEN; r.stop() }
+        jobs.values.filter { it.alive && it.stage == Job.WAITING && it.pause != HIDDEN && held(it) }.forEach { it.pause = HIDDEN; touch(it) }
+        val waiting = jobs.values.filter { goes(it) && it.stage == Job.WAITING }
         val net = if (waiting.isEmpty() && runs.isEmpty()) Ground.Net.FREE else ground.net()
         val hold = when {
             net == Ground.Net.NONE -> "net"
@@ -266,7 +277,7 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
             if (j.pause != why) { j.pause = why; touch(j) }
         }
         wake?.cancel(false)
-        if (jobs.values.any { it.alive }) wake = timer.schedule({ lock.withLock { turn() } }, (due - now()).coerceIn(1, steps.look), TimeUnit.MILLISECONDS)
+        if (jobs.values.any(::goes)) wake = timer.schedule({ lock.withLock { turn() } }, (due - now()).coerceIn(1, steps.look), TimeUnit.MILLISECONDS)
     }
 
     private fun from(way: Way, site: String) = buildJsonObject { put("sourceId", way.source.toString()); chapters.name(way.source)?.let { put("name", it) }; put("site", site) }
@@ -291,7 +302,7 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
         class Lost(val error: String) : End()
         /** The site wants a pause, until then. */
         class Pause(val until: Long) : End()
-        /** The machine: no net, no room («net», «space»). */
+        /** The machine: no net, no room («net», «space»); or its source is not to be asked now ([HIDDEN]). */
         class Hold(val why: String) : End()
         object Folder : End()
         /** The same address again, with a new list. */
@@ -315,8 +326,9 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
         }
 
         fun go() {
-            val end = try { already() ?: ways() } catch (_: Stopped) { null } catch (e: Throwable) { End.Lost(FaultKind.CRASHED.wire) }
+            val end = try { already() ?: ways() } catch (_: Stopped) { null } catch (e: Throwable) { if (off) null else End.Lost(FaultKind.CRASHED.wire) }
             lock.withLock {
+                if (closed) return
                 if (runs[site] === this) runs.remove(site)
                 // Taken away, or asked for anew, meanwhile.
                 if (jobs[job.id] === job) settle(end)
@@ -386,7 +398,7 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
         }
 
         /** What an answer that is none means; null: try once more after a moment. */
-        private fun wrong(f: Fault, turn: Int, again: Boolean): End? = when (f.kind) {
+        private fun wrong(f: Fault, turn: Int, again: Boolean): End? = if (lock.withLock { held(job) }) End.Hold(HIDDEN) else when (f.kind) {
             FaultKind.NEEDS_PAGE -> End.Lost(f.kind.wire)
             FaultKind.LIMITED -> pause(f.retryAfter)
             FaultKind.NETWORK -> if (ground.net() == Ground.Net.NONE) End.Hold("net") else if (turn < steps.page.size) null else End.Lost(f.kind.wire)
@@ -522,13 +534,13 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
             return End.Ready(to, pages)
         }
 
-        /** Its name, short enough for where it goes; another one when a stranger's file has it. */
+        /** Its name, short enough for where it goes; another one when a stranger's file has it — one that cannot be read is a stranger's too: ours take their name only when they are whole. */
         private fun free(folder: File): File {
             val end = job.name.removeSuffix(".cbz").let { n -> Regex("( \\([^()]*\\))? \\[[^\\[\\]]*]( \\(\\d+\\))?$").find(n)?.value.orEmpty() }
             val room = (if (File.separatorChar == '\\') 259 else 4000) - folder.path.length - ".cbz.part".length - 5
             var stem = job.name.removeSuffix(".cbz")
             if (stem.length > room) stem = stem.removeSuffix(end).take(maxOf(1, room - end.length)).trimEnd(' ', '.') + end
-            return generateSequence(1) { it + 1 }.map { File(folder, "$stem${if (it > 1) " ($it)" else ""}.cbz") }.first { f -> !f.exists() || job.file == f.path || Cbz.read(f).let { it == null || job.isIn(it.second) } }
+            return generateSequence(1) { it + 1 }.map { File(folder, "$stem${if (it > 1) " ($it)" else ""}.cbz") }.first { f -> !f.exists() || job.isIn(Cbz.read(f)?.second) }
         }
         private fun plain(s: String) = s.isNotEmpty() && s != "." && s != ".." && s.none { it == '/' || it == '\\' || it < ' ' }
     }
@@ -539,6 +551,7 @@ class Jobs(private val dir: File, private val chapters: Chapters, private val gr
         /** Less than this is left alone: the phone needs it. */
         const val ROOM = 200L * 1024 * 1024
         const val PATIENCE = 120_000L
+        const val HIDDEN = "adult"
         val JSON = Json { ignoreUnknownKeys = true }
         fun read(f: File): JsonObject? = runCatching { JSON.parseToJsonElement(f.readText()) as? JsonObject }.getOrNull()
     }

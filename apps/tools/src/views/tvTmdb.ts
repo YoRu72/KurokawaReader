@@ -96,10 +96,5 @@ export function scoreBadges(s: Scores | null): HTMLElement[] {
 // ---- episode groups (arcs)
 export interface Arc { id: string; name: string; parts: { name: string; eps: string[] }[] }
 export async function arcOf(gid: string): Promise<Arc | null> { try { const g = await T.episodeGroup(gid); return g.parts.length ? { id: gid, name: g.name, parts: g.parts } : null; } catch { return null; } }
-/** The order chips: the seasons, or each of the title's episode groups (arcs first: TMDB's type 2 is «Absolute», 6 «Story arc»). */
-export function orderChips(tm: T.TmdbTitle, on: string | null, pick: (gid: string | null) => void): HTMLElement | null {
-  const groups = [...tm.groups].filter((g) => g.count > 0).sort((a, b) => Number(b.type === 6) - Number(a.type === 6)).slice(0, 6);
-  if (!groups.length) return null;
-  const chip = (id: string | null, label: string) => h('button', { type: 'button', class: 'chip small' + (on === id ? ' on' : ''), 'aria-pressed': String(on === id), onclick: () => pick(id) }, label);
-  return h('div', { class: 'chip-row wrap tm-order', role: 'group', 'aria-label': t('tmOrder') }, h('span', { class: 'label' }, t('tmOrder')), chip(null, t('tmSeasons')), ...groups.map((g) => chip(g.id, g.name)));
-}
+/** The other orders its episodes come in, to pick from: the title's episode groups (arcs first: TMDB's type 2 is «Absolute», 6 «Story arc»). */
+export const orderList = (tm: T.TmdbTitle): { id: string; name: string }[] => [...tm.groups].filter((g) => g.count > 0).sort((a, b) => Number(b.type === 6) - Number(a.type === 6)).slice(0, 6);

@@ -46,10 +46,24 @@ async function insideOf(path: string): Promise<(TvSub & { stream: number; def: b
 
 /** What the player had: its tracks (their timing as set), which one was on (−1: none), or the file's own track mpv drew. */
 export interface Had { list: TvSub[]; on: number; stream?: number }
+/** What the episode before it was shown with there: the same language again, or none again. */
+export interface Like { off: boolean; lang?: string }
+/** «Find subtitles automatically» (../subs/auto), as the player does for a video with none: the best, only when sure. The
+ *  television waits for it, so 12 s at most. */
+async function foundFor(src: PlayerSource): Promise<TvSub | null> {
+  const A = await import('../subs/auto'); if (!A.autoOn() || !(await A.networkAllows())) return null;
+  const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const f = parseFilename(src.name); const till = Date.now() + 12_000;
+  const look = A.autoFind({ title: m?.title ?? f.title ?? '', year: m?.title ? undefined : f.year, anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? f.season, episode: m?.episode ?? f.episode,
+    videoName: (src.localPath ?? src.name).split(/[\\/]/).pop(), stop: () => Date.now() > till });
+  const got = (await Promise.race([look, new Promise<null>((ok) => window.setTimeout(() => ok(null), 12_000))]))?.applied; if (!got) return null;
+  return fromText(got.file.name, got.r.language, decodeSubtitle(got.file.bytes, undefined, got.r.language));
+}
 /** The tracks a television is given with a video, and the one shown (−1: none). `had` from the player when it was open. */
-export async function subsOf(src: PlayerSource, prefs: string[] = DEFAULT_SUB_LANGS, had?: Had): Promise<{ list: TvSub[]; on: number }> {
-  const list: TvSub[] = [...(had?.list ?? [])]; let on = had?.on ?? -1;
+export async function subsOf(src: PlayerSource, prefs: string[] = DEFAULT_SUB_LANGS, had?: Had, like?: Like): Promise<{ list: TvSub[]; on: number }> {
+  const list: TvSub[] = [...(had?.list ?? [])]; let on = had?.on ?? -1; const mine = had ? undefined : src.picked?.file;
   if (!had) {
+    // (Chosen before the start: views/subsBefore.ts.)
+    const own = mine ? fromText(mine.name, mine.lang, decodeSubtitle(mine.bytes, undefined, mine.lang)) : null; if (own) { list.push(own); on = 0; }
     let files: { url: string; name: string; lang?: string; isDefault?: boolean }[] = src.subtitles ?? [];
     // (The show's subtitle pack first, as when another player opens it.)
     try { const P = await (await import('../player/external/packSubs')).packForExternal(src.task?.meta ?? src.meta, src.localPath?.split(/[\\/]/).pop() ?? src.name, 'desktop'); if (P) files = [...P.subs, ...files.map((f) => ({ ...f, isDefault: false }))]; } catch { /* none */ }
@@ -70,6 +84,10 @@ export async function subsOf(src: PlayerSource, prefs: string[] = DEFAULT_SUB_LA
     const at = list.length; list.push(...inside.map(({ name, lang, vtt, srt }) => ({ name, lang, vtt, srt })));
     const own = had ? inside.findIndex((x) => x.stream === had.stream) : -1; if (own >= 0) on = at + own;
   }
-  if (!had && on < 0 && list.length) { const best = pickByLang(list, (x) => x.lang || undefined, prefs); on = best ? list.indexOf(best) : 0; }
+  if (had) return { list, on };
+  if (src.picked?.off || (like?.off && !mine)) return { list, on: -1 };
+  if (!list.length) { const x = await foundFor(src).catch(() => null); if (x) { list.push(x); on = 0; } }
+  const again = like?.lang && !mine ? list.findIndex((x) => x.lang === like.lang) : -1; if (again >= 0) return { list, on: again };
+  if (on < 0 && list.length) { const best = pickByLang(list, (x) => x.lang || undefined, prefs); on = best ? list.indexOf(best) : 0; }
   return { list, on };
 }

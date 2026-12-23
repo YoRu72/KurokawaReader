@@ -50,8 +50,6 @@ html.pc .ai-prov button { min-height: 40px; }
 .ai-key-acts .btn { min-height: 48px; } html.pc .ai-key-acts .btn { min-height: 36px; }
 .ai-borrowed { display: flex; gap: 6px; align-items: center; }
 .ai-borrowed svg { flex: none; width: 16px; height: 16px; color: var(--md-primary); }
-/* On the series page: the AI episode button beside «Random episode». */
-.p14-tools .p14-ai svg { color: var(--md-primary); }
 .ai-custom-row { display: flex; gap: 8px; } .ai-custom-row .ai-key { flex: 1; min-width: 0; } .ai-custom-row .btn { min-height: 48px; flex: none; } html.pc .ai-custom-row .btn { min-height: 40px; }
 .ai-field > span small, .ai-set .row > span small { display: block; }
 .ai-sub { margin: 10px 0 0; }

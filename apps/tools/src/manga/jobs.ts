@@ -25,14 +25,14 @@ import type { ChapterKey, ChapterRow, Lang, Release, Work } from './types';
 export type { MangaJob, JobError } from './jobsNative';
 
 /* ---------- how they run ---------- */
-export interface JobPrefs { /** Chapters at once. */ atOnce: number; wifiOnly: boolean; /** A chapter's file is deleted once it has been read. */ deleteRead: boolean }
+export interface JobPrefs { /** Chapters at once. */ atOnce: number; wifiOnly: boolean }
 const PREFS = 'kt.manga.jobs'; const FOLDERS = 'kt.manga.folders';
 export const AT_ONCE = [1, 2, 3, 5] as const;
 const json = <T extends object>(k: string, empty: T): T => { try { const v = JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; return v && typeof v === 'object' && !Array.isArray(v) ? v : empty; } catch { return empty; } };
 /** This device's, not a profile's. «Wi-Fi only» is the app's own switch until it is set here. */
 export function jobPrefs(): JobPrefs {
   const v = json<Partial<JobPrefs>>(PREFS, {});
-  return { atOnce: AT_ONCE.find((n) => n === v.atOnce) ?? 2, wifiOnly: typeof v.wifiOnly === 'boolean' ? v.wifiOnly : getSettings().power?.wifiOnly === true, deleteRead: v.deleteRead === true };
+  return { atOnce: AT_ONCE.find((n) => n === v.atOnce) ?? 2, wifiOnly: typeof v.wifiOnly === 'boolean' ? v.wifiOnly : getSettings().power?.wifiOnly === true };
 }
 export async function setJobPrefs(patch: Partial<JobPrefs>): Promise<void> { setItemWithRecovery(PREFS, JSON.stringify({ ...json<Partial<JobPrefs>>(PREFS, {}), ...patch })); await sendOptions(); changed(); }
 const rootNow = (): string | undefined => { const r = layoutNow()?.root; return r ? joinPath(r, APP_FOLDER) : undefined; };
@@ -55,7 +55,7 @@ function take(e: JobEvent): void {
   if (strange) void again(); changed();
 }
 async function again(): Promise<void> { const n = jobsNative(); if (!n) return; const { jobs } = await n.mangaJobList(); all.clear(); for (const j of jobs) all.set(j.id, j); line = jobs.map((j) => j.id); const no = lostOf(jobs); changed();
-  const ids = [...no].filter((j) => j.stage !== 'ready' && j.pause !== 'user').map((j) => j.id); if (ids.length) await n.mangaJobPause({ ids }); // (nothing more of such a work is fetched)
+  const ids = [...no].filter((j) => j.stage !== 'ready' && j.pause !== 'user').map((j) => j.id); if (ids.length) await n.mangaJobPause({ ids }).catch(() => undefined); // (nothing more of such a work is fetched)
 }
 /** Asks what is there, once; false where chapters cannot be downloaded. */
 export function startJobs(): Promise<boolean> {
@@ -243,12 +243,3 @@ onPassed((stands) => void (async () => {
 })().catch(() => undefined));
 /** The source a job is at (where it is taken from, or failed). */
 export const sourceOf = (j: MangaJob): string => { const p = [j.release, ...j.next].flatMap((r) => r.places.filter((x) => (x.access ?? 'open') === 'open')); return (p[j.place] ?? p[0])?.sourceId ?? ''; };
-
-/** Told by the reader when a finished chapter is left (its pages are no longer on screen): its file goes, when «Delete
- *  after reading» is on. `lang`: the one it was read in; not said, and here in several, all stay — the others were not
- *  read. The last copy there is stays, and so does a chapter with a bookmark. Answers whether it did. */
-export async function finishedReading(w: Known, key: ChapterKey, lang?: Lang): Promise<boolean> {
-  if (!jobPrefs().deleteRead || !(await startJobs())) return false; const here = jobsOf(w).filter((j) => j.stage === 'ready' && (j.chapterKey === key || j.chapterKey.startsWith(`${key}#`)));
-  const hit = lang ? here.filter((j) => langTag(j.release.lang) === langTag(lang)) : new Set(here.map((j) => langTag(j.release.lang))).size > 1 ? [] : here;
-  const go = hit.length ? await (await import('./lastPlaces')).mayGo(w, hit) : []; if (!go.length) return false; await takeOut(go.map((j) => j.id)).commit(); return true;
-}

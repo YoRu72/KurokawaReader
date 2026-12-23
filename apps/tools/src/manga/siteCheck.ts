@@ -47,6 +47,9 @@ const checks = new Map<string, EngineCheck>();
 export function noteCheck(address: string, c: EngineCheck | undefined): void { const s = siteOf(address); if (c && s) checks.set(s, c); }
 export const checkAt = (address: string): EngineCheck | undefined => checks.get(siteOf(address));
 
+/** The reader opens the site themselves: it is no longer left alone. A pass that it keeps stays known. */
+export const wake = (address: string): void => { const key = siteKey(address), k = all()[key]; if (k?.no || k?.rest) put(key, k.ok || k.on ? { ok: k.ok, on: k.on } : null); };
+
 /* ---------- others first ---------- */
 export type Got<S, T> = { from: S; got: T } | { waiting: { source: S; error: EngineError }[]; failed: { source: S; error: unknown }[] };
 /** Asks those that have what was tapped one after another, those whose site waits or rests last (a site that refused one

@@ -271,22 +271,32 @@ export interface SearchFilters { q?: string; genres?: string[]; tags?: string[];
 const searchCache = new Map<string, { at: number; v: { media: Anime[]; hasNext: boolean; used?: string } }>();
 /** Other ways to put what was typed, for when it finds nothing: a release's file name read for its title; «season 2»,
  *  «2nd season», «part 2», «S2», an episode and a year dropped; punctuation made spaces; then the first words only. */
-export function queryVariants(q: string): string[] {
+export const queryVariants = (q: string): string[] => { const v = otherWords(q); return [...v.clean, ...v.short].slice(0, 4); };
+function otherWords(q: string): { clean: string[]; short: string[] } {
   const out: string[] = []; const add = (x: string) => { const y = x.replace(/\s+/g, ' ').trim(); if (y.length >= 2 && y !== q && !out.includes(y)) out.push(y); };
   if (/[[\]_]|\.(mkv|mp4|avi|webm|torrent)$|\b(1080|720|480)p\b/i.test(q)) add(parseFilename(q).title);
   const plain = q.replace(/\b(?:season|cour|part)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:season|cour)\b|\bS\d{1,2}(?:E\d{1,3})?\b|\b(?:ep(?:isode)?\.?)\s*\d+\b|\(?\b(?:19|20)\d\d\b\)?/gi, ' ');
-  add(plain); const words = plain.replace(/[:\-–—!?,.~'’"“”]+/g, ' ').replace(/\s+/g, ' ').trim(); add(words);
+  add(plain); const words = plain.replace(/[:\-–—!?,.~'’"“”]+/g, ' ').replace(/\s+/g, ' ').trim(); add(words); const n = out.length;
   const w = words.split(' '); if (w.length > 2) add(w.slice(0, -1).join(' ')); if (w.length > 3) add(w.slice(0, 3).join(' '));
-  return out.slice(0, 4);
+  return { clean: out.slice(0, n), short: out.slice(n) };
 }
-/** MyAnimeList's ids for the words (the start of a word is enough), best first — from the mirror. */
-const byPrefix = (q: string, adult: boolean): Promise<number[]> => mirror.idsFor(q, adult);
-export async function searchBy(f: SearchFilters, page = 1, net?: HybridNet): Promise<{ media: Anime[]; hasNext: boolean; used?: string }> {
+/** MyAnimeList's ids for the words (the start of a word is enough), best first — from the mirror, which is given three
+ *  seconds: its own limit is twelve, and a search stood still that long behind it. */
+async function byPrefix(q: string, adult: boolean, signal?: AbortSignal): Promise<number[]> {
+  const c = new AbortController(); const stop = () => c.abort(); const tm = setTimeout(stop, scaled(3000)); signal?.addEventListener('abort', stop, { once: true });
+  try { return await mirror.idsFor(q, adult, c.signal); } finally { clearTimeout(tm); signal?.removeEventListener('abort', stop); }
+}
+export interface SearchPage { media: Anime[]; hasNext: boolean; used?: string }
+/** `net.part`: what is there already — the mirror's answer while AniList is slow, the first shows found while more are
+ *  looked for. `miPage`: the mirror's page to ask in AniList's stead (its pages hold 25 shows, AniList's 50). */
+export async function searchBy(f: SearchFilters, page = 1, net?: HybridNet, miPage = page * 2 - 1): Promise<SearchPage> {
   // (Words, a format, a status, a sort and a lowest score: the mirror can answer those too.)
   const plain = !f.genres?.length && !f.tags?.length && !f.notTags?.length && !f.studios?.length && !f.season && !f.year && !f.from && f.onList === undefined && (f.formats?.length ?? 0) <= 1;
-  return hybrid({ al: (n) => searchAl(f, page, n), mi: plain ? (sig) => mirror.search(f, page, sig).then((r) => (r ? { ...r, media: animeKept(r.media) } : r)) : null, merge: (a, m) => ({ ...a, media: mirror.mergeList(a.media, m?.media) }), net });
+  // (AniList's own first shows are up: the mirror's page is not put over them.)
+  let first = false; const paint = net?.part as ((v: SearchPage) => void) | undefined; const part = paint && ((v: SearchPage) => { first = true; net?.onSource?.('anilist'); paint(v); });
+  return hybrid({ al: (n) => searchAl(f, page, n, part), mi: plain ? (sig) => (first ? Promise.reject(fault('cancelled', 'cancelled')) : mirror.search(f, miPage, sig).then((r) => (r ? { ...r, media: animeKept(r.media) } : r))) : null, merge: (a, m) => ({ ...a, media: mirror.mergeList(a.media, m?.media) }), net });
 }
-async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ media: Anime[]; hasNext: boolean; used?: string }> {
+async function searchAl(f: SearchFilters, page: number, net?: Net, part?: (v: SearchPage) => void): Promise<SearchPage> {
   // (A genre only the mirror's catalogue knows by that name finds nothing on AniList: sent under AniList's own name.)
   const genres = f.genres?.length ? alGenres(f.genres) : []; if (genres.length < (f.genres?.length ?? 0) && !genres.length) genres.push(...f.genres!);
   const v: Record<string, unknown> = { page, adult: f.adult ? undefined : false, sort: [f.sort || (f.q ? 'SEARCH_MATCH' : 'POPULARITY_DESC')] };
@@ -299,19 +309,25 @@ async function searchAl(f: SearchFilters, page: number, net?: Net): Promise<{ me
   if (f.from) v.from = f.from * 10000; if (f.to) v.to = (f.to + 1) * 10000;
   // (AniList's search has no studio filter: the studios' works asked for once, by id, and the search kept to them —
   // so the genres, tags, sort and the rest still work on AniList's side.)
-  if (f.studios?.length) { const ids = [...new Set((await Promise.all(f.studios.map((s) => studioIds(s.id)))).flat())]; if (!ids.length) return { media: [], hasNext: false }; v.ids = ids; }
+  if (f.studios?.length) { const ids = [...new Set((await Promise.all(f.studios.map((s) => studioIds(s.id, net)))).flat())]; if (!ids.length) return { media: [], hasNext: false }; v.ids = ids; }
   const key = JSON.stringify({ ...v, u: user()?.id ?? 0 }); const had = searchCache.get(key); if (had && Date.now() - had.at < 5 * 60000) return had.v;
   const ask = (vars: Record<string, unknown>) => gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: Raw[] } }>(`query ($q: String, $page: Int, $adult: Boolean, $genres: [String], $tags: [String], $notTags: [String], $notGenres: [String], $minTagRank: Int, $formats: [MediaFormat], $status: MediaStatus, $season: MediaSeason, $year: Int, $sort: [MediaSort], $minScore: Int, $onList: Boolean, $from: FuzzyDateInt, $to: FuzzyDateInt, $ids: [Int], $mal: [Int]) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } media(search: $q, id_in: $ids, idMal_in: $mal, type: ANIME, isAdult: $adult, genre_in: $genres, genre_not_in: $notGenres, tag_in: $tags, tag_not_in: $notTags, minimumTagRank: $minTagRank, format_in: $formats, status: $status, season: $season, seasonYear: $year, sort: $sort, averageScore_greater: $minScore, onList: $onList, startDate_greater: $from, startDate_lesser: $to) { ${CARD} } } }`, vars, true, false, net);
   let d = await ask(v); let used: string | undefined; d.Page.media = Array.isArray(d.Page.media) ? d.Page.media : [];
-  // (Nothing for the words as typed — a file's name, «Season 2», a subtitle, a typo's last word —: the same search with
-  // the words cleaned up, then shortened; the results say which words found them.)
-  if (page === 1 && v.q && !d.Page.media.length) for (const q of queryVariants(String(v.q))) { const r = await ask({ ...v, q }); if (r.Page.media.length) { d = r; used = q; break; } }
+  // (Nothing for the words as typed — a file's name, «Season 2», a subtitle —: the same search with the words cleaned up;
+  // the results say which words found them. Each is one of AniList's thirty requests a minute, so no more are sent than it
+  // takes, and the words shortened — a typo's last word — only when the mirror finds nothing either.)
+  const words = String(v.q ?? ''); const other = page === 1 && v.q && !d.Page.media.length ? otherWords(words) : null;
+  const tries = async (qs: string[]) => { for (const q of qs) { const r = await ask({ ...v, q }); if (r.Page.media?.length) { d = r; used = q; return; } } };
+  if (other) await tries(other.clean.slice(0, 2));
   // (Still little — a word not finished yet, «Grot» for «Grotesqque»: AniList finds whole words only —: MyAnimeList's
-  // search, which matches the start of words, through a public mirror API, its shows then read from AniList in MyAnimeList's order.)
-  if (page === 1 && v.q && d.Page.media.length < 3 && String(v.q).length >= 3) {
-    const more = await byPrefix(String(v.q), !!f.adult).then((mal) => (mal.length ? ask({ ...v, q: undefined, sort: undefined, mal }).then((r) => r.Page.media.sort((a, b) => mal.indexOf(a.idMal ?? 0) - mal.indexOf(b.idMal ?? 0))) : [])).catch(() => [] as Raw[]);
+  // search, which matches the start of words, through a public mirror API, its shows then read from AniList in MyAnimeList's
+  // order. What was found is shown meanwhile.)
+  if (page === 1 && v.q && d.Page.media.length < 3 && words.length >= 3) {
+    if (d.Page.media.length) part?.({ media: toAnimes(d.Page.media), hasNext: false, used });
+    const more = await byPrefix(words, !!f.adult, net?.signal).then((mal) => (mal.length ? ask({ ...v, q: undefined, sort: undefined, mal }).then((r) => r.Page.media.sort((a, b) => mal.indexOf(a.idMal ?? 0) - mal.indexOf(b.idMal ?? 0))) : [])).catch((e) => { if (net?.signal?.aborted) throw e; return [] as Raw[]; });
     const seen = new Set(d.Page.media.map((m) => m.id)); d = { Page: { ...d.Page, media: [...d.Page.media, ...more.filter((m) => !seen.has(m.id))] } }; if (more.length) used = undefined;
   }
+  if (other && !d.Page.media.length) await tries(other.short.slice(0, 2));
   // (AniList gives the first 5000 of any list and refuses the page after them, though it says there is one.)
   const out = { media: toAnimes(d.Page.media), hasNext: !!d.Page.pageInfo?.hasNextPage && page < 100, used };
   searchCache.set(key, { at: Date.now(), v: out }); if (searchCache.size > 60) searchCache.delete(searchCache.keys().next().value!);
@@ -338,11 +354,15 @@ let tagsP: Promise<{ genres: string[]; tags: AlTag[] }> | null = null;
 /** AniList's genres and tags (kept for the session, and a week on the device). */
 export function genresAndTags(): Promise<{ genres: string[]; tags: AlTag[] }> {
   tagsP ??= (async () => {
-    try { const c = JSON.parse(localStorage.getItem('kt.al.tags') ?? 'null') as { at: number; genres: string[]; tags: AlTag[] } | null; if (c && Date.now() - c.at < 7 * 86400000 && c.tags.length && 'isMediaSpoiler' in c.tags[0]) return c; } catch { /* none */ }
-    const d = await gql<{ GenreCollection: string[]; MediaTagCollection: AlTag[] }>('query { GenreCollection MediaTagCollection { name category description isAdult isGeneralSpoiler isMediaSpoiler } }', {}, false);
-    const v = { genres: d.GenreCollection.filter((g) => g !== 'Hentai'), tags: d.MediaTagCollection };
-    try { localStorage.setItem('kt.al.tags', JSON.stringify({ at: Date.now(), ...v })); } catch { /* full */ }
-    return v;
+    type Kept = { at: number; genres: string[]; tags: AlTag[] };
+    const old = ((): Kept | null => { try { const c = JSON.parse(localStorage.getItem('kt.al.tags') ?? 'null') as Kept | null; return c && c.tags.length && 'isMediaSpoiler' in c.tags[0] ? c : null; } catch { return null; } })();
+    if (old && Date.now() - old.at < 7 * 86400000) return old;
+    try {
+      const d = await gql<{ GenreCollection: string[]; MediaTagCollection: AlTag[] }>('query { GenreCollection MediaTagCollection { name category description isAdult isGeneralSpoiler isMediaSpoiler } }', {}, false);
+      const v = { genres: d.GenreCollection.filter((g) => g !== 'Hentai'), tags: d.MediaTagCollection };
+      try { localStorage.setItem('kt.al.tags', JSON.stringify({ at: Date.now(), ...v })); } catch { /* full */ }
+      return v;
+    } catch (e) { if (!old) throw e; tagsP = null; return old; }   // (last week's list is as good; asked again the next time)
   })().catch((e) => { tagsP = null; throw e; });
   return tagsP;
 }
@@ -479,11 +499,13 @@ export async function leftovers(season: Season, year: number, adult = false, net
 export interface AiringItem { airingAt: number; episode: number; media: Anime }
 /** Episodes airing between two moments (seconds), in order — the day's schedule. */
 export async function airing(start: number, end: number, net?: HybridNet, adult = false, pages = 6): Promise<AiringItem[]> {
-  return hybrid({ al: (n) => airingAl(start, end, n, pages), mi: (sig) => mirror.airing(start, end, { adult, signal: sig }), net });
+  // (`net.part`: AniList's first pages as they come; the mirror's then has nothing to add.)
+  let first = false; const paint = net?.part as ((v: AiringItem[]) => void) | undefined; const part = paint && ((v: AiringItem[]) => { first = true; net?.onSource?.('anilist'); paint(v); });
+  return hybrid({ al: (n) => airingAl(start, end, n, pages, part), mi: (sig) => (first ? Promise.reject(fault('cancelled', 'cancelled')) : mirror.airing(start, end, { adult, signal: sig })), net });
 }
 /** The week's schedule in one request: three pages of fifty asked together (aliases); a busier week asks for the next
  *  three the same way. */
-async function airingAl(start: number, end: number, net?: Net, maxPages = 6): Promise<AiringItem[]> {
+async function airingAl(start: number, end: number, net?: Net, maxPages = 6, part?: (v: AiringItem[]) => void): Promise<AiringItem[]> {
   type P = { pageInfo: { hasNextPage: boolean }; airingSchedules: { airingAt: number; episode: number; media: Raw }[] } | null;
   const out: AiringItem[] = [];
   // (A month, for the calendar, may ask up to fifteen pages.)
@@ -496,7 +518,7 @@ async function airingAl(start: number, end: number, net?: Net, maxPages = 6): Pr
       for (const a of pg?.airingSchedules ?? []) { if (!a || typeof a.airingAt !== 'number') continue; const m = toAnimes([a.media])[0]; if (m) out.push({ airingAt: a.airingAt, episode: a.episode, media: m }); }
       more = !!pg?.pageInfo?.hasNextPage; if (!more) break;
     }
-    if (!more) break;
+    if (!more) break; if (first + 3 <= maxPages) part?.(out.slice());
   }
   return out;
 }
@@ -713,6 +735,11 @@ export async function studioList(o: { signal?: AbortSignal; onWait?: Net['onWait
 type RawStudio = { id: number; name: string; isAnimationStudio: boolean; favourites?: number; media?: { pageInfo?: { total?: number }; nodes: { bannerImage?: string; coverImage?: { extraLarge?: string; color?: string } }[] } };
 const toStudio = (s: RawStudio): Studio => ({ id: s.id, name: s.name, animation: s.isAnimationStudio, favourites: s.favourites, image: s.media?.nodes?.[0]?.bannerImage ?? s.media?.nodes?.[0]?.coverImage?.extraLarge, color: calmTint(s.media?.nodes?.[0]?.coverImage?.color), count: s.media?.pageInfo?.total });
 const STUDIO_FIELDS = 'id name isAnimationStudio favourites media(sort: [POPULARITY_DESC], isMain: true, perPage: 1) { nodes { bannerImage coverImage { extraLarge color } } }';
+/** The studios' names AniList has told so far, from what is kept (no request). */
+export function studioNames(): string[] {
+  const read = (k: string): string[] => { try { return ((JSON.parse(localStorage.getItem(k) ?? 'null') as { v?: { name: string }[] } | null)?.v ?? []).map((s) => s.name); } catch { return []; } };
+  return [...(studioSoFar?.v.map((s) => s.name) ?? read(STUDIO_LIST_KEY)), ...read(STUDIOS_KEY)];
+}
 /** Studios by name, the closest first (the animation studios before the producers). */
 export async function searchStudios(q: string, net?: Net): Promise<Studio[]> {
   const d = await gql<{ Page: { studios: RawStudio[] } }>(`query ($q: String) { Page(perPage: 12) { studios(search: $q, sort: [SEARCH_MATCH]) { ${STUDIO_FIELDS} } } }`, { q }, false, false, { prio: 2, ...net });
@@ -732,15 +759,16 @@ export async function famousStudios(net?: Net): Promise<Studio[]> {
   try { localStorage.setItem(STUDIOS_KEY, JSON.stringify({ at: Date.now(), v })); } catch { /* full */ }
   return v;
 }
-const studioIdsP = new Map<number, Promise<number[]>>();
-/** The ids of a studio's own productions (up to 300), asked for once a session. */
-function studioIds(id: number): Promise<number[]> {
-  let p = studioIdsP.get(id);
-  if (!p) {
-    p = (async () => { const out: number[] = []; for (let page = 1; page <= 6; page++) { const d = await gql<{ Studio: { media: { pageInfo: { hasNextPage: boolean }; nodes: { id: number }[] } } }>('query ($id: Int, $page: Int) { Studio(id: $id) { media(isMain: true, page: $page, perPage: 50) { pageInfo { hasNextPage } nodes { id } } } }', { id, page }, false); out.push(...d.Studio.media.nodes.map((x) => x.id)); if (!d.Studio.media.pageInfo.hasNextPage) break; } return out; })();
-    p.catch(() => studioIdsP.delete(id)); studioIdsP.set(id, p);
+const studioIdsOf = new Map<number, { ids: number[]; page: number; done: boolean }>();
+/** The ids of a studio's own productions (up to 300), asked for once a session; a page left half way goes on from there. */
+async function studioIds(id: number, net?: Net): Promise<number[]> {
+  let s = studioIdsOf.get(id); if (!s) studioIdsOf.set(id, s = { ids: [], page: 0, done: false });
+  while (!s.done) {
+    const page = s.page + 1; const d = await gql<{ Studio: { media: { pageInfo: { hasNextPage: boolean }; nodes: { id: number }[] } } }>('query ($id: Int, $page: Int) { Studio(id: $id) { media(isMain: true, page: $page, perPage: 50) { pageInfo { hasNextPage } nodes { id } } } }', { id, page }, false, false, net);
+    if (s.page !== page - 1) continue;   // (another search brought it)
+    s.page = page; s.ids.push(...d.Studio.media.nodes.map((x) => x.id)); s.done = !d.Studio.media.pageInfo.hasNextPage || page >= 6;
   }
-  return p;
+  return s.ids;
 }
 /** A studio's works: the page asked for, in the order chosen, its own productions only or with the ones it helped on. */
 export async function studioWorks(id: number, o: { page?: number; sort?: string; mainOnly?: boolean; /** false: its adult works left out */ adult?: boolean; net?: Net } = {}): Promise<{ studio: Studio; media: Anime[]; hasNext: boolean; total?: number }> {

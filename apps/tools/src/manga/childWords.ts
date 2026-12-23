@@ -29,7 +29,7 @@ const WORDS: readonly (readonly [number, string])[] = [
   [COURSE, 'driving school*|driving lesson*|cooking school*|cooking class*|dance school*|language school*|night school*|art school*|medical school*|med school*|med student*|medical student*|nursing school*|nursing student*|law school*|law student*|business school*|vocational school*|beauty school*|flight school*|police academy|military academy'],
   [GROWN, 'office|workplace*|coworker*|co worker*|colleague*|company|corporate|employee*|boss|secretary|salaryman*|wife|wives|housewife|housewives|milf*|married woman|married women|widow*|mother*|mom|moms|mommy|stepmom*|stepmother*|mature woman|mature women|office lad*|ol|nurse*|police*|stewardess*|doctor*|maid|maids|flight attendant*'],
   // Japanese and Korean in Latin letters
-  [CHILD, 'koukou|koukousei*|kokosei*|koukosei*|kokousei*|joshi kousei*|joshikousei*|joshi kosei*|joshikosei*|joshikou|joshi kou|joshi koukou*|joshikoukou*|jyoshi kousei*|jyoshikousei*|jyosikousei*|josikousei*|danshi kousei*|danshikousei*|danshi koukou*|danshikoukou*|chuugak*|chugak*|shougakusei*|shogakusei*|shougakko*|shogakko*|youjo|youjotachi|youchien*|jogakusei*|jo gakusei*|joshi seito*|joshiseito*|danshi seito*|danshiseito*|mesugaki*|kodomomuke*|iede shoujo*|iede shojo*|kusogaki*|kogal*|kogyaru*|shishunki*|yeogosaeng*|yeogo|yeohaksaeng*|godeung*|jungdeung*|jk business'],
+  [CHILD, 'koukou|koukousei*|kokosei*|koukosei*|kokousei*|joshi kousei*|joshikousei*|joshi kosei*|joshikosei*|joshikou|joshi kou|joshi koukou*|joshikoukou*|jyoshi kousei*|jyoshikousei*|jyosikousei*|josikousei*|jyoshi kosei*|jyoshikosei*|jyosikosei*|josikosei*|danshi kousei*|danshikousei*|danshi koukou*|danshikoukou*|chuugak*|chugak*|shougakusei*|shogakusei*|shougakko*|shogakko*|youjo|youjotachi|youchien*|jogakusei*|jo gakusei*|joshi seito*|joshiseito*|danshi seito*|danshiseito*|mesugaki*|kodomomuke*|iede shoujo*|iede shojo*|kusogaki*|kogal*|kogyaru*|shishunki*|yeogosaeng*|yeogo|yeohaksaeng*|godeung*|jungdeung*|jk business'],
   [PUPIL, 'seito|seitos|seitotachi|seito tachi|seitokai*|seito kai|houkago*|hokago*'], [TAUGHT, 'fuuki iin*|fuuki inch*|fuki iin*|oshiego*|tenkousei*|tenkosei*'], [STUDENT, 'gakusei*|jeja|haksaeng*|doukyuusei*|dokyusei*|dokyuusei*|kurasumeito*|kurasumeeto*|iinchou*|iincho'],
   [GIRL, 'shoujo*|shojo*|shounen*|shonen*|gyaru*|imouto*|musume*|otouto*|musuko*|ojousama|gaki|sonyeo|sonyeon|yeodongsaeng'],
   [SCHOOL, 'gakuen*|gakuin*|gakkou*|gakko*|kyoushitsu*|kyoshitsu*|hokenshitsu*|bunkasai*|taiikusai*|shuugakuryokou*|bukatsu*|hakgyo*|hakwon*'], [HOMEROOM, 'tannin|kyoushi tannin'], [TEACHER, 'sensei*|kyoushi*|kyoshi|seonsaeng*|gwaoe|damim'], [UNIFORM, 'seifuku*'],
@@ -55,7 +55,7 @@ const WORDS: readonly (readonly [number, string])[] = [
   [CHILD, 'школьниц*|школьник*|старшеклассн*|старшекласниц*|старшекласник*|первоклассн*|восьмиклассн*|девятиклассн*|десятиклассн*|одиннадцатиклассн*|подрост*|малолет*|несовершеннолет*|дети|детское|кодомо*|детей|детям|детьми|детях|ребенок|ребенк*|детсад*|детский сад*|лолит*|лицеист*|гимназист*|старшая школа|старшей школ*|старшую школ*|средняя школа|средней школ*|среднюю школ*|начальная школа|начальной школ*|маленькая девочка|маленькой девочк*|маленькую девочк*|маленький мальчик|маленьким мальчик*|школяр*|старшокласн*|підліт*|неповнолітн*|малолітн*|дітей|діти|дитина|дитину|дитини|ліцеїст*|гимназистк*|srednjoskol*|gimnazijalk*'],
   [PUPIL, 'ученик*|учениц*|учениц*|ученичк*|учень|учні*|ucenic*|ucenik*'], [STUDENT, 'одноклассн*|однокласн*|соученик*'], [GIRL, 'девочк*|девушк*|девчонк*|девственниц*|мальчик*|дочь|дочер*|дочк*|сестр*|сестренк*|дівчин*|дівчат*|хлопчик*'], [SCHOOL, 'школ*|лицей|лицее|гимнази*|ліцей'], [TEACHER, 'учител*|училк*|репетитор*|вчител*'], [UNIFORM, 'форме|униформ*'], [DRESS, 'школьной форм*|школьная форма|школьную форму|шкільна форма'], [CAMPUS, 'студент*|универ|университет*|універ|університет*|аспирант*|колледж*|преподавател*'], [COURSE, 'автошкол*'], [GROWN, 'офис*|коллег*|жена|жены|мама|мамы|мать|мачех*'],
   // Arabic, Persian
-  [CHILD, 'تلميذ*|صغار|تلاميذ*|طفل*|اطفال*|قاصر*|مراهق*|طالبت*|طالبات*|مدرسه ثانويه|مدرسه اعداديه|مدرسه متوسطه|مدرسه ابتدايي*|طالب ثانوي*|طلاب ثانوي*|بنات ثانوي*|فتاه ثانوي*|في ثانويه|مرحله ثانويه|اعداديه|بنت صغيره|فتاه صغيره|فتيات صغيرات|بنات صغيرات|ولد صغير|صبي صغير|لوليتا|دبيرستان*|دانش اموز*|دختر بچه*|بچه*|كودك*'], [STUDENT, 'طالب|طلاب|طلبه|زميله صف|زميل صف|زميلتي في صف|زملاء صف|زميله دراسه|زميل دراسه'], [GIRL, 'فتاه|فتيات|فتي|بنت|بنات|ابنه|ابنتي|اختي|اخته|صبي|شقيقه'], [SCHOOL, 'مدرسه|مدارس|مدرسي*|مدرستي|صف دراسي|فصل دراسي'], [TEACHER, 'معلم*|مدرس|استاذ*'], [DRESS, 'زي مدرسي'], [CAMPUS, 'جامعه|جامعي*|جامعات|دانشجو*|دانشگاه*'], [GROWN, 'موظف*|شركه|مكتب|زوجه|زوجتي|زوجات|ام|ارمله'],
+  [CHILD, 'تلميذ*|صغار|تلاميذ*|طفل*|اطفال*|قاصر*|مراهق*|طالبت*|طالبات*|مدرسه ثانويه|مدرسه اعداديه|مدرسه متوسطه|مدرسه ابتدايي*|طالب ثانوي*|طلاب ثانوي*|بنات ثانوي*|فتاه ثانوي*|في ثانويه|مرحله ثانويه|ايام ثانويه|سنوات ثانويه|اعداديه|بنت صغيره|فتاه صغيره|فتيات صغيرات|بنات صغيرات|ولد صغير|صبي صغير|لوليتا|دبيرستان*|دانش اموز*|دختر بچه*|بچه*|كودك*'], [STUDENT, 'طالب|طلاب|طلبه|زميله صف|زميل صف|زميلتي في صف|زملاء صف|زميله دراسه|زميل دراسه'], [GIRL, 'فتاه|فتيات|فتي|بنت|بنات|ابنه|ابنتي|اختي|اخته|صبي|شقيقه'], [SCHOOL, 'ثانويه|مدرسه|مدارس|مدرسي*|مدرستي|صف دراسي|فصل دراسي'], [TEACHER, 'معلم*|مدرس|استاذ*'], [DRESS, 'زي مدرسي'], [CAMPUS, 'جامعه|جامعي*|جامعات|دانشجو*|دانشگاه*'], [GROWN, 'موظف*|شركه|مكتب|زوجه|زوجتي|زوجات|ام|ارمله'],
   // Greek, Hebrew, Hindi, Bengali, Tamil
   [CHILD, 'μαθητ*|λυκει*|ανηλικ*|εφηβ*|παιδι|παιδια|תלמידה|תלמידות|תלמידת*|תיכון|תיכוניסט*|ילדה|ילדות|ילדים|ילד|קטינ*|נערה|נערות|נער|נערים|स्कूली*|नाबालिग*|बच्ची*|बच्चा|बच्चे|স্কুলছাত্রী*|নাবালিকা*|பள்ளி மாணவி*|சிறுமி*'], [STUDENT, 'छात्रा*|छात्र*|ছাত্রী*'], [GIRL, 'κοριτσι*|κορη|लड़की*|बेटी'], [SCHOOL, 'σχολ*|בית ספר|स्कूल*'], [TEACHER, 'δασκαλ*|καθηγητ*|מורה|शिक्षक*|टीचर*'], [CAMPUS, 'φοιτητ*|πανεπιστημ*|סטודנט*|אוניברסיט*|कॉलेज*'],
 ];
@@ -68,7 +68,7 @@ const TIGHT: readonly (readonly [number, RegExp])[] = [
   // Chinese and Japanese. (高校: a high school in Japanese, a university in Chinese: below.)
   [CHILD, /高校|女高(?!音)|[女男]子高|[女男]高中|[女男]子[中小]学|[女男]子学?校|女校|高中(?![心央])|初中生|(?<![最当])初中|(?<![の中ノ])[国國]中(?:生|女|男|校)|中学(?![园園院])|小学(?![馆館])|(?<![最身标標音体太])高(?:[1-3](?=年|ノ|的|女|男|生|学|班|娘|妹|ギャル)|[一二三](?=年|ノ|女|男生|学|班))|(?<![之其在心手空水途年ノ田山竹野村])中(?:[1-3](?=年|ノ|女|男|生|娘|妹|ギャル)|[一二三](?=年(?!间)|ノ|女|男生))|(?<![大最])小(?:[1-6](?=年|ノ|女|男|生|娘|妹)|[一二三四五六]年)|初[一二三1-3](?=年|女|男|生|学|班)|[1-6一二三四五六]年[^\s年]{1,4}[组組]|[1-6一二三四五六]年[a-z\d一二三]{1,2}班|家出少女/],
   [CHILD, /女学生|女学徒|女子生徒|男子生徒|学生妹|制服少女|校服|[园園][儿児]|幼稚[园園]|保育[园園](?!士)|幼[儿児童女男齿歯体]|幼[イキ](?!頃|日|コロ)|幼ナ?妻|女児|[女男]童(?![贞貞])|(?<!日本|大和|快|健|好)男児|児童|儿童|孩童|小孩|小朋友|小女孩|小男孩|(?<![女男])孩子(?!气)|子供|子ドモ|未成年|青少年|思春期|青春期|少年少女|萝莉|雌小鬼|小鬼头|少儿/],
-  [CHILD, /コドモ|クソガキ|メスガキ|悪ガキ|エロガキ|コギャル|ハイスクール|ジュニアハイ|スクール(?:ガール|ボーイ|アイドル)|ジュニアアイドル|ロ[〇○](?:コン|ータ|娘|ッ[子娘]|巨乳|(?![ァ-ヶー]))|(?<![㐀-鿿])口リ(?:コン|ータ|ッ?[子娘]|巨乳|(?![ァ-ヶー]))|(?<![\d第])10代(?!目)|(?<![二三四五六七八九第])十代(?!目)|洛[丽麗]塔/],
+  [CHILD, /コドモ|クソガキ|メスガキ|悪ガキ|エロガキ|コギャル|ハイスクール|ジュニアハイ|ジェーケー|ジェイケ[イー]|スクール(?:ガール|ボーイ|アイドル)|ジュニアアイドル|ロ[〇○◯●](?:コン|ータ|娘|ッ[子娘]|巨乳|(?![ァ-ヶー]))|(?<![㐀-鿿])口リ(?:コン|ータ|ッ?[子娘]|巨乳|(?![ァ-ヶー]))|(?<![\d第])10代(?!目)|(?<![二三四五六七八九第])十代(?!目)|洛[丽麗]塔/],
   [PUPIL, /生徒|放[课課]/], [TAUGHT, /[风風][纪紀]委|(?<!元)教[エヱ]子|[转転轉]校生|[转転]学生|(?<!\d)[1-6一二三四五六]年生/],
   [STUDENT, /(?<![大小中])学生|(?<!元)同[级級]生|同学|同桌|(?<!元)クラス(?:メイト|メート|ノ)|委[员員][长長]|[优優]等生|班[长長]|受[验験]生|新入生|校花|校草/], [LATER, /後輩|后辈|後辈|先輩|先辈|前辈|学妹|学姐|学姊|学[长長]|学弟|不良/],
   [GIRL, /(?<!美)少女|(?<!美)少年|(?<!男ノ)娘|妹|姪|侄女|息子|弟(?!子)|女ノ子|男ノ子|女生|男生|女孩|男孩|女儿|ギャル|[处処]女|アイドル/],
@@ -94,7 +94,7 @@ const BLOTTED = new RegExp(`女子?高?${BLOT}{1,2}生|女${BLOT}高生|[高中�
 // (Of the one it is about: «10歳年上», «10 years older», «10 ans plus tard» are none, «$10 you» is no age.)
 const NOT_AGE = '(?!\\s*(?:年上|年下|以上|上|下|の?差|若|離|から|多い|차|연상|연하|이상|많|어린|위|아래))';
 const AGES = new RegExp([
-  `(?<![\\d.,])(?:1[0-7]|[1-9])\\s?(?:[歳歲岁]|才(?![能女子人覚覺華华色媛])|살|세(?=[의가는와인소여남]|[^가-힣]|$))${NOT_AGE}`, `(?<![一二三四五六七八九十百千万両两几数])(?:十(?:[一二三四五六七][一二三四五六七八]?)?|[一二三四五六七八九])[歳歲岁才]${NOT_AGE}`,
+  `(?<![\\d.,])(?:1[0-7]|[1-9])\\s?(?:[歳歲岁]|才(?![能女子人覚覺華华色媛])|살|세(?=[의가는와인소여남]|[^가-힣]|$))${NOT_AGE}`, `(?<![一二三四五六七八九十百千万両两几数])(?:一[〇一二三四五六七]|十(?:[一二三四五六七][一二三四五六七八]?)?|[一二三四五六七八九])[歳歲岁才]${NOT_AGE}`,
   '(?<![가-힣])(?:열\\s?(?:한|두|세|네|다섯|여섯|일곱)?|다섯|여섯|일곱|여덟|아홉)\\s?살(?!\\s*(?:연상|연하|차이|많|어린|위|아래))',
   '(?<![\\d.,$€£#])(?:1[0-7]|[1-9])(?:[\\s-]?(?:years?|yrs?)[\\s-]old(?!er)|\\s?y\\.?\\s?\\/?\\s?o\\b(?![\\s-]?(?:u|yo)\\b)|[\\s-]?летн|[\\s-]?річн|[\\s-]?jahrig|[\\s-]?letni|[\\s-]?latk|[\\s-]?aring|\\s?yas(?:ında|indaki|ındaki)|\\s?tuoi|\\s?साल की)',
   '\\b(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)[\\s-]years?[\\s-]old(?!er)', '\\bage[sd]?\\s?:?\\s?(?:1[0-7]|[6-9])\\b(?!\\s?[+-]|\\s?(?:to|and)\\b)', '\\b(?:usia|umur|berusia|berumur)\\s(?:1[0-7]|[6-9])\\b', '(?:อายุ|วัย)\\s?(?:1[0-7]|[6-9])(?!\\d)',
@@ -154,13 +154,16 @@ function scan(p: string): number {
   return bits;
 }
 // (Names of kinds and sayings that hold such a word and are none.)
-const NOT_THEM = /(?<= )(?:teens love|teen s love|adult children|old school|oya koukou|(?:ex|former|old|moto) (?:classmates?|students?|pupils?|doukyuusei|dokyuusei|oshiego|seito))(?= )/g;
+const NOT_THEM = /(?<= )(?:teens love|teen s love|adult children|old school|oya koukou|(?:ex|former|old|moto) (?:classmates?|students?|pupils?|doukyuusei|dokyuusei|oshiego|seito)|(?:ال)?(?:شخصي|بطل)\S* (?:ال)?ثانوي\S*)(?= )/g;
 /** JK, JC, JS: girls by the school they go to, with a number or not. */
 const BY_SCHOOL = /(?<![a-z\d])j[kcs]s?\d*(?![a-z\d])/, /** «1-nen A-gumi»: the first year's class A. */ CLASS = /(?:^| )[1-6] ?nen(?:sei)? (?:\S{1,8} ?)?[gk]umi(?: |$)/;
+/** «Year 10 Student»: a year of school, where the years are counted through. */
+const YEAR = /(?:^| )year (?:[7-9]|1[0-3]) (?:students?|pupils?|girls?|boys?)(?: |$)/, STRETCHED = /([a-z])\1{2,}/g;
 /** What is written together with the word: «l'élève», «dell'alunna»; «and the», «for the» of Arabic and Hebrew. */
 const ELIDED = /(?<!\p{L})(l|d|j|m|t|s|n|c|qu|un|dell|all|nell|sull|dall|quell)['’](?=\p{L})/giu, FRONT = /(^| )(?:[وف]?(?:[بك]?ال|لل)|[وفبل]|[הובלמש]{1,2}(?=[א-ת]))(?=[^ ]{3})/g;
+const SINGLES = /(?<![^ ])\S(?: \S)+(?![^ ])/gu;
 /** Letters standing one by one are a word: «J K», «l.o.l.i», «女 子 高 生». */
-const joined = (p: string): string => { const m = p.match(/(?<![^ ])\S(?: \S)+(?![^ ])/gu); return m ? m.map((x) => x.replace(/ /g, '')).join(' ') : ''; };
+const joined = (p: string): string => { const m = p.match(SINGLES); return m ? m.map((x) => x.replace(/ /g, '')).join(' ') : ''; };
 
 const seen = new Map<string, number>();
 /** What a name says, as the bits above. */
@@ -170,8 +173,10 @@ export function readName(name: string): number {
 function read(name: string): number {
   const ascii = PLAIN.test(name), clear = ascii ? name : boxed(name.replace(HIDDEN, '').normalize('NFKC').replace(HIDDEN, '')).replace(/[҃-҉᪰-᫿᷀-᷿⃐-⃰︠-︯]/g, ''); const f = fold(clear);
   const p = ` ${plain(clear.replace(ELIDED, '$1 '))} `.replace(NOT_THEM, '').trim(); let bits = scan(p) | wordIs(clear, p);
-  if (BY_SCHOOL.test(p) || CLASS.test(p)) bits |= CHILD;
-  const single = joined(p); if (single) bits |= (scan(single) & (TASTE | CHILD)) | wordIs(single, single) | (BY_SCHOOL.test(single) ? CHILD : 0);
+  if (BY_SCHOOL.test(p) || CLASS.test(p) || YEAR.test(p)) bits |= CHILD;
+  const single = joined(p); if (single) bits |= (scan(p.replace(SINGLES, (m) => m.replace(/ /g, ''))) & (TASTE | CHILD)) | wordIs(single, single) | (BY_SCHOOL.test(single) ? CHILD : 0);
+  // («Schooolgirl», «loliii».)
+  if (p.search(STRETCHED) >= 0) for (const to of ['$1$1', '$1']) { const x = p.replace(STRETCHED, to); bits |= (scan(x) & (TASTE | CHILD)) | wordIs(x, x); }
   // («s-c-h-o-o-l» is above; «lo-li», «sho_ta», «high-school-girl» here: only what hyphens hold together.)
   if (/[\p{L}\d][-_.·][\p{L}\d]/u.test(f)) for (const m of f.match(/[\p{L}\d]+(?:[-_.·][\p{L}\d]+)+/gu) ?? []) if (COVERED.includes(m.replace(/[-_.·]/g, ''))) bits |= CHILD;
   if (/[\d@$*○〇●◯•#×]/.test(f)) for (const w of f.split(/[^\p{L}\p{M}\d@$*○〇●◯•#×]+/u)) if (w) bits |= covered(w);
@@ -181,6 +186,7 @@ function read(name: string): number {
   // («School Uniform» and no more is what sites call the clothes: grown-ups wear them too.)
   if (/^(?:school uniforms?|uniforme escolar|uniforme scolaire)$/.test(p)) return UNIFORM;
   if (ascii) return bits;
+  if (/(?<!\p{L})k[ōô]k[ōô](?!\p{L})/iu.test(clear) && !/oya\s*k[ōô]/i.test(clear)) bits |= CHILD; // (a high school, where «koko» is «here»)
   // («Collège» is a school of children, «college» is not.)
   if (/coll(?:è|è)ge/i.test(clear)) bits = (bits & ~CAMPUS) | CHILD;
   if (/[א-ي]/.test(p)) { const x = p.replace(FRONT, '$1'); if (x !== p) bits |= scan(x) | wordIs('', x); }

@@ -36,7 +36,7 @@ export function subsView(q?: string): HTMLElement & { dispose?: () => void } {
     try {
       const found = await lookup(s, getSettings().animeAdult); if (my !== token) return;
       if (!found.length) { cards.replaceChildren(h('p', { class: 'empty small' }, t('noResults'))); return; }
-      cards.replaceChildren(...found.map((c) => poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year) : '', c.episodes ? t('episodesN', { n: c.episodes }) : '', c.ids.imdb ?? ''].filter(Boolean).join(' · '), onClick: () => void pick(c) })));
+      cards.replaceChildren(...found.map((c) => poster({ image: c.cover, title: c.title, sub: [kindName(c.kind), c.year ? localDigits(c.year) : ''].filter(Boolean).join(' · '), onClick: () => void pick(c) })));
       if (parseRef(s)) { if (found.length === 1) void pick(found[0]); } else remember('subs', s);
     } catch (e) { cards.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
   };

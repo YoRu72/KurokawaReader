@@ -15,7 +15,7 @@ import { keysOf } from './works';
 export interface HistChapter { k: ChapterKey; n?: number; t?: string; l?: Lang; /** The release read, the page (from 0) and how many it has. */ r: string; p: number; of: number; at: number; /** Seconds. */ s: number; /** Read to its end. */ d?: 1 }
 export interface HistWork { w: Work; /** The last read first. */ c: HistChapter[]; /** Day, language, seconds, chapters finished. */ d: [number, Lang, number, number][] }
 const CHAPTERS_MAX = 5000; export const histKey = (work: string): string => `hist:${work}`;
-const card = (w: Work): Work => { const { relations: _r, banner: _b, ...rest } = w; const parts = partsKept(w); return { ...rest, synopses: [], ...(parts?.length ? { parts } : {}), titles: w.titles.slice(0, 6) }; };
+const card = (w: Work): Work => { const { relations: _r, banner: _b, books: _v, ...rest } = w; const parts = partsKept(w); return { ...rest, synopses: [], ...(parts?.length ? { parts } : {}), titles: w.titles.slice(0, 6) }; };
 
 /** Two records of what turned out to be one work. */
 export function joinHist(a: HistWork, b: HistWork): HistWork {

@@ -77,7 +77,7 @@ const SERIES = { id: 'tt1112223', imdb_id: 'tt1112223', type: 'series', name: 'N
   }, [port, LANG]);
   const shot = (n) => p.screenshot({ path: path.join(SHOTS, `p7-${n}-${LANG}.png`) });
   const clear = () => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
-  const animeSheet = async () => { await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.subs-btn', { timeout: 15000 }); await clear(); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-find'); };
+  const animeSheet = async () => { await p.goto(`${BASE}/#/anime/${ID}`); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }); await clear(); await p.click('.tv-more-btn'); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-find'); };
 
   // ---- the sheet's three buttons; no add-on ----
   await animeSheet();
@@ -137,7 +137,7 @@ const SERIES = { id: 'tt1112223', imdb_id: 'tt1112223', type: 'series', name: 'N
   ok('Undo after a later change: its file gone, the later change kept', (await p.$eval('.pack-ep[data-ep="3"]', (e) => e.classList.contains('missing'))) && !(await p.$eval('.pack-sheet .switch-row input', (e) => e.checked)) && !filesNow().some((n) => /03/.test(n)), { files: filesNow(), ep3: await p.$eval('.pack-ep[data-ep="3"]', (e) => e.className).catch(() => 'none'), on: await p.$eval('.pack-sheet .switch-row input', (e) => e.checked).catch(() => 'none') });
 
   // ---- a film ----
-  await clear(); await p.goto(`${BASE}/#/tv/movie/tt7654321`); await p.waitForSelector('.subs-btn', { timeout: 15000 }).catch(() => undefined);
+  await clear(); await p.goto(`${BASE}/#/tv/movie/tt7654321`); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }).catch(() => undefined); await p.click('.tv-more-btn');
   ok('a film\'s page has the Subtitles control', !!(await p.$('.subs-btn')));
   await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet .pack-find');
   ok('…its sheet: titled and worded for a film, the three buttons', /film|فيلم|映画|영화|电影/i.test(await p.$eval('.pack-sheet h4', (e) => e.textContent)) && /film|فيلم|映画|영화|电影/i.test(await p.$eval('.pack-sheet .hint', (e) => e.textContent)) && (await p.$$('.pack-sheet .row-actions .btn')).length === 3);
@@ -162,9 +162,9 @@ const SERIES = { id: 'tt1112223', imdb_id: 'tt1112223', type: 'series', name: 'N
   await clear(); await p.click('.kt-top button[data-icon="back"]'); await p.waitForSelector('.kt-player', { state: 'detached' });
 
   // ---- a series pack holding two seasons ----
-  await p.goto(`${BASE}/#/tv/series/tt1112223`); await p.waitForSelector('.subs-btn', { timeout: 15000 }).catch(async () => { await shot('debug-series'); console.log('series page:', (await p.evaluate(() => document.querySelector('.view:not([hidden])')?.innerText || '')).slice(0, 300)); });
+  await p.goto(`${BASE}/#/tv/series/tt1112223`); await p.waitForSelector('.tv-more-btn', { timeout: 15000 }).catch(async () => { await shot('debug-series'); console.log('series page:', (await p.evaluate(() => document.querySelector('.view:not([hidden])')?.innerText || '')).slice(0, 300)); });
   const s2 = await p.$('button.chip:has-text("2")'); if (s2) await s2.click();
-  await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); await p.evaluate(() => { window.__pickDir = '/sdcard/Subs/Night'; }); await p.click('.pack-sheet .pack-pick-folder');
+  await p.click('.tv-more-btn'); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); await p.evaluate(() => { window.__pickDir = '/sdcard/Subs/Night'; }); await p.click('.pack-sheet .pack-pick-folder');
   await p.waitForSelector('.pack-ep[data-ep="2"]', { timeout: 8000 }).catch(() => undefined);
   const sr = await p.$$eval('.pack-ep', (els) => els.map((e) => e.querySelector('.name').textContent));
   ok('a two-season pack: this season\'s files', sr.length === 2 && sr.every((x) => (s2 ? /S02/ : /S01/).test(x)), sr);

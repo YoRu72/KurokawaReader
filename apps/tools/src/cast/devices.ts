@@ -14,7 +14,7 @@ export function castSheet(go: (d: Device) => void): void {
   const rowOf = (d: Device) => {
     // (Two with the same name: told apart by their address.)
     const twin = found().some((x) => x.id !== d.id && x.name === d.name); const about = [d.model && d.model !== d.name ? d.model : d.maker, twin ? d.host : ''].filter(Boolean).join(' · ');
-    return h('button', { type: 'button', class: 'dest-row lan-row kt-cast-row', onclick: () => { sh.close(); go(d); } }, icon('tv'), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, d.name || d.host), about ? h('small', { class: 'src', dir: 'auto' }, about) : null), current()?.device.id === d.id ? icon('check') : null);
+    return h('button', { type: 'button', class: 'dest-row lan-row kt-cast-row', onclick: () => { sh.close(); go(d); } }, icon('tv'), h('span', { class: 'grow' }, h('b', null, h('bdi', null, d.name || d.host)), about ? h('small', { class: 'src' }, h('bdi', null, about)) : null), current()?.device.id === d.id ? icon('check') : null);
   };
   const paint = (devices: Device[], searching: boolean) => { if (!sh.el.isConnected) return; list.replaceChildren(...devices.map(rowOf)); wait.hidden = !searching; none.hidden = searching || !!devices.length; again.disabled = searching; };
   const scan = () => { paint(found(), true); void find(paint).then((l) => paint(l, false)); };

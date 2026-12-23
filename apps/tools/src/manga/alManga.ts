@@ -16,7 +16,7 @@ export interface AlMangaItem { id: number; facts: WorkFacts; /** Null: known not
 /* ---------- reading ---------- */
 const DATE = '{ year month day }';
 const ENTRY = `id status progress progressVolumes score repeat notes private startedAt ${DATE} completedAt ${DATE} updatedAt`;
-const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status(version: 2) chapters volumes countryOfOrigin startDate { year } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { id name { full native alternative } } } }`;
+const CARD = `id idMal title { romaji english native userPreferred } synonyms coverImage { large extraLarge } bannerImage format status(version: 2) chapters volumes countryOfOrigin startDate { year month day } endDate { year month day } genres averageScore popularity isAdult siteUrl tags { name rank } staff(perPage: 6) { edges { role node { id name { full native alternative } } } }`;
 const FULL = `${CARD} description(asHtml: false) relations { edges { relationType(version: 2) node { id type format isAdult genres title { userPreferred romaji } coverImage { large } } } }`;
 
 type RawEntry = { id: number; status: AlStatus; progress?: number | null; progressVolumes?: number | null; score?: number | null; repeat?: number | null; notes?: string | null; private?: boolean | null; startedAt?: AlDate | null; completedAt?: AlDate | null; updatedAt?: number | null };

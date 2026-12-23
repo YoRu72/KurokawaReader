@@ -25,6 +25,7 @@ import { splitGroups } from './releases';
 import { gone, isSeen, joinAddresses, packAddresses, seenKey, type Addresses, type Seen, type SeenAt } from './seen';
 import { shelfPrefs, type Sort } from './shelf';
 import { partOfRef, partsKnown } from './partPlace';
+import { olderOf } from './rated';
 import { joined } from './twins';
 import type { ChapterKey, Lang, LibraryEntry, SourceRef, Work } from './types';
 import { dayOf } from './upcoming';
@@ -133,6 +134,9 @@ const notes = (a: string | undefined, b: string): string | undefined => cleanNot
 
 /** What one work brings beside what is here: the change of the library, the records to write, and what was there. */
 interface Step { key: string; change: LibraryChange | null; ops: Op[]; was: Record<string, unknown>; had: LibraryEntry | null; read: number; marks: number; doubles?: number }
+/** Whether the file knows something of who the work is for that its card here has not heard: a word where nobody had one, or
+ *  a stricter one of its characters. */
+const tells = (here: Work, file: Work): boolean => (!here.adult && !here.rating && (file.adult || !!file.rating)) || olderOf(here.young, file.young) !== here.young;
 interface Has { entry: LibraryEntry | null; records: Map<string, unknown>; full: Work | null; waiting: { home: string; seen: Seen }[]; secret: { sources: string[]; works: string[] }; /** Whether a record may lead from this key to another. */ free: (key: string) => boolean }
 function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats' | 'id' | 'at'>): Step {
   const p = j.parts, key = g.key, rec = <T>(kind: string): T | undefined => h.records.get(`${kind}:${key}`) as T | undefined; const ops: Op[] = [], was: Step['was'] = {}; const put = (kind: string, old: unknown, now: unknown): void => { if (now === old) return; was[`${kind}:${key}`] = old; ops.push([`${kind}:${key}`, now]); };
@@ -147,7 +151,7 @@ function step(g: Go, m: Made, h: Has, j: Pick<BringJob, 'parts' | 'cats' | 'id' 
   }
   // ---- in it
   const e = h.entry, own = m.own; const waits = p.progress ? h.waiting : []; const read = p.progress ? union(m.read, waits.filter((x) => !x.seen.woke).flatMap((x) => new ReadMarks(x.seen.m).keys())) : []; const has = marksIn(e?.readKeys ?? []), more = read.filter((k) => !has.has(k)); const change: LibraryChange = { key };
-  const refs = new Set(e?.work.sourceRefs.map((r) => `${r.sourceId}|${r.url}`)), ids = e?.work.ids; const grows = !e || m.work.sourceRefs.some((r) => !refs.has(`${r.sourceId}|${r.url}`)) || (Object.keys(m.work.ids) as (keyof Work['ids'])[]).some((k) => ids![k] === undefined); if (grows) change.work = e ? { ...joined(h.full ?? e.work, m.work), key: e.work.key } : g.key === m.work.key ? m.work : { ...m.work, key: g.key };
+  const refs = new Set(e?.work.sourceRefs.map((r) => `${r.sourceId}|${r.url}`)), ids = e?.work.ids; const grows = !e || m.work.sourceRefs.some((r) => !refs.has(`${r.sourceId}|${r.url}`)) || (Object.keys(m.work.ids) as (keyof Work['ids'])[]).some((k) => ids![k] === undefined) || tells(e.work, m.work); if (grows) change.work = e ? { ...joined(h.full ?? e.work, m.work), key: e.work.key } : g.key === m.work.key ? m.work : { ...m.work, key: g.key };
   if (!e || m.at < e.addedAt) change.addedAt = m.at; if (more.length) change.read = more;
   if (p.categories) { const cat = m.cats.map((n) => j.cats.find((x) => x.name === n)?.id).filter((x): x is string => !!x), all = union(e?.category, cat); if (!sameSet(e?.category, all)) change.category = all; }
   const last = [m.undated && e?.last ? undefined : m.last, ...waits.map((x) => x.seen.last)].reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined); if (p.progress && last && (!e?.last || last.at > e.last.at)) change.last = last;

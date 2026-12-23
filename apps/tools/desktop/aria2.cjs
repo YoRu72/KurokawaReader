@@ -185,7 +185,9 @@ class Aria2Engine {
     const magnet = src.magnet && this.dohMagnet ? await this.dohMagnet(src.magnet).catch(() => src.magnet) : src.magnet;
     const link = magnet || src.url || f?.uris?.[0]?.uri || (st.infoHash ? `magnet:?xt=urn:btih:${st.infoHash}` : ''); if (!src.torrent && !link) throw new Error('no source');
     await this.rpc.call('removeDownloadResult', id);
-    if (src.torrent) await this.rpc.call('addTorrent', src.torrent, [], opts); else await this.rpc.call('addUri', [link], opts);
+    const add = (o) => src.torrent ? this.rpc.call('addTorrent', src.torrent, [], o) : this.rpc.call('addUri', [link], o);
+    // (Refused with what it had: added with its place alone — it is off aria2's list by now, and would be gone.)
+    await add(opts).catch((e) => add(Object.fromEntries(Object.entries(opts).filter(([n]) => ['gid', 'dir', 'out', 'continue', 'header'].includes(n)))).catch(() => { throw e; }));
   }
   async remove(id, deleteFiles) {
     const st = await this.rpc.call('tellStatus', id).catch(() => null);

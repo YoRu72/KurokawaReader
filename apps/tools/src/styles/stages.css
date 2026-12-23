@@ -3,13 +3,14 @@
    the cover at the start, a work's fold, the handle, the reasons. */
 .stg { position: relative; display: flex; flex-direction: column; gap: 10px; min-inline-size: 0; }
 .stg-tabs { flex-wrap: nowrap; }
-.stg-tabs > button { min-block-size: 48px; min-inline-size: 0; padding-inline: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; }
+/* (Each as wide as its word asks for: «Downloading» is read whole on a phone.) */
+.stg-tabs > button { flex: 1 1 auto; min-block-size: 48px; min-inline-size: 0; padding-inline: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; }
 .stg-tabs > button[aria-selected='true'] { background: var(--md-primary); color: var(--md-on-primary); border-radius: var(--sh-full); font-weight: 600; }
 .stg-tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stg-n { flex: none; min-inline-size: 20px; block-size: 20px; padding-inline: 6px; box-sizing: border-box; border-radius: 10px; font: 650 11.5px/20px var(--font-ui); text-align: center; font-variant-numeric: tabular-nums; background: color-mix(in srgb, currentColor 16%, transparent); }
 .stg-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; min-block-size: 48px; }
 .stg-bar[hidden] { display: none; }
-.stg-say { flex: 1 1 120px; min-inline-size: 0; padding-inline-start: 6px; font-size: 13px; line-height: 1.45; color: var(--md-on-surface-dim); font-variant-numeric: tabular-nums; }
+.stg-say { flex: 1 1 84px; min-inline-size: 0; padding-inline-start: 6px; font-size: 13px; line-height: 1.45; color: var(--md-on-surface-dim); font-variant-numeric: tabular-nums; }
 .stg-say > span:not(.sep) { display: inline-block; } .stg-say .why { color: var(--md-error); }
 .stg-bar .btn { min-block-size: 48px; padding-inline: 12px; flex: none; } .stg-bar .icon-btn { inline-size: 48px; block-size: 48px; }
 .stg-list { position: relative; }
@@ -25,6 +26,8 @@ html[dir='rtl'] .stg-row { padding: 0 12px 0 4px; }
 .stg-tag { font-size: 13px; line-height: 1.35; color: var(--md-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; } .stg-tag[hidden] { display: none; }
 html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag { text-align: left; }
 .stg-row .task-line { font-variant-numeric: tabular-nums; line-height: 1.4; } .stg-row .task-line .why { color: var(--md-error); } .stg-row .task-line .seen { color: var(--md-on-surface); }
+/* (The dot belongs to the piece before it, so that no line opens with one.) */
+.stg-row .task-line > .lp:not(:last-child)::after { content: ' ·'; color: var(--md-on-surface-dim); }
 .stg-row .task-bar { margin-block-start: 5px; } .stg-row .task-bar[hidden] { display: none; }
 .stg-row .task-bar i { inline-size: 100%; transform-origin: left; transition: transform .4s ease; } html[dir='rtl'] .stg-row .task-bar i { transform-origin: right; }
 .stg-row.bad .task-bar i { background: var(--md-error); }
@@ -37,6 +40,8 @@ html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag {
 .stg-row [aria-expanded='true'] .stg-chev { transform: rotate(180deg); }
 .stg-row .task-actions { flex: none; } .stg-row .icon-btn { inline-size: 48px; block-size: 48px; }
 .stg-word { min-block-size: 48px; padding-inline: 14px; margin-inline-end: 4px; flex: none; }
+/* (On a phone the picture says «Read» or «Watch», and the title keeps the room; the word stays for screen readers.) */
+html:not(.pc) .stg-word[data-act='go'] { inline-size: 48px; padding: 0; justify-content: center; border-radius: 50%; gap: 0; } html:not(.pc) .stg-word[data-act='go'] > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* (A work's own chapters: inside its fold, lighter, with no cover.) */
 .stg-item { min-block-size: 56px; margin-inline-start: 14px; background: color-mix(in srgb, var(--md-surface-container-low) 55%, transparent); border-radius: var(--sh-md); }
 .stg-item .task-main { min-block-size: 56px; padding-block: 5px; } .stg-item .task-name { font-size: 14px; font-weight: 550; }
@@ -62,7 +67,16 @@ html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag {
 
 /* The choices of how chapters come. */
 .stg-field { display: flex; flex-direction: column; gap: 8px; padding-block: 4px 10px; } .stg-field > span { font-size: 14.5px; } .stg-field .segmented { flex-wrap: nowrap; } .stg-field .segmented button { min-block-size: 48px; }
-.stg-options .switch-row { min-block-size: 56px; padding-block: 6px; box-sizing: border-box; } .stg-where { display: flex; align-items: flex-start; gap: 10px; margin-block: 12px 4px; } .stg-where svg { flex: none; inline-size: 18px; block-size: 18px; }
+.stg-set { display: flex; flex-direction: column; } .stg-options .switch-row { min-block-size: 56px; padding-block: 6px; margin: 0; box-sizing: border-box; display: flex; align-items: center; gap: 12px; }
+.stg-set .stg-h { margin: 14px 0 2px; padding: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface-dim); }
+.stg-options .grow { flex: 1 1 auto; min-inline-size: 0; } .stg-set .grow { display: grid; gap: 1px; text-align: start; } .stg-set .grow > span { font-size: 14.5px; line-height: 1.4; } .stg-set .grow > small { font-size: 12.5px; line-height: 1.45; color: var(--md-on-surface-variant); }
+.stg-set .row-btn { all: unset; box-sizing: border-box; inline-size: 100%; display: flex; align-items: center; gap: 12px; min-block-size: 56px; padding-block: 6px; cursor: pointer; border-radius: 12px; color: var(--md-on-surface); }
+.stg-set .row-btn:focus-visible, .stg-more > summary:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; border-radius: 12px; }
+.stg-set .row-btn > svg, .stg-more > summary > svg { flex: none; inline-size: 18px; block-size: 18px; color: var(--md-on-surface-variant); } [dir='rtl'] .stg-set .row-btn[data-set*='Cats'] > svg, [dir='rtl'] .stg-set .row-btn[data-set='keepOf'] > svg { transform: scaleX(-1); }
+.stg-now { flex: 0 1 auto; max-inline-size: 45%; text-align: end; font-size: 14px; line-height: 1.35; color: var(--md-on-surface-variant); } .stg-now.on { color: var(--md-primary); font-weight: 600; }
+.stg-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-block-size: 48px; font-size: 14.5px; font-weight: 600; } .stg-more > summary::-webkit-details-marker { display: none; }
+.stg-more > summary > svg { transition: transform .2s ease-out; } .stg-more[open] > summary > svg { transform: rotate(180deg); }
+.stg-where { display: flex; align-items: flex-start; gap: 10px; margin-block: 12px 4px; } .stg-where svg { flex: none; inline-size: 18px; block-size: 18px; }
 
 /* ---------- the sheet that adds ---------- */
 .stg-add .sheet-body { display: flex; flex-direction: column; gap: 6px; }
@@ -79,8 +93,11 @@ html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag {
 /* (Two handles on one line: two sliders over one another, the track drawn under both.) */
 .stg-two { position: relative; block-size: 48px; } .stg-two::before, .stg-two > .on { content: ''; position: absolute; inset-block-start: 21px; block-size: 6px; border-radius: 3px; inset-inline: 12px; background: var(--md-surface-container-highest); } .stg-two > .on { background: var(--md-primary); inset-inline: calc(12px + (100% - 24px) * var(--a)) calc(12px + (100% - 24px) * (1 - var(--b))); }
 .stg-two input[type='range'] { position: absolute; inset: 0; inline-size: 100%; block-size: 48px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; appearance: none; -webkit-appearance: none; pointer-events: none; outline-offset: -4px; }
-.stg-two input::-webkit-slider-runnable-track { background: none; block-size: 48px; border: 0; }
-.stg-two input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; inline-size: 24px; block-size: 24px; margin-block-start: 12px; border-radius: 50%; border: 0; background: var(--md-primary); box-shadow: 0 0 0 4px var(--md-surface-container-high); cursor: grab; }
+/* (Named twice, to win over the app's own slider in every direction: its filled track would cover the other handle.) */
+.stg-two.stg-two input[type='range']::-webkit-slider-runnable-track { background: none; block-size: 48px; border: 0; }
+.stg-two.stg-two input[type='range']::-moz-range-track, .stg-two.stg-two input[type='range']::-moz-range-progress { background: none; }
+.stg-two.stg-two input[type='range']::-moz-range-thumb { pointer-events: auto; inline-size: 24px; block-size: 24px; border-radius: 50%; background: var(--md-primary); }
+.stg-two.stg-two input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; inline-size: 24px; block-size: 24px; margin-block-start: 12px; border-radius: 50%; border: 0; background: var(--md-primary); box-shadow: 0 0 0 4px var(--md-surface-container-high); cursor: grab; }
 .stg-how { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-block-size: 52px; padding: 6px 8px 6px 16px; border-radius: var(--sh-md); } html[dir='rtl'] .stg-how { padding: 6px 16px 6px 8px; }
 .stg-how:hover { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); } .stg-how:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; } .stg-how svg { flex: none; inline-size: 20px; block-size: 20px; color: var(--md-on-surface-dim); }
 .stg-how .grow { flex: 1; min-inline-size: 0; font-size: 14px; overflow-wrap: anywhere; } .stg-how .ch { flex: none; padding-inline: 8px; font-size: 13.5px; font-weight: 600; color: var(--md-primary); }
@@ -89,7 +106,7 @@ html[dir='rtl'] .stg-tag { text-align: right; } html:not([dir='rtl']) .stg-tag {
 .stg-h { margin: 12px 4px 4px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-dim); }
 
 html.pc .stg { inline-size: 100%; max-inline-size: 1080px; }
-html.pc .stg-tabs { max-inline-size: 560px; } html.pc .stg-tabs > button { min-block-size: 40px; }
+html.pc .stg-tabs { max-inline-size: 560px; } html.pc .stg-tabs > button { flex: 1 1 0; min-block-size: 40px; }
 html.pc .stg-bar { min-block-size: 40px; } html.pc :is(.stg-bar, .stg-row) .btn { min-block-size: 36px; } html.pc :is(.stg-bar, .stg-row) .icon-btn { inline-size: 40px; block-size: 40px; }
 html.pc .stg-rows { gap: 6px; } html.pc .stg-row { padding-inline: 14px 8px; } html.pc .stg-item { min-block-size: 48px; margin-inline-start: 26px; } html.pc .stg-item .task-main { min-block-size: 48px; }
 /* (Wide enough for one line: the name at the start, what is said of it after it.) */

@@ -370,12 +370,18 @@ pub struct AddIn {
 }
 
 /// meta.placePaths as aria2's index-out, one per file (a batch's wrapper folder dropped, extras under Extras/): never a
-/// path that leaves the download's folder.
-pub fn index_outs(place: &[(i64, String)]) -> Vec<String> {
+/// path that leaves the download's folder. On Windows the characters it refuses in a name («Why?.mkv» packed on Linux)
+/// go as «%3F», as aria2 writes them for a torrent's own names: it takes these paths as they are, and one it could not
+/// open failed the whole download.
+pub fn index_outs(place: &[(i64, String)], windows: bool) -> Vec<String> {
     place
         .iter()
-        .filter(|(i, r)| *i >= 0 && !r.is_empty() && !r.starts_with('/') && !r.contains("..") && !r.contains('\\') && !r.contains(':'))
-        .map(|(i, r)| format!("{}={}", i + 1, r))
+        .filter(|(i, r)| *i >= 0 && !r.is_empty() && !r.starts_with('/') && !r.contains("..") && !r.contains('\\'))
+        .map(|(i, r)| {
+            let bad = |c: char| (c as u32) < 0x20 || c == '\u{7f}' || (windows && matches!(c, '"' | '*' | ':' | '<' | '>' | '?' | '|'));
+            let safe: String = r.chars().map(|c| if bad(c) { format!("%{:02X}", c as u32) } else { c.to_string() }).collect();
+            format!("{}={}", i + 1, safe)
+        })
         .collect()
 }
 
@@ -406,7 +412,7 @@ pub fn add_options(a: &AddIn) -> Vec<(String, OptVal)> {
         let s: Vec<String> = a.files.iter().map(|i| (i + 1).to_string()).collect();
         o.push(("select-file".to_string(), OptVal::S(s.join(","))));
     }
-    let outs = index_outs(&a.place);
+    let outs = index_outs(&a.place, cfg!(windows));
     if !outs.is_empty() {
         o.push(("index-out".to_string(), OptVal::L(outs)));
     }
@@ -1188,6 +1194,9 @@ mod tests {
         assert_eq!(o[5].1, OptVal::S("1,3".into()));
         assert_eq!(o[6].1, OptVal::L(vec!["1=Show - 01.mkv".into(), "3=Extras/NCOP.mkv".into()]));
         assert_eq!(o[9].1, OptVal::L(vec!["Referer: https://x/".into()]));
+        let odd = [(0, "Why? 1:2.mkv".to_string())];
+        assert_eq!(index_outs(&odd, true), vec!["1=Why%3F 1%3A2.mkv"]);
+        assert_eq!(index_outs(&odd, false), vec!["1=Why? 1:2.mkv"]);
         assert!(add_options(&AddIn::default()).is_empty());
         let no_url = AddIn {
             name: "x".into(),

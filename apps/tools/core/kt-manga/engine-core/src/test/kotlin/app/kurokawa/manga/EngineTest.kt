@@ -139,6 +139,30 @@ class EngineTest {
         engine.setPref(5, "contentRatingLevel_en", JsonPrimitive("safe")); assertEquals("safe", level()); engine.options(null, true); assertEquals("safe", level())
     }
 
+    @Test fun `with works for adults switched off nothing of an extension that is for them is fetched, run or asked`() {
+        site.publish(warning = 3); val engine = site.engine().apply { repos(refresh = true) }
+        assertEquals(listOf("adult"), engine.sources().filter { it.pkg == "one.example.shelf" }.map { it.warning }.distinct())
+        val before = site.asked.size
+        val asks = mapOf<String, () -> Unit>(
+            "popular" to { engine.popular(1, 1) }, "latest" to { engine.latest(1, 1) }, "search" to { engine.search(1, "q", 1, null) }, "filters" to { engine.filters(1) }, "details" to { engine.details(1, "/w/a") },
+            "chapters" to { engine.chapters(1, "/w/a") }, "pages" to { engine.pages(1, "/c/a2") }, "prefs" to { engine.prefs(1) }, "setPref" to { engine.setPref(1, "quality", JsonPrimitive("low")) }, "site" to { engine.site(1, "/w/a") },
+        )
+        fun none() { for ((what, ask) in asks) with(fault(ask)) { assertEquals(FaultKind.GONE, kind, what); assertEquals("package", about, what) }; with(engine.ahead(listOf(1, 2, 3, 4))) { assertEquals(0, ready + left + failed) } }
+        none(); assertEquals(before, site.asked.size); assertEquals(0, site.loaders.size)
+        // Switched on it is one like any other, and switched off again it is put away.
+        engine.options(null, true); for ((_, ask) in asks) ask(); assertEquals(1, engine.ahead(listOf(1)).ready); assertTrue(site.loaders.size > 0 && site.asked.size > before)
+        engine.options(null, false); assertEquals(site.loaders.toSet(), site.putAway.toSet())
+        val then = site.asked.size; none(); assertEquals(then, site.asked.size); assertEquals(site.loaders.size, site.putAway.size)
+        // A chapter that was to be downloaded from it is not failed by that: it waits, and comes when it is switched on again.
+        val job = Json.parseToJsonElement("""{"id":"d","workKey":"w","workTitle":"A","chapterKey":"1","folder":"A","name":"Ch. 1.cbz","place":0,"next":[],"release":{"id":"r","lang":"en","places":[{"sourceId":"1","url":"/c/a2"}]},"work":{"adult":true}}""").jsonObject
+        fun word(k: String) = engine.jobs.list().single()[k]?.jsonPrimitive?.content
+        engine.jobs.add(listOf(job), null, Json.parseToJsonElement("""{"root":"${File(dir, "books").path.replace('\\', '/')}"}""").jsonObject)
+        assertEquals("adult", word("pause")); assertNull(word("error")); assertEquals(then, site.asked.size)
+        engine.options(null, true); for (i in 0 until 400) { if (word("stage") == "ready") break; Thread.sleep(50) }; assertEquals("ready", word("stage"))
+        // As it is when the app starts and has not said anything yet.
+        assertEquals(FaultKind.GONE, fault { site.engine().popular(1, 1) }.kind)
+    }
+
     @Test fun `a site that shows its check is shown to the reader`() {
         site.other["/api/popular"] = site::check
         val f = fault { engine.popular(1, 1) }

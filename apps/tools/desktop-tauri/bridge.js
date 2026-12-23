@@ -397,6 +397,15 @@
       }
       return off;
     },
+    /* the app's notices (src-tauri/src/notices.rs): show(batch), gone(ids), words(the language's and the choices); what is
+       pressed: take() what came before the page listened, then onAct(cb) ({ id, act, at }) each. */
+    notes: {
+      show: function (b) { return call('kt_note_show', { b: obj(b) }); },
+      gone: function (ids) { return call('kt_note_gone', { ids: Array.isArray(ids) ? ids : [] }); },
+      words: function (o) { return call('kt_note_words', { o: obj(o) }); },
+      take: function () { return call('kt_note_take'); },
+      onAct: function (cb) { return subscribe('kt:note', cb); }
+    },
     /* stage P6 (src-tauri/src/sitewin.rs): captureUrl({ url, marker, title }) → the first address carrying the marker,
        or null when the window is closed first; siteWindow({ url, title }) → false unless https, else true once closed. */
     captureUrl: function (o) { return call('kt_capture_url', { o: obj(o) }); },
@@ -408,8 +417,9 @@
     browse: function (o) { return call('kt_browse', { o: obj(o) }); },
     browserData: function (o) { return call('kt_browser_data', { o: obj(o) }); },
     onBrowser: function (cb) { return subscribe('kt:browser', cb); },
-    /* stage P8 (src-tauri/src/lanshare.rs, rules in lanlogic.rs): shareWifi({ paths, names }) → { url, files };
-       shareWifiStop(); shareWifiStatus() → { running, url, sent, hits }; localApi({ on, token, port }) → { on, token,
+    /* stage P8 (src-tauri/src/lanshare.rs, rules in lanlogic.rs; the Wi-Fi share: wifisend.rs, sharelogic.rs):
+       shareWifi({ paths, names, page, units, into } | { paths, names, add } | { upload }) → as shareWifiStatus() →
+       { running, url, sent, hits, files, … } (src/downloads/wifishare.ts); shareWifiStop(); localApi({ on, token, port }) → { on, token,
        port }; avScan({ cfg, file }) → { result, detail, scanner }; avAvailable() → { defender, clamav, platform }. */
     shareWifi: function (o) { return call('kt_share_wifi', { o: obj(o) }); },
     shareWifiStop: function () { return call('kt_share_wifi_stop'); },
@@ -442,7 +452,7 @@
     isVideoHost: function (u) { return call('kt_is_video_host', { u: str(u) }); },
     videoVersion: function () { return call('kt_video_version'); },
     videoRollback: function () { return call('kt_video_rollback'); },
-    videoUpdate: function () { return call('kt_video_update'); },
+    videoUpdate: function (o) { return call('kt_video_update', { o: obj(o) }); },
     videoBinary: function (o) { return call('kt_video_binary', { o: obj(o) }); },
     galleryList: function (o) { return call('kt_gallery_list', { o: obj(o) }); },
     galleryReady: function () { return call('kt_gallery_ready'); },

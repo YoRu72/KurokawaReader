@@ -19,7 +19,7 @@
 //   https://github.com/someone/shelf                  found at the branch `repo`
 //   https://unsigned.example/index.min.json          no signature      https://quiet.example/index.pb    no answer
 //   `f.turnKey(url)` has a repository signed by somebody else from now on.
-// Options: `home` (a server of the reader's own), `many: n` (n more extensions), `sources`, `repos` (lists of a test's own).
+// Options: `home` (a server of the reader's own), `twin` (one extension with a source for everyone and one for adults), `many: n` (n more extensions), `sources`, `repos` (lists of a test's own).
 function mangaFake(opt) {
   const O = Object.assign({ delay: 0, slow: 400, started: true, day: 1700000000000 }, opt); const DAY = 86400000;
   const ID = { full: '101', parts: '102', slow: '103', broken: '104', gate: '105', shop: '106', night: '107', no: '108', strip: '2499283573021220109' };
@@ -30,13 +30,14 @@ function mangaFake(opt) {
   const SOURCES = [src(ID.full, 'Paper Harbor', 'en', { prefs: true }), src(ID.parts, 'Marsa', 'ar'), src(ID.slow, 'Slow Tide', 'en'), src(ID.broken, 'Broken Pier', 'fr'), src(ID.gate, 'The Gatehouse', 'en'), src(ID.shop, 'Harbor Press', 'en', { warning: 'mixed' }), src(ID.night, 'Night Quay', 'en', { warning: 'adult' }), src(ID.no, 'Old Mole', 'es', { supported: false, why: 'too-old', latest: false }), src(ID.strip, 'Rooftop', 'en', { latest: false, filters: false })];
   if (O.home) SOURCES.push(src(HOME, 'Shelfside', 'all', { home: '', ownServer: true, prefs: true, repo: 'own', pkg: 'made.up.own' }));
   if (O.many) { const L = ['en', 'ja', 'es', 'pt-BR', 'ar', 'tr', 'id', 'zh', 'fr', 'ko'], A = ['Amber', 'Birch', 'Cinder', 'Delta', 'Ember', 'Fern', 'Glade', 'Hollow', 'Iris', 'Juniper'], B = ['Pages', 'Scans', 'Quay', 'Shelf', 'Press', 'House', 'Corner', 'Lane']; for (let i = 0; i < O.many; i++) SOURCES.push(src(String(5000 + i), A[i % 10] + ' ' + B[(i >> 3) % 8] + ' ' + (i + 1), i % 3 ? 'en' : L[(i / 3 | 0) % 10], { pkg: 'made.up.m' + i, warning: i % 11 === 5 ? 'adult' : 'safe', icon: 'https://icons.example/' + i + '.png' })); }
+  if (O.twin) SOURCES.push(src('120', 'Twin Lamps', 'en', { pkg: 'made.up.twin', warning: 'mixed', prefs: true }), src('121', 'Twin Lamps After Dark', 'fr', { pkg: 'made.up.twin', warning: 'adult', prefs: true }));
   if (O.sources) SOURCES.splice(0, SOURCES.length, ...O.sources);
   const langsOf = (l) => [...new Set(l.map((x) => x.lang))];
-  const REPOS = O.repos || [{ id: 'harbor', name: 'Harbor Lists', url: 'https://repo.example/index.min.json' }, { id: 'pier', name: 'Pier 12', url: 'https://pier.example/index.pb', extensions: 40, adult: 6, only: 5, onlyAdult: 2, langs: ['en', 'fr'] }, { id: 'own', name: 'Shelfside', url: 'https://own.example/index.min.json', extensions: 1, adult: 0, langs: ['all'], ownServer: true }]
+  const REPOS = (O.repos || [{ id: 'harbor', name: 'Harbor Lists', url: 'https://repo.example/index.min.json' }, { id: 'pier', name: 'Pier 12', url: 'https://pier.example/index.pb', extensions: 40, adult: 6, only: 5, onlyAdult: 2, langs: ['en', 'fr'] }, { id: 'own', name: 'Shelfside', url: 'https://own.example/index.min.json', extensions: 1, adult: 0, langs: ['all'], ownServer: true }])
     .map((x, i) => Object.assign({ builtIn: true, on: true, key: KEY(i + 1), extensions: SOURCES.length, adult: SOURCES.filter((y) => y.warning === 'adult').length, only: 0, onlyAdult: 0, langs: langsOf(SOURCES), at: Date.now() - (i + 1) * 3600000 }, x));
   const shelf = () => Array.from({ length: 12 }, (_, i) => src(String(900 + i), 'Shelf ' + (i + 1), i % 2 ? 'ar' : 'en', { pkg: 'made.up.shelf' + i, warning: i === 11 ? 'adult' : 'safe' }));
   const LOOKS = {
-    [SHELF]: { name: 'My repository', key: KEY(9), extensions: 12, adult: 1, langs: ['ar', 'en'], fresh: 9, freshAdult: 1 },
+    [SHELF]: { name: 'My repository', key: KEY(9), extensions: 12, adult: 1, langs: ['ar', 'en'], fresh: 9, freshAdult: 1, replaces: 3, replacesAdult: 1, replaced: ['Paper Harbor', 'Marsa'] },
     'https://raw.githubusercontent.com/someone/shelf/repo/index.min.json': { name: 'Someone\u2019s shelf', key: KEY(10), extensions: 3, adult: 0, langs: ['en'], fresh: 0, freshAdult: 0 },
   };
   let shown = null; const lost = new Map(); const waits = new Map(); const tell = () => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mangaWaiting')); };
@@ -117,8 +118,8 @@ function mangaFake(opt) {
     async closePage() { calls.push({ what: 'closePage' }); if (shown) shown('closes'); }, person(what) { const up = !!shown; if (up) shown(what); return up; }, pageUp: () => !!shown,
     async repos() { calls.push({ what: 'repos' }); if (!up) throw error('no-engine', 'not started'); if (O.noRepos) throw error('crashed', 'no answer'); return JSON.parse(JSON.stringify(REPOS)); },
     async lookRepo(url, signal) { calls.push({ what: 'lookRepo', arg: url }); await wait(O.delay, signal); return look(url); },
-    async addRepo(url, key) {
-      calls.push({ what: 'addRepo', arg: url, key }); await wait(O.delay); const L = look(url); if (L.key !== key) throw error('untrusted', 'signed with another key now', { repo: 'key-changed' });
+    async addRepo(url, key, replace) {
+      calls.push({ what: 'addRepo', arg: url, key, replace }); await wait(O.delay); const L = look(url); if (L.key !== key) throw error('untrusted', 'signed with another key now', { repo: 'key-changed' });
       const id = 'own-' + hostOf(url), back = lost.get(id); lost.delete(id); const at = REPOS.findIndex((x) => x.id === id); const R = back && back.key === key ? back : { id, name: L.name, url, builtIn: false, on: true, key, extensions: L.extensions, adult: L.adult, only: L.fresh, onlyAdult: L.freshAdult, langs: L.langs };
       delete R.error; R.at = Date.now(); if (at >= 0) REPOS[at] = R; else { REPOS.push(R); if (url === SHELF) SOURCES.push(...shelf().map((x) => Object.assign(x, { repo: id }))); } return JSON.parse(JSON.stringify(R));
     },

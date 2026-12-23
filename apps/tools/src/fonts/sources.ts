@@ -80,7 +80,7 @@ export function openSources(o: { desktop: boolean; changed?: () => void; at?: Ev
     const all = await N.fetchedFonts().catch(() => [] as StoredFont[]); const size = all.reduce((a, x) => a + x.size, 0); const cap = (await import('../player/fontDir')).capMb() * (1 << 20);
     const bulk = mode === 'phone' ? btn('folder', t('fnSaveAll'), 'fn-save-all', () => void doing(() => saveFonts(all))) : mode === 'windows' ? btn('download', t('fnInstallAll'), 'fn-install-all', () => void doing(() => installAndSay(all))) : null; if (bulk) bulk.disabled = !all.length;
     const clear = btn('trash', t('fnClear'), 'fn-clear', async () => {
-      const { confirmSheet } = await import('../ui/undo'); if (!(await confirmSheet(t('fnClearAsk'), [t('fnClearAskLine')], t('fnClear')))) return;
+      const { confirmSheet } = await import('../ui/askFirst'); if (!(await confirmSheet(t('fnClearAsk'), [t('fnClearAskLine')], t('fnClear')))) return;
       const n = await N.removeFetched(); toast(t('fnCleared', { n: localDigits(n) })); window.dispatchEvent(new CustomEvent('kt-fonts-ready', { detail: { online: true } })); await drawStore(); o.changed?.();
     }); clear.disabled = !all.length;
     cache.replaceChildren(h('span', { class: 'grow kt-fn-cache-text' }, t('fnCache', { n: localDigits(all.length), size: formatBytes(size), cap: formatBytes(cap) })), h('div', { class: 'kt-fn-btns' + (bulk ? ' two' : '') }, bulk, clear));

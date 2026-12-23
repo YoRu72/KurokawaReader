@@ -122,7 +122,7 @@ pub fn run_tool(tool: &str, version: &str, mode: &str, args: &[String], out: &mu
         return 3;
     }
     match tool {
-        "yt-dlp" => ytdlp(version, args, out, err, exe),
+        "yt-dlp" => ytdlp(version, mode, args, out, err, exe),
         "gallery-dl" => gallery(args, out, err),
         "ffmpeg" => ffmpeg(args, out, err, exe),
         "ffprobe" => ffprobe(args, out, err),
@@ -144,7 +144,15 @@ fn pause(ms: u64) {
     thread::sleep(Duration::from_millis(ms));
 }
 
-fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write, exe: &Path) -> i32 {
+/// How often a job of this kind ran in `dir` before (a file of its own counts), for the ones that fail the first time.
+fn ran_before(dir: &Path, word: &str) -> u32 {
+    let f = dir.join(format!("kt-fake-{}.txt", word));
+    let n = std::fs::read_to_string(&f).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+    let _ = std::fs::write(&f, (n + 1).to_string());
+    n
+}
+
+fn ytdlp(version: &str, mode: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Write, exe: &Path) -> i32 {
     if args.iter().any(|a| a == "--version") {
         let _ = writeln!(out, "{}", version);
         return 0;
@@ -202,6 +210,27 @@ fn ytdlp(version: &str, args: &[String], out: &mut dyn Write, err: &mut dyn Writ
         let _ = out.flush();
     };
     say(out, "[youtube] abc: Downloading webpage");
+    // (A release that starts, but no longer reads the site.)
+    if mode == "stale" {
+        let _ = writeln!(err, "ERROR: [youtube] abc: Unable to extract player response; please report this issue on the tracker");
+        return 1;
+    }
+    // (Faults of the first run, by a word of the address: the address expired, the connection cut, the site asks to
+    // slow down in the middle, the program ended with the app.)
+    for (word, says) in [("expired", "ERROR: unable to download video data: HTTP Error 403: Forbidden"), ("cutoff", "ERROR: [download] Got error: [Errno 104] Connection reset by peer"), ("limit", "ERROR: [youtube] abc: HTTP Error 429: Too Many Requests"), ("killed", "")] {
+        if url.contains(word) && ran_before(&dir, word) == 0 {
+            say(out, &format!("[download] Destination: {}", vs));
+            if says.is_empty() {
+                start_grandchild(exe, &dir.join("kt-fake-pids.txt"));
+            }
+            for i in 1..if says.is_empty() { 1200u64 } else { 3 } {
+                say(out, &format!("KT|{}|100000|NA|50000|2|NA|NA|{}", (i * 10_000).min(90_000), vs));
+                pause(100);
+            }
+            let _ = writeln!(err, "{}", says);
+            return 1;
+        }
+    }
     // (Two subtitles asked for, one refused by the site: a warning, and the video goes on.)
     let subs = url.contains("subs");
     let vtt = dir.join(format!("{}.en.vtt", stem));

@@ -68,6 +68,15 @@ class StoreTest {
         assertEquals(listOf("one-106005.jar"), here())
     }
 
+    @Test fun `a wrongly signed file is fetched once and not at every question`() {
+        val s = store(); val bad = publish(106005, key = VerifierTest.theirs)
+        repeat(3) { assertEquals(FaultKind.UNTRUSTED, kind { s.ready(bad) }) }
+        assertEquals(1, web.requestCount); assertEquals(Why.UNTRUSTED, s.whyNot(bad)); assertEquals(emptyList<String>(), here())
+        // The next version is another file, and an update like that takes nothing away from the one that works.
+        val good = publish(106006); assertNull(s.whyNot(good)); assertEquals(106006, s.ready(good).code)
+        val worse = publish(106007, key = VerifierTest.theirs); assertEquals(106006, s.ready(worse).code); assertNull(s.whyNot(worse)); assertEquals(106006, s.ready(worse).code)
+    }
+
     @Test fun `the version before stays for two weeks, alone and unused`() {
         val folder = File(dir, "extensions/a.b.one"); val old = File(folder, "one-106006.jar.old")
         val first = publish(106005); store().ready(first); store().ready(publish(106006)); val seven = publish(106007); store().ready(seven)
@@ -141,7 +150,7 @@ class StoreTest {
         assertEquals(0, web.requestCount)
         assertNull(store().whyNot(mine.copy(pkg = "eu.kanade.tachiyomi.extension.en.comixextra")))
         val listed = ExtensionStore::class.java.getResource("/manga-refused.json")!!.readText()
-        assertEquals(61, Regex("\"eu\\.kanade\\.tachiyomi\\.extension\\.").findAll(listed).count())
+        assertEquals(75, Regex("\"eu\\.kanade\\.tachiyomi\\.extension\\.").findAll(listed).count())
     }
 
     @Test fun `what is refused is the file that was looked at`() {

@@ -11,7 +11,7 @@ import { navigate, back } from '../router';
 import * as cm from '../tv/cinemeta';
 import type { TvMeta, TvKind } from '../tv/cinemeta';
 import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
-import { markWatched, skeletonGrid, withRating } from '../ui/cards';
+import { dotted, markWatched, skeletonGrid, withRating, yearsOf } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { tabLine, oneLine, searchButton } from '../ui/phoneHeader';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
@@ -23,6 +23,7 @@ import { isOut, tvKept } from '../library/tagsOut';
 import { netReason } from '../ui/netReason';
 import { ktPlugin } from '../native';
 import { netFail, pagedGrid } from '../ui/pagedGrid';
+import { panelLoad, few } from '../ui/panelLoad';
 
 export type TvTab = 'discover' | 'browse' | 'schedule' | 'search' | 'watchlist' | 'downloads' | 'disk';
 const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
@@ -30,12 +31,12 @@ const TAB_KEY = 'kt.tv.tab'; const PREF_KEY = 'kt.tv.discover';
 let lastTab: TvTab | null = null;
 const underSearch = (): TvTab => { const from = lastTab ?? (localStorage.getItem(TAB_KEY) as TvTab | null); return from && from !== 'search' ? from : 'discover'; };
 export function tvCard(m: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string; addon?: string; addonType?: string }, extra?: HTMLElement | null): HTMLElement {
-  const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), m.releaseInfo ?? m.year ?? '', m.imdbRating ? `★\u00a0${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
+  const facts = [m.type === 'movie' ? t('tvFilm') : t('tvSeries'), yearsOf(m), m.imdbRating ? `★\u00a0${localDigits(m.imdbRating)}` : ''].filter(Boolean).join(' · ');
   // (In the watchlist, or being watched: marked on the card.)
   const own = customCover(m.id); const listed = watchlist().some((w) => w.id === m.id), watching = m.type === 'series' && watchingIds().includes(m.id);
   const card = h('button', { type: 'button', class: 'anime-card kc kc-poster tv-card' + (listed ? ' listed' : ''), onclick: () => navigate(cm.titleHref(m)) }, listed || watching ? h('span', { class: 'tv-mark', title: watching ? t('tvWatching') : t('tvInWatchlist') }, icon(watching ? 'play' : 'bookmark')) : null,
     h('span', { class: 'anime-cover kc-pic' }, own ?? m.poster ? h('img', { src: own ?? m.poster, alt: '', loading: 'lazy', onerror: (e: Event) => { (e.target as HTMLElement).replaceWith(icon('film')); } }) : icon('film'), myRateMark(m.id)),
-    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts' }, ...withRating(facts)), extra ?? null));
+    h('span', { class: 'anime-text' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('span', { class: 'anime-facts dots' }, ...dotted(facts, withRating)), extra ?? null));
   if (!own) ownLater(m.id, card.querySelector('.anime-cover'));
   if (isSeen(m.id)) markWatched(card, card.querySelector('.anime-cover'));
   // (Its menu: open, add to a collection.)
@@ -46,12 +47,13 @@ const genreChip = (b: HTMLElement, g: string, type?: TvKind): HTMLElement => { i
 /** A person's page, an episode's page, the discovery queue (views/tvPerson.ts, tvEpisode.ts, tvQueue.ts): pages of
  *  their own under the tab, back to it. */
 function subPage(kind: 'person' | 'episode' | 'queue' | 'by', q: string): HTMLElement & { dispose?: () => void } {
-  const body = h('div', { class: 'body tm-page' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))); const title = h('span', null, kind === 'queue' ? t('tmQueue') : '');
+  const body = h('div', { class: 'body tm-page' }); const title = h('span', null, kind === 'queue' ? t('tmQueue') : '');
   const root = h('div', { class: `view tm-view tm-${kind}-view` }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/tv')), h('div', { class: 'title' }, title)), body) as HTMLElement & { dispose?: () => void };
   let gone = false; let stop: (() => void) | void; root.dispose = () => { gone = true; stop?.(); };
   const o = { body, title, q, live: () => !gone };
-  const show = (p: Promise<(() => void) | void>) => void p.then((s) => { stop = s; }).catch((e) => { if (!gone) body.replaceChildren(h('p', { class: 'empty small', dir: 'auto' }, netReason(e))); });
-  show(kind === 'person' ? import('./tvPerson').then((m) => m.personPage(o)) : kind === 'episode' ? import('./tvEpisode').then((m) => m.episodePage(o)) : kind === 'by' ? import('./tvBrowseBy').then((m) => m.byPage(o)) : import('./tvQueue').then((m) => m.queuePage(o)));
+  // (A page that failed once stayed on a line of text until it was opened again; one that hung, on its spinner.)
+  let n = 0; const page = (): Promise<(() => void) | void> => { const mine = ++n; const a = { ...o, live: () => !gone && mine === n }; return kind === 'person' ? import('./tvPerson').then((m) => m.personPage(a)) : kind === 'episode' ? import('./tvEpisode').then((m) => m.episodePage(a)) : kind === 'by' ? import('./tvBrowseBy').then((m) => m.byPage(a)) : import('./tvQueue').then((m) => m.queuePage(a)); };
+  panelLoad<(() => void) | void>({ box: body, live: o.live, wait: () => h('div', { class: 'center' }, h('div', { class: 'spinner' })), ask: page, show: (s) => { stop?.(); stop = s; } });
   return root;
 }
 export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: string): HTMLElement & { dispose?: () => void } {
@@ -75,10 +77,11 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: 
   const continueRow = async (out: HTMLElement, my: number) => {
     const ids = watchingIds().slice(0, 12);
     // (What was left half-way on the user's own Plex or media server, first — src/media/titleCard.ts.)
-    const items: HTMLElement[] = (getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav') ? await import('../media/titleCard').then((C) => C.continueCards()).catch(() => []) : [];
-    for (const id of ids) { try { const m = await cm.meta('series', id); const v = nextUp(m); if (v) items.push(h('button', { type: 'button', class: 'cont-card', onclick: () => navigate(`/tv/series/${id}?s=${v.season}`) }, m.poster ? h('img', { src: m.poster, alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }), h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('small', { class: 'src' }, `S${localDigits(v.season)} · E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`)), icon('play'))); } catch { /* skip */ } }
-    if (my !== token || !items.length) return;
-    out.prepend(h('h3', { class: 'lib-h' }, t('continueWatching')), h('div', { class: 'cont-row' }, ...items));
+    // (Four titles asked at a time, each card put in its place as it comes: one that hangs holds up none of the others.)
+    const slots: (HTMLElement | null)[] = ids.map(() => null); let own: HTMLElement[] = []; const row = h('div', { class: 'cont-row' }); const head = h('h3', { class: 'lib-h' }, t('continueWatching'));
+    const paint = () => { const items = [...own, ...slots.filter((x): x is HTMLElement => !!x)]; if (my !== token || !items.length) return; row.replaceChildren(...items); if (!row.parentElement) out.prepend(head, row); };
+    if ((getSettings().mediaServers ?? []).some((x) => x.type !== 'webdav')) void import('../media/titleCard').then((C) => C.continueCards()).then((c) => { own = c; paint(); }).catch(() => undefined);
+    await few(ids, 4, async (id, i) => { try { const m = await cm.meta('series', id); const v = nextUp(m); if (!v) return; slots[i] = h('button', { type: 'button', class: 'cont-card', onclick: () => navigate(`/tv/series/${id}?s=${v.season}`) }, customCover(id) ?? m.poster ? h('img', { src: customCover(id) ?? m.poster, alt: '', loading: 'lazy' }) : h('span', { class: 'sched-noimg' }), h('span', { class: 'grow' }, h('span', { class: 'anime-title', dir: 'auto' }, m.name), h('small', { class: 'src' }, `S${localDigits(v.season)} · E${localDigits(v.episode)}${v.name ? ` · ${v.name}` : ''}`)), icon('play')); paint(); } catch { /* skip */ } });
   };
   let stopSched: (() => void) | null = null;
   const draw = () => {
@@ -124,10 +127,10 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: 
         const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
         fbar.replaceChildren(
           ...(note ? [h('p', { class: 'hint small' }, note)] : []),
-          h('div', { class: 'chip-row wrap' }, chip(!sf.type, t('tvAll'), () => { sf.type = ''; }), chip(sf.type === 'series', t('tvSeriesPl'), () => { sf.type = 'series'; }), chip(sf.type === 'movie', t('tvFilmsPl'), () => { sf.type = 'movie'; }),
-            h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => chip(sf.min === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { sf.min = n; }))),
-          h('div', { class: 'chip-row wrap' }, ...([['match', t('tvRelevance')], ['rating', t('tvSortRating')], ['new', t('sortNewest')], ['old', t('tvSortOldest')], ['title', t('sortTitle')]] as const).map(([k, l]) => chip(sf.sort === k, l, () => { sf.sort = k; }))),
-          ...(tags.length ? [h('div', { class: 'chip-row wrap tv-genres' }, ...tags.slice(0, 18).map((g) => genreChip(chip(sf.genres.includes(g), tvGenreName(g), () => { sf.genres = sf.genres.includes(g) ? sf.genres.filter((x) => x !== g) : [...sf.genres, g]; }), g, sf.type || undefined)))] : []));
+          oneLine(h('div', { class: 'chip-row wrap' }, chip(!sf.type, t('tvAll'), () => { sf.type = ''; }), chip(sf.type === 'series', t('tvSeriesPl'), () => { sf.type = 'series'; }), chip(sf.type === 'movie', t('tvFilmsPl'), () => { sf.type = 'movie'; }),
+            h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => chip(sf.min === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { sf.min = n; })))),
+          oneLine(h('div', { class: 'chip-row wrap' }, ...([['match', t('tvRelevance')], ['rating', t('tvSortRating')], ['new', t('sortNewest')], ['old', t('tvSortOldest')], ['title', t('sortTitle')]] as const).map(([k, l]) => chip(sf.sort === k, l, () => { sf.sort = k; })))),
+          ...(tags.length ? [oneLine(h('div', { class: 'chip-row wrap tv-genres' }, ...tags.slice(0, 18).map((g) => genreChip(chip(sf.genres.includes(g), tvGenreName(g), () => { sf.genres = sf.genres.includes(g) ? sf.genres.filter((x) => x !== g) : [...sf.genres, g]; }), g, sf.type || undefined))))] : []));
       };
       // (In the catalogue's order, the first result is the «Top match»: large, over its own picture; the grid holds the rest.)
       const drawGrid = () => { const r = shown(); const top = ST && sf.sort === 'match' && r.length ? r[0] : null; const rest = top ? r.slice(1) : r; gridBox.replaceChildren(...(top ? [ST!.tvTopMatch(top)] : []), ...(rest.length ? [grid(rest)] : top ? [] : [h('p', { class: 'empty small' }, found.length ? t('tvNoMatchFilters') : t('noResults'))])); };
@@ -136,19 +139,19 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue' | 'by', q?: 
       void import('./tvAi').then((m) => { if (my !== token) return; const p = m.aiSearchPanel(() => input.value); aiReset = p.reset; aiBox.replaceChildren(p.el); }).catch(() => undefined);
       const run = async () => {
         const s = input.value.trim(); const mine = ++runs; aiReset?.(); if (!s) { found = []; note = ''; peopleBox.replaceChildren(); drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); }), wholeApp(() => input.value)].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
-        gridBox.replaceChildren(spinner()); fbar.replaceChildren(); peopleBox.replaceChildren();
+        fbar.replaceChildren(); peopleBox.replaceChildren();
         // (People by that name — the reader's own database key: views/tvTmdb.ts —, a row of their photos above the titles.)
         if (getSettings().pluginTmdbKey) void Promise.all([import('../tv/tmdb'), import('./tvTmdb')]).then(([T, V]) => T.searchPeople(s).then((ps) => { if (mine !== runs || my !== token) return; const row = V.peopleRow(t('tmPeople'), ps.map((p) => ({ id: p.id, name: p.name, photo: p.photo, role: p.knownFor.join(' · ') })), 'tm-people-search'); peopleBox.replaceChildren(...(row ? [row] : [])); })).catch(() => undefined);
-        try {
-          const r = await cm.searchSmart(s); if (my !== token || mine !== runs) return;
+        // (Films and series are two lists: the first to come is shown, the other joins it.)
+        panelLoad<Awaited<ReturnType<typeof cm.searchSmart>>>({ box: gridBox, live: () => mine === runs && my === token, wait: spinner, ask: (part) => cm.searchSmart(s, part), show: (r, whole) => {
           // (An tt-id link or id pasted: its page at once.)
           if (r.imdb && r.metas.length === 1) { navigate(`/tv/${r.metas[0].type}/${r.metas[0].id}`); return; }
           found = r.metas; note = r.used.toLowerCase() !== s.toLowerCase() && found.length ? t('searchShowingFor', { q: r.used + (r.year ? ` (${localDigits(r.year)})` : '') }) : '';
-          drawBar(); drawGrid();
+          drawBar(); drawGrid(); if (!whole) return;
           // (The manifest add-ons' catalogues that take a search: their titles after the built-in ones, without repeats.)
           void import('../tv/addonCatalog').then((A) => A.searchAddons(r.used || s)).then((more) => { if (mine !== runs || my !== token) return; const have = new Set(found.map((m) => m.id)); const add = more.filter((m) => !have.has(m.id)); if (add.length) { found = [...found, ...add]; drawBar(); drawGrid(); } }).catch(() => undefined);
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
-        } catch (e) { if (mine === runs && my === token) gridBox.replaceChildren(netFail(e, () => void run())); }
+        } });
       };
       results.append(aiBox, fbar, peopleBox, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); const wa = wholeApp(() => input.value); if (hc) gridBox.append(hc); if (wa) gridBox.append(wa); emptyExtras(); }
       const submit = () => { if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); };

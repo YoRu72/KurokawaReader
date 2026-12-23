@@ -7,7 +7,8 @@ name: Manga engine packs
 #
 # For a phone: the same engine as Android's kind of code (apps/tools/core/kt-manga/engine-android), one file for every
 # processor, loaded by the app's own service (native/android/KtMangaService.java). Its job also looks whether everything
-# the engine asks of Android is there on the oldest one it is meant for (scripts/dexrefs.py).
+# the engine asks of Android is there on the oldest one it is meant for (scripts/dexrefs.py), and whether the engine still
+# has every class and member the published extensions ask of it (scripts/mangareach.py, its list: manga-asks.txt).
 #
 # The computer's job, on Windows: the engine's own tests there (a made-up site and an extension of our own; no real site is asked),
 # the pack, the pack unpacked and started as the app starts it. «Release tools» calls this workflow and puts the entry
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
   workflow_call:
   push:
-    paths: ['.github/workflows/pack-manga.yml', 'apps/tools/scripts/mangapack.py', 'apps/tools/scripts/dexrefs.py']
+    paths: ['.github/workflows/pack-manga.yml', 'apps/tools/scripts/mangapack.py', 'apps/tools/scripts/dexrefs.py', 'apps/tools/scripts/mangareach.py', 'apps/tools/scripts/manga-asks.txt']
 
 permissions:
   contents: read
@@ -62,7 +63,7 @@ jobs:
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: "apps/tools/core/kt-manga\napps/tools/scripts/mangapack.py\napps/tools/scripts/dexrefs.py", sparse-checkout-cone-mode: false }
+        with: { sparse-checkout: "apps/tools/core/kt-manga\napps/tools/scripts/mangapack.py\napps/tools/scripts/dexrefs.py\napps/tools/scripts/mangareach.py\napps/tools/scripts/manga-asks.txt", sparse-checkout-cone-mode: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
@@ -71,6 +72,8 @@ jobs:
         run: test -f "$ANDROID_HOME/platforms/android-35/data/api-versions.xml" || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" > /dev/null
       - name: The engine as a phone runs it, and its tests
         run: gradle -p apps/tools/core/kt-manga/engine-android test pack --console=plain --no-daemon
+      - name: Everything the published extensions ask of it is in it
+        run: python3 apps/tools/scripts/mangareach.py keep apps/tools/core/kt-manga/engine-android/build/pack/engine.jar | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Pack
         run: |
           python3 apps/tools/scripts/mangapack.py phone apps/tools/core/kt-manga/engine-android/build/pack "$ANDROID_HOME/platforms/android-35/data/api-versions.xml" "$RUNNER_TEMP/out" | tee "$RUNNER_TEMP/said.txt"

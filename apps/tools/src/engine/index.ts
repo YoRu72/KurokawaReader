@@ -3,20 +3,25 @@
 import type { Engine, Task, TaskSource } from './types';
 import { NativeEngine } from './native';
 import { DesktopEngine } from './desktop';
-import { Aria2Engine, Aria2Rpc } from './aria2';
 import { BrowserEngine } from './browser';
 import { getSettings, onSettingsChange } from '../settings';
 import { expandPattern } from '../downloads/categories';
 
 let engine: Engine | null = null; let key = '';
 const listeners = new Set<(e: Engine) => void>();
+/** The remote aria2's code (engine/aria2.ts), fetched where one is used: at the start before the first screen (main.ts), or
+ *  when it is switched on in Settings — until it is here the engine in use stays. */
+let remote: typeof import('./aria2') | null = null; let remoteJob: Promise<void> | null = null;
+const fetchRemote = (): Promise<void> => (remoteJob ??= import('./aria2').then((m) => { remote = m; }).finally(() => { remoteJob = null; }));
+export const remoteEngineHere = async (): Promise<void> => { if (getSettings().aria2.use && !remote) await fetchRemote().catch(() => undefined); };
 
 function pick(): Engine {
-  const s = getSettings();
-  const k = s.aria2.use ? `aria2|${s.aria2.url}|${s.aria2.secret}` : 'platform';
+  const s = getSettings(); const use = s.aria2.use && !!remote;
+  if (s.aria2.use && !remote) void fetchRemote().then(() => pick(), () => undefined);
+  const k = use ? `aria2|${s.aria2.url}|${s.aria2.secret}` : 'platform';
   if (engine && k === key) return engine;
   key = k;
-  if (s.aria2.use) engine = new Aria2Engine(new Aria2Rpc(s.aria2.url, s.aria2.secret));
+  if (use) engine = new remote!.Aria2Engine(new remote!.Aria2Rpc(s.aria2.url, s.aria2.secret));
   // (On the computer always its own engine — never the browser's, which only hands a link over and calls it done —:
   // were aria2c down, adding starts it again, and videos go through yt-dlp without it.)
   else if (window.kurokawaTools?.platform === 'desktop') engine = new DesktopEngine(window.kurokawaTools);

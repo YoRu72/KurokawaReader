@@ -21,7 +21,7 @@ const askFetch = (closed: Promise<void>): Promise<boolean> => new Promise((done)
 /** 'passed': the user says he passed it (ask the source again); a list: the families the window brought; null: neither. */
 export async function passCheck(host: string, family?: string, others?: () => string[]): Promise<'passed' | string[] | null> {
   if (isPhone()) {
-    const { confirmSheet } = await import('../ui/undo');
+    const { confirmSheet } = await import('../ui/askFirst');
     // (The source's page in the app's own page view; when he has closed it, he says whether he passed it.)
     const yes = await N.openCheck({ host, family, title: t('fnCheckTitle'), finished: () => confirmSheet(t('fnCheckAsk'), [t('fnCheckAskLine')], t('fnSearchAgain'), false) });
     if (yes && family && N.stateOf(family)?.state === 'needsUser') toast(t('fnCheckAgain'), 'info', 6000); return yes ? 'passed' : null;

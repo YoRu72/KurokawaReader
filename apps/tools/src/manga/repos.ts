@@ -65,4 +65,8 @@ export function repoPlace(url: string): string {
 }
 /** What a repository counts for this reader: without those for adults while they are switched off. */
 export const repoCounts = (r: Pick<EngineRepo, 'extensions' | 'adult' | 'only' | 'onlyAdult'>, adult: boolean): { all: number; only: number } => ({ all: Math.max(0, r.extensions - (adult ? 0 : r.adult)), only: Math.max(0, r.only - (adult ? 0 : r.onlyAdult)) });
+/** Of the built-in ones, those with nothing but what is for adults: known before their list has been read. */
+const ALL_ADULT = new Set(['mojuru']);
+/** Whether a repository is there for this reader: a built-in one with only what is for adults is not, while that is off. */
+export const repoHere = (r: Pick<EngineRepo, 'id' | 'builtIn' | 'extensions' | 'adult' | 'only' | 'onlyAdult'>, adult: boolean): boolean => adult || !r.builtIn || (r.extensions ? repoCounts(r, false).all > 0 : !ALL_ADULT.has(r.id));
 export const lookCounts = (r: Pick<EngineRepoLook, 'extensions' | 'adult' | 'fresh' | 'freshAdult'>, adult: boolean): { all: number; fresh: number; had: number } => { const all = Math.max(0, r.extensions - (adult ? 0 : r.adult)), fresh = Math.min(all, Math.max(0, r.fresh - (adult ? 0 : r.freshAdult))); return { all, fresh, had: all - fresh }; };

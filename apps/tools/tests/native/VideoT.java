@@ -7,24 +7,95 @@ public class VideoT {
   static void ok(String n, boolean c, Object x) { System.out.println((c ? "ok   " : "FAIL ") + n + (c ? "" : "  " + x)); if (!c) fails++; }
   static List<String> last() { return YoutubeDL.ran.get(YoutubeDL.ran.size() - 1); }
   /** A stand-in yt-dlp file: the real one's shape («#!» line, then a zip with yt_dlp/version.py), its size padded. */
-  static byte[] fake(String v) throws Exception {
+  static byte[] fake(String v) throws Exception { return fake(v, ""); }
+  /** `init`: what is in its yt_dlp/__init__.py (the Python it needs); «does not start» after the zip: its --version fails. */
+  static byte[] fake(String v, String init) throws Exception {
     java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); o.write("#!/usr/bin/env python3\n".getBytes());
-    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(o)) { byte[] pad = new byte[150_000]; new Random(v.hashCode()).nextBytes(pad); z.putNextEntry(new java.util.zip.ZipEntry("pad")); z.write(pad); z.closeEntry(); z.putNextEntry(new java.util.zip.ZipEntry("yt_dlp/version.py")); z.write(("# made\n__version__ = '" + v + "'\n").getBytes()); z.closeEntry(); }
-    return o.toByteArray();
+    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(o)) { byte[] pad = new byte[150_000]; new Random(v.hashCode()).nextBytes(pad); z.putNextEntry(new java.util.zip.ZipEntry("pad")); z.write(pad); z.closeEntry(); z.putNextEntry(new java.util.zip.ZipEntry("yt_dlp/version.py")); z.write(("# made\n__version__ = '" + v + "'\n").getBytes()); z.closeEntry(); z.putNextEntry(new java.util.zip.ZipEntry("yt_dlp/__init__.py")); z.write(init.getBytes()); z.closeEntry(); }
+    if (init.contains("broken")) o.write("does not start".getBytes()); return o.toByteArray();
   }
   static String hex(byte[] b) throws Exception { StringBuilder s = new StringBuilder(); for (byte x : java.security.MessageDigest.getInstance("SHA-256").digest(b)) s.append(String.format("%02x", x)); return s.toString(); }
   /** The release a loopback server gives (null: 503). */
-  static volatile byte[] release = null; static volatile String sums = null; static volatile int asked = 0, sent = 0;
-  static void offer(String v) throws Exception { release = fake(v); sums = "0000000000000000000000000000000000000000000000000000000000000000  yt-dlp.exe\n" + hex(release) + "  yt-dlp\n"; }
+  static volatile byte[] release = null; static volatile String sums = null; static volatile int asked = 0, sent = 0, nights = 0;
+  /** The nightly builds' release (null: 503); the version the releases' redirects name (null: they do not). */
+  static volatile byte[] nightly = null; static volatile String nightlySums = null, tag = null, nightlyTag = null;
+  static void offerNightly(String v) throws Exception { nightly = v == null ? null : fake(v); nightlySums = v == null ? null : hex(nightly) + "  yt-dlp\n"; nightlyTag = v; }
+  static void offer(String v) throws Exception { offer(v, ""); }
+  static void offer(String v, String init) throws Exception { release = fake(v, init); tag = tag == null ? null : v; sums = "0000000000000000000000000000000000000000000000000000000000000000  yt-dlp.exe\n" + hex(release) + "  yt-dlp\n"; }
   static com.sun.net.httpserver.HttpServer serve() throws Exception {
     com.sun.net.httpserver.HttpServer h = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
     h.createContext("/", x -> { boolean list = x.getRequestURI().getPath().endsWith("SUMS"); if (list) asked++; else sent++;
-      if (x.getRequestURI().getPath().startsWith("/latest/")) { x.getResponseHeaders().add("Location", x.getRequestURI().getPath().replace("/latest/", "/files/")); x.sendResponseHeaders(302, -1); x.close(); return; }
-      byte[] b = list ? (sums == null ? null : sums.getBytes()) : release; if (b == null) { x.sendResponseHeaders(503, -1); x.close(); return; } x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
+      String path = x.getRequestURI().getPath(); boolean night = path.startsWith("/nightly/"); String t = night ? nightlyTag : tag;
+      if (path.contains("/latest/")) { x.getResponseHeaders().add("Location", path.replace("/latest/", t == null ? "/files/" : "/download/" + t + "/")); x.sendResponseHeaders(302, -1); x.close(); return; }
+      if (night && !list) nights++;
+      byte[] b = list ? (night ? nightlySums == null ? null : nightlySums.getBytes() : sums == null ? null : sums.getBytes()) : night ? nightly : release; if (b == null) { x.sendResponseHeaders(503, -1); x.close(); return; } x.sendResponseHeaders(200, b.length); x.getResponseBody().write(b); x.close(); });
     h.start(); return h;
   }
   static void write(File f, byte[] b) throws Exception { f.getParentFile().mkdirs(); java.nio.file.Files.write(f.toPath(), b); }
   static List<String> l(String... xs) { return new ArrayList<>(Arrays.asList(xs)); }
+  static String run1(android.content.Context ctx, File dir, String id, JSONObject m) { try { KtVideo.run(ctx, id, "https://www.youtube.com/watch?v=" + id, dir, m, (d, t, s, f, det) -> {}); return "done"; } catch (KtVideo.Halt e) { return e.step + ": " + e.getMessage(); } catch (Exception e) { return "threw: " + e; } }
+  static void say(int exit, String err) { YoutubeDL.script.add(new Object[] { 2, exit, "", err }); }
+  /** Versions side by side: one that does not start, a nightly for a site that changed, the last good one, «Go back». */
+  static void keeper(android.content.Context ctx, File y, File dir) throws Exception {
+    YoutubeDL.script.clear(); tag = "2099.02.01"; File keep = new File(y.getParentFile().getParentFile(), "yt-dlp.keep"); String now = "2099.02.01", why;
+    ok("the one before is kept beside the one in use", new File(keep, "2099.01.01").isFile() && now.equals(KtYtdlp.versionOf(y)), Arrays.toString(keep.list()));
+    // One that does not start: tried once before it is used, and never fetched again.
+    offer("2099.03.01", "broken"); sent = 0; why = null; try { KtVideo.update(ctx); } catch (Exception e) { why = e.getMessage(); }
+    ok("a release that does not start is taken away at once, the one before runs", ("kt-video:rolledback:yt-dlp:" + now).equals(why) && now.equals(KtYtdlp.versionOf(y)) && !new File(keep, "2099.03.01").exists(), why + " " + KtYtdlp.versionOf(y));
+    int before = sent; ok("…and is not fetched again, whoever asks", now.equals(KtVideo.update(ctx)) && sent == before, sent + " " + before);
+    // One that needs a newer Python than the app's.
+    offer("2099.03.02", "if sys.version_info < (3, 14):\n    raise ImportError('x')"); why = null; try { KtVideo.update(ctx); } catch (Exception e) { why = e.getMessage(); }
+    ok("one that needs a newer Python than the app's is not taken", why != null && why.contains("Python 3.14") && now.equals(KtYtdlp.versionOf(y)), why);
+    // No line for it in the list: refused.
+    offer("2099.03.03"); sums = "aa  yt-dlp.exe\n"; why = null; try { KtVideo.update(ctx); } catch (Exception e) { why = e.getMessage(); } ok("a release whose list does not name it is refused", why != null && why.contains("no checksum") && now.equals(KtYtdlp.versionOf(y)), why);
+    // A nightly: not asked for a fault that is not the site's, taken for one that is, when stable has nothing newer.
+    offer(now); offerNightly("2099.02.20.112233"); nights = 0;
+    say(1, "ERROR: unable to download video data: HTTP Error 403: Forbidden"); say(1, "ERROR: unable to download video data: HTTP Error 403: Forbidden"); String got = run1(ctx, dir, "k1", new JSONObject());
+    ok("a refusal alone does not bring a nightly", got.startsWith("stop: ") && nights == 0 && now.equals(KtYtdlp.versionOf(y)), got + " " + nights);
+    JSONObject m = new JSONObject(); say(1, "ERROR: [youtube] k: Unable to extract nsig function"); say(0, ""); got = run1(ctx, dir, "k2", m);
+    ok("a site that changed, stable already the newest: the nightly", "done".equals(got) && "2099.02.20.112233".equals(KtYtdlp.versionOf(y)) && "2099.02.20.112233".equals(m.optString("healed")), got + " " + m);
+    JSONObject st = KtVideo.status(ctx); ok("Settings can tell it: nightly, its day, the one «Go back» goes to", st.getBoolean("nightly") && "2099-02-20".equals(st.getString("date")) && now.equals(st.getString("back")), st);
+    // Stable again as soon as one newer appears.
+    offer("2099.03.05"); ok("stable again once one newer appears", "2099.03.05".equals(KtVideo.update(ctx)) && "2099.03.05".equals(KtYtdlp.versionOf(y)), KtYtdlp.versionOf(y));
+    // The new one does not do its work: the last good one tries the same download; that works → the new one is bad.
+    offerNightly(null); m = new JSONObject(); say(1, "ERROR: [youtube] k: Unable to extract player response"); say(0, ""); got = run1(ctx, dir, "k3", m);
+    ok("a new one that cannot do it gives way to the last that worked", "done".equals(got) && "2099.02.20.112233".equals(KtYtdlp.versionOf(y)) && "2099.02.20.112233".equals(m.optString("wentBack")), got + " " + m + " " + KtYtdlp.versionOf(y));
+    ok("…and is not taken again by an update", "2099.02.20.112233".equals(KtVideo.update(ctx)), KtYtdlp.versionOf(y));
+    // Both fail: the site's fault, the new one stays.
+    offer("2099.04.01"); KtVideo.update(ctx); say(1, "ERROR: [youtube] k: Unable to extract player response"); say(1, "ERROR: [youtube] k: Unable to extract player response"); got = run1(ctx, dir, "k4", new JSONObject());
+    say(0, ""); run1(ctx, dir, "k5", new JSONObject()); ok("both failing, the new one is kept", got.startsWith("stop: ") && "2099.04.01".equals(KtYtdlp.versionOf(y)), got + " " + KtYtdlp.versionOf(y));
+    // «Go back», and the setting.
+    got = KtVideo.goBack(ctx); ok("«Go back»: the one before, the one left never taken again", "2099.02.20.112233".equals(got) && got.equals(KtYtdlp.versionOf(y)) && got.equals(KtVideo.update(ctx)), got);
+    KtVideo.channel = "stable"; offer("2099.02.15"); ok("«Stable» leaves a nightly for the newest stable", "2099.02.15".equals(KtVideo.update(ctx)) && "2099.02.15".equals(KtYtdlp.versionOf(y)), KtYtdlp.versionOf(y));
+    KtVideo.channel = "nightly"; offerNightly("2099.02.28.1"); ok("«Nightly» takes the newest nightly", "2099.02.28.1".equals(KtVideo.update(ctx)) && "2099.02.28.1".equals(KtYtdlp.versionOf(y)), KtYtdlp.versionOf(y));
+    KtVideo.channel = "auto"; offerNightly(null); offer("2099.02.15"); String[] here = keep.list(); ok("only a few are kept", here != null && here.length <= 4, Arrays.toString(here));
+    // What happens next.
+    YoutubeDL.script.clear(); m = new JSONObject(); say(1, "ERROR: [youtube] k: Private video. Sign in if you've been granted access"); int ran = YoutubeDL.ran.size(); got = run1(ctx, dir, "n1", m);
+    ok("a private video is not tried again", got.startsWith("stop: ") && YoutubeDL.ran.size() == ran + 1, got);
+    say(1, "ERROR: unable to download video data: HTTP Error 429: Too Many Requests"); got = run1(ctx, dir, "n2", new JSONObject()); ok("a site that asks to slow down: the engine is told to pause it", got.startsWith("pause: "), got);
+    say(1, "ERROR: unable to download video data: <urlopen error [Errno 101] Network is unreachable>"); got = run1(ctx, dir, "n3", new JSONObject()); ok("no network: waited for", got.startsWith("wait: "), got);
+    say(1, "ERROR: unable to write data: [Errno 28] No space left on device"); got = run1(ctx, dir, "n4", new JSONObject()); ok("no room: everything is paused", got.startsWith("disk: "), got);
+    say(1, "ERROR: unable to open for writing: [Errno 36] File name too long: 'x'"); say(0, ""); got = run1(ctx, dir, "n5", new JSONObject()); ok("a name too long: a shorter one, by itself", "done".equals(got) && String.join(" ", last()).contains("--trim-filenames 60"), last());
+    File kept = new File(dir, "Kept [n6].mp4"); write(kept, new byte[9]); m = new JSONObject(); YoutubeDL.script.add(new Object[] { 2, 1, "[download] Destination: " + kept.getPath(), "ERROR: Postprocessing: Error opening output files: Invalid argument" }); YoutubeDL.script.add(new Object[] { 2, 1, "[download] " + kept.getPath() + " has already been downloaded\n[download] Destination: " + kept.getPath(), "ERROR: Postprocessing: Error opening output files: Invalid argument" });
+    File f = KtVideo.run(ctx, "n6", "https://www.youtube.com/watch?v=n6", dir, m, (d, t, s, n, det) -> {}); ok("a fault after the download, twice: the video is kept", kept.equals(f) && m.optBoolean("extrasMissed"), f + " " + m);
+    KtVideo.limit = 500_000; say(0, ""); run1(ctx, dir, "n7", new JSONObject()); KtVideo.limitAll = 200_000; say(0, ""); run1(ctx, dir, "n8", new JSONObject()); ok("the speed allowed, the lower of the two", String.join(" ", YoutubeDL.ran.get(YoutubeDL.ran.size() - 2)).contains("--limit-rate 500000 -N 1") && String.join(" ", last()).contains("--limit-rate 200000"), last()); KtVideo.limit = KtVideo.limitAll = 0;
+  }
+  /** The tables both platforms share (core/kt-core/src/*-cases.txt), and a site's pause. */
+  static void next() throws Exception {
+    int n = 0;
+    for (String l : java.nio.file.Files.readAllLines(new File(System.getProperty("cases"), "videonext-cases.txt").toPath())) { if (l.trim().isEmpty() || l.startsWith("#")) continue; String[] p = l.split(" \\| "); for (int i = 0; i < p.length; i++) p[i] = p[i].trim(); n++; String got, want;
+      if (p[0].equals("next")) { KtVideoNext.Tried t = KtVideoNext.Tried.of(p[2]); t.canUpdate = !p[2].contains("custom"); t.canBack = p[2].contains("good"); got = KtVideoNext.next(p[1], t); want = p[3]; } else if (p[0].equals("site")) { got = KtVideoNext.siteOf(p[1]); want = p[2]; } else { got = KtVideoNext.kind(p[1]); want = p[0]; }
+      if (!want.equals(got)) ok("case: " + l, false, got); }
+    ok("the shared cases of what happens next", n > 60, n); n = 0;
+    for (String l : java.nio.file.Files.readAllLines(new File(System.getProperty("cases"), "videokeep-cases.txt").toPath())) { if (l.trim().isEmpty() || l.startsWith("#")) continue; String[] p = l.split(" \\| "); for (int i = 0; i < p.length; i++) { p[i] = p[i].trim(); if (p[0].equals("choose") && i > 1 && i < 5 && p[i].equals("-")) p[i] = ""; } n++;
+      if (p[0].equals("choose")) { String got = KtYtdlpKeep.choose(p[1], p[2], p[3], p[4], p[5].equals("changed"), p[6].equals("-") ? l() : l(p[6].split(","))); if (!p[7].equals(got == null ? "-" : got)) ok("case: " + l, false, got); continue; }
+      KtYtdlpKeep k = new KtYtdlpKeep(); for (String s : p[1].split(" ")) { String[] a = s.split(":", 2); String v = a.length > 1 ? a[1] : ""; switch (a[0]) { case "placed": k.placed(v); break; case "works": k.works(v); break; case "broken": k.broken(v); break; case "suspect": k.suspect(); break; case "ok": k.verdict(true); break; case "fails": k.verdict(false); break; case "back": k.goBack(l(v.split(","))); break; case "restart": k = KtYtdlpKeep.parse(k.text()); break; default: ok("case: " + l, false, s); } }
+      String got = (k.current.isEmpty() ? "-" : k.current) + " " + (k.good.isEmpty() ? "-" : k.good) + " " + (k.trial.isEmpty() ? "-" : k.trial) + " " + (k.bad.isEmpty() ? "-" : String.join(",", k.bad)); if (!p[2].equals(got)) ok("case: " + l, false, got); }
+    ok("the shared cases of which yt-dlp runs", n > 25, n);
+    KtVideoNext.Gate g = new KtVideoNext.Gate(); long min = 60_000, t = 1000 + 2 * min;
+    ok("a site that asked to slow down: none before its time, one alone, then the rest", g.ask("a", "1", 0) == -1 && g.limited("a", "1", 0, 1000, "429") == t && g.limited("a", "2", 0, 5000, "429") == t && g.ask("a", "3", 60_000) == t && g.ask("b", "4", 60_000) == -1
+      && g.ask("a", "1", t) == -1 && g.ask("a", "2", t) == 0 && g.limited("a", "1", t, t + 1, "429") == t + 1 + 5 * min && g.ask("a", "2", t + 1 + 5 * min) == -1 && g.through("a", "2", t + 2 + 5 * min) && g.ask("a", "1", t + 3 + 5 * min) == -1 && g.ask("a", "3", t + 3 + 5 * min) == -1, "");
+  }
   /** What a video leaves behind: the cases of kt-core's videofiles.rs, and the runs that tell them. */
   static void files(android.content.Context ctx, File root) throws Exception {
     File d = new File(root, "Kurokawa"); d.mkdirs();
@@ -68,7 +139,7 @@ public class VideoT {
   public static void main(String[] a) throws Exception { try { run(a); } catch (Throwable e) { e.printStackTrace(System.out); System.exit(1); } }
   static void run(String[] a) throws Exception {
     File root = java.nio.file.Files.createTempDirectory("ktv").toFile(); android.content.Context.root = root; File libs = new File(root, "lib"); libs.mkdirs(); android.content.Context.libs = libs.getPath();
-    File y = new File(root, "nobackup/youtubedl-android/yt-dlp/yt-dlp"); com.sun.net.httpserver.HttpServer srv = serve(); KtYtdlp.BASE = "http://127.0.0.1:" + srv.getAddress().getPort() + "/latest";
+    File y = new File(root, "nobackup/youtubedl-android/yt-dlp/yt-dlp"); com.sun.net.httpserver.HttpServer srv = serve(); KtYtdlp.BASE = "http://127.0.0.1:" + srv.getAddress().getPort() + "/latest"; KtYtdlp.NIGHTLY = "http://127.0.0.1:" + srv.getAddress().getPort() + "/nightly/latest"; YoutubeDL.file = y;
     java.util.Calendar now = java.util.Calendar.getInstance(); String recent = now.get(java.util.Calendar.YEAR) + "." + (now.get(java.util.Calendar.MONTH) + 1) + "." + now.get(java.util.Calendar.DAY_OF_MONTH);
     // The APK's placeholder is not a yt-dlp; the pack's copy, newer than the one kept, takes its place; an old one is
     // replaced by the newest before the first look.
@@ -123,9 +194,9 @@ public class VideoT {
     JSONObject hm = new JSONObject(); before = YoutubeDL.ran.size(); KtVideo.run(ctx, "d3", "https://www.youtube.com/watch?v=h", dir, hm, (d, t, s, f, det) -> {});
     ok("an extractor error → yt-dlp updated once → tried again, done", newer.equals(KtVideo.version(ctx)) && YoutubeDL.ran.size() == before + 2 && newer.equals(hm.optString("healed")), hm + " " + KtVideo.version(ctx));
     // A refusal (HTTP 403) with nothing newer: the first reason told, no forced player client, no second update.
-    YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: unable to download video data: HTTP Error 403: Forbidden" }); before = YoutubeDL.ran.size(); String why = null;
+    YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: unable to download video data: HTTP Error 403: Forbidden" }); YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: unable to download video data: HTTP Error 403: Forbidden" }); before = YoutubeDL.ran.size(); String why = null;
     try { KtVideo.run(ctx, "d4", "https://www.youtube.com/watch?v=r", dir, new JSONObject(), (d, t, s, f, det) -> {}); } catch (Exception e) { why = e.getMessage(); }
-    ok("a 403 with nothing newer: told as it is, once", why != null && why.contains("403") && YoutubeDL.ran.size() == before + 1, why + " " + (YoutubeDL.ran.size() - before));
+    ok("a 403 with nothing newer: read again once, then told as it is", why != null && why.contains("403") && YoutubeDL.ran.size() == before + 2 && nights == 0, why + " " + (YoutubeDL.ran.size() - before));
     // A fault after the download: the plainest way tried, and what is told in the end is the first reason.
     YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: Postprocessing: Conversion failed!" }); YoutubeDL.script.add(new Object[] { 5, 1, "", "ERROR: something else" }); before = YoutubeDL.ran.size(); why = null;
     try { KtVideo.run(ctx, "d5", "https://www.youtube.com/watch?v=p", dir, new JSONObject(), (d, t, s, f, det) -> {}); } catch (Exception e) { why = e.getMessage(); }
@@ -144,8 +215,9 @@ public class VideoT {
     // Two that fail together, the old yt-dlp's fault: both go on with the newer one, not only the first.
     offer("2099.02.01"); YoutubeDL.script.clear(); String old = "ERROR: [youtube] h: Unable to extract nsig function"; YoutubeDL.script.add(new Object[] { 300, 1, "", old }); YoutubeDL.script.add(new Object[] { 1500, 1, "", old });
     java.util.concurrent.atomic.AtomicInteger went = new java.util.concurrent.atomic.AtomicInteger(); before = YoutubeDL.ran.size(); Thread[] two = new Thread[2];
-    for (int i = 0; i < 2; i++) { final String n = "p" + i; two[i] = new Thread(() -> { try { KtVideo.run(ctx, n, "https://www.youtube.com/watch?v=" + n, dir, new JSONObject(), (d, t, s, f, det) -> {}); went.incrementAndGet(); } catch (Exception ignored) {} }); two[i].start(); Thread.sleep(50); } for (Thread t : two) t.join();
+    for (int i = 0; i < 2; i++) { final String n = "p" + i; two[i] = new Thread(() -> { try { KtVideo.run(ctx, n, "https://www.youtube.com/watch?v=" + n, dir, new JSONObject(), (d, t, s, f, det) -> {}); went.incrementAndGet(); } catch (Exception e) { System.out.println("     " + n + ": " + e); } }); two[i].start(); Thread.sleep(50); } for (Thread t : two) t.join();
     ok("two failing together: both tried again with the newer one", went.get() == 2 && YoutubeDL.ran.size() == before + 4 && "2099.02.01".equals(KtYtdlp.versionOf(y)), went + " " + (YoutubeDL.ran.size() - before));
+    keeper(ctx, y, dir); next();
     ok("older or not, number by number", KtYtdlp.older("2026.9.30", "2026.10.1") && !KtYtdlp.older("2026.12.12", "2026.12.12") && KtYtdlp.older("2026.12.12", "2026.12.12.1"), "");
     files(ctx, root);
     if (a.length > 0) ok("a real yt-dlp file's version read", KtYtdlp.versionOf(new File(a[0])) != null, a[0]);

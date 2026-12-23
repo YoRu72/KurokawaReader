@@ -1,16 +1,28 @@
 // Puts the engine where the Manga section looks for it (engine.ts mangaEngine), when this shell has one. Nothing of it is
 // loaded before the first question. It is told whether the reader sees what is for adults, then and whenever that changes.
 import type { MangaEngine } from './engine';
+import { ktPlugin } from '../native';
 import { phoneEngine } from './phoneAge';
 
 interface Desk { mangaStart?: unknown; os?: string; packStatus?(): Promise<{ manga?: { version?: string | null } } | null | undefined> }
 
+/** A phone wants its memory for other things: the engine is let go when the section has been off the screen, and nobody has
+ *  asked anything, for this long. The next question starts it again. (Not while chapters come: KtManga.leave.) */
+const QUIET = 5 * 60_000;
+
 export function putEngine(): void {
   const g = globalThis as { __ktMangaEngine?: MangaEngine; kurokawaTools?: Desk }; const desk = g.kurokawaTools;
   const here = !desk && phoneEngine(); if (g.__ktMangaEngine || (!here && typeof desk?.mangaStart !== 'function')) return;
-  let real: Promise<MangaEngine> | null = null;
-  const load = (): Promise<MangaEngine> => { if (!real) { real = Promise.all([import('./httpEngine'), import('./policy'), import('./conductor')]).then(([m, p, c]) => { const say = (): void => { m.tellAdult(p.adultOn()); c.forgetKept(); }; say(); p.onPolicyChange(say); return here ? import('./shellAndroid').then((a) => m.httpEngine(a.androidShell())) : m.httpEngine(m.deskShell(desk as never)); }); real.catch(() => { real = null; }); } return real; };
-  const put = (): void => { g.__ktMangaEngine ??= new Proxy({} as MangaEngine, { get: (_, name) => (name === 'then' ? undefined : async (...a: unknown[]) => ((await load()) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[name](...a)) }); };
+  let real: Promise<MangaEngine> | null = null; let asking = 0, at = Date.now(); let again = (): void => undefined;
+  const load = (): Promise<MangaEngine> => { if (!real) { real = Promise.all([import('./httpEngine'), import('./policy'), import('./conductor')]).then(([m, p, c]) => { again = m.tellAgain; const say = (): void => { m.tellAdult(p.adultOn()); c.forgetKept(); }; say(); p.onPolicyChange(say); return here ? import('./shellAndroid').then((a) => m.httpEngine(a.androidShell())) : m.httpEngine(m.deskShell(desk as never)); }); real.catch(() => { real = null; }); } return real; };
+  // (An engine may run for its downloads before the page has asked it anything: it hears of the switch for adults then too.)
+  const hear = (): void => { if (!real) void load().then(() => again(), () => undefined); };
+  const put = (): void => { for (const e of ['kt-manga-prefs', 'kt-parental']) window.addEventListener(e, hear); g.__ktMangaEngine ??= new Proxy({} as MangaEngine, { get: (_, name) => (name === 'then' ? undefined : async (...a: unknown[]) => { asking++; try { return await ((await load()) as unknown as Record<string | symbol, (...a: unknown[]) => unknown>)[name](...a); } finally { asking--; at = Date.now(); } }) }); };
+  // (Started by its downloads alone, only the phone's side knows of it: told directly.)
+  if (here) setInterval(() => {
+    if (asking || /^#\/manga\b/.test(location.hash)) { at = Date.now(); return; } if (Date.now() - at < QUIET) return; at = Date.now();
+    void (real ? real.then((e) => e.stop()) : (ktPlugin() as unknown as { mangaStop(o: object): Promise<void> }).mangaStop({})).catch(() => undefined);
+  }, 60_000);
   // (Its pack is published for Windows. Another computer has the engine only where somebody put the pack in place.)
   if (here || desk?.os === 'windows' || desk?.os === 'win32') put(); else void desk?.packStatus?.().then((s) => { if (s?.manga?.version) put(); }, () => undefined);
 }

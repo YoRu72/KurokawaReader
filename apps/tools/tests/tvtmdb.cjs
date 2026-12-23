@@ -91,7 +91,7 @@ async function pure() {
   const STUBS = {
     http: `export const request = (u) => globalThis.__net(u);`,
     settings: `const s = globalThis.__settings; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`,
-    i18n: `export const getLang = () => globalThis.__lang || 'en';`,
+    i18n: `export const getLang = () => globalThis.__lang || 'en'; export const t = (k) => k;`,
     'library/profiles': `export const pk = (k) => k;`,
   };
   const plugin = { name: 'stubs', setup(b) {
@@ -180,12 +180,11 @@ async function app() {
   await p.keyboard.press('ArrowRight'); check('the arrow key: the next', await on(2)); await p.keyboard.press('End'); check('the last', await on(N - 1)); check('no way past it', await p.evaluate(() => { const b = document.querySelector('.pv-next'); return !b || b.disabled; }));
   await p.keyboard.press('Escape'); check('Escape closes it', await p.waitForFunction(() => !document.querySelector('.pv'), null, { timeout: 3000 }).then(() => true, () => false));
   // (Episode groups: the arcs in place of the seasons.)
-  check('the order chips: seasons, then the story arcs', JSON.stringify(await p.$$eval('.tm-order .chip', (e) => e.map((x) => x.textContent))) === '["Seasons","Story arcs"]');
-  await p.click('.tm-order .chip:text-is("Story arcs")'); await p.waitForSelector('.tm-arcs .chip');
-  check('the arcs as tabs', JSON.stringify(await p.$$eval('.tm-arcs .chip', (e) => e.map((x) => x.textContent))) === '["The harbor arc","The storm arc"]');
+  const names = (sel) => p.$$eval(sel, (e) => JSON.stringify(e.map((x) => x.textContent))); const order = async (name) => { await p.click('.ep-filter-btn'); await p.click('.tm-order-pick .pick-btn'); const all = await names('.sheet .dest-list .name'); await p.click(`.sheet .dest-list .dest-row:has(.name:text-is("${name}"))`); return all; };
+  check('the orders to pick from: seasons, then the story arcs', (await order('Story arcs')) === '["Seasons","Story arcs"]'); await p.waitForSelector('.ep-arc-pick');
   check('an arc\'s episodes, across seasons, in its order', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:3","2:1"]', await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se)));
-  await p.click('.tm-arcs .chip:text-is("The storm arc")'); check('another arc', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:1"]');
-  await p.click('.tm-order .chip:text-is("Seasons")'); check('back to the seasons', (await p.$$('.ep-row')).length === 3);
+  await p.click('.ep-arc-pick'); check('the arcs to pick from', (await names('.sheet .dest-list .name')) === '["The harbor arc","The storm arc"]'); await p.click('.sheet .dest-list .dest-row:has(.name:text-is("The storm arc"))'); await p.waitForTimeout(200); check('another arc', JSON.stringify(await p.$$eval('.ep-row', (e) => e.map((x) => x.dataset.se))) === '["1:1"]');
+  await order('Seasons'); await p.waitForTimeout(200); check('back to the seasons', (await p.$$('.ep-row')).length === 3);
   // ---- an episode's page
   await p.click('.ep-row[data-se="1:2"] .ep-title'); await p.waitForSelector('.ep-sheet');
   await p.click('.ep-sheet .dest-row:has-text("Episode page")'); await p.waitForSelector('.tm-ep-head h2');
@@ -245,7 +244,7 @@ async function app() {
   check('Arabic: asked in Arabic', log.tmdb.some((u) => /language=ar-SA/.test(u)));
   check('Arabic: the summary in Arabic', /حارسة المنارة/.test(await p.textContent('.anime-synopsis')));
   check('Arabic: the episode names in Arabic', /الضوء الأول/.test(await p.textContent('.ep-row[data-se="1:1"]')));
-  check('Arabic: a season with no names of its own keeps the catalogue\'s', /Chapter 2\.1/.test(await (async () => { await p.click('.ep-ranges .chip >> nth=1'); await p.waitForTimeout(300); return p.textContent('.ep-row[data-se="2:1"]'); })()));
+  check('Arabic: a season with no names of its own keeps the catalogue\'s', /Chapter 2\.1/.test(await (async () => { await p.click('.ep-season-pick'); await p.click('.sheet .dest-list .dest-row >> nth=1'); await p.waitForTimeout(300); return p.textContent('.ep-row[data-se="2:1"]'); })()));
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('kt.settings')); s.tmdbLocalize = false; localStorage.setItem('kt.settings', JSON.stringify(s)); });
   await p.reload(); await p.waitForSelector('.tm-cast .tm-person'); await p.waitForTimeout(400);
   check('the switch off: the catalogue\'s text', /lighthouse keeper/.test(await p.textContent('.anime-synopsis')) && /Chapter 1\.1/.test(await p.textContent('.ep-row[data-se="1:1"]')));

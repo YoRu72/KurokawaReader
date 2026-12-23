@@ -48,6 +48,9 @@ public class Run {
     }
     public static void main(String[] a) throws Exception {
         String base = a[0]; String want = a[1]; File dir = new File(a[2]); long size = Long.parseLong(a[3]);
+        URL own = new URL("https://books.example/a"), away = new URL("https://store.example/a"), plain = new URL("http://books.example/a");
+        boolean kept = KrDownloader.sendsOn(own, own, "authorization") && KrDownloader.sendsOn(own, away, "Referer") && !KrDownloader.sendsOn(own, away, "Authorization") && !KrDownloader.sendsOn(own, away, "cookie") && !KrDownloader.sendsOn(own, plain, "Cookie");
+        if (!kept) fails++; System.out.println((kept ? "ok  " : "FAIL") + " a sign-in and its cookies stay with the host they were given for");
         for (int n : new int[] { 1, 4, 8 }) one("redirected, " + n + " asked", new URL(base + "/file"), n, dir, want, size);
         one("answers cut short", new URL(base + "/flaky"), 8, dir, want, size);
         one("ranges ignored", new URL(base + "/noranges"), 8, dir, want, size);

@@ -76,13 +76,17 @@ export async function packOfferSize(n: PackName): Promise<number | null> { try {
 /** The add-on's credit: the release's packs file's when it has one, else the one this build knows. */
 export async function gifCredit(): Promise<{ name: string; source: string; licence: string; tag?: string; commit?: string }> { try { return (await readManifest()).credits?.gif ?? GIF_ADDON_CREDIT; } catch { return GIF_ADDON_CREDIT; } }
 
+/** Whether yt-dlp has a JavaScript runtime on this computer already (the Tauri shell looks for one). */
+export async function jsRuntimeHere(): Promise<boolean> { try { return (await (window.kurokawaTools as unknown as { videoJsRuntime?(): Promise<{ missing: boolean } | null> } | undefined)?.videoJsRuntime?.())?.missing === false; } catch { return false; } }
 /** The packs among `names` that have to be fetched, with where from and how big (null: nothing to fetch). */
 export async function packsToFetch(names: PackName[], force = false): Promise<{ n: PackName; e: Awaited<ReturnType<typeof entryFor>> }[]> {
   const st = await statusKept(); if (!st) return [];
-  const want = names.filter((n) => packNames().includes(n)); const need = force ? want : await missing(want, st); if (!need.length) return [];
+  // (yt-dlp's JavaScript runtime comes with the Video add-on, unless the computer has one already.)
+  const noDeno = names.length > 1 && names.includes('deno') && !st.deno?.version && (await jsRuntimeHere());
+  const want = names.filter((n) => packNames().includes(n) && !(n === 'deno' && noDeno)); const need = force ? want : await missing(want, st); if (!need.length) return [];
   // (The mpv pack only repairs mpv shipped with the app (the APK, the Windows program): a release without it is no error.
   // The High-quality GIF add-on likewise: without it GIFs are made by the app's own encoder.)
-  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders') return null; throw err; } }));
+  const got = await Promise.all(need.map(async (n) => { try { return { n, e: await entryFor(n, st) }; } catch (err) { if (n === 'mpv' || n === 'gif' || n === 'shaders' || (n === 'deno' && names.length > 1)) return null; throw err; } }));
   return got.filter((x): x is { n: PackName; e: Awaited<ReturnType<typeof entryFor>> } => !!x);
 }
 let runningPack: PackName | null = null;

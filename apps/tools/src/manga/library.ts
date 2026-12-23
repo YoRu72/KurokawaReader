@@ -3,7 +3,7 @@
 // works the user joined or split by hand. A work is found by any key it ever had, so nothing is lost when a catalogue
 // answers later and gives it a better one.
 import { activeId, keyFor, type ProfileKey } from '../library/profiles';
-import { setItemWithRecovery } from '../storage/recovery';
+import { localSizes, setItemWithRecovery } from '../storage/recovery';
 import { db, uid } from '../db';
 import type { ChapterTable } from './chapters';
 import { lasting } from './coverOf';
@@ -15,7 +15,7 @@ import { partsKept } from './partPlace';
 import { adultOn, barsKnown, carried, chapterShown, isNever as never, mayShow, own, trimmed } from './policy';
 import { held, ratedVersion } from './rating';
 import { keysOf, type HandLinks } from './works';
-import type { ChapterKey, ChapterRow, Lang, LibraryEntry, Work } from './types';
+import type { ChapterKey, ChapterRow, Lang, LibraryEntry, SourceRef, Work } from './types';
 
 export interface MangaCategory { id: string; name: string }
 type Choices = Partial<Pick<LibraryEntry, 'lang' | 'synopsisLang' | 'preferredGroups' | 'readerPrefs'>>;
@@ -49,7 +49,7 @@ const saveReads = (r: Record<string, Read>): boolean => { const e = lib().e, loo
 
 /** What is kept of a work in the page's own storage: enough to list, find and open it; the rest is in the database. */
 function slim(w: Work, names = 14): Work {
-  const main = w.titles.filter((t) => t.kind === 'main'), titles = [...main, ...w.titles.filter((t) => t.kind !== 'main')].slice(0, Math.max(names, 3)); const { relations: _r, banner: _b, tags: _t, ...rest } = w;
+  const main = w.titles.filter((t) => t.kind === 'main'), titles = [...main, ...w.titles.filter((t) => t.kind !== 'main')].slice(0, Math.max(names, 3)); const { relations: _r, banner: _b, tags: _t, books: _v, ...rest } = w;
   const cover = lasting(w.cover); if (cover) rest.cover = cover; else delete rest.cover; // (What the engine signed is good for an hour; the address behind it stays.)
   const parts = partsKept(w); return { ...rest, titles, synopses: [], ...(parts?.length ? { parts } : {}), ...(w.genres ? { genres: w.genres.slice(0, 12) } : {}) };
 }
@@ -125,15 +125,21 @@ export function refreshWork(w: Work): void {
 }
 /** What was found out in the background (fill.ts), put on the cards of these works in one write, each under the key it has;
  *  what changed here meanwhile stays. In a large library fewer names stand on the card (all of them are in the database).
- *  False: there is no room. */
+ *  The last of the room is not for it (it is for what he reads and sets): then only what a list needs — who it is for, its
+ *  numbers, its cover — is put on the card. False: there is no room for that either. */
+const ROOM = 4_600_000; // (of the 5,242,880 characters a page may keep)
 export function fillWorks(list: readonly { key: string; work: Work }[]): boolean {
-  const L = lib(), R = reads(), n = Object.keys(L.e).length, names = n > 2000 ? 4 : n > 800 ? 7 : 14; let l = false, r = false; const full: Work[] = [];
+  const L = lib(), R = reads(), n = Object.keys(L.e).length, names = n > 2000 ? 4 : n > 800 ? 7 : 14; let l = false, r = false; const full: Work[] = [], before = new Map<string, Work>();
   for (const { key, work } of list) {
     const e = L.e[key], was = e?.w ?? R[key]?.w; if (!was) continue; const has = new Set(work.sourceRefs.map((x) => `${x.sourceId}|${x.url}`));
     const w = carried({ ...work, key: was.key, sourceRefs: [...was.sourceRefs.filter((x) => !has.has(`${x.sourceId}|${x.url}`)), ...work.sourceRefs] }, was), next = slim(w, e ? names : 3); if (!next.cover && was.cover) next.cover = was.cover; if (e) full.push(w);
-    if (JSON.stringify(next) === JSON.stringify(was)) continue; if (e) { e.w = next; l = true; } else { R[key].w = next; r = true; }
+    if (JSON.stringify(next) === JSON.stringify(was)) continue; if (e) { before.set(key, was); e.w = next; l = true; } else { R[key].w = next; r = true; }
   }
-  const ok = (!l || save('kt.manga.lib', L)) && (!r || saveReads(R)); if (ok) void (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); })().catch(() => undefined); return ok;
+  if (l) {
+    const now = localStorage.getItem(pk('kt.manga.lib'))?.length ?? 0, more = JSON.stringify(L).length - now;
+    if (more > 0 && localSizes().reduce((s, x) => s + x.size, 0) + more > ROOM) for (const [key, was] of before) { const { ids, rating, adult, adultFrom, young, cover } = L.e[key].w; L.e[key].w = JSON.parse(JSON.stringify({ ...was, ids, rating, adult, adultFrom, young, cover })) as Work; }
+  }
+  const ok = (!l || save('kt.manga.lib', L)) && (!r || saveReads(R)); void (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); })().catch(() => undefined); return ok;
 }
 export function setAlSnapshot(w: Work | string, al: AlSnapshot | null): void { const k = typeof w === 'string' ? w : settle(w), L = lib(), e = L.e[k]; if (!e) return; if (al) e.al = al; else delete e.al; save('kt.manga.lib', L); }
 
@@ -175,7 +181,8 @@ export function takeTies(w: Work, t: ChapterTable): boolean {
   const had = new Set(R[k]?.t), fresh = readElsewhere(w, t, others).filter((r) => !had.has(r.key)); if (!fresh.length) return false;
   setRead(w, fresh, true, t); const now = reads(); if (now[k]) { now[k].t = [...had, ...fresh.map((r) => r.key)]; saveReads(now); } return true;
 }
-export const setRead = (w: Work, rows: readonly ChapterRow[], on: boolean, t: ChapterTable): ReadMarks => changeMarks(w, (m) => { m.follow(t); m.mark(rows, on, t); });
+/** `some`: `t` is not all of its chapters, so nothing is read off the place a chapter has in it. */
+export const setRead = (w: Work, rows: readonly ChapterRow[], on: boolean, t: ChapterTable, some = false): ReadMarks => changeMarks(w, (m) => { if (!some) m.follow(t); m.mark(rows, on, t); });
 /** Marked by number, before any list of its chapters is there (AniList's progress). */
 export const markNumbers = (w: Work, from: number, to: number, volumes?: [number, number]): ReadMarks => changeMarks(w, (m) => { for (let n = Math.max(1, from); n <= to && n - from < 20_000; n++) m.put(`n:${n}`); if (volumes) for (let v = Math.max(1, volumes[0]); v <= volumes[1] && v < 2000; v++) m.put(`vol:${v}`); });
 export function placeOf(w: Work): (Place & { done: boolean }) | null { const s = places()[settle(w)], p = place(s); return p ? { ...p, done: s.d === 1 } : null; }
@@ -217,12 +224,15 @@ const HELD = ['kt.manga.lib', 'kt.manga.read', 'kt.manga.place'] as const;
 /** Everything of the list written once (a page of works marked, moved, or a whole backup): all of it, or nothing — null,
  *  there is no room. Else how to put just these works back as they were. */
 export function changeLibrary(list: readonly LibraryChange[]): (() => void) | null {
-  const raw = HELD.map((k) => localStorage.getItem(pk(k))); const L = lib(), R = reads(), P = places(), now = Date.now(); const was = new Map<string, [Kept?, Read?, Spot?]>(), full: Work[] = [], gone: string[] = [];
-  const copy = <T>(x: T): T => (x === undefined ? x : structuredClone(x));
+  const raw = HELD.map((k) => localStorage.getItem(pk(k))); const L = lib(), R = reads(), P = places(), now = Date.now(); const was = new Map<string, [Kept?, Read?, Spot?]>(), full: Work[] = [], gone: string[] = [], placed = new Map<string, [now: SourceRef[], was: SourceRef[]]>(), before = { ...R };
+  const copy = <T>(x: T): T => (x === undefined ? x : structuredClone(x)); const but = (w: Work): string => JSON.stringify({ ...w, sourceRefs: 0 });
   for (const c of list) {
     const k = c.key, e = L.e[k]; if (!e && (!c.work || never(c.work))) continue; if (!was.has(k)) was.set(k, [copy(e), copy(R[k]), copy(P[k])]);
     if (c.gone) { if (e) { delete L.e[k]; gone.push(k); if (c.unread === 'all') { delete R[k]; delete P[k]; } else if (R[k] || P[k]) R[k] = { ...(R[k] ?? { at: now }), w: slim(e.w, 3) }; } continue; }
-    const next: Kept = { ...(e ?? { w: c.work!, at: now }) }; if (c.work) { next.w = slim(c.work); if (!next.w.cover && e?.w.cover) next.w.cover = e.w.cover; full.push(c.work); } if (c.addedAt !== undefined) next.at = c.addedAt; if (c.al === null) delete next.al; else if (c.al) next.al = c.al; if (c.category) { if (c.category.length) next.cat = [...new Set(c.category)]; else delete next.cat; } L.e[k] = next;
+    const next: Kept = { ...(e ?? { w: c.work!, at: now }) }; if (c.work) {
+      // (The card kept here, only read from elsewhere now: what more is known of the work stays in the database. And a place that may not be told of now is not lost by it.)
+      const w = e && !c.outright ? carried(c.work, e.w) : c.work; if (e && but(c.work) === but(e.w)) placed.set(k, [w.sourceRefs, e.w.sourceRefs]); else full.push(w); next.w = slim(w); if (!next.w.cover && e?.w.cover) next.w.cover = e.w.cover;
+    } if (c.addedAt !== undefined) next.at = c.addedAt; if (c.al === null) delete next.al; else if (c.al) next.al = c.al; if (c.category) { if (c.category.length) next.cat = [...new Set(c.category)]; else delete next.cat; } L.e[k] = next;
     const m = new ReadMarks(c.unread === 'all' ? undefined : R[k]?.m); for (const x of c.read ?? []) m.put(x); if (Array.isArray(c.unread)) for (const x of c.unread) m.put(x, false);
     const chosen: Choices = { ...R[k]?.c, ...(c.lang !== undefined ? { lang: c.lang || undefined } : {}), ...(c.synopsisLang !== undefined ? { synopsisLang: c.synopsisLang || undefined } : {}), ...(c.preferredGroups ? { preferredGroups: c.preferredGroups } : {}), ...(c.readerPrefs ? { readerPrefs: c.readerPrefs } : {}) }; for (const x of Object.keys(chosen) as (keyof Choices)[]) if (chosen[x] === undefined || (typeof chosen[x] === 'object' && !Object.keys(chosen[x]!).length)) delete chosen[x];
     if (R[k] || c.read || c.unread || Object.keys(chosen).length) { const { w: _w, c: _c, m: _m, ...rest } = R[k] ?? { at: now }; R[k] = { ...rest, ...(m.size ? { m: m.data() } : {}), ...(Object.keys(chosen).length ? { c: chosen } : {}), at: c.read || c.unread ? now : rest.at }; }
@@ -231,9 +241,12 @@ export function changeLibrary(list: readonly LibraryChange[]): (() => void) | nu
   if (!was.size) return () => undefined;
   if (![save('kt.manga.lib', L), saveReads(R), save('kt.manga.place', P)].every(Boolean)) { HELD.forEach((k, i) => { try { if (raw[i] === null) localStorage.removeItem(pk(k)); else setItemWithRecovery(pk(k), raw[i]!); } catch { /* private mode */ } }); return null; }
   // (Their full cards one after another in the background; covers are fetched when they are first shown.)
-  void (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); })().catch(() => undefined);
+  const place = async (x: 0 | 1): Promise<void> => { for (const [k, r] of placed) { const w = await db.getMeta<Work>(FULL + k); if (w?.key) await db.setMeta(FULL + k, { ...w, sourceRefs: r[x] }); } };
+  const written = (async () => { for (const w of full) await db.setMeta(FULL + w.key, w); await place(0); })().catch(() => undefined);
+  // (Works read outside the library that had to make room for these: back too when this is undone.)
+  const letGo = Object.keys(before).filter((k) => !R[k] && !was.has(k)).map((k) => [k, before[k]] as const);
   if (gone.length) { const t = setTimeout(() => { const e = lib().e; for (const k of gone) if (!e[k]) { void import('./covers').then((m) => m.dropCover(k)).catch(() => undefined); void db.deleteMeta(FULL + k).catch(() => undefined); } }, 60_000); (t as unknown as { unref?: () => void }).unref?.(); }
-  return () => { const L2 = lib(), R2 = reads(), P2 = places(); for (const [k, [e, r, p]] of was) { if (e) L2.e[k] = e; else delete L2.e[k]; if (r) R2[k] = r; else delete R2[k]; if (p) P2[k] = p; else delete P2[k]; } save('kt.manga.lib', L2); saveReads(R2); save('kt.manga.place', P2); };
+  return () => { const L2 = lib(), R2 = reads(), P2 = places(); for (const [k, [e, r, p]] of was) { if (e) L2.e[k] = e; else delete L2.e[k]; if (r) R2[k] = r; else delete R2[k]; if (p) P2[k] = p; else delete P2[k]; } for (const [k, r] of letGo) R2[k] ??= r; save('kt.manga.lib', L2); saveReads(R2); save('kt.manga.place', P2); if (placed.size) void written.then(() => place(1)).catch(() => undefined); };
 }
 /** The library as shelf.ts, updates.ts, migrate.ts and mihonBackup.ts take it. What was read stays in hand until something
  *  in it changes: a check of thousands of works asks for each of them. */

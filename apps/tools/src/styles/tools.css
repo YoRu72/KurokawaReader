@@ -56,6 +56,8 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 /* (D4/D4b: the line wraps between its parts instead of ending in «…» — the state, the sizes and the speed are never cut;
    on a narrow phone it may take a third line. A failure's reason, its first part, may wrap inside itself.) */
 .task-line { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+/* (A video whose subtitle the site refused: which one is said to the end, beside the button that asks again.) */
+.task-card:has(.icon-btn[data-act='subs']) .task-line { -webkit-line-clamp: 5; line-clamp: 5; }
 .task-line > .lp { white-space: nowrap; }
 .task-line > .lp:not(.why) { display: inline-block; max-width: 100%; white-space: normal; vertical-align: top; } /* (UIHUNT2: a piece kept on one line when it fits, wrapped inside the line when longer — never past the row) */
 .task-line > .lp.why { white-space: normal; }
@@ -88,6 +90,10 @@ html:not([dir='rtl']) .task-name > .nm { justify-content: flex-end; } /* (an Ara
 .add-input { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, Menlo, monospace; border: 0; border-radius: 14px; padding: 12px; background: var(--md-surface-container-highest); color: var(--md-on-surface); resize: vertical; }
 .add-field { position: relative; }
 .add-field .add-input { padding-inline-end: 44px; }
+/* (A link is written left to right in every language, so in Arabic the clear button sits over its first letters: the room is
+   kept on the button's side, and as wide as the button is on a phone.) */
+html:not(.pc):not([dir='rtl']) .add-field .add-input { padding-right: 58px; }
+html[dir='rtl'] .add-field .add-input { padding-left: 54px; padding-right: 12px; } html[dir='rtl']:not(.pc) .add-field .add-input { padding-left: 58px; }
 .add-clear { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; min-width: 0; border-radius: 50%; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); }
 .add-clear[hidden] { display: none; }
 .add-sheet.as-video .save-as > .field, .add-sheet.as-video .add-size { display: none; }
@@ -510,6 +516,7 @@ html.pc .get-card { animation-name: get-in-up; }
 .kt-panel { display: grid; gap: 18px; }
 @media (min-width: 900px) { .kt-panel:has(> .kt-conn) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kt-panel:not(:has(> .kt-conn)) .kt-chart { height: 190px; } } /* (a torrent has no connections beside its chart: the chart takes the width) */
 .kt-ph { font-size: 13px; font-weight: 600; margin-bottom: 8px; display: flex; gap: 8px; align-items: baseline; }
+.kt-speed > .kt-ph { margin-bottom: 14px; } /* (the chart's top label stands on its line) */
 .kt-ph small { font-weight: 400; color: var(--md-on-surface-variant); }
 .kt-lanes { display: grid; gap: 6px; }
 .kt-lane { display: grid; grid-template-columns: 22px minmax(60px, 1fr) auto; grid-template-areas: 'id track speed' 'id range range'; align-items: center; column-gap: 10px; row-gap: 1px; }
@@ -1127,6 +1134,7 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-clip-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .files-clip-ic svg { width: 18px; height: 18px; }
 .files-clip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+button.files-clip-text { min-height: 48px; justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .files-clip-name { font-weight: 600; font-size: 14px; }
 .files-clip-why { color: var(--md-on-surface-variant); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-clip-why.blocked { color: var(--md-error); }
@@ -1246,9 +1254,6 @@ html:not(.pc) .files-view:not(.has-clip) .files-fab { bottom: calc(var(--nav-h, 
 .files-viewer-play .icon, .files-viewer-play svg { width: 36px; height: 36px; }
 .files-viewer-bar { align-items: center; justify-content: center; gap: 12px; padding: 8px; }
 .files-trash-row .files-main { min-width: 0; }
-.files-kind-row { padding: 6px 0; }
-.files-an-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; padding: 6px 0; }
-.files-an-tabs .chip { flex: none; }
 .files-dup-group { margin: 8px 0; padding: 6px 8px; border-radius: 12px; background: var(--md-surface-container-low); }
 
 .grab-bar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:2px 0 6px}.grab-bar .grab-count{margin-inline-start:auto;font-size:12px;color:var(--on-surface-variant)}
@@ -1458,9 +1463,12 @@ html[dir='rtl'] .fr-start svg { transform: scaleX(-1); }
 .post-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; } .post-foot .grow { flex: 1; }
 .post-chooser svg { width: 18px; height: 18px; }
 .kept-sites-box .addon-row svg { width: 20px; height: 20px; }
-/* A quality chip: the label and its size on one baseline, the size smaller and muted. */
-.video-chooser .chip.small, .video-choices .chip.small { align-items: baseline; }
+/* A quality chip: the label and its size on one line in the chip's middle (a phone's chips are 48 px tall), the size smaller and
+   muted, and in the chip's own colour where it is chosen. */
+.video-chooser .chip.small, .video-choices .chip.small { align-items: center; }
 .video-chooser .chip.small > small.src, .video-choices .chip.small > small.src { display: inline; font-size: max(12px, .82em); line-height: 1; margin: 0; margin-inline-start: 6px; padding: 0; color: var(--md-on-surface-variant); opacity: 1; font-weight: 400; vertical-align: baseline; }
+.video-chooser .chip.small.on > small.src, .video-choices .chip.small.on > small.src { color: inherit; }
+.video-tabs .chip > .src { margin: 0; font-size: 12px; color: inherit; } /* (how many each of a channel's parts holds, level with its name) */
 /* an open dislikes API: the app's own line icons, in the muted text colour. */
 .video-ryd { display: flex; align-items: center; gap: 6px; color: var(--md-on-surface-variant); }
 .video-ryd svg { width: 16px; height: 16px; flex: none; }
@@ -2083,7 +2091,8 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-selhead { display: none; }
 html:not(.pc) .files-view.selecting:not(.picker) .topbar > :not(.files-selhead) { display: none !important; }
 html:not(.pc) .files-view.selecting:not(.picker) .files-selhead { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
-.files-selhead .files-selcount { flex: 1 1 auto; font-size: 1.05rem; padding-inline: 8px; }
+.files-selhead .files-selcount { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 1.05rem; line-height: 1.25; padding-inline: 8px; overflow: hidden; }
+.files-selcount .sel-size { font-size: 13px; font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; } .files-selbar .files-selcount .sel-size { margin-inline-start: 8px; }
 html.files-selecting .bottom-nav { display: none !important; }
 html:not(.pc) .files-selbar.phone-sel { left: 0; right: 0; bottom: 0; border-radius: 0; gap: 0; padding: 6px 4px calc(6px + var(--safe-bottom, 0px)); overflow: visible; z-index: 31; justify-content: stretch; border-top: 1px solid var(--md-outline-variant); box-shadow: none; }
 .files-selbar.phone-sel > .sel-slot { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px; border: 0; border-radius: 16px; background: none; color: var(--md-on-surface); font: inherit; font-size: 12px; cursor: pointer; }

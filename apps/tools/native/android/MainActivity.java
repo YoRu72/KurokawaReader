@@ -84,10 +84,10 @@ public class MainActivity extends BridgeActivity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handOver(intent); }
     // (Whether the app's window is in front: an install's confirm screen can only be opened then — KtApk.front.)
-    @Override public void onResume() { super.onResume(); KtApk.front(this, true); if (backs != null) ((KtBack) backs).front(); }
+    @Override public void onResume() { super.onResume(); KtApk.front(this, true); KtNotify.front = true; if (backs != null) ((KtBack) backs).front(); }
     /** The Back gesture followed (KtBack; Android 14 and later, held as a plain object so that older ones never look the class up). */
     private Object backs;
-    @Override public void onPause() { KtApk.front(this, false); super.onPause(); }
+    @Override public void onPause() { KtApk.front(this, false); KtNotify.front = false; super.onPause(); }
 
     /** A magnet or a .torrent opened with the app, or a link shared to it: handed to the page as #/open?u=… */
     private void handOver(Intent intent) {
@@ -96,6 +96,8 @@ public class MainActivity extends BridgeActivity {
         if ("android.intent.action.INSTALL_PACKAGE".equals(action) && intent.getData() != null) { handApp(intent.getData()); return; }
         if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             Uri d = intent.getData();
+            // (One of the app's own notices, or a button of it: the page takes it — KtNotify.)
+            if (KtNotify.pressed(this, d, null)) return;
             // (An app to install, opened with «Kurokawa Installer» from a file manager or a browser: copied here and
             // shown in the app's installer — what it is, its parts, then installed.)
             if (isAppFile(intent, d)) { handApp(d); return; }
@@ -138,6 +140,8 @@ public class MainActivity extends BridgeActivity {
             java.util.List<Uri> us = new java.util.ArrayList<>();
             if (Intent.ACTION_SEND_MULTIPLE.equals(action)) { java.util.ArrayList<Uri> l = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (l != null) us.addAll(l); }
             else { Uri s = intent.getParcelableExtra(Intent.EXTRA_STREAM); if (s != null) us.add(s); }
+            // (To «Share over Wi-Fi» — the alias .KtSend: the Files page opens its sheet with them.)
+            if (intent.getComponent() != null && intent.getComponent().getClassName().endsWith("KtSend")) { KtPlugin.sharedIn(us); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/files?save=wifi&t=" + System.currentTimeMillis() + "'", null), 400); return; }
             if (toSave || us.size() > 1 || (us.size() == 1 && !isTorrentLike(intent, us.get(0)))) {
                 if (us.isEmpty()) { String text = intent.getStringExtra(Intent.EXTRA_TEXT); if (text != null) u = text.trim(); }
                 else { KtPlugin.sharedIn(us); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/files?save=1'", null), 400); return; }

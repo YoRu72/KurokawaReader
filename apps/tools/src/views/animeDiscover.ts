@@ -167,7 +167,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
     return {};
   };
   /** The hero's placeholder out of the way while the first row says why nothing came: a grey block that waits for nothing
-   *  pushed the reason off the screen. (Offline it keeps its room: the page fills by itself, and nothing moves.) */
+   *  pushed the reason off the screen, offline too. */
   const heroAway = (on: boolean) => { heroBox.classList.toggle('away', on && !!heroBox.querySelector('.dc-hero.skeleton')); };
   const fillFrom = (all: al.DiscoverData) => {
     lastData = all; heroAway(false);
@@ -254,7 +254,7 @@ export function animeDiscover(body: HTMLElement, o: { live: () => boolean; signa
       // blank —, while the last re-ask is waited for. The rows ask again by themselves when the connection comes back.)
       const wait = reaskIn(tries, t0, e);
       if (wait !== null && tries === 0) { later(wait, () => ask(mirrorSeed, 1, t0)); return; }
-      heroAway(al.faultKind(e) !== 'offline'); sayFail(e, reask);
+      heroAway(true); sayFail(e, reask);
       if (wait !== null) later(wait, () => { if (asking) return; heroAway(false); for (const r of dataRails) r.loading(); ask(mirrorSeed, tries + 1, t0); });
     });
   };

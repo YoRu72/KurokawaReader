@@ -43,11 +43,11 @@ export function openWithXml(table = OPEN_WITH) {
 export function readFilters(xml) {
   const out = [];
   for (const m of xml.matchAll(/<(activity-alias|activity|service|receiver)(?=[\s>])([^>]*?)(?<!\/)>([\s\S]*?)<\/\1>/g)) {
-    const name = /android:name="([^"]+)"/.exec(m[2])?.[1] ?? '?'; const enabled = !/android:enabled="false"/.test(m[2]);
-    for (const f of m[3].matchAll(/<intent-filter\b[^>]*>([\s\S]*?)<\/intent-filter>/g)) {
-      const attr = (a) => [...f[1].matchAll(new RegExp(`android:${a}="([^"]*)"`, 'g'))].map((x) => x[1]);
-      const actions = [...f[1].matchAll(/<action android:name="([^"]+)"/g)].map((x) => x[1]);
-      out.push({ tag: m[1], component: name, enabled, actions, mimes: attr('mimeType'), schemes: attr('scheme'), hosts: attr('host'), patterns: attr('pathPattern') });
+    const name = /android:name="([^"]+)"/.exec(m[2])?.[1] ?? '?'; const enabled = !/android:enabled="false"/.test(m[2]); const target = /android:targetActivity="([^"]+)"/.exec(m[2])?.[1] ?? '';
+    for (const f of m[3].matchAll(/<intent-filter\b([^>]*)>([\s\S]*?)<\/intent-filter>/g)) {
+      const attr = (a) => [...f[2].matchAll(new RegExp(`android:${a}="([^"]*)"`, 'g'))].map((x) => x[1]);
+      const actions = [...f[2].matchAll(/<action android:name="([^"]+)"/g)].map((x) => x[1]);
+      out.push({ tag: m[1], component: name, enabled, target, label: /android:label="([^"]+)"/.exec(f[1])?.[1] ?? '', actions, mimes: attr('mimeType'), schemes: attr('scheme'), hosts: attr('host'), patterns: attr('pathPattern') });
     }
   }
   return out;
@@ -58,12 +58,14 @@ export function readFilters(xml) {
  *  own, to the app's browser). Services (quick-settings tiles) are not «Open with» entries. */
 export function checkFilters(xml) {
   const faults = []; const seen = new Map();
+  // (One name twice: the build would stop at it, or one entry silently take the other's place.)
+  const names = [...xml.matchAll(/<activity(?:-alias)?(?=[\s>])[^>]*?android:name="([^"]+)"/g)].map((m) => m[1]); for (const n of new Set(names.filter((x, i) => names.indexOf(x) !== i))) faults.push(`${n}: declared twice`);
   for (const f of readFilters(xml)) {
     if (f.tag !== 'activity' && f.tag !== 'activity-alias') continue;
     if (f.patterns.length && !f.hosts.length) faults.push(`${f.component}: pathPattern without android:host`);
     for (const a of f.actions.filter((x) => x !== 'android.intent.action.MAIN')) for (const m of f.mimes.length ? f.mimes : ['']) for (const p of f.patterns.length ? f.patterns : ['']) {
       const k = `${a}|${m}|${p}`; const who = seen.get(k);
-      if (who && who !== f.component && !(f.component === '.KtBrowserShare' && k === 'android.intent.action.SEND|text/plain|')) faults.push(`${f.component} and ${who} both claim ${a} ${m || '(no type)'} ${p}`.trim()); else seen.set(k, f.component);
+      if (who && who !== f.component && !(f.component === '.KtBrowserShare' && k === 'android.intent.action.SEND|text/plain|') && !(f.component === '.KtSend' && who === '.KtSave') /* (the Share menu's two entries, both for anything: «Save to device», «Share over Wi-Fi») */) faults.push(`${f.component} and ${who} both claim ${a} ${m || '(no type)'} ${p}`.trim()); else seen.set(k, f.component);
     }
   }
   return faults;
@@ -115,6 +117,14 @@ if (!manifest.includes('FOREGROUND_SERVICE_DATA_SYNC')) {
         <action android:name="android.intent.action.SEND" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name=".KtSend" android:targetActivity=".MainActivity" android:exported="true" android:label="@string/kt_send" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+      <intent-filter android:label="@string/kt_send">
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="*/*" />
       </intent-filter>
     </activity-alias>
     </application>`);
@@ -203,6 +213,15 @@ if (!manifest.includes('KtMediaSession')) {
     <receiver android:name=".KtMediaSession$Buttons" android:exported="false" />
     </application>`);
 }
+// --- the notices' buttons (KtNotify) and the check for news while the app is closed (KtUpdateJob: a job of the system's
+// scheduler, planned again by the system after a restart; no foreground service and nothing exact) ---
+if (!manifest.includes('KtUpdateJob')) {
+  manifest = manifest.replace('<application', `<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <application`);
+  manifest = manifest.replace('</application>', `    <service android:name=".KtUpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+    <receiver android:name=".KtNotify$Press" android:exported="false" />
+    </application>`);
+}
 // --- the screen translator (the «Translate on screen» add-on): appearing over other apps, reading the screen's text
 // (accessibility service) or a picture of it (screen capture), its foreground service and quick-settings tile ---
 if (!manifest.includes('KtScreenService')) {
@@ -221,6 +240,7 @@ ${a11y ? A11Y_SERVICE : ''}    <service android:name=".KtDownloadsTile" android:
     </receiver>
     <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="app.kurokawa.tools.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     <service android:name=".KtFolderShare$Fg" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Folder shared on the local network" /></service>
+    <service android:name=".KtShare$Fg" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Files the user chose, sent to another device on the local network" /></service>
     <service android:name=".KtFolderShare$TileSvc" android:exported="true" android:label="@string/kt_share_tile" android:icon="@android:drawable/stat_sys_upload" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
     </service>
@@ -326,6 +346,12 @@ if (!manifest.includes('app.kurokawa.reader')) manifest = manifest.replace('</ma
 
 /** The Android TV banner (320×180 dp, res/drawable/kt_tv_banner.xml): the app's mark (native/icon/foreground.svg's
  *  arrows) on the dark ground of its icon, drawn as a vector so no picture is committed. */
+/** The small picture of a notice of new chapters and episodes: an open book, one colour (Android tints it). */
+export const noteIconXml = () => `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M11,6.2C9.2,5 6.6,4.4 3.6,4.4C2.7,4.4 2,5.1 2,6v11.2c0,0.9 0.7,1.6 1.6,1.6c2.8,0 5.3,0.5 7.4,1.8zM13,6.2v14.4c2.1,-1.3 4.6,-1.8 7.4,-1.8c0.9,0 1.6,-0.7 1.6,-1.6V6c0,-0.9 -0.7,-1.6 -1.6,-1.6C17.4,4.4 14.8,5 13,6.2z" />
+</vector>
+`;
 export function tvBannerXml() {
   return `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">

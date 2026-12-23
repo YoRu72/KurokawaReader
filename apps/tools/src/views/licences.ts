@@ -23,7 +23,13 @@ Anime catalogue data: AniList (https://anilist.co) and, as its mirror, MyAnimeLi
 (https://jikan.moe), an unofficial MyAnimeList API. Episodes' titles, summaries, dates and ratings: AniDB
 (https://anidb.net); a show's posters and wide pictures and the episodes' pictures: TheTVDB (https://thetvdb.com); both
 read through ani.zip (https://ani.zip). The ids of one show on the different sites: arm (https://arm.haglund.dev). With
-a TMDB key of your own: this product uses the TMDB API but is not endorsed or certified by TMDB (https://www.themoviedb.org).`;
+a TMDB key of your own: this product uses the TMDB API but is not endorsed or certified by TMDB (https://www.themoviedb.org).
+
+Manga catalogue data, of those that ask to be named:
+MangaBaka (https://mangabaka.org).
+Bangumi (https://bgm.tv): texts and data by its readers, CC BY-SA.
+Media Arts Database of Japan's Agency for Cultural Affairs (https://mediaarts-db.artmuseums.go.jp), shortened to the
+volumes, days and book numbers of one work.`;
 
 // (Tools 0.24: the High-quality GIF add-on — a separate program from its own pack, run by the app, never part of it —
 // credited by name with its source, as its licence asks; shown where this build can have it.)

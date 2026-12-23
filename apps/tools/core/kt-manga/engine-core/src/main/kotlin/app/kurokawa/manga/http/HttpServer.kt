@@ -161,7 +161,8 @@ internal class HttpServer(private val threads: ExecutorService, private val know
         const val MOST_CONNECTIONS = 64
         const val MOST_HEAD = 32 * 1024
         const val MOST_TIME = 5_000_000_000
-        const val MOST_BODY = 2 * 1024 * 1024
+        // (A hundred chapters are added at once, each with every place it can be had at.)
+        const val MOST_BODY = 16 * 1024 * 1024
         const val SMALL = 64 * 1024
     }
 }

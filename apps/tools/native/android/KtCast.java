@@ -35,6 +35,11 @@ final class KtCast {
         if (!"cast.find".equals(m) && x instanceof JSONObject && !((JSONObject) x).optBoolean("open")) over(t0);
         return x;
     }
+    /** The app swiped away: the television is let go too, as nothing is left here to stop it with. */
+    static void away() {
+        final int t = turn.get(); if (t == 0) return;
+        Thread w = new Thread(() -> { try { KtCore.call("cast.stop", "{}"); } catch (Throwable ignored) {} over(t); }, "kt-cast-away"); w.setDaemon(true); w.start();
+    }
     private static synchronized void over(int t) { if (turn.get() != t) return; let(); KtCastTls.close(); }
     /** The page asks once a second while it is awake; with the screen off nobody would notice the end and the phone would stay awake for hours. */
     private static void watch(int t) {

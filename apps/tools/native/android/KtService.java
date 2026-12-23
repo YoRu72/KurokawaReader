@@ -27,7 +27,6 @@ public class KtService extends Service {
     private static boolean running = false;
     /** startForeground() done in this run; a stop asked before it waits for it (stopping first crashes the app). */
     private static volatile boolean foreground = false, stopWhenStarted = false;
-    private static int doneSeq = 8400;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -70,7 +69,7 @@ public class KtService extends Service {
     static void channels(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm == null) return;
-        boolean ar = ar(c);
+        KtNotify.channels(c); boolean ar = ar(c);   // (All kinds, named as the app says; these two are only made here if that failed.)
         if (nm.getNotificationChannel(CH_RUN) == null) { NotificationChannel ch = new NotificationChannel(CH_RUN, ar ? "التنزيلات الجارية" : "Downloads in progress", NotificationManager.IMPORTANCE_LOW); ch.setShowBadge(false); nm.createNotificationChannel(ch); }
         if (nm.getNotificationChannel(CH_DONE) == null) nm.createNotificationChannel(new NotificationChannel(CH_DONE, ar ? "التنزيلات المنتهية" : "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT));
     }
@@ -170,10 +169,8 @@ public class KtService extends Service {
         if (running) { let(); try { c.stopService(new Intent(c, KtService.class)); } catch (Exception ignored) {} running = false; foreground = false; try { NotificationManagerCompat.from(c).cancel(NOTE_RUN); } catch (Exception ignored) {} }
     }
     static void finished(Context c, String name, boolean ok, String error) {
-        channels(c);
-        boolean ar = ar(c);
-        Notification n = new NotificationCompat.Builder(c, CH_DONE).setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error).setContentTitle(ok ? (ar ? "اكتمل التنزيل" : "Download finished") : (ar ? "تعذر التنزيل" : "Download failed")).setContentText(ok ? name : name + (error != null ? " — " + error : "")).setAutoCancel(true).setContentIntent(openApp(c)).build();
-        try { NotificationManagerCompat.from(c).notify(doneSeq++, n); } catch (SecurityException ignored) {}
+        // (KtNotify says it, unless the app is in front: a few that end together are one sound.)
+        KtNotify.download(c, KtPlugin.taskNamed(name, ok), name, ok, error);
     }
     /* ---------- Capture: a run kept going while the app is left ---------- */
     /** A foreground service while Capture has a run going or waiting (the page asks with captureKeepAlive): one quiet

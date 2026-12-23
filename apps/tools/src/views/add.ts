@@ -17,6 +17,7 @@ import { videoEnabled, videoSupported, isVideoHost, warmVideo } from '../video/y
 import { socialOf, feedOf, isShortLink, resolveShort } from '../downloads/social';
 import { probeUrl, splitName, type Probe } from '../downloads/probe';
 import { freeSpaceAt } from '../archives';
+import { videoNeed, roomFor } from '../video/space';
 import { nativePlatform } from '../native';
 
 const toBase64 = (buf: ArrayBuffer): string => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -51,7 +52,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   let mega: { url: string; cloud: import('../downloads/cloud').Cloud; info: import('../downloads/cloud').CloudInfo; chosen: Set<string> } | null = null; const storageLine = h('div', { class: 'src add-storage' });
   let probed: Probe | null = null; let probeToken = 0; let probing: Promise<void> = Promise.resolve(); let nameTouched = !!how.name;
   name.addEventListener('input', () => { nameTouched = true; }); ext.addEventListener('input', () => { nameTouched = true; });
-  const showStorage = async () => { const free = await freeSpaceAt(getSettings().downloadDir || '').catch(() => -1); if (free < 0) { storageLine.hidden = true; return; } storageLine.hidden = false; const need = probed?.size ?? 0; storageLine.replaceChildren(icon('storage'), h('span', null, t('storageFree', { free: formatBytes(free) }))); if (need && need > free) storageLine.append(h('b', { class: 'danger' }, ` · ${t('storageShort')}`)); };
+  const showStorage = async () => { const free = await freeSpaceAt(getSettings().downloadDir || '').catch(() => -1); if (free < 0) { storageLine.hidden = true; return; } storageLine.hidden = false; const need = probed?.size ?? videoNeed(video.picks()); storageLine.replaceChildren(icon('storage'), h('span', null, t('storageFree', { free: formatBytes(free) }))); if (need && need > free) storageLine.append(h('b', { class: 'danger' }, ` · ${t('storageShort')}`)); };
   const lookAt = async (u: string | null, hdrs?: Record<string, string>) => {
     const my = ++probeToken; probed = null;
     if (!u || !/^https?:/i.test(u)) { sizeLine.hidden = true; void showStorage(); return; }
@@ -136,7 +137,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   void import('../debrid').then(async (m) => { const svc = await m.preferredDebrid(); if (svc) { debridRow.hidden = false; debridRow.lastChild!.textContent = t('viaDebridNamed', { service: svc.name }); } });
   // (A page yt-dlp read — a post on X, a reel, a video — is not a file: no name to give it, no «web page» warning.)
   // (A known video site's link yt-dlp could not read: Download is off — its page is never what is wanted —, the panel says why.)
-  const video = videoPanel(() => { const page = !!video.picks(); sh.el.classList.toggle('as-video', page); if (goBtn) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off; goBtn.title = off ? t('vPageNotSaved') : ''; } });
+  const video = videoPanel(() => { const page = !!video.picks(); sh.el.classList.toggle('as-video', page); if (page) void showStorage(); if (goBtn) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off; goBtn.title = off ? t('vPageNotSaved') : ''; } });
   // (A post's photos and videos read here at once — «auto-grab» —; then they are what «Download» adds.)
   let goBtn: HTMLButtonElement | null = null;
   const post = postPanel(() => { const pp = post.picks(); sh.el.classList.toggle('as-post', !!pp); if (goBtn) goBtn.lastChild!.textContent = pp ? t('grabAddN', { n: (getLang() === 'ar' ? localDigits : countFiles)(pp.length) }) : t('addStart'); },
@@ -255,6 +256,8 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
       // (A choice that needs ffmpeg and it is not here: the same card as everywhere offers it; declined, nothing is added — an «as is» audio choice needs none.)
       if (!(await video.gate())) { toast(t('vcNeedsFfmpeg'), 'error', 6000); go.disabled = false; return; }
       const picks = video.picks();
+      // (A disk with too little left for the chosen quality: said before, not after most of it came.)
+      if (picks && !(await roomFor(picks, videoDir ?? ''))) { go.disabled = false; return; }
       // (A video site's page is never what was wanted: unread, it is said so and nothing is added.)
       if (!picks && (video.unread() || srcs.some((x) => x.url && isVideoHost(x.url) && !videoEnabled() && videoSupported()))) { toast(t('videoCantRead'), 'error', 6000); go.disabled = false; return; }
       // (A link that gives a web page where a file was expected: its files and videos looked for, or the page itself

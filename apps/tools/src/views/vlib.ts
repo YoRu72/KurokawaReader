@@ -16,7 +16,7 @@ export type LibPrefs = {
   fullNames: boolean; newLabel: boolean; newDays: number; autoScroll: boolean; highlight: boolean; playButton: 'fab' | 'header' | 'off';
   pinsIsolate: boolean; excluded: string[]; roots: string[]; nomedia: boolean; hidden: boolean;
   covers: boolean; thumbPos: number; history: boolean; historyExternal: boolean; historyMax: number; dropDeleted: boolean;
-  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean;
+  shortsMaxMin: number; shortsHorizontal: boolean; shortsFolders: string[]; shortsAuto: boolean; /** The clips play in the feed itself. */ shortsFeed: boolean;
 };
 export const LIB_DEFAULTS: LibPrefs = {
   layout: 'list', colsPortrait: 2, colsLandscape: 4,
@@ -27,7 +27,7 @@ export const LIB_DEFAULTS: LibPrefs = {
   fullNames: false, newLabel: true, newDays: 7, autoScroll: true, highlight: true, playButton: 'fab',
   pinsIsolate: false, excluded: [], roots: [], nomedia: false, hidden: false,
   covers: true, thumbPos: -1, history: true, historyExternal: true, historyMax: 1000, dropDeleted: false,
-  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true,
+  shortsMaxMin: 2, shortsHorizontal: true, shortsFolders: [], shortsAuto: true, shortsFeed: true,
 };
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 const KEY = 'kt.videos.lib';

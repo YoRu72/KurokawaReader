@@ -92,6 +92,8 @@ export function heardAniList(list: readonly (AlMedia | null | undefined)[]): voi
     const of = m?.title?.romaji ?? m?.title?.english ?? m?.title?.native ?? undefined; if (people.length) learn({ sourceId: 'al', adult: !!m?.isAdult, people, ...(of ? { of } : {}) });
   }
 }
+/** What a database that was asked about one work says of its people and magazines (moreVoices.ts). */
+export function heardMore(l: Lesson): void { learn(l); }
 /** MangaDex's authors and artists of these works, with their ids. */
 export function heardMangaDex(list: readonly ({ attributes?: { title?: Record<string, string>; altTitles?: Record<string, string>[] | null; contentRating?: string | null; tags?: { attributes?: { name?: Record<string, string> } | null }[] | null } | null; relationships?: MdRel[] | null } | null | undefined)[]): void {
   for (const m of list) {

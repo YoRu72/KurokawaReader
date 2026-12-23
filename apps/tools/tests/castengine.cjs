@@ -4,7 +4,7 @@
 // app's own relay (a fake one here). Checked: finding, starting where it was left, pause, play, seek, volume, the
 // subtitle on and off, an HLS playlist, the video's end and the next one on the same casting, a format refused, a
 // television switched off, a stop — and that the address serves nothing else and is closed at the end.
-// Needs rustc (skipped without it) and openssl. Plain node. No real television is or could be tested here.
+// Needs rustc (skipped without it on a computer, a failure on GitHub) and openssl. Plain node. No real television is or could be tested here.
 'use strict';
 const assert = require('node:assert/strict');
 const net = require('node:net');
@@ -35,7 +35,7 @@ async function tunnel(key) {
 }
 
 (async () => {
-  try { execFileSync('rustc', ['--version'], { stdio: 'ignore' }); } catch { console.log('skip castengine (no rustc here): cargo test cast:: in core/kt-core'); return; }
+  try { execFileSync('rustc', ['--version'], { stdio: 'ignore' }); } catch { if (process.env.CI) throw new Error('no rustc on this machine: the casting engine was not tested'); console.log('skip castengine (no rustc here): cargo test cast:: in core/kt-core'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-cast-'));
   const build = (f, out, more = []) => { const b = process.env[`KT_CAST_${out.toUpperCase()}`]; if (b) return b; const p = path.join(dir, out); execFileSync('rustc', ['--edition', '2021', '-A', 'dead_code', ...more, path.join(CORE, f), '-o', p], { stdio: ['ignore', 'ignore', 'inherit'] }); return p; };
   execFileSync(build('cast.rs', 'units', ['--test']), [], { stdio: ['ignore', 'pipe', 'inherit'] }); ok('the engine\'s own tests');
@@ -68,7 +68,8 @@ async function tunnel(key) {
     await e.call('cast.play'); await e.until('playing again', (x) => x.state === 'playing');
     await e.call('cast.seek', { to: 600 }); await e.until('at ten minutes', (x) => x.pos >= 600 && x.pos < 620); await sleep(1500); s = await e.call('cast.status'); assert.ok(s.pos >= 600 && s.pos < 620, `pos ${s.pos}`);
     await e.call('cast.volume', { to: 0.35 }); await e.until('the volume', (x) => x.volume === 0.35); assert.equal(tv.vol, 35); ok('DLNA: pause, play, seek, volume');
-    await e.call('cast.sub', { i: -1 }); s = await e.until('no subtitle', (x) => x.sub === -1 && x.state === 'playing'); assert.ok(!tv.meta.includes('.srt')); assert.ok(s.pos >= 598, `pos ${s.pos}`); ok('DLNA: the subtitle off, from the same place');
+    await e.call('cast.sub', { i: -1 }); s = await e.until('no subtitle', (x) => x.sub === -1 && x.state === 'playing'); assert.ok(!tv.meta.includes('.srt')); assert.equal(tv.fetched.at(-1).headers['captioninfo.sec'], undefined, 'a Samsung is told of none'); assert.ok(s.pos >= 598, `pos ${s.pos}`); ok('DLNA: the subtitle off, from the same place');
+    const two = [{ name: 'العربية', lang: 'ar', vtt, srt }, { name: 'English', lang: 'en', vtt, srt: srt.replace('مرحبا', 'Hello') }]; await e.call('cast.load', ask(dl, { subs: two, sub: 1, start: 600, tag: 'subs' })); await e.until('with the second subtitle', (x) => x.state === 'playing' && x.tag === 'subs' && x.sub === 1); assert.match(tv.sub, /Hello/); assert.match(tv.fetched.at(-1).headers['captioninfo.sec'], /\/s\/1\.srt$/); ok('DLNA: the subtitle chosen is the one shown, not the first of the list');
     const u1 = tv.uri; await e.call('cast.seek', { to: 1435 }); await e.until('near the end', (x) => x.pos >= 1435); await sleep(1100); tv.finish(); s = await e.until('ended', (x) => x.state === 'ended'); assert.equal(s.open, true); assert.equal((await fake.get(u1)).status, 404);
     await e.call('cast.load', ask(dl, { url: rl.at('ep2.mkv'), line: 'Episode 2', tag: 'two' })); s = await e.until('the next', (x) => x.state === 'playing' && x.tag === 'two'); assert.notEqual(tv.uri, u1); assert.equal(new URL(tv.uri).port, new URL(u1).port); ok('DLNA: the end is told, and the next episode plays on the same casting');
     const u2 = tv.uri; for (const bad of [u2.replace(/\/[0-9a-f]{32}\//, `/${'0'.repeat(32)}/`), u2.replace('/v/', '/u/')]) assert.ok((await fake.get(bad)).status >= 403, bad);
@@ -78,7 +79,7 @@ async function tunnel(key) {
 
     /* ---------- Chromecast ---------- */
     await e.call('cast.load', ask(c, { start: 120, mime: 'video/mp4' })); s = await e.until('playing', (x) => x.state === 'playing');
-    assert.ok(s.pos >= 119 && s.pos < 130, `pos ${s.pos}`); assert.equal(cc.sub, vtt); assert.deepEqual(cc.load.activeTrackIds, [1]); assert.equal(cc.load.media.metadata.title, 'Show & Co'); assert.equal(cc.load.media.metadata.subtitle, 'Episode 1'); assert.equal(cc.fetched[0].headers['access-control-allow-origin'], '*'); assert.ok(!cc.said.some((x) => /without/.test(x)), cc.said.join()); ok('Chromecast: launched, plays from where it was left, with the subtitle');
+    assert.ok(s.pos >= 119 && s.pos < 130, `pos ${s.pos}`); assert.equal(cc.sub, vtt); assert.deepEqual(cc.load.activeTrackIds, [1]); assert.equal(cc.load.media.metadata.title, 'Show & Co'); assert.equal(cc.load.media.metadata.subtitle, 'Episode 1'); assert.equal(cc.fetched[0].headers['access-control-allow-origin'], 'https://www.gstatic.com'); assert.equal((await fake.get(cc.load.media.contentId, { origin: 'https://gstatic.com.example.test' })).headers['access-control-allow-origin'], undefined, 'no other page may read it'); assert.ok(!cc.said.some((x) => /without/.test(x)), cc.said.join()); ok('Chromecast: launched, plays from where it was left, with the subtitle');
     await e.call('cast.pause'); await e.until('paused', (x) => x.state === 'paused'); await sleep(400); assert.equal(cc.media.state, 'PAUSED');
     await e.call('cast.play'); await e.until('playing again', (x) => x.state === 'playing'); await e.call('cast.seek', { to: 700 }); await sleep(2200); s = await e.call('cast.status'); assert.ok(s.pos >= 700 && s.pos < 712, `pos ${s.pos}`);
     await e.call('cast.volume', { to: 0.2 }); await sleep(400); assert.equal(cc.vol, 0.2); await e.call('cast.sub', { i: -1 }); await e.until('no subtitle', (x) => x.sub === -1); await sleep(300); assert.deepEqual(cc.media.tracks, []); await e.call('cast.sub', { i: 0 }); await sleep(400); assert.deepEqual(cc.media.tracks, [1]); assert.equal(cc.said.filter((x) => x === 'LOAD').length, 1); ok('Chromecast: pause, play, seek, volume, the subtitle off and on without loading again');
@@ -88,7 +89,10 @@ async function tunnel(key) {
     await sleep(6000); assert.ok(cc.pings > 0 && cc.pongs > 0); assert.equal((await e.call('cast.status')).state, 'playing'); ok('Chromecast: PING answered and asked');
     cc.quit(); await e.until('stopped there', (x) => x.state === 'stopped' && !x.open, 8000); await e.call('cast.stop');
     cc.refuse = true; await e.call('cast.load', ask(c)); s = await e.until('refused', (x) => x.state === 'error'); assert.equal(s.error, 'refused'); cc.refuse = false; ok('Chromecast: closed from the television, and a format refused');
-    await e.call('cast.load', ask(c)); await e.until('a second try', (x) => x.state === 'playing'); cc.drop(); s = await e.until('lost', (x) => x.state === 'error'); assert.equal(s.error, 'lost'); await e.call('cast.load', ask(c, { start: s.pos })); await e.until('connected again', (x) => x.state === 'playing'); s = await e.call('cast.stop'); assert.equal(s.open, false); await sleep(300); assert.equal(cc.app, null); ok('Chromecast: a dropped connection is opened again; stopped, the receiver closes');
+    await e.call('cast.load', ask(c)); await e.until('a second try', (x) => x.state === 'playing'); await e.call('cast.seek', { to: 300 }); await sleep(600); const cn = cc.conns, la = cc.said.filter((x) => x === 'LAUNCH').length; cc.drop(); s = await e.until('joined again by itself', (x) => cc.conns > cn && x.state === 'playing'); assert.ok(s.pos >= 299 && s.pos < 320, `pos ${s.pos}`); assert.equal(cc.said.filter((x) => x === 'LAUNCH').length, la);
+    cc.hangUp = 2500; const c2 = cc.conns; await e.call('cast.load', ask(c, { url: rl.at('slow.mkv'), tag: 'slow' })); await e.until('a slow one', (x) => (assert.notEqual(x.state, 'error', x.error), x.state === 'playing' && x.tag === 'slow')); assert.ok(cc.conns > c2); cc.hangUp = 0; ok('Chromecast: hung up while a slow video was waited for, it is called again');
+    s = await e.call('cast.stop'); assert.equal(s.open, false); await sleep(300); assert.equal(cc.app, null); ok('Chromecast: a dropped connection is opened again; stopped, the receiver closes');
+    await e.call('cast.load', ask(c)); await e.until('one more', (x) => x.state === 'playing'); cc.off(); s = await e.until('lost', (x) => x.state === 'error', 40000); assert.equal(s.error, 'lost'); await e.call('cast.stop'); ok('Chromecast: one switched off is told');
   } finally { e.end(); tv.off(); cc.off(); rl.off(); tn.off(); fs.rmSync(dir, { recursive: true, force: true }); }
   console.log(`castengine: ${n} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

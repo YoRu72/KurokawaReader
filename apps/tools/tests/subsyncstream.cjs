@@ -49,7 +49,7 @@ const cues = bursts.map((b, i) => ({ start: b.start - 0.25 - SHIFT, end: b.end +
   const file = wav(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-link-')); let mode = 'ok'; let reqs = [];
   const web = http.createServer((req, res) => {
     reqs.push({ url: req.url, h: req.headers });
-    if (mode === '403' || req.headers.referer !== 'https://site.example/') { res.writeHead(403); res.end(); return; }
+    if (mode === '403' || (mode === 'later' && runs > 1) || req.headers.referer !== 'https://site.example/') { res.writeHead(403); res.end(); return; }
     const m0 = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''); const from = m0 ? +m0[1] : 0; const to = m0 && m0[2] ? +m0[2] : file.length - 1;
     res.writeHead(m0 ? 206 : 200, { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': to - from + 1, ...(m0 ? { 'content-range': `bytes ${from}-${to}/${file.length}` } : {}) });
     let p = from; let open = true; res.on('close', () => { open = false; });
@@ -68,6 +68,7 @@ const cues = bursts.map((b, i) => ({ start: b.start - 0.25 - SHIFT, end: b.end +
   const froms = reqs.map((q) => Math.round(+(/bytes=(\d+)/.exec(q.h.range ?? '')?.[1] ?? 0) / (RATE * 2))); const far = froms.filter((x) => x > 0);
   ok(`read: each stretch from its own place in the file (asked from ${froms.join(', ')} s), nothing left on disk`, windows.filter((w) => w.start > 60).every((w) => far.some((x) => Math.abs(x - w.start) < 10)) && far.every((x) => windows.some((w) => x > w.start - 10 && x <= w.start + w.len)) && fs.readdirSync(dir).length === 0, { windows, left: fs.readdirSync(dir) });
   mode = '403'; r = await read(); ok('403: ended as a refusal after one request, nothing more asked', r.end === 'refused' && !r.ws.length && runs === 1 && reqs.length === 1, { end: r.end, runs, n: reqs.length });
+  mode = 'later'; r = await read(); ok('403 from the second stretch on: ended there, the first one kept', r.end === 'refused' && r.ws.length === 1 && runs === 2, { end: r.end, n: r.ws.length, runs });
   mode = 'ok'; r = await read({ audio: 3, windows: windows.slice(0, 1) }); ok('a sound track the link does not have → the one it has, in the same ask', r.end === 'done' && r.ws.length === 1 && runs === 1, { end: r.end, runs, n: r.ws.length });
   mode = 'slow'; r = await read({ limitMs: 5000, windows: windows.slice(1, 2) }); ok(`a slow server: stopped at the limit, the sound read by then used (${r.ws[0] ? (r.ws[0].on.length / 100).toFixed(0) : 0} s)`, r.end === 'done' && r.ws.length === 1 && r.ws[0].on.length >= 2000 && r.ws[0].on.length < 9000 && cancels === 1, { end: r.end, n: r.ws.length, cancels });
   mode = 'crawl'; r = await read({ limitMs: 500 }); ok('a crawling server: two stretches given up → too slow, no third', r.end === 'slow' && !r.ws.length && runs === 2, { end: r.end, runs });

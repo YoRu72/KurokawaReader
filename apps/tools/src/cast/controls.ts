@@ -11,7 +11,7 @@ import { cover, nextButton, playButton, styles } from './parts';
 export function castControls(): void {
   const c0 = current(); if (!c0) return; styles();
   const sh = openSheet(t('tvcRow'), t('close'), { onClose: () => { off(); window.clearInterval(tick); } }); sh.el.classList.add('kt-cast-sheet');
-  const head = h('div', { class: 'kt-cast-head' }); const line = h('small', { class: 'src', dir: 'auto', role: 'status' });
+  const head = h('div', { class: 'kt-cast-head' }); const line = h('small', { class: 'src', role: 'status' });
   // ---- the place
   const at = h('span', { class: 'kt-cast-t' }); const end = h('span', { class: 'kt-cast-t' }); let held = false;
   const seek = h('input', { type: 'range', min: '0', max: '1000', step: '1', value: '0', 'aria-label': t('seekBar') }) as HTMLInputElement;
@@ -39,7 +39,7 @@ export function castControls(): void {
   const subName = (s: { name: string; lang: string }, i: number) => { const l = s.lang ? langLabel(s.lang, getLang()).name : ''; return [l, s.name && s.name.toLowerCase() !== l.toLowerCase() ? `⁨${s.name}⁩` : ''].filter(Boolean).join(' · ') || `#${i + 1}`; };
   const paint = () => {
     const c = current(); if (!c) { sh.close(); return; }
-    if (of !== c) { of = c; head.replaceChildren(cover(c, 'kt-cast-art'), h('div', { class: 'kt-cast-words' }, h('b', { dir: 'auto' }, c.title), line)); }
+    if (of !== c) { of = c; head.replaceChildren(cover(c, 'kt-cast-art'), h('div', { class: 'kt-cast-words' }, h('b', null, h('bdi', null, c.title)), line)); }
     if (subsFor !== c.subs) {
       subsFor = c.subs; const b = c.subs.length ? pickButton(t('kindSubs'), [['-1', t('capNoSubs')], ...c.subs.map((s, i): [string, string] => [String(i), subName(s, i)])], String(c.sub), (v) => subTo(Number(v)), t('close')) : null; pick = b;
       subs.replaceChildren(...(b ? [h('span', null, t('kindSubs')), b] : []));

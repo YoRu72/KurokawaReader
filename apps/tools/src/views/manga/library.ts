@@ -12,6 +12,7 @@ import { offerUndo } from '../../ui/undo';
 import { vgrid, type VGridEl } from '../../ui/vgrid';
 import { infosFor } from '../../manga/adopt';
 import type { EngineSource } from '../../manga/engine';
+import { markedRead } from '../../manga/jobHabits';
 import { mangaJobs, onJobs, startJobs } from '../../manga/jobs';
 import { onChoices } from '../../manga/keep';
 import { bringNow, forgetBring, onBring } from '../../manga/bringNow';
@@ -21,7 +22,7 @@ import { categories, libraryPort } from '../../manga/library';
 import { isNobody } from '../../manga/people';
 import { mayShow, onPolicyChange } from '../../manga/policy';
 import { isPrivate, setPrivateWork } from '../../manga/private';
-import { anyOne, asTable, badges, filtersOn, noFilter, Picked, shelfPrefs, shelfRows, shelve, type Shelf, type ShelfRow } from '../../manga/shelf';
+import { anyOne, asTable, badges, filtersNow, filtersOn, noFilter, Picked, shelfPrefs, shelfRows, shelve, type Shelf, type ShelfRow } from '../../manga/shelf';
 import { tagName } from '../../manga/tags';
 import { onRated } from '../../manga/rating';
 import type { LibraryEntry, Work } from '../../manga/types';
@@ -42,7 +43,7 @@ import { newText } from './updateNotice';
 import { openWork } from './work';
 
 /* ---------- what is known between two visits ---------- */
-let rows: ShelfRow[] | null = null; let told: { of: ShelfRow[] | null; lines: Map<string, string> } = { of: null, lines: new Map() }; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string; /** The category he searched from. */ from?: string } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
+let rows: ShelfRow[] | null = null; let told: { of: ShelfRow[] | null; lines: Map<string, string> } = { of: null, lines: new Map() }; let names = new Map<string, EngineSource>(); let last: { tab: string; y: Record<string, number>; q: string; /** The category he searched from, and how far down. */ from?: string; at?: number } = { tab: '', y: {}, q: '' }; let opened: string | undefined; let closedAt = 0; let panelOpen = true; let whose = '';
 export const sourceNames = (): ReadonlyMap<string, EngineSource> => names;
 /** The names of the extensions here (a library can be looked at without them). */
 export async function readSources(): Promise<ReadonlyMap<string, EngineSource>> { try { names = new Map((await sourcesHere()).map((s) => [s.id, s])); } catch { /* the engine is not here: no names */ } return names; }
@@ -96,12 +97,12 @@ class LibraryPage {
   private async tidy(): Promise<void> {
     if (this.stopper.signal.aborted || mangaUpdates().running) return; const d = await import('../../manga/doubles'); try { await d.tidyDoubles(); const n = await d.news(); if (n !== this.news) { this.news = n; this.drawStrips(); } } catch { /* the next time */ }
   }
-  private prefs(): ReturnType<typeof shelfPrefs.get> { return shelfPrefs.get(); }
+  private prefs(): ReturnType<typeof shelfPrefs.get> { return filtersNow(shelfPrefs.get()); }
   private columns(): number { const p = this.prefs(); return p.layout === 'list' ? 1 : matchMedia('(orientation: landscape)').matches || isPc() ? p.sideways : p.upright; }
   private here(): ShelfRow[] { const s = this.shelf; return s ? (s.tabs.find((x) => x.id === this.tab) ?? s.tabs[0])?.rows ?? [] : []; }
   /** (A search is over all categories; when it ends he is in the one he came from again, where he was.) */
   private find(q: string): void {
-    const was = this.q.trim(), now = q.trim(); if (now && !was) last.from = this.tab; this.q = q; if (q) this.scroll.scrollTop = 0; const back = !now && was ? last.from : undefined; if (back !== undefined) { this.tab = back; delete last.from; }
+    const was = this.q.trim(), now = q.trim(); if (now && !was) { last.from = this.tab; last.at = this.scroll.scrollTop; } this.q = q; if (q) this.scroll.scrollTop = 0; const back = !now && was ? last.from : undefined; if (back !== undefined) { this.tab = back; last.y[back] = last.at ?? 0; delete last.from; }
     this.draw(); if (back !== undefined) this.toPlace();
   }
 
@@ -209,8 +210,8 @@ class LibraryPage {
   private title(n: number, one: LibraryEntry | undefined): string { return n === 1 && one ? iso(titleOf(one.work)) : nWorks(n); }
   private async mark(entries: LibraryEntry[], read: boolean): Promise<void> {
     if (this.busy) return; this.busy = 'mark'; try {
-      const known = await Promise.all(entries.map((e) => knownOf(e.workKey).catch(() => []))); const list = entries.map((e, i) => marking(e.workKey, known[i], e.lang, read)), some = entries.filter((_, i) => !read || (list[i].read as string[]).length); if (!some.length) { toast(t('mlNoKnown'), 'info', 5000); return; }
-      const undo = libraryPort.change(list); if (!undo) { this.full(); return; }
+      const known = await Promise.all(entries.map((e) => knownOf(e.workKey).catch(() => []))); const langs = new Map(rows?.map((r) => [r.key, r.lang])); const list = entries.map((e, i) => marking(e.workKey, known[i], e.lang ?? langs.get(e.workKey), read)), some = entries.filter((_, i) => !read || (list[i].read as string[]).length); if (!some.length) { toast(t('mlNoKnown'), 'info', 5000); return; }
+      const undo = libraryPort.change(list); if (!undo) { this.full(); return; } if (read) entries.forEach((e, i) => markedRead(e.work, list[i].read ?? []));
       // (The counts of thousands of works take a while: what was done is said at once, with its way back.)
       const again = async (): Promise<void> => { for (let i = 0; i < some.length; i += 40) await Promise.all(some.slice(i, i + 40).map((e) => { const now = libraryPort.get(e.workKey); return now && recount(now, now.lang); })); this.soon(); }; this.leave(); offerUndo(t(read ? 'mlWasRead' : 'mlWasUnread', { t: this.title(some.length, some[0]) }), async () => { undo(); await again(); }); await again();
     } finally { this.busy = ''; }

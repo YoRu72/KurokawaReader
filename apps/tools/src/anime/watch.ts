@@ -121,7 +121,7 @@ async function animeTarget(a: Anime, ep: number, title: string, after?: () => vo
   const meta = { anilistId: a.id, title, episode: ep || undefined, cover: a.cover, synopsis: synopsisLine(a.description) };
   return { title, target: { kind: 'anime', query }, parentId: `anime:${a.id}`, type: 'series', videoId: `anilist:${a.id}:${ep}`, season: 1, episode: ep, meta, fileOf,
     here: async () => { const x = await taskFor(a.id, ep); return !!x && wholeIn(x, fileOf); },
-    torrent: (r, startup, lacks) => watchWith({ title, ...(ep ? { place: { episode: ep } } : {}), find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx, ...batchMeta(best) }), pick: fileOf, picked: (r2) => rememberPick(a.id, r2, ep), known: (x, hash) => filesKnown(a.id, x, hash, ep, ref), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}), ...(lacks ? { lacks } : {}) }),
+    torrent: (r, startup, lacks) => watchWith({ title, ...(ep ? { place: { episode: ep } } : {}), find: async () => r, meta: (best) => ({ ...meta, provider: best.provider, hash: best.hash, fileIdx: best.fileIdx, videoHash: best.hints?.videoHash, ...batchMeta(best) }), pick: fileOf, picked: (r2) => rememberPick(a.id, r2, ep), known: (x, hash) => filesKnown(a.id, x, hash, ep, ref), choose: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')), after, ...(startup ? { startup } : {}), ...(lacks ? { lacks } : {}) }),
     list: () => void import('../views/animeEntry').then((m) => m.torrentSheet(a, ep, 'stream')),
     plain: () => plainEpisode(a, ep, title, undefined, after) };
 }

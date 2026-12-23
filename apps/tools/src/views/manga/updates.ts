@@ -3,6 +3,7 @@
 // at the side) how the last check went: how far it is, what did not answer and what can be done about it.
 import { getLang, localDigits, t } from '../../i18n';
 import { recount, infos as allInfos, type WorkInfo } from '../../manga/known';
+import { markedRead } from '../../manga/jobHabits';
 import { addJobs, jobFor as jobOf, mangaJobs, onJobs, planOf, startJobs, type MangaJob } from '../../manga/jobs';
 import { mayKeep } from '../../manga/gate';
 import { keep } from '../../manga/keep';
@@ -102,7 +103,7 @@ export function render(host: HTMLElement): () => void {
     catch { toast(t('mgdNoDownload'), 'error', 4000); }
   }
   function mark(x: UpdateLine, items: UpdateItem[], on: boolean): void {
-    const rows = items.map((i) => chapterOf(i.row)); const put = (to: boolean): void => { setRead(x.work, rows, to, { rows, volumes: [], resets: x.work.resetsPerVolume === true }); const e = libraryEntry(x.work.key); if (e) void recount(e, e.lang).catch(() => undefined); draw(true); };
+    const rows = items.map((i) => chapterOf(i.row)); const put = (to: boolean): void => { setRead(x.work, rows, to, { rows, volumes: [], resets: x.work.resetsPerVolume === true }, true); if (to) markedRead(x.work, rows.map((r) => r.key)); const e = libraryEntry(x.work.key); if (e) void recount(e, e.lang).catch(() => undefined); draw(true); };
     put(on); offerUndo(t(on ? 'mgdMarkedRead' : 'mgdMarkedUnread', { name: iso(x.title) }), () => put(!on), () => put(on), { scope: UPDATES });
   }
 
@@ -159,7 +160,7 @@ export function render(host: HTMLElement): () => void {
     if (gone || !ready) return; const entries = mangaLibrary(), left = catsLeft(), o = { log, entries, infos, seenAt: view.seenAt, title: titleOpts(), downloaded: (w: string, k: string): boolean => { const e = by.get(w); return !!e && jobFor(e, k)?.stage === 'ready'; } }; const by = new Map(entries.map((e) => [e.workKey, e.work])); for (const r of log) if (r.c && !by.has(r.w)) by.set(r.w, r.c);
     const days = updateRows(updateDays({ ...o, filter: view.filter, cats: { in: [], out: left }, groupsOut: view.groupsOut })); box.querySelector('.mgd-wait')?.remove(); box.querySelector('.mgd-state')?.remove(); list.set(days.map((d) => ({ key: String(d.day), items: d.rows })), move); const any = days.length > 0, all = any || updateDays({ ...o, groupsOut: true }).length > 0; p.el.classList.toggle('bare', !any); flags.hidden = !all; if (!pc) p.under.hidden = !all;
     if (any) return; const none = !entries.length;
-    box.append(all ? state('filter', t('mgdUpdNoFit'), null, button(t('mgdShowAll'), () => { change({ filter: {}, catsOut: [], groupsOut: !updateDays(o).length || view.groupsOut === true }); })) : none ? state('bell', t('mgdUpdEmpty'), t('mgdUpdNoLib'), button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })) : state('bell', t('mgdUpdEmpty'), t('mgdUpdEmptyNote'), run.running ? null : button(t('mgdCheckNow'), () => void begin(), { icon: 'refresh', cls: 'primary' })));
+    box.append(all ? state('filter', t('mgdUpdNoFit'), null, button(t('mgdShowAll'), () => { change({ filter: {}, catsOut: [], groupsOut: !updateDays(o).length || view.groupsOut === true }); })) : none ? state('bell', t('mgdUpdEmpty'), t('mgdUpdNoLib'), button(t('mlDiscover'), () => navigate('/manga'), { icon: 'search', cls: 'primary' })) : state('bell', t('mgdUpdEmpty'), t('mgdUpdEmptyNote'), run.running || pc /* (its card has the button) */ ? null : button(t('mgdCheckNow'), () => void begin(), { icon: 'refresh', cls: 'primary' })));
   }
   async function load(move = false): Promise<void> {
     try { const k = keep(); [log, infos] = await Promise.all([updatesLog(k), allInfos(k)]); if (!ready) view = await updatesView(k); await run.last(); void startJobs().catch(() => undefined); }

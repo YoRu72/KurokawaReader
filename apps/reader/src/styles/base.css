@@ -299,8 +299,9 @@ html[dir='rtl'] .switch input:checked + i::after { transform: translateX(-20px);
 /* Connected button group (segmented) */
 .segmented { display: flex; gap: 3px; flex-wrap: wrap; }
 .segmented button { flex: 1; height: 44px; padding: 0 14px; border-radius: var(--sh-sm); background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: border-radius var(--dur-med) var(--ease-spring), background var(--dur-short), color var(--dur-short), transform var(--dur-short) var(--ease-spring); }
-.segmented button:first-child { border-start-start-radius: var(--sh-full); border-end-start-radius: var(--sh-full); }
-.segmented button:last-child { border-start-end-radius: var(--sh-full); border-end-end-radius: var(--sh-full); }
+/* (Half a button's height, not --sh-full: a radius larger than the button shrinks all four corners alike, the inner ones to nothing.) */
+.segmented button:first-child { border-start-start-radius: min(var(--sh-full), 24px); border-end-start-radius: min(var(--sh-full), 24px); }
+.segmented button:last-child { border-start-end-radius: min(var(--sh-full), 24px); border-end-end-radius: min(var(--sh-full), 24px); }
 .segmented button:hover { background: var(--md-surface-container-highest); }
 .segmented button:active { transform: scale(.95); }
 .segmented button:is([aria-pressed='true'], [aria-checked='true']) { background: var(--md-primary); color: var(--md-on-primary); border-radius: var(--sh-full); font-weight: 600; }

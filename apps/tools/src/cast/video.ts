@@ -28,3 +28,7 @@ export class CastVideo extends EventTarget {
   }
 }
 export const asVideo = (v: CastVideo): HTMLVideoElement => v as unknown as HTMLVideoElement;
+/** The next one's name without the show's, which stands on the line above: on a phone only the show's was left of it. */
+export function nextLabel(title: string, label: string): string {
+  return (title && label.startsWith(title) && /^\s+[·–—-]\s+(.+)$/.exec(label.slice(title.length))?.[1]) || label;
+}

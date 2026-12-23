@@ -110,6 +110,14 @@ final class KtDlRules {
         if (a.matches("[\\d.]+") || b.matches("[\\d.]+") || a.contains(":") || b.contains(":")) return false;
         return siteOf(a).equals(siteOf(b));
     }
+    /** Whether a given header is sent on at `now`, the download having been given for `own`: what signs in (Authorization)
+     *  to that very host alone — as browsers and curl do; a storage's signed address refuses a second sign-in —, its cookies
+     *  within its site, neither from https down to http; everything else goes along. */
+    static boolean sendsOn(java.net.URL own, java.net.URL now, String key) {
+        boolean auth = key.equalsIgnoreCase("Authorization") || key.equalsIgnoreCase("Proxy-Authorization"), cookie = key.equalsIgnoreCase("Cookie");
+        if (!auth && !cookie) return true; if ("https".equalsIgnoreCase(own.getProtocol()) && !"https".equalsIgnoreCase(now.getProtocol())) return false;
+        return auth ? own.getHost().equalsIgnoreCase(now.getHost()) : sameSite(own.getHost(), now.getHost());
+    }
     private static String siteOf(String h) {
         String[] p = h.split("\\."); int n = p.length; if (n <= 2) return h;
         int k = p[n - 1].length() == 2 && p[n - 2].length() <= 3 ? 3 : 2; return String.join(".", java.util.Arrays.copyOfRange(p, n - k, n));
@@ -165,12 +173,8 @@ final class KtDlRules {
     /** A finished download moved to another folder: its folder changed only when nothing failed and a file moved (none
      *  found: its files are not in the new folder either). */
     static boolean movedAll(boolean ok, int moved) { return ok && moved > 0; }
-    /** yt-dlp's words for a connection lost on the way (Wi-Fi changing to mobile data): worth going on by itself. */
-    static boolean netFault(String err) {
-        String e = err == null ? "" : err.toLowerCase(java.util.Locale.ROOT);
-        for (String k : new String[] { "network is unreachable", "name resolution", "getaddrinfo", "no address associated", "name or service not known", "connection reset", "connection refused", "connection aborted", "caused connection abort", "remote end closed", "no route to host", "timed out" }) if (e.contains(k)) return true;
-        return false;
-    }
+    /** The room a full storage must have again before the downloads it stopped go on. */
+    static final long ROOM = 200L * 1024 * 1024;
     /** The notification's bar over several downloads: what has come and the whole, of those whose size is known — one of
      *  unknown size counted in the first alone made it pass 100 %. */
     static long[] noteTotals(long[] done, long[] total) { long d = 0, t = 0; for (int i = 0; i < done.length; i++) if (total[i] > 0) { d += Math.min(done[i], total[i]); t += total[i]; } return new long[] { d, t }; }

@@ -13,7 +13,7 @@ import { langTag, UNKNOWN } from './lang';
 import { mangaPrefs, setMangaPrefs } from './prefs';
 import { HOMES, typeOfLang } from './kinds';
 import { TYPES, RATINGS, clean, emptyQuery, forgetSearch, leftOut, listedTags, mild, needsAdult, onLeftOutChange, recentSearches, rememberSearch, removeSaved, saveSearch, savedSearches, setLeftOut, toLink, usualTags, withLeftOut, LEFT_OUT_TYPES, type Held, type LeftOut, type LeftOutType, type MangaQuery, type SavedSearch, type TypeId } from './query';
-import { barred, forAdults, isAdult as saysAdult, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
+import { bar, barred, forAdults, isAdult as saysAdult, never, olderOf, ratingOf, ratingOfWords, readAgain, sourceRating, tagIds, youngIn, type Rated } from './rated';
 import { allWords, askFirst, forWhom, markOf, ready as copiesReady, type About } from './rating';
 import { isChildWord, loadAliases, wordsOf } from './tagFind';
 import { NAMES, mayName, saysChild, tagById, wordKey, type Tag } from './tags';
@@ -152,6 +152,12 @@ export function sourcesFor(w: Asked, list: readonly EngineSource[]): EngineSourc
 export function asAsked(m: Pick<EngineManga, 'sourceId' | 'url' | 'title' | 'genres' | 'altTitles' | 'rating' | 'origin' | 'reading'>, src: Pick<EngineSource, 'warning'>): Asked {
   const rating = sourceRating(m, src.warning), mixed = src.warning === 'mixed' && !rating, origin = m.origin ? langTag(m.origin) : undefined;
   return { sourceRefs: [{ sourceId: m.sourceId, url: m.url, title: m.title, edition: 'main', linkedBy: 'title', ...(mixed ? { mixed } : {}) }], title: m.title, titles: (m.altTitles ?? []).map((text) => ({ text })), genres: m.genres, adult: src.warning === 'adult' || forAdults(rating), mixed, ...(rating ? { rating } : {}), ...(origin && origin !== UNKNOWN ? { origin } : {}), ...(m.reading === 'strip' ? { longStrip: true } : {}) };
+}
+/** An extension's entry that is proven to be this work: its names are names of the work. '': nothing in them; 'entry': that
+ *  one stays out, the work is for everybody; 'work': the work itself is never shown, and that is remembered. */
+export function entrySays(w: Asked, m: EngineManga, src: Pick<EngineSource, 'warning'>): '' | 'entry' | 'work' {
+  const all = allWords(w); if (!isNever(asAsked(m, src)) && !never({ ...all, titles: [...(all.titles ?? []), ...[m.title, ...(m.altTitles ?? [])].map((text) => ({ text }))], genres: [...(all.genres ?? []), ...(m.genres ?? [])] })) return '';
+  if (!saysAdult(all) && forWhom(w) !== 'unsure') return 'entry'; bar(all); return 'work';
 }
 export const itemsShown = (items: readonly EngineManga[], src: Pick<EngineSource, 'warning'>, asked?: MangaQuery): EngineManga[] => visible(items, 'browse', (m) => asAsked(m, src), asked);
 

@@ -63,8 +63,8 @@ pub fn didl(m: &Media, sub: Option<usize>) -> String {
     let art = if m.poster.is_empty() { String::new() } else { format!("<upnp:albumArtURI>{}</upnp:albumArtURI>", esc(&m.poster)) };
     let title = if m.title.is_empty() { m.name.clone() } else if m.line.is_empty() { m.title.clone() } else { format!("{} - {}", m.title, m.line) };
     format!(
-        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>{}</dc:title><upnp:class>object.item.videoItem</upnp:class>{}{}{}</item></DIDL-Lite>",
-        esc(&title), art, res, subs
+        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\" xmlns:sec=\"http://www.sec.co.kr/\" xmlns:pv=\"http://www.pv.com/pvns/\"><item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>{}</dc:title><upnp:class>object.item.{}</upnp:class>{}{}{}</item></DIDL-Lite>",
+        esc(&title), if m.mime.starts_with("audio/") { "audioItem.musicTrack" } else { "videoItem" }, art, res, subs
     )
 }
 

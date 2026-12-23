@@ -14,9 +14,10 @@ import { langTag, UNKNOWN } from './lang';
 import { handLinks } from './library';
 import { oneChapter } from './parts';
 import { adultOn, asAsked, isAdult, mayShow, sourcesAllowed } from './policy';
+import { forAdults } from './rated';
 import { mangaPrefs } from './prefs';
 import { emptyQuery } from './query';
-import { mayAsk, siteOfSource, went } from './sourceHealth';
+import { mayAsk, siteOfSource, wantsReader, went } from './sourceHealth';
 import { readTitle } from './titles';
 import type { SourceRef, Work } from './types';
 import { keysOf, WorkPool } from './works';
@@ -33,7 +34,7 @@ export const newMemory = (): SourceMemory => ({ had: {}, none: {} });
 export interface Progress { /** Extensions asked by name, of how many. */ asked: number; of: number; /** Those in languages the reader does not read: asked when he says so. */ rest: number }
 export interface SourceAsk {
   work: Work; engine: MangaEngine; memory: SourceMemory; signal: AbortSignal; now: number;
-  /** The reader pressed «Try again»: also those that rest are asked. */ tap?: boolean;
+  /** The reader pressed «Try again»: also those that rest after a fault are asked for the work's own entries. */ tap?: boolean;
   /** Everything anew. */ again?: boolean;
   /** At once; two of one site at the most. */ atOnce?: number;
   /** Those that may be asked, of all. */ only?: (all: EngineSource[]) => EngineSource[];
@@ -97,7 +98,12 @@ async function fromChapters(w: Work): Promise<{ refs: SourceRef[]; none: Record<
  *  is aborted. `rest`: the extensions in the other languages too. */
 export function askSources(o: SourceAsk): { done: Promise<void>; rest(): Promise<void> } {
   const { work: w, engine, memory: mem, signal } = o; const most = o.atOnce ?? 4; const seen = new Set<string>(); let list: EngineSource[] = [], may = new Map<string, EngineSource>(), others: EngineSource[] = []; const p: Progress = { asked: 0, of: 0, rest: 0 };
-  const by = o.tap ? 'tap' as const : 'work' as const; const free = (s: EngineSource, ask: 'work' | 'list'): boolean => { const a = mayAsk(s, ask, by); return a === 'yes' || a === 'probe'; };
+  // (A site that wants its reader is not tried against, whoever asks.)
+  const free = (s: EngineSource, ask: 'work' | 'list'): boolean => { const a = mayAsk(s, ask, 'work'); return typeof a === 'string' || (!!o.tap && ask === 'work' && !wantsReader(a.why)); };
+  /** «Not this work», by the reader's own hand: neither asked nor shown, also when it was kept from before. (Of two that
+   *  were told apart, the one on the work's card is the work.) */
+  const names = new Set(keysOf({ ...w, sourceRefs: [] })), refs = new Set(w.sourceRefs.map((r) => `src:${keyOf(r)}`)); const split = (key: string): boolean => { const me = `src:${key}`, from = (x: string): boolean => names.has(x) || (!refs.has(me) && refs.has(x)); return me !== w.key && handLinks().apart.some(([a, b]) => (a === me && from(b)) || (b === me && from(a))); };
+  const shut = (r: SourceRef, k?: KeptCover): boolean => !adultOn() && (!!r.adult || forAdults(k?.rating));
   const fresh = (at: number | undefined): boolean => !o.again && at !== undefined && o.now - at < WEEK;
   const say = (): void => { if (!signal.aborted) o.on({ ...p }); };
 
@@ -109,14 +115,14 @@ export function askSources(o: SourceAsk): { done: Promise<void>; rest(): Promise
   const entry = async (r: SourceRef, late: boolean): Promise<void> => {
     const s = may.get(r.sourceId)!;
     try { const m = await within(PAGE, signal, (sg) => engine.details(r.sourceId, r.url, sg)); if (signal.aborted) return; tell(s, 'ok'); take(r, m, s, late); }
-    catch (e) { if (signal.aborted) return; const kind = kindOf(e); tell(s, kind, e); if (kind === 'gone') { mem.had[keyOf(r)] = { at: o.now, ...describe(r, null, s), u: '' }; o.kept(); } else if (!QUIET.has(kind)) o.failed(); }
+    catch (e) { if (signal.aborted) return; const kind = kindOf(e); tell(s, kind === 'gone' ? 'ok' : kind, e); if (kind === 'gone') { mem.had[keyOf(r)] = { at: o.now, ...describe(r, null, s), u: '' }; o.kept(); } else if (!QUIET.has(kind)) o.failed(); }
   };
   /** Entries known to be this work: the kept covers at once, the others asked for. */
   const entries = async (refs: readonly SourceRef[], late: boolean): Promise<void> => {
     const ask: SourceRef[] = [];
     await Promise.all(refs.map(async (r) => {
-      const key = keyOf(r), s = may.get(r.sourceId); if (!s || !r.url || seen.has(key) || (r.adult && !adultOn())) return; seen.add(key);
-      const k = mem.had[key]; const u = k && !o.again ? (k.u ? await showable(engine, r.sourceId, k.u, signal) : session.get(key)) : undefined; if (signal.aborted) return;
+      const key = keyOf(r), s = may.get(r.sourceId); const k = mem.had[key]; if (!s || !r.url || seen.has(key) || shut(r, k)) return; if (split(key)) { if (k) { delete mem.had[key]; o.kept(); } return; } seen.add(key);
+      const u = k && !o.again ? (k.u ? await showable(engine, r.sourceId, k.u, signal) : session.get(key)) : undefined; if (signal.aborted) return;
       if (k && u) o.got(key, rawOf({ ...k, ...describe({ ...k.ref, ...r, title: r.title || k.ref.title }, null, s), ...(k.rating ? { rating: k.rating } : {}) }, u), false);
       if (k && fresh(k.at) && (u || k.u === '')) return; if (free(s, 'work')) ask.push(r);
     }));
@@ -137,7 +143,7 @@ export function askSources(o: SourceAsk): { done: Promise<void>; rest(): Promise
         if (mine.length) break;
       }
       tell(s, 'ok'); if (!mine.length) { mem.none[s.id] = o.now; o.kept(); return; }
-      for (const m of mine) { const f = sourceFacts(m, s).ref!; const key = keyOf(f); if (seen.has(key)) continue; seen.add(key); if (m.cover) take(f, m, s, true); else await entry(f, true); }
+      for (const m of mine) { const f = sourceFacts(m, s).ref!; const key = keyOf(f); if (seen.has(key) || split(key) || !mayShow(asAsked(m, s), 'library')) continue; seen.add(key); if (m.cover) take(f, m, s, true); else await entry(f, true); }
     } catch (e) { if (!signal.aborted) tell(s, kindOf(e), e); }
     finally { if (!signal.aborted) { p.asked++; say(); } }
   };

@@ -25,6 +25,8 @@ const al = (q, v) => {
   if (/Media\s*\(/.test(q)) return { Media: med((v.id ?? 100) - 100) };
   return { Page: { pageInfo, media: many(40), studios: [], threads: [] } };
 };
+// (The app's own Arabic, read where it stands: the corrected words are looked for, whatever they are now.)
+const AR = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/i18n/ar.ts'), 'utf8'); const said = (k) => new RegExp(`\\b${k}: ?(['"])(.*?)\\1`).exec(AR)[2];
 const first = (e) => `${String(e.message ?? e).split('\n')[0]}  (${/navwalk\.cjs:(\d+):\d+\)?\s*(?:\n|$)(?![\s\S]*navwalk\.cjs:\1)/.exec(String(e.stack))?.[0].trim() ?? ''})`;
 const TASKS = Array.from({ length: 34 }, (_, i) => ({ id: `t${i}`, kind: 'http', name: i === 0 ? 'Harbor of Small Lights - 08.mkv' : `recording ${String(i).padStart(2, '0')}.zip`, source: { url: `https://x.example/${i}` }, dir: F.K, state: i < 2 ? 'downloading' : i === 2 ? 'failed' : 'done', done: 5e8, total: 1e9, downSpeed: i < 2 ? 1e6 : 0, upSpeed: 0, files: [], addedAt: 1.76e12 - i * 1e6, engine: 'native' }));
 const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
@@ -80,6 +82,9 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
         // (A show opened by a link from elsewhere is a visit: Back returns to the link, the tab has kept its own page.)
         await T.tap(bar('downloads')); await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); const there = await T.hash(); await T.back(); await sleep(400); ok(L('a show visited by a link, Back: where the link was'), there === '#/anime/103' && (await T.hash()) === '#/', [there, await T.hash()]);
         await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('the tab after a visit: its own page still, scrolled as it was'), asLeft(x), x); }
+        // (A tab chosen on such a visit is the visit's own.)
+        await T.tap(bar('downloads')); await p.evaluate(() => { location.hash = '#/anime?tab=schedule'; }); await sleep(900); await T.tap(tab(3), 900); const on = await T.hash(); await T.back(); await sleep(400); ok(L('a tab chosen on a visit, Back: where the link was'), on === '#/anime?tab=list' && (await T.hash()) === '#/', [on, await T.hash()]);
+        await T.tap(bar('anime'), 900); { const x = await whole(); ok(L('the tab after that visit: its own page still'), asLeft(x), x); }
         await p.evaluate(() => { location.hash = '#/anime/103'; }); await sleep(900); await T.back(); await sleep(400); { const x = await whole(); ok(L('a show opened from the page, Back: that page whole'), asLeft(x), x); }
         // (The line of tabs is away while a page is read down: a little up brings it back.)
         await T.drag([300, 400], [300, 460], { steps: 8, ms: 160 }); const y0 = (await T.body()).y; await T.tap(tab(0), 900); await T.tap(tab(1), 1500); { const b = await T.body(); ok(L('a tab left and come back to: scrolled as it was'), y0 > 400 && Math.abs(b.y - y0) < 50, [y0, b]); }
@@ -143,7 +148,7 @@ const ADDONS = ['anime', 'tv', 'player', 'files', 'subtitles', 'archives'];
       await part('5', async () => {
         await T.tap('.nav-more', 700); await T.tap('.nav-find', 900); ok(L('two taps from anywhere: the search, its field ready'), (await T.hash()) === '#/find' && (await p.evaluate(() => document.activeElement?.className)) === 'find-input', await T.hash());
         const find = async (q, ms = 900) => { await p.fill('.find-input', q); await sleep(ms); return p.evaluate(() => { const o = {}; let k = ''; for (const e of document.querySelector('.find-list').children) if (e.matches('.find-head')) k = e.textContent; else if (e.matches('.lk-card')) o[k] = [...e.querySelectorAll('.find-row b')].map((x) => x.textContent); return o; }); };
-        const S = rtl ? { sched: 'الجدول', set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: 'شوهد' } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
+        const S = rtl ? { sched: said('animeSchedule'), set: 'التنقل بين', places: 'الأقسام', dl: 'التنزيلات', settings: 'الإعدادات', files: 'الملفات', watched: said('findWatched') } : { sched: 'schedule', set: 'swipe between', places: 'Places', dl: 'Downloads', settings: 'Settings', files: 'Files', watched: 'Watched' };
         let f = await find(S.sched); ok(L('a place inside a place'), (f[S.places] ?? []).length >= 1, f);
         f = await find('small lights'); ok(L('a download by its name'), f[S.dl]?.[0]?.startsWith('Harbor'), f);
         f = await find('salt wind'); ok(L('what was watched'), f[S.watched]?.[0] === 'Salt Wind Diaries', f);

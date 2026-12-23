@@ -4,13 +4,14 @@
 // as it comes: speed, time left, connections; tried again when the connection drops; checked against GitHub's
 // SHA-256) and opens the installer — or, when chosen, fetched by itself in the background and offered ready.
 // After an update, the first start says so, with what changed.
-import { h, icon, openSheet, toast } from './ui/dom';
+import { h, icon, openSheet, toast, placeToast } from './ui/dom';
 import { t, dateLocale, formatBytes, localDigits, countConnections, countVersions } from './i18n';
 import { getSettings, updateSettings } from './settings';
 import { APP_VERSION, TAG_PREFIX, REPO } from './repo';
 import { releasesOf, suitableAsset, fetchAndInstall, keptDownload, downloadRunning, cmpVersion, installVia, setInstallVia, type Release, type Progress } from './installer';
 import { newerThan, whatsNew, versionChange, sha256Of } from './updateCore';
 import { openExternal, nativePlatform, ktPlugin } from './native';
+import { navigate } from './router';
 import { poke, type Check } from './check/clock';
 
 const LAST = 'kt.update.lastCheck';
@@ -46,12 +47,16 @@ async function arrived(rel: Release, free: boolean): Promise<void> {
   offerUpdate(rel, false);
 }
 function offerUpdate(rel: Release, ready: boolean): void {
+  // (Told outside the app once for each version, where nobody looks at it now.)
+  void import('./notify/notify').then((m) => m.appNews(rel.version, ready)).catch(() => undefined);
   document.querySelector('.update-toast')?.remove();
   const el = h('div', { class: 'toast update-toast', role: 'status' }, h('span', null, ready ? t('updateFetchedShort', { v: rel.version }) : t('updateAvailableShort', { v: rel.version })),
     h('button', { type: 'button', class: 'btn small primary', onclick: () => { el.remove(); showUpdateSheet(rel); } }, icon(ready ? 'check' : 'download'), ready ? t('installNow') : t('updateNow')),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), onclick: () => el.remove() }, icon('close')));
-  document.body.appendChild(el); setTimeout(() => el.remove(), ready ? 60000 : 20000);
+  placeToast(el); document.body.appendChild(el); setTimeout(() => el.remove(), ready ? 60000 : 20000);
 }
+/** From its notice: the sheet with what is new and the button that installs it. */
+export async function openOffer(version: string): Promise<void> { try { const rel = await checkForUpdate(true); if (rel) showUpdateSheet(rel); else navigate('/settings/updates'); } catch { toast(t('updateFailed'), 'error'); void version; } }
 /** The first start after an update: said once, with the notes of the versions it brought. */
 function afterUpdate(): void {
   const before = versionChange('kt.update.ran', APP_VERSION); if (!before) return;
@@ -63,7 +68,7 @@ function afterUpdate(): void {
     const el = h('div', { class: 'toast update-toast', role: 'status' }, h('span', null, t('updatedTo', { v: APP_VERSION })),
       h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { el.remove(); try { const all = await releasesOf(TAG_PREFIX, true); const got = all.filter((r) => cmpVersion(r.version, before) > 0 && cmpVersion(r.version, APP_VERSION) <= 0); notesSheet(t('whatsNewIn', { v: APP_VERSION }), got); } catch { toast(t('updateFailed'), 'error'); } } }, icon('info'), t('whatsNew')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), onclick: () => el.remove() }, icon('close')));
-    document.body.appendChild(el); setTimeout(() => el.remove(), 20000);
+    placeToast(el); document.body.appendChild(el); setTimeout(() => el.remove(), 20000);
   }, 1500);
 }
 /** What a release's notes say, as plain lines (the Markdown's headings and tables left out). */

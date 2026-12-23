@@ -32,7 +32,7 @@ export function animeStaffView(id: number, name?: string, voice = false): HTMLEl
     if (first) {
       title.textContent = r.person.name; head.hidden = false;
       head.replaceChildren(...(r.art ? [h('img', { class: 'studio-art', src: r.art, alt: '' })] : []), h('div', { class: 'studio-shade' }),
-        h('div', { class: 'studio-text' }, h('h2', { dir: 'auto' }, r.person.name), r.person.native && r.person.native !== r.person.name ? h('p', { dir: 'auto' }, r.person.native) : null, h('p', null, [[...new Set(r.person.jobs.map(jobLabel))].slice(0, 3).join(', '), r.person.favourites ? `♥ ${localDigits(r.person.favourites)}` : ''].filter(Boolean).join(' · '))));
+        h('div', { class: 'studio-text' }, h('h2', { dir: 'auto' }, r.person.name), r.person.native && r.person.native !== r.person.name ? h('p', { dir: 'auto' }, r.person.native) : null, h('p', null, [[...new Set(r.person.jobs.map(jobLabel))].slice(0, 3).join(document.documentElement.lang === 'ar' ? '، ' : ', '), r.person.favourites ? `♥ ${localDigits(r.person.favourites)}` : ''].filter(Boolean).join(' · '))));
       if (both !== (r.makes && r.voices)) { both = r.makes && r.voices; drawChips(); }
     }
     // (The same show over two pages of roles: what they did in it put together.)

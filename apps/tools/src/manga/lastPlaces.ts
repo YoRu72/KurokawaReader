@@ -57,16 +57,19 @@ export class KeptIn {
 }
 
 /* ---------- after reading ---------- */
-/** Whether the extensions' lists have this very chapter still, in its language: at the address it came from or one of
- *  its others, else under its number. */
-export async function stillListed(j: Pick<MangaJob, 'chapterKey' | 'release' | 'next'>, lists: readonly SourceList[], w?: Partial<Pick<Work, 'format' | 'ids' | 'resetsPerVolume'>>): Promise<boolean> {
-  const at = new Set([j.release, ...j.next].flatMap((r) => r.places.map((p) => `${p.sourceId}|${p.url}`))); if (lists.some((l) => l.chapters.some((c) => isOpen(c) && at.has(`${l.sourceId}|${c.url}`)))) return true; if (!lists.length) return false;
-  const t = await buildChaptersLater({ lists, ...(w?.resetsPerVolume ? { resets: true } : {}), ...(w?.format && w.ids ? { oneshot: oneshot({ format: w.format, ids: w.ids }) } : {}) }); if (!t) return false;
-  const r = rowOf(t, j.chapterKey); return !!r && [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].some((x) => isOpen(x) && langMatch(x.lang, j.release.lang) > 0);
+/** Of these chapters of one work, those that the extensions' lists have still, in their language: at the address they came
+ *  from or one of its others, else under their number. (The lists are put together once for all of them: with a thousand
+ *  chapters that is what takes the time.) */
+export async function stillListed<J extends Pick<MangaJob, 'chapterKey' | 'release' | 'next'>>(jobs: readonly J[], lists: readonly SourceList[], w?: Partial<Pick<Work, 'format' | 'ids' | 'resetsPerVolume'>>): Promise<J[]> {
+  if (!jobs.length || !lists.length) return []; const at = new Set(lists.flatMap((l) => l.chapters.filter(isOpen).map((c) => `${l.sourceId}|${c.url}`)));
+  const there = new Set(jobs.filter((j) => [j.release, ...j.next].some((r) => r.places.some((p) => at.has(`${p.sourceId}|${p.url}`))))); if (there.size === jobs.length) return [...jobs];
+  const t = await buildChaptersLater({ lists, ...(w?.resetsPerVolume ? { resets: true } : {}), ...(w?.format && w.ids ? { oneshot: oneshot({ format: w.format, ids: w.ids }) } : {}) });
+  const by = new Map<ChapterKey, ChapterRow>(); for (const r of t ? [...t.volumes, ...t.rows] : []) { by.set(r.key, r); for (const p of r.parts ?? []) by.set(p.key, r); }
+  return jobs.filter((j) => { if (there.has(j)) return true; const r = by.get(j.chapterKey); return !!r && [...r.releases, ...(r.parts ?? []).flatMap((p) => p.releases)].some((x) => isOpen(x) && langMatch(x.lang, j.release.lang) > 0); });
 }
 /** Of the files of a chapter that was read, those that may go: not one the reader bookmarked, nor one that no extension
  *  that works has listed within the week. */
 export async function mayGo(w: Pick<Work, 'key' | 'ids' | 'sourceRefs'> & Partial<Work>, jobs: readonly MangaJob[]): Promise<MangaJob[]> {
   const [{ listsNow }, { infoOf }] = await Promise.all([import('./chapterFeed'), import('./known')]); const marks = new Set((await infoOf(w.key)).marks ?? []); const free = jobs.filter((j) => !marks.has(whole(j.chapterKey)) && !marks.has(j.chapterKey)); if (!free.length) return [];
-  const lists = await listsNow(w); const out: MangaJob[] = []; for (const j of free) if (await stillListed(j, lists, w)) out.push(j); return out;
+  return stillListed(free, await listsNow(w), w);
 }

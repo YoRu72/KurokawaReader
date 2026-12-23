@@ -11,6 +11,7 @@ import app.kurokawa.manga.jobs.Ground
 import app.kurokawa.manga.run.Host
 import app.kurokawa.manga.store.Format
 import app.kurokawa.manga.verify.Archive
+import app.kurokawa.manga.verify.Contents
 import app.kurokawa.manga.verify.Dex
 import app.kurokawa.manga.verify.Why
 import okhttp3.OkHttpClient
@@ -86,13 +87,17 @@ internal class PhoneHost(
     private fun onMain(run: () -> Unit) { Handler(Looper.getMainLooper()).post { try { run() } catch (_: RuntimeException) { /* a phone without a web view */ } } }
 }
 
-/** An extension that makes a web page of its own reads its site through a hidden browser. The app shows a site's page to its reader or not at all. */
+/**
+ * Some extensions read their site through a web page of their own, which nobody sees: a value the site keeps there, or a
+ * chapter only its own script puts together. A phone has what they need for that. But where such an extension also knows a
+ * site's check for people, the check would run in that page unseen. The app shows a check to its reader or not at all.
+ */
 internal object Pages {
     fun reasonAgainst(files: Archive): Why? {
         val code = files.names.filter { it.endsWith(".dex") }.map { Dex(files[it]!!) }
         // (Asking what the phone's browser calls itself makes no page.)
         val makes = code.any { d -> d.calls.any { it.owner == VIEW && it.name == "<init>" } || d.parents.any { it == VIEW } }
-        return if (makes) Why.NEEDS_BROWSER else null
+        return if (makes && Contents.check(files) != null) Why.OWN_SOLVER else null
     }
 
     private const val VIEW = "android/webkit/WebView"

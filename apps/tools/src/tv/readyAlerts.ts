@@ -44,6 +44,6 @@ export async function findSubs(a: AlertRec, x: Held): Promise<boolean | null> {
 }
 /** Told: the episode is out, and its subtitles too. */
 export async function sayReady(a: AlertRec, eps: Held[]): Promise<void> {
-  const [{ tell }, { t }, { langName }] = await Promise.all([import('./alerts'), import('../i18n'), import('../views/tvFeed')]); const lang = langName(await readyLang());
-  await tell(a.id, `\u2068${a.name}\u2069`, eps.length > 1 ? t('rdyMany', { n: eps.length, ep: eps[eps.length - 1].label, lang }) : t('rdyOne', { ep: eps[0].label, lang }), a.poster);
+  const [{ noteOf }, { tell }, { t }, { langName }] = await Promise.all([import('./alerts'), import('../notify/notify'), import('../i18n'), import('../views/tvFeed')]); const lang = langName(await readyLang());
+  await tell(await noteOf(a, eps, eps.length > 1 ? t('rdyMany', { n: eps.length, ep: eps[eps.length - 1].label, lang }) : t('rdyOne', { ep: eps[0].label, lang })));
 }

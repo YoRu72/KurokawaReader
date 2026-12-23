@@ -12,9 +12,9 @@ const STUBS = {
   settings: 'export const getSettings = () => globalThis.__settings;',
   findSheet: 'export const fetchResult = async (r) => [{ name: r.title, bytes: new TextEncoder().encode("1\\n00:00:01,000 --> 00:00:02,000\\nx\\n") }];',
   addons: 'export const loadIndex = async () => []; export const installed = () => []; export const moduleUrl = () => ""; export const addonSettings = () => ({});',
-  http: 'export const addonFetch = fetch;', native: 'export const nativePlatform = () => "web";', prefs: 'export const getPrefs = () => ({});', lookup: 'export {};', why: 'export {};', liveUpdates: 'export {};',
+  http: 'export const addonFetch = fetch;', native: 'export const nativePlatform = () => "web";', prefs: 'export const getPrefs = () => ({});', lookup: 'export {};', why: 'export {};', liveUpdates: 'export {};', fileHash: 'export {};', exactFile: 'export {};',
 };
-const stub = { name: 'stub', setup(b) { b.onResolve({ filter: /^\.\.?\/(?:.*\/)?(settings|findSheet|addons|http|native|prefs|lookup|why|liveUpdates)$/ }, (a) => (/[\\/]subs[\\/](auto|search)\.ts$/.test(a.importer) ? { path: a.path.split('/').pop(), namespace: 'stub' } : undefined)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'ts' })); } };
+const stub = { name: 'stub', setup(b) { b.onResolve({ filter: /^\.\.?\/(?:.*\/)?(settings|findSheet|addons|http|native|prefs|lookup|why|liveUpdates|fileHash|exactFile)$/ }, (a) => (/[\\/]subs[\\/](auto|search)\.ts$/.test(a.importer) ? { path: a.path.split('/').pop(), namespace: 'stub' } : undefined)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'ts' })); } };
 const build = () => esb.build({ stdin: { contents: "export { choose } from './subs/auto'; export { rankForEpisode } from './subs/search';", resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', plugins: [stub] });
 let A;
 globalThis.__settings = { subLangs: ['ar', 'en'], subAutoOnly: true };

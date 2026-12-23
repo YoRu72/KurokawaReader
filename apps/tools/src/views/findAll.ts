@@ -6,6 +6,7 @@ import { h, icon, iconButton } from '../ui/dom';
 import { t, getLang, localDigits } from '../i18n';
 import { getSettings } from '../settings';
 import { navigate, openAt, replaceAddress, sectionOf } from '../router';
+import { openBrowser } from '../browser';
 import { navPlacesAll } from '../ui/navPlaces';
 import { placesIn, placeLabel, loadVolumes } from '../ui/placeEnv';
 import { historyChips, remember } from '../ui/searchHistory';
@@ -22,6 +23,8 @@ import { pickBest, type Findable } from './findRank';
 import type { SettingRow } from './findSettings';
 
 const RECENT = 'everywhere'; const FEW = 5;
+/** (The app's own browser opens over the app: it has no page to go to.) */
+const goTo = (id: string, path: string): void => (id === 'browser' ? openBrowser() : openAt(id, path));
 interface Find extends Findable { ic: string; small?: string; pic?: string; go: () => void }
 type FileHit = { name: string; path: string; dir: boolean };
 /** Each section's own search: its id, its address with the words. */
@@ -50,7 +53,7 @@ export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
 
   const placeFinds = (): Find[] => places.flatMap(([id, ic, key, path]) => {
     const name = t(key as 'navDownloads'); const inner = placesIn(id).filter((x) => !x.key.startsWith('q:') && x.path !== path && x.key !== 'home');
-    return [{ label: name, ic, go: () => openAt(id, path) }, ...inner.map((x) => ({ label: placeLabel(x), more: name, small: name, ic: x.icon, go: () => openAt(id, x.path) }))];
+    return [{ label: name, ic, go: () => goTo(id, path) }, ...inner.map((x) => ({ label: placeLabel(x), more: name, small: name, ic: x.icon, go: () => openAt(id, x.path) }))];
   });
   const downloads = (): Find[] => (has('downloads') ? tasks.map((x) => ({ label: x.name, small: t('navDownloads'), ic: 'download', go: () => navigate(`/task/${encodeURIComponent(x.id)}`) })) : []);
   const kept = (): Find[] => {
@@ -71,7 +74,7 @@ export function findView(asked = ''): HTMLElement & { dispose?: () => void } {
     if (gone) return; clear.hidden = !input.value;
     if (!q) {
       list.replaceChildren(...[historyChips(RECENT, (w) => { input.value = w; typed(); })].filter((x): x is HTMLElement => !!x),
-        h('div', { class: 'tiles nav-places' }, ...places.map(([id, ic, key, path]) => h('button', { type: 'button', class: 'tile', onclick: () => openAt(id, path) }, h('span', { class: 'tile-ic' }, icon(ic)), h('span', { class: 'tile-name' }, t(key as 'navDownloads'))))));
+        h('div', { class: 'tiles nav-places' }, ...places.map(([id, ic, key, path]) => h('button', { type: 'button', class: 'tile', onclick: () => goTo(id, path) }, h('span', { class: 'tile-ic' }, icon(ic)), h('span', { class: 'tile-name' }, t(key as 'navDownloads'))))));
       return;
     }
     const a = all(); const inKept = pickBest(q, a.kept, FEW); const names = new Set(inKept.map((x) => x.label));

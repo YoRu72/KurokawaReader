@@ -707,7 +707,9 @@ export function subtitlesPart(c: SubsCtx) {
     if (auto) { const st = await (await import('../packs')).status().catch(() => null) as { ffmpeg?: { version: string | null } } | null; if (st && !st.ffmpeg?.version) return; }
     if (!(await R.readyToSync(t('subSyncPackWhy')))) return;
     // (An automatic run says nothing when it changes nothing — no failure shown for a sync nobody asked for.)
-    const paint = (x: SyncState) => { speechSure = x.kind === 'moved' || x.kind === 'offer' || x.kind === 'insync'; syncState = auto && !speechSure && x.kind !== 'working' ? { kind: 'idle' } : x; syncPaint?.(); if (link && !auto) tellAway(); if (auto && x.kind !== 'working' && x.kind !== 'moved' && x.kind !== 'offer') verdict(null); };
+    // (A stream's reading cut short by the server or a slow line: with nothing sure in what came before, that is what is said.)
+    let cut: 'refused' | 'slow' | null = null;
+    const paint = (x: SyncState) => { if (cut && x.kind === 'fail') x = { kind: cut }; speechSure = x.kind === 'moved' || x.kind === 'offer' || x.kind === 'insync'; syncState = auto && !speechSure && x.kind !== 'working' ? { kind: 'idle' } : x; syncPaint?.(); if (link && !auto) tellAway(); if (auto && x.kind !== 'working' && x.kind !== 'moved' && x.kind !== 'offer') verdict(null); };
     paint({ kind: 'working', done: 0, of: 3 }); if (auto && !link) verdict('analyzing');   // (a stream's own takes a while: nothing said until there is something to say)
     try {
       let lines: { start: number; end: number; text: string }[]; let assText: string | undefined;
@@ -725,7 +727,7 @@ export function subtitlesPart(c: SubsCtx) {
       const got = link ? await link.readStreamSpeech(linkHost(), sp, Math.max(0, at), { auto, gone: () => c.gone() || moved(), step: (done, of, wait) => paint({ kind: 'working', done, of, wait }) }) : null;
       const ws = got ? got.ws : await R.readSpeech(src.localPath!, video.duration, sp, Math.max(0, at), (done, of) => paint({ kind: 'working', done, of }), c.gone);
       if (c.gone()) return; if (moved()) { paint({ kind: 'idle' }); return; }
-      if (!ws.length && (got?.end === 'refused' || got?.end === 'slow')) { paint({ kind: got.end }); return; }
+      if (got?.end === 'refused' || got?.end === 'slow') { cut = got.end; if (!ws.length) { paint({ kind: cut }); return; } }
       await new Promise((ok) => window.setTimeout(ok, 30));
       // (S22: the episode's runtime against the video's length — a PAL speed-up favours its rate.)
       const prior = await (await import('./runtimePrior')).priorFor(video.duration, (src.task?.meta ?? src.meta)?.anilistId).catch(() => null);
@@ -1036,7 +1038,7 @@ export function subtitlesPart(c: SubsCtx) {
   if (mem?.extSubs?.length) void import('./extTracks').then(async (ET) => {
     for (const place of mem.extSubs ?? []) { if (c.gone()) return; const b = await ET.readPlace(place); if (!b) continue; const tr = await addTrackFromBytes(ET.placeName(place), b); if (tr) { offer(tr, true); if (mem.sub === tr.id && !chosenByHand) { chosenByHand = true; await useTrack(tr); } } }
   });
-  const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
+  const loadPicked = async (files: { name: string; bytes: Uint8Array }[], lang?: string, exact = false): Promise<boolean> => { let first: SubTrack | null = null; for (const f of files.slice(0, 40)) { const tr = await addTrackFromBytes(f.name, f.bytes, lang); first ??= tr; if (exact && tr) autoSynced.add(tr.id); } if (!first) return false; byHand(); showChose(first); await useTrack(first); toast(t('subsLoaded', { name: first.name })); return true; };
   /** (REX) A file chosen in the phone's own picker: a text one read and turned on; any other (a .sup, an .idx…) handed to
    *  mpv by its path. Kept for this video either way. */
   async function pickPath(path: string, name: string, sh: { close(): void }): Promise<boolean> {
@@ -1048,7 +1050,9 @@ export function subtitlesPart(c: SubsCtx) {
   const keepPicked = (name: string, bytes: Uint8Array, path?: string): void => { void import('./addedSubs').then((A) => A.keepAdded(key, { name, bytes, path })); };
   /** (S5) What the search inside the subtitles panel and the phone's menu asks of the player (pc/subSearch.ts). */
   const videoNameNow = () => (src.localPath ?? src.name).split(/[\\/]/).pop();
-  async function searchAskNow(): Promise<import('./pc/subPanel').SearchAsk> { const meta = src.task?.meta ?? src.meta; const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? (parsed.title ? (await import('../subs/lookup')).fileTitle(parsed.title, parsed.year) : ''), year: meta?.title ? undefined : parsed.year, anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName: videoNameNow(), showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; }
+  /** What plays, for its fingerprint (../subs/fileHash.ts). */
+  const fileNow = (): import('../subs/fileHash').HashFile => ({ url: src.url, localPath: src.localPath, headers: src.headers, task: src.task, fileIndex: src.fileIndex, meta: src.meta });
+  async function searchAskNow(): Promise<import('./pc/subPanel').SearchAsk> { const meta = src.task?.meta ?? src.meta; const { parseFilename } = await import('../anime/anitomy'); const parsed = parseFilename(src.name); const s0 = await showMeta(); const pk = (await import('./subPacks')).packOf(s0.key); return { title: meta?.title ?? pk?.title ?? (parsed.title ? (await import('../subs/lookup')).fileTitle(parsed.title, parsed.year) : ''), year: meta?.title ? undefined : parsed.year, anilistId: meta?.anilistId, imdbId: meta?.imdbId, season: meta?.season ?? parsed.season, episode: meta?.episode ?? parsed.episode, videoName: videoNameNow(), file: fileNow(), showKey: s0.key, series: (meta?.season ?? parsed.season) !== undefined }; }
   async function streamNow(): Promise<() => import('../subs/releaseMatch').ReleaseTags> { const R = await import('../subs/releaseMatch'); const meta = src.task?.meta ?? src.meta; return () => R.streamTags({ release: videoNameNow(), season: meta?.season, episode: meta?.episode }); }
   async function pcPanel(): Promise<void> {
     const api = c.api; if (!api) return; const [P0, R, SB] = await Promise.all([import('./pc/subPanel'), import('../subs/releaseMatch'), import('./pc/subStyleBar')]); if (c.gone()) return;
@@ -1479,7 +1483,7 @@ export function subtitlesPart(c: SubsCtx) {
    *  a tap loads one; «Back» returns to the tracks. */
   async function findInMenu(sh: { close(): void; body: HTMLElement }): Promise<void> {
     const [SS, stream] = await Promise.all([import('./pc/subSearch'), streamNow()]); if (c.gone() || !sh.body.isConnected) return;
-    const host = { searchAsk: searchAskNow, stream, loadFiles: async (files: { name: string; bytes: Uint8Array }[], lang?: string) => { const ok = await loadPicked(files, lang); if (ok) sh.close(); return ok; } } as unknown as import('./pc/subPanel').SubPanelHost;
+    const host = { searchAsk: searchAskNow, stream, loadFiles: async (files: { name: string; bytes: Uint8Array }[], lang?: string, exact?: boolean) => { const ok = await loadPicked(files, lang, exact); if (ok) sh.close(); return ok; } } as unknown as import('./pc/subPanel').SubPanelHost;
     const back = h('button', { type: 'button', class: 'btn text small kt-find-back', onclick: () => { void subsSheet(); } }, icon('chevronLeft'), t('subTabTracks'));
     sh.body.replaceChildren(h('div', { class: 'kt-find' }, h('div', { class: 'kt-find-head' }, back, h('h4', { class: 'kt-subhead' }, t('subsAddFind'))), SS.searchSection(host))); sh.body.scrollTop = 0;
     sh.body.querySelector<HTMLInputElement>('.pcx-pop-search-in')?.focus({ preventScroll: true });
@@ -1516,15 +1520,17 @@ export function subtitlesPart(c: SubsCtx) {
     const A = await import('../subs/auto'); const mine = () => chosenByHand || offNow() || (!!current && !ownTracks.has(current.id));
     const { parseFilename } = await import('../anime/anitomy'); const m = src.task?.meta ?? src.meta; const parsed = parseFilename(src.name);
     autoState = { state: 'looking' }; refreshAuto();
-    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', year: m?.title ? undefined : parsed.year, anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, stop: () => c.gone() || (apply && mine()) });
+    const res = await A.autoFind({ title: m?.title ?? parsed.title ?? '', year: m?.title ? undefined : parsed.year, anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: (m as { filename?: string } | undefined)?.filename ?? (src.localPath ?? src.name).split(/[\\/]/).pop(), videoSize: (m as { videoSize?: number } | undefined)?.videoSize, duration: video.duration > 0 ? video.duration : undefined, file: fileNow(), stop: () => c.gone() || (apply && mine()) });
     if (c.gone()) return;
     autoState = { state: !res.cands.length && res.errors.length && res.errors.length >= res.sources ? 'failed' : 'done', res }; refreshAuto();
     if (apply && !res.applied && !mine()) autoNotice(res);
     if (!apply || !res.applied || mine()) return;
     const tr = await addTrackFromBytes(res.applied.file.name, res.applied.file.bytes, res.applied.r.language); if (!tr || c.gone() || mine()) return;
+    if (res.applied.r.exact) autoSynced.add(tr.id);   // (made for this very file: its times are right as they are)
     await useTrack(tr); autoTrack = tr.id;
     const s = await showMeta(); if (s.key) (await import('../subs/search')).rememberApplied(s.key, m?.season ?? parsed.season, m?.episode ?? parsed.episode, res.applied.r);
     // (Which one, briefly: its language and its source — «Change» shows the others found.)
+    if (document.querySelector('.kt-cast-find')) return;   // (a television is being picked: it would lie over the list)
     const L = res.applied.r.language; toast(t('subAutoFrom', { lang: langName(L) || (L ?? '?').toUpperCase(), site: res.applied.r.site }), 'info', 8000, { label: t('packGuessChange'), run: () => void subsSheet().then(() => document.querySelector('.sheet .kt-auto')?.scrollIntoView({ block: 'start' })) });
   }
   /** Said once per video when the search by itself applied nothing: no source installed (with «Get them»), every source
@@ -1577,8 +1583,8 @@ export function subtitlesPart(c: SubsCtx) {
     else {
       const res = autoState.res!; if (!res.cands.length) { box.append(h('p', { class: 'src' }, t('noResults'))); return box; }
       box.append(...res.cands.slice(0, 30).map((x) => h('button', { type: 'button', class: 'dest-row kt-auto-row' + (res.applied?.r === x.r ? ' on' : ''), onclick: async () => {
-        close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
-      } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
+        close(); try { const { fetchResult } = await import('../subs/findSheet'); const fs = await fetchResult(x.r, res.query!); const f = fs[0]; if (!f) return; const tr = await addTrackFromBytes(f.name, f.bytes, x.r.language); if (tr) { if (x.r.exact) autoSynced.add(tr.id); byHand(); showChose(tr); await useTrack(tr); toast(t('subsLoaded', { name: tr.name })); } } catch (e) { toast(String((e as Error).message ?? e), 'error'); }
+      } }, h('span', { class: 'lang-badge' }, (x.r.language ?? '?').toUpperCase()), h('span', { class: 'grow' }, ...(x.r.exact ? [h('span', { class: 'chip small sub-badge exact' }, t('subsExactFile'))] : []), h('span', { class: 'name', dir: 'auto' }, x.r.title), h('small', { class: 'src' }, [x.r.site, x.pack ? t('subsBadgeSeason') : '', res.applied?.r === x.r ? t('subAutoApplied') : ''].filter(Boolean).join(' · '))))));
     }
     return box;
   }

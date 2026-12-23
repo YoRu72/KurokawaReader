@@ -3,15 +3,15 @@
 // there; one it is not known by yet is told by MangaBaka, which knows everybody's. Extras like every other: each is asked
 // and fails by itself.
 import type { Net } from '../anilist';
-import { makeCatalogue, queueOf } from './catalogue';
 import type { RawCover } from './coverSet';
 import { UNKNOWN } from './lang';
+import { ktApi as kitsu } from './kitsu';
 import { mbOf } from './mangabaka';
+import { muApi as mu } from './mangaupdates';
 import { higher, ratingOfWords } from './rated';
+import { dataOn } from './prefs';
 import type { Rating, Work } from './types';
 
-const mu = makeCatalogue('MangaUpdates', 'https://api.mangaupdates.com/v1', queueOf('MangaUpdates', 30, 3, 1));
-const kitsu = makeCatalogue('Kitsu', 'https://kitsu.io/api/edge', queueOf('Kitsu', 40, 3, 1), 'application/vnd.api+json');
 const web = (u: string | null | undefined): string | undefined => (u && /^https?:\/\//.test(u) ? u.replace(/^http:/, 'https:') : undefined);
 const raw = (from: string, by: string, full: string, o: { small?: string; big?: string; w?: number; h?: number; rating?: Rating } = {}): RawCover => ({ from, by, kind: 'other', lang: UNKNOWN, small: o.small ?? o.big ?? full, big: o.big ?? full, full, ...(o.w && o.h ? { w: o.w, h: o.h } : {}), ...(o.rating ? { rating: o.rating } : {}) });
 
@@ -50,9 +50,9 @@ export function coverAskers(w: Pick<Work, 'ids'>): [OneCover, (net: Net) => Prom
   if (!w.ids.mb && !w.ids.al && !w.ids.mal && !w.ids.mu && !w.ids.kt) return [];
   // (One question for the numbers that are missing, whoever needs them.)
   let asked: Promise<Work['ids']> | null = null; const known = (net: Net): Promise<Work['ids']> => (asked ??= mbOf(w, net).then((f) => ({ ...f?.ids, ...w.ids })));
-  return [
+  const all: [OneCover, (net: Net) => Promise<RawCover[]>][] = [
     ['mu', async (net) => { const id = w.ids.mu ?? (await known(net)).mu; return id ? fromMangaUpdates(id, net) : []; }],
     ['kt', async (net) => fromKitsu(w, w.ids.kt ?? (await known(net).catch((e: unknown) => { if (net.signal?.aborted || !w.ids.al) throw e; return w.ids; })).kt, net)],
     ['mal', async (net) => { const id = w.ids.mal ?? (await known(net)).mal; return id ? fromMyAnimeList(id, net) : []; }],
-  ];
+  ]; return all.filter(([id]) => dataOn(id));
 }

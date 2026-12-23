@@ -41,8 +41,8 @@ define_class!(
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn did_receive(&self, _center: &UNUserNotificationCenter, response: &UNNotificationResponse, handler: &block2::DynBlock<dyn Fn()>) {
             let ident = unsafe { response.notification().request().identifier() }.to_string();
-            if let (Some(id), Some(app)) = (logic::task_link_id(&ident), APP.get()) {
-                crate::notifier::clicked(app, &id);
+            if let Some(app) = APP.get() {
+                crate::notices::address(app, &ident);
             }
             handler.call(());
         }
@@ -89,12 +89,11 @@ fn allowed() -> bool {
     })
 }
 
-/// A download's notice, its click wired → Ok, or Err(why) and nothing shown.
-pub fn show(id: &str, title: &str, body: &str) -> Result<(), String> {
+/// A notice, its click wired (`link`: its address, by which the click is known) → Ok, or Err(why) and nothing shown.
+pub fn show(link: &str, title: &str, body: &str) -> Result<(), String> {
     if READY.get() != Some(&true) {
         return Err("macOS: not an application bundle (UNUserNotificationCenter needs one)".to_string());
     }
-    let link = logic::task_link(id).ok_or_else(|| "not a download's id".to_string())?;
     if !allowed() {
         return Err("macOS: notices not allowed for this app (an unsigned build may be refused)".to_string());
     }
@@ -106,7 +105,7 @@ pub fn show(id: &str, title: &str, body: &str) -> Result<(), String> {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
-        let req = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(&link), &content, None);
+        let req = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(link), &content, None);
         UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&req, Some(&done));
     }
     rx.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| Err("macOS: no answer from the notification centre".to_string()))

@@ -55,12 +55,25 @@ pub fn running() -> Option<Arc<Running>> {
     ENGINE.lock().ok()?.as_ref().filter(|r| r.alive()).cloned()
 }
 
+fn keep(to: &std::path::Path, o: &Value) {
+    let mut o = o.clone();
+    if let Some(m) = o.as_object_mut() {
+        m.remove("again");
+        m.remove("told");
+    }
+    let _ = std::fs::create_dir_all(to.parent().unwrap_or(to)).and_then(|_| std::fs::write(to, o.to_string()));
+}
+
 /// The running one, or started: by what the page says, or (None) by what it said the last time. «noPack»: its pack is not
 /// here; «tooOften»: it has ended by itself over and over, and is left alone until the page says `again`.
 pub fn open(o: Option<Value>) -> Result<Arc<Running>, String> {
     // (Held while it starts: two questions at once start one.)
     let mut g = ENGINE.lock().map_err(|_| "engine".to_string())?;
     if let Some(r) = g.as_ref().filter(|r| r.alive()) {
+        // (The switch for adults may be another one now, and the next start may be without the page.)
+        if let Some(o) = &o {
+            keep(&asked(), o);
+        }
         return Ok(r.clone());
     }
     let now = Instant::now();
@@ -81,11 +94,8 @@ pub fn open(o: Option<Value>) -> Result<Arc<Running>, String> {
     }
     drop(falls);
     let o = match o {
-        Some(mut o) => {
-            if let Some(m) = o.as_object_mut() {
-                m.remove("again");
-            }
-            let _ = std::fs::create_dir_all(data()).and_then(|_| std::fs::write(asked(), o.to_string()));
+        Some(o) => {
+            keep(&asked(), &o);
             o
         }
         None => std::fs::read(asked()).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("engine: never started")?,
@@ -107,9 +117,22 @@ pub fn open(o: Option<Value>) -> Result<Arc<Running>, String> {
     Ok(r)
 }
 
-/// kt:mangaStart({ ua, version, code, adult, again? }) → { port, key }; the running one's when there is one.
+/// kt:mangaStart({ ua, version, code, adult, again?, told? }) → { port, key }; the running one's when there is one.
+/// `told`: nothing is started, the switch for adults is only said, to the one that runs and for the next one.
 #[tauri::command]
 pub async fn kt_manga_start(o: Value) -> Result<Value, String> {
+    if o["told"] == true {
+        return blocking(move || {
+            if asked().is_file() {
+                keep(&asked(), &o);
+            }
+            if let Some(r) = running() {
+                r.ask("/options", &json!({ "adult": o["adult"] }))?;
+            }
+            Ok(Value::Null)
+        })
+        .await?;
+    }
     blocking(move || open(Some(o)).map(|r| json!({ "port": r.port, "key": r.key }))).await?
 }
 
@@ -145,7 +168,8 @@ pub fn reach_changed() {
 }
 
 /// kt:mangaStop({ wipe? }). `wipe`: everything it kept goes with it — extensions, what sites left, the reader's own
-/// repositories —, but for the list of downloads and the chapters themselves.
+/// repositories —, but for the list of downloads, how it was started last (what is left of them needs it) and the
+/// chapters themselves.
 #[tauri::command]
 pub async fn kt_manga_stop(o: Option<Value>) -> Result<(), String> {
     blocking(move || {
@@ -155,22 +179,22 @@ pub async fn kt_manga_stop(o: Option<Value>) -> Result<(), String> {
     .await?
 }
 fn wipe(data: &std::path::Path) -> Result<(), String> {
-    let jobs = data.join("manga").join("jobs");
-    let clear = |d: &std::path::Path, but: &std::path::Path| -> std::io::Result<()> {
+    let (inner, start) = (data.join("manga"), data.join("start.json"));
+    let jobs = inner.join("jobs");
+    let clear = |d: &std::path::Path, but: &[&std::path::Path]| -> std::io::Result<()> {
         if !d.is_dir() {
             return Ok(());
         }
         for e in std::fs::read_dir(d)? {
             let p = e?.path();
-            if p == but {
+            if but.contains(&p.as_path()) {
                 continue;
             }
             if p.is_dir() { std::fs::remove_dir_all(&p)? } else { std::fs::remove_file(&p)? }
         }
         Ok(())
     };
-    let inner = data.join("manga");
-    clear(data, &inner).and_then(|_| clear(&inner, &jobs)).map_err(|e| e.to_string())
+    clear(data, &[&inner, &start]).and_then(|_| clear(&inner, &[&jobs])).map_err(|e| e.to_string())
 }
 
 /* ---------- a site's page ---------- */
@@ -421,6 +445,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn started_next_as_it_was_told_last() {
+        let d = std::env::temp_dir().join(format!("kt-manga-told-{}", std::process::id()));
+        let to = d.join("engine").join("start.json");
+        keep(&to, &json!({ "ua": "W/1", "adult": true, "again": true }));
+        keep(&to, &json!({ "ua": "W/1", "adult": false, "told": true }));
+        let kept: Value = serde_json::from_slice(&std::fs::read(&to).unwrap()).unwrap();
+        assert_eq!(kept, json!({ "ua": "W/1", "adult": false }));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn left_alone_after_three_falls() {
         let t = Instant::now();
         let mut f = Falls(Vec::new());
@@ -437,12 +472,12 @@ mod tests {
         let d = std::env::temp_dir().join(format!("kt-manga-wipe-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         wipe(&d).unwrap();
-        for f in ["vault", "cache/x", "manga/ext/a.apk", "manga/marks.json", "manga/jobs/order.json"] {
+        for f in ["vault", "start.json", "cache/x", "manga/ext/a.apk", "manga/marks.json", "manga/jobs/order.json"] {
             std::fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
             std::fs::write(d.join(f), "x").unwrap();
         }
         wipe(&d).unwrap();
-        assert!(d.join("manga/jobs/order.json").is_file());
+        assert!(d.join("manga/jobs/order.json").is_file() && d.join("start.json").is_file());
         assert!(!d.join("vault").exists() && !d.join("cache").exists() && !d.join("manga/ext").exists() && !d.join("manga/marks.json").exists());
         let _ = std::fs::remove_dir_all(&d);
     }

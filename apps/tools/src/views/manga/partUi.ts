@@ -9,6 +9,8 @@ const num = (n: number | string): string => localDigits(String(n));
 export const nParts = (n: number): string => (n === 1 ? t('mwPart1') : t('mwParts', { n: num(n) }));
 /** «x:1-4»: from where to where one file goes. */
 export const packOf = (key: ChapterKey): [number, number] | null => { const m = /^x:(?:v[^/]+\/)?(\d+)-(\d+)$/.exec(key); return m ? [Number(m[1]), Number(m[2])] : null; };
+/** How many of the parts are there to read, one book of several counted as those. */
+export const partsHere = (rows: readonly ChapterRow[]): number => { const s = new Set<number>(); for (const r of rows) { const p = packOf(r.key) ?? (r.number === null ? null : [Math.floor(r.number), Math.floor(r.number)]); if (p) for (let n = p[0]; n <= p[1]; n++) s.add(n); } return s.size || rows.length; };
 type Said = Pick<ChapterRow, 'key' | 'number'> & Partial<Pick<ChapterRow, 'part' | 'piece' | 'title'>>;
 /** «Part 2», «Parts 1–4 in one book», «Chapters 5–9»; null: it is an ordinary chapter, or an extra that has a name. */
 export function partHead(r: Said): string | null {

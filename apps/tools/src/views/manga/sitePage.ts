@@ -2,16 +2,16 @@
 // page is shown by the engine (openPage) and the reader passes it; nothing here touches it. When that happens and in which
 // order: manga/siteCheck.ts. The list of all that wait: waitingSheet.ts.
 import { h, icon, openSheet, toast } from '../../ui/dom';
-import { confirmSheet } from '../../ui/undo';
+import { confirmSheet } from '../../ui/askFirst';
 import { t } from '../../i18n';
 import { siteLine } from '../../manga/checkWords';
 import { EngineError, mangaEngine, type EngineSource, type MangaEngine, type PageWords } from '../../manga/engine';
 import { hostOf } from '../../manga/extList';
 import { goOn } from '../../manga/passes';
-import { checkAt, forgetKnown, noteCheck, noteWaits, restsUntil, showPage, through, wantsPage } from '../../manga/siteCheck';
+import { checkAt, forgetKnown, noteCheck, noteWaits, restsUntil, showPage, through, wake, wantsPage } from '../../manga/siteCheck';
 import { siteOf } from '../../manga/sites';
 import { openExternal } from '../../native';
-import { iso, num, styles, waitBlock } from './extUi';
+import { iso, isoSite, num, styles, waitBlock } from './extUi';
 
 type Src = Pick<EngineSource, 'id' | 'name' | 'home'>;
 /** Another extension has it: how many, and what to do when the reader would rather read it there. */
@@ -43,7 +43,7 @@ export function readThroughSite<T>(o: { source: Src; error: unknown; call: () =>
       // (While the site's page is up there is nothing of the app's to say; a sheet that is already here says that it goes on.)
       if (how === 'busy' && !sheet) return;
       if (!sheet?.el.isConnected) { sheet = openSheet(site, t('close'), { stack: true, onClose: () => { if (!over && !busy) { over = true; done(null); } } }); sheet.el.classList.add('mx-sheet', 'mx-site'); sheet.actions.classList.add('equal'); }
-      const line = how === 'closed' ? siteLine(site) : how === 'refused' ? t('mangaSiteNo') : t('mangaSiteTwice', { site: iso(site) });
+      const line = how === 'closed' ? siteLine(site) : how === 'refused' ? t('mangaSiteNo') : t('mangaSiteTwice', { site: isoSite(site) });
       const again = (label: string, ic: string): HTMLElement => h('button', { type: 'button', class: 'btn primary', onclick: () => void go() }, icon(ic), label);
       sheet.body.replaceChildren(how === 'busy' ? waitBlock(t('loading')) : h('div', { class: 'mx-say' }, h('span', { class: 'mx-glyph' }, icon(how !== 'closed' ? 'lock' : checkAt(site)?.who === 'self' ? 'globe' : 'hand')), h('p', { dir: 'auto' }, line), how === 'closed' || how === 'rests' ? h('small', null, t(how === 'closed' ? 'mangaSiteOnce' : 'mangaSiteRestNote')) : null));
       const act = how === 'busy' ? [] : how === 'rests' ? [otherButton(o.others, () => end(null), 'primary'), browserButton(url, o.others?.n ? 'tonal' : 'primary')] : [otherButton(o.others, () => end(null)), again(t(how === 'closed' ? 'mangaSiteOpen' : 'tryAgain'), how === 'closed' ? 'external' : 'refresh')];
@@ -62,7 +62,7 @@ export async function passSite(source: Src, url = source.home, engine = mangaEng
 }
 /** «Open the site» in an extension's menu: to sign in, to say one's age, or to pass its check beforehand. */
 export async function openSite(source: Src, url = source.home): Promise<void> {
-  const engine = mangaEngine(); if (!engine || !url) return; const site = hostOf(url); forgetKnown(site); void import('../../manga/jobs').catch(() => undefined);
+  const engine = mangaEngine(); if (!engine || !url) return; const site = hostOf(url); wake(site); void import('../../manga/jobs').catch(() => undefined);
   try { const r = await showPage(engine, source.id, url, { line: t('mangaSiteSign'), note: '', close: t('close') }); if (r?.passed) await goOn(url, { on: r.on }); } catch { toast(t('mangaLookNoAnswer', { host: iso(site) }), 'error', 5000); }
 }
 /** All that the site left here, and with it the pass of every source that stands on it. */

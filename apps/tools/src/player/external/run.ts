@@ -228,7 +228,7 @@ async function autoBefore(req: ExtRequest, p: Platform): Promise<{ subs: { url: 
   let stop = false; const sh = openSheet(t('subAutoLooking'), t('close')); sh.el.classList.add('ext-auto-wait');
   sh.body.append(h('p', { class: 'hint' }, h('span', { class: 'spinner tiny' }), ' ', t('extAutoLooking')), h('button', { type: 'button', class: 'btn tonal ext-auto-skip', onclick: () => { stop = true; sh.close(); } }, t('extAutoSkip')));
   const gone = new Promise<null>((ok) => { const o = new MutationObserver(() => { if (!sh.el.isConnected) { stop = true; o.disconnect(); ok(null); } }); o.observe(document.body, { childList: true, subtree: true }); });
-  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
+  const res = await Promise.race([A.autoFind({ title: m?.title ?? parsed.title ?? '', anilistId: m?.anilistId, imdbId: m?.imdbId, season: m?.season ?? parsed.season, episode: m?.episode ?? parsed.episode, videoName: req.src.localPath?.split(/[\\/]/).pop() ?? req.src.name, file: { ...req.src, task: req.task, fileIndex: req.fileIndex, meta: m }, stop: () => stop }), gone, new Promise<null>((ok) => window.setTimeout(() => ok(null), 30000))]);
   stop = true; sh.close();
   if (!res || !res.applied) return null; const f = res.applied.file;
   let url = '';

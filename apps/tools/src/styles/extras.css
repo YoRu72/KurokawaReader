@@ -10,10 +10,7 @@
 .rate-star.on svg { fill: currentColor; }
 .rate-num { font-size: 18px; }
 .rate-review { inline-size: 100%; min-block-size: 72px; resize: vertical; }
-.my-rate-chip { color: var(--md-primary); font-weight: 600; }
-.my-rate-chip svg, .my-rate svg { fill: currentColor; }
-.tv-act-grid .rate-btn.on { color: var(--md-on-primary-container); background: var(--md-primary-container); }
-.tv-act-grid .rate-btn.on svg { fill: currentColor; }
+.my-rate svg { fill: currentColor; }
 .my-rate { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--md-on-primary); background: var(--md-primary); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
 .my-rate svg { inline-size: 12px; block-size: 12px; }
 .tv-card .anime-cover, .dc-poster-pic { position: relative; }
@@ -96,7 +93,6 @@
 
 /* ---------- a title's page arranged ---------- */
 .dl-open { margin-block: 4px 16px; align-self: center; }
-.anime-entry > .dl-open { display: flex; margin-inline: auto; }
 .dl-list { display: flex; flex-direction: column; gap: 4px; }
 .dl-row { min-block-size: 52px; align-items: center; gap: 6px; padding-inline: 8px; border-radius: 14px; background: var(--md-surface-container-low); }
 .dl-row.off .grow { opacity: .55; }

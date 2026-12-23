@@ -43,6 +43,8 @@ class JobsTest {
     @Volatile private var net = Ground.Net.FREE
     @Volatile private var room = 1L shl 40
     @Volatile private var reader = Reader.AWAY
+    /** Sources for adults, while the reader has them switched off. */
+    @Volatile private var hidden = emptySet<Long>()
     private val most = HashMap<String, Int>(); private val at = HashMap<String, Int>()
     private val said = CopyOnWriteArrayList<Standing>()
     private var jobs: Jobs? = null
@@ -69,6 +71,7 @@ class JobsTest {
             } finally { synchronized(at) { at[s] = at[s]!! - 1 } }
         }
         override fun reader(site: String) = reader
+        override fun may(source: Long) = source !in hidden
     }, object : Ground {
         override fun net() = net
         override fun room(dir: File) = room
@@ -159,7 +162,10 @@ class JobsTest {
         listOf(6, 7, 8).forEach { bad["10|/a:9|$it"] = { gate.await(); throw Fault(FaultKind.NETWORK, "over") } }
         val q = open(); q.add(listOf(job("j1", release("r1", "10|/a:9")), job("j2", release("r2", "10|/b:3"))), null, options())
         until("six are here") { of("j1").text("done") == "6" }; assertTrue(File(dir, "queue/unfinished").exists())
-        q.close(); gate.countDown(); bad.clear(); val n = asked.size
+        // (Its threads are ended wherever they are, and what they say of it is not how the chapter is.)
+        q.close(); until("they have ended") { Thread.getAllStackTraces().keys.none { it.name == "manga download" } }
+        assertTrue(dir.walk().filter { it.extension == "json" }.none { "crashed" in it.readText() })
+        gate.countDown(); bad.clear(); val n = asked.size
         open(); assertEquals(listOf("j1", "j2"), jobs!!.list().map { it.text("id") }); ready("j1"); ready("j2")
         assertEquals(setOf("10|/a:9", "10|/a:9|6", "10|/a:9|7", "10|/a:9|8"), asked.drop(n).filter { "/a:9" in it }.toSet())
         // A file its reader took away is not here any more; its folder gone too is a card that is out.
@@ -198,6 +204,24 @@ class JobsTest {
         q.add(emptyList(), null, options()); ready("j3"); ready("j4")
     }
 
+    @Test fun `what comes from a source that is switched off waits and is not lost`() {
+        gates["10|/a:5|3"] = java.util.concurrent.CountDownLatch(1)
+        val q = open(); q.add(listOf(job("j1", release("r1", "10|/a:5")), job("j2", release("r2", "10|/b:3")), job("j3", release("r3", "20|/c:3"))), null, options())
+        until("four are here") { of("j1").text("done") == "4" }; ready("j3")
+        // Switched off in the middle of one: it stops there, nothing failed, and nobody is told that there is more to come.
+        hidden = setOf(10); q.look(); until("both wait") { listOf("j1", "j2").all { of(it).text("stage") == "waiting" && of(it).text("pause") == "adult" } }
+        val n = asked.size; q.resume(listOf("j1", "j2")); q.look(); Thread.sleep(80); assertEquals(n, asked.size)
+        for (j in listOf("j1", "j2")) { assertNull(of(j)["error"]); assertNull(of(j)["tried"]) }; assertEquals("4", of("j1").text("done"))
+        until("nothing goes on") { q.standing().active == 0 && !File(dir, "queue/unfinished").exists() }; assertEquals(0, said.sumOf { it.failed })
+        // The same after a start, and when the engine only finds out by asking.
+        q.close(); val p = open(); assertEquals("adult", of("j2").text("pause")); assertEquals(n, asked.size)
+        hidden = emptySet(); bad["10|/b:3"] = once { hidden = setOf(10); throw Fault(FaultKind.GONE, "switched off") }; p.pause(listOf("j1")); p.look()
+        until("found out") { of("j2").text("pause") == "adult" }; assertNull(of("j2")["error"])
+        // Switched on again it goes on with the pages it has.
+        gates.clear(); hidden = emptySet(); p.resume(listOf("j1")); p.look(); ready("j1"); ready("j2")
+        assertEquals(1, asked.count { it == "10|/a:5|0" })
+    }
+
     @Test fun `stopped, taken away, and told to whoever listens`() {
         gates["10|/a:5|3"] = java.util.concurrent.CountDownLatch(1)
         val q = open(); val from = q.watch(-1, 0)["seq"]!!.jsonPrimitive.content.toLong()
@@ -221,6 +245,10 @@ class JobsTest {
         open().add(listOf(job("j1", release("r1", "10|/a:8"))), null, options()); ready("j1")
         assertEquals("Ch. j1 [en] (1) (2).cbz", cbz("j1").name); assertEquals(listOf("1.png"), names(theirs)); assertEquals(1, most["a"])
         assertNotNull(names(cbz("j1")).firstOrNull { it == "008.png" })
+        // Nor one that is no archive at all; and what its reader put in the place of ours is not deleted with the chapter.
+        val odd = File(root, "Manga/A Work/odd.cbz").apply { writeText("Rar!") }
+        jobs!!.add(listOf(job("j3", release("r3", "10|/d:2"), name = "odd.cbz")), null, null); ready("j3"); assertEquals("odd (2).cbz", cbz("j3").name); assertEquals("Rar!", odd.readText())
+        val mine = cbz("j3").apply { writeText("another") }; val first = cbz("j1"); jobs!!.remove(listOf("j1", "j3")); assertFalse(first.exists()); assertEquals("another", mine.readText())
         // Names that would lead out of the folder are not written to at all.
         jobs!!.add(listOf(job("j2", release("r2", "10|/b:2"), name = "../x.cbz")), null, null); ended("j2", "folder"); assertFalse(File(root, "Manga/x.cbz").exists())
     }

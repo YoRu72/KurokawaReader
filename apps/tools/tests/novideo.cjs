@@ -1,4 +1,5 @@
 // node tests/novideo.cjs: on Android mpv is the only video player — no <video> element plays or decodes a video there.
+// (One exception since 0.28, by the plan of the leftovers taken from REX Player: Shorts playing in their feed, views/shortsPlay.ts — tests/shortsplay.cjs.)
 // Source: every place that makes a <video> is one of the known ones, each for the browser build, the Linux dev shell or
 // a computer (a new one fails here until it is placed). On a pretend phone (the plugin faked, its mpv too): Capture's
 // results and gallery show a clip as the phone's still (filesThumb), the large view a still with a Play button that
@@ -26,13 +27,14 @@ const KNOWN = {
   'video/jellyfinRemote.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'views/videos.ts': "the codec question (HLS), asked only off Android and a computer's shell",
   'ui/screensaver.ts': "the screensaver's «Your pictures» videos (left out on Android)",
+  'views/shortsPlay.ts': 'the one exception, on a phone and on Windows too: Shorts in the feed («Play in the feed», on; a clip it cannot play goes to mpv)',
   'player/cutTimeline.ts': "the clip sheet's timeline pictures grabbed from a silent copy (player/cut.ts: never on Android)",
 };
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
 const found = {};
 for (const f of walk(SRC)) { const n = (fs.readFileSync(f, 'utf8').match(/h\('video'|createElement\('video'\)/g) || []).length; if (n) found[path.relative(SRC, f).replace(/\\/g, '/')] = n; }
 const strange = Object.keys(found).filter((k) => !KNOWN[k] || found[k] > 1);
-ok('every <video> made in the source is a known one, once each (none for Android)', !strange.length, { strange, found });
+ok('every <video> made in the source is a known one, once each (none for Android but the Shorts feed)', !strange.length, { strange, found });
 ok('every known place still has its one (or the list is cleaned)', Object.keys(KNOWN).every((k) => found[k] === 1), Object.keys(KNOWN).filter((k) => found[k] !== 1));
 
 /* ---- the pretend phone ---- */

@@ -1,0 +1,33 @@
+/* Shorts that play in the feed (src/views/shortsPlay.ts), put in the page with the feed. Without `.plays` the feed looks as it did. */
+.vl-live-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.vl-shorts.plays .vl-short { overflow: hidden; isolation: isolate; -webkit-user-select: none; user-select: none; }
+.vl-shorts.plays .vl-short-play { touch-action: pan-y; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.vl-shorts.plays .vl-short-play:focus-visible { outline: 3px solid var(--md-primary); outline-offset: -5px; border-radius: 20px; }
+.vl-shorts.plays .vl-short:is(.showing, .frozen) .vl-short-pic { opacity: 0; }
+.vl-shorts.plays .vl-short.fill :is(.vl-live-video, .vl-short-pic img) { object-fit: cover; }
+/* The still lies exactly where the video will: in the button's grid a tall picture made its own row taller than the feed. */
+.vl-shorts.plays .vl-short-pic.video-thumb, .vl-shorts.plays .vl-short-pic img { position: absolute; inset: 0; }
+/* Play in the middle only on a clip that stands still. */
+.vl-shorts.plays .vl-short-icon { opacity: 0; transform: scale(.8); transition: opacity .15s, transform .15s; }
+.vl-shorts.plays .vl-short:is(.halt, .cant) .vl-short-icon { opacity: 1; transform: none; }
+/* The bar has the last 48 px to itself: the clip's buttons and name stand just above it. */
+.vl-shorts.plays .vl-short::after { content: ''; position: absolute; inset: auto 0 0; height: 190px; background: linear-gradient(transparent, rgb(0 0 0 / .6)); pointer-events: none; }
+.vl-shorts.plays :is(.vl-short-side, .vl-short-text, .vl-live-ui) { z-index: 1; }
+.vl-shorts.plays .vl-short-side { bottom: 46px; }
+.vl-shorts.plays .vl-short-text { bottom: 104px; }
+.vl-live-ui { position: absolute; inset: 0; pointer-events: none; }
+.vl-live-ui > * { pointer-events: auto; }
+.vl-live-ui > .icon-btn { position: absolute; top: 8px; inset-inline-end: 8px; width: 48px; height: 48px; min-width: 48px; border-radius: 50%; background: rgb(0 0 0 / .45); color: #fff; }
+.vl-live-ui > .icon-btn svg { width: 20px; height: 20px; }
+.vl-live-sound { all: unset; pointer-events: auto; box-sizing: border-box; position: absolute; top: 8px; inset-inline-start: 8px; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px 0 14px; border-radius: 24px; background: rgb(255 255 255 / .92); color: #111; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; }
+.vl-live-sound[hidden], .vl-live-pill[hidden] { display: none; }
+.vl-live-sound svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vl-live-sound:focus-visible, .vl-live-ui > .icon-btn:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 2px; }
+.vl-live-pill { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 9px 16px; border-radius: 18px; background: rgb(0 0 0 / .6); color: #fff; font-size: 14px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.vl-live-bar { position: absolute; inset: auto 0 0; height: 48px; padding: 0 16px; display: flex; align-items: center; cursor: pointer; touch-action: none; outline: none; }
+.vl-live-track { flex: 1; height: 3px; border-radius: 3px; overflow: hidden; background: rgb(255 255 255 / .35); transition: height .15s; }
+.vl-live-track i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; transition: transform .25s linear; }
+.vl-live-ui.dragged .vl-live-track, .vl-live-bar:focus-visible .vl-live-track { height: 7px; }
+.vl-live-bar:focus-visible .vl-live-track { outline: 3px solid var(--md-primary); outline-offset: 4px; }
+@media (hover: hover) { .vl-live-bar:hover .vl-live-track { height: 6px; } }
+@media (prefers-reduced-motion: reduce) { .vl-live-track, .vl-live-track i, .vl-shorts.plays .vl-short-icon { transition: none; } }

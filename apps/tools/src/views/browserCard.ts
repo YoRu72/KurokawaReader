@@ -23,7 +23,7 @@ export async function browserBlock(slot: HTMLElement): Promise<void> {
     ads.checked = d.adblock; engine.value = d.prefs.engine && d.prefs.engine in ENGINES ? d.prefs.engine : 'duckduckgo.com'; low.checked = d.prefs.bottom ?? pc;
     list.replaceChildren(...(d.sites.length ? d.sites.map(siteRow) : [h('p', { class: 'hint' }, t('browserSitesNone'))]));
     rest.replaceChildren(h('div', { class: 'row' }, h('span', null, t('bwHistory'), h('small', { class: 'src' }, t('browserHistoryN', { n: localDigits(d.history.length) }))),
-      h('button', { type: 'button', class: 'btn tonal small bw-clear', disabled: !d.history.length, onclick: () => void act({ op: 'clearHistory' }).then(() => toast(t('browserHistoryCleared'))) }, icon('trash'), t('bwClearHistory'))));
+      h('button', { type: 'button', class: 'btn tonal small bw-clear', disabled: !d.history.length, onclick: () => { const was = d.history; void act({ op: 'clearHistory' }).then(() => toast(t('browserHistoryCleared'), 'info', 6000, { label: t('bwUndo'), run: () => void act({ op: 'putHistory', list: was }) })); } }, icon('trash'), t('bwClearHistory'))));
   };
   slot.replaceChildren(h('label', { class: 'row' }, h('span', null, t('bwEngine'), h('small', { class: 'src' }, t('bwEngineHint'))), engine), h('label', { class: 'row switch-row' }, h('span', null, t('bwBarLow')), low),
     h('label', { class: 'row switch-row' }, h('span', null, t(pc ? 'bwAdblockPc' : 'bwAdblock'), h('small', { class: 'src' }, t(pc ? 'browserAdblockPcHint' : 'browserAdblockHint'))), ads),

@@ -8,9 +8,10 @@ import { expectedAt, type InLang, type Onward } from '../../manga/nextUp';
 import { relationsShown, type Asked, type Place } from '../../manga/policy';
 import type { ReadRun, RunChapter } from '../../manga/readRun';
 import type { ReadTable } from '../../manga/readTable';
-import type { Choice } from '../../manga/releases';
-import type { ChapterRow, Lang, WorkRelation, Work } from '../../manga/types';
 import { pictureSrc } from '../../manga/covers';
+import { groupKey, type Choice } from '../../manga/releases';
+import type { ChapterRow, Lang, WorkRelation, Work } from '../../manga/types';
+import { bareWork, type CoverWork } from '../../manga/coverOf';
 import { showCover } from './coverView';
 import { pageThumb } from './pageThumb';
 import { packOf } from './partUi';
@@ -26,11 +27,12 @@ export interface BetweenHost {
   open(row: ChapterRow, ways: Choice[]): void; choose(c: RunChapter): void; again(dir: 1 | -1): void;
   /** What stands where something could not be had. */ why(c: RunChapter): HTMLElement;
   wished(row: ChapterRow | null): boolean; wish(row: ChapterRow | null): void; outside(row: ChapterRow, c: Choice): void; work(key: string): void; leave(): void;
+  /** An extension that names nobody, but shows this group's uploads (its `groupKey`). */ carries(sourceId: string, lang: Lang): string | undefined;
 }
 const thumbs = new WeakMap<NetPage, HTMLCanvasElement>();
 async function small(p: NetPage, to: HTMLElement): Promise<void> { const had = thumbs.get(p) ?? (p.data && (await pageThumb(p.data))); if (had) { thumbs.set(p, had); to.replaceChildren(had); } }
 /** The work's own cover, wherever it can be had. */
-export const workCover = (w: Work, cls: string): HTMLElement => showCover(h('span', { class: `mr-art ${cls}` }), w);
+export const workCover = (w: CoverWork, cls: string): HTMLElement => showCover(h('span', { class: `mr-art ${cls}` }), w);
 /** A picture of a related work, under its veil. */
 export function coverArt(w: Asked & { cover?: string }, cls: string, place: Place = 'library'): HTMLElement {
   const el = h('span', { class: `mr-art ${cls}` }), url = w.cover; if (!url || veil(el, w, place) === 'none') return el; void pictureSrc(url).then((p) => { const i = h('img', { src: p.src, alt: '', onload: () => { el.classList.add('in'); p.release(); } }); el.append(i); }, () => undefined); return el;
@@ -61,7 +63,7 @@ export class Card {
     if (passed.length) out.push(t('mrPassed', { lang: iso(langIn(this.o.run().lang)), names: passed.slice(0, 3).map((r) => iso(chapterHead(r))).join(', ') }));
     if (ch.lang) out.push(t('mrNowLang', { lang: iso(lang) }));
     else if (ch.source) out.push(t(ch.source.lacks ? 'mrLacks' : 'mrMoved', { a: this.name(ch.source.from), b: this.name(ch.source.to), ch: iso(chapterHead(row)) }));
-    if (ch.groups && !ch.lang) { const g = (c?.way ?? o!.ways[0]).groups, own = c && this.o.table.faces.get(this.o.run().sourceOf(c) ?? '')?.name; /* (an extension that writes itself in as the group says nothing new) */ if (!own || g.join().toLowerCase() !== own.toLowerCase()) out.push(g.length ? t('mrNowGroup', { g: iso(g.join(' + ')) }) : t('mrNowNoGroup')); } if (ch.edition) out.push(t('mrNowEdition')); return out;
+    if (ch.groups && !ch.lang) { const g = (c?.way ?? o!.ways[0]).groups, own = c && this.o.table.faces.get(this.o.run().sourceOf(c) ?? '')?.name; /* (an extension that writes itself in as the group says nothing new, nor one that shows the same group's uploads without its name) */ const at = c ? this.o.run().sourceOf(c) : o!.ways[0].releases[0]?.places[0]?.sourceId, same = !g.length && !!at && !!this.from && this.o.carries(at, (c?.way ?? o!.ways[0]).lang) === groupKey(this.from.way.groups); if (!same && (!own || g.join().toLowerCase() !== own.toLowerCase())) out.push(g.length ? t('mrNowGroup', { g: iso(g.join(' + ')) }) : t('mrNowNoGroup')); } if (ch.edition) out.push(t('mrNowEdition')); return out;
   }
   private head(c: RunChapter): HTMLElement { return h('div', { class: `mr-was ${c.done ? 'done' : ''}` }, h('span', { class: 'mr-tick' }, c.done ? icon('check') : null), h('span', { dir: 'auto' }, chapterName(c.row))); }
 

@@ -24,7 +24,7 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
         localUrl: async () => ({ url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==' }), filesThumb: async () => ({ url: null }),
       }, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) });
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: plugin, Filesystem: {} }, PluginHeaders: [] };
-      try { if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'] })); localStorage.setItem('kr.lang', lang); } catch { /* about:blank */ }
+      try { if (!localStorage.getItem('kt.files.prefs')) localStorage.setItem('kt.files.prefs', JSON.stringify({ start: 'last' })); if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['files'], navOrder: ['downloads', 'files'] })); localStorage.setItem('kr.lang', lang); } catch { /* about:blank */ }
     }, lang);
     const touch = async (pts, steps = 10, ms = 120) => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1] }] });
@@ -41,6 +41,8 @@ let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n
     ok(`${lang}: the page's direction`, (await p.evaluate(() => document.documentElement.dir)) === (rtl ? 'rtl' : 'ltr'));
     await touch(toNext);
     ok(`${lang}: a page swiped toward the start: the next place (${order[1]})`, (await hash()).startsWith(`#/${order[1]}`) || (await hash()).includes(order[1]), [await hash(), order]);
+    // (Its list there first: a finger on something the list replaces is a finger on nothing.)
+    await p.waitForSelector('.files-row', { timeout: 15000 }).catch(() => undefined); await p.waitForTimeout(300);
     // (Files has its drawer at its start side: swiped back from its end side, to the previous place.)
     await touch(rtl ? [[235, 420], [15, 430]] : [[200, 420], [405, 430]]);
     ok(`${lang}: …not the drawer`, !(await p.$('.files-drawer')));

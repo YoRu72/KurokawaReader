@@ -88,9 +88,10 @@ export function counted(known: readonly KnownChapter[], m: ReadMarks, lang: Lang
   for (const c of list) { if (!isRead(c, m)) unread++; if (c.n !== undefined && c.n > top) top = c.n; const t = c.at ?? c.f; if (t > newest) newest = t; }
   return { total: list.length, unread, top: top > -Infinity ? top : undefined, newestAt: newest || undefined, lang };
 }
-/** Counted again after something was read, or its language changed. `rows`: its chapters as they were just listed. */
+/** Counted again after something was read, or its language changed. `rows`: its chapters as they were just listed. Without a
+ *  language said it stays the one it was counted in; and of a work none of whose chapters is known yet nothing is said. */
 export async function recount(entry: Pick<LibraryEntry, 'workKey' | 'readKeys'>, lang: Lang | undefined, k: Keep = keep(), rows?: { rows: readonly ChapterRow[]; volumes: readonly ChapterRow[] }): Promise<WorkInfo> {
-  let known = await knownOf(entry.workKey, k);
+  let known = await knownOf(entry.workKey, k); if (!lang || (!known.length && !rows)) { const i = await infoOf(entry.workKey, k); if (!known.length && !rows) return i; lang ??= i.lang; }
   let from: WorkInfo['from']; if (rows) {
     const now = Date.now(), i = await infoOf(entry.workKey, k); known = joinKnown(known, toKnown(rows.rows, rows.volumes, now, i.groupsOut), false); await k.set(knownKey(entry.workKey), known);
     // (All its sources were asked for its page: how far each one is, and how long behind the first — so the check knows whom to ask.)

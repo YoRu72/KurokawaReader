@@ -14,7 +14,8 @@ export type { EpPart, Pic, Texts } from './types';
 export { epTitle, localTitle } from './merge';
 
 let ready: Promise<unknown> | null = null;
-const start = (): Promise<unknown> => (ready ??= takeOld().catch(() => 0));
+// (Two seconds at most: a database that does not answer must not hold the page, or a search that needs the ids.)
+const start = (): Promise<unknown> => (ready ??= Promise.race([takeOld().catch(() => 0), new Promise((ok) => { setTimeout(ok, 2000); })]));
 const subs = new Map<number, Set<(i: Info) => void>>();
 /** Told whenever newer information about the show has come. Returns how to stop. */
 export function onInfo(id: number, fn: (i: Info) => void): () => void { const s = subs.get(id) ?? new Set(); subs.set(id, s); s.add(fn); return () => { s.delete(fn); if (!s.size && subs.get(id) === s) subs.delete(id); }; }

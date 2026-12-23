@@ -5,7 +5,7 @@
 // (.ass .srt …) are not monospace and each line follows its own direction.
 import { h, icon, iconButton, toast, openSheet, pickSheet } from '../ui/dom';
 import { t, formatBytes, localDigits, getLang, arCount } from '../i18n';
-import { dirtyGuard } from '../ui/undo';
+import { dirtyGuard } from '../ui/askFirst';
 import { decodeText, decodeAs, encodeText, charsetName, canWrite, detectEol, toLf, withEol, type Charset, type Eol, type Decoded } from './textCodec';
 import type { Entry } from './files';
 import type { EditorIo } from './filesMore';

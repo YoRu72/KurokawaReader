@@ -14,8 +14,9 @@ const STUBS = {
   'tv/tmdb': `export const tmdbKey = () => '';`,
   'meta/match': `export const matchRelease = async (r) => { globalThis.__asked.push('search ' + r.title + (r.year ? ' ' + r.year : '')); return globalThis.__find(r); };`,
 };
+let viewOnly = () => undefined;
 const plugin = { name: 'stubs', setup(b) {
-  b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
+  b.onResolve({ filter: /^\.\.?\// }, (a) => { const rel = path.relative(SRC, path.resolve(a.resolveDir, a.path)).replace(/\\/g, '/').replace(/\.ts$/, ''); if (STUBS[rel] === undefined && viewOnly(rel)) STUBS[rel] = viewOnly(rel); return STUBS[rel] !== undefined ? { path: rel, namespace: 'stub' } : undefined; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
 } };
 const load = async (entry) => { const out = await esb.build({ entryPoints: [path.join(SRC, entry)], bundle: true, write: false, format: 'cjs', platform: 'node', plugins: [plugin], logLevel: 'error' }); const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
@@ -79,5 +80,22 @@ globalThis.window = { dispatchEvent: () => true, kurokawaTools: { listDir: () =>
   await D.setFile(odd.path, { match: { id: 'tt1000200', type: 'movie', name: 'Glass Harbor' } }); eq('one file on another page', (await D.filesOf('tt1000200')).length, 3);
   const vs = D.versionsOf(by('tt1000200').files); D.rememberVersion('tt1000200', vs[1]); eq('the version played last is offered first', [vs[0].name, D.preferred('tt1000200', vs).name], ['gh.2160p.HDR10.WEB-DL.mkv', 'gh.1080p.WEB-DL.mkv']);
   delete disk['/media/Films/Paper.Comets.2021.1080p.mkv']; await D.scan(); eq('a file gone is gone from the list', (await D.titles()).some((x) => x.match?.id === 'tt1000701'), false);
+  // ---- «Watch» (views/tvDisk.ts): what is on the disk is played, the next version when the best is gone, and false — so
+  // that it is streamed — when none is left; a file tapped by hand that is gone is said.
+  const VIEW = new Set(['views/tvDisk', 'tv/disk', 'tv/diskVersions', 'tv/diskName', 'tv/nfo', 'streams/score']); const said = []; globalThis.__said = said;
+  Object.assign(STUBS, { 'views/player': `export const openPlayer = async (u, n, o) => { globalThis.__said.push('play ' + u + ' ' + (o.playlist || []).length); };`, 'downloads/net': `export const existing = async (ps) => ps.map((p) => !!globalThis.__disk[p]);`, 'ui/dom': `module.exports = { toast: (x) => { globalThis.__said.push('toast ' + x); } };`, i18n: `module.exports = { t: (k) => k, localDigits: String, formatBytes: String };`,
+    'player/files': `${STUBS['player/files']} export const localFileUrl = async (p) => 'file:' + p; export const addFetchedSiblings = () => {};` }); viewOnly = (rel) => (VIEW.has(rel) || rel.startsWith('streams/') ? undefined : 'module.exports = {};');
+  const W = await load('views/tvDisk.ts'); const film = { id: 'tt1000200', type: 'movie', name: 'Glass Harbor' }; const dir = '/media/Films/Glass Harbor (2020)/'; const best = 'gh.1080p.WEB-DL.mkv', other = 'gh.2160p.HDR10.WEB-DL.mkv';
+  eq('«Watch» plays the copy on the disk', [await W.playIfHere(film), said.splice(0)], [true, [`play file:${dir}${best} 1`]]);
+  delete disk[dir + best]; eq('the best version gone: the next one, without a word', [await W.playIfHere(film), said.splice(0)], [true, [`play file:${dir}${other} 1`]]);
+  delete disk[dir + other]; delete disk[odd.path]; eq('none left: false, so it is streamed', [await W.playIfHere(film), said.splice(0)], [false, []]);
+  eq('a gone file tapped by hand is said', [await W.playDisk(film, { path: dir + other, name: other, size: 1, mtime: 1, key: 'x', title: 'x' }, []), said.splice(0)], [false, ['toast dskGone']]);
+
+  // ---- a page left while it reads, a second caller, folders chosen meanwhile, a file gone since, a very full folder
+  const n0 = globalThis.__listed.length; const a = [], b = []; const one = D.scan((s) => a.push(s.at)), two = D.scan((s) => b.push(s.at)); await one; await two; eq('two at once read the folders once, and both hear how far it is', [globalThis.__listed.slice(n0).filter((x) => x === '/media').length, a.length > 0 && b.length === a.length], [1, true]);
+  put('/more/Amber.Coast.2019.1080p.mkv'); let added = false; await D.scan(() => { if (!added) { added = true; D.addDir('/more'); } }); eq('a folder chosen while it reads is read too', (await D.titles()).some((x) => x.title === 'Amber Coast'), true);
+  const g = (await D.titles()).find((x) => x.title === 'Amber Coast'); await D.forget(g.files.map((f) => f.path)); eq('a file found gone is not offered again', (await D.titles()).some((x) => x.title === 'Amber Coast'), false);
+  const full = Array.from({ length: 9000 }, (_, i) => [`Film.${i}.2020.mkv`, `Film.${i}.2020.en.srt`]).flat().map((n) => ({ name: n, path: `/f/${n}`, dir: false, size: n.endsWith('mkv') ? G : 40, mtime: 1 }));
+  const t0 = Date.now(); const got = full.filter((x) => x.name.endsWith('.mkv')).map((x) => D.subsBeside(x, full)); eq('18,000 files in one folder: each film its own subtitle, at once', [got.every((x, i) => x.length === 1 && x[0] === `/f/Film.${i}.2020.en.srt`), Date.now() - t0 < 1500], [true, true]);
   console.log(fails ? `${fails} failed` : 'all good'); process.exit(fails ? 1 : 0);
 })();

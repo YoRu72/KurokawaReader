@@ -25,6 +25,8 @@ struct Item {
     mime: String,
     /// VTT and SRT of each subtitle.
     subs: Vec<(String, String)>,
+    /// The one on the screen.
+    shown: Option<usize>,
     parts: Vec<Url>,
     ids: HashMap<String, usize>,
 }
@@ -82,7 +84,7 @@ impl Server {
         let base = format!("{}/{}/{}", self.inner.at, self.inner.token, n);
         let given = Given { url: format!("{}/v/{}", base, safe_name(name)), subs: (0..subs.len()).map(|i| (format!("{}/s/{}.vtt", base, i), format!("{}/s/{}.srt", base, i))).collect() };
         self.inner.asked.store(false, Ordering::SeqCst);
-        *self.inner.item.lock().unwrap() = Some(Item { n, up, mime: mime.to_string(), subs, parts: Vec::new(), ids: HashMap::new() });
+        *self.inner.item.lock().unwrap() = Some(Item { n, up, mime: mime.to_string(), subs, shown: None, parts: Vec::new(), ids: HashMap::new() });
         given
     }
 
@@ -90,6 +92,13 @@ impl Server {
     pub fn is(&self, mime: &str) {
         if let Some(it) = self.inner.item.lock().unwrap().as_mut() {
             it.mime = mime.to_string();
+        }
+    }
+
+    /// The subtitle to show: a Samsung television asks for it beside the video, and shows whichever it is told.
+    pub fn shows(&self, sub: Option<usize>) {
+        if let Some(it) = self.inner.item.lock().unwrap().as_mut() {
+            it.shown = sub.filter(|i| *i < it.subs.len());
         }
     }
 
@@ -159,6 +168,9 @@ pub fn sniff(b: &[u8]) -> Option<&'static str> {
     if has(0, &[0x1a, 0x45, 0xdf, 0xa3]) {
         return Some(if b[..b.len().min(80)].windows(4).any(|w| w == b"webm") { "video/webm" } else { "video/x-matroska" });
     }
+    if has(4, b"ftypM4A") || has(4, b"ftypM4B") {
+        return Some("audio/mp4");
+    }
     if has(4, b"ftyp") || has(4, b"moov") || has(4, b"styp") {
         return Some("video/mp4");
     }
@@ -170,6 +182,22 @@ pub fn sniff(b: &[u8]) -> Option<&'static str> {
     }
     if has(0, &[0, 0, 1, 0xba]) || (has(0, &[0x47]) && has(188, &[0x47])) || (has(4, &[0x47]) && has(196, &[0x47])) {
         return Some("video/mpeg");
+    }
+    // (A song opened while something is cast goes there too.)
+    if has(0, b"ID3") || (b.len() > 2 && b[0] == 0xff && b[1] & 0xe6 == 0xe2) {
+        return Some("audio/mpeg");
+    }
+    if b.len() > 2 && b[0] == 0xff && b[1] & 0xf6 == 0xf0 {
+        return Some("audio/aac");
+    }
+    if has(0, b"fLaC") {
+        return Some("audio/flac");
+    }
+    if has(0, b"RIFF") && has(8, b"WAVE") {
+        return Some("audio/wav");
+    }
+    if has(0, b"OggS") {
+        return Some(if b[..b.len().min(80)].windows(6).any(|w| w == b"theora") { "video/ogg" } else { "audio/ogg" });
     }
     has(0, b"FLV").then_some("video/x-flv")
 }
@@ -185,10 +213,23 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |x, (p, q)| x | (p ^ q)) == 0
 }
 
-const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
+/// Only the page a Chromecast plays in may read an answer from a page (it asks so when a subtitle goes along): Google's
+/// receiver, served from gstatic.com. A DLNA television is not a page and needs none.
+fn cors(h: &[(String, String)]) -> String {
+    match header(h, "origin").filter(|o| receiver(o)) {
+        Some(o) => format!("Access-Control-Allow-Origin: {}\r\nVary: Origin\r\nAccess-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n", o),
+        None => String::new(),
+    }
+}
+pub(super) fn receiver(origin: &str) -> bool {
+    match origin.strip_prefix("https://") {
+        Some(host) => host == "gstatic.com" || (host.ends_with(".gstatic.com") && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')),
+        None => false,
+    }
+}
 
 fn short(s: &mut TcpStream, status: &str, more: &str, body: &[u8], head: bool) -> io::Result<()> {
-    let h = format!("HTTP/1.1 {}\r\nContent-Length: {}\r\n{}{}Connection: close\r\n\r\n", status, body.len(), CORS, more);
+    let h = format!("HTTP/1.1 {}\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", status, body.len(), more);
     s.write_all(h.as_bytes())?;
     if !head {
         s.write_all(body)?;
@@ -220,13 +261,17 @@ fn answer(i: &Inner, mut s: TcpStream, _from: SocketAddr) -> io::Result<()> {
     let is_head = method == "HEAD";
     match method.as_str() {
         "GET" | "HEAD" => {}
-        "OPTIONS" => return short(&mut s, "204 No Content", "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Max-Age: 600\r\n", b"", false),
+        "OPTIONS" => {
+            let c = cors(&h);
+            let more = if c.is_empty() { c } else { c + "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Max-Age: 600\r\n" };
+            return short(&mut s, "204 No Content", &more, b"", false);
+        }
         _ => return short(&mut s, "405 Method Not Allowed", "", b"", false),
     }
     let (want, caption) = {
         let g = i.item.lock().unwrap();
         let it = g.as_ref().filter(|it| it.n.to_string() == p[2]);
-        let caption = it.filter(|it| !it.subs.is_empty()).map(|it| format!("{}/{}/{}/s/0.srt", i.at, i.token, it.n));
+        let caption = it.and_then(|it| it.shown.map(|k| format!("{}/{}/{}/s/{}.srt", i.at, i.token, it.n, k)));
         let w = it.and_then(|it| match p[3] {
             "v" => Some(Want::Media(it.up.clone(), it.mime.clone())),
             "u" => it.parts.get(p[4].parse::<usize>().ok()?).cloned().map(Want::Part),
@@ -245,10 +290,10 @@ fn answer(i: &Inner, mut s: TcpStream, _from: SocketAddr) -> io::Result<()> {
     };
     match want {
         None => short(&mut s, "404 Not Found", "", b"", is_head),
-        Some(Want::Text(t, mime)) => short(&mut s, "200 OK", &format!("Content-Type: {}; charset=utf-8\r\nCache-Control: no-store\r\n", mime), t.as_bytes(), is_head),
+        Some(Want::Text(t, mime)) => short(&mut s, "200 OK", &format!("Content-Type: {}; charset=utf-8\r\nCache-Control: no-store\r\n{}", mime, cors(&h)), t.as_bytes(), is_head),
         Some(Want::Media(u, mime)) => {
             i.asked.store(true, Ordering::SeqCst);
-            // (Samsung asks for the subtitle's address beside the video.)
+            // (Samsung asks for the subtitle's address beside the video; none is named when none is shown.)
             let cap = if header(&h, "getCaptionInfo.sec").is_some() { caption.map(|c| format!("CaptionInfo.sec: {}\r\n", c)).unwrap_or_default() } else { String::new() };
             pass(i, &mut s, &u, Some(&mime), &h, is_head, &cap)
         }
@@ -282,7 +327,7 @@ fn pass(i: &Inner, s: &mut TcpStream, up: &Url, mime: Option<&str>, h: &[(String
     let list = ok && (ty.to_ascii_lowercase().contains("mpegurl") || (mime == Some(HLS) && !ty.starts_with("video/")));
     if list {
         if is_head {
-            return write_all(i, s, format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\n{}Cache-Control: no-store\r\nConnection: close\r\n\r\n", HLS, CORS).as_bytes());
+            return write_all(i, s, format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\n{}Cache-Control: no-store\r\nConnection: close\r\n\r\n", HLS, cors(h)).as_bytes());
         }
         let mut b = [0u8; 16384];
         loop {
@@ -295,7 +340,7 @@ fn pass(i: &Inner, s: &mut TcpStream, up: &Url, mime: Option<&str>, h: &[(String
             }
         }
         let body = rewrite(i, up, &String::from_utf8_lossy(&got));
-        return short(s, "200 OK", &format!("Content-Type: {}\r\nCache-Control: no-store\r\n", HLS), body.as_bytes(), false);
+        return short(s, "200 OK", &format!("Content-Type: {}\r\nCache-Control: no-store\r\n{}", HLS, cors(h)), body.as_bytes(), false);
     }
     let mut o = format!("HTTP/1.1 {}\r\n", if status.is_empty() { "502 Bad Gateway" } else { &status });
     for k in ["Content-Length", "Content-Range", "Accept-Ranges", "Transfer-Encoding", "Last-Modified"] {
@@ -314,7 +359,7 @@ fn pass(i: &Inner, s: &mut TcpStream, up: &Url, mime: Option<&str>, h: &[(String
         let mode = header(h, "transferMode.dlna.org").filter(|m| ["Streaming", "Interactive", "Background"].contains(m)).unwrap_or("Streaming");
         o.push_str(&format!("transferMode.dlna.org: {}\r\ncontentFeatures.dlna.org: {}\r\n{}", mode, FEATURES, more));
     }
-    o.push_str(CORS);
+    o.push_str(&cors(h));
     o.push_str("Connection: close\r\n\r\n");
     write_all(i, s, o.as_bytes())?;
     if is_head {
@@ -469,17 +514,31 @@ mod tests {
         let port = relay();
         let s = Server::open(Ipv4Addr::LOCALHOST, "0123456789abcdef".into()).unwrap();
         let up = |p: &str| Url::parse(&format!("http://127.0.0.1:{}{}", port, p)).unwrap();
-        let g = s.offer(1, up("/r/t/v/f"), "حلقة 1.mkv", "video/x-matroska", vec![("WEBVTT\n".into(), "1\n".into())]);
+        let g = s.offer(1, up("/r/t/v/f"), "حلقة 1.mkv", "video/x-matroska", vec![("WEBVTT\n".into(), "1\n".into()), ("WEBVTT\n".into(), "2\n".into())]);
         assert!(!s.asked());
         let (h, b) = get(&g.url, "");
         assert!(h.starts_with("HTTP/1.1 200") && h.contains("Content-Type: video/x-matroska\r\n") && h.contains("transferMode.dlna.org: Streaming"), "{}", h);
         assert_eq!(b, "0123456789");
         assert!(s.asked());
         let (h, b) = get(&g.url, "Range: bytes=2-4\r\ngetCaptionInfo.sec: 1\r\n");
-        assert!(h.starts_with("HTTP/1.1 206") && h.contains("Content-Range: bytes 2-4/10") && h.contains("CaptionInfo.sec: http://127.0.0.1:"), "{}", h);
+        assert!(h.starts_with("HTTP/1.1 206") && h.contains("Content-Range: bytes 2-4/10"), "{}", h);
         assert_eq!(b, "234");
+        // Samsung's question is answered with the subtitle shown, not the first of the list; with none when it is off.
+        assert!(!h.contains("CaptionInfo.sec"), "{}", h);
+        let caption = |sub| {
+            s.shows(sub);
+            let (h, _) = get(&g.url, "Range: bytes=2-4\r\ngetCaptionInfo.sec: 1\r\n");
+            head_lines(&h).into_iter().find(|x| x.0 == "CaptionInfo.sec").map(|x| x.1)
+        };
+        assert_eq!(caption(Some(1)), Some(g.subs[1].1.clone()));
+        assert_eq!(caption(None), None);
         assert_eq!(get(&g.subs[0].0, "").1, "WEBVTT\n");
         assert!(get(&g.subs[0].1, "").0.contains("application/x-subrip"));
+        // A web page that has the address is let read it by its own name; one that guesses learns nothing.
+        assert!(!get(&g.url, "").0.contains("Access-Control"));
+        let (h, _) = get(&g.url, "Origin: https://www.gstatic.com\r\n");
+        assert!(h.contains("Access-Control-Allow-Origin: https://www.gstatic.com\r\n") && !h.contains("Allow-Origin: *"), "{}", h);
+        assert!(!get(&g.url.replace("0123456789abcdef", "0123456789abcdee"), "Origin: https://x.example\r\n").0.contains("Access-Control"));
         // A wrong word, another number, a part never named, a path into the loopback server.
         assert!(get(&g.url.replace("0123456789abcdef", "0123456789abcdee"), "").0.starts_with("HTTP/1.1 403"));
         assert!(get(&g.url.replace("/1/v/", "/2/v/"), "").0.starts_with("HTTP/1.1 404"));
@@ -517,6 +576,9 @@ mod tests {
         ts[0] = 0x47;
         ts[188] = 0x47;
         assert_eq!(sniff(&ts), Some("video/mpeg"));
+        for (b, w) in [(&b"ID3\x04"[..], "audio/mpeg"), (&[0xff, 0xfb, 0x90, 0][..], "audio/mpeg"), (&[0xff, 0xf1, 0x50, 0][..], "audio/aac"), (b"fLaC\0", "audio/flac"), (b"RIFF\0\0\0\0WAVEfmt ", "audio/wav"), (b"RIFF\0\0\0\0AVI LIST", "video/x-msvideo"), (b"OggS\0\x02..OpusHead", "audio/ogg"), (b"\0\0\0\x20ftypM4A ", "audio/mp4")] {
+            assert_eq!(sniff(b), Some(w));
+        }
         assert_eq!(sniff(b""), None);
         let port = relay();
         let at = |p: &str| Url::parse(&format!("http://127.0.0.1:{}{}", port, p)).unwrap();

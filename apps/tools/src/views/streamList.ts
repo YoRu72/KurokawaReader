@@ -8,7 +8,7 @@
 // the rows (kept); and, when this title was part watched, «Resume from 12:34» on top, playing the stream used last.
 // A row already among the downloads says so (queued, downloading 42 %, downloaded — kept up as the engine changes);
 // tapping a downloaded one plays the file from the disk (src/streams/localFirst.ts, Harbor's stremio-layout.tsx).
-import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton, fadeEdges } from '../ui/dom';
+import { h, icon, iconButton, toast, openSheet, onLongPress, pickButton } from '../ui/dom';
 import { menuCards } from './menuCards';
 import { t, localDigits, formatBytes } from '../i18n';
 import { fmtTime } from '../player/source';
@@ -25,6 +25,8 @@ import { streamDl, completedFor } from '../streams/localFirst';
 import { rankBest, bluRayPick, streamText, traitsOf, isCinemaCopy, runtimeMinutes, type Tier, type Source } from '../streams/score';
 import { isBluRay, bluRayFirst, bdOnly, setBdOnly } from '../streams/bluray';
 import { bdChip, bdEmpty } from './bdChip';
+import { netFail } from '../ui/pagedGrid';
+import { sourceReason } from '../streams/sourceReason';
 import { byMode } from '../streams/mode';
 import { pickPrefs, bluRayFirstSetting } from '../streams/pick';
 import { matchesFilter, type StreamFilter } from '../streams/customFilters';
@@ -60,7 +62,7 @@ export function streamGroup(g: { id: string; name: string; state: Group['state']
   const site = g.state === 'failed' && g.onSite ? g.site : undefined;
   const bits = [h('b', { dir: 'auto' }, g.name),
     g.state === 'loading' ? h('span', { class: 'spinner tiny', 'aria-label': t('loading') }) : site ? h('button', { type: 'button', class: 'btn text small stream-site', title: t('subsWhyCheck', { name: g.name }), onclick: () => void import('../subs/common').then((m) => m.siteCheck(site, g.name)).then(g.onSite) }, icon('shield'), t('subsOpenSite'))
-      : g.state === 'failed' ? h('small', { class: 'stream-group-error', dir: 'auto' }, g.error ?? '') : h('small', { class: 'src' }, localDigits(g.count))];
+      : g.state === 'failed' ? h('small', { class: 'stream-group-error' }, h('bdi', null, g.error ?? '')) : h('small', { class: 'src' }, localDigits(g.count))];
   // (Folding: the head a button — its chevron, the rows hidden while shut.)
   const head = g.onFold && !site ? h('button', { type: 'button', class: 'stream-group-head fold', 'aria-expanded': String(!g.folded), onclick: g.onFold }, icon('chevronDown'), ...bits) : h('div', { class: 'stream-group-head' }, ...bits);
   const body = g.folded ? [] : g.state === 'loading' && !g.rows.length ? [h('div', { class: 'stream-skel', 'aria-hidden': 'true' }), h('div', { class: 'stream-skel', 'aria-hidden': 'true' })] : g.rows;
@@ -82,6 +84,19 @@ function confirmation(tg: { year?: number }, src: Source): string {
   return [tg.year ? localDigits(tg.year) : '', what].filter(Boolean).join(' · ');
 }
 const userFilters = (): StreamFilter[] => { const v = getSettings().streamFilterList; return Array.isArray(v) ? v.filter((x) => x && typeof x.id === 'string' && x.name) : []; };
+/** The one line over a list of releases: `lead` at its start, then the search by another name and the choices, each
+ *  unfolding under it at a tap — so that the first releases are in sight at once. A computer has the room: all of it
+ *  open there, no buttons. `on` marks the choices' button while one of them holds something back. */
+export function sourceLine(lead: HTMLElement, name: HTMLElement | null, filters: HTMLElement, ...tail: HTMLElement[]): { els: HTMLElement[]; on: (v: boolean) => void; openName: () => void } {
+  const pc = document.documentElement.classList.contains('pc'); const set = new Map<HTMLElement, (open: boolean) => void>();
+  const fold = (ic: string, label: string, cls: string, el: HTMLElement | null) => {
+    if (pc || !el) return null; const b = iconButton(ic, label, () => set.get(el)!(!!el.hidden)); b.classList.add(cls);
+    set.set(el, (open) => { el.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) { for (const [x, f] of set) if (x !== el) f(false); if (el === name) el.querySelector('input')?.focus(); } });
+    el.hidden = true; b.setAttribute('aria-expanded', 'false'); return b;
+  };
+  const find = fold('search', t('searchByName'), 'src-name-btn', name); const flt = fold('filter', t('filters'), 'src-filter-btn', filters);
+  return { els: [h('div', { class: 'src-line' }, lead, find, flt, ...tail), ...(name ? [name] : []), filters], on: (v) => { flt?.classList.toggle('on', v); }, openName: () => { if (name) set.get(name)?.(true); } };
+}
 export function streamListSheet(o: StreamListOpts): StreamList {
   const sh = openSheet(o.title, t('close')); sh.el.classList.add('stream-sheet-list');
   const list = h('div', { class: 'torrent-list stream-list', role: 'list' });
@@ -98,8 +113,10 @@ export function streamListSheet(o: StreamListOpts): StreamList {
   const filters = h('div', { class: 'stream-filters', role: 'toolbar', 'aria-label': t('streamFilters') }, bdChips, userChips, srcChips, qualChips, sizeChips, langChips);
   // (Played from where it was left: the stream used last, the player taking it from there.)
   const resume = o.last && o.resume && o.resume > 5 ? h('button', { type: 'button', class: 'stream-resume', onclick: () => { sh.close(); o.onPlay(o.last!.item); } }, icon('play'), h('span', { class: 'grow' }, t('streamResumeFrom', { time: fmtTime(o.resume) })), o.last.pct ? h('small', { class: 'src' }, `${localDigits(o.last.pct)}%`) : null) : null;
-  sh.body.append(...(resume ? [resume] : []), ...(o.head ?? []), h('div', { class: 'stream-tools' }, filters, sortBtn, refresh), note, fellNote, list);
-  if (!document.documentElement.classList.contains('pc')) fadeEdges(filters);
+  // (A phone: the order, the search by name, the choices, refresh, on one line; a computer has its row of chips.)
+  const pc = document.documentElement.classList.contains('pc'); filters.classList.add('src-panel');
+  const line = pc ? null : sourceLine(h('div', { class: 'grow' }, sortBtn), o.head?.length ? h('div', { class: 'src-panel src-name' }, ...o.head) : null, filters, refresh);
+  sh.body.append(...(resume ? [resume] : []), ...(line ? line.els : [...(o.head ?? []), h('div', { class: 'stream-tools' }, filters, sortBtn, refresh)]), note, fellNote, list);
   let session: Session | null = null; let off: (() => void) | null = null; let only = ''; let qual = 0; let size = ''; let lang = ''; let bd = bdOnly('streams'); let allPacks = false; const extra: Group[] = [];
   const fold = folded();
   // (The player's audio languages, for the recommended row's language points.)
@@ -204,6 +221,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     // (Blu-ray: one chip with how many of what the other filters show are Blu-ray releases; kept for the stream list.)
     const isBd = (s: StreamItem) => isBluRay(streamText(s));
     const fits = (s: StreamItem) => fitsBut(s) && (!bd || isBd(s));
+    line?.on(!!only || !!qual || !!size || !!lang || bd || !!uf);
     fellNote.textContent = ufFell ? t('streamFilterNone', { name: uf!.name }) : '';
     // (What hangs on the services' cache answers besides the badges: a «cached only» filter, the Recommended row.)
     cacheView = !!uf?.cachedOnly;
@@ -235,7 +253,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     }
     els.push(...shown.map((g) => {
       const items = order(g.items.filter(fits));
-      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.error, site: g.site, onSite: () => void load(true), count: items.length, rows: g.state === 'loading' ? [] : items.map((x) => row(x)), folded: fold.has(g.id),
+      return streamGroup({ id: g.id, name: name(g), state: g.state, error: g.state === 'failed' ? sourceReason(g.error, name(g)) : g.error, site: g.site, onSite: () => void load(true), count: items.length, rows: g.state === 'loading' ? [] : items.map((x) => row(x)), folded: fold.has(g.id),
         onFold: () => { if (fold.has(g.id)) fold.delete(g.id); else fold.add(g.id); setFolded(fold); draw(); } });
     }));
     const anyItems = groups.some((g) => g.items.length); const loading = !!session?.loading;
@@ -244,7 +262,10 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     if (!anyItems && !loading) {
       const why = session?.empty === 'none' ? t('streamNoSources') : session?.empty === 'incompatible' ? t('streamNoCompatible') : groups.length && groups.every((g) => g.state === 'failed') ? t('streamAllFailed') : t('noResults');
       els.push(h('p', { class: 'empty small' }, why));
+      // (Every source failed: «Try again» in words, in place of the small round one.)
+      if (why === t('streamAllFailed')) els.push(h('button', { type: 'button', class: 'btn tonal stream-again', onclick: () => void load(true) }, icon('refresh'), t('retry')));
     }
+    refresh.hidden = els.some((e) => e.classList.contains('stream-again'));
     list.replaceChildren(...els); drawn = session?.version ?? -1;
   };
   let drawn = -1; let cacheView = false; let redraw: ReturnType<typeof setTimeout> | undefined; let closed = false;
@@ -262,7 +283,7 @@ export function streamListSheet(o: StreamListOpts): StreamList {
     off?.(); off = null; drawn = -1; list.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'spinner' })));
     // (Closed while the search was being found: nothing listens to it.)
     try { session = await gather(o.target, { fresh }); if (closed) return; off = session.subscribe(() => update()); }
-    catch (e) { list.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); }
+    catch (e) { if (!closed) list.replaceChildren(netFail(e, () => void load(true))); }
   }
   void load(false);
   const obs = new MutationObserver(() => { if (!sh.el.isConnected) { closed = true; clearTimeout(redraw); off?.(); off = null; offEng(); obs.disconnect(); } }); obs.observe(document.body, { childList: true });

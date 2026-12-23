@@ -9,11 +9,11 @@ import { addJobs, planOf } from '../../manga/jobs';
 import { langMatch, langTag } from '../../manga/lang';
 import { groupKey, type Choice } from '../../manga/releases';
 import type { ChapterRow, Lang, Work } from '../../manga/types';
-import { versionTags, type VerTag } from '../../manga/verTags';
 import { preferUncensored, prefersUncensored } from '../../manga/workStore';
 import { ranked, uploadsOf, type LangSpan, type Mirrors, type Spot, type Taste, type Upload } from '../../manga/workRows';
 import { partHead } from './partUi';
 import { bdiLang, face, iso, nPages, num, openBook, spanText, switchRow, type Key } from './workUi';
+import { tagRow, tagsOf } from './verTagRow';
 
 export interface PanelNow {
   work: Work; title: string; table: ChapterTable; mirrors: Mirrors; sources: ReadonlyMap<string, FeedSource>; taste: Taste;
@@ -29,7 +29,6 @@ export interface PanelDo {
   /** The whole of it: how many and how big is asked first. */ all: (row: ChapterRow) => void;
 }
 
-const TAG: Record<VerTag, Key> = { uncensored: 'mwTagUncensored', censored: 'mwTagCensored', colour: 'mwColour', 'fan-colour': 'mwEdFan', official: 'mwOfficial', fan: 'mwTagFan', digital: 'mwTagDigital', volume: 'mwTagVolume', raw: 'mwTagRaw', other: 'mwEdOther', machine: 'clsMT', paid: 'mwMaybePaid' };
 /** (Each piece in its own direction: a date after an English name stays whole in Arabic.) */
 const lines = (...x: (string | false | null | undefined)[]): string => x.filter(Boolean).map((s) => iso(s as string)).join(' · ');
 export class ReleasePanel {
@@ -63,24 +62,23 @@ export class ReleasePanel {
       h('div', { class: 'mw-sws' },
         this.inline ? '' : switchRow(t('mwBest'), t('mwBestNote'), now.auto, (on) => { this.o.setAuto(on); this.draw(); }),
         // (Only while 18+ is on, and only where there is one of each.)
-        this.uploads.some((u) => this.tags(u).includes('uncensored')) && this.uploads.some((u) => !this.tags(u).includes('uncensored')) ? switchRow(t('mwUncensoredFirst'), t('mwUncensoredNote'), prefersUncensored(), (on) => { preferUncensored(on); this.up = this.from = ''; this.o.sorted(); this.draw(); }) : '',
+        this.uploads.some((u) => tagsOf(u).includes('uncensored')) && this.uploads.some((u) => !tagsOf(u).includes('uncensored')) ? switchRow(t('mwUncensoredFirst'), t('mwUncensoredNote'), prefersUncensored(), (on) => { preferUncensored(on); this.up = this.from = ''; this.o.sorted(); this.draw(); }) : '',
         several && !this.inline ? switchRow(t('mwGroupAlways'), chosen!.upload.groups.join(' + '), always, (on) => { this.o.setGroup(chosen!.upload, on); this.draw(); }) : ''),
       this.inline ? '' : this.download(row, now, chosen));
     this.el.scrollTop = y; if (had) this.el.querySelector<HTMLElement>(`[data-at="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
     if (!this.inline) { const access = chosen?.upload.access ?? 'open'; this.foot.replaceChildren(h('button', { type: 'button', class: 'btn primary mw-go', disabled: !chosen, onclick: () => this.read() }, access === 'external' ? icon('external') : access === 'locked' ? icon('lock') : openBook(), access === 'external' ? t('mwOutsideRead') : t('mwRead'))); }
   }
 
-  private tags(u: Upload, beside = false): VerTag[] { return versionTags({ edition: u.edition, marks: u.marks, groups: u.groups, open: u.access === 'open', ...(u.title ? { title: u.title } : {}) }, { beside }); }
   private card(u: Upload, now: PanelNow, names: (id: string) => { name: string; icon?: string }, again: (f: () => void) => () => void): HTMLElement {
     const on = u.key === this.up, one = u.spots.length === 1, first = names(u.spots[0].sourceId); const lead = u.groups.length ? u.groups.join(' + ') : one ? first.name : t('mwNoGroup');
     const last = now.taste.before, wasLast = !!last?.lang && langMatch(last.lang, u.lang) === 2 && last.groups.length > 0 && groupKey(last.groups) === groupKey(u.groups);
     const size = !one && u.pages ? (u.same ? t('mwSame', { n: num(u.pages), m: num(u.spots.length) }) : lines(t('mwSameNo', { m: num(u.spots.length) }), nPages(u.pages))) : !one ? t('mwSameNo', { m: num(u.spots.length) }) : lines(u.groups.length ? first.name : null, u.pages ? nPages(u.pages) : null);
     const sub = lines(size, u.at ? formatDateShort(u.at) : null, u.parts > 1 ? t('mwPartsOf', { n: num(u.parts) }) : null, u.access === 'locked' ? t('mwLocked') : u.access === 'external' ? t('mwOutsideRead') : null);
-    const tags = this.tags(u, this.uploads.some((x) => x !== u && this.tags(x).includes('official')));
+    const tags = tagsOf(u, this.uploads);
     const badge = (s: string, cls = ''): HTMLElement => h('span', { class: `mw-badge ${cls}` }, s); const pick = (id: string) => again(() => { this.up = u.key; this.from = id; });
     const dot = (is: boolean): HTMLElement => h('i', { class: 'mw-radio', 'aria-hidden': 'true' }, is ? icon('check') : '');
     const head = h('button', { type: 'button', class: 'mw-up-head', 'data-at': `u${u.key}`, ...(one ? { role: 'radio', 'aria-checked': String(on) } : { 'aria-expanded': String(on) }), onclick: pick(u.spots[0].sourceId) },
-      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tags.length ? h('span', { class: 'rel-tags' }, ...tags.map((x) => h('span', { class: `rel-tag ${x === 'official' ? 'good' : ''}` }, t(TAG[x])))) : null), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
+      one ? face(first) : null, h('span', { class: 'grow mw-two' }, h('span', { class: 'mw-up-name' }, h('b', { dir: 'auto' }, lead), wasLast && this.uploads.length > 1 ? badge(t('mwLastUsed')) : null, u.version && u.version > 1 ? badge(`v${num(u.version)}`) : null, tagRow(tags)), sub ? h('small', null, sub) : null), one ? dot(on) : on ? null : icon('chevronDown'));
     const look = u.access === 'open' ? iconButton('images', t('pkOpenOf', { x: iso(lead) }), () => this.o.peek(this.row!, (on && u.spots.find((s) => s.sourceId === this.from)) || u.spots[0], u, this.uploads)) : null; if (look) look.dataset.at = `p${u.key}`;
     const card = h('div', { class: `mw-up ${on ? 'on' : ''}` }, h('div', { class: 'mw-up-top' }, head, look)); if (one || !on) return card;
     card.append(h('div', { class: 'mw-spots', role: 'radiogroup', 'aria-label': lead }, ...u.spots.map((s) => { const n = names(s.sourceId), sp = this.inline ? undefined : now.span(s.sourceId, u.lang), is = this.from ? s.sourceId === this.from : s === u.spots[0];

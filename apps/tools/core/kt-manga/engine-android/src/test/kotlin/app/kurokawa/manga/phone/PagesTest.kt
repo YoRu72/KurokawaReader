@@ -15,19 +15,26 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** Which extensions have a web page of their own, seen in the files a phone gets. */
+/** Which extensions would let a site's check run in a web page of their own, seen in the files a phone gets. */
 class PagesTest {
     class Asks { fun name(): String = WebView.agent(this) }
     class Makes { fun page(): Any = Factory().run { WebView(this) } }
     class Factory
-    class Own : WebView("")
+    class Tells { fun said() = "Solve the Captcha in WebView" }
+    class Passes { fun page(): Any = Factory().run { WebView(this) }; fun cookie() = "__guard_trust=" }
+    class Own : WebView("") { fun lets(host: String) = host == "Challenges.Cloudflare.com" }
 
-    @Test fun `a page of its own is seen and asking for the browser's name is none`() {
+    @Test fun `a page of its own is welcome where no check for people would run in it`() {
         assertEquals(null, of(Asks::class.java))
-        assertEquals(Why.NEEDS_BROWSER, of(Makes::class.java))
-        assertEquals(Why.NEEDS_BROWSER, of(Own::class.java))
-        // (Also when it is in the second of its files.)
-        assertEquals(Why.NEEDS_BROWSER, Pages.reasonAgainst(apk(dex(Asks::class.java), dex(Makes::class.java))))
+        assertEquals(null, of(Makes::class.java))
+        // (It says so to its reader, and has no page the check could be passed in.)
+        assertEquals(null, of(Tells::class.java))
+        assertEquals(Why.OWN_SOLVER, of(Passes::class.java))
+        assertEquals(Why.OWN_SOLVER, of(Own::class.java))
+        // (Also when one is in the second of its files, or beside its code.)
+        assertEquals(Why.OWN_SOLVER, Pages.reasonAgainst(apk(dex(Tells::class.java), dex(Makes::class.java))))
+        assertEquals(Why.OWN_SOLVER, Pages.reasonAgainst(apk(dex(Makes::class.java), beside = mapOf("assets/page.js" to "if (window._cf_chl_opt) wait()", "res/a.txt" to ""))))
+        assertEquals(null, Pages.reasonAgainst(apk(dex(Makes::class.java), beside = mapOf("res/a.txt" to "captcha", "META-INF/b" to "captcha"))))
     }
 
     private fun of(c: Class<*>) = Pages.reasonAgainst(apk(dex(c)))
@@ -39,7 +46,7 @@ class PagesTest {
         return out
     }
 
-    private fun apk(vararg dex: ByteArray) = Archive(ByteArrayOutputStream().also { b ->
-        ZipOutputStream(b).use { z -> dex.forEachIndexed { i, d -> z.putNextEntry(ZipEntry("classes${if (i == 0) "" else i + 1}.dex")); z.write(d); z.closeEntry() } }
+    private fun apk(vararg dex: ByteArray, beside: Map<String, String> = emptyMap()) = Archive(ByteArrayOutputStream().also { b ->
+        ZipOutputStream(b).use { z -> dex.forEachIndexed { i, d -> z.putNextEntry(ZipEntry("classes${if (i == 0) "" else i + 1}.dex")); z.write(d); z.closeEntry() }; for ((n, t) in beside) { z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
     }.toByteArray())
 }

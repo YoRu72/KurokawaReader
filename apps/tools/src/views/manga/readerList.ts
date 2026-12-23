@@ -6,7 +6,9 @@ import { langMatch, langTag } from '../../manga/lang';
 import type { Face } from '../../manga/readTable';
 import type { Choice } from '../../manga/releases';
 import type { ChapterRow, Lang } from '../../manga/types';
+import type { Spot, Upload } from '../../manga/workRows';
 import { bdiLang, btn, chapterHead, chapterName, face, glyph, groupsLine, iso, langName, lines, nPages, num } from './readerUi';
+import { tagRow, tagsOf } from './verTagRow';
 
 export interface ListHost {
   rows(): readonly ChapterRow[]; volumes(): readonly ChapterRow[]; faces: ReadonlyMap<string, Face>;
@@ -62,26 +64,36 @@ export class ChapterList {
 }
 
 /* ---------- the releases of a chapter ---------- */
-export interface WaysHost { faces: ReadonlyMap<string, Face>; /** Every way to read it, by language. */ ways(): { lang: Lang; ways: Choice[] }[]; now(): { way: Choice; sourceId?: string; lang: Lang } | null; pick(c: Choice, sourceId: string): void; peek(c: Choice, sourceId: string): void; again?: () => void; asking(): boolean }
-const same = (a: Choice, b: Choice): boolean => a.releases[0]?.id === b.releases[0]?.id;
+export interface WaysHost { faces: ReadonlyMap<string, Face>; /** Every upload of it, by language, each once with all the extensions that have it. */ ways(): { lang: Lang; ways: Upload[] }[]; /** `file`: read from the device. */ now(): { way: Choice; sourceId?: string; lang: Lang; file?: boolean } | null; pick(c: Choice, sourceId: string): void; peek(c: Choice, sourceId: string): void; asking(): boolean }
+/** Of the same upload: they have a place in common. */
+export const sameWay = (a: Choice, b: Choice): boolean => a.releases.some((r) => r.places.some((p) => b.releases.some((x) => x.places.some((q) => q.sourceId === p.sourceId && q.url === p.url))));
 export class WaysList {
-  readonly el = h('div', { class: 'mr-ways' }); private lang: Lang | null = null; private sig = '';
+  readonly el = h('div', { class: 'mr-ways' }); private lang: Lang | null = null; private sig = ''; private opened = new Map<string, boolean>();
   constructor(private o: WaysHost) {}
   draw(): void {
     const all = this.o.ways(), now = this.o.now(); if (!this.lang || !all.some((x) => x.lang === this.lang)) this.lang = all.find((x) => now && langMatch(x.lang, now.lang) > 0)?.lang ?? all[0]?.lang ?? null;
-    const list = all.find((x) => x.lang === this.lang)?.ways ?? []; const sig = JSON.stringify([this.lang, all.map((x) => [x.lang, x.ways.length]), list.map((c) => c.releases.map((r) => [r.id, r.places.length])), now && [now.way.releases[0]?.id, now.sourceId], this.o.faces.size, this.o.asking()]); if (sig === this.sig) return; this.sig = sig;
+    const list = all.find((x) => x.lang === this.lang)?.ways ?? [], many = (l: readonly Upload[]): number => l.reduce((n, u) => n + u.spots.length, 0);
+    const sig = JSON.stringify([this.lang, all.map((x) => [x.lang, many(x.ways)]), list.map((u) => [u.key, u.pages, u.at, u.access, this.opened.get(u.key), tagsOf(u, list), u.spots.map((s) => [s.sourceId, this.o.faces.has(s.sourceId)])]), now && [now.way.releases[0]?.id, now.sourceId, now.file], this.o.asking()]); if (sig === this.sig) return; this.sig = sig;
+    const had = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.mr-ways [data-at]')?.dataset.at;
     this.el.replaceChildren(
-      all.length > 1 ? h('div', { class: 'mr-langs', role: 'group', 'aria-label': t('mrLangs') }, ...all.map((x) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(x.lang === this.lang), onclick: () => { this.lang = x.lang; this.draw(); } }, bdiLang(x.lang), h('small', null, num(x.ways.length))))) : '',
-      ...list.map((c) => this.card(c, now)), !list.length ? h('p', { class: 'mr-note' }, t(this.o.asking() ? 'mrAsking' : 'mrNoWays')) : this.o.asking() ? h('p', { class: 'mr-note mr-asks' }, h('i', { class: 'mr-spin' }), t('mrAsking')) : '');
+      all.length > 1 ? h('div', { class: 'mr-langs', role: 'group', 'aria-label': t('mrLangs') }, ...all.map((x) => h('button', { type: 'button', class: 'chip', 'data-at': `l${x.lang}`, 'aria-pressed': String(x.lang === this.lang), onclick: () => { this.lang = x.lang; this.draw(); } }, bdiLang(x.lang), h('small', null, num(many(x.ways)))))) : '',
+      ...list.map((u) => this.card(u, now, list)), !list.length ? h('p', { class: 'mr-note' }, t(this.o.asking() ? 'mrAsking' : 'mrNoWays')) : this.o.asking() ? h('p', { class: 'mr-note mr-asks' }, h('i', { class: 'mr-spin' }), t('mrAsking')) : '');
+    if (had) this.el.querySelector<HTMLElement>(`[data-at="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
   }
-  private card(c: Choice, now: ReturnType<WaysHost['now']>): HTMLElement {
-    const on = !!now && same(c, now.way), places = [...new Map(c.releases[0].places.map((p) => [p.sourceId, p])).values()], first = this.o.faces.get(places[0]?.sourceId ?? ''); const at = Math.max(0, ...c.releases.map((r) => r.at ?? 0));
-    const who = c.groups.length ? c.groups.map(iso).join(' + ') : first?.name ?? places[0]?.sourceId ?? '';
-    const sub = lines(groupsLine(c.groups, first?.name) && places.length === 1 && first ? iso(first.name) : null, c.pages ? nPages(c.pages) : null, c.releases.length > 1 ? t('mrParts', { n: num(c.releases.length) }) : null, c.edition !== 'main' ? t('mrEdition') : null, at ? formatDateShort(at) : null, c.access === 'locked' ? t('mrLocked') : c.access === 'external' ? t('mrOutside') : null);
+  /** One upload. In one extension: a tap reads it from there. In several: the extensions under it, each to be picked; open
+   *  for the one that is read. */
+  private card(u: Upload, now: ReturnType<WaysHost['now']>, list: readonly Upload[]): HTMLElement {
+    const on = !!now && u.spots.some((s) => sameWay(s.choice, now.way)), one = u.spots.length === 1, face1 = (s: Spot): Face => this.o.faces.get(s.sourceId) ?? { id: s.sourceId, name: s.sourceId }, first = face1(u.spots[0]), open = !one && (this.opened.get(u.key) ?? (on || list.length === 1));
+    const who = u.groups.length ? u.groups.map(iso).join(' + ') : one ? first.name : t('mwNoGroup'), m = num(u.spots.length);
+    const where = one ? lines(groupsLine(u.groups, first.name) ? iso(first.name) : null, u.pages ? nPages(u.pages) : null) : u.same && u.pages ? t('mwSame', { n: num(u.pages), m }) : lines(t('mwSameNo', { m }), u.pages ? nPages(u.pages) : null);
+    const sub = lines(on && now!.file ? t('mrOnDevice') : null, where, u.parts > 1 ? t('mrParts', { n: num(u.parts) }) : null, u.at ? formatDateShort(u.at) : null, u.access === 'locked' ? t('mrLocked') : u.access === 'external' ? t('mrOutside') : null);
+    const end = (s: Spot): Node | null => (s.choice.access === 'external' ? icon('external') : on && (now!.file ? one : now!.sourceId === s.sourceId) ? icon('check') : null), here = (on && u.spots.find((s) => s.sourceId === now!.sourceId)) || u.spots[0];
+    const words = h('span', { class: 'mr-two' }, h('span', { class: 'mr-way-name' }, h('b', { dir: 'auto' }, who), u.version && u.version > 1 ? h('small', null, `v${num(u.version)}`) : null, tagRow(tagsOf(u, list))), h('small', { dir: 'auto' }, sub || langName(u.lang)));
     return h('div', { class: `mr-way ${on ? 'on' : ''}` }, h('div', { class: 'mr-way-top' },
-      h('button', { type: 'button', class: 'mr-way-main', 'aria-pressed': String(on), disabled: c.access === 'locked', onclick: () => this.o.pick(c, places[0].sourceId) }, face(first ?? { name: who }, 'big'), h('span', { class: 'mr-two' }, h('b', { dir: 'auto' }, who), h('small', null, sub || langName(c.lang))), c.access === 'external' ? icon('external') : on ? icon('check') : null),
-      c.access === 'open' ? btn('images', t('pkOpenOf', { x: iso(who) }), () => this.o.peek(c, on && now?.sourceId ? now.sourceId : places[0].sourceId)) : null),
-      places.length > 1 ? h('div', { class: 'mr-way-at', role: 'group', 'aria-label': t('mrFrom') }, ...places.map((p) => { const f = this.o.faces.get(p.sourceId), here = on && now?.sourceId === p.sourceId; return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(here), onclick: () => this.o.pick(c, p.sourceId) }, face(f ?? { name: p.sourceId }), h('span', null, f?.name ?? p.sourceId)); })) : null);
+      one ? h('button', { type: 'button', class: 'mr-way-main', 'data-at': `u${u.key}`, 'aria-pressed': String(on), disabled: u.access === 'locked', onclick: () => this.o.pick(u.spots[0].choice, u.spots[0].sourceId) }, face(first, 'big'), words, end(u.spots[0]))
+        : h('button', { type: 'button', class: 'mr-way-main', 'data-at': `u${u.key}`, 'aria-expanded': String(open), onclick: () => { this.opened.set(u.key, !open); this.draw(); } }, words, icon('chevronDown')),
+      u.access === 'open' ? btn('images', t('pkOpenOf', { x: iso(who) }), () => this.o.peek(here.choice, here.sourceId)) : null),
+      open ? h('div', { class: 'mr-way-at', role: 'group', 'aria-label': t('mrFrom') }, ...u.spots.map((s) => { const f = face1(s), is = on && !now!.file && now!.sourceId === s.sourceId; return h('button', { type: 'button', class: 'mr-way-one', 'data-at': `s${u.key}|${s.sourceId}`, 'aria-pressed': String(is), disabled: s.choice.access === 'locked', onclick: () => this.o.pick(s.choice, s.sourceId) }, face(f), h('span', { dir: 'auto' }, f.name), end(s)); })) : null);
   }
 }
 export const tagOf = (l: Lang): Lang => langTag(l);

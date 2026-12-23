@@ -19,7 +19,7 @@ object Phone {
 
     /** Starts it, or answers with the one that runs: where it listens, and the key its questions need. [start]: ua, version, code, adult («on», «off», nothing), proxy. [queue] is told how the downloads stand. */
     @JvmStatic @Synchronized fun open(app: Context, start: Bundle, queue: Consumer<Bundle>): Bundle {
-        running?.let { return it.door }
+        running?.let { r -> start.getString("adult")?.let { r.engine.options(null, it == "on") }; return r.door }
         val host = PhoneHost(app.applicationContext, start.getInt("code"), start.getString("version", "0"), start.getString("ua", ""), start.getInt("proxy"), start.getBoolean("fell"))
         val engine = Engine(host, Repo.builtIn())
         engine.onJobs = { s -> queue.accept(Bundle().apply { putInt("active", s.active); putBoolean("idle", s.running == 0); putInt("ready", s.ready); putInt("failed", s.failed); putLong("speed", s.speed); putString("waits", s.waits); putString("title", s.title) }) }

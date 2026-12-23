@@ -36,7 +36,7 @@ final class KtMangaJobs {
     /** Something would go on by itself: Jobs.kt keeps this file for as long as that is so. */
     static boolean unfinished(Context c) { return new File(dir(c), "unfinished").isFile(); }
 
-    private static JSONObject ask(Bundle door, String path, String body, int ms) throws Exception {
+    static JSONObject ask(Bundle door, String path, String body, int ms) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + door.getInt("port") + path).openConnection(java.net.Proxy.NO_PROXY);
         try {
             h.setConnectTimeout(5000); h.setReadTimeout(ms); h.setRequestMethod("POST"); h.setDoOutput(true); h.setUseCaches(false); h.setRequestProperty("X-Key", door.getString("key")); h.setRequestProperty("Content-Type", "application/json");
@@ -90,7 +90,7 @@ final class KtMangaJobs {
     private static void removeByHand(Context c, JSONArray ids) {
         java.util.Set<String> gone = new java.util.HashSet<>(); for (int i = 0; i < ids.length(); i++) gone.add(ids.optString(i)); File[] fs = dir(c).listFiles(); if (fs == null) return;
         for (File f : fs) { if (!f.getName().matches("[0-9a-f]{20}\\.json")) continue; JSONObject j = file(f); if (j == null || !gone.contains(j.optString("id"))) continue;
-            String at = j.optString("file"); if (at.endsWith(".cbz")) { File b = new File(at); if (b.delete() && b.getParentFile() != null) { String[] left = b.getParentFile().list(); if (left != null && left.length == 0) b.getParentFile().delete(); } }
+            String at = j.optString("file"); if (at.endsWith(".cbz")) { File b = new File(at); /* (Not another file put under that name since.) */ if (b.length() == j.optLong("bytes", -1) && b.delete() && b.getParentFile() != null) { String[] left = b.getParentFile().list(); if (left != null && left.length == 0) b.getParentFile().delete(); } }
             KtPacks.removeTree(new File(dir(c), "pages/" + f.getName().substring(0, 20))); f.delete(); }
         KtPlugin.mangaJobs(new JSONObject(java.util.Collections.singletonMap("gone", ids)));
     }

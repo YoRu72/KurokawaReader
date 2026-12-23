@@ -72,7 +72,7 @@ export function coursesView(route: Extract<Route, { name: 'courses' }>): HTMLEle
   body.append(h('p', { class: 'hint' }, t('coursesHint')),
     h('label', { class: 'field' }, h('span', null, t('coursesUrl')), url), jarRow,
     h('div', { class: 'row-actions' }, ...(nativePlatform() === 'android' ? [h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/cookies').then((m) => m.cookiesSheet()) }, icon('key'), t('cookiesTitle'))] : []), h('button', { type: 'button', class: 'btn primary', onclick: () => void read() }, icon('search'), t('coursesRead'))),
-    h('div', { class: 'row' }, h('span', null, t('coursesNumbering')), pickButton(t('coursesNumbering'), [['continuous', t('coursesNumberingContinuous')], ['section', t('coursesNumberingSection')]], s.coursesContinuous === false ? 'section' : 'continuous', (v) => updateSettings({ coursesContinuous: v === 'continuous' }), t('close'))),
+    h('div', { class: 'field' }, h('span', null, t('coursesNumbering')), pickButton(t('coursesNumbering'), [['continuous', t('coursesNumberingContinuous')], ['section', t('coursesNumberingSection')]], s.coursesContinuous === false ? 'section' : 'continuous', (v) => updateSettings({ coursesContinuous: v === 'continuous' }), t('close'))),
     outline, ...(courses().length ? [h('p', { class: 'files-sec' }, t('coursesRecent')), recent] : []));
   url.addEventListener('change', () => void refreshJar());
   if (route.url) { void refreshJar().then(read); } else void refreshJar();

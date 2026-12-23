@@ -67,13 +67,14 @@ export function intervalSheet(key: string, now: number | undefined, done: () => 
 
 /* ---------- what is checked, and when ---------- */
 /** (Asked for when he turns it on, never before.) */
-const allowed = async (): Promise<void> => { const { askNotify } = await import('../../tv/alerts'); if (!await askNotify().catch(() => false)) toast(t('alertDenied'), 'error', 5000); };
+const allowed = async (): Promise<void> => { await (await import('../../notify/notify')).wantAccess().catch(() => false); };
 export function updateSettings(): void {
   const sh = openSheet(t('mlUpdSet'), t('close')); sh.el.classList.add('ml-sheet'); const body = h('div', { class: 'ml-set' }); sh.body.append(body); const edit = (patch: Partial<UpdatePrefs>): void => { updatePrefs.edit((p) => ({ ...p, ...patch })); };
+  const when = h('small', null, t('mlUpdOpen')); void import('../checksCard').then((m) => m.whenSaid()).then((x) => { when.textContent = x; }).catch(() => undefined);
   const draw = (): void => {
     const p = updatePrefs.get(), cats = [...categories(), { id: '', name: t('mlNoCat') }]; const sw = (k: 'wifi' | 'unmetered' | 'charging' | 'battery' | 'unread' | 'finished' | 'unstarted' | 'early' | 'facts' | 'notify', label: Key, note?: Key): HTMLElement => switchRow(t(label), p[k], (on) => { edit({ [k]: on }); if (k === 'notify' && on) void allowed(); }, note ? t(note) : undefined, k); const sec = (title: Key, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'ml-sec' }, h('h4', null, t(title)), ...kids);
     const turned = (id: string, out: boolean): void => { const has = (l: readonly string[]): boolean => l.includes(id), rid = (l: readonly string[]): string[] => l.filter((x) => x !== id), c = updatePrefs.get().cats; edit({ cats: out ? { in: rid(c.in), out: has(c.out) ? rid(c.out) : [...c.out, id] } : has(c.in) ? { in: rid(c.in), out: [...c.out, id] } : has(c.out) ? { in: c.in, out: rid(c.out) } : { in: [...c.in, id], out: c.out } }); draw(); };
-    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery'), p.every ? h('small', null, t('mlUpdOpen')) : null), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
+    body.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow' }, t('mlUpdEvery'), p.every ? when : null), pickButton<string>(t('mlUpdEvery'), EVERY.map((n): [string, string] => [String(n), everyWord(n)]), String(p.every), (v) => { edit({ every: Number(v) as UpdatePrefs['every'] }); draw(); }, t('close'))),
       ...(p.every ? [sw('wifi', 'wifiOnly'), sw('unmetered', 'mlUnmetered'), sw('charging', 'mlCharging'), sw('battery', 'mlBattery'), sw('notify', 'mlNotify')] : []), ...(categories().length ? [sec('mlUpdCats', h('div', { class: 'mf-row' }, ...cats.map((c) => triChip(`cat:${c.id || 'none'}`, c.name, p.cats.in.includes(c.id) ? 1 : p.cats.out.includes(c.id) ? -1 : undefined, { tap: () => turned(c.id, false), out: () => turned(c.id, true) }))))] : []),
       sec('mlSkip', sw('finished', 'mlSkip_finished'), sw('early', 'mlSkip_early', 'mlSkipEarlyNote'), sw('unread', 'mlSkip_unread'), sw('unstarted', 'mlSkip_unstarted')), sec('mlAlso', sw('facts', 'mlFacts')));
   }; draw();

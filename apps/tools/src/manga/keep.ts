@@ -93,7 +93,7 @@ export const oneOf = <T extends string | number>(x: unknown, all: readonly T[], 
 /** What is to change of one work: only the fields given. */
 export interface LibraryChange {
   key: string;
-  /** Put in the library, or its card replaced. */ work?: Work;
+  /** Put in the library, or its card replaced. */ /** What `work` says of its age is taken as it stands, also where it says less than the card kept (two works told apart again). */ outright?: true; work?: Work;
   /** Taken out of it. */ gone?: true;
   category?: string[]; addedAt?: number;
   read?: ChapterKey[]; unread?: ChapterKey[] | 'all';

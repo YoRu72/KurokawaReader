@@ -32,12 +32,14 @@ html:not(.pc) .mpr-bar:not(.solid):not(:has(.mpr-find:not([hidden]))) .icon-btn 
 html:not(.pc) .mpr-body .mph-in { padding-top: calc(var(--topbar-h, 56px) + var(--safe-top, 0px) + 12px); }
 html:not(.pc) .mpr-body .mph.with-banner .mph-in { padding-top: calc(var(--topbar-h, 56px) + var(--safe-top, 0px) + 84px); }
 html:not(.pc) .mpr-body .mph-banner { height: min(100%, 290px); } html:not(.pc) .mpr-body .mph-banner.in { opacity: .72; }
+/* (Fainter where the name and its small lines stand, however busy the drawing.) */
+html:not(.pc) .mpr-body .mph-banner img { -webkit-mask-image: linear-gradient(#000 26%, rgb(0 0 0 / .3) 54%, transparent); mask-image: linear-gradient(#000 26%, rgb(0 0 0 / .3) 54%, transparent); }
 .mpr-body .mph.with-banner .mph-pic { box-shadow: 0 0 0 3px var(--mgs-page, var(--md-surface)); }
 
 /* (An empty field's own direction is left to right: its hint reads as the page does.) */
 html[dir='rtl'] .mpr-q:placeholder-shown { direction: rtl; text-align: right; }
 /* (A name in Latin letters stands beside its picture in Arabic too.) */
-html[dir='rtl'] .mpr-body .mph-name { text-align: right; }
+html[dir='rtl'] :is(.mpr-body .mph-name, .mpr-who, .mpr-who > *) { text-align: right; }
 .mpr-body .mph-acts svg { width: 21px; height: 21px; } .mpr-body .mph-acts .mpr-follow svg { width: 19px; height: 19px; }
 .mpr-follow { justify-content: center; } html:not(.pc) .mph-acts > .btn.mpr-follow { flex: 1; min-width: 0; height: 52px; min-height: 52px; margin: 0; border-radius: 26px; font-size: 16px; } .mph-acts > .icon-btn.mpr-round { margin: 0; }
 html.pc .mpr-follow { height: 44px; padding-inline: 22px; border-radius: 22px; font-size: 15px; }

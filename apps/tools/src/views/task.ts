@@ -3,7 +3,9 @@
 // the connections at work beside the speed chart (Now · Average · Peak · Time left); its files (each to download,
 // skip or put first), Info, the log; and what can be done with it.
 import { swarmCard } from './swarm';
-import { missedNote } from '../downloads/subsMissed';
+import { missedNote } from '../downloads/subsAgain';
+import { extrasNote } from '../downloads/subsMissed';
+import { personStep, takeStep } from '../downloads/failStep';
 import { filesCard, type FilesCard } from './taskFiles';
 import { canArchive, isArchiveName } from '../archives';
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
@@ -34,7 +36,7 @@ import { readyStrip, type ReadyStrip } from './readyStrip';
 export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElement & { dispose?: () => void } {
   const eng = getEngine();
   const leave = () => { if (o.onClose) o.onClose(); else back('/'); };
-  const title = h('div', { class: 'title' }, h('span', { dir: 'auto' }, '…'));
+  const title = h('div', { class: 'title echo' }, h('span', { dir: 'auto' }, '…'));
   const body = h('div', { class: 'body task-detail' });
   // (DL1-A) The download's own menu — the same as its row's ⋮ in the list — beside Close.
   // (Opened in the same turn as the click: a computer's menu is placed under the button the event names — FULLFIX1: an
@@ -63,9 +65,12 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const acts = h('div', { class: 'task-detail-actions' });
     // (One held by the app — Wi‑Fi only on mobile data, a low battery —: «Download now», started in spite of the hold.)
     // (One main action: a failed download with nothing in the file is «Try again»; with part of it here, «Resume»; a held or paused one, «Resume» / «Download now».)
-    if (x.state === 'paused' || x.state === 'failed') { const fresh = x.state === 'failed' && !(x.done > 0) && !x.heldBy; acts.append(h('button', { type: 'button', class: 'btn primary', 'data-act': fresh ? 'try-again' : 'resume', onclick: () => void eng.resume(x.id, !!x.heldBy) }, icon(fresh ? 'refresh' : 'play'), t(x.heldBy ? 'downloadNow' : fresh ? 'retry' : 'resume'))); }
+    // (One only the person can mend: signing in, or the page itself, first; trying again stays, second.)
+    const f = x.state === 'failed' ? failureOf(x.error, x.kind) : null; const own = personStep(f);
+    if (own) acts.append(h('button', { type: 'button', class: 'btn primary', 'data-act': f!.step, onclick: () => void takeStep(x, f!) }, icon(own.icon), own.label));
+    if (x.state === 'paused' || x.state === 'failed') { const fresh = x.state === 'failed' && !(x.done > 0) && !x.heldBy; acts.append(h('button', { type: 'button', class: own ? 'btn tonal' : 'btn primary', 'data-act': fresh ? 'try-again' : 'resume', onclick: () => void eng.resume(x.id, !!x.heldBy) }, icon(fresh ? 'refresh' : 'play'), t(x.heldBy ? 'downloadNow' : fresh ? 'retry' : 'resume'))); }
+    if (['queued', 'metadata', 'downloading', 'checking', 'seeding'].includes(x.state) && eng.can.pause) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'pause', onclick: () => void eng.pause(x.id) }, icon('pause'), t('pause')));
     if (x.state !== 'done') acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/rules').then((m) => m.clockSheet(x)) }, icon('clock'), t('clockTitle')));
-    else if (x.state !== 'done' && eng.can.pause) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void eng.pause(x.id) }, icon('pause'), t('pause')));
     // What the main file is decides the first button: a video or a sound plays in the app, an app installs, an
     // archive opens inside, anything else goes to the system's viewer; «Open with…» offers every app; «Show in
     // folder» shows the folder itself — never a file picker.
@@ -76,7 +81,9 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const ready = x.readyFile !== undefined && x.readyFile >= 0;
     // (PLY2: a video whole on disk says «Play» — a stopped torrent's too — and plays from the disk.)
     const whole = !!video && (x.state === 'done' || ('size' in video && video.size > 0 && video.done >= video.size));
-    if (video && (eng.streamUrl || whole)) acts.append(h('button', { type: 'button', class: whole || ready ? 'btn primary' : 'btn tonal', onclick: () => void import('./player').then((m) => m.playTaskFile(x, ready ? x.readyFile! : video.index)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t(whole ? 'play' : ready ? 'readyToPlay' : 'stream')));
+    // (On a phone the strip on top — readyStrip.ts — is that button already.)
+    const pc = document.documentElement.classList.contains('pc'); const strip = readyEl(x);
+    if (video && (eng.streamUrl || whole) && (pc || strip.hidden || !(whole || ready))) acts.append(h('button', { type: 'button', class: whole || ready ? 'btn primary' : 'btn tonal', onclick: () => void import('./player').then((m) => m.playTaskFile(x, ready ? x.readyFile! : video.index)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t(whole ? 'play' : ready ? 'readyToPlay' : 'stream')));
     if (x.state === 'done' && eng.open) {
       if (audio && mainPath) acts.append(h('button', { type: 'button', class: 'btn primary', onclick: () => void import('./player').then((m) => m.playTaskFile(x, x.files[0]?.index ?? 0)).catch((e) => toast(String(e.message ?? e), 'error')) }, icon('play'), t('play')));
       else if (isApk && nativePlatform() === 'android' && mainPath) acts.append(h('button', { type: 'button', class: 'btn primary', onclick: () => void import('./apk').then((m) => m.installSheet(mainPath)) }, icon('apps'), t('install')));
@@ -85,13 +92,14 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
       acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./folder').then((m) => m.showInFolder(x)) }, icon('folder'), t('showInFolder')));
     }
     // (Renamed — the extension too — once it is here: the file on disk follows.)
-    if (x.state === 'done' && eng.rename) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./folder').then((m) => m.renameSheet(x)) }, icon('pen'), t('rename')));
-    if (x.state === 'done' && x.dir && !x.dir.startsWith('content:') && x.kind !== 'torrent') {
+    // (A phone shows the few used often, an icon over its word; renaming, checking, converting are in its ⋮ menu alone.)
+    if (pc && x.state === 'done' && eng.rename) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./folder').then((m) => m.renameSheet(x)) }, icon('pen'), t('rename')));
+    if (pc && x.state === 'done' && x.dir && !x.dir.startsWith('content:') && x.kind !== 'torrent') {
       const fp = x.kind === 'video' && mainPath ? mainPath : `${x.dir.replace(/[\\/]$/, '')}/${name}`;
       acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/prism').then((m) => m.verifySheet(fp)) }, icon('check'), t('verifyTitle')));
       void import('./convert').then((m) => { if (m.canConvert() && m.kindOf(fp)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'convert') }, icon('convert'), t('convertTitle')), h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.convertSheet(fp, 'shrink') }, icon('archive'), t('shrinkTitle'))); });
     }
-    if (x.state === 'done' && x.kind !== 'torrent' && x.dir && !x.dir.startsWith('content:') && isArchiveName(name) && canArchive()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${name}`)) }, icon('folder'), t('archiveBrowse')));
+    if (pc && x.state === 'done' && x.kind !== 'torrent' && x.dir && !x.dir.startsWith('content:') && isArchiveName(name) && canArchive()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('./archiveBrowse').then((m) => m.browseArchive(`${x.dir.replace(/[\\/]$/, '')}/${name}`)) }, icon('folder'), t('archiveBrowse')));
     // (Shared to another app — Android's share sheet —, the page it came from opened again, a note of one's own.)
     if (x.state === 'done' && mainPath) void import('../ui/shareMany').then((m) => { if (m.canShareFiles()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.shareFiles([mainPath]).catch((e) => toast(String((e as Error).message ?? e), 'error')) }, icon('share'), t('share'))); });
     if (x.state === 'done' && x.dir && !x.dir.startsWith('content:')) void import('../downloads/wifishare').then((m) => { if (m.canShareWifi()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.shareWifiSheet([x]) }, icon('wifi'), t('wifiShare'))); });
@@ -104,7 +112,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     const panel = h('section', { class: 'card kt-panel' },
       x.kind !== 'torrent' ? h('div', { class: 'kt-conn' }, h('div', { class: 'kt-ph' }, t('connectionsTitle')), lanes(x)) : null,
       speedChart(hst, x));
-    body.replaceChildren(readyEl(x), hero, h('section', { class: 'card' }, meter(x, body.querySelector('.kt-meter')), fileMap(x), tidyLine(x, draw), missedNote(x), x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
+    body.replaceChildren(strip, hero, h('section', { class: 'card' }, meter(x, body.querySelector('.kt-meter')), fileMap(x), tidyLine(x, draw), missedNote(x), extrasNote(x) ? h('p', { class: 'src' }, icon('info'), ' ', extrasNote(x)) : null, x.state === 'failed' && x.error ? h('div', { class: 'plan-note bad task-error' }, h('p', { class: 'err-line', dir: 'auto' }, x.kind === 'video' ? failureOf(x.error, 'video')?.text ?? errorText(x.error) : errorText(x.error)), (x.kind === 'video' || plainEngineError(x.error)) && !hideRaw(x.error) ? h('p', { class: 'err-raw src', dir: 'ltr' }, x.error) : null, /^HTTP (401|403|410)$/.test(x.error) && x.kind === 'http' ? h('span', { class: 'err-actions expired-acts' },
         h('small', { class: 'src' }, t('errExpiredHint')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'relink', onclick: () => void import('../browser').then((m) => m.relinkFromBrowser(x)) }, icon('globe'), t('relinkBrowser')),
         h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'paste', onclick: () => void import('./downloadsMenu').then((m) => m.newUrlSheet(x)) }, icon('link'), t('newUrl'))) : x.error === 'noFolderAccess' ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./folderAccess').then(async (m) => { if (await m.ensureFolderAccess(x.dir)) await getEngine().resume(x.id).catch(() => undefined); }) }, icon('key'), t('folderFix')) : (x.error === 'page' || (isCut(x.error) && !CERT.test(x.error))) && x.source.url ? h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('../browser').then((m) => m.openBrowser(x.source.url!)) }, icon('globe'), t('openInBrowser')) : remedies(x)) : null, hlsLine, limitRow, acts),
@@ -150,8 +158,9 @@ function commandCard(x: Task): HTMLElement {
  *  network will not resolve, or an unreachable site → tried through the resolver (DoH); a cut-short file → tried again. */
 function remedies(x: Task): HTMLElement | null {
   const e = x.error ?? ''; const eng = getEngine(); const again = (label: string) => h('button', { type: 'button', class: 'btn tonal small', onclick: () => void eng.resume(x.id).catch(() => undefined) }, icon('refresh'), label);
-  if (failureOf(e, x.kind)?.step === 'update') return h('span', { class: 'err-actions' }, h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: () => void import('../video/updateAsk').then((m) => m.updateAndSay()).then(() => eng.resume(x.id)).catch(() => undefined) }, icon('refresh'), t('videoUpdate')));
-  if (/ENOSPC|No space|noSpace/i.test(e)) return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, t('errNoSpaceHint')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/files') }, icon('chart'), t('filesAnalyzer')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/settings/downloads') }, icon('folder'), t('changeFolder')));
+  if (failureOf(e, x.kind)?.step === 'update') return h('span', { class: 'err-actions' }, h('button', { type: 'button', class: 'btn tonal small', 'data-act': 'update-ytdlp', onclick: () => void import('../video/updateAsk').then((m) => m.updateAndSay(true)).then(() => eng.resume(x.id)).catch(() => undefined) }, icon('refresh'), t('videoUpdate')));
+  if (failureOf(e, x.kind)?.noRetry) return null;
+  if (/ENOSPC|No space|noSpace|disk full|not enough (disk )?space|os error 112/i.test(e)) return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, t('errNoSpaceHint')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/files?c=storage') }, icon('chart'), t('filesAnalyzer')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/settings/downloads') }, icon('folder'), t('changeFolder')));
   if (/^HTTP (429|50\d)$/.test(e)) { const wait = /429/.test(e) ? 60 : 20; const b = again(t('errRetryIn', { s: localDigits(wait) })); setTimeout(() => { if (b.isConnected) b.click(); }, wait * 1000); return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, t('errBusyHint')), b); }
   if (/UnknownHost|Unable to resolve|ENETUNREACH|EHOSTUNREACH|No address|timed out|Connection refused|incomplete/i.test(e)) return h('span', { class: 'err-actions' }, h('small', { class: 'src' }, /incomplete/i.test(e) ? t('errIncompleteHint') : t('errNetHint')), ...(/UnknownHost|Unable to resolve|No address/i.test(e) && getSettings().doh === 'off' ? [h('button', { type: 'button', class: 'btn tonal small', onclick: () => navigate('/settings/downloads') }, icon('globe'), t('errTurnOnDoh'))] : []));
   // (0.21 P9: a certificate the engine refused: aria2 checks certificates for every download at once — its manual has no
