@@ -393,12 +393,12 @@ export const INDEX_SCOOP: IndexSourceDef = {
 };
 
 /* ---------- the TeX archive's font packages ---------- */
-const CTAN_IDS = (f: string): string[] => [...new Set([kebab(f), `${kebab(f)}-fonts`, `${kebab(f)}-otf`, alnum(f)])].filter(Boolean);
-/** `/json/2.0/pkg/<id>` (the name, «-fonts», «-otf», then without spaces): a package under /fonts/, its directory as
+const CTAN_IDS = (f: string): string[] => [...new Set([kebab(f), `${kebab(f.trim().split(/\s+/)[0])}-fonts`, `${kebab(f)}-fonts`, `${kebab(f)}-otf`, alnum(f)])].filter(Boolean);
+/** `/json/2.0/pkg/<id>` (the name, its first word and itself with «-fonts», «-otf», then without spaces): a package under /fonts/, its directory as
  *  one zip from a fixed mirror (the fetcher keeps the faces whose own name is the one asked). */
 function ctan(id: string, mirror: string, prefix: string): IndexSourceDef {
   return {
-    kind: 'index', id, label: `ctan.org (${mirror})`, origin: 'https://ctan.org', hosts: ['ctan.org', mirror], scripts: ['latin', 'greek', 'cyrillic'], group: 'latin', sample: 'Libertinus', steps: 4,
+    kind: 'index', id, label: `ctan.org (${mirror})`, origin: 'https://ctan.org', hosts: ['ctan.org', mirror], scripts: ['latin', 'greek', 'cyrillic'], group: 'latin', sample: 'Libertinus Serif', steps: 5,
     first: (f) => (latinName(f) && CTAN_IDS(f).length ? `/json/2.0/pkg/${CTAN_IDS(f)[0]}` : null),
     step: (a, family, n) => {
       if (a.status === 404) { const ids = CTAN_IDS(family); return n + 1 < ids.length ? { next: `/json/2.0/pkg/${ids[n + 1]}` } : null; }
@@ -599,13 +599,11 @@ export const PAGE_SITES: PageSourceDef[] = [
   site('m50', 'abstractfonts.com', ['www.abstractfonts.com', 'abstractfonts.com', 'abstractfonts-downloads.s3.amazonaws.com'], qs('/search?q='), /^\/font\/\d+$/, /^\/zips\/[\d/]+\/contents\/files\/.+\.(ttf|otf)$/i, { byText: true, fileHosts: ['abstractfonts-downloads.s3.amazonaws.com'], sample: 'Pacifico' }),
   site('m51', 'fontsfree.net', ['fontsfree.net', 'www.fontsfree.net'], qs('/?s='), /^\/([\w-]+?)(?:-font)?-download(?:-\d+)?\.html$/,
     (html, base) => { for (const m of html.matchAll(/openUrl\(\s*'([^']+\.(?:ttf|otf|zip))'\s*\)/gi)) { try { const u = new URL(m[1], base); if (['fontsfree.net', 'www.fontsfree.net'].includes(u.host)) return u.href; } catch { /* not one */ } } return null; }),
-  site('m52', 'befonts.com', ['befonts.com', 'www.befonts.com'], qs('/?s='), /^\/([\w-]+?)(?:-font(?:-family)?)?\.html$/, /^\/wp-content\/uploads\/\d{4}\/\d{2}\/[\w.-]+\.(ttf|otf)$/i),
   site('m53', 'fontsarena.com', ['fontsarena.com', 'www.fontsarena.com'], qs('/?s='), /^\/([\w-]+?)(?:-regular|-by-[\w-]+)?\/$/, WP),
   site('m54', 'freefontsfamily.com', ['freefontsfamily.com', 'dn.freefontsfamily.com'], qs('/?s='), /^\/([\w-]+?)-font(?:-family)?(?:-free)?(?:-family)?(?:-download)?(?:-\d+)?\/$/, /^\/download\/[\w-]+\/?$/, { fileHosts: ['dn.freefontsfamily.com'] }),
   site('m55', 'fontswan.com', ['fontswan.com', 'www.fontswan.com'], qs('/?s='), /^\/([\w-]+?)-font\/$/, WP),
   site('m56', 'freefontsvault.com', ['freefontsvault.com', 'freefontsvault.s3.amazonaws.com'], qs('/?s='), /^\/([\w-]+?)-font\/$/,
     (html, base) => linkOn(html, base, ['freefontsvault.s3.amazonaws.com'], /^\/\d{4}\/\d{2}\/[\w.-]+\.zip$/) ?? linkOn(html, base, ['freefontsvault.com'], /^\/wp-content\/uploads\/fonts\/[\w.-]+-Regular\.(ttf|otf)(\?v=\d+)?$/)),
-  site('m57', 'dafontfree.io', ['www.dafontfree.io', 'dafontfree.io'], qs('/?s='), /^\/([\w-]+?)-font(?:-family)?\/$/, WP),
   site('m58', 'dafontstyle.io', ['dafontstyle.io', 'www.dafontstyle.io', 'get.dafontstyle.io'], qs('/?s='), /^\/download\/([\w-]+?)(?:-font(?:-style)?|-family)?\.html$/, /^\/dl\/\d+-[0-9a-f]+\/?$/),
   site('m59', 'fontshmonts.com', ['www.fontshmonts.com', 'fontshmonts.com', 'fontshmontscom.s3.amazonaws.com'], qs('/?s='), /^\/[\w-]+\/([\w-]+)\/$/, /^\/download\/\d+\/?$/),
   site('m60', 'dfonts.org', ['www.dfonts.org', 'dfonts.org'], qs('/?s='), /^\/fonts\/([\w-]+?)(?:-font)?\/$/, /^\/wp-content\/uploads\/fonts\/[^/]+\.(zip|ttf|otf)$/i, { sample: 'Bebas Neue' }),
@@ -623,6 +621,8 @@ const wpSearch = (n: string): string => `/?s=${enc(n.trim())}`;
 /** Sites whose file is two pages past the search (a post, its download page, the file named there — read, never
  *  computed). */
 export const CHAIN_SITES: IndexSourceDef[] = [
+  chainSource({ id: 'm57', label: 'dafontfree.io', origin: 'https://www.dafontfree.io', hosts: ['www.dafontfree.io', 'dafontfree.io'], scripts: ['latin'], group: 'latin', sample: 'Bebas Neue', first: (f) => (latinName(f) ? wpSearch(f) : null),
+    links: [{ re: /^\/([\w-]+?)-font(?:-family)?\/$/, by: 'name' }, { re: /^\/download\/[\w-]+\/$/ }, { re: /^\/download\/[\w-]+\/\?wpdmdl=\d+&ind=\d+&refresh=\w+&filename=[^&]+$/ }] }),
   chainSource({ id: 'm69', label: 'freefonts.io', origin: 'https://www.freefonts.io', hosts: ['www.freefonts.io', 'freefonts.io'], scripts: ['latin'], group: 'latin', sample: 'Lobster', first: (f) => (latinName(f) ? wpSearch(f) : null),
     links: [{ re: /^\/(?:free-)?([\w-]+?)-font(?:-free-download)?\/$/, by: 'name' }, { re: /^\/download\/[\w-]+\/$/ }, { re: /^\/download\/[\w-]+\/\?wpdmdl=\d+&ind=\d+&refresh=\w+&filename=[^&]+$/ }] }),
   chainSource({ id: 'm70', label: 'allfreefonts.co', origin: 'https://www.allfreefonts.co', hosts: ['www.allfreefonts.co', 'allfreefonts.co'], scripts: ['latin'], group: 'latin', sample: 'Lobster', first: (f) => (latinName(f) ? wpSearch(f) : null),
@@ -682,7 +682,7 @@ export const CJK_SOURCES: SourceDef[] = [
   listSource({ id: 'm84', label: 'modi.jpn.org', origin: 'https://modi.jpn.org', hosts: ['modi.jpn.org'], ...cjk, sample: 'Irohamaru', page: (f) => (latinName(f) ? '/freefonts.php' : null), via: /^\/font_[\w-]+\.php$/, viaBy: 'prefix', clean: (s) => s.replace(/^font_/, ''), file: /^\/download\/[\w.-]+\.zip$/, by: 'first' }),
   wpJson({ id: 'm86', label: 'logotype.jp', origin: 'https://logotype.jp', hosts: ['logotype.jp'], ...cjk, sample: 'Corporate Logo Rounded', api: (n) => `/wp-json/wp/v2/posts?search=${enc(n.trim())}&_fields=link,title,content&per_page=20`, file: /^\/wp-content\/uploads\/\d{4}\/\d{2}\/[\w-]+\.zip$/, clean: (s) => s.replace(/-ver\d+$/i, '') }),
   wpJson({ id: 'm87', label: 'font.cutegirl.jp', origin: 'https://font.cutegirl.jp', hosts: ['font.cutegirl.jp'], ...cjk, sample: 'JK丸ゴシック', api: (n) => `/wp-json/wp/v2/posts?search=${enc(n.trim())}&_fields=link,title,content`, file: /^\/wp-content\/uploads\/\d{4}\/\d{2}\/[\w-]+\.zip$/ }),
-  wpJson({ id: 'm88', label: 'fontopo.com', origin: 'https://fontopo.com', hosts: ['fontopo.com'], ...cjk, sample: 'Hannari', api: (n) => `/?rest_route=/wp/v2/posts&search=${enc(n.trim())}&_fields=id,title,link,content`, file: /^\/fontdata\/[\w.-]+\.zip$/ }),
+  wpJson({ id: 'm88', label: 'fontopo.com', origin: 'https://fontopo.com', hosts: ['fontopo.com'], ...cjk, sample: 'はんなり明朝', api: (n) => `/?rest_route=/wp/v2/posts&search=${enc(n.trim())}&_fields=id,title,link,content`, file: /^\/fontdata\/[\w.-]+\.zip$/ }),
   listSource({ id: 'm89', label: 'azukifont.com', origin: 'https://azukifont.com', hosts: ['azukifont.com'], ...cjk, sample: 'Azuki', page: (f) => (/^(azuki[pl]?|uzura)$/.test(normFamily(f)) ? `/font/${normFamily(f).startsWith('uzura') ? 'uzura' : 'azuki'}.html` : null), file: /\/font\/\w+\.zip$/, by: 'file', clean: (s) => s.replace(/font([A-Z]?)\d+$/, '$1') }),
   listSource({ id: 'm90', label: 'tanukifont.com', origin: 'https://tanukifont.com', hosts: ['tanukifont.com'], ...cjk, sample: 'TanukiMagic', page: table({ tanukimagic: '/tanuki-permanent-marker/', tanukipermanentmarker: '/tanuki-permanent-marker/', tanugo: '/tanugo/', sango: '/sango/', yojo: '/yojo-font/', tanueikakupop: '/tanuei-kaku-pop/', oshidashimgothic: '/oshidashi-m-gothic/', jiyunotsubasa: '/jiyu-no-tsubasa/' }), file: /^\/download\/[\w.-]+\.zip$/, by: 'first' }),
   listSource({ id: 'm91', label: 'font.sumomo.ne.jp', origin: 'https://font.sumomo.ne.jp', hosts: ['font.sumomo.ne.jp'], ...cjk, sample: 'Keifont', page: table({ keifont: '/font_1.html', kfont: '/font_1.html' }), file: /^\/fontdata-\w+\/[\w.-]+\.zip$/, by: 'first' }),
@@ -718,13 +718,6 @@ export const OTHER_SOURCES: SourceDef[] = [
     (html, base) => { const m = /href="\/?(download\/\d+)"/.exec(html); return m ? new URL(`/${m[1]}`, base).href : null; }, { scripts: ['other', 'latin'], group: 'other', sample: 'BPG Arial Web 2021' }),
   listSource({ id: 'm110', label: 'omicronlab.com', origin: 'https://www.omicronlab.com', hosts: ['www.omicronlab.com'], ...oth(['indic']), sample: 'Kalpurush', page: (f) => (latinName(f) ? '/bangla-fonts.html' : null), file: /^\/download\/fonts\/(?![\w.-]*ansi)[\w.-]+\.ttf$/i, by: 'file', clean: (s) => s.replace(/_[\d-]+$/, '') }),
   listSource({ id: 'm111', label: 'smc.org.in', origin: 'https://smc.org.in', hosts: ['smc.org.in'], ...oth(['indic']), sample: 'Gayathri', page: (f) => (latinName(f) ? '/fonts/' : null), file: /^\/downloads\/fonts\/[\w-]+\/[\w-]+\.(zip|ttf)$/, by: 'file' }),
-  { kind: 'index', id: 'm112', label: 'hebrewfonts.org', origin: 'https://hebrewfonts.org', hosts: ['hebrewfonts.org'], ...oth(['hebrew', 'latin']), sample: 'Shofar', steps: 3,
-    first: (f) => (latinName(f) && kebab(f) ? `/${kebab(f)}-regular.html` : null),
-    step: (a, family, n, url) => {
-      const onPage = /\/[\w-]+\.html$/.test(new URL(url).pathname); const h1 = /<h1[^>]*>([^<]+)</.exec(a.body)?.[1] ?? '';
-      if (a.status === 200 && onPage && normFamily(h1).startsWith(normFamily(family))) { const m = /href="\/?(download\.php\?id=\d+)"/.exec(a.body); return m ? { files: [`/${m[1]}`] } : null; }
-      return n === 0 ? { next: `/${kebab(family)}-medium.html` } : n === 1 ? { next: `/${kebab(family)}.html` } : null;
-    } } satisfies IndexSourceDef,
   listSource({ id: 'm113', label: 'linux.thai.net', origin: 'https://linux.thai.net', hosts: ['linux.thai.net'], ...oth(['thai', 'latin']), sample: 'Garuda', page: (f) => (/^(garuda|kinnari|laksaman|loma|norasi|purisa|sawasdee|tlwg\w*|umpush|waree|kara)$/.test(normFamily(f)) ? '/pub/thailinux/software/fonts-tlwg/fonts/' : null), file: /\/ttf-tlwg-[\d.]+\.zip$/, by: 'all', newest: true }),
   { kind: 'index', id: 'm114', label: 'burmalibrary.org', origin: 'https://www.burmalibrary.org', hosts: ['www.burmalibrary.org'], ...oth(['other']), sample: 'Zawgyi-One', first: () => null, step: () => null,
     direct: (f) => (/^(zawgyione|myanmar3)$/.test(normFamily(f)) ? { files: ['/sites/burmalibrary.org/files/uploads/burmalibrary-fonts.zip'] } : null) } satisfies IndexSourceDef,

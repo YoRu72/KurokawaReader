@@ -8,7 +8,7 @@
 // the whole archive; archives inside are never opened.
 import type { CatalogueSourceDef, IndexSourceDef, IndexStep, PageSourceDef, SourceDef } from './source';
 import { isBlocked, normFamily, weightOf } from './normalise';
-import { aliasesOf } from './aliases';
+import { aliasesOf, namesOf } from './aliases';
 import { askNames, isMatch, letterWeight, matchScore, STRONG, WEAK } from './match';
 import { asFamily, faceStyle, libassNames } from '../fontSet';
 
@@ -32,6 +32,8 @@ export interface FetchOpts {
   familyNames(b: Uint8Array): string[];
   /** Per file (and per archive download). */
   maxBytes: number;
+  /** Other names the same family goes by (aliases.ts): a file named so is the font asked too. */
+  also?: string[];
   /** Another origin for the source (a test's stub server): its host joins the allow-list. */
   origin?: string;
   /** (Catalogues) The subsets the subtitle's text needs ('latin' always added); unset: not known. */
@@ -39,7 +41,7 @@ export interface FetchOpts {
   /** The other families the same subtitle still misses: an archive holding them too gives them at once. */
   others?: () => string[];
 }
-type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others'>;
+type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others' | 'also'>;
 
 /** A page that is a bot check, not the site's own page. (A plain 429 or 503 is a busy site, not a check: the user would
  *  open it and find nothing to pass.) */
@@ -56,7 +58,7 @@ export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' 
 const OFFLINE = /offline|network|unreach|timeout|resolve|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|Failed to fetch/i;
 const FONT_NAME = /\.(ttf|otf|ttc|otc)$/i; const WOFF_NAME = /\.woff2?$/i;
 const NESTED = /\.(zip|rar|7z|tar|gz|tgz|xz|bz2|cab|z\d\d|\d{3})$/i;
-const MAX_ENTRIES = 400; const MAX_FONTS = 16;
+const MAX_ENTRIES = 4000; const MAX_FONTS = 16;
 
 type Hop<T> = { ok: true; r: T & { status: number }; url: string } | { ok: false; out: FetchOutcome };
 /** One GET, redirects followed by hand (at most 5), each hop's host checked before it is asked. */
@@ -102,7 +104,7 @@ export function forLibass(files: FetchFile[], family: string): FetchFile[] {
 /** How far a file is the family asked, by its own names (match.ts): 0 when it is another. A name only alike — another
  *  spelling, no foundry mark — counts only when the file has the letters of the subtitle's own script. */
 function gradeOf(b: Uint8Array, family: string, o: VerifyOpts): number {
-  const ns = o.familyNames(b); if (ns.some(isBlocked)) return 0; const s = Math.max(0, ...ns.map((n) => matchScore(family, n)));
+  const ns = o.familyNames(b); if (ns.some(isBlocked)) return 0; const s = Math.max(0, ...ns.flatMap((n) => [family, ...(o.also ?? [])].map((x) => matchScore(x, n))));
   if (s >= STRONG) return s;
   return s >= WEAK && (o.subsets ?? []).some((x) => NEEDS[x]) && covers(b, o.subsets) ? s : 0;
 }
@@ -146,6 +148,7 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
 /** The whole walk of one source for one family. */
 export async function fetchFrom(def: SourceDef, family: string, net: Net, o: FetchOpts, alias = true): Promise<FetchOutcome> {
   if (isBlocked(family)) return { result: 'notFound' };
+  if (alias) o = { ...o, also: [family, ...namesOf(family)] };
   const walk = (q: string) => (def.kind === 'catalogue' ? fetchCatalogue(def, family, q, net, o) : def.kind === 'index' ? fetchIndex(def, family, q, net, o) : fetchPages(def, family, q, net, o));
   // (The name as it is, then its family alone — «Roboto Medium» → «Roboto» —, then, for a name with a foundry's mark,
   // a cut or a spelling of its own, those left out — match.ts askNames —; the face of the weight asked is kept either

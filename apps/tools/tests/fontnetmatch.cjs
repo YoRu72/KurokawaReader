@@ -47,6 +47,7 @@ function zip(files) {
   const T0 = [
     ['QX_El Marbat', 'El Marbat', 'same'], ['QX_El Marbat', 'Al Marbat', 'same'], ['QX_El Marbat', 'AlMarbat', 'same'], ['QX_El Marbat', 'QX_Al Marbat', 'same'], ['QX_El Marbat', 'Marbat', 'same'],
     ['QX_El Marbat', 'المربط', 'maybe'], ['QX_El Marbat', 'GE Marbat', 'no'], ['QX_El Marbat', 'El Marbat 2', 'no'], ['QX_El Marbat', 'El Marbat Outline', 'no'], ['QX_El Marbat', 'Marbut Kufi', 'no'],
+    ['Velorr SIL', 'Velorr', 'same'], ['Velorr SIL', 'Quarrel SIL', 'no'], ['Velorr', 'Velorr 0.0.53', 'same'],
     ['ACS Velorr', 'ACS  Velorr Extra Bold', 'same'], ['ACS Velorr', 'Velorr', 'same'], ['ACS Velorr', 'ACS Velor', 'same'], ['ACS Velorr', 'Velor', 'maybe'], ['ACS Velorr', 'AZ Velor', 'no'],
     ['A-OTF Morin Pro-En B', 'MorinPro-Bold', 'same'], ['A-OTF Morin Pro-En B', 'Morin Pro', 'same'], ['A-OTF Morin Pro-En B', 'A-OTF Morin Pr6N H', 'same'], ['A-OTF Morin Pro-En B', 'Morin', 'maybe'], ['A-OTF Morin Pro-En B', 'A-OTF Shin Morin Pro B', 'no'],
     ['@FOT-Serrat ProN B', 'FOT-Serrat Pro B', 'same'], ['FOT-Rodan Pro DB', 'FOT-RodanTLG Pro DB', 'no'], ['DFPKoin-W5', 'DF Koin W5', 'same'],

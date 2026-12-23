@@ -20,6 +20,8 @@ const CUT = /^(std|stdn|pro|pron|pr5|pr5n|pr6|pr6n|upr|upron|proe)$/;
 /** Style words (as normalise.ts reads them) and the one- and two-letter weights Japanese foundries use after the cut. */
 const STYLE = new Set(['regular', 'normal', 'book', 'roman', 'plain', 'bold', 'italic', 'oblique', 'slanted', 'light', 'thin', 'hairline', 'medium', 'heavy', 'black', 'semibold', 'demibold', 'extrabold', 'ultrabold', 'extralight', 'ultralight', 'semilight', 'extrablack', 'ultrablack', 'extraheavy', 'bolditalic', 'lightitalic', 'mediumitalic', 'blackitalic', 'it', 'bd', 'rg', 'ultra', 'extra', 'semi', 'demi', 'super', 'extrab', 'reg', 'med', 'ital']);
 const LETTER: Record<string, number> = { el: 200, l: 300, r: 400, m: 500, db: 600, d: 600, b: 700, eb: 800, h: 800, e: 800, ub: 900, u: 900 };
+/** Marks some foundries put after the name («… SIL», «… BT»); a release may drop them. */
+const AFTER = new Set(['sil', 'mt', 'bt', 'lt']);
 const NOISE = new Set(['font', 'fonts', 'ttf', 'otf', 'ttc', 'truetype', 'opentype', 'download', 'free']);
 const ARTICLE = /^(el|al|ul|ال)(?=.{3})/;
 
@@ -38,7 +40,7 @@ function plain(s: string): string {
 }
 /** The words of a name: split at spaces and marks, at «aB», «ABc» and «1Ab»; a cut's «N» kept with it. */
 function split(s: string): string[] {
-  return s.replace(/\b(v|ver|version)[.\s]*\d+(\.\d+)*\b/gi, ' ').replace(/(^|[\s_-])\d+\.\d+(?=$|[\s_-])/g, ' ')
+  return s.replace(/\b(v|ver|version)[.\s]*\d+(\.\d+)*\b/gi, ' ').replace(/(^|[\s_-])\d+(\.\d+)+(?=$|[\s_-])/g, ' ')
     .replace(/(Std|Pro|Pr5|Pr6|UPr|UPro)\s?-?N(?![a-z])/g, (_m, c: string) => ` ${c}n `)
     .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').replace(/(\d)(\p{Lu}\p{Ll})/gu, '$1 $2')
     .toLowerCase().split(/[^\p{L}\p{N}+]+/u).filter(Boolean);
@@ -66,6 +68,7 @@ function read(name: string): Parts {
     if (known) { cut = w[at]; for (const x of rest) weight = LETTER[x] ?? weight; w.length = at; if (/^(pr5|pr6|stdn|pron|upr)/.test(cut)) cjk = true; }
   }
   while (w.length > 1) { const x = w[w.length - 1]; if (STYLE.has(x) || /^([1-9]00|w[1-9])$/.test(x) || (cjk && foundry !== '' && x in LETTER)) { weight = LETTER[x] ?? weight; w.pop(); continue; } break; }
+  if (!foundry && w.length > 1 && AFTER.has(w[w.length - 1])) foundry = w.pop()!;
   return { foundry, core: w, cut, weight, cjk };
 }
 /** The weight a Japanese foundry's letter asks for («…Pro B» → 700); null for none. */
