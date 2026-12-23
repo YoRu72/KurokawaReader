@@ -97,7 +97,7 @@ function end() { console.log(fails ? `${fails} FAILED` : 'all passed'); process.
   { // With a sheet open: not over it.
     const { p, ctx } = await page('pc', 'en', { settings: { playerPauseOverlay: null } }); await playM(p);
     await p.evaluate(() => { document.querySelector('.kt-video').pause(); document.querySelector('.kt-top [data-icon="music"]')?.click(); }); await sleep(6500);
-    ok('a sheet open: no overlay over it', !!(await p.$('.sheet')) && !(await ov(p)));
+    ok('a sheet or a computer'+"'s panel open: no overlay over it", !!(await p.$('.sheet, .pcx-pop')) && !(await ov(p)));
     await ctx.close();
   }
   { // Settings → Player → «Details while paused» off: never.

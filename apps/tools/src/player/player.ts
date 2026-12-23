@@ -264,7 +264,7 @@ export function openPlayer(src: PlayerSource): void {
   {
     const m = src.task?.meta ?? src.meta;
     // (The pause overlay — pauseOverlay.ts —: not over a sheet, a card, a locked screen or a recovery screen.)
-    if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
+    if (getSettings().playerPauseOverlay !== false) pauseOv = attachPauseOverlay({ root, video, src, compact: !document.documentElement.classList.contains('pc'), busy: () => locked || scrubbing || !!nextH?.cardUp() || !!document.querySelector('.sheet, .pcx-pop, .kt-fail-tried, .kt-player.kt-start, .kt-postplay, .kt-next') });
     // (The content advisory — advisory.ts —: off unless turned on; once the title first plays.)
     if (getPrefs().advisoryToast) void import('./advisory').then((a) => { if (!playerGone) offs.push(a.attachAdvisory({ root, video, src, gone: () => playerGone })); }).catch(() => undefined);
     nextH = attachNext({ root, video, src, segments: () => skipH?.segments() ?? [], sleepStop: () => sleepEnds === 1 || !!(qx && Q.after(qx)) || Q.stopAtEnd(), leave: () => { if (sleepEnds === 2) sleepEnds = 1; markLeft(true); goingOn = true; close(); }, close: () => close(), gone: () => playerGone, onNone: () => { nextEpBtn.hidden = !qNav().next; } });
