@@ -78,7 +78,7 @@ export async function searchFonts(query: string, on: (found: FoundFont[], p: Sea
     if (isBlocked(name)) return; let key = normFamily(name); if (!key) return;
     if (!by.has(key)) { const other = [...aliasesOf(name), ...namesOf(name)].map(normFamily).find((k) => by.has(k)); if (other) key = other; }
     const x: FoundFont = by.get(key) ?? { key, family: name, names: [], places: [], weights: [], italic: false, scripts: [], licenceKind: 'unknown', score: 0 }; by.set(key, x);
-    if (!x.look) { const l = openLook(name) ?? lookOfName(name); if (l.sure >= 0.5) x.look = l; }
+    if (!x.look) { const l = openLook(name)?.look ?? lookOfName(name); if (l.sure >= 0.5) x.look = l; }
     // (Shown as its best writer writes it: with its spaces, without a weight or a mark of the site's.)
     if (name !== x.family) { const better = bestName([x.family, name]) === readable(name) && name.length <= x.family.length + 2 && !/[-_]/.test(name) && (/[-_]/.test(x.family) || (/\s/.test(name) && !/\s/.test(x.family))); if (normFamily(name) !== normFamily(x.family) || better) { if (better) x.family = name; else if (!x.names.includes(name)) x.names.push(name); } }
     x.score = Math.max(x.score, score); if (more.kind) x.kind = true; if (more.here) x.here = [...(x.here ?? []), ...more.here];

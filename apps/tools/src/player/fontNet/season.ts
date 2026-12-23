@@ -39,7 +39,7 @@ export interface SeasonDeps {
 const KEPT = 'fontSeason'; const KEPT_MAX = 600;
 let real: Promise<SeasonDeps> | null = null;
 const defaults = (): Promise<SeasonDeps> => (real ??= (async (): Promise<SeasonDeps> => {
-  const [F, R, S, I, Fi, C, db, P, A] = await Promise.all([import('../fonts'), import('../fontResolve'), import('../fontSources'), import('./index'), import('../files'), import('./choices'), import('../../db'), import('../../anime/anitomy'), import('../../anime/library')]);
+  const [F, R, S, I, Fi, C, db, P, A] = await Promise.all([import('../fonts'), import('../fontResolve'), import('../fontSources'), import('./index'), import('../files'), import('./choices'), import('../../db').then((m) => m.db), import('../../anime/anitomy'), import('../../anime/library')]);
   return {
     list: A.list, read: Fi.readLocal, inside: async (p) => { const E = await import('../embedded'); return E.canReadEmbedded() ? E.fontsInside(p) : null; },
     fontsUsed: F.fontsUsed, familyNames: F.familyNames, sectionNames: async (t) => (/^\s*\[fonts\]/im.test(t) ? (await import('../assFonts')).assSectionFonts(t).flatMap((f) => F.familyNames(f.bytes)) : []),
