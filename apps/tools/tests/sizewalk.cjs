@@ -84,7 +84,8 @@ function audit(cfg) {
   const add = (rule, e, info) => out.push({ rule, ctl: sig(e), info: (info || '') + (cfg.dom ? ' DOM ' + (e.parentElement || e).outerHTML.replace(/\s+/g, ' ').slice(0, 260) : '') });
   const sig = (e) => { let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3).join('.'); if (c) s += '.' + c; if (e.id) s += '#' + e.id; const tx = ((e.getAttribute && (e.getAttribute('aria-label') || e.getAttribute('title'))) || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return s + (tx ? ` «${tx}»` : ''); };
   const cs = (e, p) => getComputedStyle(e, p);
-  const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = cs(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || a.hidden || a.inert) return false; if (a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open && a.tagName !== 'SUMMARY') return false; } return true; };
+  // (Clipped away whole — the arrows a list shows only to the keyboard and a screen reader —: nothing to see or to touch.)
+  const shown = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; for (let a = e; a && a !== document.documentElement; a = a.parentElement) { const s = cs(a); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0 || s.clipPath === 'inset(50%)' || a.hidden || a.inert) return false; if (a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open && a.tagName !== 'SUMMARY') return false; } return true; };
   const all = [...document.body.querySelectorAll('*')].filter((e) => !e.closest('svg') || e.tagName === 'svg').filter(shown);
   // ---- controls
   const SEL = 'button, a[href], select, textarea, input, summary, [role=button], [role=tab], [role=switch], [role=slider], [role=menuitem], [role=option], [role=link], [role=checkbox], [role=radio], [tabindex]:not([tabindex="-1"])';
@@ -120,7 +121,10 @@ function audit(cfg) {
   const wholeRow = (t) => { const pick = t.matches('.pick-btn'); const p = pick ? t.closest('.row') : t.matches('.about-acts > .btn') ? t.parentElement : null; if (!p) return false; const a = t.getBoundingClientRect(), b = p.getBoundingClientRect(); const eq = (x, y) => Math.abs(x - y) <= 1; return eq(a.left, b.left) && eq(a.right, b.right) && (!pick || (eq(a.top, b.top) && eq(a.bottom, b.bottom))); };
   // (A card that is one big button may carry its own corner actions laid on top of it — a theme card's «Customise» and
   // «Download pictures» —: declared here, such a button inside the box it is laid on is not an overlap.)
-  const OVERLAY = '.tg-edit, .tg-act';
+  const OVERLAY = '.tg-edit, .tg-act, .cover-edit';
+  // (An entry's banner is the backdrop of its head: the row with the cover and the title is laid over its faded lower
+  // part (.anime-head-row's negative margin), above it for a touch. Nothing else may cross the banner.)
+  const backdrop = (P, Q) => P.matches('.anime-head > img.anime-banner') && !!Q.closest('.anime-head-row') && Q.closest('.anime-head') === P.parentElement;
   const inside = (P, Q) => Q.left >= P.left - 0.5 && Q.right <= P.right + 0.5 && Q.top >= P.top - 0.5 && Q.bottom <= P.bottom + 0.5;
   const GAP = 8, NEAR = 24; const r1 = (x) => Math.round(x * 10) / 10;
   const meta = live.map(({ t }) => ({ t, R: t.getBoundingClientRect(), clipped: edgeClipped(t), away: awayFrom(t), fixed: fixedOf(t), seg: t.closest(SEG), row: t.matches(ROWLIKE) || wholeRow(t), line: t.parentElement && t.parentElement.closest('.row, .switch-row, .field') }));
@@ -131,7 +135,7 @@ function audit(cfg) {
   for (let i = 0; i < meta.length; i++) for (let j = i + 1; j < meta.length; j++) {
     const ma = meta[i], mb = meta[j]; const a = ma.t, b = mb.t; if (a.contains(b) || b.contains(a)) continue; if (ma.clipped || mb.clipped) continue; const aw = ma.away, bw = mb.away; if ((aw && !aw.contains(b)) || (bw && !bw.contains(a))) continue; const fa = ma.fixed, fb = mb.fixed; if (fa !== fb && (stuck(fa) || stuck(fb))) continue; if (fa !== fb && (!fa || !fb || !(fa.contains(fb) || fb.contains(fa)))) { if (!!fa !== !!fb) continue; }
     if (ma.seg && ma.seg === mb.seg) continue; if (ma.row && mb.row) continue;
-    const A = ma.R, B = mb.R; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
+    const A = ma.R, B = mb.R; if (backdrop(a, b) || backdrop(b, a)) continue; if ((b.matches(OVERLAY) && inside(A, B)) || (a.matches(OVERLAY) && inside(B, A))) continue; const gx = Math.max(B.left - A.right, A.left - B.right), gy = Math.max(B.top - A.bottom, A.top - B.bottom);
     if (gx < -0.5 && gy < -0.5) { add('overlap', b, `overlaps ${sig(a)} (in ${nca(a, b)})`); continue; }
     if (gy < 0 && gx < NEAR) { if (gx < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gx, 0))} px beside ${sig(a)} (in ${nca(a, b)})`); }
     else if (gx < 0 && gy < NEAR) { if (gy < GAP - 0.01) add('touch', b, `gap ${r1(Math.max(gy, 0))} px over/under ${sig(a)} (in ${nca(a, b)})`);
