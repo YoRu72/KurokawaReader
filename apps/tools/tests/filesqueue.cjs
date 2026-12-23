@@ -99,7 +99,7 @@ async function jobs(browser, port, z, lang) {
   for (const choice of ['resume', 'discard']) {
     const n = await page(browser, port, z, lang, { seed: seedFn(saved(GOOD2)) });
     const q = n.p; await q.waitForSelector('.files-unfinished', { timeout: 4000 });
-    ok(L(`${choice}: the snackbar says how many are unfinished`), (await q.textContent('.files-unfinished')).includes(dg(2)) && /Unfinished jobs|لم تكتمل/.test(await q.textContent('.files-unfinished')), await q.textContent('.files-unfinished'));
+    ok(L(`${choice}: the snackbar says how many are unfinished`), (await q.textContent('.files-unfinished')).includes(dg(2)) && /Unfinished jobs|مهام غير مكتملة/.test(await q.textContent('.files-unfinished')), await q.textContent('.files-unfinished'));
     ok(L(`${choice}: nothing ran by itself`), (await copies(q)).length === 0 && (await badge(q)) === null);
     await shot(q, `extras-jobs-unfinished${sfx}.png`);
     if (choice === 'resume') {
