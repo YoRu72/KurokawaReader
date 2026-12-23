@@ -8,8 +8,12 @@ export interface WorkTitle { text: string; lang?: Lang; kind: 'main' | 'alt'; fr
 export interface Synopsis { lang: Lang; text: string; from: string }
 export interface SourceRef { sourceId: string; url: string; title?: string; edition: EditionId; linkedBy: 'id' | 'title' | 'user' }
 export interface Edition { id: EditionId; md?: string; label?: string }
+/** Another work this one is tied to (a sequel, the novel it comes from…): its own card, shown on this one's page. */
+export interface WorkRelation { relation: string; key: string; title: string; format?: Work['format']; cover?: string }
 
 export interface Work {
+  /** 'al:<id>', else 'md:<id>', 'mb:<id>', 'src:<source>|<address>': the best id known. It gets better when a catalogue
+   *  answers, so what is kept under a key is looked up by every key of the work (works.ts keysOf). */
   key: string;
   ids: { al?: number; mal?: number; md?: string[]; mb?: number; mu?: string; kt?: string };
   titles: WorkTitle[];
@@ -24,6 +28,15 @@ export interface Work {
   cover?: string;
   banner?: string;
   adult: boolean;
+  /** Who says it is for adults ('al', 'md', 'mb' or a source's id); empty when nobody does. */
+  adultFrom?: string[];
+  /** A fan's own work on someone else's: kept apart, behind a filter. */
+  doujinshi?: boolean;
+  /** Drawn as one long strip: read downwards whatever its origin. */
+  longStrip?: boolean;
+  relations?: WorkRelation[];
+  score?: number;
+  popularity?: number;
   editions: Edition[];
   sourceRefs: SourceRef[];
   /** Chapter numbers begin again in each volume. */
@@ -32,7 +45,46 @@ export interface Work {
   volumes?: number;
 }
 
-/** 'n:12' · 'n:12.5' · 'n:12#2' (part 2) · 'v3/n:1' (numbers restart per volume) · 'vol:4' (a whole volume) · 'x:<slug>'. */
+/** What one catalogue or one source says of a manga: the works are made of these (works.ts). */
+export interface WorkFacts {
+  /** 'al', 'md', 'mb', or a source's id. */
+  from: string;
+  /** Its key there: 'al:31706', 'md:<uuid>', 'mb:604', 'src:<source>|<address>'. */
+  at: string;
+  ids: Work['ids'];
+  titles: WorkTitle[];
+  authors: string[];
+  /** The same names in other spellings or scripts: compared, never shown. */
+  authorsAlt?: string[];
+  year?: number;
+  format?: Work['format'];
+  origin?: string;
+  status?: Work['status'];
+  genres?: string[];
+  synopses: Synopsis[];
+  cover?: string;
+  banner?: string;
+  /** Said to be for adults, or said not to be; unset when nothing was said. */
+  adult?: boolean;
+  edition?: EditionId;
+  editionLabel?: string;
+  /** Keys of the same work's other editions, as the catalogue links them. */
+  editionOf?: string[];
+  doujinshi?: boolean;
+  longStrip?: boolean;
+  relations?: WorkRelation[];
+  score?: number;
+  popularity?: number;
+  resetsPerVolume?: boolean;
+  chapters?: number;
+  volumes?: number;
+  /** The name of its first chapter, when known: two entries that share it are the same work. */
+  firstChapter?: string;
+  ref?: SourceRef;
+}
+
+/** 'n:12' · 'n:12.5' · 'n:12#2' (part 2) · 'v3/n:1' (numbers restart per volume) · 'vol:4' (a whole volume) · 'x:<slug>'
+ *  (no number; 'x:extra~12' when the name is only «Extra»: the one after chapter 12). */
 export type ChapterKey = string;
 
 export interface Release {
@@ -45,10 +97,30 @@ export interface Release {
   at?: number;
   version?: number;
   access: 'open' | 'locked' | 'external' | 'gone';
-  places: { sourceId: string; url: string }[];
+  /** The same upload wherever it is offered, the best first: the next one is tried when one fails. */
+  places: { sourceId: string; url: string; access?: Release['access'] }[];
   covers: 'whole' | 'part';
+  /** The chapter's name as this release writes it, in its own language. */
+  title?: string;
+  /** Its id where it was first put up, when another source shows it too. */
+  upstream?: string;
 }
-export interface ChapterRow { key: ChapterKey; number: number | null; part?: number; volume?: string; title?: string; parts?: ChapterRow[]; releases: Release[] }
+export interface ChapterRow {
+  key: ChapterKey;
+  number: number | null;
+  part?: number;
+  volume?: string;
+  title?: string;
+  /** The chapter as some releases split it, in order; `releases` are then those that hold it whole. */
+  parts?: ChapterRow[];
+  releases: Release[];
+  /** Where a row without a number stands among the others. */
+  order: number;
+  /** Named an extra (omake, special, side story). */
+  extra?: boolean;
+  /** The chapters a whole volume holds, when known: from, to. */
+  spans?: [number, number];
+}
 
 export interface LibraryEntry {
   workKey: string;

@@ -10,7 +10,7 @@ export class EngineError extends Error {
 
 export interface EngineSource { id: string; name: string; lang: string; home: string; repo: string; pkg: string; version: number; warning: 'safe' | 'mixed' | 'adult'; ownServer: boolean; supported: boolean; why?: string; filters: boolean; prefs: boolean; latest: boolean }
 export interface EngineManga { sourceId: string; url: string; title: string; cover?: string; author?: string; artist?: string; description?: string; genres?: string[]; status?: string; altTitles?: string[] }
-export interface EngineChapter { url: string; name: string; number?: number; volume?: string; scanlator?: string; at?: number; lang?: string; access?: 'open' | 'locked' | 'external' }
+export interface EngineChapter { url: string; name: string; number?: number; volume?: string; scanlator?: string; at?: number; lang?: string; access?: 'open' | 'locked' | 'external'; /** Few sources say. */ pages?: number }
 /** `src` is shown or downloaded as it is; it is signed, lives for minutes, and is asked for again when it has run out. */
 export interface EnginePage { index: number; src: string }
 /** A source's own filters and settings, drawn by the section. */
