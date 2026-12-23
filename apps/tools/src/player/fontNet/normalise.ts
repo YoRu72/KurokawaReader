@@ -103,6 +103,11 @@ export function arabicRuns(ass: string, family: string): boolean | null {
 export function drawsText(ass: string, family: string): boolean | null {
   const r = runsOf(ass, normFamily(family)); return r.dialogues ? r.runs.some((s) => s.replace(/\s+/g, '') !== '') : null;
 }
+/** The letters a family draws in a subtitle (each once, at most `max`); '' when it draws none, null when that is not
+ *  known: no lines were read, or the text never names it. */
+export function lettersOf(ass: string, family: string, max = 240): string | null {
+  const r = runsOf(ass, normFamily(family)); return r.named && r.dialogues ? [...new Set(r.runs.join('').replace(/\s+/g, ''))].slice(0, max).join('') : null;
+}
 /** The text a family draws in a subtitle (its styles' lines, the runs its \\fn tags start) and whether it is named at all. */
 function runsOf(ass: string, want: string): { named: boolean; runs: string[]; dialogues: boolean } {
   const fonts = new Map<string, string>(); let sFmt: string[] = []; let eFmt: string[] = []; let sec = ''; const runs: string[] = []; let named = false; let dialogues = false;

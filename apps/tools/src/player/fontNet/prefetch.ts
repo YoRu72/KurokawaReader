@@ -51,7 +51,7 @@ export function wholeFiles(x: Task): { path: string; size: number }[] {
   const root = x.dir.replace(/[\\/]$/, ''); const many = x.kind === 'torrent' && x.files.length > 1;
   return x.files.filter((f) => f.priority > 0 || (f.size > 0 && f.done >= f.size)).map((f) => ({ path: `${root}/${many ? `${x.name}/` : ''}${f.path}`.replace(/\/+/g, '/'), size: f.size }));
 }
-const decode = (b: Uint8Array): string => {
+export const decode = (b: Uint8Array): string => {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b.subarray(2));
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b.subarray(2));
   return new TextDecoder().decode(b).replace(/^﻿/, '');

@@ -44,15 +44,30 @@ async function lister(): Promise<Lister> {
   return async (dir) => (p?.listDir ? (await p.listDir({ path: dir })).entries ?? [] : []);
 }
 const dirOf = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
-/** Font files in a «fonts»/«attachments» folder beside these files (one level in, any case). */
+const FONT_FILE = /\.(ttf|otf|ttc|otc)$/i; const FONT_DIR = /^(fonts?|attachments?)$/i; const INNER = /^(subs?|subtitles?|season\b.*|s\d{1,2}|disc\s*\d+|الترجم(ة|ات)|ترجم(ة|ات))$/i;
+const baseOf = (p: string): string => p.replace(/^.*[\\/]/, '');
+/** Whether the player looks at a font file for a subtitle or a video: in its folder, in a «fonts»/«attachments» folder
+ *  beside it, or — it lying in a folder of subtitles or of one season — in the one beside that. */
+export function reachesFont(font: string, file: string): boolean {
+  const at = dirOf(font), d = dirOf(file); if (at === d) return true; if (!FONT_DIR.test(baseOf(at))) return false; const up = dirOf(at); return up === d || (INNER.test(baseOf(d)) && up === dirOf(d));
+}
+/** The font files that came beside these files (reachesFont). Loose ones only where they are few: a folder of a hundred
+ *  fonts is somebody's collection, not a video's. */
+const LOOSE = 40;
 async function besideFolders(paths: string[]): Promise<{ path: string; size: number }[]> {
   const ls = await lister(); const out: { path: string; size: number }[] = []; const seen = new Set<string>();
+  const add = (l: { path: string; size: number }[]): void => { for (const f of l) if (out.length < 120 && !out.some((x) => x.path === f.path)) out.push({ path: f.path, size: f.size }); };
   for (const p of paths) {
-    const d = dirOf(p); if (!d || seen.has(d)) continue; seen.add(d);
-    for (const e of await ls(d).catch(() => [])) if (e.dir && /^(fonts?|attachments?)$/i.test(e.name)) for (const f of await ls(e.path).catch(() => [])) if (!f.dir && /\.(ttf|otf|ttc|otc)$/i.test(f.name) && out.length < 120) out.push({ path: f.path, size: f.size });
+    const own = dirOf(p); for (const d of INNER.test(baseOf(own)) ? [own, dirOf(own)] : [own]) {
+      if (!d || seen.has(d)) continue; seen.add(d); const es = await ls(d).catch(() => []);
+      for (const e of es) if (e.dir && FONT_DIR.test(e.name)) add((await ls(e.path).catch(() => [])).filter((f) => !f.dir && FONT_FILE.test(f.name)));
+      const loose = d === own ? es.filter((f) => !f.dir && FONT_FILE.test(f.name)) : []; if (loose.length <= LOOSE) add(loose);
+    }
   }
   return out;
 }
+/** (Their names, read once while the app runs.) */
+const besideNames = new Map<string, string[]>();
 
 /** Every font file the places hold (names read; the folder's and the computer's from their kept indexes). */
 export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
@@ -60,7 +75,7 @@ export async function gatherFonts(ctx: FontContext): Promise<FontFile[]> {
   if (ctx.videoPath) try { const E = await import('./embedded'); if (E.canReadEmbedded()) for (const a of await E.attachedFontFiles(ctx.videoPath)) files.push({ kind: 'file', names: a.names, ref: `url:${a.url}`, size: a.size }); } catch { /* none */ }
   for (const b of ctx.beside ?? []) files.push({ kind: 'beside', names: b.names ?? (b.bytes ? F.familyNames(b.bytes) : []), ref: b.ref });
   const near = [ctx.videoPath, ctx.subPath].filter((x): x is string => !!x && !/^[a-z]+:\/\//i.test(x));
-  if (near.length) for (const f of await besideFolders(near).catch(() => [])) { const b = await readLocal(f.path).catch(() => null); if (b) files.push({ kind: 'beside', names: F.familyNames(b), ref: `path:${f.path}`, size: f.size }); }
+  if (near.length) for (const f of await besideFolders(near).catch(() => [])) { const k = `${f.path}|${f.size}`; let names = besideNames.get(k); if (!names) { const b = await readLocal(f.path).catch(() => null); if (!b) continue; besideNames.set(k, (names = F.familyNames(b))); } files.push({ kind: 'beside', names, ref: `path:${f.path}`, size: f.size }); }
   for (const x of await F.library().catch(() => [])) files.push({ kind: 'folder', names: x.families, ref: `db:${x.id}`, size: x.size });
   const st = getSettings();
   if (st.playerFontsDir) { const ix = (await F.folderIndex().catch(() => null)) ?? []; for (const x of ix) files.push({ kind: 'folder', names: x.families, ref: `path:${x.path}`, size: x.size }); }

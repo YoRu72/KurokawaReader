@@ -363,6 +363,8 @@ export function subtitlesPart(c: SubsCtx) {
   // (The main Arabic font: which face is here read at once — the plain lines follow —, and fetched ahead in the
   // background at the first player open, never blocking playback.)
   void import('./subFont').then((SF) => SF.refreshPlaceholder()).then(() => { if (!c.gone() && !getPrefs().subFont) { applySubStyle(); delete subBox.dataset.last; delete subTop.dataset.last; drawSubs(video.currentTime); } }).catch(() => undefined);
+  // (The next episode's fonts, a while into this one: read and fetched in the background, never over mobile data.)
+  if (src.localPath || src.task) window.setTimeout(() => { if (c.gone() || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force') return; const l = src.playlist ?? []; const i = l.findIndex((x) => x.url === src.url); void import('./fontNet/season').then((m) => m.fontsAhead({ path: src.localPath, next: i >= 0 ? l[i + 1]?.localPath : undefined, task: src.task }, { gone: c.gone })).catch(() => undefined); }, 20000);
   if (!phAhead && getPrefs().subFontAutoGet !== false) { phAhead = true; window.setTimeout(() => { if (getPrefs().subFontAutoGet !== false) void import('./placeholderFont').then((m) => m.ensurePlaceholder({ ahead: true })).catch(() => undefined); }, 1500); }
   function cycleSub() { byHand(); if (!tracks.length) { void subsSheet(); return; } const i = current ? tracks.indexOf(current) : -1; const nx = tracks[i + 1] ?? null; void useTrack(nx); if (nx) { showChose(nx); flashText(nx.name); } }
   /* ---------- S1: which subtitle comes on by itself (subPick.ts), the show's memory (showMem.ts) ---------- */

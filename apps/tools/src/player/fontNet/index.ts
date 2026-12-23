@@ -613,7 +613,7 @@ async function standInFor(family: string, tried: FamilyState['tried'], subsets?:
 /* ---------- the player told: as fonts come, not after the slowest of them ---------- */
 let owed = false; let readyTimer: ReturnType<typeof setTimeout> | null = null; let readyAt = 0;
 /** Fonts coming close together redraw the subtitle once; the next ones no sooner than this. */
-const READY_MS = 1200; const AGAIN_MS = 3000;
+const READY_MS = 500; const AGAIN_MS = 3000;
 function tellReady(): void { if (readyTimer) clearTimeout(readyTimer); readyTimer = null; if (!owed) return; owed = false; readyAt = Date.now(); try { D().onReady(); } catch { /* the player gone */ } }
 function arrived(): void { owed = true; readyTimer ??= setTimeout(tellReady, Math.max(READY_MS, readyAt + AGAIN_MS - Date.now())); }
 
