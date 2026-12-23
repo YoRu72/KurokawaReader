@@ -1827,6 +1827,8 @@ html:not(.pc) .kt-player .pcx-shot-b { min-height: 40px; padding: 4px 16px; }
 body:has(> .kt-player:where(:not(.kt-mini))) > .sheet-scrim:has(+ .sheet.kt-subprefs) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* (REX port) «Gestures over menus»: the shade lets touches through to the picture (player.ts syncGp). */
 body:has(> .kt-player.kt-gp) > .sheet-scrim { pointer-events: none; }
+/* (A tall menu leaves only the top bar's empty band above it: a tap there is the picture's too, and closes the menu.) */
+body:has(> .sheet) > .kt-player.kt-gp .kt-top.kt-phc { pointer-events: none; } body:has(> .sheet) > .kt-player.kt-gp .kt-top.kt-phc > * { pointer-events: auto; }
 
 /* (PLY2b) While a sheet or menu is open over the player, the floating strip does not peek out from behind it. */
 body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }

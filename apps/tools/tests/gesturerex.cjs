@@ -155,10 +155,11 @@ async function open(br, port, lang, prefs) {
     await p.waitForTimeout(800); if (await T.hidden()) { await T.tap(cx, cy); await p.waitForTimeout(500); }
     await p.evaluate(() => { const b = [...document.querySelectorAll('.kt-top button')].find((x) => x.getAttribute('aria-label') === 'More'); b?.click(); }); await p.waitForTimeout(400);
     const open1 = await p.evaluate(() => !!document.querySelector('.sheet') && getComputedStyle(document.querySelector('.sheet-scrim')).pointerEvents === 'none');
-    const gy = await p.evaluate(() => { const top = document.querySelector('.kt-top').getBoundingClientRect().bottom; const sh = document.querySelector('.sheet').getBoundingClientRect().top; return Math.round((top + sh) / 2); });
-    const under = await p.evaluate((y) => document.elementFromPoint(206, y)?.className ?? '', gy);
-    await T.tap(cx, gy); await p.waitForTimeout(400);
-    ok('G23: the shade lets touches through and a tap on the picture closes the menu', open1 && !(await p.$('.sheet')), [open1, gy, under]);
+// (The tall menu reaches up over the bars: a bare spot of the player left above it, on neither the menu nor a button.)
+    const spot = await p.evaluate(() => { const top = document.querySelector('.sheet').getBoundingClientRect().top; const r = document.querySelector('.kt-stage').getBoundingClientRect();
+      for (let y = Math.round(top) - 12; y > r.top + 12; y -= 8) for (let x = Math.round(r.left + r.width / 2); x < r.right - 40; x += 8) { const e = document.elementFromPoint(x, y); if (e && e.closest('.kt-player') && !e.closest('.sheet, button, .kt-top > *')) return { x, y, on: String(e.className) }; } return null; });
+    if (spot) await T.tap(spot.x, spot.y); await p.waitForTimeout(400);
+    ok('G23: the shade lets touches through and a tap on the picture closes the menu', open1 && !!spot && !(await p.$('.sheet')), [open1, spot]);
     ok('no page errors (choices)', T.errs.length === 0, T.errs); await T.ctx.close();
   }
   // ---- Arabic; the hold and the subtitle drag off
