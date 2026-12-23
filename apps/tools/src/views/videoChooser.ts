@@ -70,7 +70,7 @@ export function chooser(c: ChooserCtx): HTMLElement {
 
   // Presets: the four built in, and the reader's own (a name over saved options).
   const mine = presetsList(); let naming = false;
-  const apply = (p: Partial<VideoOptions>) => { Object.assign(o, normaliseOptions({ ...o, ...p, playlist: o.playlist, range: o.range, subs: p.subs ?? o.subs })); c.change(); c.redraw(); };
+  const apply = (p: Partial<VideoOptions>) => { Object.assign(o, normaliseOptions({ ...o, ...p, playlist: o.playlist, range: o.range, subs: p.subs ?? (p.mode === 'audio' ? { ...o.subs, on: false } : o.subs) })); c.change(); c.redraw(); };
   const nameRow = h('div', { class: 'video-preset-name', hidden: true }, h('input', { type: 'text', 'aria-label': t('vcPresetName'), placeholder: t('vcPresetName'), maxlength: '40', dir: 'auto' }), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { const i = nameRow.querySelector('input')!; if (!i.value.trim()) return; savePreset(i.value, o); c.redraw(); } }, t('save')));
   const presets = h('div', { class: 'chip-row wrap video-presets' }, ...BUILT_IN.map((p) => h('button', { type: 'button', class: 'chip small', onclick: () => apply(p.opts) }, icon(p.icon), ' ', t(p.label))),
     ...mine.map((p) => h('span', { class: 'chip small preset-own' }, h('button', { type: 'button', class: 'plain', onclick: () => apply(p.opts) }, icon('bookmark'), ' ', p.name), h('button', { type: 'button', class: 'plain', 'aria-label': t('remove'), onclick: () => { /* (undo-redo) */ const was = [...(getSettings().videoPresets ?? [])]; deletePreset(p.name); c.redraw(); offerUndo(t('presetRemoved', { name: p.name }), () => { updateSettings({ videoPresets: was }); c.redraw(); }, () => { deletePreset(p.name); c.redraw(); }); } }, icon('close')))),
