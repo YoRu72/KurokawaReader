@@ -93,6 +93,8 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
     await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `anime-${kind}-closed`);
     ok(`${tag} anime: the button says the menu is closed`, await p.$eval('.ep-dl-menu', (b) => b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-haspopup') === 'true'));
     ok(`${tag} anime: the menu opens`, await open(p));
+    // (Measured once it has grown in: a computer's menu opens from a little smaller.)
+    await p.waitForFunction(() => document.querySelector('.ep-menu-dl')?.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 3000 }).catch(() => undefined);
     let rows = await menuRows(p);
     ok(`${tag} anime: season (4 episodes), only unwatched (2), choose, new episodes (off)`, rows.length === 4 && /ep-menu-season/.test(rows[0].cls) && /4/.test(digits(rows[0].text)) && !rows[0].off && /ep-menu-unwatched/.test(rows[1].cls) && /2/.test(digits(rows[1].text)) && /ep-menu-choose/.test(rows[2].cls) && /ep-menu-auto/.test(rows[3].cls) && rows[3].sw === false, rows);
     ok(`${tag} anime: «Download new episodes» is a switch`, await p.$$eval('.ep-menu-dl [role=switch]', (s) => s.length === 1 && s[0].type === 'checkbox'));
