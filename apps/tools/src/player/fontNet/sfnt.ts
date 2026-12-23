@@ -82,16 +82,17 @@ export function widthsOf(b: Uint8Array, f: Face): { em: number; glyphs: number; 
 }
 
 /** How a letter is drawn, measured on its outline: its ink's area, the length of its edges, its box. */
-export interface Ink { area: number; edge: number; w: number; h: number; top: number; contours: number }
+/** `flat`: the part of the edge that runs straight across or straight up (a built letter has much, a written one little). */
+export interface Ink { area: number; edge: number; w: number; h: number; top: number; contours: number; flat: number }
 type P = [number, number, boolean]; type M = [number, number, number, number, number, number]; type Line = [number, number][];
 /** A face's outlines measured letter by letter; null when it has none that can be read (pictures only, a variable CFF). */
 export function inkOf(b: Uint8Array, f: Face): ((glyph: number) => Ink | null) | null {
   const cff = tableOf(b, f, 'CFF '); const lines = cff ? cffOutlines(cff) : glyfOutlines(b, f); return lines && ((g) => { const l = lines(g); return l ? measure(l) : null; });
 }
 function measure(cs: Line[]): Ink | null {
-  let area = 0, edge = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const c of cs) { let [px, py] = c[c.length - 1]; for (const [x, y] of c) { area += px * y - x * py; edge += Math.hypot(x - px, y - py); px = x; py = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-  return Number.isFinite(x0) && edge > 0 ? { area: Math.abs(area) / 2, edge, w: x1 - x0, h: y1 - y0, top: y1, contours: cs.length } : null;
+  let area = 0, edge = 0, flat = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const c of cs) { let [px, py] = c[c.length - 1]; for (const [x, y] of c) { area += px * y - x * py; const n = Math.hypot(x - px, y - py); edge += n; if (Math.min(Math.abs(x - px), Math.abs(y - py)) < n * 0.03) flat += n; px = x; py = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  return Number.isFinite(x0) && edge > 0 ? { area: Math.abs(area) / 2, edge, w: x1 - x0, h: y1 - y0, top: y1, contours: cs.length, flat: flat / edge } : null;
 }
 /** A TrueType glyph's contours (curves cut into four, the parts of a composite placed). */
 function glyfOutlines(b: Uint8Array, f: Face): ((glyph: number) => Line[] | null) | null {
@@ -142,3 +143,14 @@ export function faceKey(b: Uint8Array): string {
   for (const f of fs.slice(0, 8)) for (const t of ['glyf', 'CFF ', 'CFF2', 'cmap', 'hmtx']) { const x = tableOf(b, f, t); if (x) parts.push(x); }
   return parts.length ? hashBytes(parts) : '';
 }
+/** A few letters measured (their advance, height and ink, in thousandths of the em): the same face saved as another file —
+ *  TrueType or OpenType, hinted or not, under another name — measures the same. [] when too few can be read. */
+export function faceMark(b: Uint8Array): number[] {
+  const f = facesOf(b)[0]; if (!f) return []; const c = cmapOf(b, f), w = widthsOf(b, f); if (!c || !w || !w.em) return []; const ink = inkOf(b, f); const out: number[] = []; let n = 0;
+  for (const ch of 'aegmnorstAEGMRS258بسمدعهنو日あ가') {
+    const g = c.glyph(ch.codePointAt(0)!); if (!g) { out.push(-1, 0, 0); continue; } let i: Ink | null = null; try { i = ink?.(g) ?? null; } catch { /* not read */ }
+    const k = 1000 / w.em; out.push(Math.round(w.advance(g) * k), i ? Math.round(i.h * k) : 0, i ? Math.round((i.area * k * k) / 1000) : 0); n++;
+  }
+  return n >= 4 ? out : [];
+}
+export const sameMark = (a: number[], b: number[]): boolean => a.length > 0 && a.length === b.length && a.every((x, i) => (x === -1 || b[i] === -1 ? x === b[i] : Math.abs(x - b[i]) <= Math.max(3, Math.abs(x) * 0.015)));

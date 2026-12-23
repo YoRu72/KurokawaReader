@@ -59,7 +59,7 @@ function entry(id, family, o = {}) {
 
   global.window = global; const ls = new Map(); global.localStorage = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
   global.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } }; global.dispatchEvent = () => true;
-  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Tw from './twins'; export * as Pf from './prefetch'; export { SOURCES, CATALOGUE_1 } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
+  const out = await esb.build({ stdin: { contents: "export * from './index'; export * as Fx from './fetcher'; export * as Src from './source'; export * as Nm from './normalise'; export * as St from './store'; export * as Tw from './twins'; export * as Like from './like'; export * as Pf from './prefetch'; export { SOURCES, CATALOGUE_1 } from './sources'; export { familyNames } from '../fonts';", resolveDir: path.join(SRC, 'player', 'fontNet'), loader: 'ts' }, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', loader: { '.ttf': 'empty', '.woff2': 'empty' } });
   const mod = { exports: {} }; new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require); const M = mod.exports;
   const C = M.CATALOGUE_1; [API, CDN] = C.hosts; const fx = (fam, o = {}) => M.Fx.fetchFrom(C, fam, net, { familyNames: M.familyNames, maxBytes: 40 << 20, ...o });
   const fileHosts = () => asked.filter((a) => /\/files\//.test(a)).map((a) => a.split('/')[0]);
@@ -104,7 +104,7 @@ function entry(id, family, o = {}) {
   for (const [what, raw] of odd) { cat.raw['Lambda Odd'] = raw; let threw = null; try { r = await fx('Lambda Odd'); } catch (e) { threw = String(e); } ok(`tolerant, the list ${what}: «notFound», no throw`, !threw && r.result === 'notFound', threw || r); }
   delete cat.raw['Lambda Odd'];
   cat.list['Mu Odd'] = [{ id: 'mu-odd', family: 'Mu Odd' }];
-  for (const [what, e] of [['not json', 'oops'], ['without variants', { id: 'mu-odd', family: 'Mu Odd' }], ['variants of another shape', { id: 'mu-odd', family: 'Mu Odd', variants: { 400: { normal: { latin: { url: 'x' } } }, abc: 5 } }], ['without a TrueType address', { id: 'mu-odd', family: 'Mu Odd', variants: { 400: { normal: { latin: { url: { woff2: `https://${CDN}/a.woff2` } } } } } }]]) {
+  for (const [what, e] of [['not json', 'oops'], ['without variants', { id: 'mu-odd', family: 'Mu Odd' }], ['variants of another shape', { id: 'mu-odd', family: 'Mu Odd', variants: { 400: { normal: { latin: { url: 'x' } } }, abc: 5 } }], ['without a font address', { id: 'mu-odd', family: 'Mu Odd', variants: { 400: { normal: { latin: { url: { svg: `https://${CDN}/a.svg` } } } } } }]]) {
     cat.one['mu-odd'] = e; let threw = null; try { r = await fx('Mu Odd'); } catch (x) { threw = String(x); } ok(`tolerant, the entry ${what}: «notFound», no throw`, !threw && r.result === 'notFound', threw || r);
   }
   cat.raw['Nu Busy'] = { status: 429, body: '{}' }; r = await fx('Nu Busy'); ok('a busy answer (429): «failed», nothing more asked', r.result === 'failed', r);
@@ -123,6 +123,7 @@ function entry(id, family, o = {}) {
   const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
   const page = { id: 'a', label: 'a', origin: porig, hosts: [new URL(porig).host], search: (n) => `/find?q=${encodeURIComponent(n)}`, pickResult: (h, f, b) => M.Src.resultByName(h, f, b, /^\/face\/.+\.htm$/), pickFile: (h, b) => M.Src.fileByPath(h, b, /^\/get\/.+\.ttf$/) };
   let prefs = { enabled: true, sources: [], wifiOnly: false, twins: true }; const handed = [];
+  const likeNow = async (f, c, d) => M.Like.takeLike(f, c, d);
   const setup = (o = {}) => { ls.clear(); mem.files.clear(); mem.meta = []; asked.length = 0; pageHits.length = 0; handed.length = 0; M._configure({ net: async () => pnet, clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [page, C], prefs: () => prefs, onReady: () => undefined, online: () => true, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => 500 << 20, origins: {}, standIn: 'standIn' in o ? o.standIn : (f, t) => { handed.push([f, t]); } }); };
   setup(); r = await M.ensureFonts(['Zeta Sans']); let st = M.stateOf('Zeta Sans');
   ok(`order: the page source asked first, then the catalogue — saved from it (${st.tried.map((x) => `${x.source}:${x.result}`).join(' ')})`, r['Zeta Sans'] === 'saved' && st.tried.map((x) => x.source).join() === 'a,c1' && st.tried[0].result === 'notFound' && st.source === 'c1' && mem.files.size === 4 && pageHits.length >= 1, [st, mem.files.size, pageHits]);
@@ -167,8 +168,10 @@ function entry(id, family, o = {}) {
   prefs = { ...prefs, twins: false }; setup(); r = await M.ensureFonts(['Calibri']); st = M.stateOf('Calibri');
   ok('…the switch off: «not found», Carlito never asked', r.Calibri === 'notFound' && !st.twin && !st.note && !asked.some((a) => /carlito|Carlito/.test(a)) && handed.length === 0, st);
   prefs = { ...prefs, twins: true };
-  setup({ standIn: null }); r = await M.ensureFonts(['Georgia']); st = M.stateOf('Georgia');
-  ok('…a player with no per-family path (the app today): not substituted, «not found» (no licence note), Gelasio never asked', r.Georgia === 'notFound' && !('note' in st) && !st.twin && !asked.some((a) => /gelasio|Gelasio/.test(a)), st);
+  setup({ standIn: null }); M._configure({ like: null }); r = await M.ensureFonts(['Georgia']); st = M.stateOf('Georgia');
+  ok('…nothing that could draw it for this family alone: not substituted, «not found» (no licence note), Gelasio never asked', r.Georgia === 'notFound' && !('note' in st) && !st.twin && !asked.some((a) => /gelasio|Gelasio/.test(a)), st);
+  setup({ standIn: null }); M._configure({ like: likeNow }); r = await M.ensureFonts(['Georgia']); st = M.stateOf('Georgia');
+  ok('…as the app is today (like.ts): the face of the same widths fetched and drawn for that family, said', r.Georgia === 'replaced' && st.twin === 'Gelasio' && st.by === 'like', st);
   setup(); r = await M.ensureFonts(['Verdana']); st = M.stateOf('Verdana');
   ok('…a face with no stand-in (Verdana): «not found», no note', r.Verdana === 'notFound' && !st.note && !st.twin, st);
 

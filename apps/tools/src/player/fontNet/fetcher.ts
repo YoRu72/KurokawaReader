@@ -41,8 +41,10 @@ export interface FetchOpts {
   subsets?: string[];
   /** The other families the same subtitle still misses: an archive holding them too gives them at once. */
   others?: () => string[];
+  /** Files the user refused for this family («not this one»): passed over as another font is. */
+  refuse?: ((b: Uint8Array) => boolean) | null;
 }
-type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others' | 'also'>;
+type VerifyOpts = Pick<FetchOpts, 'familyNames' | 'maxBytes' | 'subsets' | 'others' | 'also' | 'refuse'>;
 
 /** A page that is a bot check, not the site's own page. (A plain 429 or 503 is a busy site, not a check: the user would
  *  open it and find nothing to pass.) */
@@ -106,7 +108,7 @@ export function forLibass(files: FetchFile[], family: string): FetchFile[] {
  *  spelling, no foundry mark — counts only when the file has the letters of the subtitle's own script. */
 function gradeOf(b: Uint8Array, family: string, o: VerifyOpts): number {
   const ns = o.familyNames(b); if (ns.some(isBlocked)) return 0; const s = Math.max(0, ...ns.flatMap((n) => [family, ...(o.also ?? [])].map((x) => matchScore(x, n))));
-  if (s >= STRONG) return s;
+  if (s >= WEAK && o.refuse?.(b)) return 0; if (s >= STRONG) return s;
   return s >= WEAK && (o.subsets ?? []).some((x) => NEEDS[x]) && covers(b, o.subsets) ? s : 0;
 }
 async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: VerifyOpts): Promise<FetchOutcome> {

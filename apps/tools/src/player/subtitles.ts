@@ -305,13 +305,13 @@ export function subtitlesPart(c: SubsCtx) {
     // (A phone's font folder is copied into mpv's own folder — fontDir.ts —: those files are there already.)
     const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : '';
     for (const pick of FS.picksOf(r)) {
-      if (pick.kind === 'computer' || pick.kind === 'bundled') continue; const k = pick.asked.toLowerCase();
+      if ((pick.kind === 'computer' || pick.kind === 'bundled') && !pick.other) continue; const k = pick.asked.toLowerCase();
       for (const [i, ref] of pick.refs.entries()) {
-        if (ref === FS.BUNDLED_REF || ref.startsWith('assfont:')) continue; const at = `${ref}#${k}`; if (SF.mpvHas(at)) continue;
+        if ((ref === FS.BUNDLED_REF && !pick.other) || ref.startsWith('assfont:')) continue; const at = `${ref}#${k}`; if (SF.mpvHas(at)) continue;
         // (Under the name asked: a file mpv's libass would not find by it gets a renamed copy, the ones already in its folder too.)
         const d = await FS.drawnBytes(ref, pick.asked).catch(() => null); const there = (!!dir && ref.startsWith(`path:${dir}/`)) || (!!lib && ref.startsWith(`path:${lib}/`));
         if (!d) continue; if (!d.renamed && there) { SF.mpvThere(at); continue; }
-        const name = `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`; need.push({ ref: d.renamed ? at : ref, at, name: d.renamed ? SF.aliasFile(k, i) : name, bytes: () => Promise.resolve(d.bytes) });
+        const name = `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`; need.push({ ref: d.renamed || pick.other ? at : ref, at, name: d.renamed || pick.other ? SF.aliasFile(k, i) : name, bytes: () => Promise.resolve(d.bytes) });
       }
     }
     if (c.gone()) return;
@@ -350,8 +350,9 @@ export function subtitlesPart(c: SubsCtx) {
    *  replaces every style's. */
   let releaseOnline: (() => void) | null = null; let stopRetry: (() => void) | null = null;
   function wantOnline(): void {
-    const miss = fontReport?.missing ?? []; if (!miss.length || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force' || c.gone()) return;
-    void import('./fontNet').then((m) => { if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
+    // (Those drawn in a look-alike too: the font itself is still searched for.)
+    const r = fontReport; if (!r || getSettings().onlineFonts?.enabled === false || subPrefs().assMode === 'force' || c.gone()) return;
+    void import('./fontNet/choices').then(async (C) => { const miss = C.stillWanted(r); if (!miss.length) return; const m = await import('./fontNet'); if (c.gone()) return; releaseOnline?.(); releaseOnline = m.holdFonts(miss); stopRetry ??= m.retryWhenOnline(); void m.ensureFonts(miss, { text: current?.ass }); }).catch(() => undefined);
   }
   /** Whether the subtitle on now is a styled one (the page's ASS, or mpv's own ASS track). */
   function styledNow(): boolean { if (current) return !!current.ass; if (!mpv) return false; const sid = mpv.sid(); const tr = sid ? mpv.tracks().find((x) => x.type === 'sub' && x.id === sid) : undefined; return !!tr && /^(ass|ssa)$/i.test(tr.codec ?? ''); }

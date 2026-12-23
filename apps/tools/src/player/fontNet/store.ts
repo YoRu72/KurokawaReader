@@ -14,8 +14,8 @@ export interface StoreBackend {
   remove(id: string): Promise<void>;
   ids(): Promise<Set<string>>;
   names(): Promise<string[]>;
-  /** Those fonts, each with its names and a way to read it (none: an alias is never made). */
-  fonts?(): Promise<{ names: string[]; read(): Promise<Uint8Array | null> }[]>;
+  /** Those fonts, each with its names, its reference and a way to read it (none: an alias is never made). */
+  fonts?(): Promise<{ names: string[]; ref?: string; size?: number; read(): Promise<Uint8Array | null> }[]>;
   read(): Promise<StoredFont[]>;
   write(v: StoredFont[]): Promise<void>;
 }
@@ -28,7 +28,7 @@ export function appBackend(): StoreBackend {
     names: async () => { const F = await import('../fonts'); return [...(await F.library()).flatMap((x) => x.families), ...((await F.folderIndex().catch(() => null)) ?? []).flatMap((x) => x.families)]; },
     fonts: async () => {
       const F = await import('../fonts'); const FS = await import('../fontSources');
-      return [...(await F.library()).map((x) => ({ names: x.families, read: () => FS.fontBytes(`db:${x.id}`) })), ...((await F.folderIndex().catch(() => null)) ?? []).map((x) => ({ names: x.families, read: () => FS.fontBytes(`path:${x.path}`) }))];
+      return [...(await F.library()).map((x) => ({ names: x.families, ref: `db:${x.id}`, size: x.size, read: () => FS.fontBytes(`db:${x.id}`) })), ...((await F.folderIndex().catch(() => null)) ?? []).map((x) => ({ names: x.families, ref: `path:${x.path}`, size: x.size, read: () => FS.fontBytes(`path:${x.path}`) }))];
     },
     read: async () => { const { db } = await import('../../db'); return (await db.getMeta<StoredFont[]>(META)) ?? []; },
     write: async (v) => { const { db } = await import('../../db'); await db.setMeta(META, v); },
@@ -41,10 +41,14 @@ export async function sha256(b: Uint8Array): Promise<string> {
 
 export interface Store {
   /** Whether the app already has a font of exactly this name (its stored fonts, the user's fonts folder), as the player
-   *  looks for it: a font only alike — «Foo Extra Bold» for «Foo» — is not found by a subtitle asking «Foo». */
-  has(family: string): Promise<boolean>;
-  /** The fonts here that are the family under another name, the nearest name's only (index.ts makes the alias). */
-  near(family: string): Promise<{ score: number; files: Uint8Array[] }>;
+   *  looks for it: a font only alike — «Foo Extra Bold» for «Foo» — is not found by a subtitle asking «Foo».
+   *  `not`: files the user refused for the name (their references) do not count. */
+  has(family: string, not?: string[]): Promise<boolean>;
+  /** The fonts here that are the family under another name, the nearest name's only (index.ts makes the alias); one the
+   *  user refused for it is passed over. */
+  near(family: string, refuse?: ((b: Uint8Array) => boolean) | null): Promise<{ score: number; files: Uint8Array[] }>;
+  /** Every font here, with a way to read it. */
+  here(): Promise<{ names: string[]; ref?: string; size?: number; read(): Promise<Uint8Array | null> }[]>;
   /** The files kept for the family; 'present' when every one was already kept, 'tooBig' when none fit. */
   save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
   /** The family's fonts marked as used now. */
@@ -62,12 +66,19 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
   const one = <T,>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn); chain = p.catch(() => undefined); return p; };
   const live = async (): Promise<StoredFont[]> => { const ids = await be.ids(); return (await be.read()).filter((x) => ids.has(x.id)); };
   return {
-    has: async (family) => { const n = normName(family); return !!n && (await be.names()).some((x) => normName(x) === n); },
-    near: async (family) => {
-      let score = 0; let top: { read(): Promise<Uint8Array | null> }[] = [];
-      for (const f of (await be.fonts?.()) ?? []) { const s = Math.max(0, ...f.names.map((n) => matchScore(family, n))); if (!s || s < score) continue; if (s > score) { score = s; top = []; } top.push(f); }
-      const files: Uint8Array[] = []; for (const f of top.slice(0, 16)) { const b = await f.read().catch(() => null); if (b) files.push(b); } return { score, files };
+    has: async (family, not) => {
+      const n = normName(family); if (!n) return false; const is = (x: string): boolean => normName(x) === n;
+      return not?.length && be.fonts ? (await be.fonts()).some((f) => f.names.some(is) && !not.includes(f.ref ?? '')) : (await be.names()).some(is);
     },
+    near: async (family, refuse) => {
+      const by = new Map<number, { read(): Promise<Uint8Array | null> }[]>();
+      for (const f of (await be.fonts?.()) ?? []) { const s = Math.max(0, ...f.names.map((n) => matchScore(family, n))); if (s) by.set(s, [...(by.get(s) ?? []), f]); }
+      for (const [score, top] of [...by].sort((a, b) => b[0] - a[0])) {
+        const files: Uint8Array[] = []; for (const f of top.slice(0, 16)) { const b = await f.read().catch(() => null); if (b && !refuse?.(b)) files.push(b); } if (files.length || !refuse) return { score, files };
+      }
+      return { score: 0, files: [] };
+    },
+    here: async () => (await be.fonts?.()) ?? [],
     save: (files, note) => one(async () => {
       const list = await live(); const ids: string[] = []; let kept = 0, fit = 0;
       for (const f of files) {

@@ -111,7 +111,7 @@ export async function drawnBytes(ref: string, asked: string): Promise<{ bytes: U
   underAsked.set(k, !!c); return { bytes: c ?? b, renamed: !!c };
 }
 /** Each found font's asked name as the subtitle writes it, and its references. */
-export const picksOf = (r: FontReport): { asked: string; kind: FontKind; refs: string[] }[] => Object.entries(r.found).map(([k, p]) => ({ asked: (r.asked ?? []).find((x) => normName(x) === k) ?? k, kind: p.kind, refs: p.refs }));
+export const picksOf = (r: FontReport): { asked: string; kind: FontKind; refs: string[]; /** Another family's font drawn for the name (the user's choice, or a look-alike): only ever as a copy under it. */ other?: boolean }[] => Object.entries(r.found).map(([k, p]) => ({ asked: (r.asked ?? []).find((x) => normName(x) === k) ?? k, kind: p.kind, refs: p.refs, ...(p.chosen || p.like ? { other: true } : {}) }));
 /** A font's address for the page (made ones listed in `made`, to let go with the renderer). */
 export async function fontUrl(ref: string, made: string[]): Promise<string | null> {
   if (ref === BUNDLED_REF) return bundledUrl();
@@ -119,15 +119,23 @@ export async function fontUrl(ref: string, made: string[]): Promise<string | nul
   const b = await fontBytes(ref); if (!b) return null; const u = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); return u;
 }
 
+/** A report with the user's own choices in it, and the look-alikes of the fonts found nowhere (fontNet/choices.ts). A
+ *  computer's font he chose himself is taken also where its fonts are not used otherwise. */
+export async function withChoices(r: FontReport, files: FontFile[]): Promise<FontReport> {
+  const C = await import('./fontNet/choices'); const all = [...files]; const have = new Set(files.flatMap((f) => f.names.map(normName)));
+  const own = (r.asked ?? []).map(C.choiceFor).filter((c) => c?.computer && !have.has(normName(c.family ?? '')));
+  if (own.length) { const want = new Set(own.map((c) => normName(c!.family!))); for (const x of await (await import('./fonts')).systemFonts().catch(() => [])) if (x.families.some((n) => want.has(normName(n)))) all.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size }); }
+  return C.applyChoices(r, all);
+}
 /** The fonts a styled subtitle names, the default when it names none it can find, and its report. */
 export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
   const F = await import('./fonts'); const files = await gatherFonts(ctx);
   // (The subtitle's own embedded fonts — its [Fonts] part — are the file's own, as a video's attachments are.)
   for (const f of (await import('./assFonts')).assSectionFonts(ass)) { const ref = `assfont:${f.name}:${f.bytes.length}`; inAss.set(ref, f.bytes); files.unshift({ kind: 'file', names: F.familyNames(f.bytes), ref, size: f.bytes.length }); }
-  const report = resolveFonts(F.fontsUsed(ass), files);
+  const report = await withChoices(resolveFonts(F.fontsUsed(ass), files), files);
   // (A system font is taken only when it has the subtitle's letters: one that would leave them to the system's own
   // glyph fallback counts as missing.)
-  const sys = Object.entries(report.found).filter(([, p]) => p.kind === 'computer');
+  const sys = Object.entries(report.found).filter(([, p]) => p.kind === 'computer' && !p.chosen);
   if (sys.length) {
     const { sampleOf, covers } = await import('./fontCover'); const { dialogueText } = await import('./subFallback'); const cps = sampleOf(dialogueText(ass), 40);
     for (const [k, p] of sys) { const b = await fontBytes(p.refs[0]).catch(() => null); if (b && covers(b, cps) === false) { delete report.found[k]; report.counts.computer--; report.missing.push((report.asked ?? []).find((x) => x.toLowerCase() === k) ?? k); } }
@@ -139,7 +147,7 @@ export async function resolveFor(ass: string, ctx: FontContext): Promise<{ repor
 export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; faces: Record<string, string> }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
   for (const pick of picksOf(report)) for (const ref of pick.refs) {
-    if (ref === BUNDLED_REF) continue; const d = await drawnBytes(ref, pick.asked).catch(() => null); let u: string | null;
+    if (ref === BUNDLED_REF && !pick.other) continue; const d = await drawnBytes(ref, pick.asked).catch(() => null); let u: string | null;
     if (d?.renamed) { u = URL.createObjectURL(new Blob([d.bytes as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); } else u = await fontUrl(ref, made);
     if (u && !urls.includes(u)) urls.push(u);
   }
@@ -175,7 +183,7 @@ async function fallbackSet(first: import('./subFallback').FallbackFace, second: 
  *  font among them. */
 export async function fontsForLibass(ass: string, ctx: FontContext): Promise<{ files: { name: string; bytes: Uint8Array }[]; report: FontReport }> {
   const { report } = await resolveFor(ass, ctx); const out: { name: string; bytes: Uint8Array }[] = []; let i = 0;
-  for (const pick of picksOf(report)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = (await drawnBytes(ref, pick.asked).catch(() => null))?.bytes; if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
+  for (const pick of picksOf(report)) for (const ref of pick.refs) { if (ref === BUNDLED_REF && !pick.other) continue; const b = (await drawnBytes(ref, pick.asked).catch(() => null))?.bytes; if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
   const u = await bundledFileBytes().catch(() => null); if (u) out.push({ name: BUNDLED_FILE, bytes: u });
   const lt = await latinFileBytes().catch(() => null); if (lt) out.push({ name: LATIN_FILE, bytes: lt });
   return { files: out, report };

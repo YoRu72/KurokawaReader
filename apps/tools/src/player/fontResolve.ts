@@ -31,7 +31,9 @@ export type FontKind = 'file' | 'beside' | 'folder' | 'computer' | 'bundled';
 export const FONT_ORDER: FontKind[] = ['file', 'beside', 'folder', 'computer', 'bundled'];
 /** One font file of a place: its names (family, full, PostScript…), where to read it (a path or an address) and its size. */
 export interface FontFile { names: string[]; ref: string; kind: FontKind; size?: number }
-export interface FontPick { kind: FontKind; refs: string[] }
+/** `chosen`: the font the user chose for this name (another family's); `like`: a look-alike the app draws while the font
+ *  itself is nowhere (fontNet/choices.ts, like.ts). Both are drawn from copies under the name asked. */
+export interface FontPick { kind: FontKind; refs: string[]; chosen?: string; like?: string }
 export interface FontReport {
   /** Each asked name (lower case) → the place it was found and its files (the regular face first). */
   found: Record<string, FontPick>;
@@ -65,22 +67,24 @@ export function resolveFonts(wanted: string[], files: FontFile[]): FontReport {
   return { found, missing, counts, asked };
 }
 
+/** The names drawn in a look-alike, as the subtitle writes them. */
+export const likesOf = (r: FontReport): string[] => Object.entries(r.found).filter(([, p]) => p.like).map(([k]) => (r.asked ?? []).find((x) => normName(x) === k) ?? k);
 /** The fonts line of the subtitle sheet, from its parts (the words come from the caller's strings). */
 export function reportParts(r: FontReport): { kind: FontKind | 'missing'; n: number; names?: string[] }[] {
   const out: { kind: FontKind | 'missing'; n: number; names?: string[] }[] = [];
   for (const k of FONT_ORDER) if (r.counts[k]) out.push({ kind: k, n: r.counts[k] });
-  if (r.missing.length) out.push({ kind: 'missing', n: r.missing.length, names: r.missing });
+  const lost = [...r.missing, ...likesOf(r)]; if (lost.length) out.push({ kind: 'missing', n: lost.length, names: lost });
   return out;
 }
 
 /** (0.26.7) The «Fonts for this subtitle» rows: each asked name, where it was found (a fonts-folder hit split into the
- *  fonts added to the app and the folder), or missing (the default drawn instead). */
+ *  fonts added to the app and the folder), or missing (the default drawn instead, or `like` a look-alike). `chosen`: the font the user chose for the name. */
 export type FontPlace = 'file' | 'beside' | 'app' | 'folder' | 'computer' | 'bundled' | 'missing';
-export function fontRowsOf(r: FontReport): { name: string; place: FontPlace }[] {
+export function fontRowsOf(r: FontReport): { name: string; place: FontPlace; chosen?: string; like?: string }[] {
   return (r.asked ?? [...Object.keys(r.found), ...r.missing]).map((name) => {
-    const p = r.found[normName(name)]; if (!p) return { name, place: 'missing' as FontPlace };
+    const p = r.found[normName(name)]; if (!p) return { name, place: 'missing' as FontPlace }; if (p.like) return { name, place: 'missing' as FontPlace, like: p.like };
     const place: FontPlace = p.kind === 'folder' && p.refs.every((x) => x.startsWith('db:')) ? 'app' : p.kind;
-    return { name, place };
+    return { name, place, ...(p.chosen ? { chosen: p.chosen } : {}) };
   });
 }
 /** «N found of M used». */

@@ -163,6 +163,14 @@ export const mpvHas = (ref: string): boolean => putRefs.has(ref);
 export const mpvThere = (at: string): void => { putRefs.add(at); };
 /** The file name of a font's copy under the name a subtitle asks (names of other scripts told apart by their mark). */
 export const aliasFile = (asked: string, i: number): string => { let h = 0x811c9dc5; for (const c of asked) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0; return `sub-as-${h.toString(16)}-${i}.ttf`; };
+/** The copies of other families' fonts put under these names (the user's choice changed, a look-alike no more needed)
+ *  taken out of mpv's fonts folder — also those of an earlier run, their file names being always the same. */
+export async function mpvForget(asked: string[]): Promise<void> {
+  const host = fontHost(); for (const a of asked) {
+    const k = a.trim().replace(/^@/, '').trim().toLowerCase(); for (const r of [...putRefs]) if (r.endsWith(`#${k}`)) putRefs.delete(r);
+    for (let i = 0; i < 8; i++) { const n = aliasFile(k, i); putBy.delete(n); if (host?.remove) await host.remove(n).catch(() => undefined); }
+  }
+}
 /** (Font guards) Each name put by mpvPutNeeded and the font last written under it: a font of the app's removed takes
  *  its own copies with it (mpvFontRemove), never one another font wrote since under the same name. */
 const putBy = new Map<string, string>();

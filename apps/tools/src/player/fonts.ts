@@ -197,8 +197,9 @@ export async function fontFiles(families: string[]): Promise<Record<string, Uint
   // (PL1: the one resolver's order — the reader's folder and the app's fonts, then the computer's; a video's own and a
   // pack's are handed in by the caller first. Each name's regular face; the default font is the caller's to add.)
   const FS = await import('./fontSources'); const { resolveFonts } = await import('./fontResolve');
-  const r = resolveFonts(families, (await FS.gatherFonts({})).filter((x) => x.kind !== 'bundled')); const out: Record<string, Uint8Array> = {};
-  for (const [k, pick] of Object.entries(r.found)) { const b = await FS.fontBytes(pick.refs[0]); if (b) out[k] = b; }
+  const files = await FS.gatherFonts({}); const own = files.filter((x) => x.kind !== 'bundled'); const r = await FS.withChoices(resolveFonts(families, own), files); const out: Record<string, Uint8Array> = {};
+  // (A font chosen for the name, or a look-alike: its copy under the name asked, as every drawer has it.)
+  for (const p of FS.picksOf(r)) { const b = p.other ? (await FS.drawnBytes(p.refs[0], p.asked).catch(() => null))?.bytes : await FS.fontBytes(p.refs[0]); if (b) out[p.asked.toLowerCase()] = b; }
   return out;
 }
 export async function availableFor(ass: string): Promise<Record<string, string>> {
