@@ -42,7 +42,7 @@
 .menu-sheet.as-menu .menu-tile-label { -webkit-line-clamp: 3; }
 html.pc .menu-sheet.as-menu { max-block-size: min(100vh - 24px, 860px * var(--kz, 1)); }
 /* (A file's name as the title keeps its own direction, so a long one loses its end and not its beginning; its side stays the menu's.) */
-html[dir='rtl'] .menu-sheet > .sheet-head > h3, html[dir='rtl'] .menu-sub { text-align: right; } html:not([dir='rtl']) .menu-sheet > .sheet-head > h3, html:not([dir='rtl']) .menu-sub { text-align: left; }
+.menu-sheet > .sheet-head > h3, .menu-sub { text-align: start; } html[dir='rtl'] :is(.menu-sheet > .sheet-head > h3, .menu-sub):dir(ltr) { text-align: right; } html:not([dir='rtl']) .menu-sheet > .sheet-head > h3, html:not([dir='rtl']) .menu-sub { text-align: left; }
 :root:root .menu-card :is(.menu-row, .menu-tile):focus-visible { outline-offset: -2px; }
 :root:root .menu-sheet.as-menu > .sheet-body.menu-cards { gap: 0; padding: 4px 6px 6px; font-size: 14px; }
 :root:root .menu-sheet.as-menu .menu-card { padding: 0; border-radius: 0; background: none; }
