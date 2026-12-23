@@ -3,11 +3,12 @@
 // per script last (index.ts asks it after every other whatever the order).
 import { chainSource, fileByPath, linkOn, linksOn, listSource, namedAs, pageSite, resultByName, resultBySlug, stemOf, wpJson, type Base, type CatalogueSourceDef, type Group, type IndexSourceDef, type PageSourceDef, type Script, type SourceDef } from './source';
 import { normFamily, weightOf } from './normalise';
+import { isMatch } from './match';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const json = (body: string): unknown => { try { return JSON.parse(body); } catch { return undefined; } };
-const same = (a: unknown, family: string): boolean => typeof a === 'string' && !!normFamily(family) && normFamily(a) === normFamily(family);
+const same = (a: unknown, family: string): boolean => typeof a === 'string' && isMatch(family, a);
 
 const PAGE_1 = /-font-download\.html$/i;
 const FILE_1 = /\/wp-content\/fonts\/.+\.(ttf|otf|ttc|zip)$/i;

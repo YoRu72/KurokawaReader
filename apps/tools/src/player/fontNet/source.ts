@@ -3,6 +3,7 @@
 // pipeline code here: the fetcher (fetcher.ts) walks every source the same way. Adding a source = one definition in
 // sources.ts and one stub-server test.
 import { normFamily } from './normalise';
+import { bestMatch, isMatch } from './match';
 
 /** A source of one of three kinds: a site's pages (search page → font page → file), an open catalogue's JSON index
  *  (split files per script), or a site's own index read step by step (whole files or archives). */
@@ -23,6 +24,9 @@ interface SourceBase {
   scripts?: Script[];
   /** Its section in the settings (unset: by its scripts — groupOf()). */
   group?: Group;
+  /** The catalogue it is one way into (several sources may be): once two of them have said it lacks a font, the others
+   *  are not asked for it. */
+  copyOf?: string;
   /** A family it has, asked by the settings' «Test» (only that name is sent). */
   sample?: string;
 }
@@ -86,16 +90,15 @@ const anchors = (html: string): { href: string; text: string }[] => [...html.mat
 const sameOrigin = (href: string, base: string): URL | null => { try { const u = new URL(href, base); return u.origin === new URL(base).origin ? u : null; } catch { return null; } };
 
 /** Helper for definitions: the first link on the same site whose path matches `page` and whose link text, or the
- *  name in its address (`page` taken off), is the family once normalised. A similar but different name is not taken. */
+ *  name in its address (`page` taken off), is the family (match.ts: the nearest of them; the file must prove it). */
 export function resultByName(html: string, family: string, base: string, page: RegExp): string | null {
-  const want = normFamily(family); if (!want) return null;
+  if (!normFamily(family)) return null; const list: { url: string; names: string[] }[] = [];
   for (const a of anchors(html)) {
     const u = sameOrigin(a.href, base); if (!u || !page.test(u.pathname)) continue;
     let slug = u.pathname.split('/').pop() ?? ''; try { slug = decodeURIComponent(slug); } catch { /* as it is */ }
-    slug = slug.replace(page, '');
-    if (normFamily(slug) === want || normFamily(a.text) === want || normFamily(a.text.replace(/\bfont\b/gi, '')) === want) return u.href;
+    list.push({ url: u.href, names: [a.text.replace(/\bfont\b/gi, ''), a.text, slug.replace(page, '')] });
   }
-  return null;
+  return bestMatch(family, list, (x) => x.names)?.url ?? null;
 }
 /** Helper for definitions: the first link (quoted or not, or an address in a page's own script text — read, never
  *  run) whose address, read against `base`, is on one of `hosts` and matches `file` (its path and query). */
@@ -111,13 +114,13 @@ export function linkOn(html: string, base: string, hosts: string[], file: RegExp
 /** Helper for definitions: the first link on the same site (quoted or not) whose path matches `page`, its first group
  *  (the name in the address) being the family once normalised. */
 export function resultBySlug(html: string, family: string, base: string, page: RegExp): string | null {
-  const want = normFamily(family); if (!want) return null;
+  if (!normFamily(family)) return null; const list: { url: string; name: string }[] = [];
   for (const m of html.matchAll(/href\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi)) {
     const u = sameOrigin((m[1] ?? m[2] ?? m[3] ?? '').replace(/&amp;/g, '&'), base); if (!u) continue; const g = page.exec(u.pathname); if (!g?.[1]) continue;
     let slug = g[1]; try { slug = decodeURIComponent(slug); } catch { /* as it is */ }
-    if (normFamily(slug) === want) { u.hash = ''; return u.href; }
+    u.hash = ''; list.push({ url: u.href, name: slug });
   }
-  return null;
+  return bestMatch(family, list, (x) => x.name)?.url ?? null;
 }
 /** Helper for definitions: the first link on the same site whose path matches `file`. */
 export function fileByPath(html: string, base: string, file: RegExp): string | null {
@@ -159,8 +162,8 @@ export function pageSite(o: Base & { search: (name: string) => string; result: R
 /** A link's name in its address (its first group) or its text, compared with the family: generic words (font, free,
  *  download, family — and «font», «download» in Chinese, Japanese and Korean) set aside too. */
 export function namedAs(name: string, family: string): boolean {
-  const f = normFamily(family); if (!f) return false; let n = name; try { n = decodeURIComponent(n); } catch { /* as it is */ }
-  return normFamily(n) === f || normFamily(n.replace(/\b(fonts?|free|download|family|style|regular)\b|字体|字體|下载|下載|フォント|폰트/gi, ' ')) === f;
+  if (!normFamily(family)) return false; let n = name; try { n = decodeURIComponent(n); } catch { /* as it is */ }
+  return isMatch(family, n) || isMatch(family, n.replace(/\b(fonts?|free|download|family|style|regular)\b|字体|字體|下载|下載|フォント|폰트/gi, ' '));
 }
 /** A walk of links: `first` asked, then at each answer the link matching `links[n]` (on its hosts; named as the family
  *  by its first group — 'slug' —, its text — 'text' —, either — 'name' — or any — 'any'), `to` turning it into the
@@ -216,8 +219,8 @@ export type ListMatch = 'file' | 'text' | 'name' | 'prefix' | 'first' | 'all';
 export function listSource(o: Base & { page: (family: string) => string | null; via?: RegExp; viaBy?: ListMatch; file: RegExp; fileHosts?: string[]; by: ListMatch; clean?: (stem: string) => string; name?: (family: string) => string; newest?: boolean; max?: number }): IndexSourceDef {
   const clean = o.clean ?? ((s: string) => s);
   const fits = (l: { url: string; text: string }, family: string, by: ListMatch): boolean => {
-    const f = normFamily(o.name ? o.name(family) : family); if (!f) return false;
-    const byFile = normFamily(clean(stemOf(l.url))) === f; const byText = !!l.text && (normFamily(l.text) === f || normFamily(l.text.replace(/\b(font|fonts|download)\b/gi, '')) === f);
+    const q = o.name ? o.name(family) : family; const f = normFamily(q); if (!f) return false; if (by === 'first' || by === 'all') return true;
+    const byFile = isMatch(q, clean(stemOf(l.url))); const byText = !!l.text && (isMatch(q, l.text) || isMatch(q, l.text.replace(/\b(font|fonts|download)\b/gi, '')));
     const st = normFamily(clean(stemOf(l.url)));
     return by === 'file' ? byFile : by === 'text' ? byText : by === 'name' ? byFile || byText : by === 'prefix' ? st.length >= 3 && f.startsWith(st) : true;
   };
