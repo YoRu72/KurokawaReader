@@ -39,16 +39,19 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   web.listen(0); const port = web.address().port;
   const br = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); const p = await br.newPage({ viewport: { width: 412, height: 860 } });
   const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  const httpLog = [];
+  const httpLog = []; const STANDIN = 'export async function search() { (globalThis.__subAsked ??= []).push(1); return []; }\n';
   await p.exposeFunction('__ls', (dir) => { const d = real(dir); if (!fs.existsSync(d)) return { exists: false, entries: [] }; return { exists: true, entries: fs.readdirSync(d).map((n) => { const st = fs.statSync(path.join(d, n)); return { name: n, path: `${dir.replace(/\/$/, '')}/${n}`, dir: st.isDirectory(), size: st.size, mtime: st.mtimeMs }; }) }; });
   await p.exposeFunction('__http', (o) => {
     httpLog.push(o.url);
     if (/graphql\.anilist\.co/.test(o.url)) { const q = JSON.parse(o.body || '{}').query || ''; if (/Media\(id/.test(q)) return { status: 200, headers: {}, body: JSON.stringify({ data: { Media: MEDIA_AL } }) }; return { status: 200, headers: {}, body: JSON.stringify({ data: { Page: { pageInfo: { hasNextPage: false }, media: [MEDIA_AL] } } }) }; }
+    // (One subtitle source on the list, installed below: with none the automatic search asks nothing.)
+    if (/\/repo\/tools\/index\.json/.test(o.url)) { const ix = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'repo', 'tools', 'index.json'), 'utf8')); ix.addons = ix.addons.filter((a) => a.kind !== 'subtitle-source'); ix.addons.find((a) => a.id === 'subtitles').children = ['subs-standin']; ix.addons.push({ id: 'subs-standin', kind: 'subtitle-source', parent: 'subtitles', name: 'Stand-in', description: 'A test source.', version: '1.0.0', module: 'subs/standin.mjs', sha256: require('node:crypto').createHash('sha256').update(STANDIN).digest('hex'), size: STANDIN.length, icon: 'subtitles' }); return { status: 200, headers: {}, body: o.binary ? Buffer.from(JSON.stringify(ix)).toString('base64') : JSON.stringify(ix) }; }
+    if (/subs\/standin\.mjs/.test(o.url)) return { status: 200, headers: {}, body: o.binary ? Buffer.from(STANDIN).toString('base64') : STANDIN };
     if (/v3-cinemeta\.strem\.io\/meta/.test(o.url)) return { status: 200, headers: {}, body: JSON.stringify({ meta: SERIES }) };
     return { status: 404, headers: {}, body: '' };
   });
   await p.addInitScript(([port, lang, AL_ID]) => {
-    localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'anime', 'tv', 'subtitles'], playerWith: 'app' }));
+    localStorage.setItem('kr.lang', lang); localStorage.setItem('kt.settings', JSON.stringify({ addons: ['player', 'anime', 'tv', 'subtitles', 'subs-standin'], playerWith: 'app' }));
     if (!localStorage.getItem('kt.player')) localStorage.setItem('kt.player', JSON.stringify({ autoSubs: true }));
     const task = (e) => ({ id: `ep${e}`, kind: 'http', name: `Frieren 0${e}.webm`, source: { url: `https://x/${e}.webm` }, dir: '/sdcard/Download', state: 'done', done: 1, total: 1, downSpeed: 0, upSpeed: 0, files: [{ index: 0, path: `Frieren 0${e}.webm`, size: 1, done: 1, priority: 1 }], addedAt: Date.now() - 60e3, doneAt: Date.now(), engine: 'native', meta: { anilistId: AL_ID, episode: e, title: 'Frieren' } });
     const tasks = [task(3), task(4), task(5)];
@@ -60,6 +63,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
     };
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { KurokawaTools: new Proxy(api, { get: (t, k) => (k in t ? t[k] : k === 'then' ? undefined : async () => ({})) }) }, PluginHeaders: [] };
   }, [port, LANG, AL_ID]);
+  const asked = () => p.evaluate(() => (globalThis.__subAsked ?? []).length);
   const clear = () => p.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim, .scrim, .toast').forEach((e) => e.remove()));
   const page = async () => { await p.goto(`http://127.0.0.1:${port}/#/anime/${AL_ID}`); await p.waitForSelector('.ep-row[data-ep="3"] button[data-icon="play"]', { timeout: 15000 }); };
   const packSheet = async () => { await clear(); await p.click('.subs-btn'); await p.waitForSelector('.pack-sheet'); };
@@ -82,7 +86,7 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   await play(3); ok('episode 3: its pack file loaded by itself', await cue(/PACK EP3/));
   ok('…with no prompt', !(await p.$('.sheet')));
   const before = httpLog.length; await p.waitForTimeout(5500);
-  ok('…the online auto-search did not replace it (nor ran)', /PACK EP3/.test(await subsNow()) && !httpLog.slice(before).some((u) => /anilist|cinemeta/.test(u)), httpLog.slice(before));
+  ok('…the online auto-search did not replace it (nor ran)', /PACK EP3/.test(await subsNow()) && !(await asked()), await asked());
   await closePlayer();
   // Episode 4: its own file; the other group's a track.
   await play(4); ok('episode 4: its own file', await cue(/PACK EP4 G/));
@@ -111,10 +115,10 @@ const SERIES = { id: 'tt1234567', imdb_id: 'tt1234567', type: 'series', name: 'N
   ok('the page\'s list changes an episode\'s file', /07/.test(await p.$eval('.pack-ep[data-ep="3"] .name', (e) => e.textContent)));
   await clear(); await play(3); ok('…and the player follows it', await cue(/PACK EP7/)); await subsSheet(); await p.click('.sheet .pack-auto'); await cue(/PACK EP3/); await closePlayer();
   // An episode the pack lacks: one toast, the normal behaviour.
-  const b5 = httpLog.length; await play(5);
+  const a5 = await asked(); await play(5);
   const t5 = await p.waitForSelector('.toast', { timeout: 6000 }).then((e) => e.textContent(), () => '');
   ok('episode 5 (not in the pack): a toast says so', /[5٥]/.test(t5), t5);
-  await p.waitForTimeout(5500); ok('…and the online auto-search runs as usual', httpLog.slice(b5).some((u) => /anilist|cinemeta/.test(u)), httpLog.slice(b5));
+  await p.waitForTimeout(5500); ok('…and the online auto-search runs as usual', (await asked()) > a5, { a5, now: await asked() });
   await closePlayer();
   // A ZIP pack.
   await packSheet(); await p.click('.pack-sheet .pack-remove'); await p.waitForSelector('.pack-sheet .pack-pick-archive'); await p.evaluate(() => { window.__pickFile = '/sdcard/Subs/frieren.zip'; }); await p.click('.pack-sheet .pack-pick-archive');
