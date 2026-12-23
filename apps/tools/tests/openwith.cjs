@@ -272,7 +272,7 @@ async function pages(C) {
   { const { p } = await open('en', { id: 'r5', kind: 'folder', items: [item({ name: 'Camera', dir: true })] });
     ok('folder not on the phone: said calmly, with Try again and Close', /not on this phone/.test(await p.textContent('.empty')) && (await p.$$('.empty .btn')).length === 2); await p.close(); }
   { const { p } = await open('ar', { id: 'r6', kind: 'text', caller: 'Gmail', items: [item({ name: 'ملاحظات.txt', readable: false })] });
-    ok('unreadable link: a calm explanation in Arabic', /تعذرت قراءة/.test(await p.textContent('.empty')));
+    ok('unreadable link: a calm explanation in Arabic', /لم تعد قراءة هذا الملف ممكنة/.test(await p.textContent('.empty')));
     await p.click('.empty .btn.primary'); await p.waitForTimeout(400);
     ok('unreadable: Close hands back', (await done(p)).some((d) => d.back === true)); await p.close(); }
 
@@ -319,7 +319,7 @@ async function pages(C) {
     ok(`[${lang}] Files settings: «Show Kurokawa in other apps» and «Default apps»`, !!(await p.$('.ow-open-settings')) && !!(await p.$('.ow-open-defaults')));
     await p.click('.ow-open-settings'); await p.waitForTimeout(500);
     const rows = await p.$$eval('.ow-switch', (rs) => rs.map((r) => [r.querySelector('input').dataset.alias, r.querySelector('input').checked, r.querySelector('small').textContent]));
-    ok(`[${lang}] thirteen switches, each with a line; picture, text, catch-all, Media info off`, rows.length === 13 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile,KtMediaInfo', rows.map((r) => r.slice(0, 2)));
+    ok(`[${lang}] fourteen switches, each with a line; picture, text, catch-all, Media info off`, rows.length === 14 && rows.every((r) => r[2].length > 10) && rows.filter((r) => !r[1]).map((r) => r[0]).join() === 'KtImage,KtText,KtAnyFile,KtMediaInfo', rows.map((r) => r.slice(0, 2)));
     await shot(p, lang === 'en' ? 'openwith-settings.png' : 'openwith-settings-ar.png');
     const chip = (id) => p.$eval(`.pm-chips [data-pm="${id}"]`, (b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true');
     ok(`[${lang}] file pickers: «its own browser» in force (read from the plugin), storage places off`, (await chip('own')) && !(await chip('storage')) && (await p.textContent('.pm-block .hint:not(.pm-kept)')).length > 40);
@@ -353,7 +353,7 @@ async function pages(C) {
       ok('switches: picture on, archive off and on again (back to as installed)', JSON.stringify(await p.evaluate(() => window.__sets)) === '["KtImage:on","KtArchive:off","KtArchive:default"]', await p.evaluate(() => window.__sets));
       await p.click('.ow-settings .sheet-actions .btn'); await p.waitForTimeout(500);
       const sets = await p.evaluate(() => window.__sets.slice(3));
-      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 13 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
+      ok('Reset to defaults: every entry back to as installed, the picture off again', sets.length === 14 && sets.every((s) => s.endsWith(':default')) && !(await p.$eval('input[data-alias="KtImage"]', (i) => i.checked)));
       await p.evaluate(() => window.__back()); await p.waitForTimeout(400);
       // The chooser: a PDF has no Kurokawa way: the apps; Just once, then Always, then straight there.
       await p.click('.files-row:has(.files-name[title="book.pdf"])'); await p.waitForTimeout(600);
