@@ -9,6 +9,7 @@ import { t } from '../i18n';
 
 export interface ReorderRow {
   key: string; label: string; locked?: boolean;
+  /** A heading among the rows: not moved itself, and rows go past it (from one part of the list to the other). */ head?: boolean;
   /** The row's own parts, between the handle and the arrows. */ body: (Node | null | undefined)[];
   /** After the arrows (a switch, a delete). */ tail?: (Node | null | undefined)[];
   /** Under the row's line (another row of controls): the line is then wrapped in `lineClass`. */ below?: (Node | null | undefined)[];
@@ -26,7 +27,7 @@ const buzz = (ms: number) => { try { if (!document.documentElement.classList.con
 export function reorderList(o: ReorderOpts): Reorder {
   const el = h('div', { class: 'ro-list ' + (o.listClass ?? ''), role: 'list' });
   let rows: ReorderRow[] = [];
-  const range = () => { const free = rows.map((r, i) => (r.locked ? -1 : i)).filter((i) => i >= 0); return { lo: free[0] ?? 0, hi: free[free.length - 1] ?? rows.length - 1 }; };
+  const range = () => { const free = rows.map((r, i) => (r.locked || r.head ? -1 : i)).filter((i) => i >= 0); return { lo: free[0] ?? 0, hi: free[free.length - 1] ?? rows.length - 1 }; };
   const go = (key: string, to: number, focus: boolean) => {
     const from = rows.findIndex((r) => r.key === key); const { lo, hi } = range(); const dest = Math.max(lo, Math.min(hi, to));
     if (from < 0 || dest === from) return;
@@ -53,6 +54,7 @@ export function reorderList(o: ReorderOpts): Reorder {
   const draw = () => {
     const { lo, hi } = range();
     el.replaceChildren(...rows.map((r, i) => {
+      if (r.head) return h('div', { class: 'ro-head', role: 'listitem', 'data-k': r.key }, ...r.body);
       const cls = 'ro-row ' + (o.rowClass ?? '') + (r.locked ? ' ro-locked ' + (o.lockedClass ?? '') : '');
       let line: (Node | null | undefined)[];
       if (r.locked) {

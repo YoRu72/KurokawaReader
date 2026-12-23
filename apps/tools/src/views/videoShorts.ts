@@ -1,6 +1,7 @@
 // Shorts (another player's Shorts): the library's upright videos — and short level clips when asked — as a feed swiped
 // one screen at a time; each played in the app's player (mpv) with the feed after it as the queue. Loved ones kept,
 // blocked ones left out (and let back in from their list), a clip deleted, the order shuffled again on request.
+import { bottomBarTop } from '../ui/bottomBar';
 import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
 import { t, localDigits } from '../i18n';
 import * as L from './vlib';
@@ -42,8 +43,7 @@ export async function shortsView(out: HTMLElement, offs: (() => void)[]): Promis
     iconButton('settings', t('vlShortsSettings'), () => settingsSheet()));
   out.append(head, feed);
   // (The feed fills what is left above the bottom bar, so a clip's buttons are never under it, whatever the tabs take.)
-  const fit = () => { if (!feed.isConnected) return; const nav = document.querySelector('.bottom-nav'); const navH = nav && getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect().height : 0;
-    feed.style.height = `${Math.max(280, Math.round(innerHeight - feed.getBoundingClientRect().top - navH - 12))}px`; };
+  const fit = () => { if (!feed.isConnected) return; feed.style.height = `${Math.max(280, Math.round(bottomBarTop() - feed.getBoundingClientRect().top - 12))}px`; };
   requestAnimationFrame(fit); addEventListener('resize', fit); offs.push(() => removeEventListener('resize', fit));
   let lib: Vid[] = []; try { lib = await V.library(); } catch (e) { feed.append(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); return; }
   let items: Vid[] = [];

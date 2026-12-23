@@ -22,7 +22,11 @@ export type Route =
   | { name: 'courses'; url?: string }
   | { name: 'screen' }
   /** Capture: the section of stills, grids and GIFs taken from episodes (its Library: the episodes, the gallery). */
-  | { name: 'capture' }
+  | { name: 'capture'; tab?: string }
+  /** The search of the whole app: places, settings, downloads, files, the library, what was watched (views/findAll.ts). */
+  | { name: 'find'; q?: string }
+  /** What was being watched, taken up again (the app's icon held): asked over the page, no place of its own. */
+  | { name: 'continue' }
   /** Device battery (a computer's: the batteries of mice, keyboards, headsets, controllers). */
   | { name: 'battery' }
   | { name: 'files'; p?: string; save?: string; c?: string; /** A stamp that only forces the page to be built anew (panes toggled). */ t?: string; /** The item in that folder to bring into view («Show in folder»). */ f?: string }
@@ -55,7 +59,9 @@ export function parseRoute(hash = location.hash): Route {
   // (An add-on's title: any id, with the add-on and its own type name.)
   const tvt = /^\/tv\/(movie|series)\/([^/?#]+)/.exec(p); if (tvt) { let id = tvt[2]; try { id = decodeURIComponent(id); } catch { /* as it is */ } return { name: 'tvTitle', type: tvt[1] as 'movie', id, season: sp.get('s') ? Number(sp.get('s')) : undefined, addon: sp.get('a') ?? undefined, addonType: sp.get('t') ?? undefined }; }
   if (p.startsWith('/screen')) return { name: 'screen' };
-  if (p.startsWith('/capture')) return { name: 'capture' };
+  if (p.startsWith('/capture')) return { name: 'capture', tab: sp.get('tab') ?? undefined };
+  if (p.startsWith('/find')) return { name: 'find', q: sp.get('q') ?? undefined };
+  if (p === '/continue') return { name: 'continue' };
   if (p.startsWith('/battery')) return { name: 'battery' };
   if (p.startsWith('/pick')) return { name: 'pick', t: sp.get('t') ?? undefined };
   if (p.startsWith('/files')) return { name: 'files', p: sp.get('p') ?? undefined, save: sp.get('save') ?? undefined, c: sp.get('c') ?? undefined, t: sp.get('t') ?? undefined, f: sp.get('f') ?? undefined };
@@ -127,6 +133,9 @@ export function openTab(dest: string, root: string): void {
   const again = sectionOf(current()) === dest; keepRuns(); ahead.length = 0;
   const run = again ? [root] : runs.get(dest) ?? [root]; stack.splice(0, stack.length, ...run); show('tab');
 }
+/** A place inside a tab chosen from the bar or its menu (ui/placeTabs.ts): as a tab tapped, taken up at that place, not
+ *  where it was left; `path` in the history with nothing before it. */
+export function openAt(dest: string, path: string): void { keepRuns(); runs.delete(dest); ahead.length = 0; stack.splice(0, stack.length, path); show('tab'); }
 /** Nothing before this place: the downloads' top, the start of everything; false there. */
 export function toStart(): boolean {
   if (current() === '/') return false;
@@ -147,7 +156,7 @@ export const canGoAhead = (): boolean => ahead.length > 0;
 /** The tab a place lives under — every place named here, so a new one cannot be left to fall under another tab. */
 export function sectionOfRoute(r: Route): string {
   switch (r.name) {
-    case 'downloads': case 'task': case 'add': case 'install': return 'downloads';
+    case 'downloads': case 'task': case 'add': case 'install': case 'continue': return 'downloads';
     case 'settings': case 'addons': case 'screen': case 'battery': return 'settings';
     case 'anime': case 'animeEntry': case 'animeStudio': return 'anime';
     case 'manga': case 'mangaPage': case 'mangaWork': case 'mangaRead': return 'manga';
@@ -157,6 +166,7 @@ export function sectionOfRoute(r: Route): string {
     case 'subs': return 'subs';
     case 'capture': return 'capture';
     case 'search': return 'search';
+    case 'find': return 'find';
     default: { const never: never = r; return never; }
   }
 }

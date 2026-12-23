@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kt_go_add">إضافة تنزيل</string>
+    <string name="kt_go_continue">متابعة المشاهدة</string>
+    <string name="kt_go_find">البحث</string>
+    <string name="kt_go_files">الملفات</string>
+</resources>

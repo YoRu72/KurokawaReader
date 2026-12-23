@@ -60,6 +60,9 @@ const VIEWS = [
   ['anime-discover', '#/anime?tab=discover'], ['anime-search', '#/anime?tab=search'], ['anime-schedule', '#/anime?tab=schedule'], ['anime-season', '#/anime?tab=season'], ['anime-entry', '#/anime/101'], ['anime-studio', '#/anime/studio/7?name=Studio%20Seven'],
   ['subs', '#/subs'], ['subs-q', '#/subs?q=glass'],
   ['tv-discover', '#/tv?tab=discover'], ['tv-browse', '#/tv?tab=browse'], ['tv-schedule', '#/tv?tab=schedule'], ['tv-search', '#/tv?tab=search&q=glass'], ['tv-watchlist', '#/tv?tab=watchlist'], ['tv-title', '#/tv/series/tt3000001'], ['tv-movie', '#/tv/movie/tt3100007'],
+  // (The phone's ways between places: the search of the whole app, a place held in the bar, the bar's arrangement.)
+  ['find', '#/find'], ['find-words', '#/find?q=an'], ['nav>held', '#/', `document.querySelector('.bottom-nav [data-dest="anime"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`],
+  ['nav>bar', '#/', `(async () => { document.querySelector('.nav-more')?.click(); await new Promise((r) => setTimeout(r, 600)); document.querySelector('.nav-menu-edit')?.click(); })()`],
   ['videos', '#/videos'], ['files', '#/files'], ['screen', '#/screen'], ['capture', '#/capture'], ['capture-link', '#/capture?link=' + encodeURIComponent('https://sky.walk.test/profile/mira.walk.test/post/p1')], ['battery', '#/battery'], ['courses', '#/courses'],
   // (Every section of Settings, one page at a time on a phone too, and the Player section's sub-groups each a page of
   // its own: #/settings/player/<sub>.)

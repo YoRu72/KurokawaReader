@@ -3,6 +3,7 @@
 // sits over the app, above the tab bar: the cover or a frame, the title, previous · play/pause · next, close; a tap on
 // the picture or the title brings the player back. Loaded only when first used. The buttons stay left to right in
 // Arabic, as every player control (the words follow their own direction).
+import { bottomBarTop } from '../ui/bottomBar';
 import { h, icon, iconButton } from '../ui/dom';
 import { t } from '../i18n';
 
@@ -27,7 +28,7 @@ export function miniBar(m: MiniHost): { remove(): void } {
     h('div', { class: 'kt-mini-btns' }, m.prev ? own('skipPrev', t('previous'), m.prev) : null, play, m.next ? own('skipNext', t('next'), m.next) : null,
       iconButton('close', t('mpMiniClose'), (e) => { e.stopPropagation(); m.close(); })));
   // (Above the phone's tab bar, its height measured; a computer's bar beside the rail.)
-  const place = () => { const nav = document.querySelector<HTMLElement>('.bottom-nav'); const r = nav?.getBoundingClientRect(); bar.style.setProperty('--mini-bottom', `${r && r.height && getComputedStyle(nav!).display !== 'none' ? Math.round(window.innerHeight - r.top) : 0}px`); };
+  const place = () => bar.style.setProperty('--mini-bottom', `${Math.round(window.innerHeight - bottomBarTop())}px`);
   const state = () => { const p = v.paused; play.setAttribute('aria-label', p ? t('play') : t('pause')); play.title = p ? t('play') : t('pause'); play.dataset.icon = p ? 'play' : 'pause'; play.querySelector('svg')?.replaceWith(icon(p ? 'play' : 'pause')); };
   const time = () => { const d = v.duration; fill.style.width = `${isFinite(d) && d > 0 ? Math.min(100, (v.currentTime / d) * 100) : 0}%`; };
   const evs: [string, () => void][] = [['play', state], ['pause', state], ['timeupdate', time], ['durationchange', time]];

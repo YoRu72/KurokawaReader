@@ -59,7 +59,7 @@ function phoneInit(o) {
     await p.waitForSelector('.pl-row', { timeout: 15000 });
     const rows = await p.$$eval('.pl-row b', (e) => e.map((x) => x.textContent));
     check('playlists: Recently added and Most played kept for you', rows.includes('Recently added') && rows.includes('Most played'), rows);
-    check('playlists: a Playlists chip among the tabs, on', (await p.textContent('.videos-body .filter-chips .chip.on')).includes('Playlists'));
+    check('playlists: a Playlists chip among the tabs, on', (await p.textContent('.videos-view .filter-chips .chip.on')).includes('Playlists'));
     await p.click('.pl-row[data-pl="auto:most"] .plain'); await p.waitForSelector('.video-row');
     const most = await p.$$eval('.video-row b', (e) => e.map((x) => x.textContent));
     check('Most played: most first, with its count', most[0] === 'Film A.mkv' && /Played 4×/.test(await p.textContent('.video-row')), most);
@@ -98,7 +98,7 @@ function phoneInit(o) {
     await p.click('.videos-crumb .icon-btn'); await p.waitForSelector('.pl-row'); await shot(p, 'playlists-en-390x844');
     await p.setViewportSize({ width: 844, height: 390 }); await shot(p, 'playlists-en-844x390'); await p.setViewportSize({ width: 390, height: 844 });
     /* «Play a link» */
-    await p.click('.topbar .icon-btn[aria-label="Play a link"]'); await p.waitForSelector('.pl-link-in');
+    await p.click('.topbar [data-icon="more"]'); await p.click('.sheet .dest-row[data-act="link"]'); await p.waitForSelector('.pl-link-in');
     await p.fill('.pl-link-in', 'not a link'); check('link: a wrong one marked, Play off', await p.isVisible('.pl-link-mark.bad') && await p.isDisabled('.sheet .btn.primary:has-text("Play")'));
     await p.fill('.pl-link-in', 'rtsp://cam.local:554/stream1'); check('link: an rtsp one accepted', await p.isVisible('.pl-link-mark.ok') && !(await p.isDisabled('.sheet .btn.primary:has-text("Play")')));
     await shot(p, 'play-link-en-390x844');

@@ -35,7 +35,7 @@ async function phone(br, port) {
   // [name, the kind that must be on top once it is open, open it, what Back must leave]
   const rows = [
     ['a sheet (the add sheet)', 'sheet', async () => { await home(); await p.click('.fab'); await p.locator('.fab-item').first().click(); await p.waitForSelector('.sheet'); }, async () => !(await p.$('.sheet')) && (await hash()) === '#/'],
-    ['the + menu', 'menu', async () => { await home(); await p.click('.fab'); await p.waitForSelector('.fab-menu'); }, async () => !(await p.$('.fab-menu')) && (await hash()) === '#/'],
+    ['the + menu', 'sheet', async () => { await home(); await p.click('.fab'); await p.waitForSelector('.fab-menu'); }, async () => !(await p.$('.fab-menu')) && (await hash()) === '#/'],
     ['the downloads\' More (Select is in it on a phone)', 'sheet', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="more"]'); await p.waitForSelector('.sheet .dest-row[data-act="check"]'); }, async () => !(await p.$('.sheet')) && (await hash()) === '#/'],
     ['the downloads\' selection', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="more"]'); await p.click('.sheet .dest-row[data-act="check"]'); await p.waitForSelector('.downloads-view.selecting'); }, async () => !(await p.$('.downloads-view.selecting')) && (await hash()) === '#/'],
     ['the downloads\' search', 'selection', async () => { await home(); await p.click('.downloads-view .topbar button[data-icon="search"]'); await p.waitForSelector('.dl-search:not([hidden])'); await p.fill('.dl-search input', 'show'); }, async () => !!(await p.$('.dl-search[hidden]')) && (await hash()) === '#/'],

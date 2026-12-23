@@ -3,6 +3,7 @@
 // progress. Tapped, it goes to the Downloads; it leaves a moment after they finish, and a failure stays (with its
 // reason) until seen. A download cancelled or removed leaves it. Hidden on the Downloads page itself. The old way —
 // straight to the Downloads — is a setting (openDownloadsOnStart).
+import { bottomBarTop } from './bottomBar';
 import { h, icon, iconButton, toast } from './dom';
 import { t, localDigits } from '../i18n';
 import { progLine } from './progress';
@@ -18,8 +19,8 @@ const onRouteChange = () => { if (el) { el.hidden = onDownloads(); dock(); } };
 // (AN3) Docked: a slim bar just above the bottom navigation (a computer's corner as before), the page given matching
 // room at its end while it is shown — it never lies over the list.
 function dock(): void {
-  if (!el) return; const nav = document.querySelector<HTMLElement>('.bottom-nav'); const r = nav && getComputedStyle(nav).display !== 'none' ? nav.getBoundingClientRect() : null;
-  if (!document.documentElement.classList.contains('pc')) el.style.bottom = r && r.height ? `${Math.max(8, Math.round(innerHeight - r.top + 10))}px` : '';
+  if (!el) return; const at = bottomBarTop();
+  if (!document.documentElement.classList.contains('pc')) el.style.bottom = at < innerHeight ? `${Math.max(8, Math.round(innerHeight - at + 10))}px` : '';
   const hgt = el.hidden ? 0 : Math.round(el.getBoundingClientRect().height + 16);
   document.documentElement.style.setProperty('--dlf-h', `${hgt}px`); document.body.classList.toggle('has-dl-float', !el.hidden && hgt > 0);
 }

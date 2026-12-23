@@ -1,35 +1,29 @@
-// A phone's «≡» menu: the places that are not on the bar, as large rows. A tap opens one; a long press (or its pin
-// button) pins it to the bar in place of the bar's last place, which comes here.
-import { h, icon, iconButton, openSheet } from '../ui/dom';
-import { t } from '../i18n';
-import { offerUndo } from '../ui/undo';
-import { getSettings, updateSettings } from '../settings';
-import { BAR_MAX } from '../ui/navPlaces';
+// A phone's «≡» menu: who is using the app, every place as a tile (the bar's own too, the open one marked, what is
+// waiting counted on Downloads), then Settings and the bar's own arrangement — where places are put on the bar. A new
+// place (ui/navPlaces.ts) is a tile here by itself.
+import { h, icon, openSheet } from '../ui/dom';
+import { t, localDigits } from '../i18n';
+import { activeProfile, profiles } from '../library/profiles';
+import { avatar, chooser } from './profilesUi';
+import { navigate } from '../router';
 
 type Place = [id: string, icon: string, key: string, go: () => void];
 
-export function navMenuSheet(menu: Place[], main: string[], here: string): void {
+/** `counts`: a place's badge by its id («4» downloads not over yet). */
+export function navMenuSheet(places: Place[], here: string, counts: Record<string, string> = {}): void {
   const sh = openSheet(t('navMenu'), t('close')); sh.el.classList.add('nav-menu-sheet');
-  const pin = (id: string, key: string) => {
-    const was = getSettings().navMain; const next = [...main];
-    if (next.length >= BAR_MAX) next[next.length - 1] = id; else next.push(id);
-    sh.close(); updateSettings({ navMain: next });
-    offerUndo(t('navPinned', { name: t(key as 'navDownloads') }), () => updateSettings({ navMain: was }), () => updateSettings({ navMain: next }));
-  };
-  const row = ([id, ic, key, go]: Place) => {
-    const name = t(key as 'navDownloads'); let timer = 0; let pressed = false; let at = { x: 0, y: 0 };
-    const stop = () => { clearTimeout(timer); timer = 0; };
-    const long = () => { stop(); if (pressed) return; pressed = true; navigator.vibrate?.(20); pin(id, key); };
-    const open = h('button', { type: 'button', class: 'nav-menu-go', 'data-dest': id, 'aria-current': id === here ? 'page' : undefined,
-      onpointerdown: id === 'settings' ? undefined : (e: PointerEvent) => { pressed = false; at = { x: e.clientX, y: e.clientY }; stop(); timer = window.setTimeout(long, 550); },
-      onpointermove: (e: PointerEvent) => { if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) stop(); },
-      onpointerup: stop, onpointercancel: stop, onpointerleave: stop,
-      oncontextmenu: (e: Event) => { e.preventDefault(); if (id !== 'settings') long(); },
-      onclick: () => { if (pressed) { pressed = false; return; } sh.close(); go(); } },
-    icon(ic), h('span', { class: 'grow' }, name), id === here ? h('small', { class: 'src' }, t('navHere')) : null);
-    if (id === 'settings') { return h('div', { class: 'nav-menu-row' + (id === here ? ' on' : '') }, open); }
-    return h('div', { class: 'nav-menu-row' + (id === here ? ' on' : '') }, open, iconButton('pin', t('navPinNamed', { name }), () => pin(id, key)));
-  };
-  sh.body.append(h('div', { class: 'nav-menu-list' }, ...menu.map(row)), h('p', { class: 'hint' }, t('navMenuHint')),
-    h('button', { type: 'button', class: 'btn tonal nav-menu-edit', onclick: () => { sh.close(); void import('./navCustomize').then((m) => m.navCustomizeSheet()); } }, icon('pen'), t('navCustomizeOpen')));
+  const go = (fn: () => void) => () => { sh.close(); fn(); };
+  const p = activeProfile(); const name = p.name || t('profileN', { n: localDigits(profiles().indexOf(p) + 1 || 1) });
+  const next = () => h('span', { class: 'lk-go' }, icon('chevronRight'));
+  const me = h('button', { type: 'button', class: 'lk-row nav-me', onclick: go(() => void chooser()) }, avatar(p, 'nav-me-av'), h('span', { class: 'grow' }, h('b', { dir: 'auto' }, name), h('small', null, t('profileSwitch'))), next());
+  const attrs = (id: string) => ({ type: 'button' as const, 'data-dest': id, 'aria-current': id === here ? 'page' : undefined });
+  const tile = ([id, ic, key, open]: Place) => h('button', { ...attrs(id), class: 'tile nav-menu-go' + (id === here ? ' on' : ''), onclick: go(open) },
+    h('span', { class: 'tile-ic' }, icon(ic), counts[id] ? h('span', { class: 'dl-n' }, counts[id]) : null), h('span', { class: 'tile-name' }, t(key as 'navDownloads')));
+  const set = places.find((x) => x[0] === 'settings');
+  // (The whole app searched from here: the field's look, the search page's own field to type in.)
+  const find = h('button', { type: 'button', class: 'nav-find', onclick: go(() => navigate('/find')) }, icon('search'), h('span', null, t('findTitle')));
+  sh.body.append(find, h('div', { class: 'lk-card' }, me), h('div', { class: 'tiles nav-places' }, ...places.filter((x) => x !== set).map(tile)),
+    h('div', { class: 'lk-card' },
+      set ? h('button', { ...attrs('settings'), class: 'lk-row nav-menu-go' + (here === 'settings' ? ' on' : ''), onclick: go(set[3]) }, icon(set[1]), h('span', { class: 'grow' }, t(set[2] as 'navSettings')), next()) : null,
+      h('button', { type: 'button', class: 'lk-row nav-menu-edit', onclick: go(() => void import('./navCustomize').then((m) => m.navCustomizeSheet())) }, icon('pen'), h('span', { class: 'grow' }, t('navCustomizeOpen')), next())));
 }

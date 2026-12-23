@@ -6,6 +6,8 @@ import { decodingRows } from '../player/decodingRows';
 import { shortcutRows } from '../player/keyRows';
 import { controllerRows } from './controllers';
 import { playerGroups, subOfPanelGroup, foundRows, rowLabel, lightUp, titleOf, PLAYER_SUBS, type PlayerGroups, type PlayerSub } from './settingsGroups';
+import { twoPanes } from '../ui/phoneHeader';
+import { foldHints, addonRow } from './settingsPhone';
 import { settingsRail, cascade, segThumbs, sliders, railWidthRow, bandOf, bandName, type Rail, type RailPage } from './settingsPc';
 import { fold } from '../util/arNorm';
 import { brandIcon, setBrandIcon } from '../ui/brandIcon';
@@ -71,7 +73,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   const body = h('div', { class: 'body settings-body kset-one' });
   const heading = h('span', null, t('settings'));
   // (The arrow goes up a level on a phone — a page to its band, a band to the sections —, else leaves Settings.)
-  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leavePlace()); }), h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
+  const goBack = iconButton('back', t('back'), () => { if (!up()) void import('../ui/backnav').then((m) => m.leavePlace()); });
+  const root = h('div', { class: 'view settings-view kset-view' }, h('header', { class: 'topbar' }, goBack, h('div', { class: 'title' }, heading)), body) as HTMLElement & { dispose?: () => void };
   const search = h('input', { type: 'search', class: 'settings-search', placeholder: t('searchSettings'), 'aria-label': t('searchSettings') }) as HTMLInputElement;
   // (Each installed add-on's sources' options: a page of their own, with the add-ons.)
   let index: Awaited<ReturnType<typeof loadIndex>> | null = null;
@@ -84,7 +87,8 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // (player/<sub>, #/settings/player/<sub>) — and the rail of bands (settingsPc.ts) to pick it, its search listing its
   // finds. A computer has the rail beside the page; a phone has it as its first page — the bands, a band's pages, then
   // the page —, each a level the arrow and Android's back go up from, where it was scrolled to kept.
-  const pc = () => document.documentElement.classList.contains('pc');
+  // (A tablet or an unfolded phone has room for both: the rail beside the page there as well — `wide`.)
+  const pc = () => document.documentElement.classList.contains('pc'); const wide = () => pc() || twoPanes.matches;
   const subAsked = section === 'player' ? /^#\/settings\/player\/([a-z]+)/.exec(location.hash)?.[1] : undefined;
   let pcSec = subAsked ? `player/${subAsked}` : section ?? '';
   let level: 'home' | 'band' | 'page' = section ? 'page' : 'home'; let band = '';
@@ -110,7 +114,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   // reader went on inside it. Come back to with Back itself, it goes up as usual.)
   let linked = !!section && lastMove() === 'push' && previousPath() !== undefined;
   const up = (): boolean => {
-    if (pc() || level === 'home' || linked) return false;
+    if (wide() || level === 'home' || linked) return false;
     if (level === 'band') { showList('', true); return true; }
     const b = bandOf(pcSec); showList((rail?.pagesOf(b).length ?? 0) > 1 ? b : '', true);
     return true;
@@ -127,7 +131,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   };
   const decorate = () => {
     const cards = Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'));
-    rail ??= settingsRail(search, showSec, () => !pc(), (b) => showList(b));
+    rail ??= settingsRail(search, showSec, () => !wide(), (b) => showList(b));
     const pages = cards.filter((c) => c.querySelector(':scope > h3')).flatMap((c): RailPage[] => {
       const ti = c.querySelector<HTMLElement>(':scope > h3')!;
       if (c.id === 'player' && pgroups) return pgroups.filled().map((sub) => ({ id: `player/${sub}`, label: titleOf(sub), dot: false }));
@@ -144,7 +148,10 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // (The page stays as it is, its name the title; what a search finds is listed in the rail.)
     const [cid, sub] = pcSec.split('/') as [string, PlayerSub | undefined];
     if (sub) pgroups?.open(sub);
-    const lvl = pc() ? 'page' : level; root.dataset.level = lvl; rail?.band(lvl === 'band' ? band : '');
+    const lvl = wide() ? 'page' : level; root.dataset.level = lvl; root.classList.toggle('kset-two', !pc() && wide());
+    // (Settings is a place of the bar, not a page gone into: no arrow on its first page, nor beside the rail.)
+    goBack.hidden = !pc() && (lvl === 'home' || wide());
+    rail?.band(lvl === 'band' ? band : '');
     heading.textContent = lvl === 'home' ? t('settings') : lvl === 'band' ? bandName(band) : sub ? titleOf(sub) : (cardOf(cid)?.querySelector(':scope > h3')?.textContent ?? t('settings')).trim();
     for (const card of Array.from(body.querySelectorAll<HTMLElement>(':scope > .card'))) card.hidden = card.id !== cid;
     rail?.mark(pcSec);
@@ -185,6 +192,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       row(t('direction'), pickButton(t('direction'), [['auto', t('dirAuto')], ['ltr', t('dirLtr')], ['rtl', t('dirRtl')]], getDirPref(), (v) => { setDirPref(v as DirPref); rerender(); }, t('close'))),
       row(t(pc() ? 'navCustomizePc' : 'navCustomize'), h('button', { type: 'button', class: 'btn tonal small', onclick: () => void import('./navCustomize').then((m) => m.navCustomizeSheet()) }, icon('layout'), t('customizeBtn')), t(pc() ? 'navCustomizeHintPc' : 'navCustomizeHint')),
       toggle(t('swipeTabs'), s.swipeTabs !== false, (v) => updateSettings({ swipeTabs: v }), t(pc() ? 'swipeTabsHintPc' : 'swipeTabsHint')),
+      ...(pc() ? [] : [toggle(t('navAway'), s.navAway === true, (v) => updateSettings({ navAway: v }), t('navAwayHint'))]),
       // (A computer: «Automatic» — 100 % in a small window, larger in a big one, styles/pcwide.css — or a size kept at any window, 100 % too.)
       row(t('uiScale'), pickButton(t('uiScale'), [...(pc() ? [['auto', t('uiScaleAuto')] as [string, string]] : []), ['75', '75%'], ['85', '85%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%']], pc() && s.uiScale === 100 && !s.uiScaleFixed ? 'auto' : String(s.uiScale), (v) => { updateSettings(v === 'auto' ? { uiScale: 100, uiScaleFixed: undefined } : { uiScale: Number(v), uiScaleFixed: pc() || undefined }); rerender(); }, t('close')), t(pc() ? 'uiScaleHintPc' : 'uiScaleHint')),
       ...titleBarRows(rerender),
@@ -316,6 +324,9 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
           // (The Subtitles add-on always has its gear: «Find subtitles automatically» is there, keys or none.)
           const subsGroup = a.kind === 'subtitles' && installed(a.id);
           const gear = withSettings.length || subsGroup ? iconButton('settings', t('addonSettings'), () => addonSettingsSheet(withSettings.length ? withSettings : [a], lang), { text: true }) : null;
+          if (!pc()) { const upNow = on && upd.includes(a.id); const list = withSettings.length ? withSettings : [a]; const name = nameOf(a, lang);
+            return addonRow({ id: a.id, icon: a.icon ?? 'puzzle', name, desc: descOf(a, lang), line: () => (builtIn ? h('small', { class: 'src' }, t('addonBuiltIn')) : lineOf(a)), includes: kids.length ? t('addonIncludesN', { n: localDigits(kids.length) }) : '', on, act: builtIn && !upNow ? null : btn, actInRow: !on || upNow,
+              options: gear ? (note) => addonSettingsSheet(list, lang, { note, title: name }) : null }); }
           return h('div', { class: 'addon-row' + (child ? ' child' : ''), dataset: { id: a.id } }, icon(a.icon ?? 'puzzle'), h('div', { class: 'grow' }, h('b', { dir: 'auto' }, nameOf(a, lang)), ...clampable(h('small', { class: 'src', dir: 'auto' }, descOf(a, lang)), t('more'), t('showLess')), lineOf(a), kids.length ? h('small', { class: 'src' }, t('addonIncludesN', { n: localDigits(kids.length) })) : null), h('div', { class: 'row-btns' }, gear, btn));
         };
         addonsBox.replaceChildren(...parents.map((a) => rowOf(a)));
@@ -544,12 +555,15 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (search.value) { search.value = ''; applySearch(); return true; } return false; }, 'search', 'settings');
-  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !pc() && level !== 'home' });
+  const unUp = pushLayer({ kind: 'subpage', name: 'settings-page', back: up, on: () => root.isConnected && !wide() && level !== 'home' });
   // (An address set from outside between the Player's pages — #/settings/player/<sub> — is the same route to the app,
   // so the view is not built again: the page it names shown here, as a tap on the rail does.)
   const onHash = () => { const m = /^#\/settings\/player\/([a-z]+)/.exec(location.hash); if (root.isConnected && m && pgroups && (PLAYER_SUBS as readonly string[]).includes(m[1]) && `player/${m[1]}` !== pcSec) showSec(`player/${m[1]}`); };
   window.addEventListener('hashchange', onHash);
-  const was = root.dispose; root.dispose = () => { unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
+  // (A phone unfolded or folded again: the rail drawn for the room there is now.)
+  const onRoom = () => { if (root.isConnected) decorate(); }; twoPanes.addEventListener('change', onRoom);
+  const unFold = foldHints(body);
+  const was = root.dispose; root.dispose = () => { unFold(); twoPanes.removeEventListener('change', onRoom); unBack(); unUp(); releaseGalleryLive(root); window.removeEventListener('hashchange', onHash); was?.(); };
   // (A link to a place inside a page: shown, scrolled to.)
   if (section) setTimeout(() => { const at = body.querySelector<HTMLElement>(`#${CSS.escape(section)}`); const sub = at?.closest<HTMLElement>('.set-sub'); if (sub?.dataset.sub) (sub.closest('.set-subs') as (HTMLElement & { __open?: (id: string) => void }) | null)?.__open?.(sub.dataset.sub); at?.scrollIntoView({ block: 'start' }); }, 50);
   void s; void navigate; void localDigits; void formatBytes; void openSheet; void countAddons;
@@ -583,13 +597,15 @@ async function drawOtherApp(box: HTMLElement): Promise<void> {
 }
 
 /** The settings of installed add-ons that have any: a field per declared setting, saved as typed. */
-export function addonSettingsSheet(list: AddonEntry[], lang: string, opts: { note?: Node; done?: () => void } = {}): void {
-  const sh = openSheet(t('addonSettings'), t('close'));
+export function addonSettingsSheet(list: AddonEntry[], lang: string, opts: { note?: Node; done?: () => void; title?: string } = {}): ReturnType<typeof openSheet> {
+  const sh = openSheet(opts.title ?? t('addonSettings'), t('close'));
   if (opts.note) sh.body.append(opts.note);
   if (opts.done) sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { sh.close(); opts.done!(); } }, icon('search'), t('searchAgain')));
   // (The subtitle sources' settings: «Find subtitles automatically» first — one of the places it is looked for.)
   if (list.some((a) => a.kind === 'subtitles' || a.kind === 'subtitle-source')) sh.body.append(h('label', { class: 'row switch-row sub-auto-on' }, h('span', { class: 'grow' }, t('subAutoOn'), h('small', { class: 'src' }, t('subAutoMenuHint'))), h('input', { type: 'checkbox', role: 'switch', checked: !!getPrefs().autoSubs, onchange: (e: Event) => updatePrefs({ autoSubs: (e.target as HTMLInputElement).checked }) })));
   addonFields(sh.body, list, lang);
+  const head = opts.title ? sh.body.querySelector('h4') : null; if (head?.textContent === opts.title) head!.remove();   // (its name is the page's title)
+  return sh;
 }
 /** The options of add-ons (each under its name), saved as they change — in a sheet, or on an add-on's tab. */
 export function addonFields(into: HTMLElement, list: AddonEntry[], lang: string): void {

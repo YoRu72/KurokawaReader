@@ -49,8 +49,8 @@ const INIT = ([lang, longName]) => {
 
     // ui-walk-2: the + menu
     await go('#/'); await p.click('.fab'); await sleep(700);
-    const fab = await p.evaluate(() => { const m = document.querySelector('.fab-menu'); const st = m.scrollTop; const first = m.firstElementChild; return { st, cut: [...m.children].filter((c) => c.offsetTop < st && c.offsetTop + c.offsetHeight > st).length, n: m.children.length, firstIn: first.offsetTop >= st && first.offsetTop + first.offsetHeight <= st + m.clientHeight }; });
-    ok(`${L} + menu: «Link or magnet» in view and no item cut at its top`, fab.n >= 10 && fab.cut === 0 && fab.firstIn, fab);
+    const fab = await p.evaluate(() => { const m = document.querySelector('.fab-menu'); const box = m.closest('.sheet-body').getBoundingClientRect(); const all = [...m.querySelectorAll('.fab-item')].map((c) => c.getBoundingClientRect()); return { cut: all.filter((b) => b.top < box.top - 1).length, n: all.length, firstIn: all[0].top >= box.top - 1 && all[0].bottom <= box.bottom + 1, wide: all.every((b) => b.left >= 0 && b.right <= innerWidth) }; });
+    ok(`${L} + menu: «Link or magnet» in view and no item cut at its top`, fab.n >= 10 && fab.cut === 0 && fab.firstIn && fab.wide, fab);
     await p.keyboard.press('Escape'); await sleep(300);
 
     // ui-walk-3/4/5/8: a torrent's Files

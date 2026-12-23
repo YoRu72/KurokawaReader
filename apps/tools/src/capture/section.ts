@@ -7,7 +7,8 @@
 import { h, icon, iconButton, openSheet, toast, pickButton } from '../ui/dom';
 import { t, countLabel, countNum, getLang, formatBytes } from '../i18n';
 import { onBack } from '../ui/backstack';
-import { replaceAddress } from '../router';
+import { tabLine } from '../ui/phoneHeader';
+import { replaceAddress, navigate } from '../router';
 import { captureIO } from './io';
 import { dlProgress, onDlProgress } from './live';
 import { saveStateOf } from './keep';
@@ -30,10 +31,10 @@ const VIDEO = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mts|wmv|flv|ogv|3gp)$/i;
 const SIDE_W = 'kt.capture.sideW';
 let started = false;
 
-export function captureView(): HTMLElement & { dispose?: () => void } {
+export function captureView(asked?: string): HTMLElement & { dispose?: () => void } {
   if (!started) { started = true; startLive(); }
   const io = captureIO(); const web = io.kind === 'web';
-  let tab: 'episodes' | 'gallery' | 'editor' = 'episodes'; let open: string | null = null;
+  let tab: 'episodes' | 'gallery' | 'editor' = asked === 'gallery' || asked === 'editor' ? asked : 'episodes'; let open: string | null = null;
   const offs: (() => void)[] = [];
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', multiple: true, hidden: true, onchange: () => { const fs = Array.from(fileIn.files ?? []); fileIn.value = ''; void addWebFiles(fs); } }) as HTMLInputElement;
   const body = h('div', { class: 'body cap-section' });
@@ -42,6 +43,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const main = h('div', { class: 'cap-main' }, body);
   const root = h('div', { class: 'view cap-view' },
     h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('capSection'))), h('div', { class: 'topbar-actions' },
+      document.documentElement.classList.contains('pc') ? null : iconButton('search', t('findTitle'), () => navigate('/find')),
       iconButton('grid', t('capGridTool'), () => void import('./gridtool').then((m) => m.openGridTool({}))), iconButton('settings', t('capSectionSettings'), () => settingsSheet()))),
     h('div', { class: 'cap-split' }, main, grip, side), fileIn) as HTMLElement & { dispose?: () => void };
 
@@ -49,7 +51,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   const tabs = h('div', { class: 'segmented cap-tabs', role: 'tablist', 'aria-label': t('capLibrary') });
   const pane = h('div', { class: 'cap-pane' });
   let paneCtl: { dispose(): void } | null = null;
-  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images'], ['editor', t('capEditor'), 'scissors']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
+  const drawTabs = () => tabs.replaceChildren(...([['episodes', t('capEpisodes'), 'film'], ['gallery', t('capGallery'), 'images'], ['editor', t('capEditor'), 'scissors']] as const).map(([k, l, ic]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === k), 'aria-pressed': String(tab === k), 'data-tab': k, onclick: () => { tab = k; replaceAddress(`/capture?tab=${k}`); drawTabs(); drawPane(); } }, icon(ic), h('span', null, l))));
 
   // ---- the episodes
   const queueLine = h('div', { class: 'cap-queue', role: 'status', 'aria-live': 'polite' });
@@ -309,7 +311,8 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
   // (The player's «Open in editor»: the editor shown on that episode.)
   offs.push(onEditorAskS(() => { if (tab !== 'editor') { tab = 'editor'; drawTabs(); drawPane(); } }));
   if (peekEditor()) tab = 'editor';
-  body.append(tabs, pane); drawTabs(); drawPane();
+  body.append(pane); if (isPc()) body.prepend(tabs); else root.insertBefore(tabLine(tabs, body), root.children[1]);
+  drawTabs(); drawPane();
   offs.push(onLib(() => { if (tab === 'episodes' && root.isConnected) drawList(); }));
   offs.push(onRuns((_id, j) => { if (!root.isConnected) return; if (j.state === 'done' || j.state === 'failed' || j.state === 'cancelled') { if (tab === 'episodes') queueMicrotask(() => drawList()); else drawQueue(); } else drawQueue(); }));
   // (A window brought back from the background: drawn again from the runs' own state — an end missed meanwhile shown.)
@@ -321,7 +324,7 @@ export function captureView(): HTMLElement & { dispose?: () => void } {
     const z = zoomOf(side); const mv = (m: PointerEvent) => { const w = Math.max(320, Math.min(window.innerWidth * 0.6, w0 + (rtl ? m.clientX - x0 : x0 - m.clientX)) / z); root.style.setProperty('--cap-side-w', `${Math.round(w)}px`); };
     const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); try { localStorage.setItem(SIDE_W, String(Math.round(side.getBoundingClientRect().width / z))); } catch { /* private */ } };
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); });
-  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
+  offs.push(onBack(() => { if (!root.isConnected) return false; if (open) { toggleResults(open); return true; } if (tab !== 'episodes') { tab = 'episodes'; replaceAddress('/capture?tab=episodes'); drawTabs(); drawPane(); return true; } return false; }, 'subpage', 'capture results'));
   root.dispose = () => { for (const f of offs) f(); paneCtl?.dispose(); for (const r of results.values()) r.dispose(); sheetClose?.(); };
   // (A link handed to the section — «#/capture?link=…», from a share or another view —: the 🔗 sheet with it, read at once.)
   const linkAsked = () => { const q = /[?&]link=([^&]+)/.exec(location.hash); if (!q) return; let l = ''; try { l = decodeURIComponent(q[1]); } catch { /* as is */ }

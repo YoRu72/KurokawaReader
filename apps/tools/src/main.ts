@@ -30,7 +30,7 @@ import { lockedPlaces } from './library/parentalGate';
 import './styles/library.css';
 import './styles/tmdb.css';
 import './styles/sync.css';
-import { navPlacesAll, phoneSplit } from './ui/navPlaces';
+import { navPlacesAll, phoneSplit, SHORT } from './ui/navPlaces';
 import { registerNativePlugins, isNative, nativePlatform, ktPlugin } from './native';
 import { downloadsView } from './views/downloads';
 import { getEngine, onEngineChange } from './engine';
@@ -38,6 +38,8 @@ import type { Task } from './engine/types';
 // (undo-redo) The snackbar's Undo / Redo, a computer's Ctrl+Z, and a settings restore that can still be taken back.
 import './styles/undo.css';
 import './styles/phonesheets.css';
+import './styles/phonelook.css';
+import './styles/nav.css';
 import { wireUndoKeys } from './ui/undo';
 import { streamHooks } from './streams/hooks';
 import { brandIcon, applyBrandIcon } from './ui/brandIcon';
@@ -52,12 +54,21 @@ const app = document.getElementById('app')!;
 // (A resize observer that had more to tell in one frame is the browser's own notice, not a fault: never shown.)
 window.addEventListener('error', (e) => { if (/^ResizeObserver loop/.test(String(e.message))) return; console.error(e.error ?? e.message); void import('./ui/dom').then((m) => m.toast(String(e.error?.message ?? e.message), 'error', 6000)); });
 window.addEventListener('unhandledrejection', (e) => { const r = (e as PromiseRejectionEvent).reason; console.error(r); void import('./ui/dom').then((m) => m.toast(String(r?.message ?? r), 'error', 6000)); });
-let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>();
+let current: (HTMLElement & { dispose?: () => void }) | null = null; let currentKey = ''; let shownPath = ''; const scrolls = new Map<string, [number, number]>(); let noted = '';
 
 /** A failed page's «Report this»: the bug report filled with the failure (views/bugReport.ts, loaded then). */
 const reportBtn = (e: unknown): HTMLElement => h('button', { type: 'button', class: 'btn text kt-report-this', onclick: () => void import('./views/bugReport').then((m) => m.reportError(e)) }, t('bugRepThis'));
+/** What a page shows while its code comes: on a phone its own frame — its name in the bar, the line its tabs stand on, its
+ *  way back —, so a tap is answered at once and nothing jumps when the page is there. */
+function frame(): HTMLElement[] {
+  const spin = h('div', { class: 'center' }, h('div', { class: 'spinner' })); const r = parseRoute(); const d = ALL_DESTS().find((x) => x[0] === destOf(r));
+  if (isPc() || !d || r.name === 'pick' || r.name === 'openWith') return [spin];
+  const top = r.name === d[0]; const tabs = top && /^(anime|tv|videos|capture)$/.test(d[0]);
+  return [h('div', { class: 'view frame' }, h('header', { class: 'topbar' }, top ? null : h('button', { type: 'button', class: 'icon-btn', 'data-icon': 'back', 'aria-label': t('back'), onclick: () => void backNav().then((m) => m.leavePlace()) }, icon('back')), h('div', { class: 'title' }, h('span', null, top ? t(d[2] as 'navDownloads') : ''))),
+    tabs ? h('div', { class: 'frame-tabs', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')) : null, h('div', { class: 'body' }, spin))];
+}
 function lazyView(make: () => Promise<HTMLElement & { dispose?: () => void }>): HTMLElement & { dispose?: () => void } {
-  const shell = h('div', { class: 'view' }, h('div', { class: 'center' }, h('div', { class: 'spinner' }))) as HTMLElement & { dispose?: () => void };
+  const shell = h('div', { class: 'view' }, ...frame()) as HTMLElement & { dispose?: () => void };
   let inner: (HTMLElement & { dispose?: () => void }) | null = null; let gone = false;
   shell.dispose = () => { gone = true; inner?.dispose?.(); };
   void make().then((el) => { if (gone) { el.dispose?.(); return; } inner = el; shell.replaceChildren(el); }).catch((e) => { console.error(e); shell.replaceChildren(h('div', { class: 'center' }, h('p', null, String((e as Error)?.message ?? e)), reportBtn(e))); });
@@ -87,7 +98,7 @@ function buildNav(): HTMLElement {
   const pc = isPc(); const dests = DESTS();
   // (Each place named for the screen reader and the tooltip too: the floating rail shows no names — styles/pclayout.css.)
   const items = dests.map(([name, ic, key, go]) => h('button', { type: 'button', class: pc ? 'rail-item' : 'nav-item', 'data-dest': name, onclick: go, ...(name === 'anime' ? { onpointerenter: warmAnime, onfocus: warmAnime } : {}), title: pc ? null : t(key as 'navDownloads'), 'aria-label': pc ? t(key as 'navDownloads') : null, 'data-tip': pc ? t(key as 'navDownloads') : null },
-    h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t(key as 'navDownloads'))));
+    h('span', { class: pc ? 'rail-pill' : 'nav-pill' }, icon(ic)), h('span', { class: pc ? 'rail-label' : 'nav-label' }, t((!pc && key === 'navSearch' ? 'navSearchShort' : key) as 'navDownloads')))); // (a phone's slot is a word wide)
   // (A computer: a sidebar — the app's name, «New download», each place by its icon and its name —, folded down to
   // the icons by its button or when the window is narrow.)
   if (pc) return railKeys(h('nav', { class: 'nav-rail', 'aria-label': t('appName') },
@@ -99,7 +110,7 @@ function buildNav(): HTMLElement {
   const split = phoneSplit(getSettings(), dests);
   if (!split) return h('nav', { class: 'bottom-nav', 'aria-label': t('appName') }, ...items);
   const more = h('button', { type: 'button', class: 'nav-item nav-more', 'data-menu': split.menu.map((d) => d[0]).join(), 'aria-haspopup': 'dialog', title: t('navMore'),
-    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(split.menu, split.main.map((d) => d[0]), destOf(parseRoute()))) },
+    onclick: () => void import('./views/navMenu').then((m) => m.navMenuSheet(dests, destOf(parseRoute()), { downloads: dlN })) },
   h('span', { class: 'nav-pill' }, icon('menu')), h('span', { class: 'nav-label' }, t('navMore')));
   return h('nav', { class: 'bottom-nav has-more', 'aria-label': t('appName') }, ...split.main.map((d) => items[dests.indexOf(d)]), more);
 }
@@ -114,25 +125,30 @@ function profileButton(): HTMLElement {
   return b;
 }
 const RAIL_KEY = 'kt.rail.mini';
-/** The phone's bar: a place's name too long for its slot («TV & Movies» at 360 px) made smaller, down to 12 px (UIHUNT2: the
- *  least readable size), then set on as many lines as it takes — never cut by an ellipsis. Measured after the bar is laid out, and again when the width changes. */
+/** The phone's bar: a place's name too wide for its slot made smaller, down to 12 px (UIHUNT2: the least readable size),
+ *  then its short name (ui/navPlaces.ts SHORT); only one still too wide takes two lines — never cut by an ellipsis.
+ *  Measured after the bar is laid out, and again when the width changes. */
 function fitNavLabels(): void {
   requestAnimationFrame(() => {
     if (!nav || isPc()) return;
     nav.querySelectorAll<HTMLElement>('.nav-label').forEach((l) => {
       l.classList.remove('fit2'); l.style.fontSize = ''; if (getComputedStyle(l).display === 'none') return;
-      let px = parseFloat(getComputedStyle(l).fontSize) || 12;
-      while (l.scrollWidth > l.clientWidth + 0.5 && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; }
-      if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('fit2');
+      const short = SHORT[l.closest<HTMLElement>('[data-dest]')?.dataset.dest ?? '']; const wide = () => l.scrollWidth > l.clientWidth + 0.5;
+      l.dataset.name ??= l.textContent ?? ''; l.textContent = l.dataset.name; l.closest('button')?.removeAttribute('aria-label');
+      const px0 = parseFloat(getComputedStyle(l).fontSize) || 12; let px = px0; const shrink = () => { while (wide() && px > 12) { px -= 0.5; l.style.fontSize = `${px}px`; } };
+      shrink(); const cut = wide() && !!short;
+      if (cut) { l.closest('button')!.setAttribute('aria-label', l.closest('button')!.title); l.textContent = t(short as 'navSearchShort'); px = px0; l.style.fontSize = ''; shrink(); }
+      if (wide()) l.classList.add('fit2');
     });
   });
 }
 window.addEventListener('resize', () => { if (!isPc()) fitNavLabels(); }, { passive: true });
 /** (UIHUNT2) The phone's bar as tall as it really is — a name on two lines makes it taller —, the safe area below it left
- *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from. */
+ *  out: --nav-h, which the button over it (+) and the bars above it keep their distance from (0 with the bar at the
+ *  screen's edge, a phone on its side). */
 let navRo: ResizeObserver | null = null;
 function watchNavHeight(n: HTMLElement): void {
-  const put = () => { if (!n.isConnected || isPc()) return; const cs = getComputedStyle(n); const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 0; const hgt = Math.round(n.getBoundingClientRect().height - safe); if (hgt > 0) document.documentElement.style.setProperty('--nav-real', `${hgt}px`); void cs; };
+  const put = () => { if (!n.isConnected || isPc()) return; const cs = getComputedStyle(n); const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-bottom')) || 0; const r = n.getBoundingClientRect(); const hgt = r.width < innerWidth / 2 && r.height ? 0 : Math.round(r.height - safe); if (hgt > 0 || r.height) document.documentElement.style.setProperty('--nav-real', `${hgt}px`); void cs; };
   navRo?.disconnect(); if (typeof ResizeObserver !== 'undefined') { navRo = new ResizeObserver(put); navRo.observe(n); } put();
 }
 /** The menu's buttons in a row for the keys: Tab reaches each as before; the arrow keys (up and down, and the reading
@@ -195,7 +211,8 @@ function keep(m: Map<string, Kept>, k: string, path: string, el: Kept['el']): vo
 let animeWarm = false;
 const warmAnime = (): void => { if (animeWarm || destOf(parseRoute()) === 'anime' || !getSettings().addons.includes('anime') || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return; animeWarm = true; void import('./views/anime').then(() => import('./views/animeDiscover')).then((m) => m.prefetchDiscover()).catch(() => { animeWarm = false; }); };
 function goTab(dest: string, root: string): void {
-  openTab(dest, root);
+  // (The open place tapped again on a phone: to its top, its tab, its start — ui/placeAgain.ts.)
+  if (!isPc() && current && destOf(parseRoute()) === dest) void import('./ui/placeAgain').then((m) => m.again(dest, root, current)); else openTab(dest, root);
 }
 function markNav(r: Route): void {
   const dest = destOf(r);
@@ -213,8 +230,9 @@ function mount(route: Route): void {
 /** What is asked for over the page rather than a page: a link, a .torrent or a shared title to add, an app to install —
  *  from another app, a notification, a search field. The page under it stays as it is, and is what Back leaves. */
 function ask(route: Route): boolean {
-  if ((route.name !== 'add' && route.name !== 'install') || lockedPlaces(activeProfile().id).includes('downloads')) return false;
+  if ((route.name !== 'add' && route.name !== 'install' && route.name !== 'continue') || (route.name !== 'continue' && lockedPlaces(activeProfile().id).includes('downloads'))) return false;
   dropPlace(); if (!current) mountInner(parseRoute()); closeSheets();
+  if (route.name === 'continue') { void import('./library/continueLast').then((m) => m.continueLast()); return true; }
   if (route.name === 'install') { const pth = route.p; setTimeout(() => void import('./views/apk').then((m) => m.installSheet(pth)), 80); return true; }
   // An AniList or MyAnimeList page opened with the app goes to the show's page (Open in another app's idea);
   // anything else into the Add sheet.
@@ -243,6 +261,8 @@ function ask(route: Route): boolean {
   }
   setTimeout(() => void import('./views/add').then((m) => m.addSheet(u)), 50); return true;
 }
+/** A page of tabs, with nothing searched in it. */
+const tabbed = (r: Route): boolean => (r.name === 'anime' || r.name === 'tv' || r.name === 'videos') && !!r.tab && r.tab !== 'search' && Object.keys(r).filter((k) => r[k as keyof Route] !== undefined).length === 2;
 function mountInner(route: Route): void {
   if (ask(route)) return;
   const key = JSON.stringify(route);
@@ -250,7 +270,7 @@ function mountInner(route: Route): void {
   const prevRoute = currentKey ? (JSON.parse(currentKey) as Route) : null;
   currentKey = key;
   // (Where each place was scrolled to, for coming back to it with Back.)
-  const was = prevRoute ? leftPath() : shownPath; if (current) scrolls.set(was, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]);
+  const was = prevRoute ? leftPath() : shownPath; if (current && noted !== was) scrolls.set(was, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); noted = '';
   const path = (shownPath = location.hash.replace(/^#/, '') || '/'); const dest = destOf(route); const how = lastMove();
   if (current && prevRoute && path !== was) {
     const pd = destOf(prevRoute); const asked = prevRoute.name === 'pick' || prevRoute.name === 'openWith';
@@ -261,10 +281,13 @@ function mountInner(route: Route): void {
     else { current.dispose?.(); current.remove(); }
   } else { current?.dispose?.(); current?.remove(); }
   closeSheets();
+  // (Files kept while it was choosing: the bottom bar it hides belongs to the place in front now, and hides again with it.)
+  document.documentElement.classList.remove('files-selecting');
   const back = [kept, under].find((m) => m.get(dest)?.path === path)?.get(dest);
   if (back) {
     for (const m of [kept, under]) if (m.get(dest) === back) m.delete(dest);
     drop(kept, dest); current = back.el; app.appendChild(current);
+    if (current.querySelector('.files-selbar.phone-sel:not([hidden])')) document.documentElement.classList.add('files-selecting');
     requestAnimationFrame(() => { window.scrollTo(0, back.scroll); for (const [x, y, z] of back.spots) { x.scrollTop = y; x.scrollLeft = z; } });
     markNav(route); return;
   }
@@ -280,7 +303,7 @@ function mountInner(route: Route): void {
     case 'animeEntry': current = lazyView(() => import('./views/animeEntry').then((m) => m.animeEntryView(route.id))); break;
     case 'animeStudio': current = lazyView(() => import('./views/animeStudio').then((m) => m.animeStudioView(route.id, route.studio))); break;
     case 'screen': current = lazyView(() => import('./views/screen').then((m) => m.screenView())); break;
-    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView())); break;
+    case 'capture': current = lazyView(() => import('./capture/section').then((m) => m.captureView(route.tab))); break;
     // (0.21 P2: Android has its own, smaller page — the paired Bluetooth devices — views/batphone.ts.)
     case 'battery': current = lazyView(() => (nativePlatform() === 'android' ? import('./views/batphone').then((m) => m.batPhoneView()) : import('./views/battery').then((m) => m.batteryView()))); break;
     case 'files': current = lazyView(() => import('./views/files').then((m) => m.filesView(route))); break;
@@ -290,6 +313,7 @@ function mountInner(route: Route): void {
     case 'courses': current = lazyView(() => import('./views/courses').then((m) => m.coursesView(route))); break;
     case 'tv': current = lazyView(() => import('./views/tv').then((m) => m.tvView(route.tab as 'discover' | undefined, route.q))); break;
     case 'tvTitle': current = lazyView(() => import('./views/tvTitle').then((m) => m.tvTitleView(route.type, route.id, route.season, { addon: route.addon, addonType: route.addonType }))); break;
+    case 'find': current = lazyView(() => import('./views/findAll').then((m) => m.findView(route.q))); break;
     case 'search': current = lazyView(() => import('./views/search').then((m) => m.searchView(route.q))); break;
     case 'manga': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.tab))); break;
     case 'mangaPage': current = lazyView(() => import('./views/manga').then((m) => m.mangaView(route.page, route.at))); break;
@@ -300,7 +324,7 @@ function mountInner(route: Route): void {
   window.scrollTo(0, 0);
   markNav(route);
   // (Back to a place, or its tab taken up again: scrolled as it was, again while what it shows comes in — until the reader takes it from there.)
-  const again = how === 'pop' || (how === 'tab' && !!prevRoute && destOf(prevRoute) !== dest);
+  const again = how === 'pop' || (how === 'tab' && !!prevRoute && destOf(prevRoute) !== dest) || (how === 'replace' && tabbed(route) && prevRoute?.name === route.name && !isPc()); // (a tab of the page left and come back to: where it was)
   const sc = again && route.name !== 'files' ? scrolls.get(path) : undefined; // (Files keeps each folder's own.)
   if (sc && (sc[0] || sc[1])) {
     let held = false; const el = current; const hold = () => { held = true; }; const evs = ['touchstart', 'wheel', 'pointerdown', 'keydown']; for (const ev of evs) window.addEventListener(ev, hold, { capture: true, passive: true });
@@ -311,9 +335,11 @@ function mountInner(route: Route): void {
 // (The language and the shell's state asked together: neither waits for the other before the first screen.)
 // (A video another app handed over — native KtHanded, player/handedIn.ts —: asked for with them, so the player's
 // opening screen, not another page, is the first thing drawn; then taken again whenever the phone says so.)
-const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken> } | null) : null;
+const handedIn = () => import('./player/handedIn'); const ktp = nativePlatform() === 'android' ? (ktPlugin() as unknown as { takePlay?(): Promise<import('./player/handedIn').Taken>; revived?(): Promise<{ revived?: boolean; go?: string | null } | null> } | null) : null;
 if (ktp) addEventListener('kt:handed', () => void handedIn().then((m) => m.handed()));
-const [, , handedFirst] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null)]);
+// (Opened again after Android had ended it in the background: where it was, before anything is drawn — ui/placeKeep.ts —; a
+// place asked for from the app's held icon: opened over the first screen, so Back has somewhere to go.)
+const [, , handedFirst, revived] = await Promise.all([loadLang(getLang()), window.kurokawaTools?.ready?.(), ktp?.takePlay?.().catch(() => null), ktp?.revived?.().catch(() => null)]);
 // (The Manga section's engine, where this shell can run one: put in its place, loaded with the first question.)
 putEngine();
 /** `fn` once, after the next frame is drawn (or 120 ms, when no frame comes — a hidden window). */
@@ -399,8 +425,10 @@ else {
   const ROUTE_KEY = 'kt.resume.route'; let routeWas: string | null = null;
   if (nativePlatform() === 'android') { try { routeWas = localStorage.getItem(ROUTE_KEY); } catch { /* none */ } addEventListener('hashchange', () => { try { localStorage.setItem(ROUTE_KEY, location.hash.slice(0, 2000)); } catch { /* none */ } }); }
   onRoute(mount);
+  if (revived?.revived) { const left = !!localStorage.getItem('kt.tmp.playerFrom'); const at = await import('./ui/placeKeep').then((m) => m.takePlace()).catch(() => null); if (at) scrolls.set(at.path, at.scroll); if (left) window.setTimeout(() => void import('./library/continueLast').then((m) => m.offerLeft()), 900); }
   if (handedFirst?.play || handedFirst?.waiting) await handedIn().then((m) => { void m.handed(handedFirst); });
   mount(parseRoute());
+  if (ktp) { const go = (p: string) => { if (!/^\/(add|continue|find|files)$/.test(p)) return false; navigate(p); return true; }; (window as unknown as { __KT_GO__?: (p: string) => boolean }).__KT_GO__ = go; if (revived?.go) go(revived.go); }
   // («Who is watching?» at the start: several profiles and «Ask at start», or a PIN on the one in use.)
   if (askAtStart()) void import('./views/profilesUi').then((m) => m.chooser({ start: true }));
   if (nativePlatform() === 'android') void import('./ui/restore').then((m) => m.afterRendererLoss(routeWas)).catch(() => undefined);
@@ -423,9 +451,10 @@ else {
   void import('./updates').then((m) => m.scheduleAutoCheck());
   // (Caches grown too large, or the site's storage near its quota: trimmed once, well after start — storage/recovery.ts.)
   window.setTimeout(() => void import('./storage/recovery').then((m) => m.proactiveStorageCleanup()).catch(() => undefined), 20000);
-  void import('./ui/gestures').then((g) => g.pageSwipe({
-    enabled: () => getSettings().swipeTabs !== false,
+  void import('./ui/phoneNav').then((m) => m.startPhoneNav({
     view: () => current,
+    // (A tab tapped: where the one left was read to, before its page empties itself.)
+    leaving: () => { if (current) { noted = location.hash.replace(/^#/, '') || '/'; scrolls.set(noted, [window.scrollY, current.querySelector<HTMLElement>('.body')?.scrollTop ?? 0]); } },
     // (The bar's places in the bar's order: with the «≡» menu, only the main ones — a menu-only page does not swipe.)
     step: (dir) => { const all = DESTS(); const ds = isPc() ? all : phoneSplit(getSettings(), all)?.main ?? all; const i = ds.findIndex((d) => d[0] === destOf(parseRoute())); const nx = ds[i + dir]; if (i < 0 || !nx) return false; nx[3](); return true; },
   }));

@@ -21,6 +21,7 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     const ctx = await br.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('dialog', (d) => void d.dismiss());
     await ctx.route(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/main\/repo\/(.*)/, repoRoute);
     await p.addInitScript((l) => {
+      if (location.protocol === 'about:') return; // (no storage there)
       localStorage.setItem('kr.lang', l); localStorage.setItem('kt.update.lastCheck', String(Date.now()));
       if (!localStorage.getItem('kt.settings')) localStorage.setItem('kt.settings', JSON.stringify({ addons: ['anime', 'tv', 'player', 'subtitles', 'subs-subdl'], playerWith: 'app', subLangs: ['en'] }));
       const api = { addListener: () => ({ remove() {} }), list: async () => ({ tasks: [] }), mpvAvailable: async () => ({ available: false }) };
@@ -62,7 +63,7 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     await p.click('.kset-rail-row[data-sec="player/decoding"]'); await p.waitForTimeout(400);
     check(L('a page: its rows alone, the rail away, its name the title, in the address'), (await shown()).join() === 'player' && await p.isVisible('#player .set-sub[data-sub="decoding"]') && !(await p.isVisible('.kset-rail')) && (await level()) === 'page' && /#\/settings\/player\/decoding$/.test(p.url()) && (await title()) === (await p.$eval('.set-sub-head[data-sub="decoding"]', (e) => e.textContent.trim())), await shown());
     const flat = await p.$$eval('.settings-body .card:not([hidden]) :is(.row, .switch-row)', (rs) => rs.filter((r) => r.offsetParent && !r.matches(':hover')).map((r) => { const c = getComputedStyle(r); return { bg: c.backgroundColor, h: r.getBoundingClientRect().height }; }));
-    check(L('flat rows: no card behind them, 48 px at least'), flat.length >= 3 && flat.every((r) => r.h >= 48 && (r.bg === 'rgba(0, 0, 0, 0)' || r.bg === 'transparent')), flat.slice(0, 4));
+    check(L('rows as slices of one card, 48 px at least'), flat.length >= 3 && flat.every((r) => r.h >= 48 && r.bg !== 'rgba(0, 0, 0, 0)' && r.bg === flat[0].bg), flat.slice(0, 4));
     const boxes = await p.$$eval('.settings-body input[type=checkbox]', (is) => is.filter((i) => i.offsetParent).map((i) => ({ role: i.getAttribute('role'), w: Math.round(i.getBoundingClientRect().width), h: Math.round(i.getBoundingClientRect().height) })));
     check(L('its switches are switches (role=switch, 52 × 32), no check box'), boxes.length >= 1 && boxes.every((b) => b.role === 'switch' && b.w === 52 && b.h === 32), boxes);
     await p.click('.settings-view .topbar [data-icon="back"]'); await p.waitForTimeout(300);
@@ -88,7 +89,7 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     check(L('Android\'s back lets the search go first, the bands back'), (await p.inputValue('.settings-search')) === '' && (await level()) === 'home' && await p.isVisible('.kset-rail-category'));
     await p.fill('.settings-search', priv.toLowerCase()); await p.press('.settings-search', 'Enter'); await p.waitForTimeout(400);
     check(L('Enter opens the first find: the page'), (await shown()).join() === 'privacy' && (await title()) === priv && (await p.inputValue('.settings-search')) === '');
-    await back(); check(L('…and back goes up to its band (System)'), (await level()) === 'band' && await p.isVisible('.kset-rail-row[data-sec="privacy"]')); await p.mouse.move(2, 2); await p.waitForTimeout(250); check(L('…and no row of the list is kept marked on the way back'), await p.$$eval('.kset-rail-row', (rs) => rs.filter((r) => r.offsetParent).every((r) => { const c = getComputedStyle(r).backgroundColor; return c === 'rgba(0, 0, 0, 0)' || c === 'transparent'; })));
+    await back(); check(L('…and back goes up to its band (System)'), (await level()) === 'band' && await p.isVisible('.kset-rail-row[data-sec="privacy"]')); await p.mouse.move(2, 2); await p.waitForTimeout(250); check(L('…and no row of the list is kept marked on the way back'), await p.$$eval('.kset-rail-row', (rs) => new Set(rs.filter((r) => r.offsetParent).map((r) => getComputedStyle(r).backgroundColor)).size === 1));
     await p.evaluate(() => { window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })); }); await p.waitForTimeout(500);
     check(L('the browser\'s resize-observer notice is never shown as an error'), !(await p.$$eval('.toast', (ts) => ts.some((x) => /ResizeObserver/.test(x.textContent)))));
     await back();
@@ -112,9 +113,9 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     else check(L('an add-on\'s sources\' options: a page of the Add-ons band'), false);
     await ctx.close();
   }
-  // The add-ons list (Settings → Add-ons) on phones of 320, 360 and 412 px and a computer, in English and Arabic: icon, name
-  // and description on top at full width; the actions in a row of their own under them — nothing clipped, nothing
-  // touching, equal widths, 48 px high on a phone (40 on a computer); a long description folded to three lines with «More».
+  // The add-ons list (Settings → Add-ons) on phones of 320, 360 and 412 px and a computer, in English and Arabic. A phone:
+  // one row each — icon, name, a line of its state, an arrow or «Install» —, its page (what it is, its options, Remove)
+  // behind a tap. A computer: name and description, the actions beside, a long description folded with «More».
   // No other app's or site's name in what the app writes.
   const NAMES = /AniChart|LiveChart|Hayase|Seanime|Nyaa|Torrentio|Knaben|Pirate Bay|\bYTS\b|EZTV|SeaDex|AnimeTosho|SubDL|OpenSubtitles|SubSource|Gestdown|Podnapisi|Subf2m|Jimaku|YIFY|Stremio|Cinemeta/;
   for (const [vw, vh, kind] of [[320, 640, 'phone'], [360, 780, 'phone'], [412, 860, 'phone'], [1440, 900, 'pc']]) for (const lang of LANGS) {
@@ -129,7 +130,7 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
       for (const row of rows) {
         const rr = row.getBoundingClientRect(); const kids = [...row.querySelectorAll(':scope > .row-btns > *')].filter((k) => k.getBoundingClientRect().width > 0); const grow = row.querySelector(':scope > .grow').getBoundingClientRect();
         for (const k of kids) { const r = k.getBoundingClientRect(); if (r.left < rr.left - 0.5 || r.right > rr.right + 0.5 || r.left < -0.5 || r.right > vw + 0.5 || k.scrollWidth > k.clientWidth + 1) out.clipped.push(row.dataset.id + ':' + (k.textContent.trim() || k.getAttribute('aria-label')));
-          if (r.height < (phone ? 47.5 : 39.5)) out.small.push(row.dataset.id + ':' + r.height.toFixed(1)); if (phone && r.top < grow.bottom - 0.5) out.notBelow.push(row.dataset.id);
+          if (r.height < (phone ? 47.5 : 39.5)) out.small.push(row.dataset.id + ':' + r.height.toFixed(1)); if (phone && !(r.left >= grow.right - 0.5 || r.right <= grow.left + 0.5)) out.notBelow.push(row.dataset.id);
           if (k.matches('button') && !(k.textContent.trim() || k.getAttribute('aria-label'))) out.noLabel.push(row.dataset.id); }
         for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) { const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect(); const dx = Math.max(a.left - b.right, b.left - a.right), dy = Math.max(a.top - b.bottom, b.top - a.bottom); if (Math.max(dx, dy) < 7.5) out.touching.push(row.dataset.id); }
         if (phone) { const byTop = {}; for (const k of kids) { const r = k.getBoundingClientRect(); (byTop[Math.round(r.top)] ??= []).push(r.width); } for (const ws of Object.values(byTop)) if (Math.max(...ws) - Math.min(...ws) > 1.5) out.unequal.push(row.dataset.id); }
@@ -141,12 +142,13 @@ const ORDER = ['setup', 'playback', 'languages', 'addons', 'downloads', 'appeara
     check(`${tag}: no two controls touching (8 px apart)`, !m.touching.length);
     check(`${tag}: every action ${kind === 'phone' ? '48' : '40'} px high at least`, !(m.small.length && console.log('  small:', m.small.join(' | ')) === undefined) && !m.small.length);
     check(`${tag}: every button has a name (text or label)`, !m.noLabel.length);
-    if (kind === 'phone') { check(`${tag}: the actions sit under the text, equal widths`, !m.notBelow.length && !m.unequal.length); }
+    if (kind === 'phone') { check(`${tag}: the action sits beside the text, one to a row at most`, !m.notBelow.length && !m.unequal.length); }
     check(`${tag}: a description is at most three lines, «More» when it is cut`, !m.tall.length);
     check(`${tag}: no other app's or site's name in the rows' text`, !(NAMES.test(m.text) && console.log('  name:', NAMES.exec(m.text)[0]) === undefined) && !NAMES.test(m.text));
     if (kind === 'phone') {
-      const more = await q.$('.addons-list .clamp-more:not([hidden])');
-      if (more) { await more.click(); check(`${tag}: «More» opens the whole description`, await q.evaluate(() => !!document.querySelector('.addons-list small.clamp.open'))); }
+      check(`${tag}: one row each — name and a line, a long name beside «Install» on two —, the whole row a button`, await q.$$eval('.addons-list .addon-row', (rs) => rs.every((r) => { const b = r.getBoundingClientRect(); const o = r.querySelector('.addon-open').getBoundingClientRect(); return b.height >= 56 && b.height <= (r.querySelector('.row-btns') ? 104 : 84) && o.width > b.width - 4; })));
+      await q.click('.addon-row[data-id="subtitles"] .addon-open', { position: { x: 40, y: 20 } }); await q.waitForSelector('.sheet .addon-about'); await q.waitForTimeout(400);
+      check(`${tag}: its page: what it is, its options, Remove`, await q.evaluate(() => !!document.querySelector('.sheet .addon-about .hint').textContent && !!document.querySelector('.sheet .sub-auto-on input[role="switch"]') && !!document.querySelector('.sheet .addon-act.danger')));
     }
     await q.close();
   }

@@ -12,7 +12,9 @@ import type { TvMeta, TvKind, Catalog } from '../tv/cinemeta';
 import { watchlist, watchingIds, nextUp, isSeen } from '../tv/library';
 import { markWatched, skeletonGrid, withRating } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
+import { tabLine, oneLine, searchButton } from '../ui/phoneHeader';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
+import { wholeApp } from '../ui/wholeApp';
 import { withMenu } from './libraryUi';
 import { netReason } from '../ui/netReason';
 import { netFail, pagedGrid } from '../ui/pagedGrid';
@@ -43,19 +45,21 @@ function subPage(kind: 'person' | 'episode' | 'queue', q: string): HTMLElement &
 }
 export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string): HTMLElement & { dispose?: () => void } {
   if (tab === 'person' || tab === 'episode' || tab === 'queue') return subPage(tab, q ?? '');
-  // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
+  // (A computer has one search field, in the tab row; a phone opens the search page from its bar's search button.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('tv') : null;
   const stored = localStorage.getItem(TAB_KEY) as TvTab | null;
-  let current: TvTab = tab ?? ((pc && stored === 'search' ? null : stored) ?? 'discover');
-  const body = h('div', { class: 'body anime-body tv-body' }); const chips = h('div', { class: 'chips filter-chips' });
-  const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
+  let current: TvTab = tab ?? ((stored === 'search' ? null : stored) ?? 'discover');
+  const body = h('div', { class: 'body anime-body tv-body' }); const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
+  const go = (k: TvTab) => { current = k; try { if (k !== 'search') localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); };
+  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : ((localStorage.getItem(TAB_KEY) as TvTab | null) ?? 'discover')), true);
+  const root = h('div', { class: 'view tv-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navTv'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton('settings', t('settings'), () => navigate('/settings/tv')))), chips, body) as HTMLElement & { dispose?: () => void };
   let token = 0;
   const TABS: [TvTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ['browse', t('tvBrowse'), 'grid'], ['schedule', t('animeSchedule'), 'clock'], ...(pc ? [] : [['search', t('search'), 'search'] as [TvTab, string, string]]), ['watchlist', t('tvWatchlist'), 'bookmark'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [TvTab, string, string]] : [])];
   const spinner = () => skeletonGrid();
   /** A tab drawn by a module of its own: one that cannot be loaded says so, with «Try again», instead of an empty page. */
   const part = <M>(m: Promise<M>, my: number, show: (m: M) => void): void => void m.then((x) => { if (my === token) show(x); }).catch((e) => { console.error(e); if (my === token) body.replaceChildren(netFail(e, () => draw())); });
   const grid = (ms: { id: string; type: TvKind; name: string; poster?: string; year?: string; releaseInfo?: string; imdbRating?: string }[]) => h('div', { class: 'anime-grid kc-grid' }, ...ms.map((m) => tvCard(m)));
-  const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => { current = k; try { localStorage.setItem(TAB_KEY, k); } catch { /* none */ } navigate(`/tv?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
+  const drawChips = () => { find?.draw(); chips.replaceChildren(...TABS.filter(([k]) => k !== 'search').map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), onclick: () => go(k) }, icon(ic), label)), ...(bar ? [bar.el] : [])); };
   /** «Continue watching»: the series you are in whose next episode is out. */
   const continueRow = async (out: HTMLElement, my: number) => {
     const ids = watchingIds().slice(0, 12);
@@ -117,7 +121,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
       const aiBox = h('div', { class: 'tv-ai-box' }); let aiReset: (() => void) | null = null;
       void import('./tvAi').then((m) => { if (my !== token) return; const p = m.aiSearchPanel(() => input.value); aiReset = p.reset; aiBox.replaceChildren(p.el); }).catch(() => undefined);
       const run = async () => {
-        const s = input.value.trim(); const mine = ++runs; aiReset?.(); if (!s) { found = []; note = ''; peopleBox.replaceChildren(); drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); })].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
+        const s = input.value.trim(); const mine = ++runs; aiReset?.(); if (!s) { found = []; note = ''; peopleBox.replaceChildren(); drawBar(); gridBox.replaceChildren(...[historyChips('tv', (q) => { input.value = q; void run(); }), wholeApp(() => input.value)].filter((x): x is HTMLElement => !!x)); emptyExtras(); return; }
         gridBox.replaceChildren(spinner()); fbar.replaceChildren(); peopleBox.replaceChildren();
         // (People by that name — the reader's own database key: views/tvTmdb.ts —, a row of their photos above the titles.)
         if (getSettings().pluginTmdbKey) void Promise.all([import('../tv/tmdb'), import('./tvTmdb')]).then(([T, V]) => T.searchPeople(s).then((ps) => { if (mine !== runs || my !== token) return; const row = V.peopleRow(t('tmPeople'), ps.map((p) => ({ id: p.id, name: p.name, photo: p.photo, role: p.knownFor.join(' · ') })), 'tm-people-search'); peopleBox.replaceChildren(...(row ? [row] : [])); })).catch(() => undefined);
@@ -132,7 +136,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
           let pending = 0; void cm.fillIn(found, () => { if (mine !== runs || my !== token) return; if (pending++ % 6 === 5 || pending >= Math.min(found.length, 40)) { drawBar(); drawGrid(); } }).then(() => { if (mine === runs && my === token) { drawBar(); drawGrid(); } });
         } catch (e) { if (mine === runs && my === token) gridBox.replaceChildren(netFail(e, () => void run())); }
       };
-      results.append(aiBox, fbar, peopleBox, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); if (hc) gridBox.append(hc); emptyExtras(); }
+      results.append(aiBox, fbar, peopleBox, gridBox); if (!q) { const hc = historyChips('tv', (x) => { input.value = x; void run(); }); const wa = wholeApp(() => input.value); if (hc) gridBox.append(hc); if (wa) gridBox.append(wa); emptyExtras(); }
       const submit = () => { if (!/imdb\.com|^\s*tt\d/i.test(input.value) && linkGo('tv', input.value)) return; void run(); };
       const typed = debounce(() => void run(), 400);
       // (Kept once it is meant — Enter, or the box left —, not each word as it is typed.)
@@ -153,7 +157,7 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
     } else {
       let p: { type: TvKind; cat: Catalog; genre: string; min?: number } = { type: 'series', cat: 'top', genre: '' };
       try { p = { ...p, ...(JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') as Partial<typeof p>) }; } catch { /* first time */ }
-      const head = h('div', { class: 'chip-row wrap tv-head' }); const genres = h('div', { class: 'chip-row tv-genres' }); let skip = 0;
+      const head = oneLine(h('div', { class: 'chip-row wrap tv-head' })); const genres = oneLine(h('div', { class: 'chip-row tv-genres' })); let skip = 0;
       // (A lowest rating chosen: only the titles at or above it. The next page comes as the foot is scrolled near, to the catalogue's end.)
       const pg = pagedGrid<TvMeta>({ live: () => my === token, id: (m) => m.id, card: (m) => tvCard(m), cls: 'anime-grid kc-grid', keep: (m) => !p.min || Number(m.imdbRating ?? 0) >= p.min, none: (any) => h('p', { class: 'empty small' }, any ? t('tvNoMatchFilters') : t('noResults')),
         ask: async (first) => { if (first) skip = 0; const r = await cm.catalog(p.type, p.cat, p.genre || undefined, skip); skip += r.got; return { items: r.metas, more: r.more }; } });
@@ -165,12 +169,12 @@ export function tvView(tab?: TvTab | 'person' | 'episode' | 'queue', q?: string)
           c(p.cat === 'top', t('sortPopular'), () => { p.cat = 'top'; p.genre = ''; save(); drawHead(); load(); }), c(p.cat === 'year', t('sortNewest'), () => { p.cat = 'year'; p.genre = String(new Date().getFullYear()); save(); drawHead(); load(); }), c(p.cat === 'imdbRating', t('sortScore'), () => { p.cat = 'imdbRating'; p.genre = ''; save(); drawHead(); load(); }));
         head.append(h('span', { class: 'chip-sep' }), ...([0, 6, 7, 8] as const).map((n) => c(Number(p.min ?? 0) === n, n ? `★ ${localDigits(n)}+` : t('tvAnyRating'), () => { p.min = n; save(); drawHead(); pg.redraw(); })));
         const opts = p.cat === 'year' ? Array.from({ length: 30 }, (_, i) => String(new Date().getFullYear() - i)) : cm.GENRES[p.type];
-        genres.replaceChildren(...(p.cat === 'year' ? [] : [c(!p.genre, t('allFiles'), () => { p.genre = ''; save(); drawHead(); load(); })]), ...opts.map((g) => c(p.genre === g, p.cat === 'year' ? localDigits(g) : g, () => { p.genre = g; save(); drawHead(); load(); })));
+        genres.replaceChildren(...(p.cat === 'year' ? [] : [c(!p.genre, t('filterAll'), () => { p.genre = ''; save(); drawHead(); load(); })]), ...opts.map((g) => c(p.genre === g, p.cat === 'year' ? localDigits(g) : g, () => { p.genre = g; save(); drawHead(); load(); })));
       };
       const cont = h('div'); body.append(cont, head, genres, pg.el); drawHead(); load(); void continueRow(cont, my);
     }
   };
   draw();
-  root.dispose = () => { token++; stopSched?.(); };
+  root.dispose = () => { token++; stopSched?.(); find?.dispose(); };
   return root;
 }

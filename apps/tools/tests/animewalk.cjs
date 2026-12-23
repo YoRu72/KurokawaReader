@@ -258,12 +258,12 @@ async function leaving(combo) {
   const name = `leaving ${combo.w}x${combo.h} ${combo.lang}`; const { ctx, p, base } = await newPage(combo);
   try {
     S.mode = '429'; S.ra = 1; await p.goto(base + '/#/anime?tab=season'); await p.waitForTimeout(800); const s = await see(p, 'season'); ok(`${name}: while held, the spinner only (no message)`, s.spinner && !s.noteText && !s.failText, s);
-    const n0 = S.seasonN; await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Search|بحث/.test(c.textContent) && c.closest('.filter-chips')).click(); });
+    const n0 = S.seasonN; await p.evaluate(() => { document.querySelector('.topbar .hd-search').click(); });
     await p.waitForTimeout(3500); const s1 = await see(p, 'season');
     ok(`${name}: no season request after leaving (${n0} → ${S.seasonN})`, S.seasonN === n0, [n0, S.seasonN]); ok(`${name}: nothing of the season's wait or list painted over the other tab`, !s1.noteText && !/season-head/.test(await p.evaluate(() => document.querySelector('.anime-body')?.innerHTML.slice(0, 2000) || '')) && !(await p.$('.season-head')), s1);
     // A request that never answers, left before its budget ends: no error painted later over the next tab.
     S.mode = 'never'; await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Season|الموسم/.test(c.textContent) && c.closest('.filter-chips')).click(); });
-    await p.waitForTimeout(300); await p.evaluate(() => { [...document.querySelectorAll('.chip')].find((c) => /Search|بحث/.test(c.textContent) && c.closest('.filter-chips')).click(); });
+    await p.waitForTimeout(300); await p.evaluate(() => { document.querySelector('.topbar .hd-search').click(); });
     await p.waitForTimeout(4500); const s2 = await see(p, 'season'); ok(`${name}: no late failure over the Search tab`, !s2.failText && !s2.noteBad && !(await p.$('.season-head')), s2);
     ok(`${name}: no page error`, p.errors.length === 0, p.errors);
   } catch (e) { ok(`${name}: ran`, false, String(e && e.message || e)); } finally { release(); await ctx.close(); }

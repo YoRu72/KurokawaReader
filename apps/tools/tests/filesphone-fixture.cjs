@@ -144,4 +144,4 @@ async function open(browser, { lang = 'en', pc = false, z, many = 0, width = 412
   if (!dense) await page.addInitScript(() => { try { const v = JSON.parse(localStorage.getItem('kt.files.prefs') || '{}'); v.density = 'comfortable'; localStorage.setItem('kt.files.prefs', JSON.stringify(v)); } catch { /* none */ } });
   return { page, errors };
 }
-module.exports = { K, P, SD, ZIP, LONG, ARABIC, WHEN, zipListing, serve, open, buildZip };
+module.exports = { K, P, SD, ZIP, LONG, ARABIC, WHEN, zipListing, serve, open, buildZip, phone };

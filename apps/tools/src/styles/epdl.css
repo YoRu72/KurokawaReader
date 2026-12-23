@@ -47,7 +47,9 @@
   .tv-entry .ep-row:has(.ep-dl) { gap: 6px; }
   .tv-entry .ep-row:has(.ep-dl) .ep-pic { width: 46px; aspect-ratio: 1; border-radius: 10px; }
   .tv-entry .ep-row > .grow { min-width: 0; }
-  .tv-entry .ep-row > .grow > .ep-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .tv-entry .ep-row > .grow > .ep-title { align-items: flex-start; }
+  .tv-entry .ep-row > .grow > .ep-title > :is(.ep-no, .ep-name) { padding-block: 0; margin-block: 0; line-height: 1.35; }
+  .tv-entry .ep-row > .grow > .ep-title > .ep-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
   .tv-entry .ep-row > .grow > .src { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tv-entry .ep-row > .grow > .ep-prog { max-width: none; }
   /* (The ring says the state: the badge kept for screen readers only.) */

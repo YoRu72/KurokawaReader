@@ -100,7 +100,7 @@ export function pullToRefresh(area: HTMLElement, run: () => Promise<unknown> | u
 
 /** The page swiped sideways to the bottom bar's next place (toward the reading's end) or its previous one: the page
  *  follows the finger a little, and the move is made when the finger travelled far enough or was flicked. */
-export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => boolean; view: () => HTMLElement | null }): void {
+export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => boolean; view: () => HTMLElement | null; /** Not from here: a page whose own tabs take the swipe (ui/tabSwipe.ts), the screen's sides. */ skip?: (from: Element, x: number) => boolean }): void {
   let tr: Track | null = null, axis: '' | 'x' | 'y' = '';
   const along = (dx: number): number => dx * (rtl() ? -1 : 1);
   const settleBack = () => { const v = o.view(); if (v) settle(v, { transform: '', opacity: '' }, 220); };
@@ -111,7 +111,7 @@ export function pageSwipe(o: { enabled: () => boolean; step: (dir: 1 | -1) => bo
     if (isPc() || !o.enabled() || document.querySelector('.sheet, body > .kt-player:not(.kt-mini), .side-drawer')) return;
     const t = e.target as Element;
     if (!t.closest('#app, .bottom-nav') || t.closest(`${FIELD}, [data-swipe], [data-no-page-swipe], video, canvas, .kt-player`)) return;
-    if (scroller(t, null, 'x')) return;
+    if (scroller(t, null, 'x') || o.skip?.(t, e.touches[0].clientX)) return;
     // (A page with a drawer at its start side: a swipe from that side opens the drawer, not the previous place.)
     const p = e.touches[0]; const w = window.innerWidth; const fromStart = (rtl() ? w - p.clientX : p.clientX) < w * 0.4;
     if (fromStart && t.closest('[data-edge-drawer]')) return;

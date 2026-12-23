@@ -9,6 +9,8 @@ import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
+import { searchButton } from '../ui/phoneHeader';
+import type { VideosTop } from './videos';
 import { ktPlugin } from '../native';
 import { fold } from '../util/arNorm';
 import { hear } from '../nativeHear';
@@ -110,10 +112,11 @@ function factsOf(v: Vid, put: (f: { s: string[]; f: number }) => void): void {
 }
 
 /* ---------- the view ---------- */
-type Ctx = { out: HTMLElement; folder?: string; offs: (() => void)[] };
-export async function localView(out: HTMLElement, route: { folder?: string }, offs: (() => void)[]): Promise<void> {
+type Ctx = { out: HTMLElement; folder?: string; offs: (() => void)[]; top?: VideosTop };
+/** `top`: a phone's bar, which takes the search, the order and the rest of the tools of this page. */
+export async function localView(out: HTMLElement, route: { folder?: string }, offs: (() => void)[], top?: VideosTop): Promise<void> {
   const p = plug(); const ls = lister();
-  if (!p?.mediaVideos && !(ls && L.libPrefs().roots.length)) { out.append(noIndex(out, route, offs)); return; }
+  if (!p?.mediaVideos && !(ls && L.libPrefs().roots.length)) { out.append(noIndex(out, route, offs, top)); return; }
   if (p?.mediaVideos) {
     const acc: { granted: boolean; partial?: boolean } = await p.mediaAccess?.({}).catch(() => ({ granted: false })) ?? { granted: false };
     if (!acc.granted && !acc.partial) {
@@ -125,14 +128,14 @@ export async function localView(out: HTMLElement, route: { folder?: string }, of
   const body = h('div', { class: 'vlib' }); const skel = skeletonRows(6); out.append(body, skel);
   try { await library(); } catch (e) { out.replaceChildren(h('p', { class: 'empty small' }, String((e as Error).message ?? e))); return; }
   skel.remove();
-  drawLib(body, { out, folder: route.folder, offs });
+  drawLib(body, { out, folder: route.folder, offs, top });
 }
 /** No media index (a computer, the browser): a file opened, or folders added to make a library (LIB-29). */
-function noIndex(out: HTMLElement, route: { folder?: string }, offs: (() => void)[]): HTMLElement {
+function noIndex(out: HTMLElement, route: { folder?: string }, offs: (() => void)[], top?: VideosTop): HTMLElement {
   const can = !!lister() && !!(desk()?.pickDir || plug()?.pickDir);
   return h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('playCircle')), h('p', null, t('videosNoIndex')),
     h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn tonal', onclick: () => (document.querySelector('.videos-view input[type=file]') as HTMLInputElement)?.click() }, icon('upload'), t('videosOpenFile')),
-      ...(can ? [h('button', { type: 'button', class: 'btn primary', onclick: async () => { const d = await pickDir(); if (!d) return; L.setLibPrefs({ roots: [...L.libPrefs().roots, d] }); forgetLibrary(); out.replaceChildren(); void localView(out, route, offs); } }, icon('folderPlus'), t('vlAddRoot'))] : [])));
+      ...(can ? [h('button', { type: 'button', class: 'btn primary', onclick: async () => { const d = await pickDir(); if (!d) return; L.setLibPrefs({ roots: [...L.libPrefs().roots, d] }); forgetLibrary(); out.replaceChildren(); void localView(out, route, offs, top); } }, icon('folderPlus'), t('vlAddRoot'))] : [])));
 }
 export async function pickDir(): Promise<string | null> {
   // (A memory card's or a USB drive's folder comes back as a content: address, which no path reaches: said, not silent.)
@@ -152,10 +155,9 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   const scopeChip = folder !== undefined ? h('button', { type: 'button', class: 'chip vl-scope', 'aria-pressed': 'false', onclick: () => { searchAll = !searchAll; scopeChip!.classList.toggle('on', searchAll); scopeChip!.setAttribute('aria-pressed', String(searchAll)); draw(); } }, icon('globe'), t('vlSearchEverywhere')) : null;
   const list = h('div', { class: 'videos-list vl-list' });
   const applyLayout = () => { list.classList.toggle('vl-grid', pr.layout === 'grid'); list.classList.toggle('vl-full', pr.fullNames); list.style.setProperty('--vl-cols-p', String(pr.colsPortrait)); list.style.setProperty('--vl-cols-l', String(pr.colsLandscape)); };
-  const tools = h('div', { class: 'videos-tools' }, search,
-    iconButton('sort', t('vlViewOptions'), () => void viewSheet(() => { pr = L.libPrefs(); if (pr.view !== view) { navigate(location.hash.slice(1), true); return; } applyLayout(); draw(); })),
-    iconButton('refresh', t('vlRescan'), () => void rescan()),
-    iconButton('settings', t('vlSettings'), () => void import('./videosLibSettings').then((m) => m.librarySettings(() => { pr = L.libPrefs(); forgetLibrary(); void rescan(); }))));
+  const order = iconButton('sort', t('vlViewOptions'), () => void viewSheet(() => { pr = L.libPrefs(); if (pr.view !== view) { navigate(location.hash.slice(1), true); return; } applyLayout(); draw(); }));
+  const setUp = () => void import('./videosLibSettings').then((m) => m.librarySettings(() => { pr = L.libPrefs(); forgetLibrary(); void rescan(); }));
+  const tools = h('div', { class: 'videos-tools' }, search, ...(c.top ? [] : [order, iconButton('refresh', t('vlRescan'), () => void rescan()), iconButton('settings', t('vlSettings'), setUp)]));
   const rescan = async () => { list.replaceChildren(skeletonRows(4)); forgetLibrary(); try { await library(true); } catch (e) { toast(String((e as Error).message ?? e), 'error'); } draw(); toast(t('vlRescanned', { n: localDigits((cache ?? []).length) })); };
   // (LIB-02) Pulled down at the top: the library read again.
   pullToRefresh(body, rescan, c.offs);
@@ -165,7 +167,14 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   const fab = h('button', { type: 'button', class: 'vl-fab', hidden: true, 'aria-label': t('vlPlay'), title: t('vlPlay') }, icon('play'));
   const selBar = h('div', { class: 'vl-selbar', hidden: true, role: 'toolbar', 'aria-label': t('vlSelection') });
   const scroller = fastScroller(list, c.offs);
-  body.replaceChildren(...(crumb ? [crumb] : []), h('div', { class: 'row vl-tools-row' }, tools), ...(scopeChip ? [h('div', { class: 'chips vl-chips' }, scopeChip, playHead)] : [h('div', { class: 'chips vl-chips' }, playHead)]), list, fab, selBar, scroller.el);
+  const toolsRow = h('div', { class: 'row vl-tools-row' }, tools);
+  // (A phone: the search opens under the bar from its button there, and goes with its words when closed.)
+  if (c.top) {
+    const open = (on: boolean) => { toolsRow.hidden = !on; if (scopeChip) scopeChip.hidden = !on; find.draw(); if (on) search.focus(); else if (search.value) { search.value = ''; draw(); } };
+    const find = searchButton(() => !toolsRow.hidden, open); c.offs.push(find.dispose); toolsRow.hidden = true; if (scopeChip) scopeChip.hidden = true;
+    c.top.set([find.el, order], [['refresh', t('vlRescan'), () => void rescan()], ['settings', t('vlSettings'), setUp]]);
+  }
+  body.replaceChildren(...(crumb ? [crumb] : []), toolsRow, ...(scopeChip ? [h('div', { class: 'chips vl-chips' }, scopeChip, playHead)] : [h('div', { class: 'chips vl-chips' }, playHead)]), list, fab, selBar, scroller.el);
   applyLayout();
 
   // ---- drawing, a slice at a time (a folder of a thousand opens as fast as one of twenty)

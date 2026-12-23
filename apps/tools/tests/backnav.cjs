@@ -18,7 +18,7 @@ const serve = (root) => http.createServer((req, res) => { let p = decodeURICompo
   });
   const hash = () => p.evaluate(() => location.hash || '#/');
   const sysBack = async () => { await p.evaluate(() => window.__back()); await p.waitForTimeout(350); };
-  await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.waitForTimeout(300);
+  await p.goto(`http://127.0.0.1:${port}/#/`); await p.waitForSelector('.task-card'); await p.waitForFunction(() => typeof window.__back === 'function', null, { timeout: 15000 }).catch(() => undefined);
   check('the app takes Android\'s back', await p.evaluate(() => typeof window.__back === 'function'));
   // Within one tab: the page, then ← back to the list.
   await p.evaluate(() => { location.hash = '#/task/b'; }); await p.waitForSelector('.task-view'); await p.click('.task-view .topbar button[data-icon="back"]'); await p.waitForTimeout(300);

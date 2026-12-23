@@ -1,0 +1,57 @@
+// The top of a section on a phone, the same everywhere («one line, then content»): its name and at most a search, an
+// action and a menu in the bar; under it its parts as one line of tabs that scrolls sideways, slides away as the page is
+// read down and comes back with the first scroll up. A computer keeps its own frame: nothing here touches it.
+import { icon, iconButton, fadeEdges } from './dom';
+import { t } from '../i18n';
+import { pushLayer } from './backstack';
+import { routerInternals, sectionOf } from '../router';
+
+const pcNow = () => document.documentElement.classList.contains('pc');
+/** Without a computer's frame, a screen with room for a list and a page beside it: a tablet, a phone unfolded — not a
+ *  phone on its side. */
+export const twoPanes = matchMedia('(min-width: 700px) and (min-height: 480px)');
+
+/** A row of choices kept on one line on a phone: scrolled sideways, faded where it is cut, the chosen one in view —
+ *  after every redraw of its children, and when a kept view comes back. */
+export function oneLine<T extends HTMLElement>(bar: T): T {
+  if (pcNow() || bar.classList.contains('one-line')) return bar;
+  bar.classList.add('one-line'); const fit = () => fadeEdges(bar); fit();
+  new MutationObserver(fit).observe(bar, { childList: true });
+  // (Out of the page a row forgets where it was scrolled: put back when it has a width again.)
+  if (typeof ResizeObserver !== 'undefined') { let was = 0; new ResizeObserver(() => { const w = bar.clientWidth; if (w && !was) fit(); was = w; }).observe(bar); }
+  return bar;
+}
+
+/** The section's tabs: one line of names under its bar, away while `sc` (the page under it) is read down. */
+export function tabLine<T extends HTMLElement>(bar: T, sc: HTMLElement): T {
+  if (pcNow()) return bar;
+  oneLine(bar).classList.add('tabline');
+  let last = 0; let run = 0; let rest = 0;
+  const show = (on: boolean) => { if (bar.classList.contains('away') !== on) return; bar.classList.toggle('away', !on); run = 0; rest = performance.now() + 280; };
+  sc.addEventListener('scroll', () => {
+    const y = sc.scrollTop; const d = y - last; last = y;
+    if (y <= 8) { show(true); return; }
+    // (While it slides the page under it grows or shrinks, which can move the scroll by itself: not the reader's.)
+    if (performance.now() < rest) { run = 0; return; }
+    run = d * run < 0 ? d : run + d;
+    if (run > 32 && y > 96 && sc.scrollHeight - sc.clientHeight - y > 96) show(false); else if (run < -20) show(true);
+  }, { passive: true });
+  bar.addEventListener('focusin', () => show(true));
+  return bar;
+}
+
+/** The places in the app's history whose search was opened by the button: a section is drawn anew with each of its tabs. */
+const byButton = new Set<string>(); const entry = (): string => `${routerInternals.stack.length}|${sectionOf(location.hash.slice(1) || '/')}`;
+/** The bar's search button of a section whose search is a page of its own: opens it, and closes it again (its × and
+ *  Back). `draw()` after every change of the page; `dispose()` with the view. `linked`: the search stands in the address
+ *  too — one opened by a link (the search of the whole app, a shared address) is a page like any other, left by Back. */
+export function searchButton(open: () => boolean, toggle: (on: boolean) => void, linked = false): { el: HTMLButtonElement; draw(): void; dispose(): void } {
+  const el = iconButton('search', t('search'), () => { const on = !open(); if (on) byButton.add(entry()); else byButton.delete(entry()); toggle(on); }); el.classList.add('hd-search');
+  const draw = () => {
+    const on = open(); const label = t(on ? 'close' : 'search'); if (el.getAttribute('aria-label') === label) return;
+    el.replaceChildren(icon(on ? 'close' : 'search')); el.dataset.icon = on ? 'close' : 'search'; el.title = label; el.setAttribute('aria-label', label); el.classList.toggle('on', on);
+  };
+  const off = pushLayer({ kind: 'search', name: 'section search', on: () => el.isConnected && open() && (!linked || byButton.has(entry())), back: () => { byButton.delete(entry()); toggle(false); return true; } });
+  return { el, draw, dispose: off };
+}
+

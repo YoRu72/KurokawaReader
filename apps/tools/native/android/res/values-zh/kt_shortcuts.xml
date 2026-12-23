@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kt_go_add">添加下载</string>
+    <string name="kt_go_continue">继续观看</string>
+    <string name="kt_go_find">搜索</string>
+    <string name="kt_go_files">文件</string>
+</resources>

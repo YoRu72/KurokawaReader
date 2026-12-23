@@ -81,8 +81,11 @@ export interface Settings {
   navOrder?: string[]; navHidden?: string[];
   /** A phone's bar when not every place fits: its main places, in order (unset: the first four); the rest in its «≡» menu. */
   navMain?: string[];
-  /** A page swiped sideways goes to the bottom bar's next or previous place (on by default). */
+  /** A page swiped sideways goes to its next or previous tab, or — where it has none — to the bar's next or previous
+   *  place (on by default). */
   swipeTabs?: boolean;
+  /** A phone: the bottom bar steps aside while a list is read down (off by default: a place is then a scroll and a tap away). */
+  navAway?: boolean;
   /** The screensaver after a while with no touch, key or pointer (ui/screensaver.ts): on, after how many minutes, of what. */
   screensaver?: boolean; screensaverMin?: number; screensaverShow?: 'backdrops' | 'mine';
   /** The + menu's entries in the reader's order, and those left off. */

@@ -28,15 +28,7 @@ html.pc .view:not(.downloads-view) > .body > :is(.filter-chips, .cap-tabs):first
 .nav-item:active .nav-pill { transform: scale(.94); }
 html.pc .bottom-nav { display: none; }
 /* A phone's «≡» menu: the places not on the bar, as large rows (icon, name, a pin), the open one marked. */
-.nav-menu-list { display: flex; flex-direction: column; gap: 6px; }
-.nav-menu-row { display: flex; align-items: center; gap: 8px; border-radius: 16px; padding-inline-end: 4px; background: var(--md-surface-container-high, var(--md-surface-container)); }
-.nav-menu-row.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
-.nav-menu-go { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; min-height: 56px; padding-inline: 16px; font: 500 16px/1.2 var(--font-ui); border-radius: 16px; -webkit-touch-callout: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-.nav-menu-go:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
-.nav-menu-go svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .nav-menu-sheet .sheet-body { padding-bottom: calc(16px + var(--safe-bottom, 0px)); }
-.nav-menu-sheet .hint { margin: 12px 4px 10px; }
-.nav-menu-edit { width: 100%; justify-content: center; }
 .nav-split-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 4px 6px; font: 600 13px/1.2 var(--font-ui); color: var(--md-on-surface-variant); }
 .nav-split-head:first-child { margin-top: 0; }
 .nav-custom .dest-row[data-in] { grid-template-columns: auto auto minmax(0, 1fr) repeat(3, auto); gap: 6px; }
@@ -1105,6 +1097,7 @@ html.kt-overlay-doc #app { padding: 0 !important; }
 .files-row.files-found { animation: files-found 2.6s ease-out; }
 @keyframes files-found { 0%, 55% { background: var(--md-secondary-container); } 100% { background: transparent; } }
 .files-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--md-surface-container-high); color: var(--md-primary); overflow: hidden; }
+.files-ic svg { width: 24px; height: 24px; }
 .files-ic.has-img img { width: 100%; height: 100%; object-fit: cover; }
 .files-main { display: flex; flex-direction: column; min-width: 0; }
 /* (A folder's count still being asked: its second line keeps its height, so the number fills in without moving the rows.) */
@@ -2009,7 +2002,7 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
 .files-state-acts .btn > span, .files-state-acts .btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- Files, a phone's list (F2a): one compact header, one strip, dense rows with the date at the end, a «..» row ---- */
-.files-view > :is(.files-strip, .files-strip > *) { flex-shrink: 0; }
+.files-view > :is(.files-strip, .files-strip > *), .files-strip > .chip-row { flex-shrink: 0; } /* (the strip is display: contents on a wide screen, where its rows are the view's own children: a low window crushed the kinds) */
 .files-strip { display: contents; }
 .topbar .files-head .files-path { display: none; }
 .files-uprow { display: none; }
@@ -2030,7 +2023,7 @@ html[data-corners='pill'] { --sh-xs: 14px !important; --sh-sm: 20px !important; 
   html:not(.pc) .topbar .files-head .files-path > bdi { direction: ltr; unicode-bidi: isolate; }
   html:not(.pc) .files-head2 .files-sub { display: none; }
   html:not(.pc) .files-view .topbar .files-title { font-size: 18px; line-height: 1.3; }
-  html:not(.pc) .files-strip { display: flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-block: 2px; }
+  html:not(.pc) .files-strip { display: flex; align-items: center; gap: var(--tap-gap, 8px); flex: none; height: auto; min-height: 36px; padding: 0 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-block: 2px; }
   html:not(.pc) .files-strip::-webkit-scrollbar { display: none; }
   html:not(.pc) .files-strip > .chip-row { display: contents; }
   html:not(.pc) .files-strip .chip { flex: none; height: 32px; padding: 0 12px; }

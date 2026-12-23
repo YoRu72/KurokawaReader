@@ -54,7 +54,7 @@ export function goBack(mode: 'back' | 'esc' = 'back'): boolean {
 const typedIn = new WeakSet<EventTarget>();
 document.addEventListener('input', (e) => { if (e.isTrusted && e.target) typedIn.add(e.target); }, true);
 function typedSearch(): boolean {
-  const f = Array.from(document.querySelectorAll<HTMLInputElement>('#app > .view input[type="search"]')).find((x) => x.value && typedIn.has(x) && visible(x) && !x.closest('.search-view, .subs-view, .files-view'));
+  const f = Array.from(document.querySelectorAll<HTMLInputElement>('#app > .view input[type="search"]')).find((x) => x.value && typedIn.has(x) && visible(x) && !x.closest('.search-view, .subs-view, .files-view, .find-view'));
   if (!f) return false; typedIn.delete(f);
   // (A field with an Esc of its own — the computer's, over Anime's and TV's tabs — goes back to the tab it covered.)
   if (!f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))) return true;

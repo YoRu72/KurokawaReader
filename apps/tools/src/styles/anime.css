@@ -13,6 +13,7 @@
 .anime-badge { position: absolute; inset-inline-end: 6px; bottom: 6px; padding: 2px 8px; border-radius: var(--sh-full); background: var(--md-primary); color: var(--md-on-primary); font-size: 12px; font-weight: 700; }
 .anime-badge.s-completed { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
 .anime-badge.s-planning, .anime-badge.s-paused, .anime-badge.s-dropped { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); }
+.kc-pic:has(> .kc-bar) > .anime-badge { bottom: 18px; } /* (above the progress line, not on it) */
 .anime-text { display: flex; flex-direction: column; gap: 3px; padding: 0 2px; }
 .anime-title { font-weight: 600; font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--md-on-surface); }
 .anime-facts { font-size: 12px; color: var(--md-on-surface-variant); }
@@ -570,7 +571,8 @@ kbd { display: inline-block; min-width: 2.2em; padding: 2px 8px; border-radius: 
 html.pc .view .body.dc-page { max-width: 1680px; }
 .dc-hero-box { margin: -8px -16px 0; }
 html.pc .dc-hero-box { margin: -20px -40px 0; }
-.dc-hero { position: relative; border-radius: 0 0 var(--sh-xxl) var(--sh-xxl); overflow: hidden; background: var(--md-surface-container); aspect-ratio: 4 / 3.2; max-height: 72vh; }
+.dc-hero { position: relative; width: 100%; border-radius: 0 0 var(--sh-xxl) var(--sh-xxl); overflow: hidden; background: var(--md-surface-container); aspect-ratio: 4 / 3.2; max-height: 72vh; } /* (its width said: with the height capped, a phone on its side would take the width from the ratio and leave the picture 371 px wide) */
+.dc-hero-btns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--tap-gap, 8px); }
 html.pc .dc-hero { aspect-ratio: 21 / 9; }
 .dc-hero.skeleton { animation: dc-pulse 1.4s ease-in-out infinite; }
 .dc-hero-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -995,6 +997,9 @@ html.pc .dl-float { bottom: 20px; inset-inline: auto 24px; width: 380px; margin:
 .ep-list:not(.ep-grid) { display: flex; flex-direction: column; gap: var(--tap-gap, 8px); }
 .ep-row > .ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ep-row .ep-title { display: flex; align-items: center; min-width: 0; }
+/* (The number keeps its place beside the name; the name's own direction stays inside it, and it begins at the page's side.) */
+.ep-row .ep-title > .ep-no { flex: none; white-space: pre; }
+[dir='rtl'] .ep-row .ep-name { text-align: right; }
 .ep-row .ep-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; padding-block: 3px; margin-block: -3px; } /* (UIHUNT2: Arabic's tall marks inside the clip box — the row's height unchanged) */
 [dir='rtl'] .dc-hero-title { line-height: 1.6; } /* (UIHUNT2: two clamped lines of Arabic not cut through their marks — Sultan's reach 1.56 em) */
 .ep-row .ep-title .ep-badge { flex: none; }

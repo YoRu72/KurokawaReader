@@ -39,10 +39,10 @@ for (let i = 0; i < M.TITLES.length; i += 2) M.TITLES[i] = LONG.slice(0, 200 - S
       const m = await p.evaluate(() => {
         const R = (e) => e && e.getBoundingClientRect(); const bar = document.querySelector('.downloads-view > .topbar'); const title = bar.querySelector('.title > span'); const tr = R(title);
         const btns = [...bar.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => { const r = R(b); return { l: b.getAttribute('aria-label'), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), x: Math.round(r.left) }; });
-        const st = document.querySelector('.dl-status'); const sr = R(st); const fold = R(st.querySelector('.dl-folder')); const lim = st.querySelector('.sb-btn:not(.dl-folder)'); const down = R(st.querySelector('.sb.down'));
+        const st = document.querySelector('.dl-status'); const sr = R(st); const line = st.querySelector('.dl-line');
         const ep = document.querySelector('.downloads-view .empty:not([hidden]) p'); const fab = document.querySelector('.fab'); const fr = fab && getComputedStyle(fab).display !== 'none' ? R(fab) : null;
         return { stacked: bar.classList.contains('stacked'), barH: Math.round(R(bar).height), title: { top: Math.round(tr.top), x: Math.round(tr.left), right: Math.round(tr.right) }, btns, rtl: document.documentElement.dir === 'rtl', vw: innerWidth,
-          status: { h: Math.round(sr.height), folderTop: Math.round(fold.top), limTop: lim ? Math.round(R(lim).top) : null, folderH: Math.round(fold.height), downBottom: Math.round(down.bottom) },
+          status: { h: Math.round(sr.height), line: line ? Math.round(R(line).height) : 0, cut: line ? line.scrollWidth > line.clientWidth + 1 : null }, tabs: (() => { const t = [...document.querySelectorAll('.downloads-view .filter-chips .chip')].filter((c) => c.offsetParent); return { rows: new Set(t.map((c) => Math.round(R(c).top))).size, n: t.length }; })(),
           emptyBottom: ep ? Math.round(R(ep).bottom) : null, fabTop: fr ? Math.round(fr.top) : null, over: document.documentElement.scrollWidth - innerWidth };
       });
       const labels = m.btns.map((b) => b.l);
@@ -51,8 +51,8 @@ for (let i = 0; i < M.TITLES.length; i += 2) M.TITLES[i] = LONG.slice(0, 200 - S
         ok(`${tag}: title and buttons on that one row`, m.btns.every((b) => Math.abs(b.top + b.h / 2 - (m.title.top + 10)) < 24), m);
         ok(`${tag}: three buttons, 48 px each — Search, Options, More`, m.btns.length === 3 && m.btns.every((b) => b.w >= 48 && b.h >= 48), m.btns);
         ok(`${tag}: the title on the start side, the buttons on the end side`, m.rtl ? m.btns.every((b) => b.x + b.w <= m.title.x + 1) : m.btns.every((b) => b.x >= m.title.right - 1), m);
-        ok(`${tag}: the status card: the folder and the limiter on one line, under the figures`, m.status.limTop === null || Math.abs(m.status.limTop - m.status.folderTop) <= 1, m.status);
-        ok(`${tag}: the status card is no taller than its two lines`, m.status.h <= m.status.folderH + 40, m.status);
+        ok(`${tag}: the status: one slim line, a button 48 px high, nothing cut`, m.status.line >= 48 && m.status.h <= 64 && !m.status.cut, m.status);
+        ok(`${tag}: one line of tabs`, m.tabs.rows <= 1, m.tabs);
         if (!items) ok(`${tag}: «Add a download» clear of the empty page's words`, m.fabTop !== null && m.emptyBottom !== null && m.emptyBottom <= m.fabTop - 8, m);
       } else ok(`${tag}: a computer keeps Search, Options, Select, More in its bar`, m.btns.length >= 4 && !m.stacked, labels);
       ok(`${tag}: nothing wider than the window`, m.over <= 1, m.over);

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kt_go_add">Add a download</string>
+    <string name="kt_go_continue">Continue watching</string>
+    <string name="kt_go_find">Search</string>
+    <string name="kt_go_files">Files</string>
+</resources>

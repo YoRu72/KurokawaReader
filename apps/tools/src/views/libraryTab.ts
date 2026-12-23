@@ -14,6 +14,7 @@ import * as C from '../library/collections';
 import * as Q from '../library/queue';
 import { libView, setLibView, libShown, LIB_DEFAULT, type LibItem, type LibViewPrefs } from '../library/libView';
 import { collectionsSheet, withMenu, titleHrefOf } from './libraryUi';
+import { oneLine } from '../ui/phoneHeader';
 import { groupByDate, countByType, histPrefs, setHistPrefs } from '../library/history';
 
 type Card = (m: { id: string; type: TvKind; name: string; poster?: string; year?: string; imdbRating?: string }, extra?: HTMLElement | null) => HTMLElement;
@@ -24,12 +25,13 @@ export function libraryTab(body: HTMLElement, o: { live: () => boolean; bar: { i
   const bar = h('div', { class: 'lib-bar', role: 'toolbar', 'aria-label': t('libFilters') });
   const cols = h('div', { class: 'lib-cols' }); const gridBox = h('div', { class: 'lib-grid-box' });
   // (The profile's own ratings and its year in review, a tap away from its library: views/ratingsUi.ts, views/wrapped.ts.)
-  const extras = h('div', { class: 'chip-row lib-extras' },
-    h('button', { type: 'button', class: 'btn tonal small lib-ratings-btn', onclick: () => void import('./ratingsUi').then((m) => m.ratingsSheet()) }, icon('star'), t('ratingsMine')),
-    h('button', { type: 'button', class: 'btn tonal small lib-wrapped-btn', onclick: () => void import('./wrapped').then((m) => m.wrappedSheet()) }, icon('calendar'), t('wrappedTitle')));
-  const panes = h('div', { class: 'lib-panes' }); const heroBox = h('div', { class: 'lib-hero-box', hidden: true });
+  // (On a phone they stand on the panes' own line, which scrolls sideways.)
+  const more = [
+    h('button', { type: 'button', class: (isPc() ? 'btn tonal small' : 'chip') + ' lib-ratings-btn', onclick: () => void import('./ratingsUi').then((m) => m.ratingsSheet()) }, icon('star'), t('ratingsMine')),
+    h('button', { type: 'button', class: (isPc() ? 'btn tonal small' : 'chip') + ' lib-wrapped-btn', onclick: () => void import('./wrapped').then((m) => m.wrappedSheet()) }, icon('calendar'), t('wrappedTitle'))];
+  const panes = oneLine(h('div', { class: 'lib-panes' })); const extras = isPc() ? h('div', { class: 'chip-row lib-extras' }, ...more) : null; const heroBox = h('div', { class: 'lib-hero-box', hidden: true });
   const wlBox = h('div', { class: 'lib-wl' }, bar, cols, gridBox); const histBox = h('div', { class: 'lib-hist', hidden: true });
-  body.append(panes, extras, heroBox, wlBox, histBox);
+  body.append(panes, ...(extras ? [extras] : []), heroBox, wlBox, histBox);
   let heroOf: ((box: HTMLElement, src: import('./libraryHero').FeatSrc[], pane: string, live: () => boolean) => void) | null = null;
   /** The featured titles of the pane open (off: none). */
   const feed = (src: import('./libraryHero').FeatSrc[], pane: string) => {
@@ -41,7 +43,7 @@ export function libraryTab(body: HTMLElement, o: { live: () => boolean; bar: { i
   const seg = (label: string, cls: string, opts: [string, string, boolean, () => void, string?][]) => h('div', { class: 'segmented lib-seg ' + cls, role: 'group', 'aria-label': label }, ...opts.map(([k, l, on, run, ic]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(on), onclick: run }, ic ? icon(ic) : null, l)));
   const drawPanes = () => { const p = histPrefs(); panes.replaceChildren(
     seg(t('libPanes'), 'lib-pane', [['watchlist', t('libWatchlist'), p.pane === 'watchlist', () => { setHistPrefs({ pane: 'watchlist' }); drawAll(); }, 'bookmark'], ['history', t('libPaneHistory'), p.pane === 'history', () => { setHistPrefs({ pane: 'history' }); drawAll(); }, 'history']]),
-    h('button', { type: 'button', class: 'chip lib-feat' + (p.hero ? ' on' : ''), 'aria-pressed': String(p.hero), title: t('libFeaturedHint'), onclick: () => { setHistPrefs({ hero: !histPrefs().hero }); drawAll(); } }, icon(p.hero ? 'eye' : 'eyeOff'), t('libFeatured'))); };
+    h('button', { type: 'button', class: 'chip lib-feat' + (p.hero ? ' on' : ''), 'aria-pressed': String(p.hero), title: t('libFeaturedHint'), onclick: () => { setHistPrefs({ hero: !histPrefs().hero }); drawAll(); } }, icon(p.hero ? 'eye' : 'eyeOff'), t('libFeatured')), ...(isPc() ? [] : more)); };
   /** The pane open drawn again (the words typed, a pane chosen). */
   const drawAll = () => {
     if (!o.live()) return; drawPanes(); const p = histPrefs();

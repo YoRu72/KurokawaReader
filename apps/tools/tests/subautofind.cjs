@@ -153,8 +153,8 @@ const MODS = { A: mod('A'), B: mod('B') };
   // The switch in the menu turns it off and on; and it is in the subtitle sources' settings.
   await play(6); await menu(); await p.click('.sheet .kt-auto-switch input'); ok('the menu\'s switch turns it off', (await prefs()).autoSubs === false);
   await p.click('.sheet .kt-auto-switch input'); ok('…and on', (await prefs()).autoSubs === true); await closePlayer();
-  await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="subtitles"] button.icon-btn[data-icon="settings"]', { timeout: 15000 }).catch(() => undefined);
-  await p.click('.addon-row[data-id="subtitles"] button.icon-btn[data-icon="settings"]').catch(() => undefined);
+  await p.goto(`${BASE}/#/settings/addons`); await p.waitForSelector('.addon-row[data-id="subtitles"] .addon-open', { timeout: 15000 }).catch(() => undefined);
+  await p.click('.addon-row[data-id="subtitles"] .addon-open').catch(() => undefined);
   const inSet = await p.waitForSelector('.sheet .sub-auto-on input[role="switch"]', { timeout: 8000 }).then((e) => e.isChecked(), () => null);
   ok('in the subtitle sources\' settings too (Add-ons → Subtitles), as a switch showing it is on', inSet === true, inSet);
 

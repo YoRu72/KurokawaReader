@@ -8,6 +8,7 @@ import { skeletonRows } from '../ui/cards';
 import { t, formatBytes, localDigits } from '../i18n';
 import { navigate, back } from '../router';
 import { onBack } from '../ui/backstack';
+import { tabLine } from '../ui/phoneHeader';
 import { ktPlugin, nativePlatform, openExternal } from '../native';
 import { getSettings, updateSettings } from '../settings';
 import { request } from '../http';
@@ -18,6 +19,10 @@ const plug = () => ktPlugin() as unknown as Plug | null;
 type Server = NonNullable<ReturnType<typeof getSettings>['mediaServers']>[number];
 const dur = (ms: number) => { const s = Math.round(ms / 1000); const hh = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return localDigits(hh ? `${hh}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`); };
 const VIDEO_RE = /\.(mp4|mkv|webm|avi|mov|m4v|ts|m2ts|mts|wmv|flv|3gp|mpg|mpeg|ogv)$/i;
+
+/** What the open tab puts in a phone's bar: its buttons, and its rows of the bar's menu (icon, name, what it does). */
+export type TopRow = [icon: string, name: string, run: () => void];
+export interface VideosTop { set(buttons: HTMLElement[], rows: TopRow[]): void }
 
 export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLElement & { dispose?: () => void } {
   const tab = route.tab ?? (localStorage.getItem('kt.videos.tab') || 'phone');
@@ -30,13 +35,19 @@ export function videosView(route: Extract<Route, { name: 'videos' }>): HTMLEleme
     const u = await urlOf(f); if (!u) { toast(t('playerCantPlay'), 'error'); return; } await play(u, f.split(/[\\/]/).pop() ?? f, { localPath: f });
   };
   const fileIn = h('input', { type: 'file', accept: 'video/*,.mkv,.ts,.m2ts,.mts', hidden: true, onchange: () => { const f = fileIn.files?.[0]; if (f) void play(URL.createObjectURL(f), f.name); } }) as HTMLInputElement;
-  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, iconButton('link', t('plLink'), () => void import('./videoPlaylists').then((m) => m.playLinkSheet())), iconButton('upload', t('videosOpenFile'), () => void openFile()))), fileIn, body) as HTMLElement & { dispose?: () => void };
+  const openLink = () => void import('./videoPlaylists').then((m) => m.playLinkSheet());
+  // (A phone's bar: the open tab's own buttons — its search, its order —, and one menu for the rest.)
+  const pc = document.documentElement.classList.contains('pc'); const own = h('span', { class: 'hd-own' }); let ownRows: TopRow[] = [];
+  const top: VideosTop | undefined = pc ? undefined : { set: (buttons, rows) => { own.replaceChildren(...buttons); ownRows = rows; } };
+  const menu = () => { const sh = openSheet(t('navVideos'), t('close')); const row = ([ic, label, run]: TopRow) => h('button', { type: 'button', class: 'dest-row', 'data-act': ic, onclick: () => { sh.close(); run(); } }, icon(ic), h('span', { class: 'grow' }, label));
+    sh.body.append(h('div', { class: 'dest-list' }, ...([['link', t('plLink'), openLink], ['upload', t('videosOpenFile'), () => void openFile()], ...ownRows, ['search', t('findTitle'), () => navigate('/find')]] as TopRow[]).map(row))); };
+  const root = h('div', { class: 'view videos-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navVideos'))), h('div', { class: 'topbar-actions' }, ...(pc ? [iconButton('link', t('plLink'), openLink), iconButton('upload', t('videosOpenFile'), () => void openFile())] : [own, iconButton('more', t('more'), menu)]))), fileIn, body) as HTMLElement & { dispose?: () => void };
   const TABS: [string, string, string][] = [['phone', nativePlatform() === 'android' ? t('videosPhone') : t('videosFiles'), 'folder'], ['recent', t('videosRecent'), 'history'], ['playlists', t('videosPlaylists'), 'list'], ...(nativePlatform() === 'android' || (window.kurokawaTools as unknown as { listDir?: unknown } | undefined)?.listDir ? [['shorts', t('vlShorts'), 'film'] as [string, string, string]] : []), ['servers', t('videosServers'), 'cloud'], ...(getSettings().addons.includes('video') ? [['followed', t('videosFollowed'), 'bell'] as [string, string, string]] : [])];
   const chips = h('div', { class: 'chips filter-chips' }, ...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (tab === k ? ' on' : ''), onclick: () => { try { localStorage.setItem('kt.videos.tab', k); } catch { /* */ } navigate(`/videos?tab=${k}`, true); } }, icon(ic), label)));
-  body.append(chips);
+  if (pc) body.append(chips); else root.insertBefore(tabLine(chips, body), body);
   const content = h('div', { class: 'videos-content' }); body.append(content); const offs: (() => void)[] = [];
   // (The phone's own videos, Recent and Shorts: views/videosLocal.ts and videoShorts.ts, loaded with the tab.)
-  if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'playlists') void import('./videoPlaylists').then((m) => m.playlistsTab(content, route.p, offs)); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv?.startsWith('r:')) void import('./videoNetwork').then((m) => m.browseConn(content, route.srv!.slice(2), route.p)); else if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs));
+  if (tab === 'recent') void import('./videosLocal').then((m) => m.recentView(content, offs)); else if (tab === 'shorts') void import('./videoShorts').then((m) => m.shortsView(content, offs)); else if (tab === 'playlists') void import('./videoPlaylists').then((m) => m.playlistsTab(content, route.p, offs)); else if (tab === 'followed') void followed(content); else if (tab === 'servers') { if (route.srv?.startsWith('r:')) void import('./videoNetwork').then((m) => m.browseConn(content, route.srv!.slice(2), route.p)); else if (route.srv) void browse(content, route.srv, route.p); else servers(content); } else void import('./videosLocal').then((m) => m.localView(content, { folder: route.folder }, offs, top));
   // Back inside a folder (the phone's, a server's) or a playlist, as the arrow beside its name does: to where it was
   // opened from, else up a level — the tab is left only from its top. (A kept view, out of the page, answers nothing.)
   const unBack = onBack(() => { if (!root.isConnected) return false; if (tab === 'phone' && route.folder !== undefined) { const f = route.folder; void import('./videosLocal').then((m) => back(m.parentRoute(f)), () => upFolder()); return true; } if (tab === 'servers' && route.srv) { const b = content.querySelector<HTMLButtonElement>('.videos-crumb button[data-icon="back"]'); if (b) b.click(); else upServer(); return true; } if (tab === 'playlists' && route.p) { back('/videos?tab=playlists'); return true; } return false; }, 'drill', 'videos folder');

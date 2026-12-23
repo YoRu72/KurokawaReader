@@ -32,9 +32,12 @@ const srv = http.createServer((q, r) => { let p = q.url.split('?')[0]; if (p ===
   console.log('chips:', chips.join(' | '));
   ok('chips carry counts, «Failed» (none) left out', chips.length === 3 && /6$|٦$/.test(chips[0]) && /1$|١$/.test(chips[1]) && /5$|٥$/.test(chips[2]), chips);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `dlshow${TAG}-${lang}.png`) });
-  const chip = await p.$eval('.dl-status .dl-folder', (e) => ({ name: e.querySelector('b').textContent, label: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height }));
-  ok('folder chip: the folder\'s name, «Saving to» in its label', chip.name === 'Anime' && /Anime/.test(chip.label) && chip.label.length > 'Anime'.length + 20, chip);
-  await p.click('.dl-status .dl-folder'); await p.waitForSelector('.dl-saving-path', { timeout: 5000 }).catch(() => {});
+  // (The slim status line: a tap opens the speeds, the limits and the folder.)
+  await p.click('.dl-status .dl-line'); await p.waitForSelector('.dl-speed .dl-folder');
+  const chip = await p.$eval('.dl-speed .dl-folder', (e) => ({ name: e.querySelector('small').textContent, label: e.getAttribute('aria-label'), h: e.getBoundingClientRect().height }));
+  ok('folder row: the folder\'s name, «Saving to» in its label', /Anime/.test(chip.name) && /Anime/.test(chip.label) && chip.label.length > 'Anime'.length + 20 && chip.h >= 48, chip);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `dlline${TAG}-${lang}.png`) });
+  await p.click('.dl-speed .dl-folder'); await p.waitForSelector('.dl-saving-path', { timeout: 5000 }).catch(() => {});
   const sheet = await p.evaluate(() => ({ path: document.querySelector('.dl-saving-path')?.textContent ?? '', reset: !!document.querySelector('[data-act="reset"]'), change: !!document.querySelector('[data-act="change"]') }));
   ok('«Saving to» sheet: whole path, Change, Reset', /\/storage\/emulated\/0\/Download\/Anime/.test(sheet.path) && sheet.reset && sheet.change, sheet);
   if (SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, `dlfolder${TAG}-${lang}.png`) }); }

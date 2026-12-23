@@ -108,7 +108,9 @@ export function fadeEdges(bar: HTMLElement): void {
     bar.classList.toggle('cut-l', left); bar.classList.toggle('cut-r', right); };
   if (!(bar as HTMLElement & { _fade?: boolean })._fade) { (bar as HTMLElement & { _fade?: boolean })._fade = true; bar.addEventListener('scroll', upd, { passive: true }); watchSize(bar, upd); }
   requestAnimationFrame(() => { const on = bar.querySelector<HTMLElement>('.chip.on, .chip[aria-selected="true"]');
-    if (on) { const a = on.getBoundingClientRect(); const b = bar.getBoundingClientRect(); bar.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2); }
+    // (Only when it is cut: a line that already shows its choice keeps its first button at the edge.)
+    const a = on?.getBoundingClientRect(); const b = bar.getBoundingClientRect();
+    if (a && (a.left < b.left + 24 || a.right > b.right - 24)) { bar.scrollLeft += (a.left + a.width / 2) - (b.left + b.width / 2); }
     upd(); });
 }
 

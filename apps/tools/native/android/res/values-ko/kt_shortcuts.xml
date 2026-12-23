@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kt_go_add">다운로드 추가</string>
+    <string name="kt_go_continue">이어 보기</string>
+    <string name="kt_go_find">검색</string>
+    <string name="kt_go_files">파일</string>
+</resources>

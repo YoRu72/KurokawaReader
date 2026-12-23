@@ -39,9 +39,8 @@ export function tvSchedule(body: HTMLElement, live: () => boolean): () => void {
 
 function weekList(body: HTMLElement, live: () => boolean, toMonth: () => void): () => void {
   const views = h('div', { class: 'chip-row wrap rc-views' }, h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true' }, t('calWeek')), h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: toMonth }, t('calMonth')));
-  body.append(views);
   const head = h('div', { class: 'chip-row wrap tv-sched-head' }); const list = h('div', { class: 'tv-sched' }, skeletonRows(6));
-  body.append(head, list);
+  body.append(h('div', { class: 'sched-bar' }, views, head), list);
   // (The bell of the release alerts — their list, and how many told something since it was last opened.)
   const bell = h('span', { class: 'tv-sched-bell' }); void import('./alertsManager').then((m) => bell.replaceChildren(m.alertsBell()));
   let rows: Row[] = []; let onlyMine = (() => { try { return localStorage.getItem('kt.tv.schedMine') === '1'; } catch { return false; } })();

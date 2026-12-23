@@ -21,6 +21,9 @@ import { torEngineBadge } from './engineInfo';
 import { offerUndo } from '../ui/undo';
 import { onBack } from '../ui/backstack';
 import { plainEngineError, failureOf, retryWhenOnline, videoWords, videoWordsReady, type Failure } from '../downloads/errors';
+import { tabLine, searchButton, twoPanes } from '../ui/phoneHeader';
+import { wholeApp } from '../ui/wholeApp';
+import { statusLine } from './dlStatusLine';
 import { nameNodes, setName, nameDir } from '../ui/fileName';
 // (undo-redo) Downloads taken off the list with an Undo are only held out of sight until it is over — every kind,
 // a video or a .torrent's too, which the trash cannot put back —, then removed for real; Undo shows them again as
@@ -117,16 +120,22 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const searchIn = h('input', { type: 'search', class: 'search-input', placeholder: t('dlSearch'), dir: 'auto', oninput: () => { query = searchIn.value; drawSoon(); } }) as HTMLInputElement; const drawSoon = debounce(() => { if (searchIn.isConnected) draw(); }, 120);
   const searchRow = h('div', { class: 'dl-search', hidden: true }, searchIn);
   const optBtn = iconButton('filter', t('filters'), () => downloadsOptionsSheet(tasks, draw)); optBtn.classList.add('opt-badge');
-  actions.prepend(iconButton('search', t('search'), () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } }), optBtn, ...(phone ? [] : [iconButton('check', t('dlSelect'), () => setSelecting(!selecting))]));
+  const setSearch = (on: boolean) => { searchRow.hidden = !on; if (on) searchIn.focus(); else { searchIn.value = ''; query = ''; draw(); } find?.draw(); };
+  const find = phone ? searchButton(() => !searchRow.hidden, setSearch) : null;
+  actions.prepend(find?.el ?? iconButton('search', t('search'), () => setSearch(!!searchRow.hidden)), optBtn, ...(phone ? [] : [iconButton('check', t('dlSelect'), () => setSelecting(!selecting))]));
   const selectBar = h('div', { class: 'select-bar', hidden: true });
   // The status bar, as Prism's: total speeds, active · queued, the next scheduled start, the limiter at a tap, free space.
   const statusBar = h('footer', { class: 'dl-status', 'aria-live': 'off' }); let free = -1; let freeAt = 0;
+  // (A phone: one slim line, everything it can set behind a tap.)
+  const line = phone ? statusLine(() => void import('./downloadsSpeed').then((m) => m.speedSheet({ tasks: () => tasks, folder: folderName, path: dirNow, free: () => free, next: () => { const c = getSettings().schedule; return c.enabled ? nextStart(c) : null; }, saving: () => void import('./downloadsFolder').then((f) => f.savingToSheet(defDir, drawStatus)) }))) : null;
+  if (line) statusBar.append(line.el);
   const drawStatus = () => {
     const s = getSettings(); const down = tasks.reduce((a, x) => a + (x.downSpeed || 0), 0); const up = tasks.reduce((a, x) => a + (x.upSpeed || 0), 0);
     const act = tasks.filter((x) => x.state === 'downloading' || x.state === 'metadata' || x.state === 'checking').length; const queued = tasks.filter((x) => x.state === 'queued').length;
     const next = s.schedule.enabled ? nextStart(s.schedule) : null;
     const lim = s.limits.down;
-    statusBar.replaceChildren(...[
+    if (line) line.draw({ down, up, act, queued, lim, free, folder: folderName() });
+    else statusBar.replaceChildren(...[
       h('span', { class: 'sb down', title: t('sbTotalDown') }, icon('download'), h('b', { dir: 'ltr' }, t('perSecond', { n: formatBytes(down) }))),
       up ? h('span', { class: 'sb', title: t('sbTotalUp') }, h('span', { class: 'sb-up' }, '↑'), h('b', { dir: 'ltr' }, t('perSecond', { n: formatBytes(up) }))) : null,
       h('span', { class: 'sb' }, t('sbActive', { a: localDigits(act), q: localDigits(queued) })),
@@ -143,13 +152,16 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const folderName = () => { const d = dirNow(); let v = d; try { v = decodeURIComponent(d); } catch { /* as it is */ } return v.split(/[\\/:]/).filter(Boolean).pop() || t('dlFolderDefault'); };
   const toggleLimiter = () => { void import('../ui/dropzone').then((m) => m.toggleLimiter()); };
   const onLimits = () => drawStatus(); window.addEventListener('kt:limits', onLimits);
-  const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), h('div', { class: 'body' }, note, recovery, searchRow, chips, statusBar, empty, list), selectBar, fab) as HTMLElement & { dispose?: () => void };
+  const body = h('div', { class: 'body' }, note, recovery, ...(phone ? [] : [searchRow, chips]), statusBar, empty, list);
+  // (The button shrinks to its plus while the list is read down, and is whole again with the first scroll up.)
+  if (phone) { let was = 0; body.addEventListener('scroll', () => { const y = body.scrollTop; if (Math.abs(y - was) < 12 && y > 8) return; fab.classList.toggle('mini', y > was && y > 8); was = y; }, { passive: true }); }
+  const root = h('div', { class: 'view downloads-view' }, h('header', { class: 'topbar' }, title, actions), ...(phone ? [searchRow, tabLine(chips, body)] : []), body, selectBar, fab) as HTMLElement & { dispose?: () => void };
   // (A computer with the room for it: a download's details in a pane beside the list — the list stays where it was;
   // Esc or «Close» shuts it. A narrow window, a phone: the details' own page, as before.)
   const pane = h('aside', { class: 'dl-pane', hidden: true, 'aria-label': t('details') });
   root.append(pane);
   let paneId = ''; let paneView: (HTMLElement & { dispose?: () => void }) | null = null; let unPane: (() => void) | null = null;
-  const splitFits = () => document.documentElement.classList.contains('pc') && root.getBoundingClientRect().width >= 1000;
+  const splitFits = () => (phone ? twoPanes.matches : root.getBoundingClientRect().width >= 1000);
   const markPane = () => list.querySelectorAll<HTMLElement>('.task-card').forEach((c) => { const on = !!paneId && c.dataset.id === paneId; c.classList.toggle('in-pane', on); const b = c.querySelector('.task-main'); if (on) b?.setAttribute('aria-current', 'true'); else b?.removeAttribute('aria-current'); });
   const closePane = (focusRow = true) => {
     if (!paneId) return; const was = paneId; paneId = ''; paneView?.dispose?.(); paneView = null; pane.replaceChildren(); pane.hidden = true; root.classList.remove('dl-split'); unPane?.(); unPane = null; markPane();
@@ -169,11 +181,11 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   const catOf = (x: Task) => categoryOf(displayName(x), x.kind);
   const inFilter = (x: Task, k: string) => k === 'all' || (k === 'active' ? ACTIVE.includes(x.state) || x.state === 'paused' : k === 'done' ? x.state === 'done' : x.state === 'failed');
   const drawChips = () => {
-    const cats = allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id));
+    const cats = phone ? [] : allCategories().filter((c) => tasks.some((x) => catOf(x).id === c.id));
     // (Each with how many it holds; one with none is left out — unless it is the one chosen.)
     chips.replaceChildren(...FILTERS.map(([k, label]) => [k, label, tasks.filter((x) => inFilter(x, k)).length] as const).filter(([k, , n]) => n || k === 'all' || k === current).map(([k, label, n]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; navigate(`/${k === 'all' ? '' : `?f=${k}`}`, true); draw(); } }, label, h('small', { class: 'chip-n' }, localDigits(n)))),
       ...(cats.length > 1 ? [h('span', { class: 'chip-sep' }), ...cats.map((c) => h('button', { type: 'button', class: 'chip' + (cat === c.id ? ' on' : ''), onclick: () => { cat = cat === c.id ? '' : c.id; draw(); } }, icon(c.icon), categoryName(c)))] : []),
-      h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added')));
+      ...(phone ? [] : [h('button', { type: 'button', class: 'chip sort-chip', onclick: () => downloadsOptionsSheet(tasks, draw, 'sort') }, icon('sort'), t((({ queue: 'sortQueue', progress: 'sortProgress', speed: 'sortSpeed', eta: 'sortEta' } as Record<string, string>)[getSettings().sort] ?? `sort_${getSettings().sort}`) as 'sort_added'))]));
     fitChips();
   };
   // (A computer: when the kinds do not all fit beside the states, they start a line of their own, all together with the
@@ -251,7 +263,7 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
       }
     }
     placeRows(nodes);
-    if (!vis.length && tasks.length) list.append(h('p', { class: 'empty small' }, t('noResults')));
+    if (!vis.length && tasks.length) list.append(h('p', { class: 'empty small' }, t('noResults'), query ? wholeApp(() => query) : null));
     else list.querySelector(':scope > p.empty')?.remove();
     drawSelectBar(); drawStatus(); tickIfWaiting();
   };
@@ -384,9 +396,9 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   // Keys (Prism's): F search, A select all, Delete remove the selected, Space pause/resume them, Escape leave.
   const onKey = (e: KeyboardEvent) => {
     if (!root.isConnected || document.querySelector('.sheet')) return;
-    const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.key === 'Escape' && el === searchIn) { searchIn.value = ''; query = ''; searchRow.hidden = true; draw(); } return; }
+    const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.key === 'Escape' && el === searchIn) setSearch(false); return; }
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRow.hidden = false; searchIn.focus(); }
+    if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); setSearch(true); }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); if (!selecting) setSelecting(true); for (const x of shown()) picked.add(x.id); draw(); }
     else if (e.key === 'Escape' && selecting) { e.preventDefault(); setSelecting(false); }
     // (A computer: Delete on the download that has the focus — removed after the same question as its menu's «Remove».)
@@ -396,8 +408,8 @@ export function downloadsView(filter = 'all'): HTMLElement & { dispose?: () => v
   };
   window.addEventListener('keydown', onKey);
   // (Back: out of the selection first, then the search closed — before the app is left.)
-  const unBack = onBack(() => { if (!root.isConnected) return false; if (selecting) setSelecting(false); else if (!searchRow.hidden) { searchIn.value = ''; query = ''; searchRow.hidden = true; draw(); } else return false; return true; }, 'selection');
-  root.dispose = () => { unBack(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
+  const unBack = onBack(() => { if (!root.isConnected) return false; if (selecting) setSelecting(false); else if (!searchRow.hidden) setSearch(false); else return false; return true; }, 'selection');
+  root.dispose = () => { unBack(); find?.dispose(); closePane(false); window.removeEventListener('resize', onPaneResize); document.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); cancelAnimationFrame(scrollFrame); document.removeEventListener('visibilitychange', onVis); cancelAnimationFrame(paintFrame); window.clearTimeout(paintTimer); heldWatch.delete(reheld); off(); offEngine(); offScreen(); window.removeEventListener('keydown', onKey); window.removeEventListener('kt:limits', onLimits); window.clearInterval(tickTimer); tickTimer = 0; };
   return root;
 }
 /** The next time the scheduler starts, as «HH:MM» (with the weekday when it is not today). */

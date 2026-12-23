@@ -51,10 +51,16 @@ public class MainActivity extends BridgeActivity {
         } catch (Throwable ignored) {}
         try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new CustomEvent('ktpip',{detail:" + on + "}))", null); } catch (Throwable ignored) {}
     }
+    /** Whether this start is Android opening again what it had ended (KtPlugin.revived; told once). */
+    static volatile boolean revived;
+    /** A place asked for from the app's held icon, until the page takes it. */
+    static volatile String go;
     @Override public void onCreate(Bundle savedInstanceState) {
         catchCrashes(getApplicationContext());
         noteLastExit(getApplicationContext());
         registerPlugin(KtPlugin.class);
+        // (Android ended the app in the background and opens it again as it was: the page asks, and goes back to where it was.)
+        revived = savedInstanceState != null;
         super.onCreate(savedInstanceState);
         if (android.os.Build.VERSION.SDK_INT >= 34) try { backs = new KtBack(this, getBridge().getWebView()); } catch (Throwable ignored) {}
         // The page's renderer ending (a crash or Android reclaiming its memory) would take the whole app with it:
@@ -97,6 +103,13 @@ public class MainActivity extends BridgeActivity {
             // (A folder pinned to the home screen: the Files page at it. The query is passed on still encoded: the page
             // reads it with URLSearchParams, so a decoded «&» or «+» in a folder's name would cut or change the path.)
             if ("kurokawatools".equals(d.getScheme()) && "files".equals(d.getHost())) { final String q = d.getEncodedQuery() == null ? "" : d.getEncodedQuery(); if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash=" + org.json.JSONObject.quote("#/files?" + q), null), 400); return; }
+            // (The app's icon held — res/xml/shortcuts.xml —: add a download, continue watching, search, the files. Kept until the
+            // page takes it: a page still starting asks for it — KtPlugin.revived —, one already open is told.)
+            if ("kurokawatools".equals(d.getScheme()) && "go".equals(d.getHost())) {
+                final String p = String.valueOf(d.getPath()); if (!p.matches("/(add|continue|find|files)")) return; go = p;
+                if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> { if (go != null) getBridge().getWebView().evaluateJavascript("window.__KT_GO__&&window.__KT_GO__('" + p + "')", (r) -> { if ("true".equals(r)) go = null; }); }, 300);
+                return;
+            }
             // (Another app asked for a file and chose this app — KtPickActivity —: the Files page as a picker.)
             if ("kurokawatools".equals(d.getScheme()) && "pick".equals(d.getHost())) { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript("location.hash='#/pick?t=" + System.currentTimeMillis() + "'", null), 400); return; }
             // (A file, files or a folder handed in by another app through one of the «Open with» entries — KtOpenActivity —:

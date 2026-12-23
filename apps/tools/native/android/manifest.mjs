@@ -106,6 +106,9 @@ if (!manifest.includes('FOREGROUND_SERVICE_DATA_SYNC')) {
     </activity-alias>
     </application>`);
 }
+// (The app's icon held: res/xml/shortcuts.xml, on the launcher's activity.)
+if (!manifest.includes('android.app.shortcuts')) manifest = manifest.replace(/(<category android:name="android.intent.category.LAUNCHER" \/>\s*<\/intent-filter>)/, `$1
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`);
 if (!manifest.includes('android:scheme="magnet"')) {
   manifest = manifest.replace(/(<category android:name="android.intent.category.LAUNCHER" \/>\s*<\/intent-filter>)/, `$1
       <!-- Magnet links, .torrent files, and links shared to the app -->

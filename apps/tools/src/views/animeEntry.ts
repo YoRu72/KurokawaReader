@@ -243,7 +243,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
         const me = ev as MouseEvent; if (sel || ((me.ctrlKey || me.metaKey) && pcNow())) { ev.preventDefault(); toggleEp(n, !!sel && me.shiftKey); return; }
         if (!aired || (ev.target as Element).closest('button')) return; episodeSheet(a!, n, mask.title && !row.classList.contains('revealed') ? t('episodeN', { n }) : epTitle, spoil && !row.classList.contains('revealed') ? undefined : url, () => draw(), noted, () => openNote(n)); } },
       pic,
-      h('span', { class: 'grow ep-text' }, h('span', { class: 'ep-title', dir: 'auto' }, h('span', { class: 'ep-name' }, epTitle), filler ? h('span', { class: 'ep-badge filler' }, t('filler')) : null, noted ? h('span', { class: 'ep-badge note ep-narrow', title: t('noteEditEp') }, reviewIcon()) : null), h('span', { class: 'ep-line2' }, stateChip(ie, pc), h('small', { class: 'src ep-when', dir: 'auto' }, line2)), bar),
+      h('span', { class: 'grow ep-text' }, h('span', { class: 'ep-title' }, h('span', { class: 'ep-name', dir: 'auto' }, epTitle), filler ? h('span', { class: 'ep-badge filler' }, t('filler')) : null, noted ? h('span', { class: 'ep-badge note ep-narrow', title: t('noteEditEp') }, reviewIcon()) : null), h('span', { class: 'ep-line2' }, stateChip(ie, pc), h('small', { class: 'src ep-when', dir: 'auto' }, line2)), bar),
       h('span', { class: 'ep-actions' }, ...rowActions(n, aired, ie, seen, noted, epTitle)));
     EL.maskRow(row, mask);
     // (Held on a phone: a downloaded episode starts the selection with it; while selecting, a hold picks too.)

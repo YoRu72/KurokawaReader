@@ -5,6 +5,7 @@
 // installer) or by any app (Open with…, Open as a kind); a selection (held) copied, cut, pasted, deleted, renamed,
 // shared, zipped, with properties; the operations as jobs with their progress and a question when a name is taken;
 // what other apps share to «Save to device» saved where you choose.
+import { bottomBarTop } from '../ui/bottomBar';
 import { musicOn } from '../music/gate';
 import { fold } from '../util/arNorm';
 import { resolvePath, dirOfPath, intoItself } from './filesPath';
@@ -386,10 +387,11 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
   const syncBack = () => { const hide = !collection && (!upOf(at) || (phoneNow() && prefs.view === 'list')); if (backBtn.hidden !== hide) { backBtn.hidden = hide; requestAnimationFrame(() => refitTopbar(root.querySelector('.topbar'))); } };
   const drawCrumbs = () => {
     syncBack(); { const up = collection ? null : upOf(at); const rt = roots.find((x) => x.path === at); pathEl.firstElementChild!.textContent = up ? readablePath(up) : rt && !collection ? [rt.name, rt.free !== undefined ? formatBytes(rt.free) : ''].filter(Boolean).join(' · ') : ''; }
-    if (collection) { crumbs.hidden = true; setPath(false); const c = COLLECTIONS.find(([k]) => k === collection); crumbs.replaceChildren(h('button', { type: 'button', class: 'crumb', onclick: () => drawer() }, t((c?.[1] ?? 'filesRecent') as 'filesRecent'))); titleEl.textContent = t((c?.[1] ?? 'filesRecent') as 'filesRecent'); titleEl.removeAttribute('dir'); return; }
+    if (collection) { root.dataset.at = `c:${collection}`; root.dataset.top = topOf(prefs.last ?? '') ?? ''; crumbs.hidden = true; setPath(false); const c = COLLECTIONS.find(([k]) => k === collection); crumbs.replaceChildren(h('button', { type: 'button', class: 'crumb', onclick: () => drawer() }, t((c?.[1] ?? 'filesRecent') as 'filesRecent'))); titleEl.textContent = t((c?.[1] ?? 'filesRecent') as 'filesRecent'); titleEl.removeAttribute('dir'); return; }
     // (Inside an archive: the folder there, or the archive's own name at its top — decoded, never «%2Fstorage%2F…».)
     const rootHere = roots.find((x) => x.path === at); if (rootHere) setTitle(rootHere.name); else if (isApps(at) && at === 'apps://') setTitle(t('appsTitle')); else setTitle(placeName(at) || t('navFiles'), !isArc(at) || !!parseArc(at).inner);
     const r = roots.find((x) => at === x.path || at.startsWith(x.path + '/')); const base = r?.path ?? (isApps(at) ? 'apps://' : isArc(at) ? arcPath(parseArc(at).archive) : isRemote(at) ? `remote://${parseRemote(at).id}` : at.startsWith('saf://') ? at.replace(/^(saf:\/\/[^/]*).*$/, '$1') : at.startsWith('root://') ? 'root://' : '/'); const rest = at.slice(base.length).split('/').filter(Boolean);
+    root.dataset.at = at; root.dataset.top = r?.path ?? base; // (the open tab tapped: up to the storage's top — ui/placeAgain.ts)
     const parts: HTMLElement[] = [...(isArc(at) ? [h('button', { type: 'button', class: 'crumb', 'aria-label': placeName(parentOf(parseArc(at).archive)), title: parentOf(parseArc(at).archive), onclick: () => go(parentOf(parseArc(at).archive)) }, icon('archive')), h('span', { class: 'crumb-sep' }, '›')] : []), h('button', { type: 'button', class: 'crumb', onclick: () => go(base) }, h('bdi', null, isApps(at) ? t('appsTitle') : isArc(at) ? arcName(at) : (r?.name ?? '/')))];
     let acc = base; for (const seg of rest) { acc += `/${seg}`; const p = acc; parts.push(h('span', { class: 'crumb-sep' }, '›'), h('button', { type: 'button', class: 'crumb', onclick: () => go(p) }, h('bdi', null, seg))); }
     crumbs.replaceChildren(...parts); crumbs.scrollLeft = crumbs.scrollWidth;
@@ -556,7 +558,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; f?: st
       if (gone || fast || fastList.length < 60) return;
       root.classList.add('has-fast');
       fast = m.fastScroller(root, { name: t('filesFastScroller'), pc: document.documentElement.classList.contains('pc'), total: () => fastList.length, current: fastIndex, label: fastLabel, jump: fastJump,
-        track: () => { const nav = document.querySelector('.bottom-nav') as HTMLElement | null; const fb = fab.getBoundingClientRect(); const navTop = nav && nav.offsetHeight ? nav.getBoundingClientRect().top : window.innerHeight; const bottom = (fb.height && fab.isConnected && getComputedStyle(fab).display !== 'none' ? Math.min(fb.top, navTop) : navTop) - 10; return { top: Math.max(pageTop(), 0) + 8, bottom }; } });
+        track: () => { const fb = fab.getBoundingClientRect(); const navTop = bottomBarTop(); const bottom = (fb.height && fab.isConnected && getComputedStyle(fab).display !== 'none' ? Math.min(fb.top, navTop) : navTop) - 10; return { top: Math.max(pageTop(), 0) + 8, bottom }; } });
     }).catch(() => undefined);
   };
   /** A phone's list: «..» first when there is a folder above — its own row, in no selection, sort or count. */

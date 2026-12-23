@@ -6,6 +6,7 @@ import { titleMenu, animeItem, type TitleItem } from '../ui/titleMenu';
 import { tagPart, genrePart } from '../anime/tagFilter';
 import { genreName } from '../anime/genres';
 import { historyChips, remember as rememberSearch } from '../ui/searchHistory';
+import { wholeApp } from '../ui/wholeApp';
 import { t, localDigits, countEpisodes, dateLocale, getLang, countDays, countHours, countMinutes } from '../i18n';
 import { navigate } from '../router';
 import { getSettings } from '../settings';
@@ -20,6 +21,7 @@ import { coverOf } from '../anime/covers';
 import { markWatched, progressBar, skeletonGrid, skeletonRows } from '../ui/cards';
 import { linkGo, toolbarSearch } from '../ui/homeRows';
 import { netLoad, scope, reasonOf, failBlock, notice, restFor, refreshedOk, reaskIn, moreWaits, slowFault, SLOW_MS } from './animeNet';
+import { tabLine, oneLine, searchButton } from '../ui/phoneHeader';
 import { cached, keep, warmed, ready } from '../anime/listCache';
 import { vgrid, whenNearEnd, type VGridEl } from '../ui/vgrid';
 import { hoverWarm } from '../anime/hoverWarm';
@@ -53,7 +55,7 @@ export const itemOf = (a: Anime): TitleItem => ({ ...animeItem({ id: a.id, title
 export function animeCard(a: Anime, extra?: HTMLElement | null): HTMLElement {
   // (An episode just watched, or a change still to be sent, is on its card everywhere at once: a kept list knows it later.)
   const mine = L.entry(a.id); if (mine && mine.src !== 'files' && (!a.entry || L.dirty(mine) || mine.progress > a.entry.progress)) a = { ...a, entry: { ...(a.entry ?? { score: mine.score ?? 0 }), status: mine.status, progress: mine.progress } };
-  const facts = [a.format ? fmtFormat(a.format) : '', a.seasonYear ? localDigits(a.seasonYear) : '', a.episodes ? countEpisodes(a.episodes) : '', a.score ? `★ ${localDigits(a.score)}%` : ''].filter(Boolean).join(' · ');
+  const facts = [a.format ? fmtFormat(a.format) : '', a.seasonYear ? localDigits(a.seasonYear) : '', a.episodes ? countEpisodes(a.episodes) : '', a.score ? `★\u00a0${localDigits(a.score)}%` : ''].filter(Boolean).join(' · ');
   const next = a.nextAiring ? h('span', { class: 'anime-next', dataset: { at: String(a.nextAiring.airingAt), ep: String(a.nextAiring.episode) } }, icon('clock'), h('span', { class: 'until' }, t('animeNextEp', { n: a.nextAiring.episode, t: fmtUntil(a.nextAiring.airingAt - Date.now() / 1000) }))) : null;
   const prog = a.entry ? h('span', { dir: 'ltr', class: `anime-badge s-${String(a.entry.status ?? '').toLowerCase()}` }, `${localDigits(a.entry.progress)}${a.episodes ? ` / ${localDigits(a.episodes)}` : ''}`) : null;
   const done = a.entry?.status === 'COMPLETED'; const part = !done && a.entry?.status === 'CURRENT' && a.episodes && a.entry.progress > 0 ? Math.min(1, a.entry.progress / a.episodes) : undefined;
@@ -82,16 +84,18 @@ const avatarSlot = (): HTMLElement => { const b = h('button', { type: 'button', 
 const PROFILE_TABS = ['user', 'notifs', 'finduser', 'compare'];
 export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.SearchFilters>): HTMLElement & { dispose?: () => void } {
   if (tab && PROFILE_TABS.includes(tab)) return profileHost(tab, q);
-  // (A computer has one search field, in the tab row; the phone keeps its Search tab and no field there.)
+  // (A computer has one search field, in the tab row; a phone opens the search page from its bar's search button.)
   const pc = document.documentElement.classList.contains('pc'); const bar = pc ? toolbarSearch('anime') : null;
   const stored = localStorage.getItem(TAB_KEY) as AnimeTab | null;
-  let current: AnimeTab = tab ?? ((pc && stored === 'search') || (stored === 'mal' && !malOn()) ? null : stored) ?? 'discover';
+  let current: AnimeTab = tab ?? (stored === 'search' || (stored === 'mal' && !malOn()) ? null : stored) ?? 'discover';
   const body = h('div', { class: 'body anime-body' });
-  const chips = h('div', { class: 'chips filter-chips' });
-  const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, iconButton('puzzle', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
+  const chips = tabLine(h('div', { class: 'chips filter-chips' }), body);
+  const go = (k: AnimeTab) => { current = k; if (k !== 'search') localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); };
+  const find = pc ? null : searchButton(() => current === 'search', (on) => go(on ? 'search' : ((localStorage.getItem(TAB_KEY) as AnimeTab | null) ?? 'discover')), true);
+  const root = h('div', { class: 'view anime-view' }, h('header', { class: 'topbar' }, h('div', { class: 'title' }, h('span', null, t('navAnime'))), h('div', { class: 'topbar-actions' }, find?.el ?? null, iconButton(pc ? 'puzzle' : 'settings', t('animeProviders'), () => navigate('/settings/anime')), avatarSlot())), chips, body) as HTMLElement & { dispose?: () => void };
   const TABS: [AnimeTab, string, string][] = [['discover', t('tvDiscover'), 'star'], ...(pc ? [] : [['search', t('search'), 'search'] as [AnimeTab, string, string]]), ['season', t('animeSeason'), 'calendar'], ['schedule', t('animeSchedule'), 'clock'], ['list', t('animeMyList'), 'bookmark'], ...(malOn() ? [['mal', 'MyAnimeList', 'bookmarkAdd'] as [AnimeTab, string, string]] : []), ['library', t('animeLibrary'), 'library'], ...(nativePlatform() === 'android' || nativePlatform() === 'desktop' ? [['downloads', t('navDownloads'), 'download'] as [AnimeTab, string, string]] : []), ...(al.linked() ? [['diary', t('animeDiary'), 'chart'] as [AnimeTab, string, string]] : [])];
   let timer = 0; let token = 0; let stopStages: (() => void) | null = null;
-  const drawChips = () => chips.replaceChildren(...TABS.map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => { current = k; localStorage.setItem(TAB_KEY, k); navigate(`/anime?tab=${k}`, true); draw(); } }, icon(ic), label)), ...(bar ? [bar.el] : []));
+  const drawChips = () => { find?.draw(); chips.replaceChildren(...TABS.filter(([k]) => k !== 'search').map(([k, label, ic]) => h('button', { type: 'button', class: 'chip' + (current === k ? ' on' : ''), 'aria-pressed': String(current === k), onclick: () => go(k) }, icon(ic), label)), ...(bar ? [bar.el] : [])); };
   // (Only the rows near the screen are drawn: ui/vgrid.ts. One show that cannot be drawn — a missing title, cover or
   // date, a helper that throws — is left out; the rest stay.)
   const grid = (items: Anime[], extra?: (a: Anime) => HTMLElement | null) => vgrid(items, { cls: 'anime-grid kc-grid', card: (a) => animeCard(a, extra?.(a)) });
@@ -149,7 +153,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       };
       const more = h('button', { type: 'button', class: 'btn tonal small anime-more', hidden: true, onclick: () => void run(true) }, t('loadMore')) as HTMLButtonElement; const mw = moreWaits(more);
       // (Nothing asked for: what was searched before, the genres in one line, and what is trending now, as long as it is scrolled.)
-      const genreRow = h('div', { class: 'chip-row genre-start' }); const homeHead = (): HTMLElement[] => { if (!genreRow.childElementCount) void tagSuggestions(genreRow, (g) => { f.genres = [g]; saveFilters(f); drawActive(); body.scrollTop = 0; void run(); }); return [historyChips('anime', (w) => { input.value = w; void run(); }), genreRow, h('h3', { class: 'lib-h' }, t('dcTrendingToday'))].filter((x): x is HTMLElement => !!x); };
+      const genreRow = h('div', { class: 'chip-row genre-start' }); const homeHead = (): HTMLElement[] => { if (!genreRow.childElementCount) void tagSuggestions(genreRow, (g) => { f.genres = [g]; saveFilters(f); drawActive(); body.scrollTop = 0; void run(); }); return [historyChips('anime', (w) => { input.value = w; void run(); }), wholeApp(() => input.value), genreRow, h('h3', { class: 'lib-h' }, t('dcTrendingToday'))].filter((x): x is HTMLElement => !!x); };
       // (The next page asked as the list's foot is scrolled near; the button stays for the keyboard and after a failure.)
       const nearEnd = whenNearEnd(more, () => void run(true));
       let used: string | undefined;
@@ -276,9 +280,9 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       // (The month calendar, TV and anime together: views/releaseCal.ts; its «Week» comes back here.)
       part(import('./releaseCal'), my, (m) => m.releaseCal(body, { from: 'anime', live: () => my === token, week: () => draw() }));
     } else if (current === 'schedule') {
-      const list = h('div'); const mineRow = h('div', { class: 'chip-row wrap tv-sched-head' }); let onlyMine = localStorage.getItem('kt.anime.schedMine') === '1'; const mineIds = myAnimeIds();
+      const list = h('div'); const mineRow = h('div', { class: 'chip-row wrap tv-sched-head joined' }); let onlyMine = localStorage.getItem('kt.anime.schedMine') === '1'; const mineIds = myAnimeIds();
       const views = h('div', { class: 'chip-row wrap rc-views' }, h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true' }, t('calWeek')), h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: () => { try { localStorage.setItem('kt.cal.view', 'month'); } catch { /* full */ } draw(); } }, t('calMonth')));
-      body.append(views, mineRow, list);
+      body.append(h('div', { class: 'sched-bar' }, views, mineRow), list);
       const showSched = (all: al.AiringItem[], box: HTMLElement): void => {
         // («Yours»: the shows on your list — not dropped or finished —, with an alert on, or in your files.)
         const isMine = (it: al.AiringItem) => isMyAnime(mineIds, it.media.id, it.media.entry?.status); const mineN = all.filter(isMine).length;
@@ -316,7 +320,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
     } else if (current === 'downloads') {
       part(import('./stages'), my, (m) => { stopStages = m.renderStages(body, 'anime', q); });
     } else if (current === 'diary') {
-      const sub = h('div', { class: 'chip-row wrap list-status' }); const out = h('div'); body.append(sub, out); let which = localStorage.getItem('kt.anime.diary') ?? 'calendar';
+      const sub = oneLine(h('div', { class: 'chip-row wrap list-status' })); const out = h('div'); body.append(sub, out); let which = localStorage.getItem('kt.anime.diary') ?? 'calendar';
       const drawSub = () => sub.replaceChildren(...([['calendar', t('diaryCalendar')], ['unfinished', t('diaryUnfinished')], ['year', t('diaryYear')]] as const).map(([k, l]) => h('button', { type: 'button', class: 'chip small' + (which === k ? ' on' : ''), onclick: () => { which = k; try { localStorage.setItem('kt.anime.diary', k); } catch { /* none */ } drawSub(); show(); } }, l)));
       let acts: Awaited<ReturnType<typeof guide.activities>> | null = null;
       let shows = 0;
@@ -337,7 +341,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
       if (!al.linked()) { body.append(h('div', { class: 'empty' }, h('div', { class: 'glyph' }, icon('user')), h('h2', null, t('animeMyList')), h('p', null, t('anilistLinkFirst')), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(() => draw())) }, icon('user'), t('anilistSignInWith'))))); return; }
       const stats: (AlStatus | 'ALL' | 'SEQUELS')[] = ['CURRENT', 'PLANNING', 'PAUSED', 'COMPLETED', 'DROPPED', 'REPEATING', 'SEQUELS'];
       let which = (localStorage.getItem('kt.anime.listStatus') as AlStatus | 'SEQUELS' | null) ?? 'CURRENT';
-      const sChips = h('div', { class: 'chip-row wrap list-status' });
+      const sChips = oneLine(h('div', { class: 'chip-row wrap list-status' }));
       const drawS = () => sChips.replaceChildren(...stats.map((st) => h('button', { type: 'button', class: 'chip small' + (which === st ? ' on' : ''), onclick: () => { which = st as AlStatus; try { localStorage.setItem('kt.anime.listStatus', which); } catch { /* none */ } drawS(); loadList(); } }, st === 'SEQUELS' ? t('missedSequels') : statusName(st as AlStatus))));
       drawS();
       const list = h('div'); body.append(sChips, list);
@@ -359,7 +363,7 @@ export function animeView(tab?: AnimeTab, q?: string, preset?: Partial<al.Search
   if (warmed()) draw(); else { const was = token; drawChips(); body.replaceChildren(spinner()); void ready().then(() => { if (token === was) draw(); }); }
   // (Pulled down at the top: the open tab read again.)
   const unPull = pullToRefresh(root, () => { const y = body.scrollTop; draw(); body.scrollTop = y; }, { scroller: () => body });
-  root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); };
+  root.dispose = () => { window.clearInterval(timer); stopStages?.(); token++; sc.stop(); unPull(); offHover(); idleCtl.abort(); find?.dispose(); };
   return root;
 }
 /** «٣ حلقات للمشاهدة» — the count with its noun in Arabic and English; CJK strings carry their own counter. */

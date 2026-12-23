@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon held: files (res/xml/shortcuts.xml). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF26232E" android:pathData="M24,2a22,22 0,1 0,0.01 0z" />
+    <path android:strokeColor="#FFE8DEF8" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M13,17v15a2,2 0,0 0,2 2h18a2,2 0,0 0,2 -2v-11a2,2 0,0 0,-2 -2h-9l-3,-4h-6a2,2 0,0 0,-2 2z" />
+</vector>
