@@ -32,7 +32,7 @@ interface AlName { full?: string | null; native?: string | null; alternative?: (
 export interface AlMedia {
   id: number; idMal?: number | null; title: { romaji?: string | null; english?: string | null; native?: string | null }; synonyms?: string[] | null; coverImage?: { large?: string | null; extraLarge?: string | null } | null; bannerImage?: string | null;
   format?: string | null; status?: string | null; chapters?: number | null; volumes?: number | null; countryOfOrigin?: string | null; startDate?: { year?: number | null } | null; genres?: string[] | null; averageScore?: number | null; popularity?: number | null;
-  isAdult?: boolean | null; description?: string | null; staff?: { edges?: { role?: string | null; node?: { name?: AlName | null } | null }[] | null } | null;
+  isAdult?: boolean | null; tags?: ({ name: string; rank?: number | null } | null)[] | null; description?: string | null; staff?: { edges?: { role?: string | null; node?: { name?: AlName | null } | null }[] | null } | null;
   relations?: { edges?: { relationType?: string | null; node?: { id: number; type?: string | null; format?: string | null; title?: { userPreferred?: string | null; romaji?: string | null } | null; coverImage?: { large?: string | null } | null } | null }[] | null } | null;
 }
 const ORIGIN: Record<string, string> = { JP: 'ja', KR: 'ko', CN: 'zh', TW: 'zh', HK: 'zh' };
@@ -48,7 +48,7 @@ export function alFacts(m: AlMedia): WorkFacts {
     authors: [...new Set(makers.map((n) => n.full?.replace(/\s+/g, ' ').trim()).filter((x): x is string => !!x))], authorsAlt: [...new Set(makers.flatMap((n) => [n.native, ...(n.alternative ?? [])]).filter((x): x is string => !!x))],
     year: m.startDate?.year ?? undefined, format: alFormat(m.format), origin, status: AL_STATUS[m.status ?? ''], genres: m.genres ?? undefined, synopses: synopsis(m.description, 'en', 'al'),
     cover: m.coverImage?.extraLarge ?? m.coverImage?.large ?? undefined, banner: m.bannerImage ?? undefined, adult: typeof m.isAdult === 'boolean' ? m.isAdult : undefined, relations,
-    score: m.averageScore ?? undefined, popularity: m.popularity ?? undefined, chapters: num(m.chapters), volumes: num(m.volumes), longStrip: origin === 'ko' && m.format !== 'NOVEL' && (m.startDate?.year ?? 0) >= 2013 ? true : undefined,
+    score: m.averageScore ?? undefined, popularity: m.popularity ?? undefined, chapters: num(m.chapters), volumes: num(m.volumes), longStrip: (m.tags ?? []).some((t) => t?.name === 'Long Strip' && (t.rank ?? 0) >= 50) || (origin === 'ko' && m.format !== 'NOVEL' && (m.startDate?.year ?? 0) >= 2013) || undefined,
   });
 }
 
