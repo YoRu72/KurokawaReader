@@ -13,7 +13,7 @@ function old(family, page, slots, unicodeToo = true) {
 }
 const range = (a, z) => Array.from({ length: z - a + 1 }, (_, i) => a + i);
 (async () => {
-  const { ok, end } = checks(); const M = await load("export * from './oldArabic'; export * from './fetcher'; export { askNames } from './match'; export { cmapOf, facesOf } from './sfnt'; export { familyNames } from '../fonts'; export { fontBytes, drawnBytes } from '../fontSources'; export { charRanges } from '../fontCover';");
+  const { ok, end } = checks(); const M = await load("export * from './oldArabic'; export * from './fetcher'; export { askNames } from './match'; export { aliasesOf } from './aliases'; export { cmapOf, facesOf } from './sfnt'; export { familyNames } from '../fonts'; export { fontBytes, drawnBytes } from '../fontSources'; export { charRanges } from '../fontCover';");
   const TRAD = range(0xf200, 0xf2ff), SIMP = range(0xf000, 0xf1ff); const g = (b, c) => M.cmapOf(b, M.facesOf(b)[0]).glyph(c); const nth = (slots, x) => slots.indexOf(x) + 1;
   const f = old('QX_El Marbat', 0xb3, TRAD); ok('such a font has no letter anybody asks for', !M.covers(bytes(f), ['arabic']) && !M.hasLatin(bytes(f)));
   const t = M.withArabicMap(bytes(f)); ok('given its map: every letter of Arabic, and none of Latin', !!t && M.covers(t, ['arabic']) && !M.hasLatin(t) && range(0x621, 0x63a).every((c) => g(t, c) > 0) && range(0x641, 0x64a).every((c) => g(t, c) > 0));
@@ -31,5 +31,6 @@ const range = (a, z) => Array.from({ length: z - a + 1 }, (_, i) => a + i);
   const p = `url:data:font/ttf;base64,${makeFont('Plain Made').toString('base64')}`; ok('…a font of today: the file itself', (await M.drawnBytes(p, 'Plain Made')).renamed === false);
   // ---- names with an article
   ok('«El Marbat» asked with the other article and alone; a plain name as before', M.askNames('El Marbat').join('|') === 'El Marbat|Al Marbat|Marbat' && M.askNames('Elephant Sans').join('|') === 'Elephant Sans' && M.askNames('QX_El Marbat').join('|') === 'QX_El Marbat|QX El Marbat|El Marbat|Al Marbat|Marbat', M.askNames('El Marbat'));
+  ok('a name in Arabic letters is asked for by the Latin one too, with «خط» before it as well', M.aliasesOf('الخبر').length === 1 && M.aliasesOf('خط الخبر').join() === M.aliasesOf('الخبر').join() && !M.aliasesOf('خط فلان').length, M.aliasesOf('خط الخبر'));
   end();
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

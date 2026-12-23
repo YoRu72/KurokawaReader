@@ -12,6 +12,8 @@ const PAIRS: [string, string][] = [
   ['Noto Serif CJK JP', 'Noto Serif JP'], ['Noto Serif CJK KR', 'Noto Serif KR'], ['Noto Serif CJK SC', 'Noto Serif SC'], ['Noto Serif CJK TC', 'Noto Serif TC'],
   ['Mplus 1p', 'M PLUS 1p'], ['Rounded Mplus 1c', 'M PLUS Rounded 1c'], ['Rounded M+ 1c', 'M PLUS Rounded 1c'], ['M+ 1p', 'M PLUS 1p'],
   ['Scheherazade', 'Scheherazade New'], ['Lateef Regular', 'Lateef'], ['Libertinus', 'Libertinus Serif'],
+  // Arabic (the sites that keep these know them by their Latin names alone)
+  ['الخبر', 'AF_El Khobar'], ['الطائف', 'AF_Taif'], ['نجد', 'AF_Najed'], ['عنيزة', 'AF_Unizah'], ['القصيم', 'AF_Quseem'], ['الحجاز', 'AF_Hijaz'], ['المهند', 'AL-Mohanad'],
   // Japanese
   ['源ノ角ゴシック', 'Source Han Sans'], ['源ノ明朝', 'Source Han Serif'], ['源ノ角ゴシック JP', 'Source Han Sans JP'], ['源ノ明朝 JP', 'Source Han Serif JP'],
   ['IPAexゴシック', 'IPAexGothic'], ['IPAex明朝', 'IPAexMincho'], ['IPAゴシック', 'IPAGothic'], ['IPA明朝', 'IPAMincho'], ['IPAPゴシック', 'IPAPGothic'], ['IPAP明朝', 'IPAPMincho'],
@@ -36,7 +38,7 @@ let map: Map<string, string[]> | null = null;
  *  name that already finds its family is never asked twice. */
 export function aliasesOf(family: string): string[] {
   if (!map) { map = new Map(); for (const [a, b] of PAIRS) { const x = normFamily(a), y = normFamily(b); if (!x || !y || x === y) continue; map.set(x, [...(map.get(x) ?? []), b]); } }
-  return map.get(normFamily(family)) ?? [];
+  return map.get(normFamily(family)) ?? map.get(normFamily(family.replace(/^\s*(ال)?خط\s+/, ''))) ?? [];
 }
 let both: Map<string, string[]> | null = null;
 /** Every name of the pairs a family is in, either way: what a downloaded file may call itself. */
