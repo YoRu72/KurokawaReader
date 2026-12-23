@@ -162,7 +162,7 @@ export const mpvHas = (ref: string): boolean => putRefs.has(ref);
 /** A font that is in that folder already, by the name asked. */
 export const mpvThere = (at: string): void => { putRefs.add(at); };
 /** The file name of a font's copy under the name a subtitle asks (names of other scripts told apart by their mark). */
-export const aliasFile = (asked: string, i: number): string => { let h = 0x811c9dc5; for (const c of asked) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0; return `sub-as-${h.toString(16)}-${i}.ttf`; };
+export const aliasFile = (asked: string, i: number): string => { let h = 0x811c9dc5; for (const c of asked) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0; return `sub-as_${h.toString(16)}-${i}.ttf`; };
 /** The copies of other families' fonts put under these names (the user's choice changed, a look-alike no more needed)
  *  taken out of mpv's fonts folder — also those of an earlier run, their file names being always the same. */
 export async function mpvForget(asked: string[]): Promise<void> {
