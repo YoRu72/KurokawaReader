@@ -322,7 +322,8 @@ function drawLib(body: HTMLElement, c: Ctx): void {
   };
 
   search.addEventListener('input', debounce(() => { if (body.isConnected) draw(); }, 150));
-  c.offs.push(onBack(() => { if (!body.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
+  // (On a phone the field came by the bar's button, and that takes it away with its words in one press.)
+  if (!c.top) c.offs.push(onBack(() => { if (!body.isConnected || !search.value) return false; search.value = ''; draw(); return true; }, 'search', 'videos search'));
   draw();
 }
 let onChanged: (() => void) | null = null;
