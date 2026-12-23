@@ -78,7 +78,7 @@ export function leftOut(page: HomePage): (x: never) => boolean {
  *  cards. Answers how to stop. */
 export function whenBack(page: HomePage, body: Element, again: () => void): () => void {
   let mine = drawings.get(page); const on = (): void => { if (body.isConnected && mine?.changed()) { again(); mine = drawings.get(page); } };
-  window.addEventListener('kt:back', on); return () => window.removeEventListener('kt:back', on);
+  window.addEventListener('kt:shown', on); return () => window.removeEventListener('kt:shown', on);
 }
 
 /* ---------- rows left short, and places ---------- */
