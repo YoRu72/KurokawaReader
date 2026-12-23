@@ -5,8 +5,8 @@
 // addresses that say nothing of the user leave: the same for every name.
 import type { Net } from './fetcher';
 import type { Clock } from './queue';
-import { wholeList, type Offered } from './offered';
-import { askNames, matchScore, WEAK } from './match';
+import { wholeList, wordsOf, type Offered } from './offered';
+import { askNames, matchKeys, matchScore, WEAK } from './match';
 import { aliasesOf } from './aliases';
 import type { SourceDef } from './source';
 
@@ -27,6 +27,13 @@ export function samePage(def: SourceDef): string | null {
   try { if (def.direct?.('Qzvx Kolm') || def.direct?.('Wmur Tajp')) return null; const a = def.first('Qzvx Kolm'), b = def.first('Wmur Tajp'); return a && a === b && !/qzvx|kolm/i.test(a) ? a : null; } catch { return null; }
 }
 
+/** A kept list looked up by a name's keys. */
+const indexes = new WeakMap<KeptList, Map<string, Offered[]>>();
+export function named(l: KeptList, name: string): Offered[] {
+  let m = indexes.get(l); if (!m) { m = new Map(); for (const x of l.items ?? []) for (const k of x.k ?? matchKeys(x.name)) { const a = m.get(k); if (a) a.push(x); else m.set(k, [x]); } indexes.set(l, m); }
+  return [...new Set(matchKeys(name).flatMap((k) => m.get(k) ?? []))];
+}
+const breath = (): Promise<void> => new Promise((r) => { setTimeout(r, 0); });
 export interface Lists {
   load(): Promise<void>;
   /** Whether a source's list has a name: null when no list says. A copy of a catalogue whose list is here too. */
@@ -56,8 +63,8 @@ export function makeLists(o: { defs: () => SourceDef[]; origins: () => Record<st
     whole: (d) => { const k = mem.get(d.id); return d.all && young(k, OLD_MS) && k.items?.length ? k : null; },
     says: (d, family) => {
       const own = lists.whole(d) ? d : d.copyOf ? o.defs().find((x) => x.allOf === d.copyOf && lists.whole(x)) : undefined; if (!own) return null;
-      const key = `${own.id}|${family}`; let r = memo.get(key);
-      if (!r) { const ask = [...askNames(family), ...aliasesOf(family)]; r = lists.whole(own)!.items!.some((x) => ask.some((n) => matchScore(n, x.name) >= WEAK)) ? 'has' : 'lacks'; if (memo.size > 400) memo.clear(); memo.set(key, r); }
+      const copy = own !== d; const key = `${own.id}${copy ? '*' : ''}|${family}`; let r = memo.get(key);
+      if (!r) { const ask = [...askNames(family), ...aliasesOf(family)]; r = ask.some((n) => named(lists.whole(own)!, n).some((x) => !(copy && x.apart) && matchScore(n, x.name) >= WEAK)) ? 'has' : 'lacks'; if (memo.size > 400) memo.clear(); memo.set(key, r); }
       return r;
     },
     page: (url) => { const d = pages().get(url); const k = d && mem.get(d.id); return k?.body !== undefined && k.url === url && young(k, PAGE_MS) ? { status: 200, body: k.body, url } : null; },
@@ -69,7 +76,7 @@ export function makeLists(o: { defs: () => SourceDef[]; origins: () => Record<st
         const page = d.all ? null : samePage(d); if ((!d.all && !page) || r.use?.(d) === false) continue; if (!r.all && young(mem.get(d.id), RENEW_MS)) continue; if (r.go && !r.go()) break;
         const url = abs(d, d.all ?? page!); const a = await net.text(url).catch(() => null); if (!a || a.status !== 200) continue;
         if (page) { if (a.body.length > 200 && /[<{[]/.test(a.body)) { put(d.id, { at: o.clock.now(), url, body: a.body }); n++; } continue; }
-        const items = wholeList(a.body); if (items.length >= 5) { put(d.id, { at: o.clock.now(), items }); n++; }
+        const items = wholeList(a.body); if (items.length >= 5) { for (const [i, x] of items.entries()) { x.w = wordsOf(x.name).join(' '); x.k = matchKeys(x.name); if (i % 100 === 99) await breath(); } put(d.id, { at: o.clock.now(), items }); n++; }
       }
       return n;
     },

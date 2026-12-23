@@ -7,7 +7,7 @@ import { matchScore } from './match';
 import { normName } from '../fontResolve';
 
 export const FILE_CAP = 40 << 20;
-export interface StoredFont { id: string; family: string; file: string; size: number; sha256: string; source: string; fetchedAt: number; lastUsed: number }
+export interface StoredFont { id: string; family: string; file: string; size: number; sha256: string; source: string; fetchedAt: number; lastUsed: number; /** Kept by the user's own hand (tryout.ts): never removed to make room. */ mine?: true }
 /** Where the files and their notes live (the app's fonts and its database; a test hands in its own). */
 export interface StoreBackend {
   add(file: File): Promise<string | null>;
@@ -50,7 +50,7 @@ export interface Store {
   /** Every font here, with a way to read it. */
   here(): Promise<{ names: string[]; ref?: string; size?: number; read(): Promise<Uint8Array | null> }[]>;
   /** The files kept for the family; 'present' when every one was already kept, 'tooBig' when none fit. */
-  save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
+  save(files: { name: string; bytes: Uint8Array }[], note: { family: string; source: string; mine?: boolean }): Promise<{ state: 'saved' | 'present' | 'tooBig'; ids: string[] }>;
   /** The family's fonts marked as used now. */
   touch(family: string): Promise<void>;
   /** The least recently used fetched fonts removed until they fit `capBytes`; a held family is kept. */
@@ -84,9 +84,9 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
       for (const f of files) {
         if (f.bytes.length > FILE_CAP) continue; fit++;
         const sum = await sha256(f.bytes); const had = list.find((x) => x.sha256 === sum);
-        if (had) { had.lastUsed = now(); ids.push(had.id); continue; }
+        if (had) { had.lastUsed = now(); if (note.mine) had.mine = true; ids.push(had.id); continue; }
         const id = await be.add(new File([f.bytes as Uint8Array<ArrayBuffer>], f.name, { type: 'font/ttf' })); if (!id) continue;
-        list.push({ id, family: note.family, file: f.name, size: f.bytes.length, sha256: sum, source: note.source, fetchedAt: now(), lastUsed: now() }); ids.push(id); kept++;
+        list.push({ id, family: note.family, file: f.name, size: f.bytes.length, sha256: sum, source: note.source, fetchedAt: now(), lastUsed: now(), ...(note.mine ? { mine: true as const } : {}) }); ids.push(id); kept++;
       }
       await be.write(list);
       return { state: !fit ? 'tooBig' : kept ? 'saved' : 'present', ids };
@@ -95,7 +95,7 @@ export function makeStore(be: StoreBackend = appBackend(), now: () => number = D
     evict: (capBytes, held) => one(async () => {
       const list = await live(); let total = list.reduce((a, x) => a + x.size, 0); const gone: string[] = [];
       for (const x of [...list].sort((a, b) => a.lastUsed - b.lastUsed)) {
-        if (total <= capBytes) break; if (held(x.family)) continue;
+        if (total <= capBytes) break; if (x.mine || held(x.family)) continue;
         await be.remove(x.id); total -= x.size; gone.push(x.id);
       }
       await be.write(list.filter((x) => !gone.includes(x.id))); return gone;

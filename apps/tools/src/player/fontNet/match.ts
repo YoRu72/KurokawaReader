@@ -114,6 +114,11 @@ export function matchScore(asked: string, offered: string): number {
   if (a.cut !== b.cut) { if (!a.cut || !b.cut) s *= a.cjk || b.cjk ? 0.84 : 0.5; else s *= 0.98; }
   return s;
 }
+/** What two names have in common when matchScore gives them anything (a name cut at 31 letters aside): a list of
+ *  thousands is looked up by these instead of being compared name by name. */
+export function matchKeys(name: string): string[] {
+  const c = partsOf(name).core.join(''); const b = bones(c); return [...new Set([`n${normFamily(name)}`, `s${soft(c)}`, ...(b.length >= 3 ? [`b${b}`] : [])])];
+}
 /** Whether a listed name is the font asked for, by its name alone; `weak`: also one its file must still prove. */
 export const isMatch = (asked: string, offered: string, weak = false): boolean => matchScore(asked, offered) >= (weak ? WEAK : STRONG);
 /** The best-named of a list, or null when none is the font asked. */

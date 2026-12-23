@@ -58,14 +58,14 @@ export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' 
   if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4) return 'zip';
   return null;
 }
-const OFFLINE = /offline|network|unreach|timeout|resolve|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|Failed to fetch/i;
+export const OFFLINE = /offline|network|unreach|timeout|resolve|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|Failed to fetch/i;
 const FONT_NAME = /\.(ttf|otf|ttc|otc)$/i; const WOFF_NAME = /\.woff2?$/i;
 const NESTED = /\.(zip|rar|7z|tar|gz|tgz|xz|bz2|cab|z\d\d|\d{3})$/i;
 const MAX_ENTRIES = 4000; const MAX_FONTS = 16;
 
-type Hop<T> = { ok: true; r: T & { status: number }; url: string } | { ok: false; out: FetchOutcome };
+export type Hop<T> = { ok: true; r: T & { status: number }; url: string } | { ok: false; out: FetchOutcome };
 /** One GET, redirects followed by hand (at most 5), each hop's host checked before it is asked. */
-async function get<T extends { status: number; url?: string; location?: string }>(first: string, allowed: Set<string>, ask: (u: string) => Promise<T>): Promise<Hop<T>> {
+export async function get<T extends { status: number; url?: string; location?: string }>(first: string, allowed: Set<string>, ask: (u: string) => Promise<T>): Promise<Hop<T>> {
   let url = first;
   for (let hop = 0; hop < 6; hop++) {
     let host = ''; try { host = new URL(url).host.toLowerCase(); } catch { return { ok: false, out: { result: 'failed', why: 'address' } }; }

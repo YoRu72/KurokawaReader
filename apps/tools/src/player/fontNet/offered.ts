@@ -7,7 +7,11 @@ import type { Script, SourceDef } from './source';
 
 /** What is said of a family in a list. */
 export interface About { weights?: number[]; italic?: boolean; /** Faces, when only their number is said. */ faces?: number; scripts?: Script[]; licence?: string; category?: string; size?: number }
-export interface Offered extends About { name: string }
+/** `apart`: in the list of a catalogue's keeper, but not the catalogue's own (its other copies lack it). */
+export interface Offered extends About { name: string; apart?: true; /** (In a kept list) its words made plain and its keys (match.ts matchKeys), so a list of thousands is searched at once. */ w?: string; k?: string[] }
+/** A name's words as compared with what is typed: small letters, no marks, one way of writing each Arabic letter. */
+export const plainWord = (s: string): string => s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[أإآٱ]/g, 'ا').replace(/[ىی]/g, 'ي').replace(/ة/g, 'ه').replace(/ک/g, 'ك');
+export const wordsOf = (s: string): string[] => plainWord(s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -59,7 +63,7 @@ export function entriesOf(body: string, max = 6000): { name: string; o: Obj }[] 
 /** A whole list's families (sources' `all`): its entries only, not what is inside them. */
 export function wholeList(body: string): Offered[] {
   let j: unknown; try { j = JSON.parse(body); } catch { return []; } const l = Array.isArray(j) ? j : isObj(j) ? Object.values(j).find((v) => Array.isArray(v) && v.some((y) => isObj(y) && nameOf(y))) : null; const out: Offered[] = [];
-  for (const x of Array.isArray(l) ? l : []) { if (!isObj(x)) continue; const n = nameOf(x); const name = n ? readable(n) ?? n.trim() : ''; if (name && normFamily(name) && !isBlocked(name)) out.push({ name, ...aboutOf(x) }); }
+  for (const x of Array.isArray(l) ? l : []) { if (!isObj(x)) continue; const n = nameOf(x); const name = n ? readable(n) ?? n.trim() : ''; if (name && normFamily(name) && !isBlocked(name)) out.push({ name, ...aboutOf(x), ...(x.type === 'other' ? { apart: true as const } : {}) }); }
   return out;
 }
 

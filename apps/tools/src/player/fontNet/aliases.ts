@@ -38,5 +38,9 @@ export function aliasesOf(family: string): string[] {
   if (!map) { map = new Map(); for (const [a, b] of PAIRS) { const x = normFamily(a), y = normFamily(b); if (!x || !y || x === y) continue; map.set(x, [...(map.get(x) ?? []), b]); } }
   return map.get(normFamily(family)) ?? [];
 }
+let both: Map<string, string[]> | null = null;
 /** Every name of the pairs a family is in, either way: what a downloaded file may call itself. */
-export const namesOf = (family: string): string[] => { const k = normFamily(family); return PAIRS.flatMap(([a, b]) => (normFamily(a) === k ? [b] : normFamily(b) === k ? [a] : [])); };
+export function namesOf(family: string): string[] {
+  if (!both) { both = new Map(); const add = (k: string, n: string): void => { if (k) both!.set(k, [...(both!.get(k) ?? []), n]); }; for (const [a, b] of PAIRS) { const x = normFamily(a), y = normFamily(b); add(x, b); if (y !== x) add(y, a); } }
+  return both.get(normFamily(family)) ?? [];
+}
