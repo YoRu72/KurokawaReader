@@ -90,6 +90,10 @@
       "name": "fontfake.cjs",
       "reason": "A helper (the made-up fonts, zips and web fonts of the fontnet tests), not a test.",
       "run": false
+    },
+    {
+      "name": "mangaengine.cjs",
+      "reason": "The manga engine's own Kotlin tests need Gradle and Java 21 and fetch their libraries the first time (one to three minutes); without them only the shapes are compared. Belongs in the job that builds the engine, once there is one."
     }
   ]
 }

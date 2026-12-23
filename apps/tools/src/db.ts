@@ -12,9 +12,9 @@ function openDb(): Promise<IDBDatabase> {
 function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T> | IDBRequest): Promise<T> {
   return openDb().then((d) => new Promise<T>((res, rej) => { const t = d.transaction(store, mode); const q = fn(t.objectStore(store)); q.onsuccess = () => res(q.result as T); q.onerror = () => rej(q.error); }));
 }
-// (Entries fetched or made again when missing — thumbnails, scans, translations, list data — are kept with
+// (Entries fetched or made again when missing — thumbnails, scans, translations, list data, the manga catalogues' answers — are kept with
 // the time they were written, so storage/metaTrim.ts can let the oldest go past its cap; read back as they were given.)
-export const STAMPED = /^(capture:thumb2:|capture:scan:|subtr:|alm:)(?!index$)/;
+export const STAMPED = /^(capture:thumb2:|capture:scan:|subtr:|alm:|mg:)(?!index$)/;
 // (Not appicon:: an icon the user chose for an app — views/filesApps.ts — is theirs, never a cache.)
 const unwrap = (x: unknown): unknown => (x && typeof x === 'object' && (x as { __ktAt?: number }).__ktAt !== undefined ? (x as { v?: unknown }).v : x);
 let stampedWrites = 0;

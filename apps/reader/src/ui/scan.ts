@@ -176,7 +176,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   sheet.body.append(h('div', { class: 'field', style: { marginTop: '12px' } }, h('span', { class: 'label' }, t('destination')), destList.el));
   const linkCb = h('input', { type: 'checkbox', onchange: () => { link = linkCb.checked; } }) as HTMLInputElement; linkCb.checked = link;
   sheet.body.append(h('label', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'label' }, t('linkFiles'), h('span', { class: 'hint' }, t('linkFilesHint'))), h('span', { class: 'switch' }, linkCb, h('i'))));
-  sheet.actions.append(importAll, importSel);
+  sheet.actions.classList.add('eq'); sheet.actions.append(importAll, importSel);
   if (o.auto) setTimeout(() => void scan(cap()?.getPlatform?.() === 'android' && canScanWhole() ? 'downloads' : canScanWhole() ? 'whole' : 'folder'), 50);
 
   const visible = (): ScanEntry[] => (result?.files ?? []).filter((f) => picked.has(groupOf(f.format)));

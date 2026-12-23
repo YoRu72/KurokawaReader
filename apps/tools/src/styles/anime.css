@@ -1808,8 +1808,6 @@ body:has(> .sheet) .kt-player .kt-fstrip { visibility: hidden; }
 .kt-subsheet > .sheet-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
 /* (Arabic: no letter spacing anywhere in these sheets — it breaks the joined letters.) */
 html[lang='ar'] .kt-subsheet, html[lang='ar'] .kt-subsheet * { letter-spacing: 0 !important; }
-/* (The app's Arabic face, Sultan, has a narrow space: at the small sizes of these labels the words ran together.) */
-html[lang='ar'] .kt-subsheet :is(.kt-subhead, .kt-submeta, .kt-subadd, .sheet-head h3, .hint, small) { word-spacing: .14em; }
 /* (PLY2b) Where the picture fills the screen (landscape, a computer), the first-run hint sits in the picture's upper part —
    never over the subtitles at its bottom; upright, it stays in the black band under the picture. */
 @media (orientation: landscape) { .kt-player .kt-hint { top: max(72px, calc(var(--vr-t, 0px) + var(--vr-h, 100vh) * .14)); bottom: auto; } }

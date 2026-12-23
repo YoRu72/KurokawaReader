@@ -54,3 +54,9 @@ html[lang^='ja'], html[lang^='zh'], html[lang^='ko'] { --font-ui: var(--font-cjk
   font-display: swap;
   unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
+
+/* Sultan's own space is so narrow that Arabic words, and Latin ones among them, run together («TestShow»): widened for
+   the interface. Not for code, addresses and numbers typed, nor for rows kept left to right, nor subtitles. */
+html[dir='rtl'] body { word-spacing: .16em; }
+:where(html[dir='rtl']) :where(button, input, select, textarea) { word-spacing: inherit; }
+:where(html[dir='rtl']) :is(pre, code, kbd, samp, input[type='url'], input[type='email'], input[type='password'], input[type='number'], .kt-cue, .kt-cue *) { word-spacing: normal; }

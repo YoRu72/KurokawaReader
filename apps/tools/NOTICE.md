@@ -395,6 +395,29 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   in `preferences/AppearancePreferences.kt` (lock, rotation, speed; repeat and A-B; picture-in-picture, aspect ratio).
   Ported as our own TypeScript and CSS, no file copied: `src/player/chrome/phone.ts`, `src/styles/anime.css`.
 
+## Manga: chapter numbers — ported from Mihon
+
+- `src/manga/chapterNumber.ts` is a TypeScript port of **Mihon**'s `domain/src/main/java/tachiyomi/domain/chapter/service/ChapterRecognition.kt`
+  and `MissingChapters.kt`, read at commit `e432937015fd6a8ba91f9cfec4e1692e6a265c3c` (16 Dec 2026). Copyright © 2015
+  Javier Tomás, Copyright © 2024 Mihon Open Source Project, licensed under the Apache License, Version 2.0
+  (<http://www.apache.org/licenses/LICENSE-2.0>).
+- Changed: TypeScript instead of Kotlin; each number also says where it came from (the source, the name, or its
+  neighbours). What the app adds — names in other languages, parts kept under their chapter, numbers that start again in
+  every volume — is our own, in `src/manga/chapters.ts`.
+- `tests/data/manga/chapter-names.json` holds the cases of its `ChapterRecognitionTest.kt`, under the same licence.
+
+## Manga: catalogue data
+
+The Manga section reads titles, synopses, volumes and covers from public services while it is used; none of it is shipped
+with the app, and it is shown as it was written there.
+
+- **MangaBaka** (<https://mangabaka.org>), and the providers it gathers from: its own data is licensed CC BY-NC-SA 4.0 and
+  free for personal, non-commercial use with credit — this is that credit.
+- **MangaDex** (<https://mangadex.org>): titles, synopses, volumes and covers, by its public API and within its limits.
+- **AniList** (<https://anilist.co>): search, details and the user's own list, by its public API.
+- `tests/data/manga/` holds a few of their public answers, cut short, for the tests: facts and addresses only, no
+  pictures and nothing of any account.
+
 ## libmpv on Windows (shipped with the program, and the mpv pack)
 
 On Windows the in-app player is mpv: the installer and the portable zip carry `libmpv-2.dll` in the program's `mpv`
