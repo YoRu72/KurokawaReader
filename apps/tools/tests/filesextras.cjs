@@ -338,7 +338,7 @@ async function verify(browser, port, z, lang) {
   { const { p } = await mk();
     await pasteTo(p, ['Song.mp3'], 'move', P + '/Music'); await p.waitForTimeout(900);
     const c = await calls(p); ok(L(`same storage: a plain move, no stage, nothing summed (${c})`), c.length === 1 && /^move:Song.mp3>/.test(c[0]) && !/kurokawa/.test(c[0]) && (await p.evaluate(() => window.__hashed.length)) === 0, c);
-    ok(L('same storage: the message says nothing was copied'), /nothing was copied|لم يُنسخ شيء/.test(await p.evaluate(() => document.querySelector('.toast')?.textContent ?? '')), await p.evaluate(() => document.querySelector('.toast')?.textContent)); await p.close(); }
+{ const said = await p.evaluate(() => document.querySelector('.toast')?.textContent ?? ''); ok(L('same storage: told as moved, with Undo; no comparing is claimed'), /Moved: 1|تم النقل، العدد: 1/.test(said) && /Undo|تراجع/.test(said) && !/compar|identical|متطابق/i.test(said), said); } await p.close(); }
   // ---- a folder: every file inside summed
   { const { p } = await mk();
     await pasteTo(p, ['Sub'], 'copy', SD); await p.waitForTimeout(1800);

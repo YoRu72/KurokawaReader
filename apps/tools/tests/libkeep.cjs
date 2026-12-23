@@ -93,7 +93,7 @@ function makeAl() {
       if (!pc) {
         // ---- files deleted, the title kept
         await p.goto(`${base}#/anime/501`); await p.waitForSelector('.ep-row[data-ep="4"].have'); await shot('entry');
-        ok(`${tag}: the show's page: 3 of 24`, /3 \/ 24|٣ \/ ٢٤/.test(await p.$eval('.progress-num', (e) => e.textContent)));
+        await p.click('.wl-btn.on'); await p.waitForSelector('.track-sheet .progress-num'); ok(`${tag}: the show's page: 3 of 24`, /3 \/ 24|٣ \/ ٢٤/.test(await p.$eval('.track-sheet .progress-num', (e) => e.textContent))); await p.keyboard.press('Escape'); await p.waitForSelector('.track-sheet', { state: 'detached' });
         const openDel = async () => { await p.click('.ep-row[data-ep="4"] .ep-actions button[data-icon="more"]:not(.ep-note-btn)'); await p.waitForSelector('.ep-menu .dest-row'); await p.click('.ep-menu .dest-row.danger'); await p.waitForSelector('.lib-keep'); };
         await openDel(); const k = await p.$eval('.lib-keep', (e) => ({ on: e.querySelector('input').checked, role: e.querySelector('input').getAttribute('role'), text: e.textContent, h: e.getBoundingClientRect().height }));
         ok(`${tag}: the delete sheet: the title kept, said with its progress`, k.on && k.role === 'switch' && /24|٢٤/.test(k.text) && k.h >= 48, k); await shot('delete-sheet');
@@ -102,8 +102,8 @@ function makeAl() {
         await p.goto(`${base}#/anime?tab=library`); await p.waitForSelector('.lib-titles .anime-card[data-key="501"]'); ok(`${tag}: and still shown there`, true);
         ok(`${tag}: a title whose files are on the phone is in the library, not on the list by itself`, !!(await lib())[508] && !S.list.has(508), Object.keys(await lib()));
         // ---- changed on the site since the last sync: the page shows what the list has now, and counts from it
-        S.list.set(502, { ...S.list.get(502), progress: 9 }); await p.goto(`${base}#/anime/502`); await p.waitForSelector('.progress-num');
-        ok(`${tag}: the page has the list's number, not the library's older one`, await until(async () => /^\D*(9|٩) \/ /.test(await p.$eval('.progress-num', (e) => e.textContent)) && (await lib())[502]?.progress === 9), [await p.$eval('.progress-num', (e) => e.textContent), (await lib())[502]]);
+        S.list.set(502, { ...S.list.get(502), progress: 9 }); await p.goto(`${base}#/anime/502`); await p.click('.wl-btn.on'); await p.waitForSelector('.track-sheet .progress-num');
+        ok(`${tag}: the page has the list's number, not the library's older one`, await until(async () => /^\D*(9|٩) \/ /.test(await p.$eval('.progress-num', (e) => e.textContent)) && (await lib())[502]?.progress === 9), [await p.$eval('.progress-num', (e) => e.textContent), (await lib())[502]]); await p.keyboard.press('Escape'); await p.waitForSelector('.track-sheet', { state: 'detached' });
         // ---- the downloads' own sheet, the switch off
         await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.task-card'); await p.click('.task-card[data-id="q1"]'); await p.waitForTimeout(700);
         const rm = await p.$('.btn.text.danger, .btn.danger'); if (rm) { await rm.click(); await p.waitForSelector('.remove-files'); ok(`${tag}: «Remove»: nothing about the library while only the entry goes`, await p.$eval('.lib-keep', (e) => e.hidden).catch(() => true)); await p.click('.remove-files'); await p.waitForTimeout(200);

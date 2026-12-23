@@ -101,7 +101,7 @@ const PANELS = [
   { n: 'anime library', h: '#/anime?tab=library', c: '.anime-card', none: true },
   { n: 'a studio', h: '#/anime/studio/3', c: '.anime-card' },
   { n: 'an anime\'s page', h: '#/anime/1004', c: '.anime-entry h1, .anime-entry h2, .anime-entry .anime-title' },
-  { n: 'its seasons', h: '#/anime/1004', c: '.ep-franchise .chip' },
+  { n: 'its seasons', h: '#/anime/1004', c: '.ep-season-pick' },
   { n: 'tv discover', h: '#/tv?tab=discover', c: '.dc-rail[data-state=ready] .dc-row > *' },
   { n: 'tv for you', h: '#/tv?tab=discover', c: '.tm-feed-row[data-state=ready] .dc-row > *', scope: '.tm-feed' },
   { n: 'tv search, nothing typed', h: '#/tv?tab=search', c: '.vgrid .anime-card' },

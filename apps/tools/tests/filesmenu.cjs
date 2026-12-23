@@ -138,7 +138,7 @@ async function phoneSuite(browser, port, z, lang) {
   const rec = await ls('kt.files.recent');
   ok(L('Recent folders: bounded to 8, the current folder first'), rec.length === 8 && rec[0] === K, rec);
   if (lang === 'ar') await p.screenshot({ path: OUT + 'F6-drawer-ar-light.png' });
-  const bmNames = () => p.$$eval('.files-drawer .files-drawer-section:nth-child(2) .files-drawer-row .name', (e) => e.map((x) => x.textContent));
+  const bmNames = () => p.$$eval('.files-drawer .files-drawer-section', (e, fav) => [...(e.find((x) => x.querySelector('.files-drawer-label')?.textContent === fav)?.querySelectorAll('.files-drawer-row .name') ?? [])].map((x) => x.textContent), S.fmFav);
   const b0 = await bmNames();
   await p.locator('.files-drawer .files-drawer-row:has(.name:text-is("Alpha")) .icon-btn').click(); await p.waitForSelector(`.sheet:has-text("${S.fmMoveDown}")`);
   await p.click(`.sheet .dest-row:has-text("${S.fmMoveDown}")`); await p.waitForTimeout(500);

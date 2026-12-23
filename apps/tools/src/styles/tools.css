@@ -2166,7 +2166,7 @@ html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-heigh
 .pcx-sep { position: sticky; top: 0; height: 100vh; cursor: col-resize; background: transparent; margin-inline-start: -2px; width: 4px; z-index: 2; }
 .pcx-sep:hover, .pcx-sep:focus-visible { background: var(--md-primary); outline: none; opacity: .5; }
 .nv-h { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--md-on-surface-variant); padding: 12px 10px 4px; }
-.nv-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 8px; padding-inline-start: calc(8px + var(--lv, 0) * 14px); border-radius: 16px; cursor: pointer; font-size: 14px; color: var(--md-on-surface); user-select: none; }
+.nv-item { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 2px 8px; padding-inline-start: calc(8px + var(--lv, 0) * 14px); border-radius: 16px; cursor: pointer; font-size: 14px; color: var(--md-on-surface); user-select: none; }
 .nv-item:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .nv-item.cur { background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 600; }
 .nv-item > svg { width: 18px; height: 18px; flex: none; }
@@ -2180,9 +2180,9 @@ html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-heigh
 .nv-disk { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .nv-bar { display: block; height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); overflow: hidden; }
 .nv-bar i { display: block; height: 100%; background: var(--md-primary); border-radius: 2px; }
-.pcx-bar { display: flex; align-items: center; gap: 4px; padding: 4px 12px; z-index: 4; background: var(--md-surface); }
+.pcx-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; z-index: 4; background: var(--md-surface); }
 .pcx-bar .icon-btn { width: 40px; height: 40px; flex: none; }
-.pcx-bar .topbar-actions { display: flex; align-items: center; gap: 0; flex: none; }
+.pcx-bar .topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .pcx-bar > .icon-btn:disabled { opacity: .38; }
 .pcx-addr { flex: 1; min-width: 0; display: flex; align-items: center; height: 36px; padding: 0 6px; border-radius: 18px; background: var(--md-surface-container-high); overflow: hidden; cursor: text; }
 .pcx-addr.editing { padding: 0; box-shadow: inset 0 0 0 2px var(--md-primary); background: var(--md-surface); }
