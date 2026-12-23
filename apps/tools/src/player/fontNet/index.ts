@@ -114,7 +114,7 @@ export const sourceDefs = (): SourceDef[] => D().sources;
 const Q = (): Queue => (queue ??= makeQueue(D().clock, D().keep));
 const S = (): Stats => (stats ??= makeStats(D().clock, D().keep));
 /** (Tests) Parts handed in; the queue made again with them. */
-export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; stats = null; states.clear(); toldPresent.clear(); seeking.clear(); given.clear(); owed = false; if (readyTimer) clearTimeout(readyTimer); readyTimer = null; namesReady = Promise.resolve(); }
+export function _configure(d: Partial<Deps>): void { deps = { ...D(), ...d }; queue = null; stats = null; states.clear(); toldPresent.clear(); seeking.clear(); given.clear(); owed = false; readyAt = 0; if (readyTimer) clearTimeout(readyTimer); readyTimer = null; namesReady = Promise.resolve(); }
 /** What each source has done (the settings show it). */
 export const sourceStats = (): Record<string, SrcStat> => S().all();
 /** A source resting after repeated failures (until its rest ends, a success or the user's test). */
@@ -167,8 +167,8 @@ export function plan(family: string, subsets: string[] | undefined, p: Pick<Onli
   on.forEach((d, i) => {
     if (cannotHave(d, family) || (!force && st.lacks(d.id, key))) return;
     if (st.resting(d.id)) { resting.push(d); return; }
-    const s = st.score(d.id, 1 - (0.5 * i) / Math.max(1, on.length)); const t = tier(d);
-    ask.push({ d, t, s: t === 0 && madeFor(d, want) ? Math.max(s, Math.min(s + 0.3, 0.995)) : s, i });
+    const s = st.score(d.id, 1 - (0.5 * i) / Math.max(1, on.length)); const t = d.table ? 0 : tier(d);
+    ask.push({ d, t, s: d.table ? 2 : t === 0 && madeFor(d, want) ? Math.max(s, Math.min(s + 0.3, 0.995)) : s, i });
   });
   const split = (d: SourceDef) => d.kind === 'catalogue' && d.split === true;
   ask.sort((a, b) => Number(split(a.d)) - Number(split(b.d)) || a.t - b.t || b.s - a.s || a.i - b.i);
@@ -468,10 +468,10 @@ async function oneFamily(family: string, force: boolean, subsets?: string[], ar?
   tell({ family, state: 'searching', tried, progress: { done: 0, total: ask.length } });
   for (const def of ask) {
     if (stop()) break;
-    if (def.copyOf && (lacking.get(def.copyOf) ?? 0) >= COPIES) { answered++; continue; }
     if (running.size >= Math.max(1, d.concurrency)) await Promise.race(running);
     else if (running.size) { let tm: ReturnType<typeof setTimeout> | undefined; await Promise.race([...running, new Promise<void>((r) => { tm = setTimeout(r, d.hedgeMs); })]); clearTimeout(tm); }
     if (stop()) break;
+    if (def.copyOf && (lacking.get(def.copyOf) ?? 0) >= COPIES) { answered++; continue; }
     const job: Promise<void> = one(def).catch(() => undefined).finally(() => { running.delete(job); }); running.add(job);
   }
   await Promise.all(running); await turn;

@@ -157,6 +157,12 @@ const forceStyled = (): boolean => subPrefs().assMode === 'force';
  *  there yet are written, then the renderer rebuilt ONCE. WOFF/WOFF2 are left out (libass cannot read them). Returns
  *  how many were put. */
 const putRefs = new Set<string>();
+/** Whether a found font was put in mpv's folder already (by its reference; `ref#name`: its copy under that name). */
+export const mpvHas = (ref: string): boolean => putRefs.has(ref);
+/** A font that is in that folder already, by the name asked. */
+export const mpvThere = (at: string): void => { putRefs.add(at); };
+/** The file name of a font's copy under the name a subtitle asks (names of other scripts told apart by their mark). */
+export const aliasFile = (asked: string, i: number): string => { let h = 0x811c9dc5; for (const c of asked) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193) >>> 0; return `sub-as-${h.toString(16)}-${i}.ttf`; };
 /** (Font guards) Each name put by mpvPutNeeded and the font last written under it: a font of the app's removed takes
  *  its own copies with it (mpvFontRemove), never one another font wrote since under the same name. */
 const putBy = new Map<string, string>();
@@ -167,19 +173,19 @@ const putBy = new Map<string, string>();
  *  The phone's plugin and the computer's shell remove only a «kt-» file of that folder, never the app's own fonts. */
 export async function mpvFontRemove(id: string, name: string | null, families: string[], setFams: string[] = []): Promise<void> {
   const host = fontHost(); for (const f of families) putFams.delete(f.toLowerCase());
-  const ref = `db:${id}`; putRefs.delete(ref);
+  const ref = `db:${id}`; const its = (r: string): boolean => r === ref || r.startsWith(`${ref}#`); for (const r of [...putRefs]) if (its(r)) putRefs.delete(r);
   const S = setFams.length ? await import('./fontSet') : null; if (S) setNow = '';
   const sets = S ? setFams.flatMap((f) => [0, 1, 2, 3].flatMap((r) => [S.setFileName(r, f), S.setFileName(r, f, true)])) : [];
-  const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => r === ref).map(([n]) => n), ...sets];
+  const names = [...(name ? [name] : []), ...[...putBy].filter(([, r]) => its(r)).map(([n]) => n), ...sets];
   for (const n of names) { putBy.delete(n); if (host?.remove) await host.remove(n).catch(() => undefined); }
 }
-export async function mpvPutNeeded(files: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
+export async function mpvPutNeeded(files: { ref: string; /** `ref#name`, the name it was asked by: looked at once. */ at?: string; name: string; bytes: () => Promise<Uint8Array | null> }[], set: (name: string, value: string) => void): Promise<number> {
   const host = fontHost(); if (!host) return 0;
   let n = 0;
   for (const f of files) {
-    if (putRefs.has(f.ref)) continue; const b = await f.bytes().catch(() => null); if (!b || b.length < 12) continue;
-    if (isWoff(b)) { putRefs.add(f.ref); continue; }
-    try { const nm = f.name.replace(/[^\w.-]/g, '_'); const d = await host.put(nm, b); if (d && !mpvDir) mpvDir = d; putRefs.add(f.ref); putBy.set(nm, f.ref); n++; } catch { /* the next */ }
+    if (putRefs.has(f.ref)) { if (f.at) putRefs.add(f.at); continue; } const b = await f.bytes().catch(() => null); if (!b || b.length < 12) continue;
+    if (isWoff(b)) { putRefs.add(f.ref); if (f.at) putRefs.add(f.at); continue; }
+    try { const nm = f.name.replace(/[^\w.-]/g, '_'); const d = await host.put(nm, b); if (d && !mpvDir) mpvDir = d; putRefs.add(f.ref); if (f.at) putRefs.add(f.at); putBy.set(nm, f.ref); n++; } catch { /* the next */ }
   }
   if (n) mpvFontsReady(set);
   return n;

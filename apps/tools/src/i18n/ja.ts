@@ -4606,6 +4606,8 @@ export const ja: Partial<Strings> = {
   fnCheckAgain: "ソースが再び確認を求めました。しばらくしてからもう一度お試しください。",
   fnSearchAgain: "再検索",
   fnFetched: "取得済み · {source}",
+  fnLoading: "ダウンロード中",
+  fnPutting: "入手済み。字幕に反映しています",
   fnSearching: "オンラインで検索中…",
   fnNotFound: "オンラインで見つかりません",
   fnNeedsUser: "操作が必要: ソースが確認を求めています",

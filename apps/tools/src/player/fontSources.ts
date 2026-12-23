@@ -7,7 +7,7 @@ import { db } from '../db';
 import { getSettings } from '../settings';
 import { readLocal } from './files';
 import { getPrefs } from './prefs';
-import { UTHMAN_SUB_FONT, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
+import { UTHMAN_SUB_FONT, normName, resolveFonts, type FontFile, type FontKind, type FontReport } from './fontResolve';
 
 export interface FontContext {
   /** The video's own file (its attachments read by ffmpeg), when there is one on the device. */
@@ -91,6 +91,20 @@ export async function fontBytes(ref: string): Promise<Uint8Array | null> {
   if (ref.startsWith('url:')) { try { return new Uint8Array(await (await fetch(ref.slice(4))).arrayBuffer()); } catch { return null; } }
   return null;
 }
+/** Whether a font has to be handed over under the name asked: found by a name libass does not look at (the typographic
+ *  family, name ID 16 — «Foo» on a file whose own family is «Foo Heavy»), it would be reported found and drawn in
+ *  another font. Read once per font and name. */
+const underAsked = new Map<string, boolean>();
+/** A found font as libass has to get it for the name a subtitle asks: as it is when it has that name, else a copy
+ *  renamed to it (its weight and slant kept). One rule for the page, mpv and ffmpeg. */
+export async function drawnBytes(ref: string, asked: string): Promise<{ bytes: Uint8Array; renamed: boolean } | null> {
+  const k = `${ref}\n${normName(asked)}`; const b = await fontBytes(ref); if (!b) return null; if (underAsked.get(k) === false) return { bytes: b, renamed: false };
+  const S = await import('./fontSet'); const names = S.libassNames(b); const want = normName(asked);
+  const c = names.length && !names.some((n) => normName(n) === want) ? S.asFamily(b, asked.trim().replace(/^@/, '')) : null;
+  underAsked.set(k, !!c); return { bytes: c ?? b, renamed: !!c };
+}
+/** Each found font's asked name as the subtitle writes it, and its references. */
+export const picksOf = (r: FontReport): { asked: string; kind: FontKind; refs: string[] }[] => Object.entries(r.found).map(([k, p]) => ({ asked: (r.asked ?? []).find((x) => normName(x) === k) ?? k, kind: p.kind, refs: p.refs }));
 /** A font's address for the page (made ones listed in `made`, to let go with the renderer). */
 export async function fontUrl(ref: string, made: string[]): Promise<string | null> {
   if (ref === BUNDLED_REF) return bundledUrl();
@@ -117,7 +131,11 @@ export async function resolveFor(ass: string, ctx: FontContext): Promise<{ repor
  *  default font as its fallback — never the renderer's own Latin-only one. */
 export async function rendererFonts(ass: string, ctx: FontContext, made: string[]): Promise<{ urls: string[]; fallback: { name: string; url: string; family: string }; report: FontReport; faces: Record<string, string> }> {
   const { report } = await resolveFor(ass, ctx); const urls: string[] = [];
-  for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const u = await fontUrl(ref, made); if (u && !urls.includes(u)) urls.push(u); }
+  for (const pick of picksOf(report)) for (const ref of pick.refs) {
+    if (ref === BUNDLED_REF) continue; const d = await drawnBytes(ref, pick.asked).catch(() => null); let u: string | null;
+    if (d?.renamed) { u = URL.createObjectURL(new Blob([d.bytes as Uint8Array<ArrayBuffer>], { type: 'font/ttf' })); made.push(u); } else u = await fontUrl(ref, made);
+    if (u && !urls.includes(u)) urls.push(u);
+  }
   // (The Latin companion loaded too, for the default's missing Latin letters.)
   const lu = await latinUrl().catch(() => ''); if (lu && !urls.includes(lu)) urls.push(lu);
   // (The fallback: the user's font, the placeholder, the app's own — subFallback.ts; never a system font.)
@@ -150,7 +168,7 @@ async function fallbackSet(first: import('./subFallback').FallbackFace, second: 
  *  font among them. */
 export async function fontsForLibass(ass: string, ctx: FontContext): Promise<{ files: { name: string; bytes: Uint8Array }[]; report: FontReport }> {
   const { report } = await resolveFor(ass, ctx); const out: { name: string; bytes: Uint8Array }[] = []; let i = 0;
-  for (const pick of Object.values(report.found)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = await fontBytes(ref); if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
+  for (const pick of picksOf(report)) for (const ref of pick.refs) { if (ref === BUNDLED_REF) continue; const b = (await drawnBytes(ref, pick.asked).catch(() => null))?.bytes; if (b) out.push({ name: `f${i++}-${(ref.split(/[\\/]/).pop() ?? 'font').replace(/[^\w.-]+/g, '_').slice(-60)}`.replace(/(\.(ttf|otf|ttc|otc))?$/i, (m) => m || '.ttf'), bytes: b }); }
   const u = await bundledFileBytes().catch(() => null); if (u) out.push({ name: BUNDLED_FILE, bytes: u });
   const lt = await latinFileBytes().catch(() => null); if (lt) out.push({ name: LATIN_FILE, bytes: lt });
   return { files: out, report };

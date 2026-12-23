@@ -24,6 +24,8 @@ interface SourceBase {
   scripts?: Script[];
   /** Its section in the settings (unset: by its scripts — groupOf()). */
   group?: Group;
+  /** A fixed table of the families it holds: asked only for those, and then first. */
+  table?: boolean;
   /** The catalogue it is one way into (several sources may be): once two of them have said it lacks a font, the others
    *  are not asked for it. */
   copyOf?: string;

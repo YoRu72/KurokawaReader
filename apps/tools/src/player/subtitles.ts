@@ -301,13 +301,20 @@ export function subtitlesPart(c: SubsCtx) {
    *  ffmpeg for a subtitle mpv took as its own track) are put in that folder, then the renderer is rebuilt once. */
   async function putForMpv(r: import('./fontResolve').FontReport): Promise<void> {
     if (!mpv || c.gone()) return; const SF = await import('./subFont'); const FS = await import('./fontSources'); const dir = (SF.mpvFontsDirNow() ?? '').replace(/\/+$/, '');
-    const need: { ref: string; name: string; bytes: () => Promise<Uint8Array | null> }[] = [];
+    const need: { ref: string; at: string; name: string; bytes: () => Promise<Uint8Array | null> }[] = [];
     // (A phone's font folder is copied into mpv's own folder — fontDir.ts —: those files are there already.)
     const lib = phoneMpv ? (getSettings().playerFontsDir ?? '').replace(/\/+$/, '') : '';
-    for (const [k, pick] of Object.entries(r.found)) {
-      if (pick.kind === 'computer' || pick.kind === 'bundled') continue;
-      pick.refs.forEach((ref, i) => { if (ref === FS.BUNDLED_REF || ref.startsWith('assfont:') || (dir && ref.startsWith(`path:${dir}/`)) || (lib && ref.startsWith(`path:${lib}/`))) return; need.push({ ref, name: `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`, bytes: () => FS.fontBytes(ref) }); });
+    for (const pick of FS.picksOf(r)) {
+      if (pick.kind === 'computer' || pick.kind === 'bundled') continue; const k = pick.asked.toLowerCase();
+      for (const [i, ref] of pick.refs.entries()) {
+        if (ref === FS.BUNDLED_REF || ref.startsWith('assfont:')) continue; const at = `${ref}#${k}`; if (SF.mpvHas(at)) continue;
+        // (Under the name asked: a file mpv's libass would not find by it gets a renamed copy, the ones already in its folder too.)
+        const d = await FS.drawnBytes(ref, pick.asked).catch(() => null); const there = (!!dir && ref.startsWith(`path:${dir}/`)) || (!!lib && ref.startsWith(`path:${lib}/`));
+        if (!d) continue; if (!d.renamed && there) { SF.mpvThere(at); continue; }
+        const name = `sub-${k.replace(/[^a-z0-9]+/g, '_').slice(0, 40)}-${i}.ttf`; need.push({ ref: d.renamed ? at : ref, at, name: d.renamed ? SF.aliasFile(k, i) : name, bytes: () => Promise.resolve(d.bytes) });
+      }
     }
+    if (c.gone()) return;
     const set = (n: string, v: string) => mpv.set(n, v);
     if (need.length) await SF.mpvPutNeeded(need, set);
   }

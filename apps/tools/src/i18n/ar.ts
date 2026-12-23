@@ -5624,6 +5624,8 @@ export const ar: Partial<Strings> = {
   fnCheckAgain: "طلب المصدر التحقق مرة أخرى؛ فأعد المحاولة لاحقًا.",
   fnSearchAgain: "ابحث ثانيةً",
   fnFetched: "جُلب · {source}",
+  fnLoading: "يُنزَّل",
+  fnPutting: "وصل، ويوضع الآن في الترجمة",
   fnSearching: "يُبحث عنه في الشبكة…",
   fnNotFound: "لم يوجد في الشبكة",
   fnNeedsUser: "يحتاج إليك: المصدر يطلب تحققًا",

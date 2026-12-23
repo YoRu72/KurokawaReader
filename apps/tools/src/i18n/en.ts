@@ -5629,6 +5629,8 @@ videoChecking: 'Looking at the link…', videoAudioOnly: 'Audio only', videoBest
   fnCheckAgain: "The source asked for its check again. Try again later.",
   fnSearchAgain: "Search again",
   fnFetched: "Fetched · {source}",
+  fnLoading: "Downloading",
+  fnPutting: "Here now; being put into the subtitle",
   fnSearching: "Searching online…",
   fnNotFound: "Not found online",
   fnNeedsUser: "Needs you: the source asks for a check",

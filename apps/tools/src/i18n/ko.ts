@@ -4606,6 +4606,8 @@ export const ko: Partial<Strings> = {
   fnCheckAgain: "소스가 다시 확인을 요청했습니다. 나중에 다시 시도하세요.",
   fnSearchAgain: "다시 찾기",
   fnFetched: "받음 · {source}",
+  fnLoading: "다운로드 중",
+  fnPutting: "받았습니다. 자막에 적용하는 중입니다",
   fnSearching: "온라인에서 찾는 중…",
   fnNotFound: "온라인에서 찾지 못함",
   fnNeedsUser: "확인 필요: 소스가 확인을 요청합니다",

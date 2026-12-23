@@ -23,7 +23,8 @@ async function setPref(p: Partial<Prefs>): Promise<void> { updateSettings({ onli
 
 /** A source's name on screen: its definition's own label (sources.ts); its place in the list when it has none. */
 export function sourceName(id: string): string { const all = N.sourceDefs(); const i = all.findIndex((s) => s.id === id); return all[i]?.label || t('fnSourceN', { n: localDigits(i >= 0 ? i + 1 : 1) }); }
-const fetchedLine = (source: string): string => t('fnFetched', { source: sourceName(source) });
+/** ('app': a copy of a font that was here, under the name a subtitle asks — index.ts fromHere.) */
+const fetchedLine = (source: string): string => (source === 'app' ? t('fontsAtApp') : t('fnFetched', { source: sourceName(source) }));
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** The computer's shell has its own check window (fontwindow.rs). */
 const hasCheckWindow = (): boolean => typeof (window as unknown as { kurokawaTools?: { fontWindow?: unknown } }).kurokawaTools?.fontWindow === 'function';
@@ -60,12 +61,13 @@ export async function installAndSay(list: StoredFont[]): Promise<string> { retur
 /** The words for a family's online state (none for one still to be asked). */
 function stateWords(s: N.FamilyState): string {
   switch (s.state) {
-    case 'searching': return s.progress?.total ? `${t('fnSearching')} · ${t('fnAsked', { n: localDigits(s.progress.done), m: localDigits(s.progress.total) })}` : t('fnSearching');
+    case 'searching': if (s.loading) return s.loading.percent !== undefined ? `${t('fnLoading')} · ${localDigits(s.loading.percent)}%` : t('fnLoading');
+      return s.progress?.total ? `${t('fnSearching')} · ${t('fnAsked', { n: localDigits(s.progress.done), m: localDigits(s.progress.total) })}` : t('fnSearching');
     case 'saved': case 'present': return s.source ? fetchedLine(s.source) + (s.arabicIn ? ` · ${t('fnArabicIn', { x: s.arabicIn })}` : '') : t('fontsAtApp');
     // (A stand-in drawn in its place — never silently; the note says why.)
     case 'replaced': return t('fnReplaced', { x: s.twin ?? '' });
     case 'notFound': return t('fnNotFound');
-    case 'needsUser': return s.twin ? `${t('fnNeedsUser')} · ${t('fnReplaced', { x: s.twin })}` : t('fnNeedsUser');
+    case 'needsUser': return t('fnNeedsUser');
     case 'tooBig': return t('fnTooBig');
     case 'offline': return t('fnOffline');
     case 'wrongFont': return t('fnWrongFont');
@@ -140,19 +142,21 @@ export function fontsListSheet(o: { report: () => FontReport | null; fallback: (
       const fetched = kept && x.place !== 'missing' ? fetchedLine(kept.source) + (st?.arabicIn ? ` · ${t('fnArabicIn', { x: st.arabicIn })}` : '') : st && (st.state === 'saved' || (st.state === 'present' && st.source)) ? stateWords(st) : '';
       // (Where it is; for a missing one, the fallback drawn and, beneath, what the online search made of it.)
       const twin = x.place === 'missing' && !fetched && st?.state === 'replaced';
-      const where = fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
+      // (Here already, the subtitle not redrawn with it yet: said so, never «missing» and «added» at once.)
+      const putting = x.place === 'missing' && !fetched && st?.state === 'present';
+      const where = putting ? t('fnPutting') : fetched ? (mode === 'windows' && kept && inst.has(kept.sha256) ? `${fetched} · ${t('fnInstalled')}` : fetched) : twin ? stateWords(st!) : word(x.place);
       const net = x.place === 'missing' && st && !fetched ? st.state : fetched ? 'saved' : '';
       const lineText = st && !twin ? stateWords(st) : '';
-      const line = x.place === 'missing' && st && !fetched ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
+      const line = x.place === 'missing' && st && !fetched && !twin && !putting ? h('small', { class: 'kt-fontdet-net', dir: 'auto', title: lineText }, st.state === 'searching' ? ring() : null, h('span', null, lineText)) : null;
       let act: HTMLElement | null = null;
-      if (kept && fetched) {
+      if (kept && fetched && kept.source !== 'app') {
         act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-remove', onclick: () => void remove(kept) }, icon('trash'), t('remove'));
         if (mode) { const more = iconButton('more', t('fnMore'), (e) => menu(kept, e)); more.dataset.act = 'fn-more'; more.classList.add('kt-fn-more'); act = h('div', { class: 'kt-fn-acts' }, act, more); }
       }
       // (One «Open the check» per source: every family waiting on it is asked again once the user has passed it.)
       else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && checkShown.has(st.host)) act = h('small', { class: 'kt-fn-above', dir: 'auto' }, t('fnCheckAbove'));
       else if (x.place === 'missing' && on && st?.state === 'needsUser' && st.host && !fetched && (isPhone() || hasCheckWindow())) { const host = st.host; checkShown.add(host); act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-check', onclick: () => void (isPhone() ? check(x.name, host) : checkPc(x.name, host)) }, icon('external'), t('fnOpenCheck')); }
-      else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
+      else if (x.place === 'missing' && on && st && st.state !== 'searching' && !fetched && !putting) act = h('button', { type: 'button', class: 'btn tonal kt-fn-act', 'data-act': 'fn-again', onclick: () => again(x.name) }, icon('refresh'), t('fnSearchAgain'));
       const bad = x.place === 'missing' && !fetched && (!st || ['notFound', 'failed', 'wrongFont', 'unsupported'].includes(st.state));
       return h('li', { class: 'kt-fontdet-row' + (bad ? ' missing' : '') + (act ? ' has-act' : ''), 'data-place': x.place, 'data-net': net || null, 'data-family': x.name },
         icon(bad ? 'alert' : fetched ? 'download' : 'type'), h('span', { class: 'kt-fontdet-name', dir: 'auto' }, x.name), h('span', { class: 'kt-fontdet-lines' }, h('small', { class: 'kt-fontdet-where', dir: 'auto', title: where }, where), line), act ? h('div', { class: 'kt-fontdet-act' }, act) : null);

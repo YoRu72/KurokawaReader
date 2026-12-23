@@ -4606,6 +4606,8 @@ export const zh: Partial<Strings> = {
   fnCheckAgain: "来源再次要求验证。请稍后再试。",
   fnSearchAgain: "重新查找",
   fnFetched: "已获取 · {source}",
+  fnLoading: "正在下载",
+  fnPutting: "已就绪，正在应用到字幕",
   fnSearching: "正在在线查找…",
   fnNotFound: "在线未找到",
   fnNeedsUser: "需要你处理：来源要求验证",
