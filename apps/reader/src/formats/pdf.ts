@@ -1438,6 +1438,8 @@ export class PdfViewer {
     return hits;
   }
 
+  /** The search left: its words no longer marked on any page. */
+  clearHits(): void { for (const p of this.pages) p?.querySelectorAll('.textLayer .highlight').forEach((e) => e.classList.remove('highlight')); }
   /** Highlight matches on a page's text layer (after it rendered). */
   async highlightOnPage(n: number, query: string): Promise<void> {
     this.goTo(n);

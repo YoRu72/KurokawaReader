@@ -35,9 +35,9 @@ export function findPage(scope: string, stamp: string, host: PageHost): Page {
   let seq = 0; let dead = false; let stop: (() => void) | null = null; let words = markWords(s.f.text);
 
   // ---- the field
-  const input = h('input', { type: 'search', class: 'fp-q', placeholder: t('fpFindHint'), value: s.f.text, 'aria-label': t('search'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search' }) as HTMLInputElement;
-  const clear = iconButton('close', t('fmClear'), () => { input.value = ''; typed(); input.focus(); }); clear.classList.add('fp-q-x');
-  const bar = h('label', { class: 'fp-field' }, icon('search'), input, clear);
+  const input = h('input', { type: 'search', class: 'fx-q', placeholder: t('fpFindHint'), value: s.f.text, 'aria-label': t('search'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search' }) as HTMLInputElement;
+  const clear = iconButton('close', t('fmClear'), () => { input.value = ''; typed(); input.focus(); }); clear.classList.add('fx-q-x');
+  const bar = h('label', { class: 'fx-field' }, icon('search'), input, clear);
   const showClear = () => { clear.hidden = !input.value; };
   const typed = () => { s.f.text = input.value; words = markWords(s.f.text); showClear(); void ask(true); };
   input.addEventListener('input', debounce(typed, 70));
@@ -45,7 +45,7 @@ export function findPage(scope: string, stamp: string, host: PageHost): Page {
   const remember = () => { if (s.f.text.trim() && s.rows.length) keepPast(keepSearch(past(), s.f.text)); };
 
   // ---- the chips
-  const chips = h('div', { class: 'fp-chips', role: 'toolbar', 'aria-label': t('filters') });
+  const chips = h('div', { class: 'fx-chips', role: 'toolbar', 'aria-label': t('filters') });
   const chip = (id: string, label: string, on: boolean, ic: string | null, open: (ev: Event) => void) => h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'data-f': id, 'aria-haspopup': 'dialog', onclick: open }, ic ? icon(ic) : null, h('span', null, label), icon('chevronDown'));
   const set = (part: Partial<Find>) => { Object.assign(s.f, part); drawChips(); void ask(true); };
   const drawChips = () => {
@@ -60,11 +60,11 @@ export function findPage(scope: string, stamp: string, host: PageHost): Page {
   };
 
   // ---- the line over the rows: how many there are in truth, and how they were found
-  const line = h('p', { class: 'fp-line', role: 'status' });
+  const line = h('p', { class: 'fx-line', role: 'status' });
   const drawLine = () => {
     const none = noQuestion(s.f); line.hidden = none || (!s.rows.length && !s.building);
     line.replaceChildren(...(none ? [] : [s.rows.length ? h('b', null, about(s.sure, countItems(s.total).replace(String(s.total), nDigits(s.total)))) : null, s.rows.length && s.bytes ? h('span', null, formatBytes(s.bytes)) : null, s.total > s.rows.length && s.rows.length >= MOST ? h('span', null, t('fpFirstOnly', { n: nDigits(s.rows.length) })) : null,
-      s.busy && s.by === 'walk' ? h('span', { class: 'fp-busy' }, h('i', { class: 'spinner tiny' }), t('fpLooking')) : null, s.building ? h('span', null, t('fpBuilding')) : null].filter((x): x is HTMLElement => !!x)));
+      s.busy && s.by === 'walk' ? h('span', { class: 'fx-busy' }, h('i', { class: 'spinner tiny' }), t('fpLooking')) : null, s.building ? h('span', null, t('fpBuilding')) : null].filter((x): x is HTMLElement => !!x)));
   };
 
   // ---- the answers
@@ -122,18 +122,18 @@ export function findPage(scope: string, stamp: string, host: PageHost): Page {
 
   // ---- before anything is asked: what was looked for lately, and the kinds to look through
   const start = (): HTMLElement => {
-    const l = past(); const kinds = h('div', { class: 'fp-kinds' }, ...FIND_KINDS.map((k) => h('button', { type: 'button', class: `fp-kind k-${k}`, onclick: () => set({ kind: k }) }, h('span', { class: 'fp-ic' }, icon(KIND_ICON(k))), h('span', null, w(KIND_WORD[k])))));
+    const l = past(); const kinds = h('div', { class: 'fx-kinds' }, ...FIND_KINDS.map((k) => h('button', { type: 'button', class: `fx-kind k-${k}`, onclick: () => set({ kind: k }) }, h('span', { class: 'fx-ic' }, icon(KIND_ICON(k))), h('span', null, w(KIND_WORD[k])))));
     const again = (q: string) => { input.value = q; typed(); };
-    return h('div', { class: 'fp-start' },
-      ...(l.length ? [h('div', { class: 'fp-h' }, h('h3', null, t('fpLately')), h('button', { type: 'button', class: 'btn text small', onclick: () => { keepPast([]); host.redraw(); } }, t('fpClearAll'))),
-        h('div', { class: 'fp-past' }, ...l.map((q) => h('div', { class: 'fp-row' }, h('button', { type: 'button', class: 'fp-row-main', onclick: () => again(q) }, icon('history'), h('bdi', { dir: 'auto' }, q)), iconButton('close', `${t('delete')} \u2068${q}\u2069`, () => { keepPast(past().filter((x) => x !== q)); host.redraw(); }))))] : []),
-      h('div', { class: 'fp-h' }, h('h3', null, t('fpByKind'))), kinds);
+    return h('div', { class: 'fx-start' },
+      ...(l.length ? [h('div', { class: 'fx-h' }, h('h3', null, t('fpLately')), h('button', { type: 'button', class: 'btn text small', onclick: () => { keepPast([]); host.redraw(); } }, t('fpClearAll'))),
+        h('div', { class: 'fx-past' }, ...l.map((q) => h('div', { class: 'fx-row' }, h('button', { type: 'button', class: 'fx-row-main', onclick: () => again(q) }, icon('history'), h('bdi', { dir: 'auto' }, q)), iconButton('close', `${t('delete')} \u2068${q}\u2069`, () => { keepPast(past().filter((x) => x !== q)); host.redraw(); }))))] : []),
+      h('div', { class: 'fx-h' }, h('h3', null, t('fpByKind'))), kinds);
   };
   const empty = (): HTMLElement => {
     if (noQuestion(s.f)) return start();
     if (s.failed) return sayBox('alert', t('filesShowFailed'), s.failed, act('refresh', t('tryAgain'), () => void ask(true)));
     if (s.choose) return sayBox('folderPlus', t('fsChooseTitle'), t('fsChooseHint'), act('plus', t('fsChooseBtn'), () => host.everywhere?.(), 'primary'));
-    if (s.busy) return h('div', { class: 'fp-say', role: 'status' }, h('div', { class: 'spinner small' }), h('b', null, t('fpLooking')));
+    if (s.busy) return h('div', { class: 'fx-say', role: 'status' }, h('div', { class: 'spinner small' }), h('b', null, t('fpLooking')));
     const narrow = !!s.f.under, filt = filtersOn(s.f) > 0; const q = s.f.text.trim();
     return sayBox('search', q ? t('fsNoResults', { q: `\u2068${q}\u2069` }) : t('filesNothingMatches'), '', narrow ? act('storage', host.plug() ? t('fpLookEverywhere') : wide(), () => set({ under: '' })) : null, filt ? act('close', t('fpNoFilters'), () => set({ kind: 'any', size: 'any', date: 'any' })) : null);
   };
@@ -145,7 +145,7 @@ export function findPage(scope: string, stamp: string, host: PageHost): Page {
     return h('bdi', { class: 'files-name mid', dir: np.dir, title: e.name }, h('span', { class: 'mid-head' }, ...head), h('span', { class: 'mid-tail' }, ...tail));
   };
   drawChips(); showClear(); drawLine();
-  const el = h('div', { class: 'fp-find' }, chips, line);
+  const el = h('div', { class: 'fx-find' }, chips, line);
   if (!kept) requestAnimationFrame(() => { if (!dead) input.focus(); });
   // (A result opened — or the page left —: the words were worth keeping.)
   const onOpen = (ev: Event) => { if ((ev.target as Element).closest?.('.files-row')) remember(); }; host.root.addEventListener('click', onOpen, true);

@@ -116,9 +116,9 @@ let fails = 0; const ok = (what, cond, x) => { console.log((cond ? 'ok   ' : 'FA
   ok('recent files in day sections', (await p.$$eval('.files-section', (e) => e.map((x) => x.textContent)))[0] === 'Today' && (await p.$$('.files-section')).length === 2 && (await p.textContent('.files-sub')).includes('2 files'));
   await p.screenshot({ path: '/tmp/claude-0/-home-claude/31db5f1c-a6c2-54e2-a5c4-2730cae2d727/scratchpad/files-recent.png' });
   // the storage page and the doubles (their own walk here: this phone has no index), a folder of it opened; more: tests/filesrework.cjs
-  await p.click('.topbar-actions [data-icon="more"]'); await p.click('.sheet .dest-row:has-text("Storage")'); await p.waitForSelector('.fp-storage .fp-in'); await p.waitForTimeout(200);
-  ok('the storage page reports by kind', (await p.textContent('.fp-storage')).includes('Video'), await p.textContent('.fp-storage'));
-  await p.click('.fp-storage .fp-in:has-text("Movies")'); await p.waitForTimeout(600); ok('a folder from the report is opened', (await p.textContent('.files-crumbs')).toLowerCase().includes('movies'), await p.textContent('.files-crumbs'));
+  await p.click('.topbar-actions [data-icon="more"]'); await p.click('.sheet .dest-row:has-text("Storage")'); await p.waitForSelector('.fx-storage .fx-in'); await p.waitForTimeout(200);
+  ok('the storage page reports by kind', (await p.textContent('.fx-storage')).includes('Video'), await p.textContent('.fx-storage'));
+  await p.click('.fx-storage .fx-in:has-text("Movies")'); await p.waitForTimeout(600); ok('a folder from the report is opened', (await p.textContent('.files-crumbs')).toLowerCase().includes('movies'), await p.textContent('.files-crumbs'));
   // the network: the connection in the drawer; its new host key asked about once; a remote file copied into the phone as a download job
   await p.click('.sheet-head button[aria-label="Close"]').catch(() => {});
   await p.click('.topbar button[aria-label="Storages, bookmarks and collections"]'); await p.waitForSelector('.files-drawer'); ok('the network connection is in the drawer', !!(await p.$('.files-drawer .files-drawer-row:has-text("NAS")')));

@@ -129,8 +129,8 @@ async function suite(browser, port, z, lang, pc) {
   await p.click('.files-view .files-clipbar .icon-btn[data-icon="close"]'); await p.waitForTimeout(200);
   // two names taken, «apply to all» + skip: asked once, nothing replaced
   await goTo(K); await pick('notes.txt', 'undated.bin'); await sel('copy'); await goTo(`${K}/Sub`); await p.evaluate(() => { window.__calls.length = 0; });
-  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet.fp-clash .fp-answer', { timeout: 5000 }); ok(L('the names taken are told before anything is copied, all in one question'), (await p.$$('.fp-clash-row')).length === 2 && !(await calls()).some((c) => c.startsWith('copy:')), await calls());
-  await p.locator('.fp-answer').last().click(); await settle();
+  await p.click('.files-view .files-clip-paste'); await p.waitForSelector('.sheet.fx-clash .fx-answer', { timeout: 5000 }); ok(L('the names taken are told before anything is copied, all in one question'), /[2٢]/.test(await p.textContent('.fx-clash .fx-line')) && !(await calls()).some((c) => c.startsWith('copy:')), await calls());
+  await p.locator('.fx-answer').last().click(); await settle();
   ok(L('skip, for all: asked once, nothing replaced'), !(await calls()).some((c) => c.startsWith('answer:')) && (await calls()).some((c) => c.startsWith('copy:')) && !(await has(`${K}/Sub/undated (2).bin`)) && !(await p.$('.sheet')), await calls());
   await p.click('.files-view .files-clipbar .icon-btn[data-icon="close"]'); await p.waitForTimeout(200);
   // Cancel mid-way: what was done stays, the rest is not done

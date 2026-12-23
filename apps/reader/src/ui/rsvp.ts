@@ -31,11 +31,14 @@ export function speedReader(host: HTMLElement, units: string[], opts: { start?: 
     h('div', { class: 'rsvp-top' }, iconButton('close', t('close'), () => close()), h('span', { class: 'spacer' }), pos),
     h('div', { class: 'rsvp-stage' }, h('div', { class: 'rsvp-guide' }), word),
     bar,
-    h('div', { class: 'rsvp-controls' }, iconButton('chevronLeft', t('previousPage'), () => { step(-10); }), playBtn, iconButton('chevronRight', t('nextPage'), () => { step(10); }), speed, speedLabel));
+    h('div', { class: 'rsvp-controls' }, iconButton('chevronLeft', t('back'), () => { step(-10); }), playBtn, iconButton('chevronRight', t('forward'), () => { step(10); }), speed, speedLabel));
   const show = () => {
     const u = units[i] ?? '';
     // The letter to rest the eye on: a little left of the middle (reading direction aside, the middle is safest).
-    const chars = [...u]; const orp = Math.max(0, Math.min(chars.length - 1, Math.round(chars.length * 0.35)));
+    // (A letter with its marks — harakat, accents — is one.)
+    const chars = u.match(/\P{M}\p{M}*/gu) ?? [...u]; const orp = Math.max(0, Math.min(chars.length - 1, Math.round(chars.length * 0.35)));
+    // (Letters that join, Arabic's, are kept in one line of text: set as boxes side by side they would come apart.)
+    word.classList.toggle('joined', /\p{Script=Arabic}/u.test(u));
     word.replaceChildren(h('span', null, chars.slice(0, orp).join('')), h('b', null, chars[orp] ?? ''), h('span', null, chars.slice(orp + 1).join('')));
     pos.textContent = `${localDigits(String(i + 1))} / ${localDigits(String(units.length))}`;
     (bar.firstChild as HTMLElement).style.width = `${(100 * (i + 1)) / Math.max(1, units.length)}%`;
@@ -47,7 +50,7 @@ export function speedReader(host: HTMLElement, units: string[], opts: { start?: 
   const pause = () => { playing = false; window.clearTimeout(timer); playBtn.replaceChildren(icon('play')); playBtn.setAttribute('aria-label', t('play')); };
   const step = (n: number) => { pause(); i = Math.max(0, Math.min(units.length - 1, i + n)); show(); };
   speed.addEventListener('input', () => { wpm = Number(speed.value); localStorage.setItem(KEY, String(wpm)); show(); });
-  const onKey = (e: KeyboardEvent) => { if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); } else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  const onKey = (e: KeyboardEvent) => { if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') step((e.key === 'ArrowRight') === (document.documentElement.dir !== 'rtl') ? 1 : -1); else if (e.key === 'Escape') { e.preventDefault(); close(); } };
   const close = () => { pause(); window.removeEventListener('keydown', onKey); el.remove(); opts.onClose?.(i); };
   window.addEventListener('keydown', onKey);
   el.querySelector('.rsvp-stage')!.addEventListener('click', () => (playing ? pause() : play()));

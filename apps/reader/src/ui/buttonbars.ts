@@ -2,7 +2,7 @@
 // buttons at its start, the title, the buttons at its end —, the toolbar (a flowing book's floating toolbar, a PDF's
 // page bar), and the list «More» shows. What a bar cannot hold at the width it has goes to «More» (measured, from
 // the bar's end), not cut or wrapped; it comes back when there is room again.
-import { h, icon, iconButton } from './dom';
+import { h, icon, iconButton, type IconName } from './dom';
 import { t } from '../i18n';
 import type { Strings } from '../i18n/en';
 import { getSettings } from '../settings';
@@ -12,7 +12,7 @@ import { normalizeButtons, PDF_ACTIONS } from '../readbuttonlists';
 /** What an action does in the open book; its name and icon when they change (read aloud / stop…), and whether it
  *  can be done here at all (a PDF with no ink has nothing to export with it). `bar`: its own control on the toolbar
  *  (a PDF's «go to page» field). */
-export interface ActionRun { run: () => void; label?: () => string; icon?: () => string; available?: () => boolean; bar?: () => HTMLElement }
+export interface ActionRun { run: () => void; label?: () => string; icon?: () => IconName; available?: () => boolean; bar?: () => HTMLElement }
 
 export interface BarsHost {
   kind: 'flow' | 'pdf';
@@ -39,7 +39,7 @@ export interface BarsHost {
 
 const infoOf = (kind: 'flow' | 'pdf', id: string) => (kind === 'pdf' ? PDF_ACTIONS : FLOW_ACTIONS).find((a) => a.id === id);
 export const actionLabel = (kind: 'flow' | 'pdf', id: string): string => { const a = infoOf(kind, id); return a ? t(a.label as keyof Strings) : id; };
-export const actionIcon = (kind: 'flow' | 'pdf', id: string): string => infoOf(kind, id)?.icon ?? 'more';
+export const actionIcon = (kind: 'flow' | 'pdf', id: string): IconName => infoOf(kind, id)?.icon ?? 'more';
 
 export interface Bars { render(): void; moreIds(): string[]; overflowed(): string[]; dispose(): void }
 
@@ -92,6 +92,7 @@ export function mountBars(host: BarsHost): Bars {
    *  start's) — measured as laid out now. A computer's toolbar first drops the buttons' names. */
   function fit(barEls: HTMLElement[], startEls: HTMLElement[], endEls: HTMLElement[]): void {
     toolbar.classList.remove('tb-compact');
+    root.classList.add('measuring');   // (what a finger may touch around a button is no part of the room it needs)
     // (The room the top bar's own buttons take at its start and its end — a computer's toolbar sits between them.)
     const room = () => { const w = (els: Element[]) => els.reduce((n, e) => n + (e as HTMLElement).offsetWidth + 4, 0); const kids = [...topbar.children]; const ti = kids.indexOf(title); root.style.setProperty('--ts-w', `${w(kids.slice(1, ti))}px`); root.style.setProperty('--te-w', `${Math.max(56, w(kids.slice(ti + 1)) + 4)}px`); };
     room();
@@ -111,6 +112,7 @@ export function mountBars(host: BarsHost): Bars {
     for (let i = 0; i < 60 && overflows(topbar); i++) if (!drop(endEls, topOver) && !drop(startEls, topOver)) break;
     markFirst();
     if (topOver.length) room();
+    root.classList.remove('measuring');
     over = [...topOver, ...barOver];
     root.dataset.overflow = String(over.length);
   }
@@ -134,7 +136,7 @@ export function mountBars(host: BarsHost): Bars {
 
 /** «More»'s list drawn from the placed buttons, with «Customise buttons» last, always. */
 export function moreList(kind: 'flow' | 'pdf', ids: string[], actions: Record<string, ActionRun>, close: () => void, customise: () => void): HTMLElement {
-  const item = (id: string, name: string, label: string, fn: () => void) => h('li', null, h('button', { type: 'button', dataset: { action: id }, onclick: () => { close(); fn(); } }, icon(name), label));
+  const item = (id: string, name: IconName, label: string, fn: () => void) => h('li', null, h('button', { type: 'button', dataset: { action: id }, onclick: () => { close(); fn(); } }, icon(name), label));
   return h('ul', { class: 'plain-list more-list' },
     ...ids.map((id) => item(id, actions[id]?.icon?.() ?? actionIcon(kind, id), actions[id]?.label?.() ?? actionLabel(kind, id), () => actions[id]?.run())),
     h('li', { class: 'more-fixed' }, h('button', { type: 'button', dataset: { action: 'customise' }, onclick: () => { close(); customise(); } }, icon('settings'), t('customiseButtons'))));

@@ -18,7 +18,7 @@ html.pc .nt-rows .alerts-bell { min-height: 40px; padding-inline: 14px; border-r
 .settings-view .ck-when { margin: 8px 0 12px; }
 /* ---- the list of notices */
 html.pc .sheet.nl-sheet.as-menu { width: 420px; max-width: calc(100vw - 32px); max-height: min(680px, calc(100vh - 32px)); border-radius: 18px; }
-html.pc .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 10px 0 18px; } html.pc[dir='rtl'] .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 18px 0 10px; } html.pc .sheet.nl-sheet.as-menu .sheet-head h3 { font-size: 17px; color: var(--md-on-surface); } html.pc .sheet.nl-sheet.as-menu .sheet-head .icon-btn:first-of-type { display: inline-flex; width: 40px; height: 40px; } html.pc .sheet.nl-sheet.as-menu .sheet-body { padding: 0 12px 12px; }
+html.pc .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 10px 0 18px; } html.pc[dir='rtl'] .sheet.nl-sheet.as-menu .sheet-head { padding: 12px 18px 0 10px; } html.pc .sheet.nl-sheet.as-menu .sheet-head h3 { max-width: none; font-size: 17px; color: var(--md-on-surface); } html.pc .sheet.nl-sheet.as-menu .sheet-head .icon-btn:first-of-type { display: inline-flex; width: 40px; height: 40px; } html.pc .sheet.nl-sheet.as-menu .sheet-body { padding: 0 12px 12px; }
 .nl-sheet .sheet-head > h3 { flex: 1; min-width: 0; }
 .nl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; } html.pc .nl-head { min-height: 40px; padding-inline: 6px; } .nl-head > h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface-variant); } .nl-list + .nl-head { margin-top: 10px; }
 .nl-head > .btn { min-height: 48px; margin-inline-end: -8px; } html.pc .nl-head > .btn { min-height: 36px; }

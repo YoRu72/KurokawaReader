@@ -307,6 +307,9 @@ html.pc .kt-player.pcx .pcx-seg4 { display: grid; grid-template-columns: repeat(
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button { display: flex; align-items: center; justify-content: center; min-height: 30px; padding: 4px; border-radius: 6px; text-align: center; font: 500 11.5px/1.15 var(--font-ui); color: rgb(255 255 255 / .6); overflow-wrap: anywhere; }
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button:hover { color: #fff; }
 html.pc .kt-player.pcx .pcx-pop .pcx-seg4 button[aria-pressed='true'] { background: rgb(255 255 255 / .14); color: #fff; }
+html.pc .kt-player.pcx .pcx-seg4.pcx-seg2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.pc .kt-player.pcx .pcx-am-silence { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / .06); }
+html.pc .kt-player.pcx .pcx-am-silence .pcx-pop-note { margin: 0; padding: 0 12px; }
 html.pc .kt-player.pcx .pcx-select { min-width: 130px; max-width: 55%; padding: 4px 8px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .1); background: #2a2b30; color: #fff; font: 500 12px var(--font-ui); }
 html.pc .kt-player.pcx .pcx-eq { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; padding: 0 8px; }
 html.pc .kt-player.pcx .pcx-eq-band { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }

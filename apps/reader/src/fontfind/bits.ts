@@ -1,6 +1,6 @@
 // What the parts of the font sheet share: the words for what a font is, the line its sample is written in (from the
 // book being read, drawn on the device), putting a font in force for this book or for all, small buttons and states.
-import { h, icon } from '../ui/dom';
+import { h, icon, type IconName } from '../ui/dom';
 import { t, localDigits, getLang, formatBytes } from '../i18n';
 import { DEFAULTS, getSettings, updateForAll, updateForBook, bookScoped, setBookScoped, activeBookId, type VisualSettings } from '../settings';
 import type { CustomFont, FontScript } from '../fonts';
@@ -79,7 +79,7 @@ export const tellComing = (row: HTMLElement, word: string): void => { const at =
 export const coming = (word: string): HTMLElement => h('span', { class: 'ff-coming', role: 'status' }, ring(), h('span', { class: 'ff-coming-word' }, word));
 
 /* ---------- buttons and states ---------- */
-export const btn = (ic: string | null, label: string, act: string, run: (e: Event) => void, cls = ''): HTMLButtonElement => h('button', { type: 'button', class: `btn small ${cls}`.trim(), 'data-act': act, onclick: run }, ic ? icon(ic) : null, label) as HTMLButtonElement;
+export const btn = (ic: IconName | null, label: string, act: string, run: (e: Event) => void, cls = ''): HTMLButtonElement => h('button', { type: 'button', class: `btn small ${cls}`.trim(), 'data-act': act, onclick: run }, ic ? icon(ic) : null, label) as HTMLButtonElement;
 export const ring = (): HTMLElement => h('span', { class: 'ff-ring', 'aria-hidden': 'true' });
-export const empty = (ic: string, title: string, line: string, ...acts: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'ff-empty' }, icon(ic), h('b', null, title), line ? h('p', null, line) : null, acts.length ? h('div', { class: 'ff-acts' }, ...acts) : null);
+export const empty = (ic: IconName, title: string, line: string, ...acts: (HTMLElement | null)[]): HTMLElement => h('div', { class: 'ff-empty' }, icon(ic), h('b', null, title), line ? h('p', null, line) : null, acts.length ? h('div', { class: 'ff-acts' }, ...acts) : null);
 export const site = (host: string): HTMLElement => h('a', { class: 'btn small', href: `https://${host}/`, target: '_blank', rel: 'noopener', 'data-act': 'ff-site' }, icon('external'), t('ffOpenSite'));

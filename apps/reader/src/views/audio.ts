@@ -1,8 +1,8 @@
 // Audiobook player: cover, chapters (from the file's tags, or one per file when
 // several are opened together), position remembered per book, speed, skip,
 // sleep timer, and lock-screen / headset controls through the Media Session API.
-import { h, icon, iconButton, toast, clear, pickSheet } from '../ui/dom';
-import { t, localDigits } from '../i18n';
+import { h, icon, iconButton, toast, clear, pickSheet, type IconName } from '../ui/dom';
+import { t, localDigits, countMinutes } from '../i18n';
 import { db, stampAfter, type Book } from '../db';
 import { navigate, back } from '../router';
 import { coverUrl } from '../library';
@@ -63,21 +63,22 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
   const playBtn = h('button', { class: 'audio-play', type: 'button', 'aria-label': t('play') }, icon('play'));
   const rateBtn = h('button', { class: 'btn small', type: 'button' });
   const sleepBtn = h('button', { class: 'btn small', type: 'button' }, icon('clock'), t('sleepTimer'));
-  const topbar = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), h('div', { class: 'title', dir: 'auto' }, t('audiobooks')), iconButton('toc', t('contents'), () => chaptersSheet()));
+  const listBtn = iconButton('toc', t('contents'), () => chaptersSheet()); listBtn.classList.add('top-end-first');   // (On a computer the title takes only its own width.)
+  const topbar = h('header', { class: 'topbar' }, iconButton('back', t('back'), () => back('/')), h('div', { class: 'title', dir: 'auto' }, t('audiobooks')), listBtn);
   root.append(topbar, h('div', { class: 'audio-main' },
     cover, titleEl, authorEl, chapterEl,
     h('div', { class: 'audio-seek-row' }, seek, h('div', { class: 'audio-times' }, cur, dur)),
     h('div', { class: 'audio-controls' },
-      iconButton('chevronLeft', t('prevChapter'), () => jumpChapter(-1)),
-      h('button', { class: 'audio-skip', type: 'button', 'aria-label': '−15', onclick: () => { audio.currentTime = Math.max(0, audio.currentTime - 15); } }, '−15'),
+      iconButton('chevronLeft', t('audioPrev'), () => jumpChapter(-1)),
+      h('button', { class: 'audio-skip', dir: 'ltr', type: 'button', 'aria-label': '−15', onclick: () => { audio.currentTime = Math.max(0, audio.currentTime - 15); } }, '−15'),
       playBtn,
-      h('button', { class: 'audio-skip', type: 'button', 'aria-label': '+30', onclick: () => { audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + 30); } }, '+30'),
-      iconButton('chevronRight', t('nextChapter'), () => jumpChapter(1))),
+      h('button', { class: 'audio-skip', dir: 'ltr', type: 'button', 'aria-label': '+30', onclick: () => { audio.currentTime = Math.min(audio.duration || Infinity, audio.currentTime + 30); } }, '+30'),
+      iconButton('chevronRight', t('audioNext'), () => jumpChapter(1))),
     h('div', { class: 'audio-extra' }, rateBtn, sleepBtn)));
 
   const track = () => tracks[ti];
   const chapterAt = (tm: number) => { const ch = track().chapters; let k = -1; for (let i = 0; i < ch.length; i++) if (ch[i].start <= tm + 0.5) k = i; return k; };
-  const paintRate = () => { rateBtn.textContent = `${localDigits(audio.playbackRate.toFixed(2).replace(/0$/, ''))}×`; };
+  const paintRate = () => { rateBtn.textContent = `${localDigits(String(Number(audio.playbackRate.toFixed(2))))}×`; };
   rateBtn.addEventListener('click', () => pickSheet(t('speechRate'), ['0.75', '0.9', '1', '1.1', '1.25', '1.5', '1.75', '2', '2.5', '3'].map((v): [string, string] => [v, `${localDigits(v)}×`]), String(audio.playbackRate), (v) => { audio.playbackRate = Number(v); paintRate(); save(); }, t('close')));
   const load = (i: number, at = 0, autoplay = false) => {
     ti = i; const tr = track();
@@ -96,7 +97,7 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
     cur.textContent = fmt(audio.currentTime);
     const k = chapterAt(audio.currentTime);
     chapterEl.textContent = k >= 0 ? tr.chapters[k].title : tracks.length > 1 ? `${localDigits(ti + 1)} / ${localDigits(tracks.length)}` : '';
-    playBtn.replaceChildren(icon(audio.paused ? 'play' : 'pause'));
+    playBtn.replaceChildren(icon(audio.paused ? 'play' : 'pause')); playBtn.setAttribute('aria-label', t(audio.paused ? 'play' : 'pause'));
   };
   let lastSave = 0;
   const save = () => {
@@ -120,17 +121,17 @@ export async function mountAudio(root: HTMLElement, books: Book[], onDispose: (f
     const nt = ti + dir; if (nt >= 0 && nt < tracks.length) load(nt, 0, !audio.paused);
   };
   function chaptersSheet() {
-    const items: [string, string, string?][] = [];
+    const items: [string, string, IconName?][] = [];
     tracks.forEach((tr, i) => { if (tr.chapters.length) tr.chapters.forEach((c, k) => items.push([`${i}:${k}`, `${c.title} · ${fmt(c.start)}`])); else items.push([`${i}:-1`, tr.book.title]); });
     const k = chapterAt(audio.currentTime);
     pickSheet(t('contents'), items, `${ti}:${k}`, (v) => { const [i, c] = v.split(':').map(Number); const go = () => { if (c >= 0) audio.currentTime = tracks[i].chapters[c].start; void audio.play(); }; if (i !== ti) { load(i, c >= 0 ? tracks[i].chapters[c].start : 0, true); } else go(); }, t('close'));
   }
   // Sleep timer: minutes, or the end of the current chapter.
-  let sleepT = 0; let sleepAtChapterEnd = false;
-  sleepBtn.addEventListener('click', () => pickSheet(t('sleepTimer'), [['0', t('goalOff')], ['10', t('minutes', { n: 10 })], ['15', t('minutes', { n: 15 })], ['30', t('minutes', { n: 30 })], ['45', t('minutes', { n: 45 })], ['60', t('minutes', { n: 60 })], ['ch', t('sleepEndOfChapter')]], sleepAtChapterEnd ? 'ch' : sleepT ? 'set' : '0', (v) => {
+  let sleepT = 0; let sleepMin = '0'; let sleepAtChapterEnd = false;
+  sleepBtn.addEventListener('click', () => pickSheet(t('sleepTimer'), [['0', t('goalOff')], ['10', t('minutes', { n: 10 })], ['15', t('minutes', { n: 15 })], ['30', t('minutes', { n: 30 })], ['45', t('minutes', { n: 45 })], ['60', t('minutes', { n: 60 })], ['ch', t('sleepEndOfChapter')]], sleepAtChapterEnd ? 'ch' : sleepT ? sleepMin : '0', (v) => {
     window.clearTimeout(sleepT); sleepT = 0; sleepAtChapterEnd = false;
     if (v === 'ch') { sleepAtChapterEnd = true; toast(t('sleepEndOfChapter')); }
-    else if (v !== '0') { sleepT = window.setTimeout(() => { audio.pause(); sleepT = 0; toast(t('sleepTimerDone')); }, Number(v) * 60_000); toast(t('sleepTimerSet', { n: Number(v) })); }
+    else if (v !== '0') { sleepMin = v; sleepT = window.setTimeout(() => { audio.pause(); sleepT = 0; toast(t('sleepTimerDone')); }, Number(v) * 60_000); toast(t('sleepTimerSet', { n: countMinutes(Number(v)) })); }
   }, t('close')));
   let lastChapter = -1;
   audio.addEventListener('timeupdate', () => {

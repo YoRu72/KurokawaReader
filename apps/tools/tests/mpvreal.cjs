@@ -418,6 +418,20 @@ function assFontsSection(file, name) {
     note(`real ASS at 15:33: ours vs mpv's defaults differ in ${(L.pngDiff(rr.f, rd.f).frac * 100).toFixed(2)} % of pixels (0: the file's own font drawn either way)`);
     evid('user-ass-1532.png', rr.f); evid('user-ass-1532-defaults.png', rd.f);
   }
+  // «Skip silences» on a stream (silence.ts over mpv's own level, audioPreset.ts LEVEL): a tone, quiet from 4 to 11 s, a
+  // sound preset on at the same time; faster while it is quiet, back once the tone is; the level read all along with the
+  // filters rebuilt, seeks and pauses under it (one name of the filter's metadata read this way ends mpv 0.37: a crash).
+  { ls['kt.player'] = JSON.stringify({ skipSilence: true, silenceWay: 'fast', silenceSpeed: 2.5, silenceDb: -30, silenceMin: 1.5 }); const S = await load('player/silence.ts'); delete ls['kt.player'];
+    const ms = await L.startMpv(BIN, ['--keep-open=yes']); const pl = await L.mpvPlug(ms, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl } }; let died = ''; ms.proc.on('exit', (c, sig) => { died = `${c} ${sig}`; });
+    const v = M.mpvVideo("av://lavfi:sine=f=440:r=48000:d=30,volume='if(between(t,4,11),0.0005,3)':eval=frame", { start: 0, speed: 1, extra: {} }); await once(v, 'loadeddata', 10000).catch(() => undefined);
+    const rates = []; v.addEventListener('ratechange', () => { if (rates.at(-1)?.[1] !== v.playbackRate) rates.push([Math.round(v.currentTime * 100) / 100, v.playbackRate]); }); let none = 0; const root = { dataset: {} };
+    const before = ms.logs.length; const p = S.playSilences({ root, video: v, get: (n) => v._mpv.get(n), speed: () => 1, held: () => false, scrubbing: () => false, track: () => 0, level: (on) => v._mpv.set('af', AP.mpvAudio({ preset: 'night', volume: 1, normalize: true, level: on }).af), marks() {}, jump() {}, none: () => { none++; } });
+    for (let i = 0; i < 160 && !died && v.currentTime < 13; i++) await sleep(100);
+    const [up, back] = rates; ok(`skip silences by mpv's level: 2.5× once 1.5 s were quiet (at ${up?.[0]} s), 1× again when the sound is back (at ${back?.[0]} s, back at 11)`, !died && none === 0 && rates.length === 2 && up[1] === 2.5 && up[0] > 5 && up[0] < 7 && back[1] === 1 && back[0] > 9.8 && back[0] < 12 && (await ms.get('speed')) === 1, [died, none, rates]);
+    ok(`…${p.saved().toFixed(1)} s saved; the filters built without a word against them`, p.saved() > 1.5 && p.saved() < 4 && !ms.logs.slice(before).some((l) => /^(error|fatal)/.test(l)), [p.saved(), ms.logs.slice(before)]);
+    for (let i = 0; i < 60 && !died; i++) { const k = i % 6; if (k === 0) v._mpv.set('af', AP.mpvAudio({ preset: 'normal', volume: 1, level: true }).af); else if (k === 1) v.currentTime = Math.random() * 25; else if (k === 2) v.pause(); else if (k === 3) void v.play(); else if (k === 4) v._mpv.set('af', AP.mpvAudio({ preset: 'night', volume: 1, level: true }).af); else v._mpv.set('af', ''); void v._mpv.get(AP.LEVEL_PROP); await sleep(50); }
+    p.stop(); await sleep(200); ok('…filters rebuilt, seeks and pauses under the reading: mpv still runs, at 1×', !died && (await ms.get('speed')) === 1, died);
+    v._mpv.close(); if (!died) await ms.quit(); globalThis.Capacitor = { Plugins: { KurokawaTools: plug } }; }
   const REAL = process.env.KR_REAL_VIDEO; if (REAL && fs.existsSync(REAL)) {
     const mm = await L.startMpv(BIN, BASE); const pl3 = await L.mpvPlug(mm, O.MPV_OPEN_OPTIONS); globalThis.Capacitor = { Plugins: { KurokawaTools: pl3 } };
     const v3 = M.mpvVideo(REAL, { slang: E.mpvLangs(['ar', 'en']), extra: E.mpvExtra(P.DEFAULT_PREFS), before: async () => SE.fontOpenOptions(UTHMAN, fontsDir) }); await once(v3, 'loadeddata', 15000).catch(() => undefined); await sleep(800);

@@ -21,7 +21,7 @@ import { episodePic } from '../ui/discover';
 import { gather } from '../ui/gather';
 import type { Anime, AlEntry } from '../anilist';
 import { fmtUntil, titleOf, itemOf, fmtFormat, statusName, tickCountdowns, malOn } from './anime';
-import { buildQuery, searchAll, rank, bluRayFirstOn, releaseTags, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
+import { buildQuery, searchAll, rank, bluRayFirstOn, releaseTags, markPicks, providers, servesStreams, syncBuiltins, magnetOf, type TorrentResult, type ProviderEntry } from '../anime/providers';
 import { parseFilename, matchesEpisode } from '../anime/anitomy';
 import { ruleOf, saveRule, dropRule, downloadRange, fillersOf, checkRules, startAuto, type AutoRule } from '../anime/auto';
 import type { Task } from '../engine/types';
@@ -56,7 +56,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
   const ctl = new AbortController();
   let a: Anime | null = null; let rcp: HTMLElement | undefined; let trk: HTMLElement | null | undefined; let skProg = 0; let gone = false; let range = -1; let fillers = new Set<number>(); let streams = 0; let art = new Map<number, al.EpisodeArt>();
   // (What the page says beyond the catalogue — views/animeInfo.ts —: the kept record at once, the newer one when it comes.)
-  let info: INF.Info | null = null; const spcOpen = { on: false }; INF.infoCss(); PIC.picturesCss(); TH.titleCss();
+  let info: INF.Info | null = null; const spcOpen = { on: false }; INF.infoCss(); PIC.picturesCss(); TH.titleCss(); INF.withTitles(() => soon());
   const setInfo = (i: INF.Info) => { if (gone || info === i) return; info = i; art = al.episodesArt(i.eps); if (a && (i.at || i.eps.size)) soon(); moreShots(); };
   // Its pictures: the cover (the reader's own first), the banner, then those of the show's record and of the film database.
   let tmShots: PIC.Shot[] = []; let tmAsked = false; const picRow = PIC.picturesRow(() => (a ? titleOf(a) : ''));
@@ -250,7 +250,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const epTitle = name ? t('epTitleN', { n: localDigits(n, 'prose'), title: name }) : t('episodeN', { n });
     const st = ie?.state ?? 'none';
     const pic = h('span', { class: 'ep-pic none' }, h('b', { class: 'ep-pic-n' }, localDigits(n, 'prose')), h('span', { class: 'ep-tick', 'aria-hidden': 'true' }, icon('check')));
-    const url = ar?.image || st0?.thumbnail;
+    const url = INF.picOf(ar, st0?.thumbnail);
     if (url) artInto(pic, `u:${url}`, async () => url);
     else if ((st === 'downloaded' || st === 'ondisk') && ie?.best?.path) { const b = ie.best; artInto(pic, `ep:${b.path}:${b.size}`, () => localFrame(b.path!, b.name)); }
     const runtime = ar?.runtime || a!.duration || 0;
@@ -335,7 +335,7 @@ export function animeEntryView(id: number): HTMLElement & { dispose?: () => void
     const track = e && TH.wide.matches ? h('section', { class: 'card anime-track' }, h('h3', null, t('tracking')), ...trackLines(total)) : null;
     if (trackAt?.isConnected) { if (e) trackAt.replaceChildren(...trackLines(total)); else trackShut?.(); }
     // Synopsis
-    const syn = TH.synopsis(`al:${a.id}`, a.description?.replace(/\r/g, '').replace(/[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim(), a.titleNative && a.titleNative !== titleOf(a) ? [[t('alTitleNative'), a.titleNative]] : []);
+    const syn = TH.synopsis(`al:${a.id}`, INF.aboutOf(a, info)?.replace(/\r/g, '').replace(/[ \t]*\n(?:[ \t]*\n)+/g, '\n\n').trim(), a.titleNative && a.titleNative !== titleOf(a) ? [[t('alTitleNative'), a.titleNative]] : []);
     // Episodes — each row's state from the episode index (anime/epIndex.ts): one source for single downloads,
     // batches (each episode by its own file), the disk and files gone from it.
     const eps: HTMLElement[] = [];
@@ -642,6 +642,8 @@ const relName = (r: string): string => ({ PREQUEL: t('relPrequel'), SEQUEL: t('r
 /** A show's releases from every source, to pick one: to download (`mode` «download»), or to watch now (`stream`:
  *  played while it comes, and remembered — a batch goes on with the next episodes). */
 export async function torrentSheet(a: Anime, episode: number, mode: 'download' | 'stream' = 'download'): Promise<void> {
+  // (A film, or a show of one episode: its releases carry no number, and watching one is watching episode 1.)
+  const single = a.format === 'MOVIE' || a.episodes === 1; const whole = !episode && !single;
   const sh = openSheet(episode ? `${titleOf(a)} · ${t('episodeN', { n: episode })}` : titleOf(a), t('close'));
   // (The add-ons brought up to date behind what is there: a slow catalogue does not hold the search.)
   const busy = h('div', { class: 'stream-skel', 'aria-hidden': 'true' }); sh.body.append(busy);
@@ -676,13 +678,14 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
   const autoNext = h('label', { class: 'switch-row small' }, h('span', { class: 'grow' }, t('watchAutoNext')), h('input', { type: 'checkbox', checked: !!getSettings().animeWatchAuto, onchange: (e: Event) => updateSettings({ animeWatchAuto: (e.target as HTMLInputElement).checked }) }));
   const seg = h('div', { class: 'segmented src-mode', role: 'group', 'aria-label': t('epChoose') });
   const drawMode = () => { autoNext.hidden = mode !== 'stream'; seg.replaceChildren(...([['stream', 'play', t('tvWatch')], ['download', 'download', t('epDlStart')]] as const).map(([m, ic, l]) => h('button', { type: 'button', 'aria-pressed': String(mode === m), dataset: { mode: m }, onclick: () => { if (mode === m) return; mode = m; drawMode(); void askPacks(); redraw(); } }, icon(ic), l))); };
-  const line = sourceLine(h('div', { class: 'grow' }, seg), h('div', { class: 'src-panel src-name' }, nameForm, altTitles), h('div', { class: 'src-panel src-filters' }, status, tools, ...(episode ? [filterOn, autoNext] : [])));
+  // (A whole season is downloaded: no one episode of it to watch from here.)
+  const line = sourceLine(h('div', { class: 'grow' }, whole ? h('b', null, t('epChoose')) : seg), h('div', { class: 'src-panel src-name' }, nameForm, altTitles), h('div', { class: 'src-panel src-filters' }, status, tools, ...(episode && !single ? [filterOn] : []), ...(episode ? [autoNext] : [])));
   sh.body.append(...line.els, list);
   let all: TorrentResult[] = [];
   const row = (r: TorrentResult) => {
     const p = parseFilename(r.title); const group = p.group ?? r.group; // (Said below only where the name above does not hold it.)
     const bits = [r.resolution ?? p.resolution ?? '', r.size ? formatBytes(r.size) : '', `\u2066↑${localDigits(r.seeders)}\u2069`, r.type === 'best' ? t('animeBest') : r.type === 'batch' || p.batch ? t('animeBatch') : '', group && !r.title.includes(group) ? group : '', r.provider].filter(Boolean).join(' · ');
-    const tags = releaseTags(r, t('relBestTag')).filter((x) => x.id !== 'res' && x.id !== 'match');
+    const tags = releaseTags(r, t('relBestTag'), { best: t('relPick'), alt: t('relPickAlt') }).filter((x) => x.id !== 'res' && x.id !== 'match');
     const main = h('button', { type: 'button', class: `result-row acc-${r.accuracy}` + (r.type === 'best' ? ' best' : ''), onclick: () => void add(r) }, icon(mode === 'stream' ? 'play' : r.url ? 'link' : 'magnet'), h('span', { class: 'grow', dir: 'auto' }, h('span', { class: 'result-title' }, r.title), tags.length ? h('span', { class: 'rel-tags', dir: 'ltr' }, ...tags.map((x) => h('span', { class: 'rel-tag' + (x.good ? ' good' : '') + ` t-${x.id}` }, x.label))) : null, releaseLine(bits)));
     if (r.url || !canPick()) return main;
     return h('div', { class: 'result-wrap' }, main, h('button', { type: 'button', class: 'icon-btn result-files', title: t('pickFilesTitle'), 'aria-label': t('pickFilesTitle'), onclick: () => void add(r, true) }, icon('list')));
@@ -696,9 +699,10 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     return r.accuracy === 'high' || seasonFits(p, season);
   };
   const canPick = () => !!getEngine().torrentInfo && getEngine().can.pickFiles && !(getSettings().debridDefault && getSettings().addons.includes('debrid'));
+  let none: HTMLElement | null = null; // (nothing found anywhere: what else to try, kept when Watch or Download is switched)
   const redraw = () => {
     line.on(!!qual || !!onlySrc || bd || sort !== 'rank');
-    const only = episode && (filterOn.querySelector('input') as HTMLInputElement).checked;
+    const only = episode && !single && (filterOn.querySelector('input') as HTMLInputElement).checked;
     const quality = (r: TorrentResult) => !qual || (r.resolution ?? parseFilename(r.title).resolution ?? '').startsWith(qual);
     const keepBut = (r: TorrentResult) => (!only || r.accuracy === 'high' || matchesEpisode(parseFilename(r.title), episode)) && quality(r);
     const keep = (r: TorrentResult) => keepBut(r) && (!bd || BD.isBluRay(r.title));
@@ -718,7 +722,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     // (Only Blu-ray and none: said so, with every release back, or the sources asked again with «BD» added.)
     const term = nameIn.value.trim();
     if (bd && !bdN && pool.some(keepBut) && !status.querySelector('.busy')) list.prepend(bdEmpty(() => { bd = false; BD.setBdOnly('anime', false); redraw(); }, !term || /\bBD$/i.test(term) ? undefined : () => { nameIn.value = `${term} BD`; void run(nameIn.value); }));
-    else if (!all.some(keep) && !top.length && !status.querySelector('.busy')) list.append(h('p', { class: 'empty small' }, t('noResults')));
+    else if (!all.some(keep) && !top.length && !status.querySelector('.busy')) list.append(none ?? h('p', { class: 'empty small' }, t('noResults')));
   };
   /** One release added: a batch (or any torrent, when asked) shows its files first — this episode's ticked. */
   const add = async (r: TorrentResult, choose = false) => {
@@ -737,7 +741,7 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
         // (Watched now: the file chosen first when asked; played while it comes; the release remembered.)
         let pick = r;
         if (choose && !r.url && canPick()) { const { pickFiles } = await import('./pickFiles'); const got = await pickFiles(source, r.title, episode ? [episode] : []); if (got === null) return; if (got !== 'all' && got.length) pick = { ...r, fileIdx: got[0] }; }
-        sh.close(); const w = await import('../anime/watch'); w.rememberPick(a.id, r, episode || undefined); await w.watchEpisode(a, episode, `${titleOf(a)}${episode ? ` · ${t('episodeN', { n: episode })}` : ''}`, pick, () => void torrentSheet(a, episode, 'stream')); return;
+        sh.close(); const w = await import('../anime/watch'); w.rememberPick(a.id, r, episode || (single ? 1 : undefined)); await w.watchEpisode(a, episode || (single ? 1 : 0), `${titleOf(a)}${episode ? ` · ${t('episodeN', { n: episode })}` : ''}`, pick, () => void torrentSheet(a, episode, 'stream')); return;
       }
       let files: number[] | undefined = !r.url && r.fileIdx !== undefined && episode ? [r.fileIdx] : undefined;
       if (!r.url && canPick()) {
@@ -759,31 +763,33 @@ export async function torrentSheet(a: Anime, episode: number, mode: 'download' |
     } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); }
   };
   // (The show's names are known at once; its ids elsewhere come while every source shows it is being asked.)
+  // (Which of them are recommended for the show — by their hash — is asked beside the search, and never waited for.)
+  let picks: Record<string, 'best' | 'alt'> | null = null; void import('../anime/info/index').then((I) => I.picksOf(a.id, INF.hintOf(a))).then((x) => { picks = x; if (markPicks([...all, ...[...packs.values()].flat()], picks) && sh.el.isConnected) redraw(); }).catch(() => undefined);
   const baseP = buildQuery(a, episode); const names = al.titlesOf(a); let token = 0; let askPacks: () => Promise<unknown> | null = () => null;
   nameIn.value = names[0] ?? '';
   altTitles.replaceChildren(...names.slice(0, 6).map((n) => h('button', { type: 'button', class: 'chip small', dir: 'auto', onclick: () => { nameIn.value = n; void run(n); } }, n)));
   async function run(name: string, fresh = false): Promise<void> {
-    const my = ++token; all = []; packs.clear(); resetChips(); redraw();
+    const my = ++token; all = []; none = null; packs.clear(); resetChips(); redraw();
     const base = await baseP; if (my !== token) return; abs = base.absoluteEpisodeNumber;
     // (The show's own titles at first; a name typed by hand replaces them, and the sources search by it.)
     const q = name && name !== base.titles[0] ? { ...base, titles: [name, ...base.titles.filter((x) => x !== name)], query: name } : base;
     // (To watch one episode: the sources asked for the show's batches too; a source that fails there has said so already.)
     let asked: Promise<unknown> | null = null;
-    askPacks = () => (asked ??= mode === 'stream' && episode && a.format !== 'MOVIE' && a.episodes !== 1 ? searchAll({ ...q, episode: 0, absoluteEpisodeNumber: undefined }, (p: ProviderEntry, res) => {
-      if (my !== token || res instanceof Error) return; const got = res.filter(isBatch); if (got.length) { packs.set(p.id, got); redraw(); }
+    askPacks = () => (asked ??= mode === 'stream' && episode && !single ? searchAll({ ...q, episode: 0, absoluteEpisodeNumber: undefined }, (p: ProviderEntry, res) => {
+      if (my !== token || res instanceof Error) return; const got = res.filter(isBatch); markPicks(got, picks); if (got.length) { packs.set(p.id, got); redraw(); }
     }).catch(() => undefined) : null);
-    const whole = askPacks();
+    const forPacks = askPacks();
     await searchAll(q, (p: ProviderEntry, res) => {
       if (my !== token) return;
       const chip = status.querySelector<HTMLElement>(`[data-id="${CSS.escape(p.id)}"]`);
       if (chip) { chip.classList.remove('busy'); chip.querySelector('.spinner')?.remove(); if (res instanceof Error) { chip.classList.add('failed'); chip.title = res.message; chip.prepend(icon('alert')); chip.onclick = () => toast(`${p.name}: ${res.message}`, 'error', 6000); } else { chip.append(h('small', null, ` ${countResults(res.length)}`)); chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.onclick = () => { onlySrc = onlySrc === p.id ? '' : p.id; redraw(); }; } }
       if (!provs.some((x) => x.id === p.id)) provs.push(p);
       states.set(p.id, res instanceof Error ? { state: 'failed', error: res.message, site: (res as Error & { site?: string }).site, items: [] } : { state: 'done', items: res });
-      if (!(res instanceof Error)) { all = all.concat(res); redraw(); }
+      if (!(res instanceof Error)) { markPicks(res, picks); all = all.concat(res); redraw(); }
       else redraw();
     }, { fresh });
-    if (!all.length) await whole;
-    if (my === token && !all.length && ![...packs.values()].flat().some(holdsIt)) list.replaceChildren(h('div', { class: 'empty small' }, h('p', null, t('noResultsTryName')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { line.openName(); nameIn.focus(); nameIn.select(); } }, icon('pen'), t('searchByName')), h('button', { type: 'button', class: 'btn text small', onclick: () => { sh.close(); navigate(`/search?q=${encodeURIComponent(`${nameIn.value.trim() || titleOf(a)}${episode ? ` ${String(episode).padStart(2, '0')}` : ''}`)}`); } }, icon('magnet'), t('searchEverywhere'))));
+    if (!all.length) await forPacks;
+    if (my === token && !all.length && ![...packs.values()].flat().some(holdsIt)) list.replaceChildren(none = h('div', { class: 'empty small' }, h('p', null, t('noResultsTryName')), h('button', { type: 'button', class: 'btn tonal small', onclick: () => { line.openName(); nameIn.focus(); nameIn.select(); } }, icon('pen'), t('searchByName')), h('button', { type: 'button', class: 'btn text small', onclick: () => { sh.close(); navigate(`/search?q=${encodeURIComponent(`${nameIn.value.trim() || titleOf(a)}${episode ? ` ${String(episode).padStart(2, '0')}` : ''}`)}`); } }, icon('magnet'), t('searchEverywhere'))));
   }
   drawMode(); await run('');
 }
@@ -848,6 +854,8 @@ function episodeSheet(a: Anime, n: number, title: string, thumb: string | undefi
   const show = titleOf(a);
   // (The sheet put back when the player is left.)
   const back = () => episodeSheet(a, n, title, thumb, changed, noted, note, about);
+  // (What opens and closes it, at the sheet's foot: what comes late moves nothing above it.)
+  if (INF.infoOn('themes')) void import('./animeThemes').then((T) => { if (sh.el.isConnected) sh.body.append(T.themesHere(a, n)); }).catch(() => undefined);
   void (async () => {
     const got = await import('../anime/watch').then((m) => m.taskFor(a.id, n));
     if (got) {

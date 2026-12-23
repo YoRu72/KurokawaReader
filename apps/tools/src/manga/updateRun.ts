@@ -7,7 +7,7 @@ import { toGet, toTell, type DueRow } from './bell';
 import { EngineError, mangaEngine, type EngineSource, type MangaEngine } from './engine';
 import { isRead, knownOf, marksIn } from './known';
 import { keep } from './keep';
-import { categories, handLinks, libraryPort, refreshWork } from './library';
+import { addEntries, categories, handLinks, libraryPort } from './library';
 import { mdLast } from './mangadex';
 import { numbers } from './pace';
 import { mayShow, sourcesAllowed } from './policy';
@@ -36,7 +36,7 @@ export function mangaUpdates(): Updates {
     tapped: { chapters: async (id, url, signal) => (await asker(true)).chapters(id, url, signal) },
     many: { site: 'mangadex.org', id: (url) => /\/(?:manga|title)\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec(url)?.[1]?.toLowerCase(), ask: (ids, signal) => mdLast(ids, { signal, prio: 2 }) },
     site: siteOfSource, resting: (s) => resting(s, Date.now(), 'work'), pace, phone: isPhone, perDay: () => numbers({ phone: isPhone() }).day.checks,
-    library: libraryPort, sources: sourcesHere, keepWork: refreshWork,
+    library: libraryPort, sources: sourcesHere, keepEntries: (key, refs) => void addEntries(key, refs),
     newParts: async (w, id, signal) => { const e = await asker(false), s = (await sourcesHere()).find((x) => x.id === id); return s ? (await import('./partNews')).newParts(w, s, async (name) => (await e.search(id, name, 1, undefined, signal)).items, handLinks()) : []; },
     langs: (e) => (e?.lang ? [e.lang, ...readingLangs().filter((l) => l !== e.lang)] : readingLangs()),
     cats: () => categories({ all: true }).map((c) => c.id), order: () => mangaPrefs().sources, off: () => mangaPrefs().off, show: (w: Work) => mayShow({ ...w, mine: true }, 'library'), online: () => navigator.onLine !== false,

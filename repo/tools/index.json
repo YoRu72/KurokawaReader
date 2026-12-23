@@ -633,14 +633,14 @@
       "kind": "anime-provider",
       "parent": "anime",
       "name": "SeaDex",
-      "description": "The community's best releases (releases.moe), as batches.",
+      "description": "The community's best releases (seadex.moe), as batches.",
       "descriptions": {
-        "ar": "أفضل الإصدارات في رأي المجتمع (releases.moe)، على شكل حزم."
+        "ar": "أفضل الإصدارات في رأي المجتمع (seadex.moe)، على شكل حزم."
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "module": "anime/seadex.mjs",
-      "sha256": "77a5e87593fc1e8607d34f85fa23299128d31ebe313ac91c3f6bf6684f9ba2d9",
-      "size": 1247,
+      "sha256": "1ca38df9524f4ef546cd5e6af9714f3c7e06df8942379dd4b0cc3d551d18bf13",
+      "size": 1243,
       "icon": "star"
     },
     {

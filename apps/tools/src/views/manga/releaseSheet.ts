@@ -101,7 +101,7 @@ export class ReleasePanel {
 /** The phone's sheet. */
 export function openReleases(row: ChapterRow, o: PanelDo, closed: () => void): { panel: ReleasePanel; close: () => void } {
   let sh: ReturnType<typeof openSheet>; const panel = new ReleasePanel({ ...o, read: (r, s, u) => { sh.close(); o.read(r, s, u); }, all: (r) => { sh.close(); o.all(r); } });
-  sh = openSheet(o.name(row), t('close'), { onClose: closed }); sh.el.classList.add('mw-sheet', 'mw-rel-sheet'); sh.el.querySelector('.sheet-head h3')?.append(h('small', { dir: 'auto' }, o.now().title));
+  sh = openSheet(o.name(row), t('close'), { onClose: closed }); sh.el.classList.add('mw-sheet', 'mw-rel-sheet'); const head = sh.el.querySelector<HTMLElement>('.sheet-head h3'); if (head) head.replaceChildren(h('span', { dir: 'auto' }, o.name(row))); head?.append(h('small', { dir: 'auto' }, o.now().title));
   panel.set(row); sh.body.append(panel.el); sh.actions.append(panel.foot); return { panel, close: () => sh.close() };
 }
 /** The computer's panel beside the list. */

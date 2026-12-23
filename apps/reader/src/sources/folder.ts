@@ -8,7 +8,7 @@
 // kept, lets the whole folder be searched at once, filtered by publisher, and shows what is new.
 import { request, fetchBytes, pool, useBrowserFor } from './http';
 import type { HttpResult } from '../net';
-import { t, formatBytes, countVolumes, countSeries, daysAgo, localDigits } from '../i18n';
+import { t, formatBytes, countVolumes, countSeries, daysAgo, localDigits, listSep } from '../i18n';
 import { SourceError, type Source, type SourceBook, type SourceDetails, type SourceFile, type SourcePage, type FilterValues, type SourceFilter, type SourceTag } from './types';
 import { peekFile, peekKnown, thumbOf, recall, remember, known, keyOf, peekKeyOf, imageKeyOf, assumeRanges, type Peek } from './peek';
 import { db } from '../db';
@@ -902,7 +902,7 @@ export function folderSource(repo: Repo): Source {
       const out = paged(list, head, title);
       if (!list.length) {
         const others = all.filter((e) => !e.dir && !isBook(e));
-        const kinds = [...new Set(others.map((e) => (e.ext || '?').toUpperCase()))].slice(0, 5).join(', ');
+        const kinds = [...new Set(others.map((e) => (e.ext || '?').toUpperCase()))].slice(0, 5).join(listSep());
         out.empty = { text: all.some(isBook) ? t('folderFiltered') : others.length ? t('folderOtherFiles', { kinds }) : t('folderEmpty'), url: urlOf(root, rel) };
       }
       return out;

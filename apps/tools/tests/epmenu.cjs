@@ -91,7 +91,7 @@ const STREAM = (e) => ({ streams: [{ name: 'Torrentio\n1080p', title: `Night.Shi
       ok(`${tag} anime: the titles keep their room (≥ 110 px)`, rings.every((x) => x.title >= 110), rings.map((x) => x.title));
     }
     await p.$eval('.anime-episodes', (e) => e.scrollIntoView({ block: 'start' })); await shot(p, `anime-${kind}-closed`);
-    ok(`${tag} anime: the button says the menu is closed`, await p.$eval('.ep-dl-menu', (b) => b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-haspopup') === 'true'));
+    ok(`${tag} anime: the button says the menu is closed`, await p.$eval('.ep-dl-menu', (b) => b.getAttribute('aria-expanded') === 'false' && b.getAttribute('aria-haspopup') === 'menu'));
     ok(`${tag} anime: the menu opens`, await open(p));
     // (Measured once it has grown in: a computer's menu opens from a little smaller.)
     await p.waitForFunction(() => document.querySelector('.ep-menu-dl')?.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 3000 }).catch(() => undefined);

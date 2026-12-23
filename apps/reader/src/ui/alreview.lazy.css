@@ -1,12 +1,7 @@
 /* The AniList review sheet (src/ui/alreview.ts). */
 .alr-sheet .sheet-body { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
-.alr-sheet .sheet-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.alr-sheet .sheet-actions .btn { min-width: 0; justify-content: center; text-align: center; line-height: 1.2; min-height: 44px; }
-.alr-sheet .sheet-actions [hidden] { display: none; }
-.alr-why { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; color: var(--md-error); text-align: start; }
-.alr-confirm .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.alr-confirm .sheet-actions .btn { min-width: 0; justify-content: center; min-height: 44px; }
-.alr-confirm-text { margin: 0; font-size: 15px; line-height: 1.6; }
+.alr-sheet .sheet-actions > [hidden] { display: none; }
+.alr-why { flex: 1 1 100%; font-size: 13px; line-height: 1.4; color: var(--md-error); text-align: start; }
 .alr-tool bdi, .alr-tool i { font-style: inherit; }
 .alr-tool.i i { font-style: italic; font-family: Georgia, 'Times New Roman', serif; font-size: 1.1em; }
 .alr-head { display: flex; gap: 12px; align-items: center; }
@@ -34,5 +29,4 @@
 .alr-choice-row .btn { min-height: 44px; min-width: 0; white-space: normal; line-height: 1.2; background: var(--md-surface); }
 .alr-hl { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; }
 .alr-hl .label { flex: 1 1 auto; min-width: 0; text-transform: none; letter-spacing: 0; font-size: 14px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.alr-pick .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 html.pc .alr-tool, html.pc .alr-helpers .btn, html.pc .alr-summary, html.pc .alr-score-n { min-height: 40px; }

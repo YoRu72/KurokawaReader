@@ -12,12 +12,12 @@ const LS = 'kt.files.tabs'; let S: Tabs | null = null; let shut: { tab: Tab; i: 
 const keep = () => { try { if (S && S.list.length > 1) localStorage.setItem(LS, JSON.stringify(S)); else localStorage.removeItem(LS); } catch { /* none */ } };
 export const anyTabs = (): boolean => !!localStorage.getItem(LS);
 export function tabsRow(host: TabsHost): TabsRow {
-  pageStyles(); const el = h('div', { class: 'fp-tabs', role: 'tablist', 'aria-label': t('fpTabs'), hidden: true });
+  pageStyles(); const el = h('div', { class: 'fx-tabs', role: 'tablist', 'aria-label': t('fpTabs'), hidden: true });
   const st = (): Tabs => (S ??= readTabs(localStorage.getItem(LS)) ?? noTabs(host.at()));
   const put = (n: Tabs, go = true) => { const was = curTab(st())?.at; const other = n.on !== st().on; S = n; keep(); draw(); const at = curTab(n)?.at; if (go && other && at && at !== was) host.go(at); };
   const draw = () => {
     const s = st(); el.hidden = s.list.length < 2; if (el.hidden) { el.replaceChildren(); return; }
-    el.replaceChildren(...s.list.map((x) => { const on = x.id === s.on; const name = host.name(x.at); return h('div', { class: 'fp-tab' + (on ? ' on' : '') }, h('button', { type: 'button', role: 'tab', class: 'fp-tab-go', 'aria-selected': String(on), title: name, onclick: () => put({ ...st(), on: x.id }), onauxclick: (ev: Event) => { if ((ev as MouseEvent).button === 1) { ev.preventDefault(); close(x.id); } } }, icon(host.icon(x.at)), h('bdi', null, name)), iconButton('close', t('fpTabClose'), () => close(x.id))); }),
+    el.replaceChildren(...s.list.map((x) => { const on = x.id === s.on; const name = host.name(x.at); return h('div', { class: 'fx-tab' + (on ? ' on' : '') }, h('button', { type: 'button', role: 'tab', class: 'fx-tab-go', 'aria-selected': String(on), title: name, onclick: () => put({ ...st(), on: x.id }), onauxclick: (ev: Event) => { if ((ev as MouseEvent).button === 1) { ev.preventDefault(); close(x.id); } } }, icon(host.icon(x.at)), h('bdi', null, name)), iconButton('close', t('fpTabClose'), () => close(x.id))); }),
       ...(s.list.length < MOST_TABS ? [iconButton('plus', t('fpNewTab'), () => open(host.fresh()))] : []));
     requestAnimationFrame(() => el.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   };

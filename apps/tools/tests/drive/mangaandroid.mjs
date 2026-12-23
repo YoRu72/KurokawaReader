@@ -240,7 +240,7 @@ async function refused() {
   await no('an extension signed with another key is not loaded', 'stranger', '31', ['untrusted'], /signature/);
   await no('an extension changed after signing is not loaded', 'bent', '32', ['untrusted'], /signature/);
   await no('one that passes sites’ checks by itself is not loaded', 'solving', '41', ['own-solver', 'unsupported'], /checks by itself/);
-  await no('one whose own web page would run a site’s check unseen is not loaded', 'paging', '42', ['own-solver', 'unsupported'], /checks by itself/);
+  await no('one whose own web page would run a site’s check unseen is not loaded', 'paging', '42', ['own-solver', 'unsupported'], /checks by itself|browser of its own/);
 }
 
 /* ---------- 3, for real: a few sources of the built-in repositories ---------- */
@@ -268,10 +268,11 @@ async function freePage(s) {
 /* ---------- 8: an extension that ends the engine ---------- */
 async function falls() {
   await R.step('8', 'an extension that ends the engine twice is left alone, and the rest goes on', async () => {
+    site.falls = true; must(await until(async () => { await ask('repos', true); return (await ask('sources')).ok?.some((x) => x.id === '51'); }, 60000, 3000), 'the repository read again does not have it');
     const seen = []; let left = null; for (let i = 0; i < 4 && !left; i++) { const was = pidOf(MANGA); const r = await ask('popular', '51', 1); seen.push(`${r.kind ?? 'ANSWERED'} (process ${was} → ${pidOf(MANGA) || 'none'})`); if (r.kind === 'unsupported' || r.kind === 'own-solver') left = r; await sleep(2500); }
     const ours = await ask('search', '11', 'Qoppa', 1, []); await go('#/manga/extensions'); await page.seen('.mx-q', 30000); await ev(() => { const i = document.querySelector('.mx-q'); i.value = 'Falling'; i.dispatchEvent(new Event('input', { bubbles: true })); }); let said = ''; const row = '.mx-extension[data-pkg="one.example.shelf.falling"] .mx-open';
-    if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); await sleep(700); said = (await page.text('.mx-ext .mx-note')) ?? ''; } const s = R.shot('left-alone'); key(BACK); await sleep(500);
-    return { ok: !!left && ours.ok?.items?.length === 3, note: `${seen.join('; ')}; its sheet says «${said}»; our other extension: ${ours.ok ? 'answers' : ours.kind}`, shot: s };
+    if (await until(() => page.has(row), 10000)) { await hand.tap(row); await page.seen('.mx-ext', 8000).catch(() => undefined); await sleep(700); said = (await page.text('.mx-ext .mx-note, .mx-ext .mx-fault p')) ?? ''; } const s = R.shot('left-alone'); key(BACK); await sleep(500);
+    return { ok: !!left && ours.ok?.items?.length === 3 && /stopped everything/.test(said), note: `${seen.join('; ')}; its sheet says «${said}»; our other extension: ${ours.ok ? 'answers' : ours.kind}`, shot: s };
   });
 }
 
@@ -317,7 +318,8 @@ async function old() {
   const put = async (p, b) => { const r = await ev(function (x) { return window.__ask(x[0], x[1]); }, [p, b ?? {}], 150000); let v = null; try { v = JSON.parse(r.body); } catch { /* no JSON */ } if (r.status !== 200) throw new Error(`${p}: ${r.status} ${r.body.slice(0, 200)}`); return v; };
   await R.step('9', `Android API ${sdk}: the pack is installed and the engine starts`, async () => {
     const m = JSON.parse(fs.readFileSync(path.join(args.packs, 'KurokawaTools-packs.json'), 'utf8')).packs.manga, abi = sh('getprop ro.product.cpu.abi'), e = must(m[abi], `no pack for ${abi}`); const i = await call('packInstall', { name: 'manga', url: `http://127.0.0.1:${PORTS.packs}/${e.file}`, sha256: e.sha256, version: e.version }); must(i.ok, i.wrong);
-    const t0 = Date.now(); const d = await call('mangaStart', { ua: about.ua, version: '0.28.0', code: 2800 }); must(d.ok?.port, `mangaStart: ${d.wrong ?? JSON.stringify(d.ok)}`); await ev(function (x) { window.__door = x; }, d.ok); const s = await put('sources'); return { ok: Array.isArray(s), note: `answered after ${secs(Date.now() - t0)}; ${memory(MANGA)} MB; ${s.length} sources so far` };
+    const t0 = Date.now(); const d = await call('mangaStart', { ua: about.ua, version: '0.28.0', code: 2800 }); must(d.ok?.port, `mangaStart: ${d.wrong ?? JSON.stringify(d.ok)}`); await ev(function (x) { window.__door = x; }, d.ok); // (No list of a built-in repository to be had is an answer too: this row is about the engine.)
+    const s = await put('sources').catch((e) => { if (/"kind":"network"/.test(e.message)) return null; throw e; }); return { ok: s === null || Array.isArray(s), note: `answered after ${secs(Date.now() - t0)}; ${memory(MANGA)} MB; ${s ? `${s.length} sources so far` : 'the built-in repositories could not be reached'}` };
   });
   await R.step('9', `Android API ${sdk}: our extension is checked, loaded and searched, and a page's picture comes`, async () => {
     const l = await put('lookRepo', { url: REPO }); must(l.key === keys.ours, `another key: ${l.key}`); await put('addRepo', { url: l.url, key: l.key }); const t0 = Date.now(); const f = await put('search', { sourceId: '11', q: 'Qoppa', page: 1, filters: [] }); must(f.items.length === 3, `${f.items.length} found`); const t = Date.now() - t0;

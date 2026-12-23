@@ -23,27 +23,27 @@ const cut = (name: string, dir = false): HTMLElement => { const np = nameParts(n
 
 export function homePage(host: PageHost): Page {
   const phone = !!host.plug(); let dead = false; let turn = 0; let timer = 0;
-  const box = (cls: string) => h('section', { class: `fp-sec ${cls}`, hidden: true });
-  const access = box('fp-access'), stores = box('fp-stores'), kinds = box('fp-kindsec'), quick = box('fp-quicksec'), fresh = box('fp-newsec'), last = box('fp-lastsec'), places = box('fp-placesec');
+  const box = (cls: string) => h('section', { class: `fx-sec ${cls}`, hidden: true });
+  const access = box('fx-access'), stores = box('fx-stores'), kinds = box('fx-kindsec'), quick = box('fx-quicksec'), fresh = box('fx-newsec'), last = box('fx-lastsec'), places = box('fx-placesec');
   const canSearch = phone || hasIndex();
-  const el = h('div', { class: 'fp-home' }, canSearch ? h('button', { type: 'button', class: 'fp-field fp-gosearch', onclick: () => host.page('find') }, icon('search'), h('span', null, t('fpFindHint'))) : null, access, stores, kinds, quick, fresh, last, places);
+  const el = h('div', { class: 'fx-home' }, canSearch ? h('button', { type: 'button', class: 'fx-field fx-gosearch', onclick: () => host.page('find') }, icon('search'), h('span', null, t('fpFindHint'))) : null, access, stores, kinds, quick, fresh, last, places);
   const put = (sec: HTMLElement, ...kids: (HTMLElement | null)[]) => { sec.replaceChildren(...kids.filter((x): x is HTMLElement => !!x)); sec.hidden = !sec.childElementCount; };
-  const head = (title: string, tail: HTMLElement | null = null) => h('div', { class: 'fp-h' }, h('h3', null, title), tail);
+  const head = (title: string, tail: HTMLElement | null = null) => h('div', { class: 'fx-h' }, h('h3', null, title), tail);
 
   // ---- the storages: how full, and with what; the button at the end shows what takes the room
   const drawStores = (list: PageRoot[]) => put(stores, ...list.map((r) => {
     const rep = known.get(r.path); const s = shares(r.total, r.free, rep ? rep.kinds : null); const full = r.total && r.free !== undefined && r.free / r.total < 0.05;
-    return h('div', { class: 'fp-store' + (full ? ' full' : '') },
-      h('button', { type: 'button', class: 'fp-store-main', onclick: () => (r.readable ? host.go(r.path) : host.askAccess()) },
-        h('span', { class: 'fp-ic' }, icon(r.kind === 'sd' ? 'disc' : 'storage')),
+    return h('div', { class: 'fx-store' + (full ? ' full' : '') },
+      h('button', { type: 'button', class: 'fx-store-main', onclick: () => (r.readable ? host.go(r.path) : host.askAccess()) },
+        h('span', { class: 'fx-ic' }, icon(r.kind === 'sd' ? 'disc' : 'storage')),
         h('span', { class: 'grow' }, h('b', { dir: 'auto' }, r.name), r.total ? h('small', null, t('filesFreeOf', { free: formatBytes(r.free ?? 0), total: formatBytes(r.total) })) : rep ? h('small', null, `${formatBytes(rep.total)} · ${countItems(rep.files)}`) : null),
-        h('span', { class: 'fp-store-pct' }, r.total && r.free !== undefined ? localDigits(`${Math.round(((r.total - r.free) / r.total) * 100)}%`) : '')),
+        h('span', { class: 'fx-store-pct' }, r.total && r.free !== undefined ? localDigits(`${Math.round(((r.total - r.free) / r.total) * 100)}%`) : '')),
       s.total ? splitBar(s.parts) : null,
       phone || hasIndex() ? iconButton('chart', `${t('filesStoragePage')} — ${r.name}`, () => host.page('storage', r.path)) : null);
   }));
   const drawKinds = (list: PageRoot[]) => {
     if (!phone && !hasIndex()) return; const reps = list.map((r) => known.get(r.path)).filter((x): x is Report => !!x); const sum = (k: string) => reps.reduce((a, r) => a + (r.kinds.find((x) => x.kind === k)?.size ?? 0), 0); const sure = reps.every((r) => r.sure !== false);
-    put(kinds, h('div', { class: 'fp-kinds' }, ...KINDS.map((k) => h('button', { type: 'button', class: `fp-kind k-${k}`, onclick: () => host.page(k) }, h('span', { class: 'fp-ic' }, icon(KIND[k][0])), h('span', null, t(KIND[k][1] as 'filesKindOther')), reps.length ? h('small', null, about(sure, formatBytes(sum(k)))) : null))));
+    put(kinds, h('div', { class: 'fx-kinds' }, ...KINDS.map((k) => h('button', { type: 'button', class: `fx-kind k-${k}`, onclick: () => host.page(k) }, h('span', { class: 'fx-ic' }, icon(KIND[k][0])), h('span', null, t(KIND[k][1] as 'filesKindOther')), reps.length ? h('small', null, about(sure, formatBytes(sum(k)))) : null))));
   };
 
   // ---- the folders gone to most: the usual ones that are there and the favourites, in the reader's own order
@@ -60,11 +60,11 @@ export function homePage(host: PageHost): Page {
     return out;
   };
   const ordered = (list: Quick[], all = false): Quick[] => { const k = kept(); const at = (q: Quick) => { const i = k.order.indexOf(q.path); return i < 0 ? 1000 : i; }; return list.filter((q) => all || !k.off.includes(q.path)).map((q, i) => [q, i] as const).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([q]) => q); };
-  const drawQuick = () => { if (!quickNow?.length) { put(quick); return; } const show = ordered(quickNow); put(quick, head(t('fpQuick'), iconButton('pen', t('fpQuickEdit'), () => editQuick())), show.length ? h('div', { class: 'fp-quick' }, ...show.map((q) => h('button', { type: 'button', class: 'fp-tile', title: readablePath(q.path), onclick: () => host.go(q.path) }, h('span', { class: 'fp-ic' }, icon(q.ic)), h('span', { class: 'fp-tile-name' }, cut(q.name, true))))) : null); };
+  const drawQuick = () => { if (!quickNow?.length) { put(quick); return; } const show = ordered(quickNow); put(quick, head(t('fpQuick'), iconButton('pen', t('fpQuickEdit'), () => editQuick())), show.length ? h('div', { class: 'fx-quick' }, ...show.map((q) => h('button', { type: 'button', class: 'fx-tile', title: readablePath(q.path), onclick: () => host.go(q.path) }, h('span', { class: 'fx-ic' }, icon(q.ic)), h('span', { class: 'fx-tile-name' }, cut(q.name, true))))) : null); };
   const editQuick = () => {
     const sh = openSheet(t('fpQuick'), t('done'), { onClose: () => drawQuick() }); const k = kept(); let list = ordered(quickNow ?? [], true); const save = () => { k.order = list.map((q) => q.path); keep(k); drawQuick(); };
-    const ro = reorderList({ move: (key, to) => { const i = list.findIndex((q) => q.path === key); const [q] = list.splice(i, 1); list.splice(to, 0, q); save(); rows(); }, moveLabel: (l) => `${t('fpMove')} \u2068${l}\u2069`, listClass: 'fp-ro' });
-    const rows = () => ro.set(list.map((q) => ({ key: q.path, label: q.name, body: [h('span', { class: 'fp-ic' }, icon(q.ic)), h('span', { class: 'grow files-main' }, h('span', { dir: 'auto' }, q.name), h('small', { class: 'src', dir: 'ltr' }, q.path))],
+    const ro = reorderList({ move: (key, to) => { const i = list.findIndex((q) => q.path === key); const [q] = list.splice(i, 1); list.splice(to, 0, q); save(); rows(); }, moveLabel: (l) => `${t('fpMove')} \u2068${l}\u2069`, listClass: 'fx-ro' });
+    const rows = () => ro.set(list.map((q) => ({ key: q.path, label: q.name, body: [h('span', { class: 'fx-ic' }, icon(q.ic)), h('span', { class: 'grow files-main' }, h('span', { dir: 'auto' }, q.name), h('small', { class: 'src', dir: 'ltr' }, q.path))],
       tail: [h('input', { type: 'checkbox', role: 'switch', checked: !k.off.includes(q.path), 'aria-label': q.name, onchange: (e: Event) => { k.off = k.off.filter((x) => x !== q.path); if (!(e.target as HTMLInputElement).checked) k.off.push(q.path); save(); } }), ...(q.ic === 'star' ? [iconButton('close', `${t('delete')} \u2068${q.name}\u2069`, () => { host.saveBookmarks(host.bookmarks().filter((b) => b.path !== q.path)); quickNow = (quickNow ?? []).filter((x) => x !== q); list = list.filter((x) => x !== q); save(); rows(); })] : [])] })));
     rows(); sh.body.append(ro.el);
   };
@@ -72,26 +72,26 @@ export function homePage(host: PageHost): Page {
   // ---- what is new
   const drawNews = () => {
     const l = (news ?? []).slice(0, 20); if (!l.length) { put(fresh); return; }
-    put(fresh, head(t('filesRecent'), h('button', { type: 'button', class: 'btn text small', onclick: () => host.page('recent') }, t('seeAll'))), h('div', { class: 'fp-strip' }, ...l.map((e) => {
-      const k = kindOfFile(e.name); const pic = h('span', { class: 'fp-thumb files-ic' }, icon(k === 'image' ? 'images' : k === 'video' ? 'film' : k === 'audio' ? 'music' : /\.apk$/i.test(e.name) ? 'apps' : 'file')); if (k === 'image' || k === 'video' || /\.apk$/i.test(e.name)) host.thumb(pic, e);
-      const b = h('button', { type: 'button', class: 'fp-new', onclick: () => host.open(e) }, pic, h('span', { class: 'fp-new-name' }, cut(e.name))); onLongPress(b, (ev) => host.menu(e, ev)); return b;
+    put(fresh, head(t('filesRecent'), h('button', { type: 'button', class: 'btn text small', onclick: () => host.page('recent') }, t('seeAll'))), h('div', { class: 'fx-strip' }, ...l.map((e) => {
+      const k = kindOfFile(e.name); const pic = h('span', { class: 'fx-thumb files-ic' }, icon(k === 'image' ? 'images' : k === 'video' ? 'film' : k === 'audio' ? 'music' : /\.apk$/i.test(e.name) ? 'apps' : 'file')); if (k === 'image' || k === 'video' || /\.apk$/i.test(e.name)) host.thumb(pic, e);
+      const b = h('button', { type: 'button', class: 'fx-new', onclick: () => host.open(e) }, pic, h('span', { class: 'fx-new-name' }, cut(e.name))); onLongPress(b, (ev) => host.menu(e, ev)); return b;
     })));
   };
   const drawLast = () => { let l: string[] = []; try { l = (JSON.parse(localStorage.getItem(RECENT) ?? '[]') as string[]).filter((p) => !host.roots().some((r) => r.path === p) && !quickNow?.some((q) => q.path === p)).slice(0, 6); } catch { /* none */ }
-    put(last, ...(l.length ? [head(t('fmRecentFolders')), h('div', { class: 'fp-chips flow' }, ...l.map((p) => h('button', { type: 'button', class: 'chip', title: readablePath(p), onclick: () => host.go(p) }, folderIcon(placeName(p)), h('bdi', null, placeName(p) || p))))] : [])); };
+    put(last, ...(l.length ? [head(t('fmRecentFolders')), h('div', { class: 'fx-chips flow' }, ...l.map((p) => h('button', { type: 'button', class: 'chip', title: readablePath(p), onclick: () => host.go(p) }, folderIcon(placeName(p)), h('bdi', null, placeName(p) || p))))] : [])); };
 
   // ---- the places that are no folder of this device
-  const row = (ic: string, name: string, sub: string, run: () => void, tail: HTMLElement | null = null) => h('div', { class: 'fp-row' }, h('button', { type: 'button', class: 'fp-row-main', onclick: run }, h('span', { class: 'fp-ic' }, icon(ic)), h('span', { class: 'grow files-main' }, h('span', { dir: 'auto' }, name), sub ? h('small', { class: 'src', dir: 'auto' }, sub) : null), tail ? null : icon('chevronRight')), tail);
-  const drawPlaces = () => put(places, head(t('fpPlaces')), h('div', { class: 'fp-card' },
+  const row = (ic: string, name: string, sub: string, run: () => void, tail: HTMLElement | null = null) => h('div', { class: 'fx-row' }, h('button', { type: 'button', class: 'fx-row-main', onclick: run }, h('span', { class: 'fx-ic' }, icon(ic)), h('span', { class: 'grow files-main' }, h('span', { dir: 'auto' }, name), sub ? h('small', { class: 'src', dir: 'auto' }, sub) : null), tail ? null : icon('chevronRight')), tail);
+  const drawPlaces = () => { const rows = [
     ...host.remotes().map((c) => row('wifi', c.name, [c.kind.toUpperCase(), c.host].filter(Boolean).join(' · '), () => host.go(`remote://${c.id}`), iconButton('more', `${t('more')} — ${c.name}`, () => host.netMenu(c)))),
     ...(host.canNet() ? [row('plus', t('remoteAdd'), host.remotes().length ? '' : t('fpNetKinds'), () => host.addNet())] : []),
     ...(host.roots().filter((r) => r.kind === 'saf' || r.kind === 'root').map((r) => row('folder', r.name, '', () => host.go(r.path)))),
     ...(phone ? [row('trash', t('filesTrash'), binNow ? (binNow.n ? `${countItems(binNow.n)} · ${formatBytes(binNow.size)}` : t('fpBinEmpty')) : '', () => host.trash())] : []),
-    ...(host.canApps() ? [row('apps', t('appsTitle'), t('appsHint'), () => host.go('apps://'))] : [])));
+    ...(host.canApps() ? [row('apps', t('appsTitle'), t('appsHint'), () => host.go('apps://'))] : [])]; put(places, ...(rows.length ? [head(t('fpPlaces')), h('div', { class: 'fx-card' }, ...rows)] : [])); };
 
   const load = async (): Promise<Entry[]> => {
     const my = ++turn; const old = () => dead || my !== turn; window.clearTimeout(timer); const list = storages(host.roots());
-    put(access, host.access() ? null : h('div', { class: 'fp-ask' }, h('span', { class: 'fp-ic' }, icon('key')), h('span', { class: 'grow' }, h('b', null, t('filesAccessTitle')), h('small', null, t('filesAccessHint'))), h('button', { type: 'button', class: 'btn primary small', onclick: () => host.askAccess() }, t('filesAccessAllow'))));
+    put(access, host.access() ? null : h('div', { class: 'fx-ask' }, h('span', { class: 'fx-ic' }, icon('key')), h('span', { class: 'grow' }, h('b', null, t('filesAccessTitle')), h('small', null, t('filesAccessHint'))), h('button', { type: 'button', class: 'btn primary small', onclick: () => host.askAccess() }, t('filesAccessAllow'))));
     if (!list.length) { put(stores, sayBox('storage', t('filesNoStorage'), '', act('refresh', t('tryAgain'), () => host.again()))); put(kinds); } else { drawStores(list); drawKinds(list); }
     drawQuick(); drawNews(); drawLast(); drawPlaces();
     const ask = async (n: number): Promise<void> => {

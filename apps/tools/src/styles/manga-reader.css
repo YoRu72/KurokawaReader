@@ -164,3 +164,4 @@ html.pc .mr-dark .mr-row { min-height: 48px; font-size: 15px; }
 .mr-menu .dest-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; text-align: start; color: var(--md-on-surface); } .mr-menu .dest-row > .icon, .mr-menu .dest-row > svg { flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 html[data-ui='light'] .sheet.mr-dark { background: var(--md-surface-container-low); }
 @media (prefers-reduced-motion: reduce) { .mr-top, .mr-foot, .mr-rail, .mr-tip { transition: none !important; } }
+.mr-back:dir(rtl) > svg { transform: scaleX(-1); }

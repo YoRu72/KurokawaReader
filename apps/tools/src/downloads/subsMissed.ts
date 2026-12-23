@@ -3,13 +3,16 @@
 // not fetched again. The shells do the asking (Task.meta.subsMissed / subsTrying; the engine's resume on a finished one).
 import { h, iconButton } from '../ui/dom';
 import { t, getLang } from '../i18n';
+import { ktPlugin } from '../native';
 import type { Task } from '../engine/types';
 
 export const missedSubs = (x: Task): string[] => (x.state === 'done' && Array.isArray(x.meta?.subsMissed) ? x.meta!.subsMissed!.filter((l) => typeof l === 'string') : []);
 // (Named by the system, not by the player's table of languages: the downloads list is on the first screen. «en-j3PyPqV», a site's own code: its language.)
-const named = (code: string): string => { for (const c of [code, code.split(/[-_]/)[0]]) { try { const n = new Intl.DisplayNames([getLang()], { type: 'language' }).of(c); if (n && n !== c) return n; } catch { /* not a code the system knows */ } } return code; };
+export const langNamed = (code: string): string => { for (const c of [code, code.split(/[-_]/)[0]]) { try { const n = new Intl.DisplayNames([getLang()], { type: 'language' }).of(c); if (n && n !== c) return n; } catch { /* not a code the system knows */ } } return code; };
 /** «The site refused the subtitle: Arabic, English». */
-export const missedText = (x: Task): string => t('vSubsMissed', { langs: missedSubs(x).map((l) => named(l)).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ') });
+export const missedText = (x: Task): string => t('vSubsMissed', { langs: missedSubs(x).map((l) => langNamed(l)).join(getLang() === 'ar' ? '، ' : getLang() === 'ja' || getLang() === 'zh' ? '、' : ', ') });
+/** Whether «Get subtitles» has a place on it: a whole video that is here, in a shell that can ask for them alone. */
+export const canGetSubs = (x: Task): boolean => x.kind === 'video' && x.state === 'done' && !!x.source.url && !x.meta?.subsTrying && !(x.meta as { section?: string } | undefined)?.section && (!!ktPlugin() || typeof (window.kurokawaTools as { videoSubs?: unknown } | undefined)?.videoSubs === 'function');
 /** The card's button: the subtitle sign, turning while it is asked for. */
 export function missedButton(x: Task): HTMLElement | null {
   if (!missedSubs(x).length) return null; const busy = !!x.meta?.subsTrying;

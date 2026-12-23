@@ -93,7 +93,7 @@ const bundle = (entry) => { const out = esbuild.buildSync({ entryPoints: [path.r
   await p.waitForTimeout(500); await p.screenshot({ path: path.join(shots, `S4a-bulk-${LANG}.png`) });
   const sheetBox = await p.$eval('.bulk-sheet', (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, w: window.innerWidth }; });
   ok('the sheet fits the phone\'s width', sheetBox.l >= -1 && sheetBox.r <= sheetBox.w + 1, sheetBox);
-  const btns = await p.$$eval('.bulk-actions > button', (bs) => bs.map((x) => { const r = x.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }));
+  const btns = await p.$$eval('.bulk-sheet .sheet-actions > button', (bs) => bs.map((x) => { const r = x.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; }));
   ok('Apply and Cancel are as wide as each other (or stacked at full width) and ≥ 40 px high', btns.length === 2 && Math.abs(btns[0].w - btns[1].w) <= 1 && btns.every((x) => x.h >= 40), btns);
   await p.evaluate(() => { const i = [...document.querySelectorAll('.bulk-sheet .bulk-switch input')][1]; i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
   await p.click('.bulk-apply'); await p.waitForTimeout(900);

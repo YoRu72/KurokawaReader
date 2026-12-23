@@ -183,6 +183,8 @@ export interface Settings {
   animeTitleLang: 'preferred' | 'romaji' | 'english' | 'native';
   /** Where the Anime catalogue is read from: AniList with the mirror (MyAnimeList through a public mirror API) beside it, AniList only, the mirror only. */
   animeSource?: 'auto' | 'anilist' | 'mirror';
+  /** The kinds of extra information switched off (anime/info/kinds.ts); unset: all on. */
+  animeInfoOff?: ('themes' | 'best' | 'local' | 'score')[];
   /** Subtitles: the languages wanted, in order (the one list the pack matcher, the search, the auto-find and the player's
    *  choice of the video's own tracks read). */
   subLangs: string[];

@@ -32,7 +32,7 @@ export function alertsBell(): HTMLButtonElement {
   const b = h('button', { type: 'button', class: 'chip small alerts-bell', onclick: () => alertsSheet() }) as HTMLButtonElement;
   const draw = (): void => {
     const n = alerts().length; const u = unseenAlerts().length;
-    b.replaceChildren(icon('bell'), n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle'), ...(u ? [h('span', { class: 'alerts-badge', 'aria-hidden': 'true' }, localDigits(u))] : []));
+    b.replaceChildren(icon('bell'), h('span', null, n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')), ...(u ? [h('span', { class: 'alerts-badge', 'aria-hidden': 'true' }, localDigits(u))] : []));
     b.setAttribute('aria-label', (n ? `${t('alertsTitle')} · ${localDigits(n)}` : t('alertsTitle')) + (u ? `, ${t('alertsUnseen', { n: localDigits(u) })}` : ''));
   };
   draw(); const again = (): void => { if (!b.isConnected) { off(); return; } draw(); }; const off = onAlerts(again);

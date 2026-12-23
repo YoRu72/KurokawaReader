@@ -1,7 +1,7 @@
 // A book's cover on its own, as Mihon shows it: the whole screen, black around it, pinch or double-tap to look
 // closer, and in the top bar the ways out — close, share, save to the device, and (for a book in the library)
 // a picture of one's own in its place, or the original back.
-import { h, iconButton, openSheet, toast, icon } from './dom';
+import { h, iconButton, openSheet, toast, icon, type IconName } from './dom';
 import { t } from '../i18n';
 
 export interface CoverEdit {
@@ -64,7 +64,7 @@ function undoCover(edit: CoverEdit, changed: (url: string | null) => void, label
 export function editCoverSheet(edit: CoverEdit, changed: (url: string | null) => void): void {
   const sh = openSheet(t('editCover'), t('close'), { stack: true });
   const list = h('div', { class: 'dest-list' });
-  const row = (ic: string, label: string, fn: () => Promise<void>) => list.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void fn().catch((e) => toast(String((e as Error)?.message ?? e), 'error')); } }, icon(ic), h('span', { class: 'grow' }, label)));
+  const row = (ic: IconName, label: string, fn: () => Promise<void>) => list.append(h('button', { type: 'button', class: 'dest-row', onclick: () => { sh.close(); void fn().catch((e) => toast(String((e as Error)?.message ?? e), 'error')); } }, icon(ic), h('span', { class: 'grow' }, label)));
   row('images', t('chooseImage'), async () => {
     const f = await pickPicture(); if (!f) return;
     if (!f.type.startsWith('image/')) { toast(t('saveFailed'), 'error'); return; }

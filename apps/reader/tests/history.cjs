@@ -24,7 +24,7 @@ let fails = 0; const ok = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); 
   ok('a tap carries on reading', /#\/read\//.test(await p.evaluate(() => location.hash)));
   await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.library-view'); await p.waitForTimeout(400);
   await p.click('.topbar .history-btn'); await p.waitForSelector('.history-sheet');
-  await p.click('.history-sheet button:has-text("Clear the history")'); await p.waitForTimeout(500);
+  await p.click('.history-sheet button:has-text("Clear the history")'); await p.click('.confirm-sheet .confirm-ok'); await p.waitForTimeout(500);
   ok('the whole history cleared', !!(await p.$('.history-empty')));
   // Incognito: switched on at the head of the history; a book read then is not put in it, nor counted.
   await p.click('.incognito-row input'); await p.waitForTimeout(300);

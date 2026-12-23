@@ -13,6 +13,7 @@ import * as al from '../anilist';
 import { providers, installRepo, removeProvider, setEnabled, moveProvider, updateAll, syncBuiltins, optionsOf, installEntry, type ProviderEntry } from '../anime/providers';
 import { MARKETS, STREMIO_SUGGESTED, readMarket, resolveEntry, type MarketItem } from '../anime/market';
 import * as PL from '../anime/plugins';
+import { INFO_KINDS, infoOn, type InfoKind } from '../anime/info/kinds';
 import { toastFault } from './faultToast';
 
 const card = (id: string, title: string, ...kids: (Node | null)[]) => h('section', { class: 'card', id }, h('h3', null, title), ...kids.filter((k): k is Node => !!k));
@@ -31,6 +32,13 @@ export function anilistCard(rerender: () => void): HTMLElement {
   else acct.push(h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn primary small', onclick: () => void import('./anilistLink').then((m) => m.anilistSignIn(rerender)) }, icon('user'), t('anilistSignInWith')),
     h('button', { type: 'button', class: 'btn text small', onclick: () => void import('./anilistLink').then((m) => m.anilistLinkSheet(rerender)) }, t('anilistOwnClient'))));
   return card('anilist', 'AniList', h('p', { class: 'hint' }, t('anilistCardHint')), ...acct);
+}
+
+/** What a show's page and its releases say beyond the catalogue: a switch for each kind (anime/info/kinds.ts). */
+export function animeInfoCard(): HTMLElement {
+  const name: Record<InfoKind, [string, string?]> = { themes: [t('alThemes')], best: [t('infoBest')], local: [t('infoLocal'), t('infoLocalHint')], score: [t('infoScore')] };
+  const set = (k: InfoKind, on: boolean) => { const off = INFO_KINDS.filter((x) => (x === k ? !on : !infoOn(x))); updateSettings({ animeInfoOff: off.length ? off : undefined }); };
+  return card('animeinfo', t('infoCard'), h('p', { class: 'hint' }, t('infoCardHint')), ...INFO_KINDS.map((k) => toggle(name[k][0], infoOn(k), (on) => set(k, on), name[k][1])));
 }
 
 export function animeSettingsCard(rerender: () => void): HTMLElement {

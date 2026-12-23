@@ -1,10 +1,10 @@
 // The vocabulary notebook: every word looked up while reading is kept with the sentence it was found in and
 // the book it came from, to be reviewed later and taken into Anki (its TSV import makes a deck of them:
 // word on the front, sentence and definition on the back).
-import { h, icon, openSheet, toast, clear } from './dom';
-import { t, localDigits, isRtlText } from '../i18n';
+import { h, icon, openSheet, toast, clear, confirmSheet } from './dom';
+import { t, isRtlText, formatDate } from '../i18n';
 import { activeBookId, getSettings } from '../settings';
-import { downloadBlob } from './share';
+import { downloadBlob, copyText } from './share';
 import { db } from '../db';
 
 export interface VocabEntry { w: string; ctx: string; def?: string; book?: string; title?: string; at: number }
@@ -43,27 +43,31 @@ const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 
 /** The notebook, as a sheet: the words newest first, each with its sentence; export and forget. */
 export function vocabSheet(): void {
-  const sh = openSheet(t('vocabulary'), t('close'), { stack: true });
+  const sh = openSheet(t('vocabulary'), t('close'), { stack: true }); sh.el.classList.add('vocab-sheet');
   sh.body.style.fontFamily = 'var(--font-ui)';
   const list = h('div', { class: 'vocab-list' });
   const q = h('input', { type: 'search', placeholder: t('search'), class: 'track-search', dir: 'auto' }) as HTMLInputElement;
+  const count = h('span', { class: 'src' });
+  const bar = h('div', { class: 'tool-bar' }, q, count);
   const draw = () => {
     clear(list);
     const needle = q.value.trim().toLowerCase();
     const items = vocab().reverse().filter((e) => !needle || e.w.toLowerCase().includes(needle) || e.ctx.toLowerCase().includes(needle) || (e.title ?? '').toLowerCase().includes(needle));
-    if (!items.length) { list.append(h('p', { class: 'src' }, t('vocabEmpty'))); return; }
+    // (Nothing to search, export or clear before the first word; words kept, none of them matching: said as that.)
+    const any = vocab().length; bar.hidden = sh.actions.hidden = !any; count.textContent = t('wordsCount', { n: any });
+    if (!items.length) { list.append(h('p', { class: 'src' }, t(any ? 'noResults' : 'vocabEmpty'))); return; }
     for (const e of items) list.append(h('div', { class: 'vocab-row' },
       h('div', { class: 'vocab-word', dir: isRtlText(e.w) ? 'rtl' : 'ltr' }, e.w),
-      e.ctx ? h('div', { class: 'vocab-ctx', dir: 'auto' }, e.ctx) : null,
+      e.ctx ? h('div', { class: 'vocab-ctx', dir: 'auto', style: { fontStyle: /\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u.test(e.ctx) ? 'italic' : 'normal' } }, e.ctx) : null,
       e.def ? h('div', { class: 'vocab-def', dir: 'auto' }, e.def) : null,
-      h('div', { class: 'vocab-meta' }, h('span', null, [e.title, new Date(e.at).toLocaleDateString()].filter(Boolean).join(' · ')),
+      h('div', { class: 'vocab-meta' }, h('span', null, e.title ? h('bdi', null, e.title) : null, e.title ? ' · ' : '', formatDate(e.at)),
         h('button', { type: 'button', class: 'icon-btn small', title: t('delete'), 'aria-label': t('delete'), onclick: () => { forgetWord(e.w); draw(); } }, icon('trash')))));
   };
   q.addEventListener('input', draw);
-  sh.body.append(h('div', { class: 'tool-bar' }, q, h('span', { class: 'src' }, t('wordsCount', { n: localDigits(String(vocab().length)) }))), list);
+  sh.body.append(bar, list);
   sh.actions.append(
     h('button', { type: 'button', class: 'btn small', onclick: () => { downloadBlob(new Blob([vocabTsv()], { type: 'text/tab-separated-values' }), 'vocabulary-anki.txt'); toast(t('vocabExported')); } }, icon('download'), t('exportAnki')),
-    h('button', { type: 'button', class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(vocabTsv()); toast(t('copied')); } catch { toast(t('copyFailed'), 'error'); } } }, icon('copy'), t('copySelected')),
-    h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!vocab().length || !confirm(t('vocabClearConfirm'))) return; write([]); draw(); } }, icon('trash'), t('clearAll')));
+    h('button', { type: 'button', class: 'btn small', onclick: () => void copyText(vocabTsv()) }, icon('copy'), t('copySelected')),
+    h('button', { type: 'button', class: 'btn small danger', onclick: async () => { if (!await confirmSheet({ title: t('clearAll'), lines: [t('vocabClearConfirm')], ok: t('clearAll') })) return; write([]); draw(); } }, icon('trash'), t('clearAll')));
   draw();
 }

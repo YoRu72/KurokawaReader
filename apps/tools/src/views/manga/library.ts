@@ -32,6 +32,7 @@ import { shelfPanel } from './libraryPanel';
 import { unchecked } from '../../manga/updates';
 import { categoryMenu, chooseCategories, downloadSheet, editCategories, editNote, intervalSheet, reasonOf, resultsSheet, updateSettings } from './librarySheets';
 import { button, counted, cover, everyDays, isPc, iso, langName, libraryCss, menu, nChapters, num, nWorks, stateBlock, titleHow, titleOf, type MenuItem } from './libraryUi';
+import { nParts, partNth } from './partUi';
 import { tagsTop } from './tagsTop';
 import { filterCss } from './chosen';
 import { bellItem } from './bellSheet';
@@ -149,7 +150,7 @@ class LibraryPage {
     return h('div', { class: `ml-card${on ? ' on' : ''}`, 'data-key': r.key, title: p.layout === 'covers' && isPc() ? [r.title, apart].filter(Boolean).join(' · ') : null }, open, go);
   }
   /** Where he is, how many there are, who made it: the name alone is cut when the row is short. */
-  private under(r: ShelfRow): HTMLElement { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; const told = [at ? t('stgChapter', { n: num(at) }) : '', r.total ? nChapters(r.total) : ''].filter(Boolean).join(' · '), by = r.entry.work.authors[0] ?? ''; return h('small', { class: 'ml-under' }, told ? h('span', null, told, by ? ' ·' : null) : null, by ? h('bdi', null, by) : null); }
+  private under(r: ShelfRow): HTMLElement { const at = r.entry.last ? /^n:(\d+(?:\.\d+)?)/.exec(r.entry.last.key)?.[1] : undefined; const told = [at ? partNth(at, r.entry.work) ?? t('stgChapter', { n: num(at) }) : '', r.total ? (partNth(1, r.entry.work) ? nParts(r.total) : nChapters(r.total)) : ''].filter(Boolean).join(' · '), by = r.entry.work.authors[0] ?? ''; return h('small', { class: 'ml-under' }, told ? h('span', null, told, by ? ' ·' : null) : null, by ? h('bdi', null, by) : null); }
   private rowAt(e: Event): ShelfRow | undefined { const key = (e.target as Element | null)?.closest?.<HTMLElement>('.ml-card')?.dataset.key; return key ? this.here().find((r) => r.key === key) : undefined; }
   private onGrid(): void {
     this.body.addEventListener('click', (e) => {

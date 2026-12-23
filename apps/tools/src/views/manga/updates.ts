@@ -22,6 +22,7 @@ import { near } from '../checksCard';
 import { bellItem } from './bellSheet';
 import { DayList } from './dayList';
 import { actMenu, ago, button, chapterName, count, cover, dayTitle, flips, from, iso, isPc, langName, nChapters, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
+import { nParts, partNth } from './partUi';
 import { newWorksRow } from './person';
 import { openReader } from './reader';
 import { ageActs } from './veil';
@@ -60,7 +61,8 @@ export function render(host: HTMLElement): () => void {
   const read = (x: UpdateLine, i: UpdateItem): void => openReader({ work: x.work.key, chapter: i.row.k, release: releaseOf(i.row) });
   /** «Chapter 110», «Chapters 110–112», «Chapters 88, 90, 93» or, when they are many, the first and the last. */
   function chaptersOf(x: UpdateLine): string {
-    const l = x.unread.length ? x.unread : x.items; if (l.length === 1) return chapterName(l[0].row, x.work); const ns = l.map((i) => i.row.n); if (ns.some((n) => n === undefined)) return nChapters(l.length);
+    const l = x.unread.length ? x.unread : x.items; if (l.length === 1) return chapterName(l[0].row, x.work); const ns = l.map((i) => i.row.n); if (ns.some((n) => n === undefined)) return partNth(1, x.work) ? nParts(l.length) : nChapters(l.length);
+    if (partNth(1, x.work)) { const r = runs(ns as number[]); return r.length === 1 ? t('mwPartsSpan', { a: localDigits(r[0][0]), b: localDigits(r[0][1]) }) : nParts(l.length); }
     const r = runs(ns as number[]), say = ([a, b]: [number, number]): string => iso(a === b ? localDigits(a) : `${localDigits(a)}–${localDigits(b)}`); return t('mgdChapters', { n: r.length <= 3 ? r.map(say).join(getLang() === 'ar' ? '، ' : ', ') : say([r[0][0], r[r.length - 1][1]]) });
   }
   const jobMark = (x: UpdateLine, i: UpdateItem): string => { const j = jobFor(x.work, i.row.k, i.row.l); return j ? `${j.stage}${j.stage === 'downloading' && j.total ? Math.round((j.done / j.total) * 20) : ''}` : ''; };
@@ -127,7 +129,7 @@ export function render(host: HTMLElement): () => void {
     const troubles = s && left.n ? h('button', { type: 'button', class: 'mgd-warn', onclick: (e: Event) => troubleSheet(e) }, icon('alert'), h('span', { class: 'grow' }, t('mgdUnchecked', { n: nManga(left.n) }), left.why ? h('small', null, t(WHY[left.why] ?? 'mgdWhyError')) : null), icon('chevronRight')) : null;
     if (run.running && s) {
       // (First the sites' own lists of what came last, then the works that moved.)
-      const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; const said = !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) }), found = t(s.chapters ? 'mgdFoundNew' : 'mgdFoundNone', { c: nChapters(s.chapters), n: num(s.chapters) });
+      const lists = !s.total && s.lists ? s.lists : null, part = lists ? lists[0] / Math.max(1, lists[1]) : s.total ? s.done / s.total : 0; const said = !s.total ? lists?.[1] ? t('mgdLooking', { n: num(lists[0]), m: num(lists[1]) }) : t('checking') : t('mgdChecking', { n: num(s.done), m: num(s.total) }), found = t(s.chapters ? 'mgdFoundNew' : 'mgdNoneYet', { c: nChapters(s.chapters), n: num(s.chapters) });
       // (The same card kept while it goes on: the bar moves on, and the focus stays on «Stop».)
       const old = status.querySelector<HTMLElement>('.mgd-run'); if (old) { old.querySelector('b')!.textContent = said; old.querySelector('small')!.textContent = found; } else status.replaceChildren(h('div', { class: 'mgd-crow mgd-run' }, h('span', { class: 'grow' }, h('b', null, said), h('small', null, found)), act('mgdStop', 'close')), h('div', { class: 'mgd-bar', role: 'progressbar', 'aria-label': t('checking'), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
       const bar = status.querySelector<HTMLElement>('.mgd-bar')!, whole = !lists && !s.total; bar.classList.toggle('whole', whole); if (whole) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(part * 100))); (bar.firstElementChild as HTMLElement).style.width = whole ? '' : `${Math.round(part * 100)}%`; return;

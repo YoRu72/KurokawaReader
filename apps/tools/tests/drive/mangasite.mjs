@@ -6,7 +6,8 @@
 //   http  48070  the engine's pack, as a release has it
 // `site.bend` sends the pack with one bit changed, `site.down` answers nothing,
 // `site.log` holds every request (the drive counts with it), `site.slow` is what a page's picture takes, in ms, and
-// `site.gate` keeps pictures back until it is let go.
+// `site.gate` keeps pictures back until it is let go. `site.falls` lists the extension that ends the engine: a work that is
+// opened asks every extension there is, so it is not in the repository before its own turn.
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -45,7 +46,7 @@ const DAY = 86400000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
-  const site = { log: [], slow: 0, gate: null, down: false, bend: false, hits: (re, since = 0) => site.log.filter((x) => x.at >= since && re.test(x.path)) };
+  const site = { log: [], slow: 0, gate: null, down: false, bend: false, falls: false, hits: (re, since = 0) => site.log.filter((x) => x.at >= since && re.test(x.path)) };
   const note = (q, where) => { const at = { at: Date.now(), path: where + q.url, method: q.method, cookie: q.headers.cookie ?? '', agent: q.headers['user-agent'] ?? '' }; site.log.push(at); return at; };
   const send = (r, code, type, body, more = {}) => { const b = Buffer.isBuffer(body) ? body : Buffer.from(body); r.writeHead(code, { 'content-type': type, 'content-length': b.length, ...more }); r.end(b); };
   const json = (r, v) => send(r, 200, 'application/json; charset=utf-8', JSON.stringify(v));
@@ -83,6 +84,7 @@ export async function serve({ repo, tls, packs, host = '127.0.0.1' }) {
     note(q, where); const p = decodeURIComponent(new URL(q.url, 'http://x').pathname); const icon = /^\/icon\/(\w+)\.png$/.exec(p);
     if (icon && where === 'repo:') return send(r, 200, 'image/png', draw(192, 192, String(icon[1].length), [0x274b63, 0xffffff, 0x9fb8c6]));
     const f = path.join(root, path.normalize(p)); if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(r, 404, 'text/plain', 'nothing here');
+    if (!site.falls && where === 'repo:' && p === '/index.pb') { const d = JSON.parse(fs.readFileSync(f, 'utf8')); d.extensionList.extensions = d.extensionList.extensions.filter((x) => !x.packageName.endsWith('.falling')); return send(r, 200, 'application/octet-stream', JSON.stringify(d)); }
     if (site.bend && where === 'packs:' && f.endsWith('.zip')) { const b = fs.readFileSync(f); b[b.length >> 1] ^= 1; return send(r, 200, 'application/zip', b); }
     r.writeHead(200, { 'content-type': f.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'content-length': fs.statSync(f).size, 'access-control-allow-origin': '*' }); fs.createReadStream(f).pipe(r);
   };

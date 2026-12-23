@@ -164,7 +164,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   const typeRow = h('div', { class: 'chip-row wrap' });
   const renderTypes = () => {
     clear(typeRow);
-    for (const g of FORMAT_GROUPS) typeRow.append(h('button', { type: 'button', class: 'chip small' + (picked.has(g.id) ? ' on' : ''), 'aria-pressed': String(picked.has(g.id)), onclick: () => { if (picked.has(g.id)) picked.delete(g.id); else picked.add(g.id); renderTypes(); renderList(); } }, picked.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'ltr' }, g.label)));
+    for (const g of FORMAT_GROUPS) typeRow.append(h('button', { type: 'button', class: 'chip small' + (picked.has(g.id) ? ' on' : ''), 'aria-pressed': String(picked.has(g.id)), onclick: () => { if (picked.has(g.id)) picked.delete(g.id); else picked.add(g.id); renderTypes(); renderList(); } }, picked.has(g.id) ? icon('check') : null, h('span', { lang: g.id === 'image' ? undefined : 'en', dir: 'auto' }, g.label)));
   };
   renderTypes();
   const status = h('p', { class: 'src' }, t('scanBody'));
@@ -186,7 +186,7 @@ export function openScanSheet(o: ScanSheetOptions): void {
   sheet.body.append(h('div', { class: 'field', style: { marginTop: '12px' } }, h('span', { class: 'label' }, t('destination')), destList.el));
   const linkCb = h('input', { type: 'checkbox', onchange: () => { link = linkCb.checked; } }) as HTMLInputElement; linkCb.checked = link;
   sheet.body.append(h('label', { class: 'row', style: { marginTop: '10px' } }, h('span', { class: 'label' }, t('linkFiles'), h('span', { class: 'hint' }, t('linkFilesHint'))), h('span', { class: 'switch' }, linkCb, h('i'))));
-  sheet.actions.classList.add('eq'); sheet.actions.append(importAll, importSel);
+  sheet.actions.append(importAll, importSel);
   if (o.auto) setTimeout(() => void scan(cap()?.getPlatform?.() === 'android' && canScanWhole() ? 'downloads' : canScanWhole() ? 'whole' : 'folder'), 50);
 
   const visible = (): ScanEntry[] => (result?.files ?? []).filter((f) => picked.has(groupOf(f.format)));

@@ -232,7 +232,7 @@ async function refreshM3u(p: Playlist): Promise<void> {
 const linkKind = (u: string) => P.linkKind(u, isVideoHost);
 async function playLink(u: string): Promise<void> {
   // (A video site's page is never played, only downloaded: the owner's rule.)
-  if (linkKind(u) === 'page') { const { addSheet } = await import('./add'); addSheet(u); return; }
+  if (linkKind(u) === 'page') { const { addSheet } = await import('./add'); addSheet(u, { video: true }); return; }
   P.pushLink(u);
   const { openPlayer } = await import('./player'); await openPlayer(u, P.linkName(u));
 }

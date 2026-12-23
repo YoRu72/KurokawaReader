@@ -54,7 +54,7 @@ const EXEMPT = [
 const PLAYER_SUBS = ['playback', 'skipping', 'decoding', 'sound', 'subtitles', 'while'];
 // (Every card of Settings, as the page lists them — GAP1 found ten never walked: AniList, Sync, Streaming, Library,
 // Appearance, Notifications, Battery, aria2, Anime, TV.)
-const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
+const SETTINGS = ['general', 'anilist', 'sync', 'episodes', 'streaming', 'library', 'appearance', 'notifications', 'downloads', 'connection', 'sounds', 'player', 'battery', 'sublangs', 'video', 'models', 'antivirus', 'privacy', 'aria2', 'addons', 'anime', 'animeinfo', 'tv', 'storage', 'backup', 'apps', 'updates', 'about'];
 const VIEWS = [
   // (The Add sheet is asked for over the page in front: walked right after the downloads, so it stands over them.)
   ['downloads', '#/'], ['downloads-add', '#/add'], ['downloads-task', '#/task/a'], ['search', '#/search?q=glass'], ['addons', '#/addons'],
@@ -258,7 +258,9 @@ function audit(cfg) {
       if (!inScope(row) || !row.matches('.sheet-body .row, .settings-view .card .row, .kt-set-rows > .row') || row.matches('.switch-row')) continue; const lab = row.firstElementChild; const ctl = row.lastElementChild; if (!lab || !ctl || lab === ctl || !shown(lab) || !shown(ctl) || !(lab.textContent || '').trim()) continue;
       const a3 = lab.getBoundingClientRect(), c3 = ctl.getBoundingClientRect(); const sameLine = Math.min(a3.bottom, c3.bottom) - Math.max(a3.top, c3.top) > 0; if (!sameLine) continue;
       const d = Math.abs((a3.top + a3.bottom) / 2 - (c3.top + c3.bottom) / 2); if (d > 4) add('row-misaligned', ctl, `not centred with «${(lab.textContent || '').trim().slice(0, 24)}»: ${r1(d)} px off`);
-      const e3 = rtl ? c3.left : c3.right; const p3 = row.parentElement; (ends.get(p3) || ends.set(p3, []).get(p3)).push({ ctl, e3, lab: (lab.textContent || '').trim().slice(0, 20) }); }
+      // (A button laid over its whole row ends where its content does: inside its own padding.)
+      const r3 = row.getBoundingClientRect(), over = Math.abs(c3.left - r3.left) <= 1 && Math.abs(c3.right - r3.right) <= 1, pad = over ? parseFloat(cs(ctl).paddingInlineEnd) || 0 : 0;
+      const e3 = rtl ? c3.left + pad : c3.right - pad; const p3 = row.parentElement; (ends.get(p3) || ends.set(p3, []).get(p3)).push({ ctl, e3, lab: (lab.textContent || '').trim().slice(0, 20) }); }
       for (const [, xs] of ends) { if (xs.length < 2) continue; const cnt = new Map(); for (const x of xs) { const k = Math.round(x.e3); cnt.set(k, (cnt.get(k) || 0) + 1); } const mode = [...cnt].sort((u, v) => v[1] - u[1])[0][0]; for (const x of xs) if (Math.abs(x.e3 - mode) > 2) add('row-misaligned', x.ctl, `row «${x.lab}»: its control ends ${r1(Math.abs(x.e3 - mode))} px from the other rows' end edge`); } }
     // contrast: text 4.5:1 (3:1 large or bold-large), icons of controls 3:1, over the colours really under them, dark and light
     if (K('contrast')) {

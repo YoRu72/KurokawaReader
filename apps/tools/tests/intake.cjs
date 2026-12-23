@@ -48,7 +48,7 @@ const IG = 'https://www.instagram.com/reel/C9abcDEFghi/?igsh=MWx4';
     await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.add-sheet');
     for (const [label, u] of [['X', X], ['Instagram', IG]]) {
       await p.click('.add-sheet .add-clear').catch(() => undefined); await p.fill('.add-input', u);
-      const read = await p.waitForSelector('.video-choices', { timeout: 6000 }).then(() => true, () => false);
+      const read = await p.waitForSelector('.vp-rows', { timeout: 6000 }).then(() => true, () => false);
       check(`a post on ${label}: yt-dlp's qualities shown`, read); await p.waitForTimeout(400);
       const fileBits = await p.evaluate(() => { const vis = (s) => [...document.querySelectorAll(s)].some((e) => e.offsetParent !== null); return { page: vis('.add-size .danger'), name: vis('.save-as .save-as-row') }; });
       check(`a post on ${label}: no «web page, not a file», no file name`, !fileBits.page && !fileBits.name);
@@ -68,7 +68,7 @@ const IG = 'https://www.instagram.com/reel/C9abcDEFghi/?igsh=MWx4';
     const grabbing = await p.waitForFunction(() => [...document.querySelectorAll('.sheet')].some((x) => /Grab links from a page/.test(x.textContent || '')), null, { timeout: 3000 }).then(() => true, () => false);
     check('a web page link asks first, and can look for the files on it', asked && grabbing && (await p.evaluate(() => window.__added.length)) === 0);
     await p.evaluate(() => document.querySelectorAll('.sheet, .scrim').forEach((x) => x.remove())); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.add-sheet');
-    await p.fill('.add-input', IG); await p.waitForSelector('.video-choices', { timeout: 6000 }); await p.click('.sheet .btn.primary');
+    await p.fill('.add-input', IG); await p.waitForSelector('.vp-rows', { timeout: 6000 }); await p.click('.sheet .btn.primary');
     await p.waitForFunction(() => window.__added.length === 1, null, { timeout: 4000 }).catch(() => undefined);
     const added = await p.evaluate(() => window.__added[0]);
     check('Download adds the reel as a video', !!added && !!added.video && added.source.url === IG);
@@ -78,8 +78,8 @@ const IG = 'https://www.instagram.com/reel/C9abcDEFghi/?igsh=MWx4';
   { const p = await desk(true);
     await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.add-sheet');
     // A post yt-dlp reads (a video, a GIF): its qualities here, the media list only on offer.
-    await p.fill('.add-input', X); await p.waitForSelector('.video-choices', { timeout: 6000 }).catch(() => undefined); await p.waitForTimeout(500);
-    const stayed = await p.evaluate(() => !!document.querySelector('.add-sheet .video-choices') && !![...document.querySelectorAll('.add-sheet .hf-offer')].find((x) => !x.hidden));
+    await p.fill('.add-input', X); await p.waitForSelector('.vp-rows', { timeout: 6000 }).catch(() => undefined); await p.waitForTimeout(500);
+    const stayed = await p.evaluate(() => !!document.querySelector('.add-sheet .vp-rows') && !![...document.querySelectorAll('.add-sheet .hf-offer')].find((x) => !x.hidden));
     check('a video post stays in the sheet with its qualities (the media list only on offer)', stayed);
     // A post it cannot read (photos): its photos and videos open at once — only then.
     await p.click('.add-sheet .add-clear'); await p.fill('.add-input', 'https://x.com/photos/status/1700000000000000009');

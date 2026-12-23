@@ -1,12 +1,12 @@
 // Online catalogues (OPDS): the catalogues kept, the free ones anyone may add with a tap, and a feed's pages —
 // shelves to go into, books with their files to fetch straight into the library — with a search when the
 // catalogue offers one. Each feed is its own place in the history, so the system's back goes up one shelf.
-import { h, icon, iconButton, toast, openSheet } from '../ui/dom';
-import { t, localDigits } from '../i18n';
+import { h, icon, iconButton, toast, openSheet, confirmSheet } from '../ui/dom';
+import { t, localDigits, getLang, formatBytes, formatPercent, listSep, iso } from '../i18n';
+import { langNameOf } from '../booklang';
 import { navigate, back } from '../router';
 import { db } from '../db';
 import { nativePlatform } from '../native';
-import { fmtMB } from '../updates';
 import { getCatalogs, saveCatalogs, catalogFor, fetchFeed, searchUrl, entryFeed, entryDocument, acquisitions, downloadToLibrary, OpdsError, SUGGESTED, type Catalog, type OpdsFeed, type OpdsEntry } from '../opds';
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -51,7 +51,7 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
       const list = h('ul', { class: 'plain-list catalog-list' });
       for (const sg of left) {
         list.append(h('li', null,
-          h('button', { type: 'button', onclick: () => { const c: Catalog = { id: uid(), name: sg.name, url: sg.url }; saveCatalogs([...getCatalogs(), c]); navigate(feedPath(c.url)); } }, icon('books'), h('span', { class: 'catalog-name' }, h('b', null, sg.name), h('small', null, `${sg.note} · ${hostOf(sg.url)}`))),
+          h('button', { type: 'button', onclick: () => { const c: Catalog = { id: uid(), name: sg.name, url: sg.url }; saveCatalogs([...getCatalogs(), c]); navigate(feedPath(c.url)); } }, icon('books'), h('span', { class: 'catalog-name' }, h('b', null, sg.name), h('small', null, [...sg.langs.map((l) => langNameOf(l, getLang())), sg.note ? t(sg.note) : '', `\u2066${hostOf(sg.url)}\u2069`].filter(Boolean).join(' · ')))),
           h('button', { type: 'button', class: 'del', 'aria-label': t('addCatalog'), onclick: () => { const c: Catalog = { id: uid(), name: sg.name, url: sg.url }; saveCatalogs([...getCatalogs(), c]); renderHome(); toast(t('catalogAdded', { name: sg.name })); } }, icon('plus'))));
       }
       body.append(list);
@@ -62,7 +62,7 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
   function editCatalog(c?: Catalog, after?: () => void): void {
     const sh = openSheet(c ? c.name : t('addCatalog'), t('close'));
     const name = h('input', { type: 'text', value: c?.name ?? '', placeholder: t('catalogName'), dir: 'auto' }) as HTMLInputElement;
-    const addr = h('input', { type: 'url', value: c?.url ?? '', placeholder: 'https://…/opds', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' }) as HTMLInputElement;
+    const addr = h('input', { type: 'url', value: c?.url ?? '', placeholder: 'https://…/opds', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', dir: 'ltr' }) as HTMLInputElement;
     const user = h('input', { type: 'text', value: c?.user ?? '', placeholder: t('catalogUser'), autocapitalize: 'off', autocomplete: 'username' }) as HTMLInputElement;
     const pass = h('input', { type: 'password', value: c?.pass ?? '', placeholder: t('catalogPass'), autocomplete: 'current-password' }) as HTMLInputElement;
     const field = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', null, label), input);
@@ -75,7 +75,7 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
       sh.close(); if (after) after(); else if (c) renderHome(); else navigate(feedPath(next.url));
     } }, icon('check'), t('done'));
     sh.actions.append(save);
-    if (c) sh.actions.append(h('button', { type: 'button', class: 'btn danger', onclick: () => { if (!confirm(t('removeCatalogConfirm', { name: c.name }))) return; saveCatalogs(getCatalogs().filter((x) => x.id !== c.id)); sh.close(); renderHome(); } }, icon('trash'), t('removeCatalog')));
+    if (c) sh.actions.prepend(h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (!await confirmSheet({ title: t('removeCatalog'), lines: [t('removeCatalogConfirm', { name: c.name })], ok: t('removeCatalog') })) return; saveCatalogs(getCatalogs().filter((x) => x.id !== c.id)); sh.close(); renderHome(); } }, icon('trash'), t('removeCatalog')));
     setTimeout(() => (c ? addr : name).focus(), 60);
   }
 
@@ -173,7 +173,7 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
       btn.addEventListener('click', async () => {
         btn.disabled = true; const label = a.label;
         try {
-          const book = await downloadToLibrary(e, a, (p) => { btn.textContent = p.total ? `${p.pct}% · ${fmtMB(p.got)} / ${fmtMB(p.total)}` : p.got ? fmtMB(p.got) : `${label}…`; });
+          const book = await downloadToLibrary(e, a, (p) => { btn.textContent = p.total ? `${formatPercent(p.pct)} · ${formatBytes(p.got)} / ${formatBytes(p.total)}` : p.got ? formatBytes(p.got) : `${label}…`; });
           toast(t('addedToLibrary'));
           buttons.replaceChildren(h('button', { type: 'button', class: 'btn small primary', onclick: () => navigate(`/read/${book.id}`) }, icon('play'), t('open')), h('span', { class: 'hint' }, t('inLibrary')));
           have.set(keyOf(e.title, e.authors[0]), book.id);
@@ -185,12 +185,12 @@ export function catalogView(url?: string, q?: string): HTMLElement & { dispose?:
       buttons.append(btn);
     }
     if (!acqs.length && !haveId && !entryDocument(e)) buttons.append(h('span', { class: 'hint' }, t('catalogNoFile')));
-    const metaBits = [e.authors.join(', '), e.language, e.published ? e.published.slice(0, 4) : ''].filter(Boolean);
+    const metaBits = [e.authors.length ? iso(e.authors.join(listSep())) : '', e.language ? langNameOf(e.language, getLang()) : '', e.published ? localDigits(e.published.slice(0, 4)) : ''].filter(Boolean);
     return h('article', { class: 'catalog-book' },
       e.thumbnail ? h('img', { class: 'catalog-thumb', src: e.thumbnail, alt: '', loading: 'lazy' }) : h('span', { class: 'catalog-thumb blank' }, icon('file')),
       h('div', { class: 'catalog-book-text' },
         h('b', { dir: 'auto' }, e.title),
-        metaBits.length ? h('small', { dir: 'auto' }, metaBits.join(' · ')) : null,
+        metaBits.length ? h('small', null, metaBits.join(' · ')) : null,
         e.summary ? h('p', { dir: 'auto' }, e.summary.length > 260 ? `${e.summary.slice(0, 260)}…` : e.summary) : null,
         e.categories.length ? h('small', { class: 'catalog-cats', dir: 'auto' }, e.categories.slice(0, 4).map((c) => `#${c}`).join('  ')) : null,
         buttons));

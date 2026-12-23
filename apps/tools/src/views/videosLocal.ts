@@ -560,7 +560,7 @@ export async function recentView(out: HTMLElement, offs: (() => void)[]): Promis
   const choose = (k: string, by: L.PickBy) => { L.pick(picks, all.map(([x]) => x), k, by); selOn = sel.size > 0; paint(); };
   const leave = () => { sel.clear(); selOn = false; paint(); };
   const paint = () => {
-    list.querySelectorAll<HTMLElement>('.video-row').forEach((r) => r.classList.toggle('sel', sel.has(r.dataset.path!))); bar.hidden = !selOn; if (!selOn) return;
+    list.querySelectorAll<HTMLElement>('.video-row').forEach((r) => r.classList.toggle('sel', sel.has(r.dataset.path!))); list.classList.toggle('vl-selecting', selOn); bar.hidden = !selOn; if (!selOn) return;
     const b = (ic: string, label: string, run: () => void) => h('button', { type: 'button', class: 'vl-selbtn', title: label, 'aria-label': label, onclick: run }, icon(ic), h('span', null, label));
     const pl = all.filter(([k]) => sel.has(k) && canPlay(k)).map(([k, m]): PlItem => ({ ...(isLocal(k) ? { path: k } : { url: k }), name: nameOf(k), duration: m.duration, added: Date.now() }));
     bar.replaceChildren(h('span', { class: 'vl-selcount' }, t('vlSelected', { n: localDigits(sel.size), of: localDigits(all.length) })),

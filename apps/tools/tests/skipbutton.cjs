@@ -29,7 +29,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const modes = (o = {}) => { const m = { ...M.SKIP_DEFAULTS.mode, ...(o.mode || {}) }; for (const k of ['intro', 'recap', 'outro', 'preview']) m[k] = o.auto?.[k] ? 'auto' : o.buttons === false ? 'off' : m[k]; return { mode: m }; };
   const P = (o = {}) => ({ controls: false, playing: true, scrubbing: false, prefs: modes(o) });
   ok('numbers: «Undo skip» 4 s (Harbor\'s)', M.UNDO_MS === 4000);
-  ok('numbers: shown 10 s; a button for every kind, no auto-skip, silences left alone by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button') && M.SKIP_DEFAULTS.mode.silence === 'off');
+  ok('numbers: shown 10 s; a button for every kind, no auto-skip by default', M.SKIP_SHOW_MS === 10000 && ['intro', 'recap', 'outro', 'preview', 'sponsor'].every((k) => M.SKIP_DEFAULTS.mode[k] === 'button'));
   { const { S, go } = mk(); const v0 = S.tick(5, P()); const v1 = S.tick(10, P());
     ok('before the part: nothing; entering it: the button floats', v0.mode === 'none' && v1.mode === 'float' && v1.seg.kind === 'intro');
     let v; for (let i = 0; i < 9; i++) { go(1000); v = S.tick(11 + i, P()); } ok('9 s on: still floating, 90 % used', v.mode === 'float' && Math.abs(v.progress - 0.9) < 0.01, v);
@@ -55,17 +55,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   { const { S } = mk(); const p = P({ auto: { intro: false, recap: false, outro: true, preview: false } }); const v = S.tick(1301, p);
     ok('auto-skip of the credits with nothing after them: the next episode offered', v.auto && v.auto.offerNext === true && v.auto.to === 1390, v); }
   { const { S } = mk(); const v = S.tick(12, { ...P(), prefs: modes({ buttons: false }) }); ok('the buttons off: none', v.mode === 'none'); }
-  { // Sponsor stretches (chapters a video add-on marks) and silences, kinds of their own with their own choices.
+  { // Sponsor stretches (chapters a video add-on marks), a kind of their own with its own choice; a silence is no part to skip (silence.cjs).
     let n = 1000; const S = new M.SkipState(() => n);
     const sp = { kind: 'sponsor', start: 30, end: 60, source: 'chapters', confidence: 0.9, label: 'Sponsor' }; const si = { kind: 'silence', start: 80, end: 84, source: 'silence', confidence: 1 };
     S.setSegments([sp, si], 120);
     const b = S.tick(31, P()); ok('a sponsor stretch: a button by default, carrying its words', b.mode === 'float' && b.seg.kind === 'sponsor' && b.seg.label === 'Sponsor');
     ok('…«off»: nothing', S.tick(32, P({ mode: { sponsor: 'off' } })).mode === 'none');
     const S2 = new M.SkipState(() => n); S2.setSegments([sp, si], 120); const a = S2.tick(31, P({ mode: { sponsor: 'auto' } }));
-    ok('…«auto»: skipped to its end, with a toast (not quiet)', a.auto && a.auto.kind === 'sponsor' && a.auto.to === 60 && a.auto.quiet === false, a);
-    ok('a silence: nothing by default (no button ever)', S2.tick(81, P()).mode === 'none' && !S2.tick(81, P()).auto);
-    const S3 = new M.SkipState(() => n); S3.setSegments([si], 120); S3.userSeek(81); const q = S3.tick(81, P({ mode: { silence: 'auto' } }));
-    ok('…«Skip silences» on: jumped over quietly to 0.2 s before its end, once (even after a seek into it)', q.auto && q.auto.quiet && Math.abs(q.auto.to - 83.8) < 1e-9 && !S3.tick(81.5, P({ mode: { silence: 'auto' } })).auto, q); }
+    ok('…«auto»: skipped to its end', a.auto && a.auto.kind === 'sponsor' && a.auto.to === 60, a);
+    ok('a silence: never a button, never skipped here', S2.tick(81, P()).mode === 'none' && !S2.tick(81.5, P()).auto); }
   { const { S } = mk(); ok('pressed: where it lands', S.press(segs[0]).to === 100); }
 
   // ---- in a browser

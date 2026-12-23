@@ -123,7 +123,7 @@ const T = { en: { never: 'Not checked yet', upToDate: 'Up to date', appUpdates: 
     await settle(400);
     ok('… and the bell\'s badge says 2', /^(2|٢)$/.test(await page.$eval('.bell-btn .count', (e) => e.textContent.trim()).catch(() => '')));
     // Everything seen -> the bell goes.
-    await page.click('.updates-sheet .upd-head .btn.text'); await settle(900);
+    await page.click('.updates-sheet .list-head .btn.text'); await settle(900);
     ok('all seen: the bell goes', !(await visible('.bell-btn')));
     await page.evaluate(() => document.querySelectorAll('.sheet, .sheet-scrim').forEach((e) => e.remove()));
     await page.goto(APP + '#/'); await page.waitForSelector('.library-view'); await settle(4800);

@@ -11,7 +11,7 @@ export type SegKind = 'intro' | 'recap' | 'outro' | 'preview' | 'mixed' | 'post'
 /** Who told it: the file's own chapters, a timestamp service, our own audio fingerprint (P11), or a guess. */
 export type SegSource = 'chapters' | 'timestamps' | 'fingerprint' | 'heuristic' | 'silence';
 /** What auto-skip and the labels know: a mixed part counts as the side it stands for, when known. */
-export type SkipKind = 'intro' | 'recap' | 'outro' | 'preview' | 'sponsor' | 'silence';
+export type SkipKind = 'intro' | 'recap' | 'outro' | 'preview' | 'sponsor';
 /** The episode's own parts (the «Skip …» buttons and their auto-skip switches); sponsor and silence keep their own settings. */
 export const EPISODE_KINDS = ['intro', 'recap', 'outro', 'preview'] as const;
 export interface Segment {
@@ -44,17 +44,18 @@ const rank = (s: SegSource): number => PRIORITY.indexOf(s);
 /** The side a part stands for (a mixed part's own side), or null when it is never skipped by itself. */
 export function skipKindOf(s: Pick<Segment, 'kind' | 'of'>): SkipKind | null {
   if (s.kind === 'mixed') return s.of ?? null;
-  return s.kind === 'post' ? null : s.kind;
+  // (A silence is drawn on the seek bar only: silence.ts plays it.)
+  return s.kind === 'post' || s.kind === 'silence' ? null : s.kind;
 }
 /** The button's words: «Skip intro», «Skip recap», «Skip credits», «Skip preview»; a mixed part of no known side «Skip». */
 export function labelKey(s: Pick<Segment, 'kind' | 'of'>): 'skipIntro' | 'skipRecap' | 'skipCredits' | 'skipPreview' | 'skipPart' | 'skipSponsorBtn' {
   const k = skipKindOf(s);
-  if (k === 'sponsor' || k === 'silence') return 'skipSponsorBtn';
+  if (k === 'sponsor') return 'skipSponsorBtn';
   return k === 'intro' ? 'skipIntro' : k === 'recap' ? 'skipRecap' : k === 'outro' ? 'skipCredits' : k === 'preview' ? 'skipPreview' : 'skipPart';
 }
 /** The toast after an auto-skip: «Skipped the intro» … */
 export function skippedKey(k: SkipKind): 'skippedIntro' | 'skippedRecap' | 'skippedCredits' | 'skippedPreview' | 'skippedSponsor' {
-  if (k === 'sponsor' || k === 'silence') return 'skippedSponsor';
+  if (k === 'sponsor') return 'skippedSponsor';
   return k === 'intro' ? 'skippedIntro' : k === 'recap' ? 'skippedRecap' : k === 'outro' ? 'skippedCredits' : 'skippedPreview';
 }
 /** What one source may supply only once (the first source in order that has it wins it): a mixed part counts as its side. */

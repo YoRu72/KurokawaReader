@@ -67,6 +67,7 @@ const OWN = { filesJob: ['kt_files_job', ['o']], filesCancel: ['kt_files_cancel'
   mangaStart: ['kt_manga_start', ['o']], mangaStop: ['kt_manga_stop', ['o']], mangaPage: ['kt_manga_page', ['o']], mangaPageClose: ['kt_manga_page_close', []],
   mangaJobAdd: ['kt_manga_job_add', ['o']], mangaJobPause: ['kt_manga_job_pause', ['o']], mangaJobResume: ['kt_manga_job_resume', ['o']], mangaJobRemove: ['kt_manga_job_remove', ['o']], mangaJobList: ['kt_manga_job_list', []],
   // (FONTNET-E: fetched fonts installed for this Windows account — fontinstall.rs.)
+  videoArchive: ['kt_video_archive', ['o']], videoSubs: ['kt_video_subs', ['o']],
   fontInstall: ['kt_font_install', ['o']], fontUninstall: ['kt_font_uninstall', ['o']], fontInstalled: ['kt_font_installed', ['o']],
   // (FONTNET-G: a source's check page in a window of its own whose downloads the app picks up — fontwindow.rs.)
   fontWindow: ['kt_font_window', ['o']], fontWindowFiles: ['kt_font_window_files', ['o']], fontWindowGo: ['kt_font_window_go', ['o']], fontWindowClear: ['kt_font_window_clear', ['o']],
@@ -208,6 +209,7 @@ function loadBridge(boot) {
     mangaStart: { ua: 'W/1', version: '0.28.0', code: 28, adult: false }, mangaPage: { url: 'https://site.example/', ua: 'W/1', line: 'site.example wants to see you', waits: true, top: 96 }, mangaStop: { wipe: true },
     mangaJobAdd: { jobs: [{ id: 'w|n:1|en|main' }], order: ['w|n:1|en|main'], options: { atOnce: 2, wifiOnly: false, quiet: false } }, mangaJobPause: { ids: ['a'] }, mangaJobResume: { ids: ['a'] }, mangaJobRemove: { ids: ['a'] },
     gifAddon: { id: 'g3', kind: 'video', src: '/v/a.mkv', from: 12.5, to: 16, quality: 'balanced', loop: 0, out: '/v/b.gif' }, gifAddonCancel: 'g3',
+    videoArchive: { op: 'remove', keys: ['youtube:abc'] }, videoSubs: { id: 't1', langs: ['ar'], args: ['--skip-download'] },
     fontInstall: { files: [{ name: 'Alder.ttf', title: 'Alder Made Up', b64: 'AAEC' }] }, fontUninstall: { paths: ['C:\\f\\Alder.ttf'] }, fontInstalled: {},
     browserData: { op: 'rule', site: 'e.org', rule: 'block' },
     fontWindow: { id: 'fw-1', url: 'https://fonts.example.invalid/face/a.htm', title: 'T', hosts: ['fonts.example.invalid'] }, fontWindowFiles: { id: 'fw-1' }, fontWindowGo: { id: 'fw-1', url: 'https://fonts.example.invalid/get/a.ttf' }, fontWindowClear: { id: 'fw-1' } ,

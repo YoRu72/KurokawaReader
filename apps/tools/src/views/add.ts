@@ -2,7 +2,7 @@
 // name, the connections; for a torrent, its files picked once the metadata is here.
 import { nameDotExt } from '../ui/nameExt';
 import { h, icon, openSheet, toast } from '../ui/dom';
-import { t, formatBytes, countFiles, localDigits, getLang } from '../i18n';
+import { t, formatBytes, countFiles, countVideos, localDigits, getLang } from '../i18n';
 import { getEngine, parseSources, isVideo, magnetName, isTorrentBytes } from '../engine';
 import type { Task, TaskSource, TorrentInfo } from '../engine/types';
 import { canArchive, pickFiles } from '../archives';
@@ -137,10 +137,15 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
   void import('../debrid').then(async (m) => { const svc = await m.preferredDebrid(); if (svc) { debridRow.hidden = false; debridRow.lastChild!.textContent = t('viaDebridNamed', { service: svc.name }); } });
   // (A page yt-dlp read — a post on X, a reel, a video — is not a file: no name to give it, no «web page» warning.)
   // (A known video site's link yt-dlp could not read: Download is off — its page is never what is wanted —, the panel says why.)
-  const video = videoPanel(() => { const page = !!video.picks(); sh.el.classList.toggle('as-video', page); if (page) void showStorage(); if (goBtn) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off; goBtn.title = off ? t('vPageNotSaved') : ''; } });
+  const video = videoPanel(() => {
+    const words = video.label(); const page = words !== null; const was = sh.el.classList.contains('as-video'); sh.el.classList.toggle('as-video', page); sh.actions.classList.toggle('mix-actions', page); if (page) void showStorage();
+    // (The sheet's own switches stand under the video's «More» while it is a video.)
+    if (page && !was) { video.slot.append(quick, debridRow, opts); ta.scrollTop = 0; } else if (!page && was) saveAs.after(quick, debridRow, opts);
+    if (goBtn) { const off = video.unread() && !post.picks() && sources().length === 1 && !!sh.el.querySelector('.video-failed'); goBtn.disabled = off || (page && video.none()); goBtn.title = off ? t('vPageNotSaved') : ''; if (page || was) goBtn.lastChild!.textContent = words ?? t('addStart'); }
+  });
   // (A post's photos and videos read here at once — «auto-grab» —; then they are what «Download» adds.)
   let goBtn: HTMLButtonElement | null = null;
-  const post = postPanel(() => { const pp = post.picks(); sh.el.classList.toggle('as-post', !!pp); if (goBtn) goBtn.lastChild!.textContent = pp ? t('grabAddN', { n: (getLang() === 'ar' ? localDigits : countFiles)(pp.length) }) : t('addStart'); },
+  const post = postPanel(() => { const pp = post.picks(); sh.el.classList.toggle('as-post', !!pp); if (goBtn) goBtn.lastChild!.textContent = pp ? t('grabAddN', { n: (getLang() === 'ar' ? localDigits : countFiles)(pp.length) }) : video.label() ?? t('addStart'); },
     // (The post's video in its qualities: yt-dlp asked only now — the post reader already listed it.)
     () => { const u = sources()[0]?.url; if (!u) return; void post.read(null); video.check(u); });
   const zipBox = h('div', { class: 'add-files', hidden: true }); let zipFor = '';
@@ -254,7 +259,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
     try {
       await video.busy();
       // (A choice that needs ffmpeg and it is not here: the same card as everywhere offers it; declined, nothing is added — an «as is» audio choice needs none.)
-      if (!(await video.gate())) { toast(t('vcNeedsFfmpeg'), 'error', 6000); go.disabled = false; return; }
+      if (!(await video.gate())) { go.disabled = false; return; }
       const picks = video.picks();
       // (A disk with too little left for the chosen quality: said before, not after most of it came.)
       if (picks && !(await roomFor(picks, videoDir ?? ''))) { go.disabled = false; return; }
@@ -267,7 +272,7 @@ export function addSheet(initial = '', how: { pickTorrent?: boolean; video?: boo
         const how2 = await askPage(srcs[0].url ?? ''); if (!how2) { go.disabled = false; return; }
         if (how2 === 'grab') { sh.close(); void import('../downloads/prism').then((m) => m.grabberSheet(srcs[0].url ?? '')); return; }
       }
-      if (picks) { const { match } = await import('../downloads/rules'); for (const p of picks) { const rule = match({ url: p.url }, 'video'); await eng.add({ source: { url: p.url }, dir: dirChosen ? videoDir : (rule?.then.dir || videoDir), paused: paused.checked, video: { ...p.video, ...(cookieJar ? { cookieJar } : {}), ...(rule?.then.audioOnly ? { audioOnly: true, format: undefined, container: undefined } : {}), ...(rule?.then.subs ? { subs: rule.then.subs } : {}), ...(rule?.then.audioOnly || rule?.then.subs ? { args: undefined } : {}) }, ...(rule?.then.wifiOnly || rule?.then.later ? { meta: { ...(rule.then.wifiOnly ? { wifiOnly: true } : {}), ...(rule.then.later ? { later: true } : {}) } } : {}) }); } toast(t('taskAdded', { name: picks.length === 1 ? (picks[0].video.title ?? picks[0].url) : picks[0].video.title ?? '' })); sh.close(); return; }
+      if (picks) { const { match } = await import('../downloads/rules'); let at = 0; for (const p of picks) { if (picks.length > 20 && !(at++ % 10)) go.lastChild!.textContent = t('vpAdding', { n: localDigits(at), all: localDigits(picks.length) }); const rule = match({ url: p.url }, 'video'); await eng.add({ source: { url: p.url }, dir: dirChosen ? videoDir : (rule?.then.dir || videoDir), paused: paused.checked, video: { ...p.video, ...(cookieJar ? { cookieJar } : {}), ...(rule?.then.audioOnly ? { audioOnly: true, format: undefined, container: undefined } : {}), ...(rule?.then.subs ? { subs: rule.then.subs } : {}), ...(rule?.then.audioOnly || rule?.then.subs ? { args: undefined } : {}) }, ...(rule?.then.wifiOnly || rule?.then.later ? { meta: { ...(rule.then.wifiOnly ? { wifiOnly: true } : {}), ...(rule.then.later ? { later: true } : {}) } } : {}) }); } toast(picks.length === 1 ? t('taskAdded', { name: picks[0].video.title ?? picks[0].url }) : t('vpAddedN', { n: countVideos(picks.length) })); sh.close(); return; }
     } catch (e) { toast(t('taskFailed', { error: String((e as Error).message ?? e) }), 'error', 5000); go.disabled = false; return; }
     // (A batch goes on past a link that fails — the others added, the failed ones said at the end and left alone in
     // the box —; a link that comes twice in it is added once.)

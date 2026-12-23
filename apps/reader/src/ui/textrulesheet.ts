@@ -1,7 +1,7 @@
 // The sheets of the text rules (src/textrules.ts): a rule made from the words picked in a book — take them out
 // everywhere, or put others in their place — and the list of every rule, to switch off, change or remove.
 import { h, icon, iconButton, openSheet, toast } from './dom';
-import { t } from '../i18n';
+import { t, getLang } from '../i18n';
 import { textRules, saveTextRules, patternOf, nestedRepeat, type TextRule } from '../textrules';
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -10,7 +10,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 export function ruleSheet(o: { find?: string; book?: { id: string; title: string }; rule?: TextRule; made?: (r: TextRule) => void }): void {
   const r0 = o.rule;
   const sh = openSheet(r0 ? t('textRuleEdit') : t('textRuleNew'), t('close'), { stack: true });
-  sh.body.style.fontFamily = 'var(--font-ui)';
+  sh.body.style.fontFamily = 'var(--font-ui)'; sh.el.classList.add('rule-sheet');
   const find = h('textarea', { rows: 2, dir: 'auto', class: 'rule-find' }) as HTMLTextAreaElement; find.value = r0?.find ?? (o.find ?? '').trim();
   const repl = h('input', { type: 'text', dir: 'auto', placeholder: t('textRuleRemoveHint') }) as HTMLInputElement; repl.value = r0?.replace ?? '';
   const regex = h('input', { type: 'checkbox', checked: !!r0?.regex }) as HTMLInputElement;
@@ -53,7 +53,7 @@ export function rulesListSheet(book?: { id: string; title: string }): void {
       return h('div', { class: 'rule-row' }, on,
         h('button', { type: 'button', class: 'rule-body', onclick: () => ruleSheet({ rule: r, made: draw }) },
           h('span', { class: 'rule-find-text', dir: 'auto' }, r.regex ? `/${r.find}/` : `«${r.find}»`),
-          h('small', { class: 'src', dir: 'auto' }, `${r.replace ? `→ «${r.replace}»` : t('textRuleRemoved')} · ${r.book ? (book && r.book === book.id ? book.title : t('textRuleOneBook')) : t('textRuleAllBooks')}`)),
+          h('small', { class: 'src' }, `${r.replace ? `${getLang() === 'ar' ? '←' : '→'} «\u2068${r.replace}\u2069»` : t('textRuleRemoved')} · `, h('bdi', null, r.book ? (book && r.book === book.id ? book.title : t('textRuleOneBook')) : t('textRuleAllBooks')))),
         iconButton('trash', t('delete'), () => { saveTextRules(textRules().filter((x) => x.id !== r.id)); draw();
           // (Undo: the rule back as it was.)
           void import('./undo').then((m) => m.offerUndo(t('ruleDeleted'), () => { saveTextRules([...textRules().filter((x) => x.id !== r.id), r]); if (sh.el.isConnected) draw(); }, () => { saveTextRules(textRules().filter((x) => x.id !== r.id)); if (sh.el.isConnected) draw(); })); }));

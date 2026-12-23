@@ -93,11 +93,11 @@ function fakeTauri({ lang }) {
     ok(L('the filter button still filters this folder'), await page.evaluate(() => !document.querySelector('.files-search').hidden && !document.querySelector('.fs-panel')));
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     // The search button: the search page, in this folder; everywhere needs folders chosen, one tap from there.
-    await page.click('.topbar-actions button[data-icon="search"]'); await page.waitForSelector('.fp-find', { timeout: 5000 }); await page.fill('.fp-q', 'Group 07'); await page.waitForSelector('.files-row mark');
+    await page.click('.topbar-actions button[data-icon="search"]'); await page.waitForSelector('.fx-find', { timeout: 5000 }); await page.fill('.fx-q', 'Group 07'); await page.waitForSelector('.files-row mark');
     ok(L('the search page looks through this folder without an index'), (await page.locator('.files-row').count()) === 1);
-    await page.click('.fp-find [data-f="where"]'); await page.locator('.sheet .dest-row', { hasText: T.fsEverywhere }).first().click(); await page.waitForSelector('.fp-say');
-    ok(L('everywhere, no folder chosen: it says so, with the way to choose'), (await page.textContent('.fp-say')).includes(T.fsChooseTitle));
-    await page.click('.fp-say .btn'); await page.waitForSelector('.fs-sheet'); await page.evaluate(() => { window.__fs.roots.push({ path: '/home/u/Media', exclude: [] }); }); await page.keyboard.press('Escape'); await page.waitForSelector('.files-row mark');
+    await page.click('.fx-find [data-f="where"]'); await page.locator('.sheet .dest-row', { hasText: T.fsEverywhere }).first().click(); await page.waitForSelector('.fx-say');
+    ok(L('everywhere, no folder chosen: it says so, with the way to choose'), (await page.textContent('.fx-say')).includes(T.fsChooseTitle));
+    await page.click('.fx-say .btn'); await page.waitForSelector('.fs-sheet'); await page.evaluate(() => { window.__fs.roots.push({ path: '/home/u/Media', exclude: [] }); }); await page.keyboard.press('Escape'); await page.waitForSelector('.files-row mark');
     ok(L('chosen: the page asks the index at once, the panel is not in the way'), (await page.locator('.fs-panel').count()) === 0);
     await page.evaluate(() => { window.__fs.roots = []; window.__fs.calls.length = 0; }); await page.goto(`${base}#/files?p=${encodeURIComponent('/home/u')}&t=2`); await page.waitForTimeout(400);
     // Ctrl+Shift+F, no folder chosen: the panel on «Choose folders to search».

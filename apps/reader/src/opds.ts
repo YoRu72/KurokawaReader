@@ -35,14 +35,14 @@ export function catalogFor(url: string): Catalog | undefined {
 }
 
 /** Catalogues anyone may add with a tap (free books, no sign-in unless said). */
-export const SUGGESTED: { name: string; url: string; note: string }[] = [
-  { name: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/search.opds/', note: 'EN · public domain' },
-  { name: 'Feedbooks', url: 'https://www.feedbooks.com/catalog.atom', note: 'EN · FR · public domain' },
-  { name: 'Standard Ebooks', url: 'https://standardebooks.org/feeds/opds', note: 'EN · Patrons Circle sign-in' },
-  { name: 'Gallica (BnF)', url: 'https://gallica.bnf.fr/opds', note: 'FR' },
-  { name: 'Wolne Lektury', url: 'https://wolnelektury.pl/opds/', note: 'PL' },
-  { name: 'textos.info', url: 'https://textos.info/opds', note: 'ES' },
-  { name: 'Wikisource', url: 'https://ws-export.wmcloud.org/opds/en/Ready_for_export.xml', note: 'EN' },
+export const SUGGESTED: { name: string; url: string; langs: string[]; note?: 'catalogPublicDomain' | 'catalogAsksLogin' }[] = [
+  { name: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/search.opds/', langs: ['en'], note: 'catalogPublicDomain' },
+  { name: 'Feedbooks', url: 'https://www.feedbooks.com/catalog.atom', langs: ['en', 'fr'], note: 'catalogPublicDomain' },
+  { name: 'Standard Ebooks', url: 'https://standardebooks.org/feeds/opds', langs: ['en'], note: 'catalogAsksLogin' },
+  { name: 'Gallica (BnF)', url: 'https://gallica.bnf.fr/opds', langs: ['fr'] },
+  { name: 'Wolne Lektury', url: 'https://wolnelektury.pl/opds/', langs: ['pl'] },
+  { name: 'textos.info', url: 'https://textos.info/opds', langs: ['es'] },
+  { name: 'Wikisource', url: 'https://ws-export.wmcloud.org/opds/en/Ready_for_export.xml', langs: ['en'] },
 ];
 
 /* ---------- fetching ---------- */

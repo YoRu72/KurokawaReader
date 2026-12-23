@@ -32,10 +32,10 @@ export function pageStrip(viewer: PdfViewer, host: HTMLElement): PageStrip {
     marked = cell; cell?.classList.add('current'); cell?.setAttribute('aria-selected', 'true');
     cell?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   };
-  // Above the page bar when that runs along the bottom.
+  // Above the page bar when that runs along the bottom, wherever it stands there (it may float above the edge).
   const place = () => {
     const bar = host.parentElement?.querySelector<HTMLElement>('.pdf-bar');
-    const hh = bar && bar.dataset.layout !== 'side' && bar.dataset.row !== 'top' ? bar.offsetHeight : 0;
+    const hh = bar && bar.dataset.layout !== 'side' && bar.dataset.row !== 'top' ? bar.offsetHeight + (parseFloat(getComputedStyle(bar).bottom) || 0) + (bar.dataset.look === 'docked' ? 0 : 6) : 0;
     el.style.bottom = `${hh}px`;
   };
   const ro = new ResizeObserver(() => place());

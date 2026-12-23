@@ -19,11 +19,12 @@ import { byHand, mayJoin, MoveList, movePrefs, takeOver, type Match, type MoveIt
 import { asAsked, coverOf, itemsShown, onPolicyChange, wouldGo } from '../../manga/policy';
 import { mangaPrefs, readingLangs } from '../../manga/prefs';
 import { shownTitle } from '../../manga/titles';
-import type { LibraryEntry } from '../../manga/types';
+import type { LibraryEntry, Work } from '../../manga/types';
 import { engineReady } from '../../manga/updateRun';
 import { readSources } from './library';
 import { reasonOf } from './librarySheets';
 import { button, counted, cover, face, foundCover, langName, nChapters, num, nWorks, onOff, stateBlock, subPage, switchRow, titleOf } from './libraryUi';
+import { partNth } from './partUi';
 import { veil } from './veil';
 
 type Key = keyof Strings; type Step = 'from' | 'works' | 'where' | 'match' | 'done';
@@ -77,10 +78,10 @@ export function render(host: HTMLElement): () => void {
   /* ---------- side by side ---------- */
   // (Under the veil, which is lifted where it stands once somebody has said who the work is for.)
   const found = (m: EngineManga, s = sources!.get(m.sourceId)): HTMLElement => { const w = s && asAsked(m, s), el = foundCover(m, w && coverOf(w, 'browse') === 'none' ? 'none' : 'show'); if (w) veil(el, w, 'browse'); return el; };
-  const upTo = (n: number | undefined): string => (n ? t('stgChapter', { n: num(n) }) : '');
+  const upTo = (n: number | undefined, w: Work): string => (n ? partNth(n, w) ?? t('stgChapter', { n: num(n) }) : '');
   function pair(it: MoveItem): HTMLElement {
-    const e = it.entry, m = it.pick, title = titleOf(e.work), olds = [...new Set(leaves(e).map(name))], placed = olds.slice(0, 2).join(t('mlComma')) + (olds.length > 2 ? ` +${num(olds.length - 2)}` : ''), more = m && it.top !== undefined && m.top !== undefined ? Math.floor(m.top) - Math.floor(it.top) : 0; const now = h('div', { class: 'ml-now' }, cover({ key: e.workKey, work: e.work, title }), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, title), h('small', { dir: 'auto' }, placed), h('small', null, upTo(it.top))));
-    const there = m ? h('button', { type: 'button', class: 'ml-to', 'aria-label': t('mlOthers'), onclick: () => others(it) }, found(m.manga), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, name(m.ref.sourceId)), h('small', { class: more > 0 ? 'up' : more < 0 ? 'less' : null }, upTo(m.top) || nChapters(m.chapters), more ? h('b', null, ` ${more > 0 ? '+' : '−'}${num(Math.abs(more))}`) : null), m.sure ? null : h('small', { class: 'ml-unsure' }, t('mlUnsure'))))
+    const e = it.entry, m = it.pick, title = titleOf(e.work), olds = [...new Set(leaves(e).map(name))], placed = olds.slice(0, 2).join(t('mlComma')) + (olds.length > 2 ? ` +${num(olds.length - 2)}` : ''), more = m && it.top !== undefined && m.top !== undefined ? Math.floor(m.top) - Math.floor(it.top) : 0; const now = h('div', { class: 'ml-now' }, cover({ key: e.workKey, work: e.work, title }), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, title), h('small', { dir: 'auto' }, placed), h('small', null, upTo(it.top, e.work))));
+    const there = m ? h('button', { type: 'button', class: 'ml-to', 'aria-label': t('mlOthers'), onclick: () => others(it) }, found(m.manga), h('span', { class: 'ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, name(m.ref.sourceId)), h('small', { class: more > 0 ? 'up' : more < 0 ? 'less' : null }, upTo(m.top, e.work) || nChapters(m.chapters), more ? h('b', null, ` ${more > 0 ? '+' : '−'}${num(Math.abs(more))}`) : null), m.sure ? null : h('small', { class: 'ml-unsure' }, t('mlUnsure'))))
       : it.state === 'looking' ? h('div', { class: 'ml-to wait' }, h('span', { class: 'spinner' }), h('span', null, t('mlLooking'))) : it.state === 'none' ? h('div', { class: 'ml-to none' }, h('span', null, it.why ? reasonOf(it.why) : t('mlNoMatch')), it.why ? button(t('retry'), () => { run.list!.again(it.key); goOn(); }, { small: true, id: 'retry' }) : null, button(t('mlByHand'), () => search(it), { small: true, id: 'hand' })) : h('div', { class: 'ml-to wait' }, h('span', { class: 'ml-dim' }, t('mlWaits')));
     return h('div', { class: `ml-pair ${it.state}${it.on ? ' on' : ''}`, 'data-key': it.key }, now, h('span', { class: 'ml-arrow', 'aria-hidden': 'true' }, icon('arrowRight')), there, m ? onOff(t('mlTakeIt', { t: title }), it.on, (on) => run.list!.turn(it.key, on)) : iconButton('close', t('mlLeaveOut'), () => run.list!.leaveOut(it.key)));
   }
@@ -95,7 +96,7 @@ export function render(host: HTMLElement): () => void {
   /** What else was found for a work, and the way to look for it oneself. */
   function others(it: MoveItem): void {
     const all = [it.looked?.best, ...(it.looked?.others ?? []), it.pick].filter((m, i, l): m is Match => !!m && l.findIndex((x) => x?.ref.sourceId === m.ref.sourceId && x.ref.url === m.ref.url) === i); const sh = openSheet(titleOf(it.entry.work), t('close')); sh.el.classList.add('ml-sheet');
-    sh.body.append(h('div', { class: 'ml-rows' }, ...all.map((m) => h('button', { type: 'button', class: `ml-mi ml-res${m === it.pick ? ' on' : ''}`, onclick: () => { run.list!.choose(it.key, m); sh.close(); } }, found(m.manga), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, [name(m.ref.sourceId), upTo(m.top), nChapters(m.chapters)].filter(Boolean).join(' · '))), m === it.pick ? icon('check') : null))));
+    sh.body.append(h('div', { class: 'ml-rows' }, ...all.map((m) => h('button', { type: 'button', class: `ml-mi ml-res${m === it.pick ? ' on' : ''}`, onclick: () => { run.list!.choose(it.key, m); sh.close(); } }, found(m.manga), h('span', { class: 'grow ml-two' }, h('span', { dir: 'auto' }, m.manga.title), h('small', { dir: 'auto' }, [name(m.ref.sourceId), upTo(m.top, it.entry.work), nChapters(m.chapters)].filter(Boolean).join(' · '))), m === it.pick ? icon('check') : null))));
     sh.actions.append(button(t('mlLeaveOut'), () => { sh.close(); run.list!.leaveOut(it.key); }, { kind: 'text' }), button(t('mlByHand'), () => { sh.close(); search(it); }, { icon: 'search' }));
   }
   function search(it: MoveItem): void {

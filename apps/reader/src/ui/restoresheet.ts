@@ -1,8 +1,8 @@
 // Restoring: from a file, or from one of the automatic backups kept on the device — and what to bring back of
 // it (Mihon's restore options): the settings, the reading (places, bookmarks, notes, highlights, tags), the
 // books themselves (a full backup's), the fonts.
-import { h, icon, openSheet, toast } from './dom';
-import { t, countBooks, formatBytes } from '../i18n';
+import { h, icon, openSheet, toast, confirmSheet } from './dom';
+import { t, countBooks, formatBytes, formatDateTime } from '../i18n';
 
 export async function restoreSheet(onDone?: () => void): Promise<void> {
   const { autoBackups, autoBackupFile } = await import('../backup');
@@ -15,7 +15,7 @@ export async function restoreSheet(onDone?: () => void): Promise<void> {
   const autos = await autoBackups();
   if (autos.length) list.append(h('h4', { class: 'section-title small' }, t('autoBackups')));
   for (const e of autos) list.append(h('button', { type: 'button', class: 'dest-row', onclick: async () => { const f = await autoBackupFile(e); if (!f) { toast(t('restoreFailed'), 'error'); return; } sh.close(); partsSheet(f, onDone); } },
-    icon('clock'), h('span', { class: 'grow' }, h('b', null, new Date(e.at).toLocaleString()), h('small', { class: 'src' }, ` · ${countBooks(e.books)} · ${formatBytes(e.size)}`))));
+    icon('clock'), h('span', { class: 'grow' }, h('b', null, formatDateTime(e.at)), h('small', { class: 'src' }, ` · ${countBooks(e.books)} · ${formatBytes(e.size)}`))));
   sh.body.append(list, input);
 }
 
@@ -29,7 +29,7 @@ function partsSheet(file: File, onDone?: () => void): void {
   const status = h('p', { class: 'src' }); sh.body.append(status);
   const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
     // (The settings are replaced, not merged: said first; and the ones replaced kept, for the snackbar's Undo.)
-    if (settings.c.checked && !confirm(t('restoreSettingsAsk'))) return;
+    if (settings.c.checked && !await confirmSheet({ title: t('restoreSettings'), lines: [t('restoreSettingsAsk')], ok: t('restore'), plain: true, icon: 'undo' })) return;
     go.disabled = true;
     try {
       const { restoreBackup } = await import('../backup');

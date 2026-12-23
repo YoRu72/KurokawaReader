@@ -372,8 +372,8 @@ async function importBooks(p, files, want) {
     ok('0a: the fill ends at the thumb (page 3 of 12)', Math.abs(parseFloat(thumb.p) - (2 / 11) * 100) < 0.5, thumb);
     const px = await p.evaluate(() => { const s = document.querySelector('.cm-slider'); const r = s.getBoundingClientRect(); return { l: r.left + 6, r: r.right - 6, y: r.top + r.height / 2 }; });
     const shot = await p.screenshot({ clip: { x: px.l - 4, y: px.y - 6, width: px.r - px.l + 8, height: 12 } });
-    const pixels = await p.evaluate(async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const at = (x) => [...g.getImageData(x, img.height >> 1, 1, 1).data].slice(0, 3);
-      const probe = (v) => { const d = document.createElement('div'); d.style.background = `var(${v})`; document.body.append(d); const c2 = getComputedStyle(d).backgroundColor; d.remove(); return c2.match(/\d+/g).slice(0, 3).map(Number); };
+    const pixels = await p.evaluate(async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const at = (x, y = img.height >> 1) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3);
+      const probe = (v) => { const d = document.createElement('div'); d.style.background = `var(${v})`; document.querySelector('.cm-bar').append(d); /* (the bar has a shade of its own for the rest of the track) */ g.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); g.fillRect(0, 0, 1, 1); return at(0, 0); };
       return { left: at(8), right: at(img.width - 8), primary: probe('--md-primary'), rest: probe('--md-secondary-container') }; }, shot.toString('base64'));
     const nearRgb = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 8);
     if (SHOTS) { await noToast(p); await p.screenshot({ path: path.join(SHOTS, 'S5b-paged-rtl.png') }); }
@@ -538,6 +538,11 @@ async function importBooks(p, files, want) {
     // ---- the wide-pages group in the settings (phone)
     await reload(p); await open(p, ids.v1); await bars(p, true);
     await p.click('.cm-settings-btn'); await p.waitForSelector('.panel.open [data-key="comicMode"]', { timeout: 5000 });
+    // (What only bends another choice — «the other way» — comes with that choice.)
+    const before = await p.evaluate(() => !!document.querySelector('.panel.open [data-key="comicRotateInvert"]'));
+    await p.evaluate(() => { const c = document.querySelector('.panel.open [data-key="comicRotate"]'); (c.matches('input') ? c : c.querySelector('input') ?? c).click(); });
+    await p.waitForSelector('.panel.open [data-key="comicRotateInvert"]', { timeout: 3000 }).catch(() => undefined);
+    ok('A: «the other way» is shown once wide pages are turned, not before', !before && await p.evaluate(() => !!document.querySelector('.panel.open [data-key="comicRotateInvert"]')));
     const wide = await p.evaluate(() => ({ split: !!document.querySelector('.panel.open [data-key="comicSplit"]'), rot: !!document.querySelector('.panel.open [data-key="comicRotateInvert"]'), dual: !!document.querySelector('.panel.open [data-key="comicDual"]'), head: [...document.querySelectorAll('.panel.open .cm-group-sub')].map((e) => e.textContent) }));
     ok('A: «Reading mode» has the wide-pages group: split, reverse, rotate, the other way, two pages side by side', wide.split && wide.rot && wide.dual && wide.head.length >= 2, wide);
     if (SHOTS) { await p.evaluate(() => document.querySelector('.panel.open [data-key="comicSplit"]').scrollIntoView({ block: 'start' })); await p.waitForTimeout(500); await p.screenshot({ path: path.join(SHOTS, 'S5b-wide-settings.png') }); }

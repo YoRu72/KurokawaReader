@@ -1,6 +1,6 @@
 // Trying fonts in «Find»: how each one stands by its name — coming, here, behind its site's check, not to be had.
 import { engine } from './engine';
-import { t, localDigits } from '../i18n';
+import { t, formatPercent } from '../i18n';
 import { normFamily, subsetsFor } from '../../../../shared/font-ts/normalise';
 import { tryFont, triedFont, wearTried, type Tried } from '../../../../shared/font-ts/tryout';
 
@@ -21,4 +21,4 @@ export async function start(f: { family: string; places?: { source: string; name
 export function cancel(family: string): void { const x = all.get(key(family)); if (x?.state === 'coming') { x.stop.abort(); all.delete(key(family)); tell(); } }
 export function forget(family?: string): void { if (family) all.delete(key(family)); else { for (const x of all.values()) if (x.state === 'coming') x.stop.abort(); all.clear(); } tell(); }
 export const whyNot = (why: string): string => t(why === 'notFoundAny' ? 'ffNowhere' : why === 'notFound' ? 'ffNotThere' : why === 'offline' ? 'ffOffline' : why === 'tooBig' ? 'ffTooBig' : why === 'broken' ? 'ffBroken' : 'ffFailed');
-export const comingWord = (percent?: number): string => (percent ? `${t('ffComing')} · ${localDigits(percent)}%` : t('ffComing'));
+export const comingWord = (percent?: number): string => (percent ? `${t('ffComing')} · ${formatPercent(percent)}` : t('ffComing'));

@@ -1369,7 +1369,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
     if (prefs.confirmDelete === false && !page?.warn?.(paths)) { const m0 = await import('./filesMore'); if (m0.trashOn() && !paths.some((p) => p.includes('/.kurokawa-trash/') || isVirtual(p))) { leaveSel(); try { trashed(await m0.toTrash(paths)); } catch (err) { toast(String((err as Error).message ?? err), 'error'); } return; } }
     const sh = openSheet(t('delete'), t('cancel'));
     sh.body.append(h('p', null, t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')));
-    { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fp-warn' }, icon('alert'), w)); }
+    { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fx-warn' }, icon('alert'), w)); }
     const m = await import('./filesMore'); const toBin = m.trashOn() && !paths.some((p) => p.includes('/.kurokawa-trash/') || isVirtual(p));
     sh.body.append(h('p', { class: 'hint' }, toBin ? t('filesDeleteToTrash') : t('filesDeleteForeverHint')));
     // (With the recycle bin on, a second way: gone from the phone at once, the bin passed by.)
@@ -1388,7 +1388,7 @@ export function filesPane(route: { p?: string; save?: string; c?: string; t?: st
     const canBin = !!deskJobs()?.deletePath;
     if (canBin && prefs.confirmDelete === false && !page?.warn?.(paths)) { void toBin(); return; }
     const sh = openSheet(t('delete'), t('cancel'));
-    sh.body.append(h('p', null, canBin ? t('filesTrashSystemAsk', { n: localDigits(paths.length) }) : t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')), h('p', { class: 'hint' }, canBin ? t('filesTrashSystemHint') : t('filesDeleteForeverHint'))); { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fp-warn' }, icon('alert'), w)); }
+    sh.body.append(h('p', null, canBin ? t('filesTrashSystemAsk', { n: localDigits(paths.length) }) : t('filesDeleteAsk', { n: localDigits(paths.length) })), h('p', { class: 'hint', dir: 'auto' }, paths.slice(0, 5).map(baseOf).join(' · ') + (paths.length > 5 ? ' …' : '')), h('p', { class: 'hint' }, canBin ? t('filesTrashSystemHint') : t('filesDeleteForeverHint'))); { const w = page?.warn?.(paths); if (w) sh.body.append(h('p', { class: 'fx-warn' }, icon('alert'), w)); }
     sh.actions.append(h('button', { type: 'button', class: 'btn tonal danger', onclick: () => { sh.close(); leaveSel(); void startJob('delete', paths); } }, icon('trash'), t('filesDeleteForever')));
     if (canBin) sh.actions.append(h('button', { type: 'button', class: 'btn primary danger', onclick: () => { sh.close(); void toBin(); } }, icon('trash'), t('filesTrashSystem')));
   };

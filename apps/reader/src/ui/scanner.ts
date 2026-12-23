@@ -93,7 +93,7 @@ export function scannerSheet(onDone?: () => void): void {
     if (!into) pages.push(...fresh);
     draw();
     let done = 0;
-    status.textContent = t('scanReading', { n: localDigits('0'), total: localDigits(String(fresh.length)) });
+    status.textContent = t('scanReading', { n: localDigits('1'), total: localDigits(String(fresh.length)) });
     await pooled(fresh, parallel(), async (p) => {
       try {
         const r = await scanWork<Prepared>({ op: 'prepare', blob: p.file, maxSide: PREVIEW, autoCrop: set.autoCrop, autoTurn: set.autoTurn, flatten: set.flatten, split: set.split, filter: set.filter, rtl: getLang() === 'ar' });
@@ -110,7 +110,7 @@ export function scannerSheet(onDone?: () => void): void {
         const i = pages.indexOf(p); if (i >= 0) pages.splice(i, 1);
         toast(t(String((e as Error).message) === 'undecodable' ? 'scanUndecodable' : 'scanUnreadable', { name: (p.file as File).name ?? '' }), 'error', 5000);
       }
-      status.textContent = t('scanReading', { n: localDigits(String(++done)), total: localDigits(String(fresh.length)) });
+      status.textContent = t('scanReading', { n: localDigits(String(Math.min(fresh.length, ++done + 1))), total: localDigits(String(fresh.length)) });
       paintTile(p);
     });
     status.textContent = '';
@@ -149,7 +149,7 @@ export function scannerSheet(onDone?: () => void): void {
     if (!pages.length) gridEl.replaceChildren(h('div', { class: 'scan-empty' }, icon('camera'), h('p', null, t('scanEmpty'))));
     else { const want = pages.map(tileFor); if (gridEl.children.length !== want.length || want.some((el, i) => gridEl.children[i] !== el)) gridEl.replaceChildren(...want); pages.forEach(paintTile); }
     go.disabled = asImages.disabled = r.running || !pages.length || pages.some((p) => p.pending);
-    count.textContent = pages.length ? countPages(pages.length) : '';
+    count.textContent = pages.length ? countPages(pages.length) : ''; r.ready(!!pages.length); hint.hidden = !pages.length;
   };
   const offSort = sortable(gridEl, '.page-tile', moveTo, sh.body);
   // Closed: the photos (megabytes each), the thumbs' URLs and the document's listeners are let go.
@@ -177,13 +177,14 @@ export function scannerSheet(onDone?: () => void): void {
     document.body.append(input); input.click();
   };
   const count = h('span', { class: 'src' });
+  const hint = h('p', { class: 'hint' }, t('scanHint'));   // (how to handle the pages: once there are some)
   sh.body.append(
     h('div', { class: 'tool-bar' },
       h('button', { class: 'btn small primary', type: 'button', onclick: () => void shoot() }, icon('camera'), t('scanTakePhoto')),
       h('button', { class: 'btn small tonal', type: 'button', onclick: async () => add(await pickFiles('image/*', true)) }, icon('images'), t('scanPickPhotos')),
       h('button', { class: 'icon-btn', type: 'button', title: t('scanSettings'), 'aria-label': t('scanSettings'), onclick: () => settingsSheet(set, (s) => { set = s; stale(); }) }, icon('settings')),
       count),
-    status, gridEl, h('p', { class: 'hint' }, t('scanHint')));
+    status, gridEl, hint);
   const r = runner(sh.body, onDone);
   stale = () => r.stale();
   // The pages made at full size (two at a time: a page at full size takes some memory, and a phone has little).
@@ -312,26 +313,28 @@ export function scannerSheet(onDone?: () => void): void {
         work.quad[i] = { x: Math.min(1, Math.max(0, c.x + m[e.key][0])), y: Math.min(1, Math.max(0, c.y + m[e.key][1])) }; place(); recurve();
       });
     });
+    // (Until the first result is made, a wait — not an empty white page.)
+    const wait = h('div', { class: 'spinner' });
     // (The latest change wins: a picture still being made for an earlier one is not shown.)
     let viewSeq = 0;
-    const refresh = debounce(() => { if (mode !== 'result' || closed) return; const my = ++viewSeq; void scanWork<S.Img>({ op: 'view', preview, look: lookOf(work), side: 1100 }).then((img) => { if (my === viewSeq) toCanvas(img, result); }); }, 120);
+    const refresh = debounce(() => { if (mode !== 'result' || closed) return; const my = ++viewSeq; void scanWork<S.Img>({ op: 'view', preview, look: lookOf(work), side: 1100 }).then((img) => { if (my !== viewSeq) return; toCanvas(img, result); wait.hidden = true; }); }, 120);
     const setMode = (m: typeof mode) => {
       mode = m; stage.hidden = m !== 'crop'; result.hidden = m !== 'result'; box.hidden = m !== 'result'; placeMark();
-      cropChip.classList.toggle('on', m === 'crop'); resultChip.classList.toggle('on', m === 'result');
       cropChip.setAttribute('aria-pressed', String(m === 'crop')); resultChip.setAttribute('aria-pressed', String(m === 'result'));
       refresh();
     };
-    const cropChip = h('button', { type: 'button', class: 'chip small on', 'aria-pressed': 'true', onclick: () => setMode('crop') }, h('span', null, t('scanCrop')));
-    const resultChip = h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', onclick: () => setMode('result') }, h('span', null, t('scanResult')));
-    const tools = h('div', { class: 'tool-bar' },
-      cropChip, resultChip,
-      h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { const f = await scanWork<{ how: string; quad: S.Quad }>({ op: 'detect', preview }); work.quad = f.quad; place(); recurve(); toast(f.how === 'frame' ? t('scanNoEdges') : t('scanFound')); } }, icon('target'), t('scanAuto')),
-      h('button', { type: 'button', class: 'btn small tonal', onclick: () => { work.quad = FULL.map((c) => ({ ...c })) as S.Quad; place(); recurve(); } }, icon('fullscreen'), t('scanWhole')),
+    const cropChip = h('button', { type: 'button', 'aria-pressed': 'true', onclick: () => setMode('crop') }, t('scanCrop'));
+    const resultChip = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setMode('result') }, t('scanResult'));
+    // (Two rows: what is shown and the turns; then what is done to the page, every button as wide as the others.)
+    const view = h('div', { class: 'tool-bar scan-view-bar' }, h('div', { class: 'segmented', role: 'group' }, cropChip, resultChip),
       h('button', { type: 'button', class: 'icon-btn', title: t('rotateLeft'), 'aria-label': t('rotateLeft'), onclick: () => { work.turn = (work.turn + 3) % 4; recurve(); if (mode === 'crop') setMode('result'); else refresh(); } }, h('span', { class: 'flip-x' }, icon('rotate'))),
       h('button', { type: 'button', class: 'icon-btn', title: t('rotateRight'), 'aria-label': t('rotateRight'), onclick: () => { work.turn = (work.turn + 1) % 4; recurve(); if (mode === 'crop') setMode('result'); else refresh(); } }, icon('rotate')));
-    const flatChip = h('button', { type: 'button', class: 'chip small', 'aria-pressed': 'false', title: t('scanFlattenSub'), onclick: () => { work.flatten = !work.flatten; syncFlat(); if (mode === 'crop') setMode('result'); else refresh(); } }, h('span', null, t('scanFlatten')));
-    function syncFlat() { const on = work.flatten && !!work.curve; flatChip.classList.toggle('on', on); flatChip.setAttribute('aria-pressed', String(on)); flatChip.disabled = !work.curve; }
-    tools.append(flatChip); syncFlat();
+    const tools = h('div', { class: 'tool-bar even' },
+      h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { const f = await scanWork<{ how: string; quad: S.Quad }>({ op: 'detect', preview }); work.quad = f.quad; place(); recurve(); toast(f.how === 'frame' ? t('scanNoEdges') : t('scanFound')); } }, icon('target'), t('scanAuto')),
+      h('button', { type: 'button', class: 'btn small tonal', onclick: () => { work.quad = FULL.map((c) => ({ ...c })) as S.Quad; place(); recurve(); } }, icon('fullscreen'), t('scanWhole')));
+    const flat = h('input', { type: 'checkbox', onchange: () => { work.flatten = flat.checked; syncFlat(); if (mode === 'crop') setMode('result'); else refresh(); } }) as HTMLInputElement;
+    function syncFlat() { flat.checked = work.flatten && !!work.curve; flat.disabled = !work.curve; }
+    syncFlat();
     const FILTERS: [S.Filter, string][] = [['auto', t('scanFilterAuto')], ['color', t('scanFilterColor')], ['gray', t('scanFilterGray')], ['bw', t('scanFilterBw')], ['original', t('scanFilterOriginal')]];
     const chips = h('div', { class: 'scan-filters', role: 'radiogroup', 'aria-label': t('scanFilter') });
     const drawChips = () => chips.replaceChildren(...FILTERS.map(([f, label]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(work.filter === f), class: 'chip small' + (work.filter === f ? ' on' : ''), onclick: () => { work.filter = f; drawChips(); if (mode === 'crop') setMode('result'); else refresh(); } }, h('span', null, label))));
@@ -350,7 +353,7 @@ export function scannerSheet(onDone?: () => void): void {
       const im = markEl.querySelector('img')!; if (!im.src) { const c = document.createElement('canvas'); c.width = mark.img.width; c.height = mark.img.height; c.getContext('2d')!.drawImage(mark.img, 0, 0); im.src = c.toDataURL(); }
       markEl.style.left = `${mark.x * 100}%`; markEl.style.top = `${mark.y * 100}%`; markEl.style.width = `${mark.w * 100}%`;
     };
-    const box = h('div', { class: 'scan-result-box', hidden: true }, result, markEl);
+    const box = h('div', { class: 'scan-result-box', hidden: true }, result, markEl, wait);
     {
       let drag: { x: number; y: number; mx: number; my: number; w: number; size: boolean } | null = null;
       markEl.addEventListener('pointerdown', (e) => { if (!mark || (e.target as HTMLElement).closest('.scan-mark-x')) return; e.preventDefault(); markEl.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, mx: mark.x, my: mark.y, w: mark.w, size: !!(e.target as HTMLElement).closest('.scan-mark-size') }; });
@@ -360,8 +363,9 @@ export function scannerSheet(onDone?: () => void): void {
     tools.append(
       h('button', { type: 'button', class: 'btn small tonal', onclick: async () => { const im = await signatureSheet(); if (!im) return; mark = { img: im, x: 0.6, y: 0.8, w: 0.3 }; const old = markEl.querySelector('img')!; old.removeAttribute('src'); setMode('result'); placeMark(); } }, icon('note'), t('scanSign')),
       h('button', { type: 'button', class: 'btn small tonal', onclick: () => { closed = true; ed.close(); void retake(p); } }, icon('camera'), t('scanRetake')));
-    ed.body.append(tools, h('div', { class: 'scan-view' }, stage, box), chips,
-      h('div', { class: 'scan-sliders' }, slider(t('brightness'), 'brightness', -0.4, 0.4), slider(t('contrast'), 'contrast', -0.4, 0.6)));
+    ed.body.append(view, h('div', { class: 'scan-view' }, stage, box), chips,
+      h('div', { class: 'scan-sliders' }, slider(t('brightness'), 'brightness', -0.4, 0.4), slider(t('contrast'), 'contrast', -0.4, 0.6)),
+      h('label', { class: 'switch-row' }, h('span', null, t('scanFlatten'), h('small', null, t('scanFlattenSub'))), flat), tools);
     const apply = async (all: boolean) => {
       if (curveDue) findCurve();
       await curveJob;
@@ -376,9 +380,11 @@ export function scannerSheet(onDone?: () => void): void {
       if (all) await pooled(pages.filter((o) => o !== p && !o.pending), parallel(), async (o) => { o.filter = work.filter; o.adj = { ...work.adj }; await makeThumb(o); paintTile(o); });
     };
     const pos = h('input', { type: 'text', inputmode: 'numeric', class: 'tool-range scan-pos', dir: 'ltr', value: String(k + 1), 'aria-label': t('moveToPlace') }) as HTMLInputElement;
-    ed.actions.append(h('label', { class: 'scan-pos-field' }, h('span', null, t('placeOf', { n: localDigits(String(pages.length)) })), pos));
+    // (Its place and «to every page» mean something from two pages on.)
+    const many = pages.length > 1;
+    if (many) ed.actions.append(h('label', { class: 'scan-pos-field' }, h('span', null, t('placeOf', { n: localDigits(String(pages.length)) })), pos));
     ed.actions.append(
-      h('button', { class: 'btn small tonal', type: 'button', onclick: () => void apply(true) }, t('scanApplyAll')),
+      ...(many ? [h('button', { class: 'btn small tonal', type: 'button', onclick: () => void apply(true) }, t('scanApplyAll'))] : []),
       h('button', { class: 'btn small primary', type: 'button', onclick: () => void apply(false) }, icon('check'), t('done')));
     place();
   }

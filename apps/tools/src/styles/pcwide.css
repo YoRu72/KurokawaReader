@@ -67,6 +67,8 @@ html.pc[style*="zoom: 1.1;"] { --kz: 1.1; } html.pc[style*="zoom: 1.25;"] { --kz
    1.25), so the page's own height and the dialogs' caps are divided back by it (--kz, 1 with no zoom: the same values as
    their own rules). */
 html.pc #app { min-height: calc(100dvh / var(--kz, 1)); }
+/* (Under the app's own title bar the page has that much less: the window's whole height would cut its last lines off.) */
+html.pc.frameless #app { min-height: 100%; }
 html.pc.pc .fab-menu { max-height: calc(100dvh / var(--kz, 1) - 92px - 64px); }
 html.pc.pc .files-view.pcx { height: calc(100dvh / var(--kz, 1)); }
 html.pc :is(.pcx-nav, .pcx-sep) { height: calc(100vh / var(--kz, 1)); }

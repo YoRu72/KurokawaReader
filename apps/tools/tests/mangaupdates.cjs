@@ -85,6 +85,10 @@ async function updates() {
   const pick = (from, o = {}, e) => U.pickSources({ work: work(1, { sourceRefs: refs('s1', 's2', 's3', 's4', 'gone') }), info: { from }, entry: e }, ['en'], { sources: src, now: T0, ...o }).map((r) => r.sourceId).join();
   ok('which sources: in the language it is read in, the furthest along, the one read from; switched off, resting and unknown ones not', pick({ s1: { n: 5, top: 5, at: 1 }, s2: { n: 9, top: 9, at: 1 }, s4: { n: 9, top: 2, at: 1 } }) === 's2,s1,s4' && pick({}, { off: ['s2'], order: ['s4'] }) === 's4,s1' && pick({}, { rests: { s1: T0 + 1 } }) === 's2,s4' && pick({ s2: { n: 9, top: 9, at: 1 } }, {}, { last: { releaseId: 's4|/x' } }).startsWith('s4') && U.pickSources({ work: work(1, { sourceRefs: refs('s3') }), info: {} }, ['en'], { sources: src, now: T0 }).length === 1, pick({ s1: { n: 5, top: 5, at: 1 }, s2: { n: 9, top: 9, at: 1 }, s4: { n: 9, top: 2, at: 1 } }));
 
+  // ---- parts of a work, each an entry of its own
+  { const part = (n) => ({ sourceId: 's1', url: `/p${n}`, edition: 'main', linkedBy: 'title', part: n }), kept = [], X = fresh([entry(1, { sourceRefs: [part(1), part(2)] })], { deps: { newParts: async (w) => (w.sourceRefs.some((r) => r.part === 3) ? [] : [part(3)]), keepEntries: (key, l) => kept.push([key, l.map((r) => r.url)]) } }); for (const n of [1, 2, 3]) X.E.lists[`s1|/p${n}`] = chapters(1, 1);
+    await X.U.start(); ok('a part that came out since is asked too, and told to the library as that one entry, never as a work written over what is kept of it', JSON.stringify(kept) === '[["al:1",["/p3"]]]' && X.E.asked.includes('s1|/p3') && (await N.knownOf('al:1')).map((k) => k.k).join() === 'n:1,n:2,n:3', [kept, X.E.asked]); }
+
   // ---- a check, and what is news
   { const got = []; const X = fresh([entry(1, { sourceRefs: refs('s1', 's2') }, { lang: undefined }), entry(2, { sourceRefs: [{ sourceId: 's1', url: '/two', edition: 'main', linkedBy: 'id' }] })], { deps: { onFound: (f) => got.push(f) } }); const { E, L } = X;
     E.lists['s1|/m/s1'] = chapters(1, 10); E.lists['s2|/m/s2'] = chapters(1, 8, { group: 'Group B' }); E.lists['s1|/two'] = chapters(1, 3);

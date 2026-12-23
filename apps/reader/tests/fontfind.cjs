@@ -18,7 +18,7 @@ const LANG = process.argv[2] === 'ar' ? 'ar' : 'en'; const ROOT = path.resolve(_
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.png': 'image/png', '.ttf': 'font/ttf' };
 let fails = 0; const ok = (n, c, x) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || x === undefined ? '' : '  ' + JSON.stringify(x)?.slice(0, 700))); if (!c) fails++; };
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kr-fontfind-'));
-const src = fs.readFileSync(path.join(ROOT, `src/i18n/${LANG}.ts`), 'utf8'); const S = (k) => { const m = new RegExp(`\\n  ${k}: (["'])((?:\\\\.|(?!\\1).)*)\\1,`).exec(src); if (!m) throw new Error(`no string ${k}`); return m[2].replace(/\\(.)/g, '$1'); };
+const src = fs.readFileSync(path.join(ROOT, `src/i18n/${LANG}.ts`), 'utf8'); const S = (k) => { const m = new RegExp(`(?:\\n  |, )${k}: (["'])((?:\\\\.|(?!\\1).)*)\\1,`).exec(src); if (!m) throw new Error(`no string ${k}`); return m[2].replace(/\\(.)/g, '$1'); };
 
 /* ---------- made-up fonts: the app's own bundled faces under another name, one weight ---------- */
 const web = (() => { const code = esbuild.buildSync({ entryPoints: [path.join(ROOT, '../../shared/font-ts/webfont.ts')], bundle: true, format: 'cjs', write: false, platform: 'node', logLevel: 'error' }).outputFiles[0].text; const m = { exports: {} }; new Function('module', 'exports', 'require', code)(m, m.exports, require); return m.exports; })();

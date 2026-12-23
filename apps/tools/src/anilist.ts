@@ -316,13 +316,21 @@ async function searchAl(f: SearchFilters, page: number, net?: Net, part?: (v: Se
   // (Nothing for the words as typed — a file's name, «Season 2», a subtitle —: the same search with the words cleaned up;
   // the results say which words found them. Each is one of AniList's thirty requests a minute, so no more are sent than it
   // takes, and the words shortened — a typo's last word — only when the mirror finds nothing either.)
-  const words = String(v.q ?? ''); const other = page === 1 && v.q && !d.Page.media.length ? otherWords(words) : null;
+  const words = String(v.q ?? ''); const arabic = /[\u0621-\u064a]{2}/.test(words);
+  // (Arabic letters: AniList finds only the shows whose other names hold them; those the app's own table of Arabic titles
+  // names are asked for by number, and stand first when nothing was found by the words.)
+  if (page === 1 && arabic && !f.studios?.length) {
+    const have = new Set(d.Page.media.map((m) => m.id)); const all = await import('./anime/info/titles').then((T) => T.idsByArabic(words)).catch(() => [] as number[]); const ids = all.filter((x) => !have.has(x));
+    const more = ids.length ? await ask({ ...v, q: undefined, sort: undefined, ids }).then((r) => r.Page.media ?? []).catch((e) => { if (net?.signal?.aborted || !have.size) throw e; return [] as Raw[]; }) : [];
+    if (more.length) { const at = (m: Raw) => all.indexOf(m.id) + 1 || 1e6; used = undefined; d = { Page: { ...d.Page, media: [...d.Page.media, ...more].sort((a, b) => at(a) - at(b)) } }; }
+  }
+  const other = page === 1 && v.q && !d.Page.media.length ? otherWords(words) : null;
   const tries = async (qs: string[]) => { for (const q of qs) { const r = await ask({ ...v, q }); if (r.Page.media?.length) { d = r; used = q; return; } } };
   if (other) await tries(other.clean.slice(0, 2));
   // (Still little — a word not finished yet, «Grot» for «Grotesqque»: AniList finds whole words only —: MyAnimeList's
   // search, which matches the start of words, through a public mirror API, its shows then read from AniList in MyAnimeList's
   // order. What was found is shown meanwhile.)
-  if (page === 1 && v.q && d.Page.media.length < 3 && words.length >= 3) {
+  if (page === 1 && v.q && d.Page.media.length < 3 && words.length >= 3 && !arabic) {
     if (d.Page.media.length) part?.({ media: toAnimes(d.Page.media), hasNext: false, used });
     const more = await byPrefix(words, !!f.adult, net?.signal).then((mal) => (mal.length ? ask({ ...v, q: undefined, sort: undefined, mal }).then((r) => r.Page.media.sort((a, b) => mal.indexOf(a.idMal ?? 0) - mal.indexOf(b.idMal ?? 0))) : [])).catch((e) => { if (net?.signal?.aborted) throw e; return [] as Raw[]; });
     const seen = new Set(d.Page.media.map((m) => m.id)); d = { Page: { ...d.Page, media: [...d.Page.media, ...more.filter((m) => !seen.has(m.id))] } }; if (more.length) used = undefined;
@@ -632,8 +640,8 @@ export interface IdMap { anidb?: number; kitsu?: number; mal?: number; imdb?: st
 // (Both come from the show's one record — anime/info —: the page, the subtitles, a stream search and the skip times ask
 // the services once between them.)
 export const idsOf = (anilistId: number): Promise<IdMap> => import('./anime/info/index').then((m) => m.idsFor(anilistId));
-export interface EpisodeArt { image?: string; title?: string; overview?: string; runtime?: number; /** (AN3) its number counted from the first season, and when it aired (YYYY-MM-DD). */ absolute?: number; airdate?: string; /** Its title in every language somebody wrote it in. */ t?: Texts; /** The viewers' mark for this episode, of ten. */ rate?: number }
-const artOf = (e: EpPart): EpisodeArt => ({ image: e.img, title: e.t?.en ?? e.t?.x, overview: e.ov, runtime: e.rt, absolute: e.abs, airdate: e.air, t: e.t, rate: e.rate });
+export interface EpisodeArt { image?: string; /** One to take when the streaming site has none either. */ image2?: string; title?: string; overview?: string; /** Its summary in other languages. */ o?: Texts; runtime?: number; /** (AN3) its number counted from the first season, and when it aired (YYYY-MM-DD). */ absolute?: number; airdate?: string; /** Its title in every language somebody wrote it in. */ t?: Texts; /** The viewers' mark for this episode, of ten. */ rate?: number }
+const artOf = (e: EpPart): EpisodeArt => ({ image: e.img, image2: e.img2, title: e.t?.en ?? e.t?.k ?? e.t?.x, overview: e.ov, o: e.o, runtime: e.rt, absolute: e.abs, airdate: e.air, t: e.t, rate: e.rate });
 /** Each episode's picture, title and summary from the episode-metadata host: what is kept at once (it is asked again
  *  behind it when old), an empty map when it has none or could not be reached. */
 export async function episodeArt(anilistId: number, hint?: Hint): Promise<Map<number, EpisodeArt>> {

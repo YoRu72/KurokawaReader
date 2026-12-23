@@ -144,6 +144,7 @@ export const PATHS: Record<string, string> = {
   flipV: '<path d="M3 12h18"/><path d="M7 8V4h10v4z"/><path d="M7 16v4h10v-4" stroke-dasharray="2 2"/>',
   skipFwd: '<polygon points="4 5 12 12 4 19 4 5"/><polygon points="12 5 20 12 12 19 12 5"/>',
   headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+  audioWave: '<path d="M3 10v4M6.5 6v12M17.5 6v12M21 10v4M10.5 12h3"/>',
   ambience: '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="6" r="1"/><circle cx="12" cy="18" r="1"/><circle cx="6" cy="12" r="1"/><circle cx="18" cy="12" r="1"/><circle cx="7.8" cy="7.8" r="1"/><circle cx="16.2" cy="16.2" r="1"/><circle cx="16.2" cy="7.8" r="1"/><circle cx="7.8" cy="16.2" r="1"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
   hq: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9v6M11 9v6M7 12h4"/><path d="M14 9h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2zM16.5 14.5l1.5 1.5"/>',

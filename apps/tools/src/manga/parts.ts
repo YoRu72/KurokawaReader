@@ -44,6 +44,15 @@ export function partsIn(text: string): Part[] {
   // (A story told in numbered lines, or one line that happens to begin with «1.»)
   return out.length < 2 || said * 2 >= out.length ? [] : out;
 }
+/** The text without its list of parts (and the line that announces it), for a page that shows the parts themselves. */
+export function withoutParts(text: string): string {
+  if (!partsIn(text).length) return text; const out: string[] = []; let cut = false;
+  for (const line of text.split('\n')) {
+    if (ITEM.test(line) || BOOK.test(line)) { if (!cut) { while (out.length && !lettered(out[out.length - 1])) out.pop(); if (/[:：]\W*$/u.test(out[out.length - 1] ?? '')) out.pop(); } cut = true; continue; }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n\s*\n(?:\s*\n)+/g, '\n\n').trim();
+}
 /** The fullest list among a work's texts. */
 export const partsOf = (synopses: readonly Pick<Synopsis, 'text'>[]): Part[] => synopses.map((s) => partsIn(s.text)).sort((a, b) => b.length - a.length)[0] ?? [];
 export const partKey = (name: string): string => normTitle(readTitle(name).base);

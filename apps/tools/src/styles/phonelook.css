@@ -248,6 +248,6 @@ html:not(.pc) .tv-ai-row { flex-wrap: wrap; } html:not(.pc) .tv-ai-btn { flex: 1
 html:not(.pc) :is(.kset-rail-where, .empty > p, .mgs-hero-facts) { text-wrap: balance; }
 /* (Arabic: a Latin name, a version keeps its own direction and stands at the row's start as the words above it do.) */
 [dir='rtl']:not(.pc) :is(.addon-row.one > .grow > small, .lk-row > .grow > small, .nav-me .grow > b, .video-folder > .grow > b):dir(ltr) { text-align: right; }
-[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .anime-title, .dc-cont-text > *, .dc-hero-title):dir(ltr) { text-align: right; }
+[dir='rtl'] :is(.topbar .title > :is(span, bdi):first-child, .kc-title, .anime-title, .dc-cont-text > *, .dc-hero-title, .mgs-hero-text h2 > *):dir(ltr) { text-align: right; }
 /* (An empty field of `dir=auto` counts as left-to-right: its hint would stand at the far end.) */
 [dir='rtl'] .search-form > .search-input:placeholder-shown { direction: rtl; }

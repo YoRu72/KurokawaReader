@@ -3,7 +3,6 @@
 //   «Skip openings» choice of the player's own panel said otherwise and nothing newer was set: «off» → no buttons,
 //   «auto» → each kind skipped by itself, «button» → buttons;
 // - sponsor stretches: the player's own «Sponsor segments» choice (off / button / auto), as it was;
-// - silences: «Skip silences» (on = skipped by itself), as it was;
 // - the shared skip-times source: asked by default at its built-in address (kept here only, never shown); an address
 //   of one's own replaces it; its switch alone turns it on or off (an empty address is the built-in one);
 // - the TV and film services (by IMDb id): on, with a key of one's own optional. Next episode: the card at 99 %, «Still watching?» off.
@@ -23,7 +22,6 @@ export function skipPrefs(): SkipPrefs {
   const mode = { ...SKIP_DEFAULTS.mode };
   for (const k of EPISODE_KINDS) { const a = s.auto?.[k]; const auto = typeof a === 'boolean' ? a : old.autoSkip === 'auto'; mode[k] = auto ? 'auto' : buttons ? 'button' : 'off'; }
   mode.sponsor = (['off', 'button', 'auto'] as SkipMode[]).includes(old.skipSponsor) ? old.skipSponsor : 'button';
-  mode.silence = old.skipSilence ? 'auto' : 'off';
   return { mode };
 }
 /** The buttons of the episode's parts shown (Settings' switch, or the older choice). */

@@ -6,7 +6,7 @@ import { slimNow } from '../slim';
 import { aiTtsSupported } from '../ai';
 import { h, clear, icon, pickButton, pickSheet, askText } from './dom';
 import { colorField } from './colorpicker';
-import { t, countMinutes, localDigits, dateLocale, formatBytes } from '../i18n';
+import { t, countMinutes, localDigits, dateLocale, formatBytes, formatPercent } from '../i18n';
 import { keepAwake } from '../native';
 import { fits, only, onPhone } from '../platform';
 import { AI_VOICES, aiReady } from '../ai';
@@ -58,10 +58,10 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   // A night theme between two hours.
   grid.append(toggle([t('nightSchedule'), 'nightSchedule'], s.nightSchedule, (v) => { updateSettings({ nightSchedule: v }); rerender(); }));
   if (s.nightSchedule) {
-    const timeIn = (v: string, on: (v: string) => void) => { const i = h('input', { type: 'time', value: v, class: 'tool-range', style: { width: '110px' } }) as HTMLInputElement; i.addEventListener('change', () => { if (i.value) on(i.value); }); return i; };
+    const timeIn = (v: string, on: (v: string) => void) => { const i = h('input', { type: 'time', value: v, class: 'tool-range night-time' }) as HTMLInputElement; i.addEventListener('change', () => { if (i.value) on(i.value); }); return i; };
     grid.append(h('div', { class: 'row' }, labelEl([t('nightFrom'), 'nightFrom']), timeIn(s.nightFrom, (v) => updateSettings({ nightFrom: v })), labelEl([t('nightTo'), 'nightTo']), timeIn(s.nightTo, (v) => updateSettings({ nightTo: v }))));
     const dark = themes.filter(([id]) => !['sepia', 'paper', 'light', 'mintpaper', 'rosepaper', 'sand', 'lavender', 'sky', 'solarlight', 'cream', 'peach'].includes(id));
-    grid.append(h('div', { class: 'row' }, labelEl([t('nightTheme'), 'nightTheme']), h('div', { class: 'theme-swatches small' }, ...dark.map(([id, label, bg, fg]) => h('button', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(s.nightTheme === id), style: { background: bg, color: fg }, onclick: () => { updateSettings({ nightTheme: id }); rerender(); } }, 'A')))));
+    grid.append(h('div', { class: 'field' }, labelEl([t('nightTheme'), 'nightTheme']), h('div', { class: 'theme-swatches small' }, ...dark.map(([id, label, bg, fg]) => h('button', { type: 'button', title: label, 'aria-label': label, 'aria-pressed': String(s.nightTheme === id), style: { background: bg, color: fg }, onclick: () => { updateSettings({ nightTheme: id }); rerender(); } }, 'A')))));
   }
   // (Colours set while one of the saved themes is in force are kept in it.)
   const keepMine = (patch: Partial<{ bg: string; fg: string; link: string; sel: string }>) => { const cur = getSettings(); if (cur.theme === 'custom' && cur.myTheme) updateSettings({ myThemes: cur.myThemes.map((m) => (m.id === cur.myTheme ? { ...m, ...patch } : m)) }); };
@@ -88,7 +88,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
       h('div', { class: 'row' }, labelEl([t('selectionColor'), 'selOverride']), h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, s.selOverride ? h('button', { class: 'btn small outlined', type: 'button', onclick: () => { updateSettings({ selOverride: '' }); rerender(); } }, t('useThemeColor')) : null, colorInput(toHex(selNow), (v) => { updateSettings({ selOverride: v }); keepMine({ sel: v }); }))));
   }
   // Highlight colours (also used by notes and PDF pins)
-  grid.append(section([t('highlightColors'), 'highlightPalette'], h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, ...(Object.keys(s.highlightPalette) as (keyof typeof s.highlightPalette)[]).map((k) => colorField(s.highlightPalette[k], (v) => updateSettings({ highlightPalette: { ...getSettings().highlightPalette, [k]: v } }), k)))));
+  grid.append(section([t('highlightColors'), 'highlightPalette'], h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, ...(Object.keys(s.highlightPalette) as (keyof typeof s.highlightPalette)[]).map((k, i) => colorField(s.highlightPalette[k], (v) => updateSettings({ highlightPalette: { ...getSettings().highlightPalette, [k]: v } }), `${t('highlight')} ${localDigits(i + 1)}`)))));
 
   // Presets: one-tap comfortable combinations.
   const presets: [string, Partial<VisualSettings>][] = [
@@ -133,8 +133,9 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
   grid.append(section([t('texture'), 'texture'], segmented(textures, s.texture, (v) => { updateSettings({ texture: v }); rerender(); })));
   if (s.texture !== 'none') grid.append(stepper([t('textureStrength'), 'textureOpacity'], s.textureOpacity, 0.1, 1, 0.05, (v) => updateSettings({ textureOpacity: round2(v) }), pct));
 
-  const preview = h('div', { class: 'bg-preview' }, s.bgImage ? '' : t('backgroundImage'));
-  if (s.bgImage) void loadBgImage().then((u) => { if (u) preview.style.backgroundImage = `url("${u}")`; });
+  // (The picture as it is kept: nothing to show, no empty frame, while there is none.)
+  const preview = s.bgImage ? h('div', { class: 'bg-preview' }) : null;
+  if (preview) void loadBgImage().then((u) => { if (u) preview.style.backgroundImage = `url("${u}")`; });
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const f = file.files?.[0];
     if (!f) return;
@@ -244,7 +245,7 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
     grid.append(section([t('justifyGap'), 'justifyGap'], segmented(gaps, s.justifyGap ?? 'medium', (v) => { updateSettings({ justifyGap: v }); rerender(); })), h('p', { class: 'hint' }, t('justifyGapHint')));
   }
   grid.append(toggle([t('bookFormat'), 'bookFormat'], s.bookFormat, (v) => { updateSettings({ bookFormat: v }); rerender(); }), h('p', { class: 'hint' }, t('bookFormatHint')));
-  grid.append(stepper([t('firstLineIndent'), 'indent'], s.indent, 0, 3, 0.5, (v) => updateSettings({ indent: v }), (v) => (v ? `${v}em` : s.bookFormat ? '2em' : '—')));  // (Book formatting indents by 2em when the reader's own indent is none.)
+  grid.append(stepper([t('firstLineIndent'), 'indent'], s.indent || (s.bookFormat ? 2 : 0), s.bookFormat ? 0.5 : 0, 3, 0.5, (v) => updateSettings({ indent: v }), (v) => (v ? `${v}em` : '—')));  // (Book formatting indents by 2em when the reader's own indent is none.)
   const titlePlaces: [VisualSettings['chapterTitles'], string][] = [['center', t('chapterTitlesCenter')], ['start', t('chapterTitlesStart')], ['book', t('chapterTitlesBook')]];
   grid.append(section([t('chapterTitles'), 'chapterTitles'], segmented(titlePlaces, s.chapterTitles, (v) => { updateSettings({ chapterTitles: v }); rerender(); })));
   grid.append(toggle([t('hideChapterWord'), 'hideChapterWord'], s.hideChapterWord, (v) => updateSettings({ hideChapterWord: v })), h('p', { class: 'hint' }, t('hideChapterWordHint')));
@@ -258,7 +259,8 @@ export function renderOptions(container: HTMLElement, opts: { pdf?: boolean } = 
     let tmr = 0; ta.addEventListener('input', () => { window.clearTimeout(tmr); tmr = window.setTimeout(() => updateSettings({ customCss: ta.value }), 400); });
     grid.append(section([t('customCss'), 'customCss'], ta), h('p', { class: 'hint' }, t('customCssHint')));
   }
-  grid.append(toggle([t('smartTypography'), 'smartTypography'], s.smartTypography || s.bookFormat, (v) => updateSettings({ smartTypography: v })), h('p', { class: 'hint' }, t('smartTypographyHint')));
+  // (Part of book formatting: a switch of its own only while that is off, or it would be on and do nothing.)
+  if (!s.bookFormat) grid.append(toggle([t('smartTypography'), 'smartTypography'], s.smartTypography, (v) => updateSettings({ smartTypography: v })), h('p', { class: 'hint' }, t('smartTypographyHint')));
   grid.append(toggle([t('focusMode'), 'focusMode'], s.focusMode, (v) => updateSettings({ focusMode: v })), h('p', { class: 'hint' }, t('focusModeHint')));
   grid.append(toggle([t('readingRuler'), 'readingRuler'], s.readingRuler, (v) => updateSettings({ readingRuler: v })), h('p', { class: 'hint' }, t('readingRulerHint')));
 
@@ -428,7 +430,7 @@ function paintArrow(span: HTMLElement, key: keyof VisualSettings): void {
 }
 onHistory(() => { for (const sp of arrows) { if (!sp.isConnected) { arrows.delete(sp); continue; } const k = sp.dataset.key as keyof VisualSettings; if (k) paintArrow(sp, k); } });
 function section(label: Label, control: HTMLElement): HTMLElement { return h('div', { class: 'field' }, labelEl(label), control); }
-function pct(v: number): string { return `${Math.round(v * 100)}%`; }
+function pct(v: number): string { return formatPercent(Math.round(v * 100)); }
 function toHex(c: string): string {
   if (/^#[0-9a-f]{6}$/i.test(c)) return c;
   const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c);
@@ -461,10 +463,10 @@ function segmented<T extends string>(items: [T, string][], value: T, onPick: (v:
 }
 
 function stepper(label: Label, value: number, min: number, max: number, step: number, onChange: (v: number) => void, fmt: (v: number) => string): HTMLElement {
-  const out = h('output', null, fmt(value));
+  const out = h('output', null, localDigits(fmt(value)));
   let v = value;
   const paint = () => range.style.setProperty('--p', `${((v - min) / (max - min)) * 100}%`);
-  const set = (nv: number) => { v = Math.min(max, Math.max(min, nv)); out.textContent = fmt(v); range.value = String(v); paint(); onChange(v); };
+  const set = (nv: number) => { v = Math.min(max, Math.max(min, nv)); out.textContent = localDigits(fmt(v)); range.value = String(v); paint(); onChange(v); };
   const range = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), 'aria-label': typeof label === 'string' ? label : label[0], oninput: () => set(Number(range.value)) }) as HTMLInputElement;
   paint();
   return h('div', { class: 'field' },

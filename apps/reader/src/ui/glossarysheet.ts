@@ -3,9 +3,9 @@
 // each with how many it holds; a file opened shows its terms, each changed where it stands; the search looks through
 // the whole folder. Also: every book's glossary and other folders; a former volume's glossary offered (shared,
 // copied, or not); the files written out (one text file per kind, in a folder named after the book) and read back.
-import { h, iconButton, openSheet, toast, icon, pickButton, askText, debounce, stackWhenCramped } from './dom';
+import { h, iconButton, openSheet, toast, icon, pickButton, askText, confirmSheet, debounce, type IconName } from './dom';
 import { fits } from '../platform';
-import { t, localDigits } from '../i18n';
+import { t, localDigits, iso } from '../i18n';
 import type { Strings } from '../i18n/en';
 import { terms, saveTerms, addTerms, termLine, termsText, parseTerms, termLang, misScripted, langForNew, scriptVerdict, destOf, setDest, seriesOf, folders, addFolder, renameFolder, removeFolder, removeBookGlossary, removeFile, removeAllGlossaries, mergeRepeats, folderStats, statsOf, foldKey, foldMap, linkedFolders, setLinked, glossarySnapshot, glossaryRestore, kindOf, kindOrder, KINDS, glossaryFiles, parseKindFile, kindFromFileName, safeName, volDecision, volCandidates, shareGlossary, copyGlossary, stopSharing, setVolChoice, folderBooks, bookTerms, volumeStem, type Term, type TermKind, type BuiltinKind, type BookRef, type VolCandidate } from '../glossary';
 import { offerUndo } from './undo';
@@ -23,11 +23,10 @@ const baseLang = (c: string) => (c || '').split('-')[0];
 /** A language's name in the interface's language («العربية», "Japanese"). */
 export const langLabel = (c: string): string => { try { return new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(c) ?? c; } catch { return c; } };
 const KIND_KEYS: Record<BuiltinKind, keyof Strings> = { person: 'glossPeople', place: 'glossPlaces', group: 'glossGroups', skill: 'glossSkills', item: 'glossItems', title: 'glossTitlesRanks', creature: 'glossCreatures', event: 'glossEvents', quote: 'glossQuotes', term: 'glossTermsFile' };
-const KIND_ICONS: Record<BuiltinKind, string> = { person: 'user', place: 'globe', group: 'grid', skill: 'flash', item: 'archive', title: 'star', creature: 'puzzle', event: 'clock', quote: 'note', term: 'define' };
+const KIND_ICONS: Record<BuiltinKind, IconName> = { person: 'user', place: 'globe', group: 'grid', skill: 'flash', item: 'archive', title: 'star', creature: 'puzzle', event: 'clock', quote: 'note', term: 'define' };
 /** A file's name: the built-in kinds in the interface's language, the reader's own as he named them. */
 export const kindLabel = (k: TermKind | string): string => { const x = kindOf(k); return x.startsWith('u:') ? x.slice(2) : t(KIND_KEYS[x as BuiltinKind]); };
-export const kindIcon = (k: TermKind | string): string => { const x = kindOf(k); return x.startsWith('u:') ? 'file' : KIND_ICONS[x as BuiltinKind]; };
-const iso = (x: string) => `⁨${x}⁩`;
+export const kindIcon = (k: TermKind | string): IconName => { const x = kindOf(k); return x.startsWith('u:') ? 'file' : KIND_ICONS[x as BuiltinKind]; };
 const nameQ = (x: string) => (document.documentElement.lang === 'ar' ? `«${iso(x)}»` : iso(x));
 const listSep = () => (document.documentElement.lang === 'ar' ? '، ' : ', ');
 // (A former volume's glossary taken by itself and then undone: not taken again while the app is open.)
@@ -43,17 +42,6 @@ async function allBooks(fresh = false): Promise<BookInfo[]> {
   return booksCache;
 }
 
-/** The app's own question before something is deleted: what goes (one line each), then «Delete» (or the other word)
- *  and cancel, side by side and as wide as each other. Resolves to whether it was said yes. */
-export function confirmSheet(o: { title: string; lines: string[]; ok: string; cancel: string }): Promise<boolean> {
-  return new Promise((resolve) => {
-    let yes = false; const sh = openSheet(o.title, o.cancel, { stack: true, onClose: () => resolve(yes) });
-    sh.el.classList.add('confirm-sheet'); sh.body.style.fontFamily = 'var(--font-ui)';
-    sh.body.append(...o.lines.map((l) => h('p', { class: 'confirm-line', dir: 'auto' }, l)));
-    sh.actions.append(h('button', { type: 'button', class: 'btn text confirm-cancel', onclick: () => sh.close() }, o.cancel), h('button', { type: 'button', class: 'btn danger confirm-ok', onclick: () => { yes = true; sh.close(); } }, icon('trash'), o.ok));
-    stackWhenCramped(sh.actions);
-  });
-}
 /** `text` with the part matching `qf` (a query folded: foldKey(q, true)) marked. */
 function marked(text: string, qf: string): (string | Node)[] {
   if (!qf) return [text];
@@ -179,7 +167,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
         h('h4', { class: 'gloss-title', dir: 'auto' }, shared.length ? shared[0].name : titleOf(book.id, book.title)),
         ...(shared.length ? [h('small', { class: 'hint gloss-vols' }, t('glossVolumes', { list: vols(shared[0].f).map((x) => iso(x.v !== null ? String(x.v) : titleOf(x.id))).join(listSep()) }))] : [])), headMore()),
         ...shared.map((s) => h('div', { class: 'gloss-shared' }, h('span', { class: 'grow' }, t('glossSharedWith', { list: s.others.map((id) => nameQ(titleOf(id))).join(listSep()) })),
-          h('button', { type: 'button', class: 'btn text small gloss-stop-share', onclick: () => { if (!confirm(t('glossStopShareAsk'))) return; const before = glossarySnapshot(); stopSharing(book!.id, s.f); draw(); offerUndo(t('glossStopped'), () => { glossaryRestore(before); if (root.isConnected) draw(); }); } }, icon('close'), t('glossStopShare')))));
+          h('button', { type: 'button', class: 'btn text small gloss-stop-share', onclick: async () => { if (!await confirmSheet({ title: t('glossStopShare'), lines: [t('glossStopShareAsk')], ok: t('glossStopShare'), plain: true, icon: 'close' })) return; const before = glossarySnapshot(); stopSharing(book!.id, s.f); draw(); offerUndo(t('glossStopped'), () => { glossaryRestore(before); if (root.isConnected) draw(); }); } }, icon('close'), t('glossStopShare')))));
     } else if (where !== 'all' && folders().some((f) => f.id === where)) {
       const f = folders().find((x) => x.id === where)!; const users = folderBooks(f.id).filter((id) => titles.has(id));
       head.replaceChildren(h('div', { class: 'gloss-head-row' }, icon('folder'), h('div', { class: 'grow' }, h('h4', { class: 'gloss-title', dir: 'auto' }, f.name),
@@ -192,15 +180,15 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
   const row = (x: Term, fresh = false) => {
     const from = h('input', { type: 'text', dir: 'auto', value: x.from, placeholder: t('glossaryFrom'), class: 'gloss-from' }) as HTMLInputElement;
     const to = h('input', { type: 'text', dir: 'auto', value: x.to, placeholder: t('glossaryTo'), class: 'gloss-to' }) as HTMLInputElement;
-    const kind = h('select', { class: 'gloss-kind', 'aria-label': t('glossKind') }, ...kindsHere().map((k) => h('option', { value: k, selected: kindOf(x) === k }, kindLabel(k)))) as HTMLSelectElement;
-    const commit = () => { const f = from.value.trim(), v = to.value.trim(); if (!f || !v) return; const moved = kindOf(x) !== kind.value; x = { ...x, from: f, to: v, kind: kind.value as TermKind, auto: x.auto && f === x.from && v === x.to ? x.auto : undefined }; save(x); el.classList.remove('fresh'); if ((moved && !fresh) || !terms().some((y) => y.id === x.id)) draw(); else drawFileBar(); };
-    from.addEventListener('change', commit); to.addEventListener('change', commit); kind.addEventListener('change', commit);
+    let kindNow: string = kindOf(x);
+    const kind = pickButton<string>(t('glossKind'), kindsHere().map((k): [string, string, IconName] => [k, kindLabel(k), kindIcon(k)]), kindNow, (v) => { kindNow = v; commit(); }, t('close')); kind.classList.add('gloss-kind');
+    const commit = () => { const f = from.value.trim(), v = to.value.trim(); if (!f || !v) return; const moved = kindOf(x) !== kindNow; x = { ...x, from: f, to: v, kind: kindNow as TermKind, auto: x.auto && f === x.from && v === x.to ? x.auto : undefined }; save(x); el.classList.remove('fresh'); if ((moved && !fresh) || !terms().some((y) => y.id === x.id)) draw(); else drawFileBar(); };
+    from.addEventListener('change', commit); to.addEventListener('change', commit);
     // (Moved: to this book, every book, or a folder.)
     const moveTo = pickButton(t('glossMove'), [['book', book ? titleOf(book.id, book.title) : t('textRuleOneBook')], ['all', t('textRuleAllBooks')], ...folders().map((f) => [`f:${f.id}`, `📁 ${f.name}`] as [string, string])].filter(([k]) => k !== 'book' || !!book) as [string, string][], x.folder ? `f:${x.folder}` : x.book ? 'book' : 'all', (v) => { const { book: _b, folder: _f, ...rest } = x; void _b; void _f; x = { ...rest, ...(v === 'book' && book ? { book: book.id } : v.startsWith('f:') ? { folder: v.slice(2) } : {}) } as Term; if (x.from && x.to) { save(x); draw(); } }, t('close'));
     moveTo.classList.add('gloss-move');
     const target = baseLang(getSettings().aiTarget); const codes = [...new Set([langOf(x), target, 'ar', 'en'])];
-    const lang = h('select', { class: 'gloss-kind gloss-lang', 'aria-label': t('glossLang') }, ...codes.map((c) => h('option', { value: c, selected: langOf(x) === c, disabled: c === '-' }, langName(c)))) as HTMLSelectElement;
-    lang.addEventListener('change', () => { if (lang.value === '-') return; x = { ...x, lang: lang.value }; if (x.from && x.to) { save(x); draw(); } });
+    const lang = pickButton<string>(t('glossLang'), codes.map((c): [string, string] => [c, langName(c)]), langOf(x), (v) => { if (v === '-') return; x = { ...x, lang: v }; if (x.from && x.to) { save(x); draw(); } }, t('close')); lang.classList.add('gloss-kind', 'gloss-lang');
     const sel = h('input', { type: 'checkbox', class: 'gloss-sel', 'aria-label': t('glossSelect'), checked: picked.has(x.id), onchange: () => { if (sel.checked) picked.add(x.id); else picked.delete(x.id); drawRetr(); } }) as HTMLInputElement;
     const wrong = !fresh && misScripted(x);
     const el = h('div', { class: 'gloss-row' + (fresh ? ' fresh' : '') + (wrong ? ' wrong' : '') + (kindOf(x) === 'quote' ? ' quote' : ''), 'data-id': x.id },
@@ -421,7 +409,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
   function headMore(): HTMLElement {
     const b = iconButton('more', t('glossMore'), (ev) => {
       const f = folders().find((x) => x.id === where); const sh = openSheet(t('glossMore'), t('close'), { stack: true, at: ev }); sh.body.style.fontFamily = 'var(--font-ui)';
-      const item = (ic: string, label: string, fn: () => void, cls = '') => h('button', { type: 'button', class: 'dest-row ' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
+      const item = (ic: IconName, label: string, fn: () => void, cls = '') => h('button', { type: 'button', class: 'dest-row ' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
       sh.body.append(h('div', { class: 'dest-list' },
         ...(f ? [item('pen', t('glossRename'), () => void (async () => { const n = (await askText({ title: t('glossRename'), label: t('glossFolderName'), value: f.name, ok: t('save'), cancel: t('cancel') }))?.trim(); if (n) { renameFolder(f.id, n); draw(); } })(), 'gloss-rename')] : []),
         item('copy', t('glossMerge'), () => mergeFlow(), 'gloss-merge'),
@@ -434,7 +422,7 @@ export function glossaryPanel(book0?: { id: string; title: string }, o: { scan?:
   /* ---------- the files: written out (a folder of text files, one per kind; or one text file), read back ---------- */
   function filesMenu(ev: Event): void {
     const sh = openSheet(t('glossFiles'), t('close'), { stack: true, at: ev }); sh.body.style.fontFamily = 'var(--font-ui)';
-    const item = (ic: string, label: string, fn: () => void, cls = '') => h('button', { type: 'button', class: 'dest-row ' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
+    const item = (ic: IconName, label: string, fn: () => void, cls = '') => h('button', { type: 'button', class: 'dest-row ' + cls, onclick: () => { sh.close(); fn(); } }, icon(ic), h('span', { class: 'grow' }, label));
     sh.body.append(h('div', { class: 'dest-list' },
       item('archive', t('glossExportZip'), () => void exportZip(), 'gloss-export-zip'),
       item('download', t('glossExportTxt'), () => exportTxt(), 'gloss-export-txt'),

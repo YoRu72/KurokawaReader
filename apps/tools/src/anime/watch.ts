@@ -8,7 +8,7 @@ import { getEngine, isVideo, platformEngineProblem, retryPlatformEngine } from '
 import type { Task } from '../engine/types';
 import type { Anime } from '../anilist';
 import { getSettings } from '../settings';
-import { buildQuery, searchAll, magnetOf, type TorrentResult } from './providers';
+import { buildQuery, searchAll, magnetOf, markPicks, type TorrentResult } from './providers';
 import { pickFor, fitsFor, ruleOf, downloadedEpisodes, numbersOf } from './auto';
 import { parseFilename } from './anitomy';
 import { fileEpsOf, type FileEps, type ShowRef } from './epIndex';
@@ -20,8 +20,10 @@ import { fileComplete } from '../player/source';
 /** The best release for an episode, found the quick way: once a well-seeded, sure match is in, the slow sources
  *  are not waited for (the torrent-streaming app starts as soon as it has one). */
 export async function findBest(a: Anime, ep: number): Promise<TorrentResult | null> {
-  const good = (all: TorrentResult[]) => { const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
-  return bestRelease(a, ep, await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }));
+  // (The releases recommended for the show, if they are known by the time the sources have answered: never waited for.)
+  let picks: Record<string, 'best' | 'alt'> | null = null; void import('./info/index').then((I) => I.picksOf(a.id)).then((x) => { picks = x; }).catch(() => undefined);
+  const good = (all: TorrentResult[]) => { markPicks(all, picks); const b = bestRelease(a, ep, all); return !!b && b.seeders >= 5 && (b.accuracy === 'high' || b.type === 'best'); };
+  const all = await searchAll(await buildQuery(a, ep), () => undefined, { enough: good, grace: 2500 }); markPicks(all, picks); return bestRelease(a, ep, all);
 }
 export function bestRelease(a: Anime, ep: number, rs: TorrentResult[]): TorrentResult | null {
   const r = ruleOf(a.id); const q = getSettings().animeQuality;

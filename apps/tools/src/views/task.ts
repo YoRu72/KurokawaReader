@@ -4,7 +4,7 @@
 // skip or put first), Info, the log; and what can be done with it.
 import { swarmCard } from './swarm';
 import { missedNote } from '../downloads/subsAgain';
-import { extrasNote } from '../downloads/subsMissed';
+import { canGetSubs, extrasNote } from '../downloads/subsMissed';
 import { personStep, takeStep } from '../downloads/failStep';
 import { filesCard, type FilesCard } from './taskFiles';
 import { canArchive, isArchiveName } from '../archives';
@@ -105,6 +105,7 @@ export function taskView(id: string, o: { onClose?: () => void } = {}): HTMLElem
     if (x.state === 'done' && x.dir && !x.dir.startsWith('content:')) void import('../downloads/wifishare').then((m) => { if (m.canShareWifi()) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void m.shareWifiSheet([x]) }, icon('wifi'), t('wifiShare'))); });
     { const ref = x.source.headers?.Referer ?? x.source.headers?.referer; if (ref && /^https?:/.test(ref)) acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../browser').then((m) => m.openBrowser(ref)) }, icon('globe'), t('openSourcePage'))); }
     acts.append(h('button', { type: 'button', class: 'btn tonal', onclick: () => void import('../downloads/extras').then((m) => { const sh = openSheet(t('taskNote'), t('close')); const area = h('textarea', { class: 'text-input', rows: '3', dir: 'auto', value: m.noteOf(x.id), placeholder: t('taskNoteHint') }) as HTMLTextAreaElement; area.value = m.noteOf(x.id); sh.body.append(area); sh.actions.append(h('button', { type: 'button', class: 'btn primary', onclick: () => { m.setNote(x.id, area.value); sh.close(); toast(t('saved')); } }, icon('check'), t('save'))); }) }, icon('pen'), t('taskNote')));
+    if (canGetSubs(x)) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'getsubs', onclick: () => void import('./videoSubs').then((m) => m.getSubsSheet(x)) }, icon('subtitles'), t('vpGetSubs')));
     // (A show's episode or film: back to its page.)
     { const go = showRoute(x.meta); if (go) acts.append(h('button', { type: 'button', class: 'btn tonal', 'data-act': 'show', onclick: () => navigate(go) }, icon('tv'), t('dlGoToShow'))); }
     acts.append(h('button', { type: 'button', class: 'btn text danger', onclick: () => void import('./downloadsMenu').then((m) => m.removeSheet([x], leave)) }, icon('trash'), t('removeTask')));

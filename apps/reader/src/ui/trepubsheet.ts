@@ -1,8 +1,8 @@
 // «Save the translation as EPUB» (the Saved translations tab, a book's sheet in the library): the small sheet that asks what the file
 // holds — the language (when more than one is saved), the translation alone or with the original beneath, what to do with the chapters
 // not translated yet, the glossary at the end, the book added to the library — and makes it (src/translatedepub.ts).
-import { h, icon, openSheet, toast, pickButton, stackWhenCramped } from './dom';
-import { t, localDigits, formatBytes } from '../i18n';
+import { h, icon, openSheet, toast, pickButton } from './dom';
+import { t, localDigits, formatBytes, intoTitle } from '../i18n';
 import { db, type Book } from '../db';
 import { switchRow } from './gather';
 import { downloadBlob } from './share';
@@ -28,7 +28,7 @@ export function translatedEpubSheet(book: Book, hooks: TrEpubHooks = {}): void {
   const form = h('div', { class: 'tre-form', hidden: true });
   const cancel = h('button', { type: 'button', class: 'btn text tre-cancel', onclick: () => { if (busy) { sig.stop = true; return; } sh.close(); } }, t('cancel')) as HTMLButtonElement;
   const save = h('button', { type: 'button', class: 'btn primary tre-save', disabled: true, onclick: () => void go() }, icon('download'), t('teSaveGo')) as HTMLButtonElement;
-  sh.actions.append(cancel, save); stackWhenCramped(sh.actions);
+  sh.actions.append(cancel, save);
   sh.body.append(status, track, form);
 
   const progress = (_m: string, pct?: number): void => { if (pct !== undefined) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`; };
@@ -84,7 +84,7 @@ export function translatedEpubSheet(book: Book, hooks: TrEpubHooks = {}): void {
       const m = await import('../translatedepub');
       // (The loaded book is consumed by the making of the file — a second making reads it again.)
       const l = L && !L.used ? L : await m.loadForExport(book, progress); L = l;
-      const out = await runJob(`${book.title} → EPUB`, async (report) => {
+      const out = await runJob(intoTitle(book.title, 'EPUB'), async (report) => {
         try { return await m.makeTranslatedEpub(l, o, (msg, pct) => { progress(msg, pct); if (pct !== undefined) report(pct); }, sig); }
         catch (e) { if ((e as Error).message === 'cancel') return null; throw e; }
       }, () => sh.el.isConnected, { cancel: () => { sig.stop = true; } });

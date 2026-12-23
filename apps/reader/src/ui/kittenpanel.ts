@@ -38,8 +38,8 @@ export function kittenPanel(onChange?: () => void): HTMLElement {
     wrap.append(list);
     if (have.length) {
       const voice = pickButton(t('kittenVoice'), KITTEN_VOICES.map((v): [string, string] => [v.id, v.name]), s.kittenVoice || 'leo', (v) => { updateSettings({ kittenVoice: v }); onChange?.(); }, t('close'));
-      const speedVal = h('b', null, `${(s.kittenSpeed ?? 1).toFixed(1)}×`);
-      const speed = h('input', { type: 'range', min: '0.6', max: '1.6', step: '0.1', value: String(s.kittenSpeed ?? 1), oninput: () => { updateSettings({ kittenSpeed: Math.round(+speed.value * 10) / 10 }); speedVal.textContent = `${(+speed.value).toFixed(1)}×`; onChange?.(); } }) as HTMLInputElement;
+      const speedVal = h('b', null, `${localDigits((s.kittenSpeed ?? 1).toFixed(1))}×`);
+      const speed = h('input', { type: 'range', min: '0.6', max: '1.6', step: '0.1', value: String(s.kittenSpeed ?? 1), oninput: () => { updateSettings({ kittenSpeed: Math.round(+speed.value * 10) / 10 }); speedVal.textContent = `${localDigits((+speed.value).toFixed(1))}×`; onChange?.(); } }) as HTMLInputElement;
       const test = h('button', { type: 'button', class: 'btn small tonal' }, icon('speak'), t('kittenTry')) as HTMLButtonElement;
       test.addEventListener('click', async () => {
         test.disabled = true; test.replaceChildren(h('span', { class: 'spinner small' }));

@@ -12,11 +12,12 @@
 import { getSettings } from '../settings';
 import { getEngine } from '../engine';
 import { forgetPageInfo, pageInfo, videoEnabled, type ListEntry, type PageInfo } from './ytdlp';
+import { videoKey } from './archiveKey';
 import { t } from '../i18n';
 import { toast } from '../ui/dom';
 
 /** A new video not taken yet. */
-export interface Waiting { url: string; title?: string; id?: string; item?: number }
+export interface Waiting { url: string; title?: string; id?: string; site?: string; item?: number }
 export interface Follow {
   id: string; url: string; title: string;
   /** Hours between looks. */
@@ -101,8 +102,10 @@ export async function check(f: Follow, force = false): Promise<number> {
     const me = stored().find((x) => x.id === f.id); if (!me || me.url !== start.url) return 0;   // (unfollowed, or pointed at another page, while this one was read)
     const list = page.kind === 'playlist'; const entries: ListEntry[] = list ? page.entries.filter((e) => e.url) : [{ url: page.url || me.url, title: page.title, id: page.id }];
     if (!entries.length) { write(f.id, { lastAt: Date.now(), triedAt: undefined, error: undefined }); return 0; }   // (an empty answer is no first look: the next one notes what is there)
-    const arc = archive(); const got = sift(me, entries, { more: list && page.more, taken: (e) => arc.has(archiveKey(list ? undefined : page.site, e.id, e.url)) });
-    const wait: Waiting[] = [...(me.wait ?? []), ...got.fresh.map((e) => ({ url: e.url, title: e.title, id: e.id, ...(e.item ? { item: e.item } : {}) }))].slice(0, WAIT_MAX);
+    // (Taken before: by a follow, or by hand — the archive of everything downloaded, video/archive.ts.)
+    const arc = archive(); const had = await import('./archive').then((m) => m.archiveMap()).catch(() => new Map<string, unknown>());
+    const got = sift(me, entries, { more: list && page.more, taken: (e) => arc.has(archiveKey(list ? undefined : page.site, e.id, e.url)) || had.has(videoKey(e.url, e.id, e.site ?? (list ? undefined : page.site), e.item)) });
+    const wait: Waiting[] = [...(me.wait ?? []), ...got.fresh.map((e) => ({ url: e.url, title: e.title, id: e.id, ...(e.site ? { site: e.site } : {}), ...(e.item ? { item: e.item } : {}) }))].slice(0, WAIT_MAX);
     const kept = write(f.id, { ...(page.title && (me.title === me.url || !me.title) ? { title: page.title } : {}), seen: got.seen, seeded: got.seeded, whole: got.whole, wait, newCount: wait.length, lastAt: Date.now(), triedAt: undefined, error: undefined });
     // (Not kept — the storage is full —: nothing is added either, or the same ones would be added at every look.)
     if (kept === false) return fail(t('errNoSpaceHint')); if (!kept) return 0;
@@ -116,7 +119,7 @@ async function take(id: string, max: number): Promise<number> {
   for (const e of batch) {
     const me = stored().find((x) => x.id === id); if (!me) break;   // (unfollowed meanwhile)
     let error: string | undefined;
-    try { const pf = preferredFormat(); await eng.add({ source: { url: e.url }, dir: me.dir || s.downloadDir || undefined, video: { ...pf, container: pf.audioOnly ? undefined : s.videoContainer, embedThumb: s.videoEmbedThumb, sponsorblock: s.videoSponsor, title: e.title, ...(e.item ? { item: e.item } : {}) } }); remember([archiveKey(undefined, e.id, e.url)]); n++; } catch (x) { error = String((x as Error)?.message ?? x).slice(0, 200); }
+    try { const pf = preferredFormat(); await eng.add({ source: { url: e.url }, dir: me.dir || s.downloadDir || undefined, video: { ...pf, container: pf.audioOnly ? undefined : s.videoContainer, embedThumb: s.videoEmbedThumb, sponsorblock: s.videoSponsor, title: e.title, vkey: videoKey(e.url, e.id, e.site, e.item), ...(e.item ? { item: e.item } : {}) } }); remember([archiveKey(undefined, e.id, e.url)]); n++; } catch (x) { error = String((x as Error)?.message ?? x).slice(0, 200); }
     const now = stored().find((x) => x.id === id); if (!now) break; const rest = (now.wait ?? []).filter((w) => keyOf(w) !== keyOf(e)); const wait = error ? [...rest, e] : rest;
     write(id, { wait, newCount: wait.length, ...(error ? { error } : {}) });
   }

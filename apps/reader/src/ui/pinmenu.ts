@@ -2,7 +2,7 @@
 // pin, unpin and move a pin earlier or later in a place — each with «Undo» through src/ui/undo.ts offerUndo (the
 // snackbar; Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y on a computer, in the library) —, and the pin rows of a folder's or a
 // series' menu. Loaded when first used, not at the start (the library's first render only reads the pins).
-import { h, icon } from './dom';
+import { h, icon, type IconName } from './dom';
 import { t, localDigits } from '../i18n';
 import { pinnedIn } from '../pins';
 import { setPinned, setPlaceList, movePin } from '../pinedit';
@@ -29,7 +29,7 @@ export async function moveOnePin(item: string, delta: number, place: string | nu
 export function pinRows(item: string, place: string | null, close: () => void, drawn: () => void, cls = 'dest-row'): HTMLElement[] {
   if (!place) return [];
   const list = pinnedIn(place); const on = list.includes(item); const i = list.indexOf(item);
-  const row = (ic: string, label: string, fn: () => void) => h('button', { type: 'button', class: cls + ' pin-row', onclick: () => { close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
+  const row = (ic: IconName, label: string, fn: () => void) => h('button', { type: 'button', class: cls + ' pin-row', onclick: () => { close(); fn(); } }, icon(ic), h('span', { class: 'name' }, label));
   return [
     row(on ? 'pinOff' : 'pin', on ? t('unpin') : t('pin'), () => void togglePins([item], place, drawn)),
     ...(on && i > 0 ? [row('chevronUp', t('pinEarlier'), () => void moveOnePin(item, -1, place, drawn))] : []),

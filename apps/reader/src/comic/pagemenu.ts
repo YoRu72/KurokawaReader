@@ -2,8 +2,8 @@
 // Save the page (the app's own save: Pictures on Android, a file on a computer), Share (a phone), Copy (where the
 // browser copies pictures), Set as the book's cover (asked first; the library shows it; Undo through the snackbar). A page
 // split or cropped or turned also offers the choice: the whole page, or the page as it is shown.
-import { h, icon, openSheet, toast, stackWhenCramped } from '../ui/dom';
-import { t } from '../i18n';
+import { h, icon, openSheet, toast, confirmSheet, type IconName } from '../ui/dom';
+import { t, localDigits } from '../i18n';
 import { db, type Book } from '../db';
 import { fits } from '../platform';
 import { shareFile, saveImage, copyImage, canvasToBlob } from '../ui/share';
@@ -47,7 +47,7 @@ export function pageMenu(o: MenuHost): void {
   const run = (fn: (p: { blob: Blob; name: string }) => Promise<unknown>) => async () => {
     try { const p = await picture(); sh.close(); await fn(p); } catch (err) { toast(String((err as Error).message ?? err), 'error'); }
   };
-  const item = (cls: string, ic: string, label: string, fn: () => unknown): HTMLElement => h('button', { type: 'button', class: `btn tonal cm-menu-item ${cls}`, onclick: () => void fn() }, icon(ic), h('span', null, label));
+  const item = (cls: string, ic: IconName, label: string, fn: () => unknown): HTMLElement => h('button', { type: 'button', class: `btn tonal cm-menu-item ${cls}`, onclick: () => void fn() }, icon(ic), h('span', null, label));
   const list = h('div', { class: 'cm-menu-list' });
   if (differs(hit.piece)) {
     // (The page as shown differs from the whole page: which of the two the actions below use.)
@@ -63,26 +63,15 @@ export function pageMenu(o: MenuHost): void {
   list.append(item('cm-cover', 'images', t('comicSetCover'), async () => {
     const { blob } = await picture().catch(() => ({ blob: null as Blob | null })); if (!blob) return;
     sh.close();
-    if (await askCover(t('comicSetCover'), t('comicCoverAsk', { n: hit.page + 1, title: book.title }))) await setCover(book, blob, o.coverChanged);
+    if (await confirmSheet({ title: t('comicSetCover'), lines: [t('comicCoverAsk', { n: localDigits(hit.page + 1), title: book.title })], ok: t('comicCoverOk'), plain: true, cls: 'cm-cover-ask' })) await setCover(book, blob, o.coverChanged);
   }));
   sh.body.append(list);
-}
-
-/** «Use this as the cover?» — the app's own sheet, the two buttons of one width. */
-function askCover(title: string, line: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    let yes = false; const sh = openSheet(title, t('close'), { stack: true, onClose: () => resolve(yes) });
-    sh.el.classList.add('confirm-sheet', 'cm-cover-ask'); sh.body.style.fontFamily = 'var(--font-ui)';
-    sh.body.append(h('p', { class: 'confirm-line', dir: 'auto' }, line));
-    sh.actions.append(h('button', { type: 'button', class: 'btn text confirm-cancel', onclick: () => sh.close() }, t('cancel')), h('button', { type: 'button', class: 'btn confirm-ok', onclick: () => { yes = true; sh.close(); } }, t('comicCoverOk')));
-    stackWhenCramped(sh.actions);
-  });
 }
 
 /** The page as the book's own cover (as Book details sets one: the file's own kept to restore); Undo puts the old back. */
 async function setCover(book: Book, picture: Blob, changed: () => void): Promise<void> {
   const { shrinkCover } = await import('../library');
-  const small = await shrinkCover(picture); if (!small) { toast(t('openError', { title: book.title, error: '' }), 'error'); return; }
+  const small = await shrinkCover(picture); if (!small) { toast(t('iconCantRead'), 'error'); return; }
   type Was = { cover?: Blob; coverOrig?: Blob | null; had: boolean };
   let was: Was = { had: false };
   const keep = (b: Book): Was => ({ cover: b.cover, coverOrig: b.coverOrig, had: 'coverOrig' in b && b.coverOrig !== undefined });

@@ -22,7 +22,7 @@ import { addJobs, habitOf, jobFor, jobsOf, onJobs, planOf, startJobs, type Manga
 import { editInfo, infoOf, toggleMark, type WorkInfo } from '../../manga/known';
 import { langMatch, langTag } from '../../manga/lang';
 import { likeAddress, likeThis } from '../../manga/likeThis';
-import { addToLibrary, categories, choicesFor, choose, libraryEntry, linkWorks, mangaLibrary, marksFor, placeOf, preferGroup, refreshWork, removeFromLibrary, splitWorks, takeTies, unlinkWorks } from '../../manga/library';
+import { addEntries, addToLibrary, categories, choicesFor, choose, libraryEntry, linkWorks, mangaLibrary, marksFor, placeOf, preferGroup, refreshWork, removeFromLibrary, splitWorks, takeTies, unlinkWorks } from '../../manga/library';
 import { mdOutline } from '../../manga/mangadex';
 import { adultOn, alwaysOut, isAdult, mayShow, onPolicyChange, wordsShown } from '../../manga/policy';
 import { mangaPrefs, readingLangs } from '../../manga/prefs';
@@ -56,6 +56,7 @@ import { spanDays, volumeDay } from './volumeDay';
 import { bellName, bellOn, bellSaid, bellSheet } from './bellSheet';
 import { everySheet, extensionSheet, goSheet, groupsSheet, librarySheet, menu, statusName, viewSheet } from './workSheets';
 import { partYears } from '../../manga/partPlace';
+import { partsIn, withoutParts } from '../../manga/parts';
 import { nParts, packOf, PartHeights, partHead, partName, partsHere, partSub, tile } from './partUi';
 import { art, bdiLang, faces, isPc, iso, nChapters, nExts, nLangs, nPages, nReleases, num, openBook, spanText, stateBlock, styles, type Key, workArt } from './workUi';
 import type { MangaAdd } from '../stagesAddManga';
@@ -151,7 +152,7 @@ class WorkPage {
     this.id.replaceChildren(h1, makers.length ? h('p', { class: 'mw-makers' }, ...makers.flatMap((a, i) => [i ? h('i', null, '·') : '', personLink(a, w)]), w.authors.length > 4 ? h('small', null, `+${num(w.authors.length - 4)}`) : null) : '', line,
       w.score || tags.length ? h('p', { class: 'mw-genres' }, w.score ? h('span', { class: 'mw-stars' }, icon('star'), num((w.score / 10).toFixed(1))) : null, ...tags.slice(0, 3).map((g) => this.tag(g))) : '');
   }
-  private tiedAt: ChapterTable | null = null; private idParts: number | undefined;
+  private tiedAt: ChapterTable | null = null; private idParts: number | undefined; private textParts = 0;
   /** «2022–2024», as the catalogue's list of its parts tells it. */
   private years(): string { const y = this.table.parts ? partYears(this.work!) : null; return y ? (y[0] === y[1] ? num(y[0]) : `${num(y[0])}–${num(y[1])}`) : ''; }
   private tall = new PartHeights(() => this.list.el, (r) => this.draw({ kind: 'row', key: r.key, row: r } as Item), (r) => `${this.sig({ kind: 'row', key: r.key, row: r } as Item)}`);
@@ -160,13 +161,17 @@ class WorkPage {
     for (const g of wordsShown(w.genres)) { const id = wordOf(g), tag = id ? tagById(id) : undefined; if (tag?.spoiler || id?.startsWith('type:') || id === 'oneshot') continue; const name = tag ? tagName(tag.id, lang) : g; if (seen.has(name)) continue; seen.add(name); out.push({ id: tag ? tag.id : null, name }); } return out;
   }
   private tag(g: { id: string | null; name: string }, cls = 'mw-tag'): HTMLElement { return tagChip({ s: 'manga', name: g.name, ...(g.id ? { id: g.id } : {}) }, cls); }
+  /** How many of its parts the list has by their number; 0: it is not one of parts. */
+  private partsListed(): number { return this.table.parts ? this.table.rows.filter((r) => r.number !== null).length : 0; }
   private drawText(): void {
-    const w = this.work!, app = getLang(), user = mangaPrefs().languages, langs = synopsisLangs(w.synopses, { app, user }), s = pickSynopsis(w.synopses, { work: choicesFor(w).synopsisLang, app, user }); const title = this.title();
+    const w = this.work!, app = getLang(), user = mangaPrefs().languages, langs = synopsisLangs(w.synopses, { app, user }), told = pickSynopsis(w.synopses, { work: choicesFor(w).synopsisLang, app, user }), here = (this.textParts = this.partsListed());
+    // (The parts it lists stand below with their names: not a second time above them, once every one is there.)
+    const s = told && here && partsIn(told.text).every((p) => this.table.rows.some((r) => r.number === p.n)) ? { ...told, text: withoutParts(told.text) } : told; const title = this.title();
     const names = [...new Map(w.titles.filter((x) => x.text !== title).map((x) => [x.text.toLowerCase(), x])).values()], tags = this.tags().slice(3); const made: [Key, string[], 'magazine' | 'publisher' | null][] = [[(w.magazines?.length ?? 0) > 1 ? 'mnmMagazines' : 'mwMagazine', w.magazines ?? [], 'magazine'], [(w.publishers?.length ?? 0) > 1 ? 'mnmPublishers' : 'mwPublisher', w.publishers ?? [], 'publisher'], ['mwRan', spanDays(w), null]];
     const sig = JSON.stringify([s, langs, names.map((x) => x.text), tags, made, this.host.classList.contains('mw-known')]); if (sig === this.text.dataset.sig) return; this.text.dataset.sig = sig;
     const kids: Node[] = [];
     if (langs.length > 1) { const row = h('div', { class: 'mw-syn-langs', role: 'group', 'aria-label': t('mwSynopsisIn') }, icon('globe'), ...langs.map((l) => h('button', { type: 'button', class: 'chip small', 'aria-pressed': String(l === s?.lang), onclick: () => { choose(w, { synopsisLang: l }); this.list.steady(() => this.drawText()); } }, bdiLang(l)))); fadeEdges(row); kids.push(row); }
-    if (s) kids.push(...clampable(h('p', { class: 'mw-syn', dir: 'auto', lang: s.lang }, s.text), t('more'), t('apLess'), isPc() ? 5 : 3)); else if (!this.host.classList.contains('mw-known')) kids.push(h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone w70' }));
+    if (s) { if (s.text) kids.push(...clampable(h('p', { class: 'mw-syn', dir: 'auto', lang: s.lang }, s.text), t('more'), t('apLess'), isPc() ? 5 : 3)); } else if (!this.host.classList.contains('mw-known')) kids.push(h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone' }), h('i', { class: 'mw-bone w70' }));
     if (names.length) { const line = h('p', { class: 'mw-names', dir: 'auto' }, ...names.flatMap((x, i) => [i ? h('i', null, ' · ') : '', h('bdi', x.lang ? { lang: langTag(x.lang) } : null, x.text)])); kids.push(h('div', { class: 'mw-other' }, h('small', null, t('mwOtherNames')), ...clampable(line, t('more'), t('apLess'), 2))); }
     // (Where it came out and when: each on its own line, the names lead to what else came out there.)
     const lines = made.filter(([, l]) => l.length).map(([label, l, sort]) => h('div', null, h('dt', null, t(label)), h('dd', null, ...l.slice(0, 5).flatMap((x, i) => [i ? h('i', null, sort ? ' · ' : ' – ') : '', sort ? h('button', { type: 'button', class: 'mw-tag', onclick: () => navigate(nameAddress({ sort, names: [x] })) }, h('bdi', null, x)) : h('bdi', null, x)])))); if (lines.length) kids.push(h('dl', { class: 'mw-made' }, ...lines));
@@ -185,7 +190,7 @@ class WorkPage {
     addToLibrary(w); this.library(); const ask = categories().length || (linked() && w.ids.al); toast(t('mwAdded'), 'info', ask ? 5000 : 2200, ask ? { label: t(linked() && w.ids.al ? 'mwRate' : 'mwCats'), run: () => this.toLibrary() } : { label: t('undo'), run: () => { removeFromLibrary(w); this.library(); } }); void import('./doubles').then((m) => m.askTwin(w)).catch(() => undefined);
   }
   private async follow(on: boolean): Promise<void> {
-    const w = this.work!; this.told = on; if (on) await wishFor(w, {}); else await unwish(w.key); this.drawActs(); toast(t(on ? 'mwFollowed' : 'mwUnfollowed'));
+    const w = this.work!; this.told = on; if (on) await wishFor(this.placed(), {}); else await unwish(w.key); this.drawActs(); toast(t(on ? 'mwFollowed' : 'mwUnfollowed'));
   }
   private link(): string { const w = this.work!, s = this.feed?.sources.find((x) => x.url); return w.ids.al ? `https://anilist.co/manga/${w.ids.al}` : w.ids.md?.length ? `https://mangadex.org/title/${w.ids.md[0]}` : w.ids.mal ? `https://myanimelist.net/manga/${w.ids.mal}` : w.ids.mb ? `https://mangabaka.org/${w.ids.mb}` : s ? this.pageOf(s) : ''; }
   private pageOf(s: FeedSource): string { return webAddress(s.url, s.source.home); }
@@ -220,7 +225,12 @@ class WorkPage {
     const same = !!this.feed && f.table === this.feed.table && !f.done; this.held = null; this.feed = f; if (same) { this.later ||= window.setTimeout(() => this.came(), 200); return; } this.came();
   }
   private later = 0;
-  private came(): void { clearTimeout(this.later); this.later = 0; if (this.stopper.signal.aborted) return; this.chapters(); this.exts?.refresh(); }
+  private came(): void { clearTimeout(this.later); this.later = 0; if (this.stopper.signal.aborted) return; this.chapters(); this.exts?.refresh(); this.keepFound(); }
+  /** The work with where it was found, the best first: the check for new chapters asks there. */
+  private placed(): Work { const w = this.work!, l = this.feedOf?.found() ?? []; return { ...w, sourceRefs: [...l, ...w.sourceRefs.filter((r) => !l.some((x) => x.sourceId === r.sourceId && x.url === r.url))] }; }
+  /** The same kept with a work of the library. (What is kept calls `library()` again, at once; where there is no room for it, for ever.) */
+  private keepFound(): void { const w = this.work; if (!w || !this.feed?.done || this.gone || this.keeping || !libraryEntry(w)) return; this.keeping = true; try { void addEntries(w.key, this.feedOf?.found() ?? []); } finally { this.keeping = false; } }
+  private keeping = false;
   private release(): void { if (this.touch > performance.now()) return; const f = this.held; this.held = null; if (f && !this.stopper.signal.aborted) this.heard(f); }
   /** What the storage says of the work, read once for all the rows of one drawing: each reading takes the whole library apart. */
   private once: { taste?: Taste; set?: string; lang?: [Lang | undefined] } | null = null;
@@ -247,11 +257,11 @@ class WorkPage {
     const w = this.work; if (!w || this.gone) return; this.once = null; const f = this.feed, raw = this.listNow(), out = [...(this.info.groupsOut ?? []), ...(libraryEntry(w) ? [] : alwaysOut().groups)];
     if (raw !== this.from || out.join('|') !== this.outSig) { this.outSig = out.join('|'); this.from = raw; this.table = out.length ? withoutGroups(raw, out) : raw; this.off = strays(this.table, w); this.spans = langSpans(this.table, readingLangs(), this.off); this.mirrors = mirrorsOf(this.table); this.spansBy.clear(); this.marks = null; if (this.table.parts && !setsOf(w).view) this.view = { ...this.view, up: true }; }
     this.said = allSaid(f); if (!this.marks && f?.done && this.tiedAt !== this.table) { this.tiedAt = this.table; takeTies(w, this.table); } this.marks ??= marksFor(w, this.table); this.place = placeOf(w); this.onward = onward(this.table, this.marks, this.place); const n = this.table.rows.length + this.table.volumes.length, any = n > 0; this.single = any && (isSingle(w, this.table) || (w.format === 'oneshot' && n === 1)); this.host.classList.toggle('mw-one', this.single || w.format === 'oneshot');
-    this.list.steady(() => { if (this.idParts !== this.table.parts) this.drawId(); this.drawGo(any); this.drawLangs(any); this.drawHead(any); this.drawMain(any); }); this.panels();
+    this.list.steady(() => { if (this.idParts !== this.table.parts) this.drawId(); if (this.textParts !== this.partsListed()) this.drawText(); this.drawGo(any); this.drawLangs(any); this.drawHead(any); this.drawMain(any); }); this.panels();
     if (any && !this.restored) { this.restored = true; const at = left.get(w.key); if (at && lastMove() === 'pop') { if (at.tab === 'rel') this.showTab('rel'); requestAnimationFrame(() => { this.body.scrollTop = at.y; this.list.paint(); }); } }
   }
   private outSig = '';
-  private library(): void { const w = this.work; if (!w || this.gone) return; this.marks = null; this.drawActs(); if (this.from) this.chapters(); }
+  private library(): void { const w = this.work; if (!w || this.gone) return; this.marks = null; this.drawActs(); if (this.from) this.chapters(); this.keepFound(); }
   private readJobs(): void { this.jobsBy.clear(); const w = this.work; if (!w) return; for (const j of jobsOf(w)) { const had = this.jobsBy.get(j.chapterKey); if (!had || j.stage === 'ready') this.jobsBy.set(j.chapterKey, j); } }
 
   private drawGo(any: boolean): void {
@@ -308,7 +318,7 @@ class WorkPage {
     return { id: `none${this.told}`, kids: () => [stateBlock('chapters', t('mangaNoChapters'), t('mangaNoChaptersNote'), h('button', { type: 'button', class: 'btn primary', onclick: () => navigate('/manga/extensions/repos') }, icon('plus'), t('mangaAddRepo')), this.tellMe()), ...(bad.length ? [h('p', { class: 'mw-dim mw-center' }, h('button', { type: 'button', class: 'btn text small', onclick: () => this.openExts() }, `${t('mwStFailed')}: ${num(bad.length)}`))] : [])] };
   }
   private tellMe(): HTMLElement { return h('button', { type: 'button', class: 'btn tonal', 'aria-pressed': String(this.told), onclick: () => void this.tell() }, icon(this.told ? 'check' : 'bell'), t(this.told ? 'mwTelling' : 'mangaTellMe')); }
-  private async tell(): Promise<void> { const w = this.work!; this.told = !this.told; if (this.told) await wishFor(w, {}); else await unwish(w.key); this.main.dataset.is = ''; this.drawActs(); this.chapters(); }
+  private async tell(): Promise<void> { const w = this.work!; this.told = !this.told; if (this.told) await wishFor(this.placed(), {}); else await unwish(w.key); this.main.dataset.is = ''; this.drawActs(); this.chapters(); }
 
   /* ---------- a row ---------- */
   private name(r: ChapterRow): string {
@@ -419,7 +429,7 @@ class WorkPage {
   }
   private openExts(): void {
     const w = this.work!, f = this.feedOf; if (!f || !this.feed) return; const page = (s: FeedSource): void => { if (s.state === 'check') void f.letIn(s.source.id, (url) => passSite(s.source, url)).catch(() => undefined); else { const url = this.pageOf(s); if (url) void openExternal(url); } };
-    this.exts = extensionSheet(w, this.title(), { feed: () => this.feed!, spans: (id) => this.spansOf(id), use: (id, on) => { useSource(w, id, on); f.use(); this.feed = f.now(); }, prefer: (id, on) => { preferSource(w, id, on); f.use(); this.feed = f.now(); this.once = null; this.list.paint(); }, open: page, again: (id) => f.again(id), is: (s, url, yes) => { const at = `src:${s.source.id}|${url}`, name = s.maybe?.find((m) => m.url === url)?.title ?? s.source.name; if (yes) linkWorks(w.key, at); else splitWorks(w.key, at); f.joined(); toast(t(yes ? 'mwJoined' : 'mwSplit', { name: iso(name) }), 'info', 6000, { label: t('undo'), run: () => { unlinkWorks(w.key, at); f.undone(s.source.id, url); } }); }, drop: (s) => { const urls = s.urls ?? (s.url ? [s.url] : []); for (const u of urls) splitWorks(w.key, `src:${s.source.id}|${u}`); f.drop(s.source.id); toast(t('mwSplit', { name: iso(s.source.name) }), 'info', 6000, { label: t('undo'), run: () => { for (const u of urls) unlinkWorks(w.key, `src:${s.source.id}|${u}`); f.undone(s.source.id); } }); }, done: () => { this.exts = null; } });
+    this.exts = extensionSheet(w, this.title(), { feed: () => this.feed!, spans: (id) => this.spansOf(id), use: (id, on) => { useSource(w, id, on); f.use(); this.feed = f.now(); }, prefer: (id, on) => { preferSource(w, id, on); f.use(); this.feed = f.now(); this.once = null; this.list.paint(); }, open: page, again: (id) => f.again(id), is: (s, url, yes) => { const at = `src:${s.source.id}|${url}`, name = s.maybe?.find((m) => m.url === url)?.title ?? s.source.name; if (yes) linkWorks(w.key, at); else splitWorks(w.key, at); f.joined(); toast(t(yes ? 'mwJoined' : 'mwSplit', { name: iso(name) }), 'info', 6000, { label: t('undo'), run: () => { unlinkWorks(w.key, at); f.undone(s.source.id, url); void addEntries(w.key, [], [`${s.source.id}|${url}`]); } }); }, drop: (s) => { const urls = s.urls ?? (s.url ? [s.url] : []); for (const u of urls) splitWorks(w.key, `src:${s.source.id}|${u}`); f.drop(s.source.id); void addEntries(w.key, [], urls.map((u) => `${s.source.id}|${u}`)); toast(t('mwSplit', { name: iso(s.source.name) }), 'info', 6000, { label: t('undo'), run: () => { for (const u of urls) unlinkWorks(w.key, `src:${s.source.id}|${u}`); f.undone(s.source.id); } }); }, done: () => { this.exts = null; } });
   }
 
   /* ---------- what it is tied to ---------- */

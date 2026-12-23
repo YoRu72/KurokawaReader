@@ -7,16 +7,17 @@ import { missedSubs, missedText } from './subsMissed';
 
 const asked = new Set<string>();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Asked again, and what came of it said — also when the page was left meanwhile. */
+/** What came of subtitles asked for by themselves, said — also when the page was left meanwhile. */
+export async function watchSubs(id: string): Promise<void> {
+  const eng = getEngine();
+  for (let i = 0; i < 400; i++) {
+    await wait(i < 10 ? 500 : 1000); const y = (await eng.list()).find((z) => z.id === id); if (!y) return; if (y.meta?.subsTrying) continue;
+    toast(missedSubs(y).length ? t('vSubsStill') : t('vSubsGot'), missedSubs(y).length ? 'error' : undefined); return;
+  }
+}
 export async function retrySubs(x: Task): Promise<void> {
   if (asked.has(x.id) || x.meta?.subsTrying) return; asked.add(x.id);
-  try {
-    const eng = getEngine(); await eng.resume(x.id);
-    for (let i = 0; i < 400; i++) {
-      await wait(i < 10 ? 500 : 1000); const y = (await eng.list()).find((z) => z.id === x.id); if (!y) return; if (y.meta?.subsTrying) continue;
-      toast(missedSubs(y).length ? t('vSubsStill') : t('vSubsGot'), missedSubs(y).length ? 'error' : undefined); return;
-    }
-  } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); } finally { asked.delete(x.id); }
+  try { await getEngine().resume(x.id); await watchSubs(x.id); } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); } finally { asked.delete(x.id); }
 }
 /** The video's page: what is missing, and the button in words. */
 export function missedNote(x: Task): HTMLElement | null {

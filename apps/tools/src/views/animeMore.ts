@@ -16,6 +16,9 @@ import { fmtFormat, statusName, titleOf } from './anime';
 import { YOUNG, tagChip } from './tagTap';
 import type { Anime, AlStatus, Net } from '../anilist';
 import { crewCard, personHref, rankLine } from './animeCrew';
+import { themesCard, whenNear } from './animeThemes';
+import { hintOf } from './animeInfo';
+import { scoreOf } from '../anime/info/index';
 import { openShots } from './showPictures';
 import { netLoad, moreWaits, reasonOf } from './animeNet';
 import { skeletonRows } from '../ui/cards';
@@ -24,10 +27,10 @@ import { detailOf, donutArcs, threadsOf, commentsOf, postPieces, type Detail, ty
 
 /** A part and its key on «Arrange this page» (library/detailLayout.ts): named by what it is, so a saved layout keeps
  *  finding it whichever of the others a show has. («rel» is the relations' own key: the rail takes the chips' place.) */
-export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'crew' | 'stats' | 'recs' | 'threads' | 'more';
+export type MoreKey = 'about' | 'rel' | 'adapt' | 'chars' | 'crew' | 'themes' | 'stats' | 'recs' | 'threads' | 'more';
 export type MorePart = [key: MoreKey, el: HTMLElement | null];
 export interface MoreParts { /** under the synopsis */ top: MorePart[]; /** under the episodes and notes */ bottom: MorePart[]; /** the details came (the old related chips can go) */ ready: boolean; /** a part's name on «Arrange this page» */ name: (k: MoreKey) => string; /** The page was asked for again: the parts from its new answer. */ update: () => void }
-const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { more: 'alStats', about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', crew: 'alStaff', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
+const MORE_LABEL: Record<MoreKey, Parameters<typeof t>[0]> = { more: 'alStats', about: 'dlayAbout', rel: 'animeRelations', adapt: 'alAdaptations', chars: 'alCharacters', crew: 'alStaff', themes: 'alThemes', stats: 'alStats', recs: 'tvMoreLikeThis', threads: 'alDiscussions' };
 
 const REL: Record<string, Parameters<typeof t>[0]> = { PREQUEL: 'relPrequel', SEQUEL: 'relSequel', SIDE_STORY: 'relSide', PARENT: 'relParent', ALTERNATIVE: 'relAlternative', SPIN_OFF: 'relSpinoff', SOURCE: 'relSource', ADAPTATION: 'relAdaptation', SUMMARY: 'relSummary', COMPILATION: 'relCompilation', CONTAINS: 'relContains', CHARACTER: 'relCharacter', OTHER: 'relOther' };
 const relName = (r: string) => (REL[r] ? t(REL[r]) : r);
@@ -49,18 +52,18 @@ export function animeMore(a: Anime, signal: AbortSignal, redraw: () => void): Mo
   const parts: MoreParts = { top: [], bottom: [], ready: false, name: (k) => t(MORE_LABEL[k]), update: () => undefined };
   // (A show only the mirror knows so far has no page on AniList to ask for these.)
   if (a.id <= 0) return parts;
-  const threads = threadsCard(a, signal); const adult = !!getSettings().animeAdult;
+  const threads = threadsCard(a, signal); const themes = themesCard(a, signal); const adult = !!getSettings().animeAdult;
   const wait = () => { const r = rail(t('alCharacters'), undefined, { count: 6 }); r.el.classList.add('al-chars-wait'); return r.el; };
-  const host = h('div', { class: 'al-more-host' }); parts.bottom = [['more', host], ['threads', threads]]; let drawn = '';
+  const host = h('div', { class: 'al-more-host' }); parts.bottom = [['themes', themes], ['more', host], ['threads', threads]]; let drawn = '';
   const load = () => netLoad<Detail>({ host, signal, key: `more:${a.id}`, empty: () => true, ask: (net) => detailOf(a.id, titleOf(a), adult, net),
     look: { wait, fail: (e, retry) => partsCard(['chars', 'stats', 'recs'], 'net-fail', partFail(e, retry)) },
     show: (d, box) => {
       const sig = JSON.stringify(d); if (sig === drawn) return; drawn = sig;
-      const chars = charactersRail(d.characters); const stats = statsCard(d); const recs = recsRail(d);
+      const chars = charactersRail(d.characters); const stats = statsCard(d, a, signal); const recs = recsRail(d);
       const none = ([['chars', chars], ['stats', stats], ['recs', recs]] as const).filter(([, el]) => !el).map(([k]) => k);
       box.replaceChildren(...(none.length ? [partsCard(none, 'none', h('p', { class: 'hint' }, t('alPartsNone')))] : []));
       parts.top = [['about', aboutCard(d)]];
-      parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', chars], ['crew', crewCard(d.crew)], ['stats', stats], ['recs', recs], ['more', none.length ? host : null], ['threads', threads]];
+      parts.bottom = [['rel', relatedRail(d.related, 'animeRelations', false)], ['adapt', relatedRail(d.adaptations, 'alAdaptations', true)], ['chars', chars], ['crew', crewCard(d.crew)], ['themes', themes], ['stats', stats], ['recs', recs], ['more', none.length ? host : null], ['threads', threads]];
       parts.ready = true; redraw();
     } });
   parts.update = load; load();
@@ -133,7 +136,7 @@ function characterSheet(c: Character, all: Character[]): void {
 }
 
 /* ---------- statistics ---------- */
-function statsCard(d: Detail): HTMLElement | null {
+function statsCard(d: Detail, a: Anime, signal: AbortSignal): HTMLElement | null {
   const arcs = donutArcs(d.status); const scores = d.scores.filter((x) => x.amount > 0);
   if (!arcs.length && !scores.length) return null;
   const NS = 'http://www.w3.org/2000/svg';
@@ -151,7 +154,10 @@ function statsCard(d: Detail): HTMLElement | null {
   }
   if (scores.length) {
     const most = Math.max(...scores.map((x) => x.amount));
-    sec.append(h('h4', { class: 'al-sub-h' }, t('alScores')), h('div', { class: 'al-scores', role: 'list' }, ...d.scores.map((x) => {
+    // (Another catalogue's mark beside this one's, asked for when the card is looked at.)
+    const avg = a.score ? h('p', { class: 'al-avg' }, h('span', null, t('scAvg', { n: localDigits(a.score) }))) : null;
+    if (avg) whenNear(sec, signal, () => void scoreOf(a.id, hintOf(a)).then((n) => { if (n && !signal.aborted) avg.append(h('span', null, t('scElse', { n: localDigits(n) }))); }).catch(() => undefined));
+    sec.append(h('h4', { class: 'al-sub-h' }, t('alScores')), avg ?? '', h('div', { class: 'al-scores', role: 'list' }, ...d.scores.map((x) => {
       const pct = most ? Math.max(2, Math.round((x.amount / most) * 100)) : 0; const said = t('alScoreN', { n: compact(x.amount), s: localDigits(x.score) });
       return h('div', { class: 'al-score', role: 'listitem', title: said, 'aria-label': said }, h('span', { class: 'al-score-bar' }, h('i', { style: { height: `${pct}%`, opacity: String(0.45 + (x.score / 100) * 0.55) } })), h('small', null, localDigits(x.score)));
     })));
@@ -175,25 +181,14 @@ const metaBits = (xs: string[]): (HTMLElement | string)[] => xs.filter(Boolean).
 function threadsCard(a: Anime, signal: AbortSignal): HTMLElement {
   const list = h('div', { class: 'al-threads' }, skeletonRows(3));
   const sec = h('section', { class: 'card anime-threads' }, h('h3', null, t('alDiscussions')), list);
-  let started = false;
   const df = new Intl.DateTimeFormat(dateLocale('data'), { day: 'numeric', month: 'short', year: 'numeric' });
   const row = (x: Thread) => h('button', { type: 'button', class: 'dest-row al-thread', dataset: { id: String(x.id) }, onclick: () => threadSheet(x, df) },
     icon(x.sticky ? 'pin' : 'note'),
     h('span', { class: 'grow' }, h('span', { class: 'al-thread-t', dir: 'auto' }, x.title), h('small', { class: 'src' }, ...metaBits([x.by, x.at ? df.format(new Date(x.at * 1000)) : '', x.sticky ? t('alPinned') : '', x.locked ? t('alLocked') : '']))),
     h('span', { class: 'al-thread-n', title: t('alRepliesN', { n: x.replies }) }, icon('note'), localDigits(x.replies)));
   const load = () => pagedPart(list, signal, (page, net) => threadsOf(a.id, page, net).then((r) => ({ rows: r.threads.map(row), more: r.more })), t('alNoThreads'));
-  // (Asked for only when the card comes near the screen: most visits never scroll this far. The margin counts against
-  // the box the page scrolls in — found once the card is on the page —: against the window it would be clipped away by
-  // that box, and the card would be asked for only once already on screen, showing its spinner every time.)
-  let io: IntersectionObserver | null = null;
-  const watch = (): void => {
-    if (signal.aborted || started) return;
-    if (!sec.isConnected) { setTimeout(watch, 400); return; } // (not on the page yet, or left off it by «Arrange this page»)
-    let root: HTMLElement | null = sec.parentElement; while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
-    io = new IntersectionObserver((es) => { if (started || !es.some((x) => x.isIntersecting)) return; started = true; io?.disconnect(); load(); }, { root, rootMargin: '300px 0px' });
-    io.observe(sec);
-  };
-  requestAnimationFrame(watch); signal.addEventListener('abort', () => io?.disconnect(), { once: true });
+  // (Asked for only when the card comes near the screen: most visits never scroll this far.)
+  whenNear(sec, signal, load);
   return sec;
 }
 /** A list a part of the page shows page by page: the first with placeholders, a reason and «Try again»; the next ones by

@@ -209,8 +209,8 @@ export interface UpdateDeps {
   onFound?: (f: Found) => void;
   /** Everything by one person, for those followed (people.ts). */
   worksOf?: (p: Person, signal: AbortSignal) => Promise<readonly Work[]>;
-  /** Entries of a work at this source that are parts of it and were not known yet (partNews.ts); and where the work with them is kept. */
-  newParts?: (w: Work, sourceId: string, signal: AbortSignal) => Promise<readonly SourceRef[]>; keepWork?: (w: Work) => void;
+  /** Entries of a work at this source that are parts of it and were not known yet (partNews.ts); and where they are kept with the work. */
+  newParts?: (w: Work, sourceId: string, signal: AbortSignal) => Promise<readonly SourceRef[]>; keepEntries?: (key: string, refs: readonly SourceRef[]) => void;
   sideBySide?: number; timeout?: number; saveEvery?: number;
 }
 interface Job { ref: SourceRef; w: Collect; tries: number }
@@ -411,7 +411,7 @@ export class Updates {
       if (!r) { console.error(bad); this.trouble(w.lists[0].sourceId, 'source-error', key); this.over(key); await this.save(false); return; }
       // (Did its list show it? A chapter of the last hour may have come after the list was read: that says nothing.)
       for (const ref of w.asked) { const saw = this.heardNow.get(ref.sourceId)?.saw?.(ref.url, w.c.info.from?.[ref.sourceId]?.at || undefined); if (saw === undefined || !r.rows.some((x) => x.s === ref.sourceId && (saw || !(x.at && x.at > s.at - HOUR)))) continue; const t = this.tally.get(ref.sourceId) ?? [0, 0]; t[saw ? 0 : 1]++; this.tally.set(ref.sourceId, t); }
-      if (w.found?.length) this.d.keepWork?.(w.c.work); if (r.rows.length) { s.works++; s.chapters += r.rows.length; } if (r.rows.length || r.told.length) try { this.d.onFound?.({ key, work: w.c.work, rows: r.rows, told: r.told }); } catch (e) { console.error(e); }
+      if (w.found?.length) this.d.keepEntries?.(key, w.found); if (r.rows.length) { s.works++; s.chapters += r.rows.length; } if (r.rows.length || r.told.length) try { this.d.onFound?.({ key, work: w.c.work, rows: r.rows, told: r.told }); } catch (e) { console.error(e); }
       if (this.d.refresh && (this.d.prefs ?? updatePrefs.get)().facts && this.stopper) await this.d.refresh(w.c.work, this.stopper.signal).catch(() => undefined);
     } else {
       if (w.failed.length) await k.change<WorkInfo>(INFO, (i) => { const from = { ...i?.from }; for (const id of w.failed) from[id] = { ...(from[id] ?? { n: 0, at: 0 }), fails: (from[id]?.fails ?? 0) + 1 }; return { ...i, from }; });

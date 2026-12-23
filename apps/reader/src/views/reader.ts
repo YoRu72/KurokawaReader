@@ -19,7 +19,7 @@ import { attachRuler } from '../ui/ruler';
 import { jumpBack } from '../ui/jumpback';
 import { leaveToCaller } from '../native';
 import { applyTypography, revertTypography } from '../ui/typography';
-import { t, getLang, localDigits, countMinutes, formatPercent } from '../i18n';
+import { t, getLang, localDigits, countMinutes, formatPercent, openFailed } from '../i18n';
 import { setOpenBook, looksByItself } from '../fontfind/open';
 import { fontsSync } from '../fonts';
 import { db, uid, stampAfter, type PdfNote, type PdfHighlight, type InkStroke, type Book, type Locator, type Bookmark, type Highlight, FAV_TAG } from '../db';
@@ -33,7 +33,7 @@ import { applySettings, applyChrome, getSettings, onSettingsChange, updateSettin
 import { SidePanel } from '../ui/panel';
 import { renderOptions } from '../ui/options';
 import { createReadBar } from '../ui/readbar';
-import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, HIGHLIGHT_COLORS, plainText } from '../ui/selection';
+import { attachSelectionToolbar, wrapRange, findTextRange, textPlace, colorDots, plainText } from '../ui/selection';
 import { openGallery } from './gallery';
 const DOCK_KEY = 'kr.reader.dock';
 /** A sideways swipe that turns the chapter (chapter by chapter, on a touch screen): the finger's direction decided once
@@ -195,7 +195,7 @@ export function readerView(ids: string[]): HTMLElement {
     if (pdfs.length && (flows.length || pdfs.length > 1)) toast(t('fmtPdf') + ' · ' + t('open'), 'info', 3000);
     if (pdfs.length && !flows.length) await mountPdf(root, pdfs[0], onDispose, gone, op);
     else await mountFlow(root, flows.length ? flows : pdfs, onDispose, gone, op);
-  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(t('openError', { error: String((err as Error)?.message ?? err) }), 'error', 6000); });
+  })().catch((err) => { console.error(err); document.dispatchEvent(new CustomEvent('kr:book-shown')); diagEvent('err', { what: 'open failed', name: (err as Error)?.name ?? typeof err }); diagLeaveIntent('error'); toast(openFailed(err), 'error', 6000); });
 
   (root as HTMLElement & { dispose?: () => void }).dispose = () => { if (disposed) return; disposed = true; cleanups.splice(0).forEach(run); };
   return root;
@@ -295,7 +295,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   let allImages: ImageRef[] = [];
   // (Caches the position helpers use — declared before the first book renders: a place saved or restored while
   // the book is still opening uses them.)
-  const blockIdx = new WeakMap<OpenDoc, WeakMap<Element, number>>();
+  const blockIdx = new WeakMap<OpenDoc, { of: HTMLElement[]; at: WeakMap<Element, number> }>();
   const anchorsOf = new Map<OpenDoc, Element[]>();
   let saveTimer: number | undefined; let savePending = false;
   let userScrolled = false;
@@ -387,7 +387,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const wrapper = h('section', { class: 'kr-doc', dataset: { book: book.id }, id: `doc-${book.id}` });
     const cover = coverUrl(book);
     if (books.length > 1) {
-      wrapper.append(h('header', { class: 'kr-doc-head' }, h('span', { class: 'n' }, String(i + 1)), cover ? h('img', { src: cover, alt: '' }) : null,
+      wrapper.append(h('header', { class: 'kr-doc-head' }, h('span', { class: 'n' }, localDigits(i + 1)), cover ? h('img', { src: cover, alt: '' }) : null,
         h('div', null, h('div', { class: 't', dir: 'auto' }, book.title), book.author ? h('span', { class: 'a', dir: 'auto' }, book.author) : null)));
     }
     flow.append(wrapper);
@@ -666,7 +666,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
             btn.disabled = true;
             try {
               const { refetchBook } = await import('../sources/refetch');
-              await refetchBook(doc.book, (pct) => { btn.replaceChildren(icon('download'), `${t('downloadAgain')} · ${localDigits(pct)}%`); });
+              await refetchBook(doc.book, (pct) => { btn.replaceChildren(icon('download'), `${t('downloadAgain')} · ${formatPercent(pct)}`); });
               toast(t('downloadedAgain', { title: doc.book.title }), 'info', 4000);
               const fresh = await db.getBook(doc.book.id); if (fresh) doc.book = fresh;
               box.remove(); await renderDoc(doc);
@@ -676,7 +676,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           box.append(btn);
         }
         doc.wrapper.append(box);
-      } else doc.wrapper.append(h('p', { class: 'kr-content' }, t('openError', { error: msg })));
+      } else doc.wrapper.append(h('p', { class: 'kr-content' }, openFailed(msg)));
     }
   }
 
@@ -1242,8 +1242,10 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   /** A block's place in the whole book (looked up, not searched for: a hit list has hundreds). */
   function blockIndexOf(doc: OpenDoc, block: Element): number {
     let m = blockIdx.get(doc);
-    if (!m || m.get(doc.allBlocks[doc.allBlocks.length - 1]) === undefined) { m = new WeakMap(); doc.allBlocks.forEach((b, i) => m!.set(b, i)); blockIdx.set(doc, m); }
-    return m.get(block) ?? -1;
+    // (Known by the list itself, which is made anew when chapters come: a book opened at its last chapter gets the others
+    // before it, and its last block stays the last.)
+    if (m?.of !== doc.allBlocks) { const at = new WeakMap<Element, number>(); doc.allBlocks.forEach((b, i) => at.set(b, i)); m = { of: doc.allBlocks, at }; blockIdx.set(doc, m); }
+    return m.at.get(block) ?? -1;
   }
 
   /* ---------- the next volume, when the book ends ---------- */
@@ -1784,7 +1786,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
   }
 
   function addNote(range: Range, text: string): void {
-    const sheet = openSheet(t('addNote'), t('close'));
+    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -1843,16 +1845,19 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
     const hl = doc?.book.highlights.find((x) => x.id === id);
     if (!doc || !hl) return;
     e.stopPropagation();
-    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
+    // (A colour picked ends the sheet as «Done» does: what was typed is kept. A note emptied is taken out by «Done» alone, which offers it back.)
+    const noteTyped = (): boolean => !!ta.value.trim() && ta.value.trim() !== hl.note;
+    const noteIn = (): void => { hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); scheduleSync(); doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => { (m as HTMLElement).title = hl.note ?? ''; m.classList.toggle('has-note', !!hl.note); }); };
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text),
-      h('div', { class: 'sel-colors', style: { justifyContent: 'flex-start', border: '0', padding: '0 0 10px' } }, ...HIGHLIGHT_COLORS.map(([cid, hex]) => h('button', { type: 'button', class: 'dot', style: { background: hex, width: '44px', height: '22px', borderRadius: '999px', outline: hl.color === cid ? '3px solid var(--md-primary)' : 'none' }, onclick: async () => { hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); sheet.close(); } }))),
+      colorDots(async (cid) => { const typed = noteTyped(); if (typed) noteIn(); hl.color = cid; doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => ((m as HTMLElement).dataset.color = cid)); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); if (typed) renumberNotes(doc); sheet.close(); }, hl.color),
       ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { await removeHighlight(doc, hl.id); sheet.close(); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); scheduleSync(); doc.wrapper.querySelectorAll(`mark[data-hl="${id}"]`).forEach((m) => { (m as HTMLElement).title = hl.note ?? ''; m.classList.toggle('has-note', !!hl.note); }); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
+      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await db.updateBook(doc.book.id, (b) => { b.highlights = doc.book.highlights; }); renumberNotes(doc); sheet.close(); if (was && !hl.note) noteUndo(doc, hl.id, was); else toast(t('noteSaved')); } }, icon('check'), t('done')));
   }, true);
 
   // Tapping a name of the glossary (phone) or clicking it (computer): its entry opens beside it. The tap is taken whole — the page
@@ -1946,7 +1951,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
           const starts = toc.map((it) => { const el = document.getElementById(it.anchor); return el ? doc.allBlocks.findIndex((b) => b === el || el.contains(b) || (el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0) : -1; });
           const cum: number[] = [0]; for (const b of doc.allBlocks) cum.push(cum[cum.length - 1] + wordCount(b));
           const lengthOf = (i: number) => { const a = starts[i]; if (a < 0) return 0; let j = i + 1; while (j < starts.length && (starts[j] < 0 || starts[j] <= a)) j++; const b = j < starts.length ? starts[j] : doc.allBlocks.length; return Math.round((cum[b] - cum[a]) / speed); };
-          toc.forEach((item, i) => { const mins = lengthOf(i); ul.append(h('li', { class: `depth-${Math.min(3, item.depth)}` }, h('button', { type: 'button', class: cur?.doc === doc && item.label === curLabel ? 'current' : '', dir: 'auto', onclick: () => { back.remember(); scrollToAnchor(item.anchor, false); panel.dismiss(); } }, h('span', { class: 'toc-label' }, shownName(item.label)), mins > 0 ? h('span', { class: 'toc-len' }, getLang() === 'ar' ? `${localDigits(mins)} د` : `${mins} min`) : null))); });
+          toc.forEach((item, i) => { const mins = lengthOf(i); ul.append(h('li', { class: `depth-${Math.min(3, item.depth)}` }, h('button', { type: 'button', class: cur?.doc === doc && item.label === curLabel ? 'current' : '', dir: 'auto', onclick: () => { back.remember(); scrollToAnchor(item.anchor, false); panel.dismiss(); } }, h('span', { class: 'toc-label' }, shownName(item.label)), mins > 0 ? h('span', { class: 'toc-len' }, t('minutes', { n: localDigits(mins) })) : null))); });
           body.append(ul);
           // (The translation on: each title translated, its original beneath.)
           const labels = toc.map((x) => x.label);
@@ -2184,7 +2189,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         if (window.innerWidth < 900) panel.close();
         goToHit(hit);
       } },
-        h('span', { class: 'meta', dir: 'auto' }, hit.label, h('b', { class: 'hit-pct' }, localDigits(hit.pct.toFixed(1)) + '%')),
+        h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
         h('span', { class: 'ctx', dir: 'auto' }, (hit.before ? '…' : '') + hit.before, h('mark', null, hit.match), hit.after + (hit.after ? '…' : ''))));
       const flushRows = (max = PAGE) => {
         if (!pending.length) { more.hidden = true; return; }
@@ -2212,7 +2217,7 @@ async function mountFlow(root: HTMLElement, books: Book[], onDispose: (fn: () =>
         if (langMode) {
           const piece = (text: string, at: [number, number] | null, cls: string) => { if (!at) return h('span', { class: cls, dir: 'auto' }, text.length > 160 ? `${text.slice(0, 160)}…` : text); const [s0, e0] = at; return h('span', { class: cls, dir: 'auto' }, (s0 > 70 ? '…' : '') + text.slice(Math.max(0, s0 - 70), s0), h('mark', null, text.slice(s0, e0)), text.slice(e0, e0 + 90) + (e0 + 90 < text.length ? '…' : '')); };
           const prow = (hit: PairHit) => h('li', { class: 'hit pair-hit' }, h('button', { type: 'button', style: { flexDirection: 'column', alignItems: 'stretch' }, onclick: () => { if (window.innerWidth < 900) panel.dismiss(); goToPair(hit); } },
-            h('span', { class: 'meta', dir: 'auto' }, hit.label, h('b', { class: 'hit-pct' }, localDigits(hit.pct.toFixed(1)) + '%')),
+            h('span', { class: 'meta' }, h('bdi', null, hit.label), h('b', { class: 'hit-pct' }, formatPercent(hit.pct, 'data', 1))),
             piece(hit.orig, hit.inOrig, 'ctx orig'), hit.tr ? piece(hit.tr, hit.inTr, 'ctx trl') : h('span', { class: 'ctx trl none' }, t('searchNotTranslated'))));
           let m = 0; const hits2 = await searchPairs(q, langMode, (hs) => { if (id !== runId) return; m += hs.length; more.before(...hs.slice(0, Math.max(0, 300 - list.children.length)).map(prow)); count.textContent = `${t('resultsCount', { n: m })}…`; }, () => id === runId);
           if (id !== runId) return;
@@ -2554,7 +2559,7 @@ function snapName(title: string): string {
 async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => void) => void, gone: () => boolean = () => false, op?: DiagOpen): Promise<void> {
   const file = await db.getFile(book.id);
   if (gone()) return;
-  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t(book.source ? 'linkedFileMissing' : 'openError', { title: book.title, error: '' }), 'error', 5000); navigate('/', true); return; }
+  if (!file) { op?.failed('file missing'); diagLeaveIntent('missing'); toast(t('linkedFileMissing', { title: book.title }), 'error', 5000); navigate('/', true); return; }
   const reader = h('div', { class: 'reader' });
   applySettings(reader);
   const syncChrome = () => { if (!reader.isConnected) { requestAnimationFrame(syncChrome); return; } const cs = getComputedStyle(reader); root.style.setProperty('--chrome-bg', cs.backgroundColor); root.style.setProperty('--chrome-fg', cs.color); document.querySelector('meta[name="theme-color"]')?.setAttribute('content', cs.backgroundColor); document.body.style.background = cs.backgroundColor; };
@@ -2834,19 +2839,20 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
 
   /** Export several pages as PNGs (zipped when more than one), chosen by range or list. */
   function savePagesSheet(): void {
-    const sheet = openSheet(t('savePagesRange'), t('close'));
+    const name = t('savePagesRange').replace(/\s*(…|\.\.\.)$/, '');   // (the menu's «…» says «asks first»: here nothing more is asked)
+    const sheet = openSheet(name, t('close'));
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const input = h('input', { type: 'text', dir: 'ltr', placeholder: `1-5, 8, 12-${viewer.total}`, value: String(viewer.current), style: { width: '100%' } }) as HTMLInputElement;
     const parse = (): number[] => { const out = new Set<number>(); for (const part of input.value.split(/[,\s]+/).filter(Boolean)) { const m = /^(\d+)(?:-(\d+))?$/.exec(part.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))); if (!m) continue; const a = Math.max(1, Math.min(viewer.total, +m[1])), b = m[2] ? Math.max(1, Math.min(viewer.total, +m[2])) : a; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.add(i); } return [...out].sort((x, y) => x - y); };
     const count = h('p', { class: 'src' });
     const refresh = () => { const n = parse().length; count.textContent = t('pagesSelected', { n }); go.disabled = !n; };
     input.addEventListener('input', refresh);
-    const quick = (label: string, v: string) => h('button', { type: 'button', class: 'chip small', onclick: () => { input.value = v; refresh(); } }, h('span', null, label));
+    const quick = (label: string, v: string) => h('button', { type: 'button', class: 'chip small', onclick: () => { input.value = v; refresh(); } }, h('span', { dir: /^\p{Nd}/u.test(label) ? 'ltr' : 'auto' }, label));
     const c = viewer.current;
     sheet.body.append(
       h('p', { class: 'src' }, t('savePagesBody')),
       h('div', { class: 'chip-row wrap', style: { marginBottom: '10px' } },
-        quick(t('thisPage'), String(c)), quick(`${c}–${Math.min(viewer.total, c + 4)}`, `${c}-${Math.min(viewer.total, c + 4)}`), quick(`${c}–${Math.min(viewer.total, c + 9)}`, `${c}-${Math.min(viewer.total, c + 9)}`), quick(t('allPages'), `1-${viewer.total}`)),
+        quick(t('thisPage'), String(c)), ...[...new Set([4, 9].map((k) => Math.min(viewer.total, c + k)))].filter((to) => to > c).map((to) => quick(`${localDigits(c)}–${localDigits(to)}`, `${c}-${to}`)), quick(t('allPages'), `1-${viewer.total}`)),
       input, count);
     const bar = h('div', { class: 'progress-bar', hidden: true }, h('span'));
     sheet.body.append(bar);
@@ -2864,7 +2870,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
         }
         sheet.close();
       } catch (err) { toast(String((err as Error).message ?? err), 'error'); go.disabled = false; }
-    } }, icon('download'), t('savePagesRange')) as HTMLButtonElement;
+    } }, icon('download'), name) as HTMLButtonElement;
     sheet.actions.append(go);
     refresh();
   }
@@ -2897,7 +2903,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
     }, { root: overlay.querySelector('.gallery-body'), rootMargin: '200px 0px' });
     for (let n = 1; n <= viewer.total; n++) {
       // (The picture's place is a blank page until it is drawn — never a broken-picture mark.)
-      const cell = h('button', { type: 'button', class: 'page-cell' + (n === viewer.current ? ' current' : ''), dataset: { page: String(n) }, onclick: () => { if (multi) return; back.remember(); viewer.goTo(n); close(); } }, h('img', { alt: '' }), h('span', null, String(n)));
+      const cell = h('button', { type: 'button', class: 'page-cell' + (n === viewer.current ? ' current' : ''), dataset: { page: String(n) }, onclick: () => { if (multi) return; back.remember(); viewer.goTo(n); close(); } }, h('img', { alt: '' }), h('span', null, localDigits(n)));
       grid.append(cell); io.observe(cell);
     }
     window.addEventListener('keydown', onKey);
@@ -2916,7 +2922,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
       { id: 'toc', label: t('contents'), render: async (body) => {
         outline ??= await viewer.outline();
         if (!outline.length) { body.append(h('p', { class: 'center' }, t('noContents'))); return; }
-        body.append(h('ul', { class: 'toc-list' }, ...outline.map((it) => h('li', { class: `depth-${Math.min(3, it.depth)}` }, h('button', { type: 'button', dir: 'auto', class: it.page === viewer.current ? 'current' : '', onclick: () => { if (it.page) { back.remember(); viewer.goTo(it.page); } panel.dismiss(); } }, h('span', { style: { flex: '1' } }, it.label), it.page ? h('span', { class: 'meta' }, String(it.page)) : null)))));
+        body.append(h('ul', { class: 'toc-list' }, ...outline.map((it) => h('li', { class: `depth-${Math.min(3, it.depth)}` }, h('button', { type: 'button', dir: 'auto', class: it.page === viewer.current ? 'current' : '', onclick: () => { if (it.page) { back.remember(); viewer.goTo(it.page); } panel.dismiss(); } }, h('span', { style: { flex: '1' } }, it.label), it.page ? h('span', { class: 'meta' }, localDigits(it.page)) : null)))));
       } },
       { id: 'bookmarks', label: t('bookmarks'), render: (body) => {
         const list = [...(book.bookmarks ?? [])].sort((a, b) => b.createdAt - a.createdAt);
@@ -3015,7 +3021,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   function addPdfNote(range: Range, text: string): void {
     const groups = selectionRects(range);
     if (!groups.length) { toast(t('fmtPdf')); return; }
-    const sheet = openSheet(t('addNote'), t('close'));
+    const sheet = openSheet(t('addNote'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, text.length > 160 ? text.slice(0, 160) + '…' : text), ta);
@@ -3037,15 +3043,16 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
 
   function pdfHighlightSheet(hl: PdfHighlight): void {
-    const sheet = openSheet(t('highlight'), t('close')); sheet.el.classList.add('hl-sheet');
+    const sheet = openSheet(t('highlight'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '3', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = hl.note ?? '';
-    const colors = h('div', { class: 'sel-colors', style: { justifyContent: 'flex-start', border: '0', padding: '0 0 10px' } }, ...HIGHLIGHT_COLORS.map(([cid, hex]) => h('button', { type: 'button', class: 'dot', style: { background: hex, width: '44px', height: '22px', borderRadius: '999px', outline: hl.color === cid ? '3px solid var(--md-primary)' : 'none' }, onclick: async () => { hl.color = cid; await persistHighlights(); renderHighlights(hl.page); sheet.close(); } })));
+    const noteIn = (): void => { hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); };
+    const colors = colorDots(async (cid) => { const typed = !!ta.value.trim() && ta.value.trim() !== hl.note; if (typed) noteIn(); hl.color = cid; await persistHighlights(); if (typed) { scheduleSync(); panel.refresh(); } renderHighlights(hl.page); sheet.close(); }, hl.color);
     sheet.body.append(h('p', { class: 'src', dir: 'auto' }, hl.text.length > 200 ? hl.text.slice(0, 200) + '…' : hl.text), colors, ta);
     sheet.actions.append(
       h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(hl.id); book.pdfHighlights = (book.pdfHighlights ?? []).filter((x) => x.id !== hl.id); await persistHighlights(); renderHighlights(hl.page); panel.refresh(); sheet.close(); offerPutBack(t('hlRemoved'), book.id, 'pdfHighlights', hl, pdfNow, pdfAlive); } }, icon('trash'), t('removeHighlight')),
-      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; hl.note = ta.value.trim() || undefined; hl.noteAt = stampAfter(hl.noteAt); await persistHighlights(); scheduleSync(); renderHighlights(hl.page); panel.refresh(); sheet.close(); if (was && !hl.note) offerNoteBack(t('noteDeleted'), book.id, 'pdfHighlights', hl.id, was, pdfNow, pdfAlive); else toast(t('noteSaved')); } }, icon('check'), t('done')));
+      h('button', { class: 'btn primary small', onclick: async () => { const was = hl.note; noteIn(); await persistHighlights(); scheduleSync(); renderHighlights(hl.page); panel.refresh(); sheet.close(); if (was && !hl.note) offerNoteBack(t('noteDeleted'), book.id, 'pdfHighlights', hl.id, was, pdfNow, pdfAlive); else toast(t('noteSaved')); } }, icon('check'), t('done')));
     setTimeout(() => ta.focus(), 100);
   }
 
@@ -3071,12 +3078,12 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   }
   function pinSheet(pin: PdfNote | { page: number; x: number; y: number }): void {
     const existing = 'id' in pin ? pin : null;
-    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close'));
+    const sheet = openSheet(existing ? t('editNote') : t('addNote'), t('close')); sheet.body.classList.add('reads'); sheet.el.classList.add('hl-sheet');
     sheet.body.style.fontFamily = 'var(--font-ui)';
     const ta = h('textarea', { placeholder: t('notePlaceholder'), rows: '4', style: { width: '100%' }, dir: 'auto' }) as HTMLTextAreaElement;
     ta.value = existing?.note ?? '';
     let color: Highlight['color'] = existing?.color ?? getSettings().highlightColor;
-    const colors = h('div', { class: 'sel-colors', style: { justifyContent: 'flex-start', border: '0', padding: '0 0 10px' } }, ...HIGHLIGHT_COLORS.map(([cid, hex]) => h('button', { type: 'button', class: 'dot', style: { background: hex, width: '44px', height: '22px', borderRadius: '999px', outline: color === cid ? '3px solid var(--md-primary)' : 'none' }, onclick: (e: Event) => { color = cid; colors.querySelectorAll('button').forEach((b) => (b.style.outline = 'none')); (e.currentTarget as HTMLElement).style.outline = '3px solid var(--md-primary)'; } })));
+    const colors = colorDots((cid) => { color = cid; }, color);
     sheet.body.append(h('p', { class: 'src' }, t('pageOf', { n: pin.page, total: viewer.total })), colors, ta);
     if (existing) sheet.actions.append(h('button', { class: 'btn danger small', onclick: async () => { void markDeleted(existing.id); book.pins = (book.pins ?? []).filter((x) => x.id !== existing.id); await db.updateBook(book.id, (b) => { b.pins = book.pins; }); renderPins(); sheet.close(); offerPutBack(t('pageNoteDeleted'), book.id, 'pins', existing, pdfNow, pdfAlive); } }, icon('trash'), t('delete')));
     sheet.actions.append(h('button', { class: 'btn primary small', onclick: async () => {
@@ -3166,7 +3173,7 @@ async function mountPdf(root: HTMLElement, book: Book, onDispose: (fn: () => voi
   let lastQ = ''; let lastHits: PdfSearchHit[] = []; let hitAt = -1; let navBar: HTMLElement | null = null;
   let job: { q: string; hits: PdfSearchHit[]; done: number; total: number; running: boolean; token: { cancelled: boolean }; onHits?: (from: number) => void; onState?: () => void } | null = null;
   onDispose(() => { if (job) job.token.cancelled = true; });
-  function closeNav() { navBar?.remove(); navBar = null; }
+  function closeNav() { navBar?.remove(); navBar = null; viewer.clearHits(); }
   function showHit(i: number, go = true) {
     if (!lastHits.length) return; hitAt = (i + lastHits.length) % lastHits.length; const hit = lastHits[hitAt];
     if (go) void viewer.highlightOnPage(hit.page, lastQ);

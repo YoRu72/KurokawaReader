@@ -2,7 +2,7 @@
 // app gets a navigation rail at the side — the import button as an expressive FAB at its top, the places
 // below it — dialogs instead of bottom sheets, a roomier library and keyboard shortcuts. Phones and tablets
 // keep their own layout; the reader keeps the whole window.
-import { h, icon } from './dom';
+import { h, icon, type IconName } from './dom';
 import { t, onLangChange } from '../i18n';
 import { navigate, onRoute, parseRoute, type Route } from '../router';
 import { brandIcon } from './brandIcon';
@@ -35,7 +35,7 @@ function ask(what: 'import' | 'search'): void {
   else { navigate('/'); setTimeout(send, 120); }
 }
 
-function item(name: string, iconName: string, label: string, onClick: () => void, tip = label): HTMLButtonElement {
+function item(name: string, iconName: IconName, label: string, onClick: () => void, tip = label): HTMLButtonElement {
   return h('button', { type: 'button', class: 'rail-item', 'data-dest': name, title: tip, 'aria-label': tip, onclick: onClick },
     h('span', { class: 'rail-pill' }, icon(iconName), h('i', { class: 'rail-dot', hidden: true })), h('span', { class: 'rail-label' }, label)) as HTMLButtonElement;
 }

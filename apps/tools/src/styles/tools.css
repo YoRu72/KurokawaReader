@@ -777,7 +777,7 @@ html[dir='rtl'] .task-bar.indet i { animation-direction: reverse; }
 .video-thumb svg { width: 26px; height: 26px; opacity: .6; }
 .video-dur { position: absolute; inset-inline-end: 4px; bottom: 4px; font: 600 12px var(--font-ui); background: rgb(0 0 0 / .7); color: #fff; padding: 1px 5px; border-radius: 6px; direction: ltr; }
 .video-prog { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; background: var(--md-primary); }
-.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; }
+.video-row > svg, .video-folder > svg { width: 20px; height: 20px; flex: none; opacity: .7; } [dir='rtl'] :is(.video-folder, .kt-codecs-open, .stream-filter-row) > svg:last-child { transform: scaleX(-1); }
 /* (REX library port) The Videos library: grid and columns, chosen facts, NEW and pins, the last played lit, the selection
    and its bar, Play, the fast scroller, the tree's steps, the options' chips, Shorts, the player's queue. */
 .vl-tools-row .videos-tools { flex: 1; margin-bottom: 6px; }
@@ -902,7 +902,7 @@ html.pc .vl-fast { display: none; }
 .pl-recent-head { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .pl-recent-head .btn { min-height: 48px; }
 /* («Add to playlist»: a list's name takes the row, its count at the end.) */
-.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.dest-row.pl-add-row { grid-template-columns: auto minmax(0, 1fr) auto; } .pl-add-row > .grow { text-align: left; } [dir=rtl] .pl-add-row > .grow { text-align: right; } .sheet-body .pl-add-row > .src { margin: 0; }
 .pl-recent-row { display: flex; align-items: center; gap: 10px; }
 /* (Above anime.css's «.dest-row .plain», a row: the link's name over its address.) */
 .dest-row.pl-recent-row .plain { all: unset; display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; min-height: 48px; justify-content: center; cursor: pointer; text-align: left; }
@@ -2186,7 +2186,7 @@ html.pc .files-view.pcx.fs-on { display: flex; flex-direction: column; min-heigh
 .pcx-addr.editing { padding: 0; box-shadow: inset 0 0 0 2px var(--md-primary); background: var(--md-surface); }
 .pcx-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--md-on-surface); font: inherit; font-size: 14px; padding: 0 14px; outline: none; }
 .pcx-input[aria-invalid="true"] { color: var(--md-error); }
-.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
+.pcx-crumb { border: 0; background: transparent; color: var(--md-on-surface-variant); font: inherit; font-size: 14px; height: 28px; line-height: 28px; padding: 0 8px; border-radius: 14px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; flex: none; cursor: pointer; }
 .pcx-crumb:hover, .pcx-chev:hover { background: color-mix(in srgb, var(--md-on-surface) 10%, transparent); }
 .pcx-crumb.last { color: var(--md-on-surface); font-weight: 600; }
 .pcx-chev { border: 0; background: transparent; color: var(--md-outline); width: 20px; height: 28px; padding: 0; border-radius: 10px; flex: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }

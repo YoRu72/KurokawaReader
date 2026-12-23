@@ -129,12 +129,13 @@ export interface StripEp { key: string; /** «Episode 8», «S1 E8» */ label: s
 export function seasonStrip(eps: StripEp[], jump: (key: string) => void): HTMLElement | null {
   if (eps.length < 4) return null; const n = eps.length;
   const tip = h('span', { class: 'ep-strip-tip', 'aria-hidden': 'true', hidden: true });
-  const bars = h('span', { class: 'ep-strip-bars', style: { gap: n > 60 ? '1px' : n > 28 ? '2px' : '3px' } }, ...eps.map((e) => {
+  const bars = h('span', { class: 'ep-strip-bars', style: { gap: n > 120 ? '0' : n > 60 ? '1px' : n > 28 ? '2px' : '3px' } }, ...eps.map((e) => {
     const part = !e.seen && e.share && e.share > 0.01 ? Math.max(12, Math.round(e.share * 100)) : 0;
     return h('i', { class: [e.seen && 'seen', part && 'part', e.have && 'have', !e.aired && 'future', e.next && 'next'].filter(Boolean).join(' '), style: part ? { '--p': `${part}%` } : undefined });
   }));
   let at = Math.max(0, eps.findIndex((e) => e.next));
-  const el = h('div', { class: 'ep-strip', role: 'slider', tabindex: '0', 'aria-label': t('epStrip'), 'aria-valuemin': '1', 'aria-valuemax': String(n) }, bars, tip);
+  // (A finger drawn along it picks an episode: never the swipe to the next section or tab, nor a drawer's.)
+  const el = h('div', { class: 'ep-strip' + (n > 120 ? ' dense' : ''), 'data-no-page-swipe': '', 'data-no-edge': '', role: 'slider', tabindex: '0', 'aria-label': t('epStrip'), 'aria-valuemin': '1', 'aria-valuemax': String(n) }, bars, tip);
   const say = () => { el.setAttribute('aria-valuenow', String(at + 1)); el.setAttribute('aria-valuetext', eps[at].label); }; say();
   const rtl = () => getComputedStyle(el).direction === 'rtl';
   const point = (x: number) => {

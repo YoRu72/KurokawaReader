@@ -71,7 +71,7 @@ const SHOTS = (() => { const i = process.argv.indexOf('--shots'); return i >= 0 
   await p.$eval('.kt-next-choose', (b) => b.click());
   await p.waitForSelector('.stream-sheet-list', { timeout: 10000 }).catch(() => undefined);
   const sheetTitle = await p.$eval('.stream-sheet-list', (e) => e.innerText.split('\n')[0]).catch(() => '');
-  ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S01E02/.test(sheetTitle), sheetTitle);
+  ok('«Choose a release» leaves the player and opens the next episode\'s list', !(await p.$('.kt-player')) && /S1 E2/.test(sheetTitle), sheetTitle);
   await clean();
 
   // Left for the next one from its card, before the watched point (90 %): the episode is finished all the same.

@@ -1,7 +1,7 @@
 // «Edit details» for the books chosen in the library: one author and one series for all of them. The fields start empty
 // (the placeholder says what the books carry now); only what is filled is changed. A preview lists each book with the
 // volume number it would get before anything is applied; one «Undo» puts every book back. Loaded when first used.
-import { h, openSheet, toast, stackWhenCramped } from './dom';
+import { h, nameAsked, openSheet, toast } from './dom';
 import { t } from '../i18n';
 import type { Book } from '../db';
 import { applyBulk, restore, commonOf, commonSeries, volumeNumbers, effectiveSeries, hasWork, type BulkInput } from '../bulkdetails';
@@ -20,9 +20,9 @@ export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: ()
   // What the books carry now: one name, or «several».
   const nowAuthor = commonOf(books.map((b) => b.author));
   const nowSeries = commonOf(books.map((b) => (b.series?.name ? b.series.name : undefined)));
-  const author = h('input', { type: 'text', class: 'bulk-author', dir: 'auto', placeholder: nowAuthor === 'several' ? t('bulkSeveral') : nowAuthor ?? t('addAuthor'), 'aria-label': t('sortAuthor') }) as HTMLInputElement;
+  const author = nameAsked(h('input', { type: 'text', class: 'bulk-author', dir: 'auto', 'aria-label': t('sortAuthor') }), nowAuthor === 'several' ? t('bulkSeveral') : nowAuthor ?? t('addAuthor'));
   const onlyEmpty = toggle();
-  const series = h('input', { type: 'text', class: 'bulk-series', dir: 'auto', placeholder: nowSeries === 'several' ? t('bulkSeveral') : nowSeries ?? commonSeries(books) ?? t('bulkSeriesName'), 'aria-label': t('bulkSeriesName') }) as HTMLInputElement;
+  const series = nameAsked(h('input', { type: 'text', class: 'bulk-series', dir: 'auto', 'aria-label': t('bulkSeriesName') }), nowSeries === 'several' ? t('bulkSeveral') : nowSeries ?? commonSeries(books) ?? t('bulkSeriesName'));
   const byOrder = toggle();
   const preview = h('ul', { class: 'bulk-preview plain-list', 'aria-label': t('bulkPreview') });
   const remove = h('button', { type: 'button', class: 'btn small text bulk-remove', 'aria-pressed': 'false', onclick: () => { removing = !removing; paint(); } }, t('bulkRemoveSeries')) as HTMLButtonElement;
@@ -55,13 +55,11 @@ export function bulkDetailsSheet(books: Book[], reread: () => void, applied?: ()
       async () => { await applyBulk(ids, inp); reread(); void import('../sync').then((m) => m.scheduleSync()).catch(() => undefined); });
   }
   for (const el of [author, series, onlyEmpty, byOrder]) { el.addEventListener('input', paint); el.addEventListener('change', paint); }
-  const acts = h('div', { class: 'actions-row eq bulk-actions' }, apply, cancel);
   sheet.body.append(
     h('p', { class: 'hint' }, t('bulkHint')),
     field(t('sortAuthor'), author), switchRow(t('bulkOnlyNoAuthor'), onlyEmpty),
     field(t('bulkSeriesName'), series, books.some((b) => b.series) ? h('div', { class: 'actions-row' }, remove) : null),
     switchRow(t('bulkNumberByOrder'), byOrder, t('bulkNumberByOrderHint')), preview);
-  sheet.actions.append(acts);
-  stackWhenCramped(acts);
+  sheet.actions.append(cancel, apply);
   paint();
 }

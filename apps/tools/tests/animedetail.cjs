@@ -169,8 +169,8 @@ const threadCalls = () => calls.filter((c) => /threads\(/.test(c.query)).length;
     check('Arabic: right to left, the label on the right', rtl === 'rtl' && side, { rtl, side });
   }
   check('pc: no page errors', !q.errors.length, q.errors);
-  // (The page's older parts — episode pictures, fillers, dubs — ask their own sites; refused here like everything outside.)
-  const older = /^https:\/\/(api\.ani\.zip|arm\.haglund\.dev|raw\.githubusercontent\.com\/(ThaUnknown|RockinChaos\/AniSchedule|YoRu72\/KurokawaReader\/main\/repo)|www\.animefillerlist\.com)\//;
+  // (The page's older parts — episode pictures, fillers, dubs, openings and endings, the second mark — ask their own sites; refused here like everything outside.)
+  const older = /^https:\/\/(api\.ani\.zip|arm\.haglund\.dev|rs\.animethemes\.moe|kitsu\.app|raw\.githubusercontent\.com\/(ThaUnknown|RockinChaos\/AniSchedule|YoRu72\/KurokawaReader\/main\/repo)|www\.animefillerlist\.com)\//;
   const others = outside.filter((u) => !older.test(u) && !/anilist\.co\/(character|forum|anime|manga)/.test(u));
   check('the new parts ask nothing but the stand-in AniList (AniList pages opened outside)', !others.length, others);
   await br.close(); server.close();

@@ -29,41 +29,41 @@ export function facts(m: Meta | null): [string, string][] {
 }
 export interface PeekView { el: HTMLElement; show(e: Entry): void; /** Several chosen, or none. */ say(title: string, sub: string): void; dispose(): void }
 export function peekView(host: PeekHost): PeekView {
-  pageStyles(); const stage = h('div', { class: 'fp-pk-stage' }); const name = h('div', { class: 'fp-pk-name' }); const list = h('dl', { class: 'fp-pk-facts' }); const el = h('div', { class: 'fp-peek' }, stage, name, list);
+  pageStyles(); const stage = h('div', { class: 'fx-pk-stage' }); const name = h('div', { class: 'fx-pk-name' }); const list = h('dl', { class: 'fx-pk-facts' }); const el = h('div', { class: 'fx-peek' }, stage, name, list);
   let my = 0; let sound: HTMLAudioElement | null = null; const quiet = () => { sound?.pause(); sound?.removeAttribute('src'); sound = null; };
   const line = (k: string, v: string) => h('div', null, h('dt', null, k), h('dd', null, h('bdi', null, v)));
-  const big = (e: Entry): HTMLElement => { const x = h('span', { class: `fp-pk-ic files-ic${e.dir ? ' dir' : ''}` }, icon(host.iconOf(e))); if (!e.dir) host.thumb(x, e); return x; };
+  const big = (e: Entry): HTMLElement => { const x = h('span', { class: `fx-pk-ic files-ic${e.dir ? ' dir' : ''}` }, icon(host.iconOf(e))); if (!e.dir) host.thumb(x, e); return x; };
   const player = (url: string): HTMLElement => {
     const a = sound = new Audio(); a.preload = 'metadata'; a.src = url; const at = h('small', { class: 'src' }, '0:00'); const range = h('input', { type: 'range', min: '0', max: '1000', value: '0', 'aria-label': t('fpLength') }) as HTMLInputElement;
-    const b = iconButton('play', t('play'), () => { if (a.paused) void a.play().catch(() => box.classList.add('off')); else a.pause(); }); const box = h('div', { class: 'fp-pk-sound' }, b, range, at);
+    const b = iconButton('play', t('play'), () => { if (a.paused) void a.play().catch(() => box.classList.add('off')); else a.pause(); }); const box = h('div', { class: 'fx-pk-sound' }, b, range, at);
     const paint = () => { b.replaceChildren(icon(a.paused ? 'play' : 'pause')); }; a.onplay = a.onpause = paint; a.onended = paint; a.ontimeupdate = () => { if (a.duration > 0) range.value = String(Math.round((a.currentTime / a.duration) * 1000)); at.textContent = clock(a.currentTime * 1000); }; a.onerror = () => box.classList.add('off');
     range.oninput = () => { if (a.duration > 0) a.currentTime = (Number(range.value) / 1000) * a.duration; }; return box;
   };
-  const names = (l: Entry[]): HTMLElement => h('ul', { class: 'fp-pk-list' }, ...l.slice(0, 60).map((x) => { const ic = h('span', { class: `files-ic${x.dir ? ' dir' : ''}` }, icon(host.iconOf(x))); if (!x.dir) host.thumb(ic, x); return h('li', null, ic, nameEl(x.name), h('small', { class: 'src' }, x.dir || x.size < 0 ? '' : formatBytes(x.size))); }), l.length > 60 ? h('li', { class: 'src' }, `+${localDigits(l.length - 60)}`) : null);
+  const names = (l: Entry[]): HTMLElement => h('ul', { class: 'fx-pk-list' }, ...l.slice(0, 60).map((x) => { const ic = h('span', { class: `files-ic${x.dir ? ' dir' : ''}` }, icon(host.iconOf(x))); if (!x.dir) host.thumb(ic, x); return h('li', null, ic, nameEl(x.name), h('small', { class: 'src' }, x.dir || x.size < 0 ? '' : formatBytes(x.size))); }), l.length > 60 ? h('li', { class: 'src' }, `+${localDigits(l.length - 60)}`) : null);
   const show = async (e: Entry) => {
-    const n = ++my; const old = () => n !== my; quiet(); stage.className = 'fp-pk-stage'; const k = kindOfFile(e.name); stage.replaceChildren(big(e)); name.replaceChildren(h('b', null, nameEl(e.name)));
+    const n = ++my; const old = () => n !== my; quiet(); stage.className = 'fx-pk-stage'; const k = kindOfFile(e.name); stage.replaceChildren(big(e)); name.replaceChildren(h('b', null, nameEl(e.name)));
     const base = [line(t('filesKind'), typeWord(e)), ...(e.dir || e.size < 0 ? [] : [line(t('fileSize'), formatBytes(e.size))]), ...(e.mtime > 0 ? [line(t('fileDate'), formatDate(e.mtime))] : [])]; list.replaceChildren(...base);
     const more = (rows: [string, string][]) => { if (!old()) list.append(...rows.map(([a, b]) => line(a, b))); };
     try {
       if (e.dir) {
         void host.size(e).then((s) => { if (s) more([[t('fileSize'), `${s.sure ? '' : '≈ '}${formatBytes(s.bytes)}`], [t('fpHolds'), `${countFiles(s.files)} · ${countFolders(s.folders)}`]]); });
-        const l = await host.inside(e); if (old() || !l) return; if (l.length) { stage.className = 'fp-pk-stage list'; stage.replaceChildren(names(l)); } else stage.append(h('small', { class: 'src' }, t('folderEmpty'))); return;
+        const l = await host.inside(e); if (old() || !l) return; if (l.length) { stage.className = 'fx-pk-stage list'; stage.replaceChildren(names(l)); } else stage.append(h('small', { class: 'src' }, t('folderEmpty'))); return;
       }
       void host.meta(e).then((m) => more(facts(m)), () => undefined);
-      if (TEXT.test(e.name)) { const x = await host.head(e); if (old()) return; if (x !== null) { stage.className = 'fp-pk-stage text'; stage.replaceChildren(h('pre', { dir: 'auto' }, x || ' ')); return; } }
-      if (ARC.test(e.name)) { const l = await host.inside(e); if (old()) return; if (l?.length) { stage.className = 'fp-pk-stage list'; stage.replaceChildren(names(l)); more([[t('fpHolds'), countItems(l.length)]]); return; } }
+      if (TEXT.test(e.name)) { const x = await host.head(e); if (old()) return; if (x !== null) { stage.className = 'fx-pk-stage text'; stage.replaceChildren(h('pre', { dir: 'auto' }, x || ' ')); return; } }
+      if (ARC.test(e.name)) { const l = await host.inside(e); if (old()) return; if (l?.length) { stage.className = 'fx-pk-stage list'; stage.replaceChildren(names(l)); more([[t('fpHolds'), countItems(l.length)]]); return; } }
       if (k === 'audio') { const u = await host.url(e); if (old() || !u) return; stage.append(player(u)); return; }
-      const u = await host.still(e); if (old() || !u) return; const img = h('img', { alt: '', class: 'fp-pk-img', draggable: 'false' }) as HTMLImageElement;
-      img.onload = () => { if (old()) return; stage.className = 'fp-pk-stage pic'; stage.replaceChildren(img, ...(k === 'video' ? [h('button', { type: 'button', class: 'fp-pk-play', 'aria-label': t('play'), onclick: () => host.open(e) }, icon('play'))] : [])); }; img.src = u;
+      const u = await host.still(e); if (old() || !u) return; const img = h('img', { alt: '', class: 'fx-pk-img', draggable: 'false' }) as HTMLImageElement;
+      img.onload = () => { if (old()) return; stage.className = 'fx-pk-stage pic'; stage.replaceChildren(img, ...(k === 'video' ? [h('button', { type: 'button', class: 'fx-pk-play', 'aria-label': t('play'), onclick: () => host.open(e) }, icon('play'))] : [])); }; img.src = u;
     } catch { /* the icon and the facts stand */ }
   };
-  return { el, show: (e) => void show(e), say: (a, b) => { my++; quiet(); stage.className = 'fp-pk-stage'; stage.replaceChildren(h('span', { class: 'fp-pk-ic files-ic' }, icon('eye'))); name.replaceChildren(h('b', null, a), b ? h('small', { class: 'src' }, b) : ''); list.replaceChildren(); }, dispose: () => { my++; quiet(); } };
+  return { el, show: (e) => void show(e), say: (a, b) => { my++; quiet(); stage.className = 'fx-pk-stage'; stage.replaceChildren(h('span', { class: 'fx-pk-ic files-ic' }, icon('eye'))); name.replaceChildren(h('b', null, a), b ? h('small', { class: 'src' }, b) : ''); list.replaceChildren(); }, dispose: () => { my++; quiet(); } };
 }
 
 /** One file after another looked at, over the page. */
 export function peek(items: Entry[], start: number, host: PeekHost): void {
-  let i = start; const view = peekView(host); const pc = document.documentElement.classList.contains('pc'); const rtl = document.documentElement.dir === 'rtl'; const count = h('small', { class: 'src fp-pk-n', dir: 'ltr' });
-  const sh = openSheet(t('fpPeek'), t('close'), { onClose: () => { window.removeEventListener('keydown', key, true); view.dispose(); } }); sh.el.classList.add('fp-peek-sheet'); sh.el.querySelector('h3')?.append(count);
+  let i = start; const view = peekView(host); const pc = document.documentElement.classList.contains('pc'); const rtl = document.documentElement.dir === 'rtl'; const count = h('small', { class: 'src fx-pk-n', dir: 'ltr' });
+  const sh = openSheet(t('fpPeek'), t('close'), { onClose: () => { window.removeEventListener('keydown', key, true); view.dispose(); } }); sh.el.classList.add('fx-peek-sheet'); sh.el.querySelector('h3')?.append(count);
   const leave = (run: () => void) => () => { sh.close(); run(); }; const it = () => items[i];
   const go = (d: number) => { if (items.length < 2) return; i = (i + d + items.length) % items.length; show(); };
   const show = () => { count.textContent = items.length > 1 ? `${localDigits(i + 1)} / ${localDigits(items.length)}` : ''; view.show(it()); host.follow?.(it()); };
@@ -79,7 +79,7 @@ export function peek(items: Entry[], start: number, host: PeekHost): void {
     stage.addEventListener('pointermove', (ev) => { if (!tr) return; tr.add(ev.clientX, ev.clientY, ev.timeStamp); const dx = ev.clientX - x0, dy = ev.clientY - y0; if (!axis && Math.hypot(dx, dy) > 10) { axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y'; if (axis === 'x') stage.setPointerCapture(ev.pointerId); } if (axis === 'x') stage.style.transform = `translateX(${dx}px)`; });
     stage.addEventListener('pointerup', (ev) => { if (!tr) return; const dx = ev.clientX - x0; const v = tr.velocity('x', ev.timeStamp) ?? 0; const turn = axis === 'x' && commits(Math.abs(dx), 60, Math.abs(v) * (Math.sign(v) === Math.sign(dx) ? 1 : 0), 0.5, 30); back(); if (turn) go(dx * (rtl ? -1 : 1) < 0 ? 1 : -1); });
     stage.addEventListener('pointercancel', back);
-    if (pc) view.el.append(h('div', { class: 'fp-pk-nav' }, iconButton('chevronLeft', t('previous'), () => go(-1)), iconButton('chevronRight', t('next'), () => go(1))));
+    if (pc) view.el.append(h('div', { class: 'fx-pk-nav' }, iconButton('chevronLeft', t('previous'), () => go(-1)), iconButton('chevronRight', t('next'), () => go(1))));
   }
   sh.body.append(view.el);
   sh.actions.append(...(host.share && !it().dir ? [iconButton('share', t('share'), () => host.share!(it()))] : []), iconButton('info', t('properties'), leave(() => host.info(it()))), iconButton('trash', t('delete'), leave(() => host.del(it()))),

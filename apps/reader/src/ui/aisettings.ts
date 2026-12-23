@@ -3,14 +3,16 @@
 import { deviceOrder, isTranslateGemma, recommendedDevice } from '../translategemma';
 import { kittenPanel } from './kittenpanel';
 import { copyText } from './share';
-import { h, icon, iconButton, openSheet, pickButton, pickSheet, toast } from './dom';
-import { t, isRtlText, localDigits } from '../i18n';
+import { h, icon, iconButton, openSheet, pickButton, pickSheet, toast, confirmSheet } from './dom';
+import { t, getLang, isRtlText, localDigits, formatBytes, formatPercent } from '../i18n';
 import { getSettings, updateSettings, type VisualSettings } from '../settings';
 import { PROVIDERS, providerInfo, effectiveModel, defaultPrompt, langName, AI_VOICES, listModels, customApis, activeCustom, usageOf, testApi, appGet, type AiProvider, type CustomApi } from '../ai';
 import { candidatesFor, probe, detectAt, SERVICES, type Detected, type KnownService, type ModelInfo } from '../aiDetect';
 import { threeWay, switchRow, GATHER_OPTS, AUTO_OPTS, bookAuto, setBookAuto } from './gather';
 
 const TARGETS = ['ar', 'en', 'fr', 'tr', 'ur', 'fa', 'de', 'es', 'id', 'ja', 'zh-CN', 'ru'];
+/** A language named in the interface's own (langName is what the model is told: English). */
+const langHere = (c: string): string => { try { return new Intl.DisplayNames([getLang()], { type: 'language' }).of(c.split('-')[0]) ?? langName(c); } catch { return langName(c); } };
 
 /** The AI sheet on its «Translation» tab (the pill's settings, Settings): src/ui/aisheet.ts. */
 export function aiSettingsSheet(onDone?: () => void, extra?: HTMLElement): void { void import('./aisheet').then((m) => m.aiSheet({ tab: 'translation', onDone, extra })); }
@@ -58,7 +60,7 @@ export function translationPanel(extra?: HTMLElement, toGlossary?: () => void, b
     keyLink.hidden = !providerInfo().keyUrl; keyLink.href = providerInfo().keyUrl;
     modelLine.textContent = `${t('aiModel')}: ${effectiveModel()}`;
   }, t('close'));
-  const target = pickButton(t('translateTo'), TARGETS.map((c): [string, string] => [c, langName(c)]), s.aiTarget, (v) => { const wasDefault = !getSettings().aiPrompt; updateSettings({ aiTarget: v }); prompt.placeholder = defaultPrompt(v); if (wasDefault) prompt.value = ''; prefill(); }, t('close'));
+  const target = pickButton(t('translateTo'), TARGETS.map((c): [string, string] => [c, langHere(c)]), s.aiTarget, (v) => { const wasDefault = !getSettings().aiPrompt; updateSettings({ aiTarget: v }); prompt.placeholder = defaultPrompt(v); if (wasDefault) prompt.value = ''; prefill(); }, t('close'));
   const task = pickButton<VisualSettings['aiTask']>(t('aiTask'), [['translate', t('aiTaskTranslate'), 'translate'], ['furigana', t('aiTaskFurigana'), 'type']], s.aiTask, (v) => { updateSettings({ aiTask: v }); langField.hidden = v !== 'translate'; promptField.hidden = v !== 'translate'; }, t('close'));
 
   const langField = field(t('translateTo'), target);
@@ -144,7 +146,7 @@ function localPanel(): HTMLElement {
             const b = e.currentTarget as HTMLButtonElement; b.disabled = true; bar.hidden = false;
             const fill = bar.firstElementChild as HTMLElement;
             try {
-              await L.downloadModel(id, (d, tot) => { fill.style.width = tot ? `${(d / tot) * 100}%` : '30%'; status.textContent = tot ? `${Math.round(d / 1048576)} / ${Math.round(tot / 1048576)} MB` : t('working'); });
+              await L.downloadModel(id, (d, tot) => { fill.style.width = tot ? `${(d / tot) * 100}%` : '30%'; status.textContent = tot ? `${formatBytes(d)} / ${formatBytes(tot)}` : t('working'); });
               if (!getSettings().localModel) updateSettings({ localModel: id });
               toast(t('localModelReady', { name }));
               void draw();
@@ -155,16 +157,16 @@ function localPanel(): HTMLElement {
       // (Sizes kept left to right inside a right-to-left line: "398 MB", not "MB 398".)
       const iso = (x: string) => `\u2066${x}\u2069`;
       const ordered = deviceOrder(L.CATALOG, L.isPhone());
-      for (const m of ordered) list.append(row(m.id, m.name, `${iso(m.sizeMB >= 1000 ? (m.sizeMB / 1024).toFixed(1) + ' GB' : m.sizeMB + ' MB')} · ${t('localRam', { ram: iso(m.ram) })} · ${t(m.note === 'light' ? 'localLight' : m.note === 'fast' ? 'localFast' : m.note === 'best' ? 'localBest' : m.note === 'balanced' ? 'localBalanced' : 'localMultilingual')}`, inst.some((x) => x.id === m.id), false, !!recommendedDevice(L.isPhone()) && m.id === recommendedDevice(L.isPhone())));
-      for (const m of inst.filter((x) => x.imported)) list.append(row(m.id, m.name, iso(`${m.sizeMB} MB`), true, true));
+      for (const m of ordered) list.append(row(m.id, m.name, `${formatBytes(m.sizeMB * 1048576)} · ${t('localRam', { ram: iso(m.ram) })} · ${t(m.note === 'light' ? 'localLight' : m.note === 'fast' ? 'localFast' : m.note === 'best' ? 'localBest' : m.note === 'balanced' ? 'localBalanced' : 'localMultilingual')}`, inst.some((x) => x.id === m.id), false, !!recommendedDevice(L.isPhone()) && m.id === recommendedDevice(L.isPhone())));
+      for (const m of inst.filter((x) => x.imported)) list.append(row(m.id, m.name, formatBytes(m.sizeMB * 1048576), true, true));
       const importBtn = h('button', { class: 'btn small', type: 'button', onclick: () => {
         const input = h('input', { type: 'file', accept: '.gguf', style: { display: 'none' } }) as HTMLInputElement;
         input.addEventListener('change', async () => {
           const f = input.files?.[0]; input.remove(); if (!f) return;
-          importBtn.disabled = true; const label = importBtn.textContent;
-          try { const id = await L.importModel(f, (d, tot) => { importBtn.textContent = `${Math.round((d / tot) * 100)}%`; }); updateSettings({ localModel: id }); toast(t('localModelReady', { name: f.name })); void draw(); }
+          importBtn.disabled = true; const label = importBtn.lastChild as Text; // (the word alone changes: the button keeps its icon)
+          try { const id = await L.importModel(f, (d, tot) => { label.data = formatPercent(Math.round((d / tot) * 100)); }); updateSettings({ localModel: id }); toast(t('localModelReady', { name: f.name })); void draw(); }
           catch (err) { toast(String((err as Error).message) === 'gguf' ? t('localNeedsGguf') : String((err as Error).message ?? err), 'error', 5000); }
-          finally { importBtn.disabled = false; importBtn.textContent = label; }
+          finally { importBtn.disabled = false; label.data = t('localImport'); }
         });
         document.body.append(input); input.click();
       } }, icon('folder'), t('localImport'));
@@ -189,10 +191,10 @@ function localPanel(): HTMLElement {
         h('div', { class: 'field' }, h('span', { class: 'label' }, t('aiModel')), modelBtn), translateField(L, url), h('p', { class: 'hint' }, t('localServerHint')));
     }
     const tryBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
-      tryBtn.disabled = true; const label = tryBtn.textContent; tryBtn.textContent = t('working');
+      tryBtn.disabled = true; const label = tryBtn.lastChild as Text; label.data = t('working');
       try { const { translateOne } = await import('../ai'); const out = await translateOne('The book is on the table.'); toast(out || '—', 'info', 6000); }
       catch (err) { toast(String((err as Error).message ?? err), 'error', 6000); }
-      finally { tryBtn.disabled = false; tryBtn.textContent = label; }
+      finally { tryBtn.disabled = false; label.data = t('localTry'); }
     } }, icon('play'), t('localTry'));
     wrap.replaceChildren(h('div', { class: 'field' }, h('span', { class: 'label' }, t('localWhere')), seg), body, h('div', { class: 'tool-bar' }, tryBtn));
   };
@@ -244,7 +246,7 @@ function customPanel(changed: () => void): HTMLElement {
       ...list.map((c) => h('div', { class: 'api-card' + (cur?.id === c.id ? ' on' : '') },
         h('label', { class: 'api-pick' }, h('input', { type: 'radio', name: 'kr-api', checked: cur?.id === c.id, onchange: () => { updateSettings({ aiCustomId: c.id }); draw(); changed(); } }),
           h('span', { class: 'grow' }, h('b', { dir: 'auto' }, c.name), h('small', { class: 'src', dir: 'ltr' }, `${c.model} · ${c.style === 'openai' ? 'OpenAI' : c.style === 'anthropic' ? 'Anthropic' : 'Gemini'} API`), badges(c), usageLine(c.model, c))),
-        h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => apiSheet(c, () => { draw(); changed(); }) }, icon('pen'), t('edit')), h('button', { type: 'button', class: 'btn text small', onclick: () => { if (!confirm(t('apiRemoveAsk', { name: c.name }))) return; updateSettings({ aiCustomApis: customApis().filter((x) => x.id !== c.id) }); draw(); changed(); } }, icon('trash'), t('delete'))))),
+        h('div', { class: 'row-actions' }, h('button', { type: 'button', class: 'btn text small', onclick: () => apiSheet(c, () => { draw(); changed(); }) }, icon('pen'), t('edit')), h('button', { type: 'button', class: 'btn text small', onclick: async () => { if (!await confirmSheet({ title: c.name, lines: [t('apiRemoveAsk', { name: c.name })], ok: t('delete') })) return; updateSettings({ aiCustomApis: customApis().filter((x) => x.id !== c.id) }); draw(); changed(); } }, icon('trash'), t('delete'))))),
       h('button', { type: 'button', class: 'btn tonal small', onclick: () => apiSheet(null, () => { draw(); changed(); }) }, icon('plus'), t('apiAdd')));
   };
   draw();
@@ -253,7 +255,7 @@ function customPanel(changed: () => void): HTMLElement {
 /** Adding (or changing) a custom API: the key (and its address, for a service not known by its key), the service
  *  found, its models listed with free/paid, price and token limits; one chosen, tried, kept. */
 function apiSheet(edit: CustomApi | null, done: () => void): void {
-  const sh = openSheet(edit ? edit.name : t('apiAdd'), t('close'), { stack: true }); sh.body.style.fontFamily = 'var(--font-ui)';
+  const sh = openSheet(edit ? edit.name : t('apiAdd'), t('close'), { stack: true }); sh.body.style.fontFamily = 'var(--font-ui)'; sh.el.classList.add('api-sheet');
   const key = h('input', { type: 'password', dir: 'ltr', autocomplete: 'off', placeholder: t('apiKeyPh'), value: edit?.key ?? '' }) as HTMLInputElement;
   const url = h('input', { type: 'url', dir: 'ltr', placeholder: t('apiUrlPh'), value: edit && edit.service === 'custom' ? edit.base : '' }) as HTMLInputElement;
   const status = h('p', { class: 'src', 'aria-live': 'polite' }); const out = h('div', { class: 'api-found' });

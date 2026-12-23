@@ -72,6 +72,7 @@ import * as SD from './seekDrag';
 import { waveBar } from './waveBar';
 import { attachRecovery } from './recoverHost';
 import { attachSkip, type SkipHost } from './skipHost';
+import { shownRate } from './shownRate';
 import { attachNext, type NextHost } from './nextHost';
 import { attachPauseOverlay, type PauseOverlay } from './pauseOverlay';
 import { watchedAt as watchedPoint, cardAt, preloadDue, carriedSleep } from './nextRules';
@@ -198,7 +199,7 @@ export function openPlayer(src: PlayerSource): void {
     frameStep: (d) => frameStep(d), setVolume: (v) => setVolume(v), repeat: () => repeat, setRepeat: (m) => { repeat = m; updatePrefs({ repeat }); },
     lock: (on) => lock(on), fullscreen: () => fullscreen(), pip: () => pip(), cycleOrientation: () => cycleOrientation(),
     canPip: () => nativePip() || !!mpv?.canPip() || ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled && !mpv),
-    cycleAspect: () => cycleAspect(), aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
+    cycleAspect: () => cycleAspect(), silence: () => { const on = !getPrefs().skipSilence; updatePrefs({ skipSilence: on }); quietNow(); flashText(t(on ? 'silenceOn' : 'silenceOff')); api.redraw(); }, aspectName: () => aspectName(aspect), ambientTick: () => ambientTick(),
     aspects: () => allAspects(), aspect: () => aspect, aspectLabel: (a) => aspectName(a as PlayerPrefs['aspect']), setAspect: (a) => { aspect = a as PlayerPrefs['aspect']; applyAspect(); flashText(aspectName(aspect)); remember(key, { aspect }); },
     zoomLevel: () => zoom, zoomStep: (d) => panStep(d), clipLast: () => clipLast(), reload: () => reloadAt(),
     flip: (axis) => { if (axis === 'h') flipH = !flipH; else flipV = !flipV; applyTransform(); }, flipped: (axis) => (axis === 'h' ? flipH : flipV),
@@ -271,8 +272,6 @@ export function openPlayer(src: PlayerSource): void {
     nextEpBtn.hidden = !nextH.canNext() && !qNav().next; if (chrome.prevQBtn) chrome.prevQBtn.hidden = !qNav().prev;
     skipH = attachSkip({ root, video, controls: () => controlsOn, scrubbing: () => scrubbing, locked: () => locked, cardUp: () => !!nextH?.cardUp(), offerNext: () => nextH?.offerNow(),
       chapters: () => Promise.race([chaptersReady, new Promise<Chapter[]>((r) => later(() => r([]), 8000))]),
-      // (Silences of a local file — «Skip silences» —: jumped over quietly.)
-      silences: async () => { if (!src.localPath) return []; const { silenceMap, canMapSilence } = await import('./silence'); return canMapSilence() ? silenceMap(src.localPath) : []; },
       query: () => ({ key: `${m?.anilistId ? `al${m.anilistId}` : m?.imdbId ?? 'file'}:${m?.season ?? ''}:${m?.episode ?? ''}|${src.localPath ?? src.url}`, listId: m?.anilistId, episode: m?.episode, film: !m?.episode && !!(m?.anilistId || m?.imdbId), path: src.localPath, imdbId: m?.imdbId, season: m?.season }) });
     // (The intro and credits found by sound — introFind.ts —: drawn on the seek bar like the other parts.)
     // (Every known part — the file's chapters, the shared skip-times source, the sound prints, a silence — drawn on the
@@ -554,7 +553,7 @@ export function openPlayer(src: PlayerSource): void {
     const now = fmtTime(c); if (now !== painted.now) { painted.now = now; timeNow.textContent = now; }
     // (The time left — seekDrag.ts remaining —: at the playback speed and up to the A/B loop's B, «Remaining time at the
     // playback speed»; else the file's own.)
-    if (d) { const left = (adjust: boolean) => SD.remaining({ pos: c, duration: d, speed: video.playbackRate || 1, adjust, loopEnd: abLoops && abA !== null ? abB : null });
+    if (d) { const left = (adjust: boolean) => SD.remaining({ pos: c, duration: d, speed: shownRate(video) || 1, adjust, loopEnd: abLoops && abA !== null ? abB : null });
       // («Ends at» is a clock: always at the speed.)
       const end = endsAt ? t('endsAt', { t: new Date(Date.now() + left(true) * 1000).toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' }) }) : getPrefs().showRemaining ? `−${fmtTime(left(getPrefs().speedRemaining))}` : fmtTime(d); if (end !== painted.end) { painted.end = end; timeEnd.textContent = end; } }
     const pct = d ? `${Math.round(((chrome.pcSeek ? chrome.pcSeek.shownAt(c) : c) / d) * 10000) / 100}%` : '0'; if (pct !== painted.pct) { painted.pct = pct; if (d) playedEl.style.width = pct; knobEl.style.insetInlineStart = pct; }
@@ -1078,9 +1077,18 @@ export function openPlayer(src: PlayerSource): void {
   const titleKey = titleKeyOf(src); const tAudio = titleAudio(titleKey); let delayNow = tAudio?.delay ?? P.audioDelay; let mpvAf = ''; let mpvChan = mpvChannels(P.audioChannels); let mpvVolMax = phoneVolumeMax(P.volumeBoost);
   const others = () => { const p = getPrefs(); return p.eqOn || p.normalize || p.mono || p.balance !== 0 || delayNow > 0; };
   const soundNeeded = () => graphNeeded({ preset: getPrefs().audioPreset ?? 'normal', gain: boost, others: others() });
+  // («Skip silences» — silence.ts —: loaded once the switch is on; `quietAf`: mpv asked to measure the level.)
+  let quiet: import('./silence').SilencePlay | null = null; let quietAsked = false; let quietAf = false;
+  const holding = (): boolean => pressing || hold.on || speedLocked;
+  function quietNow(): void {
+    if (quiet) { quiet.refresh(); return; } if (!getPrefs().skipSilence || quietAsked || playerGone) return; quietAsked = true;
+    void import('./silence').then((m) => { if (playerGone) return; quiet = m.playSilences({ root, video, get: mpv ? (n) => mpv.get(n) : null, path: src.localPath, speed: () => speed, held: holding, scrubbing: () => scrubbing || gesture === 'seek', before: memoryOf(key)?.quietSaved,
+      track: () => { const a = audioTracks(); if (a) for (let k = 0; k < a.length; k++) if (a[k].enabled) return k; return 0; }, level: (on) => { if (on === quietAf) return; quietAf = on; applySound(); },
+      jump: (to) => { if (skipH) skipH.jump(to); else video.currentTime = to; }, marks: (q) => skipH?.setSilences(q), none: () => toast(`${t('skipSilence')}: ${t('silenceNone')}`) }); }).catch(() => { quietAsked = false; });
+  }
   function applySound() {
     const p = getPrefs();
-    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance, swap: channelsOf(p.audioChannels) === 'swap' }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow);
+    if (mpv) { const m = mpvAudio({ preset: p.audioPreset ?? 'normal', volume: video.volume, eq: { on: p.eqOn, bands: p.eq, pre: p.eqPreamp }, normalize: p.normalize, mono: p.mono, balance: p.balance, swap: channelsOf(p.audioChannels) === 'swap', level: quietAf }); if (m.af !== mpvAf) { mpvAf = m.af; mpv.set('af', m.af); } mpv.set('audio-delay', delayNow);
       // (The channels and — the phone — the boost's ceiling, live: set only when they change, mpv opens its output again for the first.)
       const ch = mpvChannels(p.audioChannels); if (ch !== mpvChan) { mpvChan = ch; mpv.set('audio-channels', ch); }
       if (!nativePlatformIs('desktop')) { const vm = phoneVolumeMax(p.volumeBoost); if (vm !== mpvVolMax) { mpvVolMax = vm; mpv.set('volume-max', vm); if (video.volume * 100 > vm) setVolume(vm / 100); } }
@@ -1534,6 +1542,7 @@ export function openPlayer(src: PlayerSource): void {
 
   // ---- subtitles (subtitles.ts)
   let playerGone = false; let goingOn = false; // (goingOn: closed only to open the next file or another engine — no return to the page.)
+  quietNow(); // (Here, not with the sound: it asks playerGone.)
   let replaced = false; // (Another app handed in a new video — player/handedIn.ts —: this one goes quietly, its caller's answer is the new one's.)
   const S: Subtitles = subtitlesPart({ P, src, video, mpv, root, title, subBox, subTop, assCanvas, key, mem, firstFrame, gone: () => playerGone, flashText, seekTo, drawCustom: () => chrome.drawCustom(), api, ...(pcUi ? { anchor: () => anchorOf('subs-menu') ?? anchorOf('subs') } : {}) }); offs.push(() => S.dispose());
   // ---- sound sheet: S.tracks, volume, the equaliser, evening out, mono, balance, delay
@@ -1637,6 +1646,7 @@ export function openPlayer(src: PlayerSource): void {
     tracks: audioRows,
     select: (id) => { const n = Number(id.slice(1)); if (id[0] === 'p') { const x = tracksFound?.audio.find((y) => y.index === n); if (x) pickProbed(x); } else pickTrack(n); },
     delay: () => delayNow, setDelay: (v) => setDelay(v), setPreset: (v) => setPreset(v), applySound: () => applySound(), resetSound: () => resetSound(),
+    silence: { changed: () => { quietNow(); api.redraw(); }, now: () => ({ saved: quiet?.saved() ?? memoryOf(key)?.quietSaved ?? 0, none: root.dataset.silenceBy === 'none' }) },
     // (mpv: the channels live, an audio file added and remembered, the delay made the default — audioExtras.ts.)
     extras: mpv ? { delay: () => delayNow, setDelay: (v) => setDelay(v), channels: () => channelsOf(getPrefs().audioChannels), setChannels: (c) => { updatePrefs({ audioChannels: c }); applySound(); },
       addAudio: async () => (await import('./extTracks')).addAudioFile(mpv, key), setDefaultDelay: () => updatePrefs({ audioDelay: delayNow }) } : undefined,
@@ -2123,6 +2133,7 @@ export function openPlayer(src: PlayerSource): void {
       if (keys.includes('seekStyle')) wave.restyle();
       if (keys.includes('repeat')) repeat = getPrefs().repeat;
       if (keys.includes('ambient')) ambientTick();
+      if (keys.includes('skipSilence') || keys.some((k) => /^silence/.test(k))) { quietNow(); drawTools(); }
       if (keys.includes('pitchCorrection')) video.preservesPitch = getPrefs().pitchCorrection;
     })));
   }
@@ -2318,6 +2329,7 @@ export function openPlayer(src: PlayerSource): void {
     rec.stop(!goingOn);
     scr?.close(); scr = null; srvRep?.close(); srvRep = null;
     curf?.close(); curf = null;
+    if (quiet) { quiet.stop(); if (quiet.saved() >= 1) remember(key, { quietSaved: Math.round(quiet.saved()) }); quiet = null; }
     skipH?.stop(); skipH = null; nextH?.stop(); nextH = null; pauseOv?.dispose(); pauseOv = null; root.querySelectorAll('.kt-next').forEach((x) => x.remove());
     barRo.disconnect(); stageRo.disconnect(); bottomRo?.disconnect(); topRo?.disconnect(); pipArm(false); window.removeEventListener('ktpip', onPipChange);
     saveNow(); playerGone = true; for (const off of offs.splice(0)) off(); if (qx) Q.setPlaying(null, history());

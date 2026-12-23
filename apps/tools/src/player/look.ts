@@ -7,6 +7,7 @@
 import { h } from '../ui/dom';
 import { t } from '../i18n';
 import type { PlayerPrefs } from './prefs';
+import { shownRate } from './shownRate';
 
 export type ClockFormat = PlayerPrefs['fsClockFormat'];
 export type ClockStyle = PlayerPrefs['fsClockStyle'];
@@ -47,7 +48,7 @@ export function attachFsClock(o: { root: HTMLElement; top: HTMLElement; video: H
   const paint = () => {
     const p = o.prefs(); const now = Date.now();
     time.textContent = clockText(new Date(now), p.fsClockFormat, !!p.fsClockSeconds);
-    const e = p.fsClockEnds !== false ? endsAt(now, o.video.duration, o.video.currentTime, o.video.playbackRate) : null;
+    const e = p.fsClockEnds !== false ? endsAt(now, o.video.duration, o.video.currentTime, shownRate(o.video)) : null;
     end.hidden = !e; if (e) { endT.textContent = clockText(e, p.fsClockFormat); endT.dateTime = e.toISOString(); }
   };
   const tick = () => { window.clearTimeout(timer); timer = 0; if (!shown() || document.hidden) return; paint();

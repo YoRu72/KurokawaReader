@@ -24,6 +24,8 @@ export function partNoted(key: ChapterKey, w?: Partial<Pick<Work, 'parts' | 'sou
   const is = (!!w?.sourceRefs && inParts({ sourceRefs: w.sourceRefs })) || (!!title && !!w?.parts?.some((p) => p.n === n && p.names.some((x) => x === title || (title.length >= 60 && x.startsWith(title)))));
   return is ? partHead({ key, piece: true, number: n, ...(m?.[2] ? { part: Number(m[2]) } : {}) }) : null;
 }
+/** «Part 3» where only the number is at hand; null: the work is not one of parts. */
+export const partNth = (n: number | string, w?: Partial<Pick<Work, 'parts' | 'sourceRefs'>>): string | null => partNoted(`n:${n}`, w && { sourceRefs: w.sourceRefs });
 
 /** On the tile: its number, or from where to where. */
 export function tile(r: Pick<ChapterRow, 'key' | 'number'>): HTMLElement { const p = packOf(r.key), text = p ? `${num(p[0])}–${num(p[1])}` : r.number === null ? '+' : num(r.number); return h('span', { class: `mw-tile ${text.length > 3 ? 'long' : ''}`, 'aria-hidden': 'true' }, h('bdi', { dir: 'ltr' }, text)); }
@@ -35,9 +37,6 @@ export const partSub = (r: ChapterRow, names = true): HTMLElement | null => (nam
 export class PartHeights {
   private had = new Map<string, number>(); private wide = 0;
   constructor(private list: () => HTMLElement, private draw: (r: ChapterRow) => HTMLElement, private sig: (r: ChapterRow) => string) {}
-  /** The list is as wide as before. */
-  same(): boolean { return this.list().clientWidth === this.wide; }
-  forget(): void { this.had.clear(); }
   of(r: ChapterRow, least: number): number {
     const el = this.list(), w = el.clientWidth; if (!w) return 96; if (w !== this.wide) { this.wide = w; this.had.clear(); } const key = this.sig(r), had = this.had.get(key); if (had) return had;
     const row = this.draw(r); row.classList.add('mw-cell'); row.style.cssText = 'visibility:hidden;height:auto'; el.append(row); const y = Math.max(least, Math.ceil(row.getBoundingClientRect().height)); row.remove(); if (y > least || row.firstChild) this.had.set(key, y); return y;

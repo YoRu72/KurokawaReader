@@ -75,7 +75,7 @@ const INIT = ([lang, longName]) => {
 
     // ui-walk-7: Files with no storage
     await go('#/files', 2500);
-    const fl = await p.evaluate(() => ({ spin: !!document.querySelector('.files-body .spinner'), card: !!document.querySelector('.files-list .files-state-retry, .fp-stores .fp-say .btn') }));
+    const fl = await p.evaluate(() => ({ spin: !!document.querySelector('.files-body .spinner'), card: !!document.querySelector('.files-list .files-state-retry, .fx-stores .fx-say .btn') }));
     ok(`${L} Files: no storage → a card with Try again, no spinner left`, !fl.spin && fl.card, fl);
 
     // ui-walk-9: the accent colour's row

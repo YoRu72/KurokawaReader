@@ -72,7 +72,7 @@ export const KIND: Record<ShareKind, [icon: string, label: string]> = {
 export const kindWord = (k: ShareKind): string => t(KIND[k][1] as 'filesKindOther');
 /** A storage as one bar: a piece for each kind, the free room its bare track. Said in words for a screen reader. */
 export function splitBar(parts: Part[], cls = ''): HTMLElement {
-  return h('span', { class: `fp-split ${cls}`, role: 'img', 'aria-label': parts.map((p) => `${kindWord(p.kind)} ${formatBytes(p.size)}`).join(', ') },
+  return h('span', { class: `fx-split ${cls}`, role: 'img', 'aria-label': parts.map((p) => `${kindWord(p.kind)} ${formatBytes(p.size)}`).join(', ') },
     ...parts.filter((p) => p.share > 0.002).map((p) => h('i', { class: `k-${p.kind}`, style: { width: `${(p.share * 100).toFixed(2)}%` }, title: `${kindWord(p.kind)} · ${formatBytes(p.size)}` })));
 }
 const YEAR = 365 * 86_400_000;
@@ -96,7 +96,7 @@ export const storageOf = (path: string, roots: PageRoot[]): PageRoot | undefined
 export const storages = (roots: PageRoot[]): PageRoot[] => roots.filter((r) => !/^(remote|saf|root)$/.test(r.kind) && !r.path.includes('://') && !roots.some((o) => o !== r && o.path !== r.path && !/^(remote|saf|root)$/.test(o.kind) && r.path.startsWith(`${o.path.replace(/\/+$/, '')}/`)));
 /** Something to say in the list's place: a picture, a line, what can be done about it. */
 export function sayBox(ic: string, title: string, sub = '', ...acts: (HTMLElement | null)[]): HTMLElement {
-  return h('div', { class: 'fp-say', role: 'status' }, h('span', { class: 'fp-say-ic' }, icon(ic)), h('b', null, title), sub ? h('p', null, sub) : null, acts.some(Boolean) ? h('div', { class: 'fp-say-acts' }, ...acts) : null);
+  return h('div', { class: 'fx-say', role: 'status' }, h('span', { class: 'fx-say-ic' }, icon(ic)), h('b', null, title), sub ? h('p', null, sub) : null, acts.some(Boolean) ? h('div', { class: 'fx-say-acts' }, ...acts) : null);
 }
 export const act = (ic: string, label: string, run: () => void, cls = 'tonal'): HTMLElement => h('button', { type: 'button', class: `btn ${cls}`, onclick: run }, icon(ic), h('span', null, label));
 export const nDigits = (n: number): string => localDigits(n.toLocaleString('en-US'));

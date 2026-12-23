@@ -1919,6 +1919,11 @@ html.pc .kt-framepad:not(.kt-shotpad) .kt-fp-btn { width: 40px; height: 40px; }
 /* (S8) Auto-sync: «Apply automatically» nested under its switch. */
 .kt-autosync-head { margin: 14px 4px 2px; }
 .kt-autosync-more { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 2px solid var(--md-outline-variant); }
+/* «Skip silences» (player/silenceRows.ts): its choices under the switch, as the autosync ones. */
+.kt-silence-more { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 2px solid var(--md-outline-variant); }
+.kt-silence-more .kt-silence-saved { margin: 4px 0 8px; font-weight: 500; }
+.kt-silence small.src { color: var(--md-on-surface-variant); opacity: 1; }
+.kt-silence-ways button { flex: 1; min-height: 48px; }
 /* (S7) The sync pill on a phone (a computer's is in playerpc.css): the same nine places, clear of the bars. */
 html:not(.pc) .kt-player .pcx-offset { position: absolute; z-index: 30; pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity 100ms ease-out, transform 100ms ease-out; }
 html:not(.pc) .kt-player .pcx-offset.on { opacity: 1; transform: none; transition-duration: 150ms; }

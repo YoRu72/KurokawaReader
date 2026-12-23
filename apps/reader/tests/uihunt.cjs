@@ -173,7 +173,7 @@ const VIEWS = [
     await aiSeed(p); await openBook(/nihongo/, '.reader-flow .kr-content')(p); await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'translate' }))); await p.waitForSelector('.gather-sheet .gather-go', { timeout: 10000 });
     await p.waitForFunction(() => document.getAnimations().length === 0, null, { timeout: 4000 }).catch(() => undefined); }],
   // The same question for a book whose former volume's glossary is in use (the long primary label), at 360 and 412 wide: the label stays
-  // inside its button; when the two labels do not fit side by side the buttons stack at full width (src/ui/dom.ts stackWhenCramped).
+  // inside its button; when the two labels do not fit side by side each takes a line of its own (base.css .sheet-actions).
   ...[360, 412].map((w) => ['translate-question-volume-' + w, async (p) => {
     await aiSeed(p); await openBook(/nihongo/, '.reader-flow .kr-content')(p); await p.evaluate(() => document.dispatchEvent(new CustomEvent('kr:command', { detail: 'translate' }))); await p.waitForSelector('.gather-sheet .gather-go', { timeout: 10000 });
     await p.evaluate(() => { const ar = document.documentElement.dir === 'rtl'; const s = document.querySelector('.gather-sheet'); s.querySelector('.gather-go').textContent = ar ? 'البحث عن مصطلحات جديدة في هذا الجزء' : 'Check this volume for new terms'; const line = document.createElement('p'); line.className = 'gather-volume'; line.setAttribute('role', 'status'); line.textContent = ar ? 'قائمة مصطلحات Gate Story Vol. 1 مستخدمة' : 'The glossary of Gate Story Vol. 1 is in use'; s.querySelector('.sheet-body').prepend(line); });

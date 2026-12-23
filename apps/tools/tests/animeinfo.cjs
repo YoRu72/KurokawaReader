@@ -9,9 +9,10 @@ const path = require('node:path'); const fs = require('node:fs'); const os = req
 const SRC = path.join(__dirname, '..', 'src');
 let fails = 0; const ok = (what, c, x) => { console.log(c ? 'ok  ' : 'FAIL', what, c ? '' : JSON.stringify(x ?? '')); if (!c) fails++; };
 const STUBS = {
-  db: `const s = globalThis.__store; export const openMeta = async () => ({ transaction: () => ({ objectStore: () => ({ getAllKeys: () => { const q = {}; q.result = [...s.keys()].filter((k) => k.startsWith('ainfo:')); setTimeout(() => q.onsuccess(), 0); return q; } }) }) });
+  db: `const s = globalThis.__store; export const STAMPED = []; export const openMeta = async () => ({ transaction: () => ({ objectStore: () => ({ getAllKeys: () => { const q = {}; q.result = [...s.keys()].filter((k) => k.startsWith('ainfo:')); setTimeout(() => q.onsuccess(), 0); return q; } }) }) });
     export const db = { getMeta: async (k) => (s.has(k) ? JSON.parse(s.get(k)) : undefined), setMeta: async (k, v) => { if (globalThis.__hang) await new Promise(() => {}); s.set(k, JSON.stringify(v)); }, deleteMeta: async (k) => { s.delete(k); } };`,
   http: `export const request = (u, i) => globalThis.__net(u, i || {}); export const header = (r, n) => r.headers && r.headers[n];`,
+  settings: `const s = { addons: [] }; export const getSettings = () => s; export const updateSettings = (p) => Object.assign(s, p);`, i18n: `export const getLang = () => 'en'; export const t = (k) => k;`, 'storage/metaTrim': `export const maybeTrim = () => undefined;`,
   anilist: `export const idsOf = (id) => globalThis.__info.idsFor(id);`, 'anime/covers': `export const coverOf = (a) => a.cover;`,
 };
 const stubs = { name: 'stubs', setup(b) {

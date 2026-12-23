@@ -2,6 +2,7 @@
 // Each work's few best sources are asked for their lists (the ones a check for new chapters asks), a few works at a time.
 import { infosFor } from './adopt';
 import { buildChapters, oneshot, type SourceList } from './chapters';
+import { few } from './partFind';
 import { partOfRef, partsKnown } from './partPlace';
 import type { EngineSource, MangaEngine } from './engine';
 import { addJobs, habitOf, planOf, type MangaJob } from './jobs';
@@ -24,7 +25,7 @@ export async function queueMany(entries: readonly LibraryEntry[], most: number, 
   const engine = d.engine ?? await engineReady(), sources = new Map((d.sources ?? await sourcesHere()).map((s) => [s.id, s])), infos = await infosFor(entries); const out: Queued = { chapters: 0, works: 0, failed: [] }; const left = [...entries]; let done = 0; const prefs = mangaPrefs();
   const one = async (e: LibraryEntry): Promise<void> => {
     const langs = e.lang ? [e.lang] : readingLangs(prefs); const refs = pickSources({ work: e.work, entry: e, info: infos.get(e.workKey) ?? {} }, langs, { sources, off: prefs.off, order: prefs.sources, now: Date.now() });
-    const lists = (await Promise.all(refs.map(async (r): Promise<SourceList | null> => { try { const s = sources.get(r.sourceId)!; return { sourceId: r.sourceId, edition: r.edition, title: r.title, ...partOfRef(r), chapters: await engine.chapters(r.sourceId, r.url, d.signal), ...(s.lang && s.lang !== 'all' && s.lang !== 'multi' ? { lang: s.lang } : {}) }; } catch { return null; } }))).filter((x): x is SourceList => !!x);
+    const lists = (await few(refs, 4, async (r): Promise<SourceList> => { const s = sources.get(r.sourceId)!; return { sourceId: r.sourceId, edition: r.edition, title: r.title, ...partOfRef(r), chapters: await engine.chapters(r.sourceId, r.url, d.signal), ...(s.lang && s.lang !== 'all' && s.lang !== 'multi' ? { lang: s.lang } : {}) }; }, () => !!d.signal?.aborted)).flatMap((g) => (g && 'ok' in g ? [g.ok] : []));
     if (d.signal?.aborted) return; if (!lists.length) { out.failed.push(e); return; }
     const table = buildChapters({ lists: listsShown(e.work, lists), resets: e.work.resetsPerVolume, oneshot: oneshot(e.work), languages: langs, parts: partsKnown(e.work) }); const plan = planOf(e.work, table, toRead(table.rows, e, most, langs), { ...(d.title ? { title: d.title(e) } : {}), prefs: habitOf(e.work) });
     if (plan.jobs.length) { await (d.add ?? addJobs)(plan.jobs); out.works++; out.chapters += plan.chapters; }

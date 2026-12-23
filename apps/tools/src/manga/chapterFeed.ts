@@ -19,7 +19,7 @@ import { mangaPrefs, readingLangs } from './prefs';
 import { sourceMarks } from './releaseMarks';
 import { didWell, resting, wake, wantsReader, went } from './sourceHealth';
 import { normTitle, readTitle } from './titles';
-import type { EditionId, Lang, Work, WorkFacts } from './types';
+import type { EditionId, Lang, SourceRef, Work, WorkFacts } from './types';
 import { entryMarks } from './verTags';
 import { keysOf, WorkPool } from './works';
 import { uploadsIn } from './workRows';
@@ -41,7 +41,7 @@ type Slim = Pick<EngineSource, 'id' | 'name' | 'lang' | 'home' | 'repo' | 'pkg' 
 /** One entry's list; `p`: which part of the work it is. */
 interface List { s: Slim; u: string; t?: string; e: EditionId; p?: number; at: number; c: EngineChapter[] }
 interface Entry { u: string; t?: string; e: EditionId; p?: number }
-interface Kept { v: 1; at: number; lists: List[]; /** When an extension was last looked through for more parts. */ looked?: Record<string, number>; /** Asked and without it, when. */ none: Record<string, number> }
+interface Kept { v: 1; at: number; lists: List[]; /** When an extension was last looked through for more parts; -1: one of them did not answer. */ looked?: Record<string, number>; /** Asked and without it, when. */ none: Record<string, number> }
 
 const DAY = 864e5, HOUR = 36e5; export const KEEP = 7 * DAY; const LOOK = 10_000, LIST = 20_000, BUILD = 250;
 const KEY = 'mgc:';
@@ -102,6 +102,16 @@ export class ChapterFeed {
   private get parts(): PartsKnown | undefined { return (this.known?.w === this.work ? this.known : (this.known = { w: this.work, is: partsKnown(this.work) })).is; }
   /** Which part of the work an entry is: as the page's work says, or what was found out here. */
   private partAt(id: string, u: string): number | undefined { const f = (r: { sourceId: string; url: string }): boolean => r.sourceId === id && r.url === u; return this.work.sourceRefs.find(f)?.part ?? this.pool.get(this.work.key)?.sourceRefs.find(f)?.part; }
+  /** Where it was found, to be kept with the work (library.ts addEntries): the best few, and whoever has a part the others lack. */
+  found(): SourceRef[] {
+    const off = new Set([...(setsOf(this.work).off ?? []), ...mangaPrefs().off]), pool = this.pool.get(this.work.key)?.sourceRefs ?? [], by = new Map<string, List[]>(), may = this.allowed(); for (const l of this.lists.values()) if (may.has(l.s.id) && !off.has(l.s.id)) by.set(l.s.id, [...(by.get(l.s.id) ?? []), l]);
+    const size = (ls: List[]): number => ls.reduce((n, l) => n + l.c.length, 0), parts = new Set<number>(), out: SourceRef[] = []; let n = 0;
+    for (const ls of [...by.values()].sort((a, b) => Number(this.reads(b[0].s)) - Number(this.reads(a[0].s)) || size(b) - size(a))) {
+      const mine = ls.map((l) => this.partAt(l.s.id, l.u) ?? l.p); if (n >= 4 && !mine.some((p) => p && !parts.has(p))) continue; n++;
+      ls.slice(0, ENTRIES).forEach((l, i) => { const p = mine[i], had = pool.find((r) => r.sourceId === l.s.id && r.url === l.u); if (p) parts.add(p); out.push({ ...(had ?? { sourceId: l.s.id, url: l.u, ...(l.t ? { title: l.t } : {}), edition: l.e, linkedBy: 'title' as const, ...(l.s.warning === 'adult' ? { adult: true } : l.s.warning === 'mixed' && !this.work.rating ? { mixed: true } : {}) }), ...(p ? { part: p } : {}) }); });
+    }
+    return out.slice(0, 60);
+  }
   /** (Asked of it: the entries it is known to have. Where none is a part, the first of them speaks for all.) */
   private entries(id: string): Entry[] {
     const out = new Map<string, Entry>(); for (const l of this.of(id)) out.set(l.u, { u: l.u, t: l.t, e: l.e, p: this.partAt(id, l.u) ?? l.p }); const refs = this.work.sourceRefs.filter((r) => r.sourceId === id);
@@ -142,7 +152,7 @@ export class ChapterFeed {
     for (const s of sorted) {
       const ls = this.of(s.id), l = ls.length > 0; for (const x of ls) x.s = s; const at = Math.min(...ls.map((x) => x.at));
       // (Lists kept from before the parts were known have one of them.)
-      const all = now - (this.looked[s.id] ?? 0) < stale || this.entries(s.id).every((x) => ls.some((y) => y.u === x.u));
+      const all = this.looked[s.id] !== -1 && (now - (this.looked[s.id] ?? 0) < stale || this.entries(s.id).every((x) => ls.some((y) => y.u === x.u)));
       if (off.has(s.id)) { this.state.set(s.id, l ? 'ok' : 'none'); this.asked.add(s.id); continue; }
       if (l ? now - at < stale && all : now - (this.none[s.id] ?? 0) < KEEP) { this.state.set(s.id, l ? 'ok' : 'none'); this.asked.add(s.id); continue; }
       const rest = l ? null : resting(s, now); if (rest) { this.state.set(s.id, wantsReader(rest.why) ? 'check' : 'resting'); this.extra.set(s.id, { why: rest.why }); this.asked.add(s.id); continue; }
@@ -246,6 +256,8 @@ export class ChapterFeed {
       if (lost && !some) throw lost.error; went(s, 'ok'); this.extra.delete(s.id);
       if (!some && !had) { this.state.set(s.id, 'none'); this.none[s.id] = Date.now(); this.extra.set(s.id, { url: entries[0].u, title: entries[0].t }); return; }
       this.state.set(s.id, 'ok'); if (maybe.length) this.extra.set(s.id, { maybe });
+      // (A part whose list did not come is asked for at the next visit, not a day later; one that is gone there is not.)
+      const why = lost ? kindOf(lost.error) : null; if (why && why !== 'gone' && why !== 'locked') { this.looked[s.id] = -1; this.extra.set(s.id, { ...this.extra.get(s.id), why: why === 'aborted' ? 'network' : why }); } else if (this.looked[s.id] === -1) delete this.looked[s.id];
       this.later(); this.o.onFacts?.(this.pool.factsOf(this.work.key).filter((f) => f.from === s.id));
     } catch (e) {
       const kind = kindOf(e); if (signal.aborted || kind === 'aborted') return;

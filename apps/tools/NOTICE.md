@@ -409,6 +409,16 @@ on libmpv, licensed under the Apache License, Version 2.0 (<http://www.apache.or
   (one player behind all pages, the hold on either side, the thin bar, an upright clip filling the screen when at most
   15 % of its width is cut). Written anew in TypeScript, no file copied: `src/views/shortsPlay.ts`, `src/views/shortsRules.ts`.
 
+## Skip silences — after REX Player
+
+«Skip silences» (Tools 0.28) follows **REX Player**, Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>),
+read at commit `626e6f4f020a815354d0e957e3b0fac50d37dc92` (9 Dec 2026): `ui/player/managers/SkipSilenceManager.kt` and
+`ui/player/managers/PlaybackSpeedController.kt`. Ported as our own TypeScript, no file copied: quiet parts played
+faster by a speed of its own over the viewer's, which it never writes to; the sound's level measured by FFmpeg's
+`astats` inside mpv and read from the filter's metadata; the ranges of the four choices. Changed: a file is read ahead
+by ffmpeg in pieces, so the speed goes back before the voice; a held and a chosen speed win; quiet parts can also be cut
+out; what was read is kept — `src/player/silenceRules.ts`, `src/player/silence.ts`.
+
 ## Subtitles lined up with the speech of a stream — after Harbor
 
 `src/player/streamSound.ts` (Tools 0.28) reads short stretches of a stream's sound with ffmpeg as **Harbor** does —

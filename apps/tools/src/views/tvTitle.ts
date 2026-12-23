@@ -377,6 +377,8 @@ const idOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.id}:${v.season}:${v.episode
 /** A film, a series (its next episode to watch) or one episode as a play-queue item (library/queue.ts). */
 const queueItemFor = (m: TvMeta, v?: TvEpisode): QueueNew => ({ kind: 'tv', mid: m.id, type: m.type === 'movie' ? 'movie' : 'series', name: m.name, ...(m.poster ? { poster: m.poster } : {}), ...(v ? { season: v.season, episode: v.episode } : {}) });
 const titleOf = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : m.name);
+/** The same as a sheet's heading says it: «S1 E8», as the page writes its episodes. */
+const sheetTitle = (m: TvMeta, v?: TvEpisode) => (v ? `${m.name} · ${epLabel({ kind: 'tv', season: v.season, episode: v.episode })}` : m.name);
 const metaOf = (m: TvMeta, r: TvRelease, v?: TvEpisode): Task['meta'] => ({ imdbId: m.id, title: m.name, season: v?.season, episode: v?.episode, cover: m.poster, provider: r.provider, hash: r.hash, fileIdx: r.fileIdx });
 /** The episode's file in a release: by S/E, else the only or the largest video; −1 when its files name other episodes and
  *  not this one (a pack that lacks it: never another episode in its place). */
@@ -523,7 +525,7 @@ async function addRelease(m: TvMeta, r: TvRelease, v?: TvEpisode, choose = false
 /** One episode, held: watch, download, choose a release, mark it (or every one up to it) seen or not, its
  *  download's details, and its download deleted (files and all). */
 function episodeMenu(m: TvMeta, v: TvEpisode, got: Task | undefined, seen: boolean, arcPart: TvEpisode[] | null, changed: () => void, at?: Event): void {
-  const sh = openSheet(titleOf(m, v), t('close'), { at }); sh.el.classList.add('ep-menu');
+  const sh = openSheet(sheetTitle(m, v), t('close'), { at }); sh.el.classList.add('ep-menu');
   if (v.name) sh.body.append(h('p', { class: 'src menu-sub', dir: 'auto' }, v.name));
   const M = menuCards(sh); const top = M.card(), file = M.card(), marks = M.card(), last = M.card(); const row = marks.row;
   const same = got?.state === 'done' ? undefined : sameBatch(m.id, v.season, v.episode);
@@ -553,7 +555,7 @@ async function releasesSheet(m: TvMeta, v?: TvEpisode): Promise<void> {
   // (The search add-ons asked by a name typed — the title with its season and episode at first.)
   const nameIn = h('input', { type: 'search', class: 'search-input', dir: 'auto', enterkeyhint: 'search', 'aria-label': t('searchByName'), value: v ? `${m.name} S${String(v.season).padStart(2, '0')}E${String(v.episode).padStart(2, '0')}` : `${m.name}${m.year ? ` ${String(m.year).slice(0, 4)}` : ''}` }) as HTMLInputElement;
   const form = h('form', { class: 'search-form torrent-name', onsubmit: (e: Event) => { e.preventDefault(); void searchName(); } }, nameIn, h('button', { type: 'submit', class: 'btn tonal small', title: t('searchByName'), 'aria-label': t('searchByName') }, icon('search'), h('span', { class: 'btn-label' }, t('searchByName'))));
-  const sheet = L.streamListSheet({ title: titleOf(m, v), target: targetOf(m, v), head: [form], canPick, ...(kept ? { last: { item: kept.item, pct }, resume: mem?.pos } : {}),
+  const sheet = L.streamListSheet({ title: sheetTitle(m, v), target: targetOf(m, v), head: [form], canPick, ...(kept ? { last: { item: kept.item, pct }, resume: mem?.pos } : {}),
     onAdd: (s, choose) => addRelease(m, s.release as TvRelease, v, choose),
     onPlay: (s) => void A.play(w, s, P.pickPrefs(), { auto: false, session: sheet.session() }) });
   const searchName = async () => {

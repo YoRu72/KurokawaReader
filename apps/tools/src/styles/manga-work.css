@@ -143,3 +143,5 @@ html.pc .mw-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
 .mw-facts > span { white-space: nowrap; } .mw-lib > * + .mw-part { margin-top: 18px; } .mw-up-name { column-gap: 7px; }
 /* (A narrow window: the extensions under the languages, or those stand in one column.) */
 @media (max-width: 1240px) { html.pc .mw-langs { grid-template-columns: minmax(0, 1fr); } }
+/* (the phone's sheet of releases: a name in Latin letters begins at the interface's side, its number before it) */
+html[dir='rtl'] .mw-rel-sheet .sheet-head h3 > :is(span, small) { text-align: right; }

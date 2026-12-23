@@ -14,6 +14,7 @@ import { navigate } from '../../router';
 import { h, icon } from '../../ui/dom';
 import { DayList } from './dayList';
 import { button, count, cover, dateText, dayTitle, isPc, num, page, state, titleOpts, waiting, whenBack } from './daysUi';
+import { partNth } from './partUi';
 import { openWork } from './work';
 
 export const UPCOMING = '/manga/upcoming';
@@ -31,7 +32,7 @@ export function render(host: HTMLElement): () => void {
   box.append(list.el, waiting(5)); p.body.append(...(pc ? [cal, main] : [cal, main]));
 
   function row(x: Item): HTMLElement {
-    const r = x.row, ch = x.chapter !== undefined ? t('mgdChapter', { n: localDigits(x.chapter) }) : '', how = x.paused ? (r.top !== undefined ? t('mgdLastWas', { c: t('mgdChapter', { n: localDigits(r.top) }) }) : '') : r.guess ? t('mgdGuess') : r.every ? (r.every === 7 ? t('mgdWeekly') : r.every === 1 ? t('mgdDaily') : r.every === 2 ? t('mgdEvery2') : t(r.every > 10 ? 'mgdEvery' : 'mgdEveryFew', { n: localDigits(r.every) })) : '';
+    const r = x.row, nth = (n: number): string => partNth(n, r.work) ?? t('mgdChapter', { n: localDigits(n) }), ch = x.chapter !== undefined ? nth(x.chapter) : '', how = x.paused ? (r.top !== undefined ? t('mgdLastWas', { c: nth(r.top) }) : '') : r.guess ? t('mgdGuess') : r.every ? (r.every === 7 ? t('mgdWeekly') : r.every === 1 ? t('mgdDaily') : r.every === 2 ? t('mgdEvery2') : t(r.every > 10 ? 'mgdEvery' : 'mgdEveryFew', { n: localDigits(r.every) })) : '';
     return h('article', { class: 'mgd-row small', 'aria-label': r.title }, h('button', { type: 'button', class: 'mgd-go', 'data-main': '', onclick: () => openWork(r.key, r.work) }, cover(r.work, r.title), h('span', { class: 'mgd-text' }, h('b', { class: 'mgd-title', dir: 'auto' }, r.title), h('span', { class: 'mgd-line' }, [ch, how].filter(Boolean).join(' · '))), h('span', { class: 'mgd-chev', 'aria-hidden': 'true' }, icon('chevronRight'))));
   }
   function mark(day: string | undefined): void { for (const el of cal.querySelectorAll<HTMLElement>('[data-day]')) el.classList.toggle('at', el.dataset.day === day); }

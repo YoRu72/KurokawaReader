@@ -53,8 +53,8 @@ export function cropIcon(src: string, o: { title?: string } = {}): Promise<strin
       const setZoom = (v: number) => { zoom = Math.max(fill ? 0.3 : 1, Math.min(5, v)); slider.value = String(zoom); draw(); };
       const seg = <T extends string>(opts: [T, string][], cur: () => T, set: (v: T) => void) => { const row = h('div', { class: 'segmented' }); const paintRow = () => row.replaceChildren(...opts.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(cur() === v), onclick: () => { set(v); paintRow(); draw(); } }, l))); paintRow(); return row; };
       const color = h('input', { type: 'color', value: bg, 'aria-label': t('iconBackground'), oninput: (e: Event) => { bg = (e.target as HTMLInputElement).value; draw(); } }) as HTMLInputElement;
-      const fillBox = h('label', { class: 'switch-row ic-fill' }, h('input', { type: 'checkbox', onchange: (e: Event) => { fill = (e.target as HTMLInputElement).checked; color.disabled = !fill; if (!fill) setZoom(Math.max(1, zoom)); else draw(); } }), h('span', null, t('iconFill')), color);
-      color.disabled = true;
+      const fillBox = h('label', { class: 'switch-row ic-fill' }, h('span', null, t('iconFill')), color, h('input', { type: 'checkbox', onchange: (e: Event) => { fill = (e.target as HTMLInputElement).checked; color.hidden = !fill; if (!fill) setZoom(Math.max(1, zoom)); else draw(); } }));
+      color.hidden = true;   // (its colour: chosen once it is filled)
       sh.body.append(
         h('div', { class: 'ic-stage' }, cv),
         h('div', { class: 'ic-row' }, icon('search'), slider, iconButton('rotate', t('iconRotate'), () => { rot = (rot + 1) % 4; base = fit(); x = y = 0; draw(); }), iconButton('undo', t('iconResetCrop'), () => { rot = 0; base = fit(); zoom = 1; x = y = 0; slider.value = '1'; draw(); })),

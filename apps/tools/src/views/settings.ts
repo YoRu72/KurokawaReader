@@ -23,7 +23,7 @@ import { nativePlatform, ktPlugin, openExternal } from '../native';
 import { canBrowse } from '../browser';
 import { Aria2Rpc } from '../engine/aria2';
 import { getEngine } from '../engine';
-import { animeSettingsCard, anilistCard } from './animeSettings';
+import { animeSettingsCard, animeInfoCard, anilistCard } from './animeSettings';
 import { tvSettingsCard } from './tvSettings';
 import { syncCard } from './syncCard';
 import { keptSitesCard } from '../video/signin';
@@ -361,7 +361,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
       h('button', { type: 'button', class: 'btn text small', onclick: () => void import('../downloads/recorder').then((m) => recorderSheet(m)) }, icon('history'), t('recorderTitle')),
       // (The first start's setup again — ui/onboard.ts, loaded only now.)
       h('button', { type: 'button', class: 'btn text small ob-replay', title: t('obReplayHint'), onclick: () => void import('../ui/onboard').then((m) => m.showOnboarding()).catch(() => undefined) }, icon('refresh'), t('obReplay'))));
-    const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null;
+    const anime = s.addons.includes('anime') ? animeSettingsCard(rerender) : null; const animeInfo = anime ? animeInfoCard() : null;
     const manga = s.addons.includes('manga') ? (() => { const box = h('div'); void import('./manga/settings').then((m) => m.mangaSettings(box)).catch(() => undefined); return card('manga', t('navManga'), box); })() : null;
     const anilist = s.addons.includes('anime') || s.addons.includes('manga') ? anilistCard(rerender) : null;
     // Sync (Beta): the tracking services the profile signs into, for TV, films and anime by their IMDb ids — views/syncCard.ts.
@@ -561,7 +561,7 @@ export function settingsView(section?: string): HTMLElement & { dispose?: () => 
     // a shell that keeps none of it has no card, and then no line of it in the list of sections.)
     const browser = canBrowse() ? (() => { const slot = h('div', { class: 'bw-slot' }); const c = card('browser', t('browserCard'), h('p', { class: 'hint' }, t('browserCardHint')), slot); void import('./browserCard').then((m) => m.browserBlock(slot)).then(() => { if (!c.parentNode && root.isConnected) decorate(); }); return c; })() : null;
     const controllers = card('controllers', t('padTitle'), ...controllerRows(rerender));
-    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, browser, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
+    return [general, shortcuts, anilist, sync, episodes, streaming, library, appearance, notifications, downloads, connection, browser, sounds, player, playerPrefs, controllers, screen, battery, lan, subLangs, video, models, archives, avBox, privacy, aria2, addons, anime, animeInfo, manga, tvCard, winCard, storage, backup, otherApps, updates, advanced, about].filter(Boolean) as HTMLElement[];
   };
   rerender();
   // (Back: a search typed is let go first; on a phone, then up a level — a page to its band, a band to the list.)
@@ -713,7 +713,7 @@ function fontRows(desktop: boolean): HTMLElement[] {
 
 
 /** Which settings cards belong to which add-on (a card may belong to two: AniList to Anime and to TV & Movies). */
-const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], manga: ['manga', 'anilist'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
+const ADDON_CARDS: Record<string, string[]> = { anime: ['anime', 'animeinfo', 'anilist', 'sync', 'episodes', 'streaming'], tv: ['tv', 'anilist', 'sync', 'episodes', 'streaming'], manga: ['manga', 'anilist'], player: ['playerprefs', 'player', 'sublangs', 'streaming'], subtitles: ['sublangs'], video: ['video'], archives: ['archives'], screen: ['screen'] };
 /** The installed add-ons that have something to set: their cards here, and their (and their sources') options. */
 export function addonTabs(addons: string[], index: { addons: AddonEntry[] } | null, cardIds: Set<string>): { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] {
   const out: { id: string; entry?: AddonEntry; cards: string[]; sources: AddonEntry[] }[] = [];

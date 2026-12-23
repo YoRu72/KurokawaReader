@@ -121,7 +121,10 @@ export interface AddOptions {
     /** The shell's name for the page read moments ago (the chooser's): the download reads it instead of asking the site again, when still fresh. */
     infoId?: string;
     /** The finished file's SHA-256 (when deduplication is on), and whether it became a link to an identical file. */
-    linked?: boolean };
+    linked?: boolean;
+    /** The video's name in the archive of what was downloaded (video/archiveKey.ts), and what it is called when it is only a part.
+     *  Subtitles fetched after the video, one language at a time: which, and the arguments for them. */
+    vkey?: string; subsLater?: string[]; subsArgs?: string[] };
 }
 
 export interface Limits { down: number; up: number; /** bytes/s; 0 = unlimited */ }

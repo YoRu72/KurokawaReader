@@ -19,7 +19,7 @@ const part = (kind: string, r: Report): { list: Entry[]; size: number; count: nu
 };
 export function heavyPage(kind: string, scope: string, host: PageHost): Page {
   let dead = false; let turn = 0; let timer = 0; let walking = false; let got: Entry[] = []; let failed = ''; let busy = true; let first = true;
-  const line = h('p', { class: 'fp-line', role: 'status', hidden: true }); const el = h('div', { class: 'fp-heavy' }, line);
+  const line = h('p', { class: 'fx-line', role: 'status', hidden: true }); const el = h('div', { class: 'fx-heavy' }, line);
   const show = (r: Report) => {
     const p = part(kind, r); got = p.list; busy = false; line.hidden = !got.length;
     line.replaceChildren(h('b', null, about(r.sure !== false, formatBytes(p.size))), h('span', null, countFiles(p.count)), h('span', { class: 'grow' }), h('button', { type: 'button', class: 'btn text small', onclick: () => host.select(host.picked().size >= got.length ? [] : got.map((e) => e.path)) }, t('filesSelectAll')));
@@ -36,7 +36,7 @@ export function heavyPage(kind: string, scope: string, host: PageHost): Page {
   return {
     el, list: true, load, end: (e) => formatBytes(e.size),
     meta: (e) => joinMeta([document.documentElement.classList.contains('pc') ? '' : e.size >= 0 && !host.root.querySelector('.files-list.dense') ? formatBytes(e.size) : '', whereIs(e.path, host.roots()), e.mtime > 0 && !document.documentElement.classList.contains('pc') ? formatDateShort(e.mtime) : '']),
-    empty: () => (failed ? sayBox('alert', t('fpNotCounted'), failed === t('fpNotCounted') ? '' : failed, act('refresh', t('tryAgain'), () => host.again())) : busy ? h('div', { class: 'fp-say', role: 'status' }, h('div', { class: 'spinner small' }), h('b', null, t('fpCounting'))) : sayBox('check', t('filesNothingHere'), t('fpNothingSub', { name: `\u2068${storageOf(scope, host.roots())?.name ?? ''}\u2069` }))),
+    empty: () => (failed ? sayBox('alert', t('fpNotCounted'), failed === t('fpNotCounted') ? '' : failed, act('refresh', t('tryAgain'), () => host.again())) : busy ? h('div', { class: 'fx-say', role: 'status' }, h('div', { class: 'spinner small' }), h('b', null, t('fpCounting'))) : sayBox('check', t('filesNothingHere'), t('fpNothingSub', { name: `\u2068${storageOf(scope, host.roots())?.name ?? ''}\u2069` }))),
     dispose: () => { dead = true; turn++; window.clearTimeout(timer); if (walking) void host.plug()?.filesAnalyzeStop(); },
   };
 }

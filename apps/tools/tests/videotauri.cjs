@@ -226,12 +226,12 @@ async function partTwo() {
     await p.addInitScript(pretendIpc); await p.addInitScript(BRIDGE);
     await p.goto(base + '#/'); await p.waitForSelector('.fab'); await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
     await p.fill('.add-input', 'https://www.youtube.com/watch?v=abc');
-    const chips = await p.waitForSelector('.video-choices', { timeout: 8000 }).then(() => true, () => false);
+    const chips = await p.waitForSelector('.vp-rows', { timeout: 8000 }).then(() => true, () => false);
     ok('a YouTube link: the qualities from kt_video_info offered', chips);
     const calls = await p.evaluate(() => window.__calls.map((c) => c[0]));
     ok('kt_video_ready and kt_video_info asked through the bridge', calls.includes('kt_video_ready') && calls.includes('kt_video_info'), calls.filter((c) => /video/.test(c)));
     if (chips) {
-      await p.click('.video-choices .chip:has-text("720")');
+      await p.click('.vp-row:has-text("720")');
       await p.click('.sheet .btn.primary');
       const add = await p.waitForFunction(() => window.__calls.find((c) => c[0] === 'kt_add'), null, { timeout: 5000 }).then((h) => h.jsonValue(), () => null);
       if (!add) console.log('calls:', JSON.stringify(await p.evaluate(() => window.__calls.map((c) => c[0]))));
@@ -279,7 +279,7 @@ async function partThree() {
       await p.evaluate(() => { document.querySelectorAll('.sheet').forEach((s) => s.__close && s.__close()); });
       await p.click('.fab'); await p.click('.fab-item >> nth=0'); await p.waitForSelector('.sheet');
       await p.fill('.add-input', 'https://www.youtube.com/watch?v=xyz');
-      await p.waitForSelector('.video-choices', { timeout: 8000 }).catch(() => null);
+      await p.waitForSelector('.vp-rows', { timeout: 8000 }).catch(() => null);
       ok(`${lang}: told once (not again)`, !(await p.$('.sheet[data-jsruntime="offer"]')));
       if (lang === 'en') {
         await p.goto(base + '#/settings/storage'); await p.waitForTimeout(800);

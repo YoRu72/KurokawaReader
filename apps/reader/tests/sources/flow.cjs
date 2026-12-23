@@ -26,16 +26,16 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     // (A couple of sections opened on the way down, so the Sources button sits below the first screen.)
     for (const name of ['Appearance', 'Reader']) await page.click(`section.card h3:has-text("${name}")`).catch(() => undefined);
     await page.click('section.card h3:has-text("Browse")'); await page.waitForTimeout(300);
-    await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /Browse: the Internet Archive, Shamela and your own sources/.test(x.textContent || '')); b.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(300);
+    await page.evaluate(() => { const b = [...document.querySelectorAll('.settings-body .btn')].find((x) => x.textContent.trim() === 'Browse'); b.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(300);
     ok('the settings scrolled to the Sources section', await page.evaluate(() => document.querySelector('.settings-body').scrollTop > 200));
-    await page.click('button:has-text("Browse: the Internet Archive, Shamela and your own sources")'); await page.waitForSelector('.sources-hub'); await page.waitForTimeout(300);
+    await page.click('.settings-body .btn:text-is("Browse")'); await page.waitForSelector('.sources-hub'); await page.waitForTimeout(300);
     ok('hub lists both sources', (await page.$$('.source-card')).length === 2);
     // Back from the sources: the settings as they were left — the Sources section open, scrolled where it was.
     await page.evaluate(() => document.querySelector('.view .topbar button[data-icon="back"]').click()); await page.waitForSelector('.settings-body', { timeout: 15000 }); await page.waitForTimeout(600);
     const settingsBack = await page.evaluate(() => { const card = [...document.querySelectorAll('section.card')].find((c) => /Browse/.test(c.querySelector('h3')?.textContent || '')); const r = card?.querySelector('button')?.getBoundingClientRect(); return { hash: location.hash, open: card && !card.classList.contains('collapsed'), visible: !!r && r.top >= 0 && r.bottom <= window.innerHeight }; });
     ok('back from the sources: the settings, the Sources section still open and in view', settingsBack.hash === '#/settings' && settingsBack.open && settingsBack.visible);
     if (!(settingsBack.hash === '#/settings' && settingsBack.open && settingsBack.visible)) console.log('  settings:', JSON.stringify(settingsBack));
-    await page.click('button:has-text("Browse: the Internet Archive, Shamela and your own sources")'); await page.waitForSelector('.sources-hub'); await page.waitForTimeout(300);
+    await page.click('.settings-body .btn:text-is("Browse")'); await page.waitForSelector('.sources-hub'); await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(SHOTDIR, 'hub.png') });
     // archive.org: the default shelf.
     await page.click('.source-card >> nth=0 >> .source-head'); await page.waitForSelector('.src-grid .src-card', { timeout: 15000 }); await page.waitForTimeout(300);
@@ -501,7 +501,7 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     ok('… the bell counts it', (await page.$eval('.bell-btn .count', (e) => e.textContent).catch(() => '')) === '1');
     await page.goto(base + otlHash); await page.waitForSelector('.src-card.folder', { timeout: 20000 });
     await page.click('.src-shelves .chip:has-text("In my library")'); await page.waitForSelector('.src-card.folder .fresh-mark', { timeout: 20000 });
-    ok('… marked on the series\' cover, the series first on "In my library"', await page.$eval('.src-card.folder', (c) => /Didn't I Say/.test(c.textContent) && c.querySelector('.fresh-mark')?.textContent === '+1'));
+    ok('… marked on the series\' cover, the series first on "In my library"', await page.$eval('.src-card.folder', (c) => /Didn't I Say/.test(c.textContent) && c.querySelector('.fresh-mark')?.textContent.replace(/[\u2066-\u2069]/g, '') === '+1'));
     await page.click('.src-card.folder:has-text("Didn\'t I Say")'); await page.waitForSelector('.series-block', { timeout: 20000 }); await page.waitForTimeout(400);
     ok('… the new volume on its page', (await page.$$eval('.vol-row .vol-title', (es) => es.map((e) => e.textContent))).includes('Volume 10'));
     await page.evaluate(() => document.querySelector('.view .topbar button[data-icon="back"]').click()); await page.waitForSelector('.src-card.folder', { timeout: 20000 }); await page.waitForTimeout(500);
@@ -533,9 +533,8 @@ const server = http.createServer((req, res) => { let f = path.join(DIST, decodeU
     await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300);
     ok('… and a refresh that works clears it', !(await page.$eval('.folder-card:has-text("Officially Translated")', (c) => !!c.querySelector('.hint.warn'))));
     // Removed, and added again by the site's own address: found to be h5ai's, indexed at once.
-    page.once('dialog', (d) => void d.accept());
     await page.goto(base + '#/sources'); await page.waitForSelector('.folder-card', { timeout: 15000 }); await page.waitForTimeout(300);
-    await page.click('.folder-card:has-text("Officially Translated") button[data-icon="more"]'); await page.waitForSelector('.sheet .btn.danger'); await page.click('.sheet .btn.danger'); await page.waitForTimeout(800);
+    await page.click('.folder-card:has-text("Officially Translated") button[data-icon="more"]'); await page.waitForSelector('.sheet .btn.danger'); await page.click('.sheet .btn.danger'); await page.click('.confirm-sheet .confirm-ok'); await page.waitForTimeout(800);
     ok('the extension removed', !(await page.$('.folder-card:has-text("Officially Translated")')));
     await page.click('.topbar-actions button[data-icon="plus"]'); await page.waitForSelector('.sheet input[type=url]');
     await page.fill('.sheet input[type=url]', 'https://server.elscione.com/Officially%20Translated%20Light%20Novels/'); await page.press('.sheet input[type=url]', 'Enter');

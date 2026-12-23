@@ -31,8 +31,9 @@ export const partsKept = (w: Pick<Work, 'titles' | 'synopses' | 'parts' | 'sourc
 export const partOfRef = (r: Pick<SourceRef, 'part'>): { part?: number } => (r.part ? { part: r.part } : {});
 
 const WRITTEN: [Lang, Script][] = [['ja', 'cjk'], ['zh', 'cjk'], ['ko', 'hangul'], ['ar', 'arabic'], ['ru', 'cyrillic'], ['uk', 'cyrillic']];
-/** A Japanese name in Latin letters, by its syllables: «Haru no Ichiba» is, «Two Roofs Under One Snow» is not. */
-const KANA = /^(?:(?:([kgsztdpbcj])(?=\1|ch))?(?:[kgnhbpmr]y|sh|ch|ts|[kgsztdnhbpmyrwfjv])?[aeiouāīūēō]+|n(?![aeiouy])'?)+$/i;
+/** A Japanese name in Latin letters, by its syllables: «Haru no Ichiba» is, «Two Roofs Under One Snow» is not.
+ *  (One vowel a turn: a run of them inside the repeat takes for ever on a name like «Aaaaaaaaaaaaaaaah».) */
+const KANA = /^(?:(?:([kgsztdpbcj])(?=\1|ch))?(?:[kgnhbpmr]y|sh|ch|ts|[kgsztdnhbpmyrwfjv])?[aeiouāīūēō]|n(?![aeiouy])'?)+$/i;
 export const romaji = (s: string): boolean => { const w = s.match(/[\p{Script=Latin}']+/gu) ?? []; return w.length > 0 && w.filter((x) => KANA.test(x)).length >= w.length * 0.6; };
 /** Of a part's names the one an English reader or site knows it by: lists write it before the original one or after it. */
 export const englishOf = (p: Pick<Part, 'names'>): string | undefined => p.names.find((x) => scriptOf(x) === 'latin' && !romaji(x));
@@ -66,15 +67,17 @@ const middle = (l: number[]): number => (l.length ? [...l].sort((a, b) => a - b)
 export function placeParts<R extends PartRead>(lists: readonly PartList<R>[], of: PartsKnown = { parts: [], names: [] }): Placed {
   const held = lists.flatMap((l) => (l.part ? [l.part] : [])); const none = { top: 0, seasons: false }; if (!held.length) return none;
   const known = of.parts.at(-1)?.n ?? 0, top = Math.max(known, ...held);
+  // (A site can be a part or two ahead of the catalogue's list. That is told where the other parts are booklets of one chapter.)
+  const others = lists.filter((l) => (l.part ?? 0) > 1), ahead = known > 1 && new Set(others.map((l) => l.part)).size > 1 && others.every((l) => l.groups.every((g) => heads(g).all.length <= 1)) ? 3 : 0;
   // (Called by the first part's name, and all of them are in it; or numbered as the whole is.)
-  const numbers = (g: readonly R[]): number[] => g.flatMap((r) => (r.n !== null && !r.extra ? [r.n] : [])), counts = (p: number, g: readonly R[]): boolean => { const ns = numbers(g); return ns.length > 0 && heads(g).all.length > 1 && ((p === 1 && Math.max(...ns) > 1 && Math.max(...ns) <= known) || (p > 1 && Math.min(...ns) === p)); };
+  const numbers = (g: readonly R[]): number[] => g.flatMap((r) => (r.n !== null && !r.extra ? [r.n] : [])), counts = (p: number, g: readonly R[]): boolean => { const ns = numbers(g); return ns.length > 0 && heads(g).all.length > 1 && ((p === 1 && Math.max(...ns) > 1 && Math.max(...ns) <= known + ahead) || (p > 1 && Math.min(...ns) === p)); };
   // «Phantom Blood», forty-four chapters: a story of its own, not one booklet.
   const seasons = lists.some((l) => !!l.part && l.groups.some((g) => heads(g).all.length > 3 && !counts(l.part!, g)));
   if (seasons) { for (const l of lists) if (l.part) for (const g of l.groups) { const one = heads(g).all.length === 1; for (const r of g) { r.volume = String(l.part); r.season = true; if (r.wholeVolume || (one && r.n === null && !r.extra && !r.range)) { r.wholeVolume = false; r.n = 1; } } } return { top, seasons }; }
 
-  const pages = new Map<number, number[]>();
+  const pages = new Map<number, number[]>(); let last = top;
   for (const l of lists) if (l.part) for (const g of l.groups) {
-    const p = l.part, h = heads(g); if (counts(p, g)) { for (const r of g) delete r.volume; continue; }
+    const p = l.part, h = heads(g); if (counts(p, g)) { for (const r of g) delete r.volume; if (p === 1) last = Math.max(last, Math.floor(Math.max(...numbers(g)))); continue; }
     if (h.all.length <= 1) { for (const r of g) { if (r.extra && h.all[0] !== h.of(r)) after(r, p); else plainly(r, p); if (r.release.pages) pages.set(p, [...(pages.get(p) ?? []), r.release.pages]); } continue; }
     // Its own chapters: pieces of the part, in their order there.
     const main = g.filter((r) => h.all.includes(h.of(r))), ordered = [...new Set([...main].map((r, i) => ({ r, i })).sort((a, b) => (value(a.r) ?? 1e6) - (value(b.r) ?? 1e6) || b.i - a.i).map((x) => h.of(x.r)))];
@@ -90,7 +93,7 @@ export function placeParts<R extends PartRead>(lists: readonly PartList<R>[], of
     const book = said === 'book' ? !(size && usual && size < usual * 1.4) : typeof said === 'number' ? false : size && usual && top > 1 ? size > usual * 1.8 : other;
     for (const r of g) if (book && top > 1) { plainly(r, 1); r.n = null; r.range = [1, top]; } else if (h.of(r) === h.all[0]) plainly(r, typeof said === 'number' ? said : 1); else after(r, 1);
   }
-  return { top, seasons };
+  return { top: last, seasons };
 }
 /** An extra of that part: right behind it. */
 function after(r: PartRead, p: number): void { r.after = p; r.at = p + 0.55; r.n = r.d = r.part = r.exact = null; delete r.volume; delete r.range; r.wholeVolume = r.season = false; r.generic = true; }
