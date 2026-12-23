@@ -136,13 +136,14 @@ export function bestMatch<T>(asked: string, list: T[], nameOf: (x: T) => string 
 const cap = (x: string): string => (/^[a-z]/.test(x) ? x[0].toUpperCase() + x.slice(1) : x);
 /** The names a source is asked by, in order, each once: as written, its family alone, then — only for a name that has
  *  such parts — without the foundry's mark, with the other article, a doubled letter written once, without the cut. A
- *  plain name («Open Sans») gives one or two. */
+ *  plain name («Open Sans») gives one or two; one with an article («El Marbat») is asked without it too: a site's own
+ *  search may know the word alone. */
 export function askNames(name: string, max = 5): string[] {
   const whole = name.trim().replace(/^@/, '').trim(); const out: string[] = []; const seen = new Set<string>();
   const add = (x: string): void => { const t = x.replace(/\s+/g, ' ').trim(); const k = t.toLowerCase(); if (t && normFamily(t) && !seen.has(k)) { seen.add(k); out.push(t); } };
   add(whole); add(baseName(whole));
   const p = partsOf(whole); const words = p.core.map(cap);
-  if (p.foundry || p.cut || /_/.test(whole) || p.cjk) {
+  if (p.foundry || p.cut || /_/.test(whole) || p.cjk || /^(el|al)[\s-]+\S/i.test(whole)) {
     const core = words.join(' '); if (p.cut) add(`${core} ${cap(p.cut).replace(/n$/, 'N')}`); add(core);
     const art = /^(el|al)$/i.exec(words[0] ?? ''); if (art && words.length > 1) { const rest = words.slice(1).join(' '); add(`${/^el$/i.test(art[1]) ? 'Al' : 'El'} ${rest}`); add(rest); }
     if (/[a-z]{4,}([bcdfgklmnprstvz])\1$/i.test(core)) add(core.slice(0, -1));

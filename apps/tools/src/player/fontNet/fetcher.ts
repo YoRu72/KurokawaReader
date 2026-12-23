@@ -61,6 +61,8 @@ export function fileKind(b: Uint8Array): 'ttf' | 'otf' | 'ttc' | 'woff' | 'zip' 
 export const OFFLINE = /offline|network|unreach|timeout|resolve|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|Failed to fetch/i;
 const FONT_NAME = /\.(ttf|otf|ttc|otc)$/i; const WOFF_NAME = /\.woff2?$/i;
 const NESTED = /\.(zip|rar|7z|tar|gz|tgz|xz|bz2|cab|z\d\d|\d{3})$/i;
+/** An Arabic font of the nineties (oldArabic.ts) is no larger than this. */
+const OLD_MAX = 4 << 20;
 const MAX_ENTRIES = 4000; const MAX_FONTS = 16;
 /** Unpacked bytes read from one archive at most. */
 const MAX_UNPACKED = 512 << 20;
@@ -118,8 +120,9 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
   if (bytes.length > o.maxBytes) return { result: 'tooBig' };
   let kind = fileKind(bytes);
   if (kind === 'woff') { const plain = await (await import('./webfont')).toSfnt(bytes, o.maxBytes); if (!plain) return { result: 'unsupported', why: 'woff' }; bytes = plain; kind = fileKind(plain); fileUrl = fileUrl.replace(/\.woff2?(?=$|[?#])/i, `.${kind ?? 'ttf'}`); }
+  const readable = async (b: Uint8Array): Promise<Uint8Array> => (b.length < OLD_MAX ? (await import('./oldArabic')).withArabicMap(b) ?? b : b);
   if (kind === 'ttf' || kind === 'otf' || kind === 'ttc') {
-    if (!gradeOf(bytes, family, o)) return { result: 'wrongFont' };
+    bytes = await readable(bytes); if (!gradeOf(bytes, family, o)) return { result: 'wrongFont' };
     const base = decodeURIComponent(fileUrl.split(/[?#]/)[0].split('/').pop() ?? '').replace(/[^\w.-]+/g, '_') || 'font';
     return { result: 'saved', files: [{ name: /\.(ttf|otf|ttc|otc)$/i.test(base) ? base : `${base}.${kind}`, bytes }] };
   }
@@ -142,6 +145,7 @@ async function verifyRaw(bytes: Uint8Array, fileUrl: string, family: string, o: 
     if (web) { const p = await (await import('./webfont')).toSfnt(b, o.maxBytes); if (!p) continue; b = p; }
     if (b.length > o.maxBytes) { big = true; continue; }
     const k = fileKind(b); if (k !== 'ttf' && k !== 'otf' && k !== 'ttc') continue;
+    b = await readable(b);
     const file = { name: (e.name.split('/').pop() ?? 'font.ttf').replace(/\.woff2?$/i, `.${k}`).replace(/[^\w.-]+/g, '_'), bytes: b }; const g = gradeOf(b, family, o);
     if (!g) { other = true; for (const x of others) if (matchScore(x, o.familyNames(b)[0] ?? '') >= STRONG) more.set(x, [...(more.get(x) ?? []), file]); continue; }
     // (Several families alike in one archive: the nearest name's faces only.)

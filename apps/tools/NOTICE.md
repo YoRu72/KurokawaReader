@@ -482,6 +482,28 @@ The SIL Open Font License 1.1 text: <https://openfontlicense.org/open-font-licen
 
 The decoder beside it (`brotli.ts`) and the WOFF / WOFF2 reader (`webfont.ts`) are Tools' own, written from the RFC and the W3C's WOFF 2.0 specification.
 
+## Letter tables of early Arabic fonts
+
+The two tables in `src/player/fontNet/oldArabic.ts` (which private slot holds which Arabic letter in fonts of the «Simplified Arabic» and «Traditional Arabic» layouts) are those of **HarfBuzz** (`src/hb-ot-shaper-arabic-pua.hh`, <https://github.com/harfbuzz/harfbuzz>), rewritten as text. Copyright © 2022, 2023 Behdad Esfahbod and the other holders named in HarfBuzz's COPYING, «Old MIT» licence:
+
+> Permission is hereby granted, without written agreement and without
+> license or royalty fees, to use, copy, modify, and distribute this
+> software and its documentation for any purpose, provided that the
+> above copyright notice and the following two paragraphs appear in
+> all copies of this software.
+>
+> IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE TO ANY PARTY FOR
+> DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES
+> ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN
+> IF THE COPYRIGHT HOLDER HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
+> DAMAGE.
+>
+> THE COPYRIGHT HOLDER SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING,
+> BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+> FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+> ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
+> PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
 ## Other notices
 
 The themes' notices are shown in the app under Settings › About › Open-source licences.

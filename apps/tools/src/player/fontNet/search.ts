@@ -119,8 +119,8 @@ export async function searchFonts(query: string, on: (found: FoundFont[], p: Sea
   if (!jobs.length) return finish(); if (!E.allowed() || !E.d.prefs().enabled) { p.offline = !E.allowed(); return finish(); }
   const t0 = Date.now(); const over = (): boolean => gone() || p.offline || Date.now() - t0 > CAP_MS; const net = E.line();
   const guard: Pick<Net, 'text'> = { text: (u) => (over() ? Promise.reject(new Error('stopped')) : net.text(u)) };
-  // (Without a mark, a cut or a weight first — «El Khobar» for «AF_El Khobar» finds more than the name whole —, then as typed.)
-  const asks = (() => { const l = askNames(typed); const first = l.length > 1 ? [l[1], l[0]] : [l[0]]; return [...new Set([...first, ...aliasesOf(typed).slice(0, 1)])].slice(0, 2); })();
+  // (Without a mark, an article, a cut or a weight first — «Khobar» for «AF_El Khobar» finds more than the name whole —, then as typed.)
+  const asks = (() => { const l = askNames(typed); const word = l.find((x) => !/(^|[\s_-])(el|al)[\s-]/i.test(x)); const first = l.length > 1 ? [word ?? l[1], l[0]] : [l[0]]; return [...new Set([...first, ...aliasesOf(typed).slice(0, 1)])].slice(0, 2); })();
   const one = async (d: SourceDef): Promise<void> => {
     const origin = E.d.origins[d.id] ?? d.origin; const host = new URL(origin).host.toLowerCase(); const hosts = new Set([host, ...d.hosts.map((h) => h.toLowerCase())]);
     const check = (): void => { if (!p.checks.some((x) => x.host === host)) p.checks.push({ source: d.id, label: d.label, host }); };

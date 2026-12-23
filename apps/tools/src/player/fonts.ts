@@ -77,10 +77,13 @@ export async function afterRemoval(x: FontEntry): Promise<boolean> {
  *  already here reported as there; a name taken given a free one); how many were added. */
 export async function addFonts(files: File[]): Promise<number> { return (await addFontsReport(files)).added.length; }
 /** A web font (WOFF, WOFF2) kept as the plain file it was made from, with its own names and drawn by every player
- *  (fontNet/webfont.ts); any other file, or one that cannot be opened, as it is. */
+ *  (fontNet/webfont.ts); an Arabic font of the nineties with a map of its letters (fontNet/oldArabic.ts); any other
+ *  file, or one that cannot be opened, as it is. */
 async function plainFile(f: File): Promise<File> {
-  if (!/\.woff2?$/i.test(f.name) || f.size > FONT_FILE_MAX) return f; const p = await (await import('./fontNet/webfont')).toSfnt(new Uint8Array(await f.arrayBuffer()), FONT_FILE_MAX).catch(() => null);
-  return p ? new File([p as Uint8Array<ArrayBuffer>], f.name.replace(/\.woff2?$/i, p[0] === 0x4f ? '.otf' : '.ttf'), { type: 'font/ttf' }) : f;
+  const web = /\.woff2?$/i.test(f.name); if (f.size > (web ? FONT_FILE_MAX : 4 << 20)) return f; const b = new Uint8Array(await f.arrayBuffer());
+  const p = web ? await (await import('./fontNet/webfont')).toSfnt(b, FONT_FILE_MAX).catch(() => null) : b; if (!p) return f;
+  const o = (await import('./fontNet/oldArabic')).withArabicMap(p) ?? p; if (o === b) return f;
+  return new File([o as Uint8Array<ArrayBuffer>], f.name.replace(/\.woff2?$/i, o[0] === 0x4f ? '.otf' : '.ttf'), { type: 'font/ttf' });
 }
 export async function addFontsReport(files: File[]): Promise<AddReport> {
   const lib = await stored(); files = await Promise.all(files.map(plainFile));

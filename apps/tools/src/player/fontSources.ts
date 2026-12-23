@@ -97,12 +97,18 @@ export async function cjkSeeded(dirNow?: string | null): Promise<boolean> { if (
 /** Fonts embedded in a subtitle's own [Fonts] part (assFonts.ts), by reference. */
 const inAss = new Map<string, Uint8Array>();
 /** A font's bytes by its reference; a web font (WOFF, WOFF2) as the plain file it was made from, which is what every
- *  drawer can read (fontNet/webfont.ts, loaded only for one). */
+ *  drawer can read (fontNet/webfont.ts, loaded only for one), an Arabic font of the nineties with a map of its letters
+ *  (fontNet/oldArabic.ts). */
 export async function fontBytes(ref: string): Promise<Uint8Array | null> {
-  const b = await rawBytes(ref); if (!b || b.length < 12 || b[0] !== 0x77 || b[1] !== 0x4f || b[2] !== 0x46) return b;
+  const b = await rawBytes(ref); if (!b || b.length < 12) return b; const web = b[0] === 0x77 && b[1] === 0x4f && b[2] === 0x46;
   const had = plainOf.get(ref); if (had?.from === b.length) return had.bytes;
-  const p = await (await import('./fontNet/webfont')).toSfnt(b); if (!p) return b; if (plainOf.size > 5) plainOf.delete([...plainOf.keys()][0]); plainOf.set(ref, { from: b.length, bytes: p }); return p;
+  let p = web ? await (await import('./fontNet/webfont')).toSfnt(b) : b; if (!p) return b;
+  if (p.length < 4 << 20) p = (await import('./fontNet/oldArabic')).withArabicMap(p) ?? p;
+  if (p === b) { remade.delete(ref); return b; } remade.add(ref);
+  if (plainOf.size > 5) plainOf.delete([...plainOf.keys()][0]); plainOf.set(ref, { from: b.length, bytes: p }); return p;
 }
+/** The fonts whose bytes are not the file's own: a drawer that reads the file itself needs a copy. */
+const remade = new Set<string>();
 const plainOf = new Map<string, { from: number; bytes: Uint8Array }>();
 async function rawBytes(ref: string): Promise<Uint8Array | null> {
   if (ref.startsWith('assfont:')) return inAss.get(ref) ?? null;
@@ -120,10 +126,10 @@ const underAsked = new Map<string, boolean>();
 /** A found font as libass has to get it for the name a subtitle asks: as it is when it has that name, else a copy
  *  renamed to it (its weight and slant kept). One rule for the page, mpv and ffmpeg. */
 export async function drawnBytes(ref: string, asked: string): Promise<{ bytes: Uint8Array; renamed: boolean } | null> {
-  const k = `${ref}\n${normName(asked)}`; const b = await fontBytes(ref); if (!b) return null; if (underAsked.get(k) === false) return { bytes: b, renamed: false };
+  const k = `${ref}\n${normName(asked)}`; const b = await fontBytes(ref); if (!b) return null; const other = remade.has(ref); if (underAsked.get(k) === false) return { bytes: b, renamed: other };
   const S = await import('./fontSet'); const names = S.libassNames(b); const want = normName(asked);
   const c = names.length && !names.some((n) => normName(n) === want) ? S.asFamily(b, asked.trim().replace(/^@/, '')) : null;
-  underAsked.set(k, !!c); return { bytes: c ?? b, renamed: !!c };
+  underAsked.set(k, !!c); return { bytes: c ?? b, renamed: !!c || other };
 }
 /** Each found font's asked name as the subtitle writes it, and its references. */
 export const picksOf = (r: FontReport): { asked: string; kind: FontKind; refs: string[]; /** Another family's font drawn for the name (the user's choice, or a look-alike): only ever as a copy under it. */ other?: boolean }[] => Object.entries(r.found).map(([k, p]) => ({ asked: (r.asked ?? []).find((x) => normName(x) === k) ?? k, kind: p.kind, refs: p.refs, ...(p.chosen || p.like ? { other: true } : {}) }));

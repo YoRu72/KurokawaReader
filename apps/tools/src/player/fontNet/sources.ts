@@ -594,7 +594,7 @@ const site = (id: string, label: string, hosts: string[], search: (n: string) =>
   pageSite({ id, label, origin: `https://${hosts[0]}`, hosts, scripts: o.scripts ?? ['latin'], group: o.group ?? 'latin', sample: o.sample ?? 'Lobster', search, result, file, fileHosts: o.fileHosts, byText: o.byText });
 const qs = (path: string) => (n: string) => `${path}${enc(n.trim())}`;
 export const PAGE_SITES: PageSourceDef[] = [
-  site('m48', 'wfonts.com', ['www.wfonts.com', 'wfonts.com', 'static.wfonts.com'], qs('/search?q='), /^\/font\/([\w-]+)$/, /^\/download\/data\/.+\.(zip|ttf|otf)$/i, { fileHosts: ['static.wfonts.com'] }),
+  site('m48', 'wfonts.com', ['www.wfonts.com', 'wfonts.com', 'static.wfonts.com'], qs('/search?q='), /^\/font\/([\w-]+)$/, /^\/download\/data\/.+\.(zip|ttf|otf)$/i, { scripts: ['arabic', 'latin'], fileHosts: ['static.wfonts.com'] }),
   site('m49', 'fontzillion.com', ['www.fontzillion.com', 'fontzillion.com'], qs('/search?q='), /^\/fonts\/[\w-]+\/([\w-]+)$/, /^\/fonts\/[\w-]+\/[\w-]+\/download$/, { sample: 'Pacifico' }),
   site('m50', 'abstractfonts.com', ['www.abstractfonts.com', 'abstractfonts.com', 'abstractfonts-downloads.s3.amazonaws.com'], qs('/search?q='), /^\/font\/\d+$/, /^\/zips\/[\d/]+\/contents\/files\/.+\.(ttf|otf)$/i, { byText: true, fileHosts: ['abstractfonts-downloads.s3.amazonaws.com'], sample: 'Pacifico' }),
   site('m51', 'fontsfree.net', ['fontsfree.net', 'www.fontsfree.net'], qs('/?s='), /^\/([\w-]+?)(?:-font)?-download(?:-\d+)?\.html$/,
