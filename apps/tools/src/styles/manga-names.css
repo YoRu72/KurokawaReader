@@ -6,7 +6,7 @@
 
 /* ---------- the page ---------- */
 html:not(.pc) .mnm > .mnm-kinds { flex-wrap: nowrap; } .mnm-kinds .chip { flex: none; }
-.mnm-kinds .chip small { font: 500 .88em/1 var(--font-ui); opacity: .72; font-variant-numeric: tabular-nums; } .mnm-kinds .chip small:empty { display: none; }
+.mnm-kinds .chip small { font: 500 .88em/1 var(--font-ui); margin-inline-start: 6px; opacity: .86; font-variant-numeric: tabular-nums; } .mnm-kinds .chip small:empty { display: none; }
 .mnm-letters { display: flex; gap: 2px; margin: 0 -16px; padding: 0 12px 6px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; } .mnm-letters::-webkit-scrollbar, .mnm-letters[hidden] { display: none; }
 .mnm-letters button { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; min-width: 48px; height: 48px; padding-inline: 10px; border-radius: 24px; font: 600 16px/1 var(--font-ui); color: var(--md-on-surface-variant); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .mnm-letters button[aria-pressed='true'] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); } .mnm-letters button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -3px; }
