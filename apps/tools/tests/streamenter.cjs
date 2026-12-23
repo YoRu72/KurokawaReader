@@ -117,7 +117,9 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       const routes0 = await p.evaluate(() => window.__routes.length);
       await watchNow();
       T('the start screen is there at once (the click to the screen)', await until(() => !!document.querySelector('.kt-start'), null, 4000));
-      const top0 = await p.$eval(scroller, (e) => e.scrollTop);   // (the tap itself may have scrolled the row into view)
+      // (Where a row stands on the screen, not the page's scrollTop: the line «1 downloading» comes above the list meanwhile,
+      // and the page goes along with it so that nothing moves for the reader. The tap itself may have scrolled the row into view.)
+      const rowAt = () => p.$eval('.ep-row[data-ep="8"]', (e) => Math.round(e.getBoundingClientRect().top)); const top0 = await rowAt();
       const lat = await p.evaluate(() => window.__t.start - window.__t.click); T(`…within ${Math.round(lat)} ms of the tap (under 700)`, lat > 0 && lat < 700, lat);
       const st = await p.evaluate(() => ({ line: document.querySelector('.kt-start .kt-wait')?.textContent ?? '', title: document.querySelector('.kt-start .kt-title')?.textContent ?? '', back: !!document.querySelector('.kt-start .kt-top button[data-icon="back"]'), cancel: [...document.querySelectorAll('.kt-start-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), hash: location.hash }));
       T(`the start screen says what it does («${st.line}») and has Back and Cancel at least 40 px high`, st.line.length > 3 && st.back && st.cancel.length === 1 && st.cancel[0][1] >= 40, st);
@@ -143,7 +145,7 @@ const COMBOS = (process.env.ENTER_SIZES || '360,412,1280').split(',').map(Number
       T('leaving: the player is gone', await until(() => !document.querySelector('.kt-player'), null, 6000));
       T('…the same page (hash)', (await hashNow()) === `#/anime/${ID}`, await p.evaluate(() => window.__routes));
       T('…never the Downloads on the way', !(await p.evaluate(() => window.__routes.includes('#/'))), await p.evaluate(() => window.__routes));
-      const top1 = await p.$eval(scroller, (e) => e.scrollTop); T(`…scrolled where it was (${top0} → ${top1})`, Math.abs(top1 - top0) <= 2, [top0, top1]);
+      const top1 = await rowAt(); T(`…scrolled where it was (${top0} → ${top1})`, Math.abs(top1 - top0) <= 2, [top0, top1]);
       T('«Keep this episode?» is asked', await until(() => !!document.querySelector('.kt-keep'), null, 6000));
       // (Measured once the sheet has finished opening: on the desktop it grows in from 88 %, and a button measured in
       // the middle of that is smaller than it is.)

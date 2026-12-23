@@ -95,8 +95,14 @@ export function keepHeights(body: HTMLElement, change: () => void): void {
   const rowsOf = (): HTMLElement[] => [...body.querySelectorAll<HTMLElement>('.ep-row')]; const key = (r: HTMLElement): string => r.dataset.se ?? r.dataset.ep ?? '';
   const old = rowsOf(); if (!old.length || document.documentElement.classList.contains('pc')) { change(); return; }
   const cs = getComputedStyle(old[old.length - 1]); const pad = [cs.paddingTop, cs.paddingBottom, cs.borderTopWidth, cs.borderBottomWidth].reduce((a, x) => a + (parseFloat(x) || 0), 0);
+  // (The row at the top of the screen stays where it is too: with its cards replaced the browser has nothing left to hold
+  // on to, and each redraw — a download's step, a video starting — moved the page up by a little more than a row.)
+  const sc = scroller(old[0]); const top = !sc || sc === document.scrollingElement ? 0 : sc.getBoundingClientRect().top; const y0 = sc?.scrollTop ?? 0;
+  const seen = y0 > 0 ? old.find((r) => { const b = r.getBoundingClientRect(); return b.bottom > top && b.top < innerHeight; }) : undefined; const held = seen && { key: key(seen), y: seen.getBoundingClientRect().top };
   const was = new Map(old.map((r) => [key(r), r.offsetHeight - pad])); change();
   for (const r of rowsOf()) { const hh = was.get(key(r)); if (hh && hh > 0) r.style.setProperty('contain-intrinsic-height', `auto ${hh}px`); }
+  const now = held && rowsOf().find((r) => key(r) === held.key); if (!sc || !now) return;
+  const off = now.getBoundingClientRect().top - held.y; if (Math.abs(off) > 1) sc.scrollTop += off;
 }
 
 /* ---------- opened at the next episode ---------- */
