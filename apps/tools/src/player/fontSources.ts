@@ -127,6 +127,14 @@ export async function withChoices(r: FontReport, files: FontFile[]): Promise<Fon
   if (own.length) { const want = new Set(own.map((c) => normName(c!.family!))); for (const x of await (await import('./fonts')).systemFonts().catch(() => [])) if (x.families.some((n) => want.has(normName(n)))) all.push({ kind: 'computer', names: x.families, ref: `path:${x.path}`, size: x.size }); }
   return C.applyChoices(r, all);
 }
+/** The copies, each under the name it stands for, of the fonts chosen for a name and of the look-alikes (at most `max`
+ *  names, the newest): for a computer's outside mpv, which reads a folder of fonts. */
+export async function otherCopies(max = 24): Promise<{ name: string; bytes: Uint8Array }[]> {
+  const names = (await import('./fontNet/choices')).allOthers().slice(0, max); if (!names.length) return [];
+  const files = await gatherFonts({}); const r = await withChoices(resolveFonts(names, files), files); const { aliasFile } = await import('./subFont'); const out: { name: string; bytes: Uint8Array }[] = [];
+  for (const p of picksOf(r)) if (p.other) for (const [i, ref] of p.refs.slice(0, 4).entries()) { const b = (await drawnBytes(ref, p.asked).catch(() => null))?.bytes; if (b) out.push({ name: aliasFile(normName(p.asked), i), bytes: b }); }
+  return out;
+}
 /** The fonts a styled subtitle names, the default when it names none it can find, and its report. */
 export async function resolveFor(ass: string, ctx: FontContext): Promise<{ report: FontReport; files: FontFile[] }> {
   const F = await import('./fonts'); const files = await gatherFonts(ctx);

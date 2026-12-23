@@ -313,6 +313,11 @@ async function fontsReq(id: string): Promise<{ fontsDirs?: string[] }> {
       const SF = await import('../subFont'); const main = await SF.refreshPlaceholder();
       if (main.toLowerCase() !== UTHMAN_SUB_FONT.toLowerCase()) { const SB = await import('../subFallback'); const ref = await SB.haveFamily(main); const mb = ref ? await FS.fontBytes(ref) : null; if (mb && mb.length > 12 && !SF.isWoff(mb)) { let ms = ''; for (let i = 0; i < mb.length; i += 0x8000) ms += String.fromCharCode(...mb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: `KT-Main-${main.replace(/[^\w-]+/g, '_')}.ttf`, b64: btoa(ms), sub: 'kt-mpv-default-font' }); } }
       const lb = await FS.latinFileBytes(); let ls = ''; for (let i = 0; i < lb.length; i += 0x8000) ls += String.fromCharCode(...lb.subarray(i, i + 0x8000)); await d.writeTempBytes({ name: FS.LATIN_FILE, b64: btoa(ls), sub: 'kt-mpv-default-font' });
+      // (The fonts the user chose for a name, and the look-alikes, as copies under those names: a folder of their own per
+      // set of them, so one taken back is not there the next time.)
+      const own = await FS.otherCopies().catch(() => []); let last = '';
+      if (own.length) { const { hashBytes } = await import('../fontNet/sfnt'); const sub = `kt-mpv-fonts-${hashBytes(own.flatMap((x) => [new TextEncoder().encode(x.name), x.bytes.subarray(0, 4096)]))}`; for (const x of own) { let xs = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) xs += String.fromCharCode(...x.bytes.subarray(i, i + 0x8000)); const at = await d.writeTempBytes({ name: x.name, b64: btoa(xs), sub }); if (typeof at === 'string') last = at; } }
+      if (last) dirs.push(last.replace(/[\\/][^\\/]*$/, ''));
     }
   } catch { /* without the default font file: mpv's own then */ }
   return dirs.length ? { fontsDirs: dirs } : {};

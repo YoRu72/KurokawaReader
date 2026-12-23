@@ -107,3 +107,6 @@ export function applyChoices(r: FontReport, files: FontFile[], by: { choice: (as
 export function stillWanted(r: FontReport): string[] {
   const asked = r.asked ?? [...Object.keys(r.found), ...r.missing]; return asked.filter((n) => { const p = r.found[normName(n)]; const c = choiceFor(n); if (c?.use === 'leave') return false; return !p || !!p.like || (c?.use === 'font' && !p.chosen && normName(c.family!) !== normName(n)); });
 }
+/** Every name with another font drawn for it (chosen, or a look-alike), newest first: for a player outside the app, which
+ *  is handed the fonts before it reads the subtitle. */
+export const allOthers = (): string[] => [...listChoices().filter((c) => c.use === 'font' && normName(c.family!) !== normName(c.asked)), ...Object.values(read<Like>(LIKE)).filter((l) => l?.asked && l.family)].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map((x) => x.asked);
