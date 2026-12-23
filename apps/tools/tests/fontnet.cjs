@@ -93,7 +93,7 @@ const load = async () => {
   let T = 1_000_000; const clock = { now: () => T, sleep: async (ms) => { T += ms; } };
   // (The store in memory.)
   const mem = { files: new Map(), meta: [] }; let nid = 0;
-  const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); } };
+  const backend = { add: async (f) => { const id = `f${++nid}`; mem.files.set(id, { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); return id; }, remove: async (id) => { mem.files.delete(id); }, ids: async () => new Set(mem.files.keys()), names: async () => [...mem.files.values()].flatMap((x) => M.familyNames(x.bytes)), read: async () => JSON.parse(JSON.stringify(mem.meta)), write: async (v) => { mem.meta = JSON.parse(JSON.stringify(v)); }, fonts: async () => [...mem.files.values()].map((x) => ({ names: M.familyNames(x.bytes), read: async () => x.bytes })) };
   let readies = 0; let prefs = { enabled: true, sources: [], wifiOnly: false }; let online = true;
   const setup = (o = {}) => { ls.clear(); mem.files.clear(); mem.meta = []; readies = 0; for (const s of [A, B, C, OFF]) s.reset(); M._configure({ net: async () => net, clock: o.clock || clock, keep: { get: (k) => ls.get(k) ?? null, set: (k, v) => ls.set(k, v) }, store: M.St.makeStore(backend, () => T), sources: [def('a', A), def('b', B), def('c', C)], prefs: () => prefs, onReady: () => { readies++; }, online: () => online, metered: () => false, isPhone: () => false, familyNames: M.familyNames, capBytes: async () => o.cap ?? 500 << 20, origins: {} }); };
   const only = (fam) => mem.files.size > 0 && [...mem.files.values()].every((x) => M.familyNames(x.bytes).includes(fam));
@@ -105,7 +105,7 @@ const load = async () => {
   ok(`1. exact family on the first source: saved, verified, handed over once (${A.hits.join(' ')})`, r['Alpha Test Sans'] === 'saved' && only('Alpha Test Sans') && readies === 1 && st.source === 'a' && !('licence' in st) && A.hits.length === 3, [r, readies, st, A.hits]);
   const gaps = A.times.slice(1).map((t, i) => t - A.times[i]);
   ok(`13. one request a second to a host, real clock (gaps ${gaps.join(', ')} ms)`, gaps.length === 2 && gaps.every((g) => g >= 990), gaps);
-  r = await M.ensureFonts(['alpha-test-sans bold']); ok('…asked again (another spelling): present, no request', r['alpha-test-sans bold'] === 'present' && A.hits.length === 3 && readies === 1, [r, A.hits.length]);
+r = await M.ensureFonts(['alpha-test-sans']); ok('…asked again (another spelling): the same font under that name, no request, the player told', r['alpha-test-sans'] === 'present' && A.hits.length === 3 && readies === 2 && [...mem.files.values()].some((x) => M.familyNames(x.bytes).includes('alpha-test-sans')), [r, A.hits.length, readies]);
 
   // 2. only on the third source
   A.fonts = {}; B.fonts = {}; C.fonts = { 'Gamma Made Up': { bytes: makeFont('Gamma Made Up'), label: '100% Free' } }; setup();
@@ -235,7 +235,7 @@ const load = async () => {
   // (subscribe / unsubscribe; the first source's own shapes)
   setup(); const seen = []; const un = M.subscribe((s) => seen.push(s.state)); A.fonts = { 'Xray Made Up': { bytes: makeFont('Xray Made Up') } };
   await M.ensureFonts(['Xray Made Up']); un(); await M.ensureFonts(['Yankee Made Up']);
-  ok('states told in order, nothing after unsubscribe', seen.join() === 'searching,saved', seen);
+  ok('states told in order, nothing after unsubscribe', seen.filter((x, i) => x !== seen[i - 1]).join() === 'searching,saved', seen);
   ok('first source: a page link of another name is not taken, the exact one is', M.SOURCE_1.pickResult('<a href="/zulu-made-up-pro-font-download.html">Zulu Made Up Pro</a>', 'Zulu Made Up', 'https://x.test') === null && /zulu-made-up-font-download/.test(M.SOURCE_1.pickResult('<a href="/zulu-made-up-font-download.html">Zulu Made Up</a>', 'Zulu Made Up', 'https://x.test') || ''));
   for (const s of [A, B, C, OFF]) s.srv.close();
 

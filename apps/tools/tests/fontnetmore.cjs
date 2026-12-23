@@ -166,6 +166,8 @@ function makeZip(entries) {
     m119: ['Unifont Upper', () => [{ t: '<a href="/pub/unifont/unifont-18.0.02/font-builds/unifont-18.0.02.otf">a</a><a href="/pub/unifont/unifont-18.0.02/font-builds/unifont_upper-18.0.02.otf">b</a>' }, { font: 'Unifont Upper' }]],
     m120: ['Everson Mono', () => [{ zip: 'Everson Mono' }]],
   };
+  // (The makers' repositories: fixed tables, all of one shape — a family asked, its faces at once.)
+  const tables = M.Defs.SOURCES.filter((d) => d.table); for (const d of tables) FIX[d.id] = [d.sample, () => Array.from({ length: d.direct(d.sample).files.length }, () => ({ font: d.sample }))];
   const added = M.Defs.SOURCES.filter((d) => /^m\d+$/.test(d.id));
   ok(`${added.length} sources added (${M.Defs.SOURCES.length} in all), each with its own test here`, added.length >= 100 && added.every((d) => FIX[d.id]), added.filter((d) => !FIX[d.id]).map((d) => d.id));
   for (const d of added) {
@@ -195,6 +197,12 @@ function makeZip(entries) {
   const fixed = ['m14', 'm15', 'm33', 'm34', 'm35', 'm39', 'm40', 'm41', 'm42', 'm46', 'm47', 'm76', 'm78', 'm79', 'm80', 'm81', 'm82', 'm89', 'm90', 'm91', 'm92', 'm93', 'm94', 'm95', 'm96', 'm97', 'm98', 'm99', 'm100', 'm101', 'm102', 'm106', 'm113', 'm114', 'm118', 'm119', 'm120'];
   let quiet = []; for (const id of fixed) { answers = []; asked = []; await fx(D[id], 'Quux Made Up'); if (asked.length) quiet.push(id); }
   ok(`${fixed.length} sources of fixed names or prefixes: a made-up name asks none of them`, !quiet.length, quiet);
+  // ---- the makers' repositories: only the families they hold, every address on the one host at one commit, the weight asked
+  quiet = []; for (const d of tables) { answers = []; asked = []; await fx(d, 'Quux Made Up'); if (asked.length) quiet.push(d.id); }
+  ok(`${tables.length} repositories: a made-up name asks none of them`, tables.length === 50 && !quiet.length, quiet);
+  const odd = tables.flatMap((d) => d.direct(d.sample).files).filter((f) => !/^\/[\w.-]+\/[\w.-]+\/[0-9a-f]{40}\/[^?#]+\.(ttf|otf)$/.test(f)); ok('…every address a font file at a fixed commit', !odd.length, odd.slice(0, 4));
+  const plexes = tables.find((d) => d.direct('IBM Plex Sans')); const at = (n) => plexes.direct(n).files.map((f) => f.split('-').pop().replace(/\.\w+$/, '')).join();
+  ok('…a plain name: upright and bold with their slanted faces; a weight named: that one', at('IBM Plex Sans') === 'Regular,Bold,Italic,BoldItalic' && at('IBM Plex Sans SemiBold') === 'SemiBold,SemiBoldItalic', [at('IBM Plex Sans'), at('IBM Plex Sans SemiBold')]);
   // ---- every source's sample (the settings' test) asks it something — a test that asks nothing would say «answers»
   const mute = M.Defs.SOURCES.filter((d) => d.kind === 'index' && !d.direct?.(d.sample || '') && d.first(d.sample || '') === null).map((d) => d.id);
   ok('every source has a sample family that it is asked for', M.Defs.SOURCES.every((d) => d.sample) && !mute.length, { mute, none: M.Defs.SOURCES.filter((d) => !d.sample).map((d) => d.id) });

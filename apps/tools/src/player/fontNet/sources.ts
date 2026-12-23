@@ -3,7 +3,7 @@
 // per script last (index.ts asks it after every other whatever the order).
 import { chainSource, fileByPath, linkOn, linksOn, listSource, namedAs, pageSite, resultByName, resultBySlug, stemOf, wpJson, type Base, type CatalogueSourceDef, type Group, type IndexSourceDef, type PageSourceDef, type Script, type SourceDef } from './source';
 import { normFamily, weightOf } from './normalise';
-import { isMatch } from './match';
+import { bestMatch, isMatch, letterWeight } from './match';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -738,10 +738,480 @@ export const OTHER_SOURCES: SourceDef[] = [
   { kind: 'index', id: 'm120', label: 'evertype.com', origin: 'https://www.evertype.com', hosts: ['www.evertype.com'], ...oth(['other', 'latin']), sample: 'Everson Mono', first: () => null, step: () => null, direct: (f) => (normFamily(f) === 'eversonmono' ? { files: ['/emono/evermono.zip'] } : null) } satisfies IndexSourceDef,
 ];
 
+/* ---------- the makers' own repositories ---------- */
+// Open families straight from the repositories their makers (or their keepers) publish them in: fifty more sources, each
+// a fixed table — a family's names as its own files write them, where its faces are, their weights — read from the
+// repository's file list and the fonts' own name tables on 2026-12-23, at one commit, so an address never moves. A
+// source is asked only for a family it is known to hold (nothing is asked to find out), and then before the others
+// (index.ts plan). Open licences, or free by the maker's own.
+/** names (parted by «|»); the files' address, `*` in place of the style; the styles: what stands there, its weight, «i» for a slanted one («~» a space). */
+type Fam = [names: string, at: string, styles: string];
+/** A family's files for a name: the weight asked and its slanted face, else upright and bold with theirs. */
+export function facesFor(fam: Fam, name: string): string[] {
+  const all = fam[2].split(' ').map((x) => { const i = x.lastIndexOf(':'); return { mid: x.slice(0, i).replace(/~/g, ' '), w: parseInt(x.slice(i + 1), 10), it: x.endsWith('i') }; });
+  const near = (w: number, it: boolean): string | null => { const l = all.filter((x) => x.it === it).sort((a, b) => Math.abs(a.w - w) - Math.abs(b.w - w) || b.w - a.w); return l.length ? fam[1].replace('*', l[0].mid) : null; };
+  const w = weightOf(name) ?? letterWeight(name); const ws = w && w !== 400 ? [w] : [400, 700];
+  return [...new Set([...ws.map((x) => near(x, false)), ...ws.map((x) => near(x, true))].filter((x): x is string => x !== null))];
+}
+function repo(id: string, label: string, scripts: Script[], group: Group, sample: string, repos: [repo: string, commit: string, fams: Fam[]][]): IndexSourceDef {
+  const list = repos.flatMap(([r, c, fams]) => fams.map((f) => ({ root: `/${r}/${c}/`, f, names: f[0].split('|') })));
+  return {
+    kind: 'index', id, label, origin: 'https://raw.githubusercontent.com', hosts: ['raw.githubusercontent.com'], scripts, group, sample, table: true, steps: 1, first: () => null, step: () => null,
+    direct: (name) => { const hit = bestMatch(name, list, (x) => x.names); return hit ? { files: facesFor(hit.f, name).map((p) => hit.root + p.split('/').map(encodeURIComponent).join('/')) } : null; },
+  };
+}
+export const REPO_SOURCES: IndexSourceDef[] = [
+  repo('m121', 'github.com/thetruetruth/quran-data-kfgqpc', ['arabic'], 'arabic', 'KFGQPC BAZZI Uthmanic Script', [
+    ['thetruetruth/quran-data-kfgqpc', '281dbbe8eed1370daa5a023b6cd81655cbfd6473', [
+      ['KFGQPC BAZZI Uthmanic Script', 'bazzi/font/bazzi.7.ttf*', ':400'],
+      ['KFGQPC DOORI Uthmanic Script', 'doori/font/doori.9.ttf*', ':400'],
+      ['KFGQPC Hafs Smart', 'hafs-smart/font/hafssmart.8.ttf*', ':400'],
+      ['KFGQPC HAFS Uthmanic Script', 'hafs/font/hafs.18.ttf*', ':400'],
+      ['KFGQPC QALOON Uthmanic Script', 'qaloon/font/qaloon.10.ttf*', ':400'],
+      ['KFGQPC QUMBUL Uthmanic Script', 'qumbul/font/qumbul.7.ttf*', ':400'],
+      ['KFGQPC SHOUBA Uthmanic Script', 'shouba/font/shouba.8.ttf*', ':400'],
+      ['KFGQPC SOOSI Uthmanic Script', 'soosi/font/soosi.9.ttf*', ':400'],
+      ['KFGQPC WARSH Uthmanic Script', 'warsh/font/warsh.10.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m122', 'github.com/ACh-K/Cubic-11', ['cjk'], 'cjk', 'Cubic 11', [
+    ['ACh-K/Cubic-11', '4c566f7d6cc5c05ee360fe9cff56b5da1fcafd4d', [
+      ['Cubic 11|俐方體11號|俐方體11号|俐方体11号', 'fonts/ttf/Cubic_11.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m123', 'github.com/ButTaiwan/genseki-font', ['cjk'], 'cjk', 'GenSekiGothic2 JP', [
+    ['ButTaiwan/genseki-font', 'a262f8b764078353bbfa4f1124c46dd585594601', [
+      ['GenSekiGothic2 JP|源石ゴシック', 'otf/JP/GenSekiGothic2JP-*.otf', 'L:300 R:400 M:500 B:700 H:900'],
+      ['GenSekiGothic2 PJP|源石ゴシックP', 'otf/PJP/GenSekiGothic2PJP-*.otf', 'L:300 R:400 M:500 B:700 H:900'],
+      ['源石黑體丹|GenSekiGothic2 TC', 'otf/TC/GenSekiGothic2TC-*.otf', 'L:300 R:400 M:500 B:700 H:900'],
+      ['源石黑體月|GenSekiGothic2 TW', 'otf/TW/GenSekiGothic2TW-*.otf', 'L:300 R:400 M:500 B:700 H:900'],
+    ]],
+  ]),
+  repo('m124', 'github.com/ButTaiwan/gensen-font', ['cjk'], 'cjk', 'GenSenRounded2 JP', [
+    ['ButTaiwan/gensen-font', 'd347d3fffcb45e08857052433a0b432ed4f7ace8', [
+      ['GenSenRounded2 JP|源泉丸ゴシック', 'otf/JP/GenSenRounded2JP-*.otf', 'EL:250 L:300 R:400 M:500 B:700 H:900'],
+      ['GenSenRounded2 PJP|源泉丸ゴシックP', 'otf/PJP/GenSenRounded2PJP-*.otf', 'EL:250 L:300 R:400 M:500 B:700 H:900'],
+      ['源泉圓體丹|GenSenRounded2 TC', 'otf/TC/GenSenRounded2TC-*.otf', 'EL:250 L:300 R:400 M:500 B:700 H:900'],
+      ['源泉圓體月|GenSenRounded2 TW', 'otf/TW/GenSenRounded2TW-*.otf', 'EL:250 L:300 R:400 M:500 B:700 H:900'],
+    ]],
+  ]),
+  repo('m125', 'github.com/ButTaiwan/genwan-font', ['cjk'], 'cjk', 'GenWanMin2 JP', [
+    ['ButTaiwan/genwan-font', '25e718615173a3b51099ecc9a6bf4fa558c03fbc', [
+      ['GenWanMin2 JP|源雲明朝', 'otf/JP/GenWanMin2JP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600'],
+      ['GenWanMin2 PJP|源雲明朝P', 'otf/PJP/GenWanMin2PJP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600'],
+      ['源雲明體丹|GenWanMin2 TC', 'otf/TC/GenWanMin2TC-*.otf', 'EL:250 L:300 R:400 M:500 SB:600'],
+      ['源雲明體月|GenWanMin2 TW', 'otf/TW/GenWanMin2TW-*.otf', 'EL:250 L:300 R:400 M:500 SB:600'],
+    ]],
+  ]),
+  repo('m126', 'github.com/ButTaiwan/genyo-font', ['cjk'], 'cjk', 'GenKiMin2 JP', [
+    ['ButTaiwan/genyo-font', '880b7c9721b62ae813b737cdeca23fccba7d665b', [
+      ['GenKiMin2 JP|源起明朝', 'otf/JP/GenKiMin2JP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['GenYoMin2 JP|源様明朝', 'otf/JP/GenYoMin2JP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['GenKiMin2 PJP|源起明朝P', 'otf/PJP/GenKiMin2PJP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['GenYoMin2 PJP|源様明朝P', 'otf/PJP/GenYoMin2PJP-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['源起明體丹|GenKiMin2 TC', 'otf/TC/GenKiMin2TC-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['源樣明體丹|GenYoMin2 TC', 'otf/TC/GenYoMin2TC-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['源起明體月|GenKiMin2 TW', 'otf/TW/GenKiMin2TW-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+      ['源樣明體月|GenYoMin2 TW', 'otf/TW/GenYoMin2TW-*.otf', 'EL:250 L:300 R:400 M:500 SB:600 B:700 H:900'],
+    ]],
+  ]),
+  repo('m127', 'github.com/ButTaiwan/iansui', ['cjk'], 'cjk', '芫荽', [
+    ['ButTaiwan/iansui', '9d9a8e68bf1e138dd91e562eeff28d95bca33196', [
+      ['芫荽|Iansui', 'fonts/ttf/Iansui-Regular.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m128', 'github.com/chiron-fonts/chiron-hei-hk', ['cjk'], 'cjk', 'Chiron Hei HK', [
+    ['chiron-fonts/chiron-hei-hk', 'ddb5fd115d7c059fefd53927f0c67f16945f30dd', [
+      ['Chiron Hei HK|Chiron Hei HK N', 'STATIC_TTF/ChironHeiHK-*.ttf', 'EL:250 EL-It:250i L:300 L-It:300i N:350 N-It:350i R:400 R-It:400i M:500 M-It:500i SB:600 SB-It:600i B:700 B-It:700i H:900 H-It:900i'],
+      ['Chiron Hei HK|Chiron Hei HK Text N', 'STATIC_TTF/ChironHeiHK-Text-*.ttf', 'EL:250 EL-It:250i L:300 L-It:300i N:350 N-It:350i R:400 R-It:400i M:500 M-It:500i SB:600 SB-It:600i B:700 B-It:700i H:900 H-It:900i'],
+    ]],
+  ]),
+  repo('m129', 'github.com/chiron-fonts/chiron-sung-hk', ['cjk'], 'cjk', 'Chiron Sung HK', [
+    ['chiron-fonts/chiron-sung-hk', 'd86c3c7fbf41c8c7173f68443203954dd3299ec0', [
+      ['Chiron Sung HK|Chiron Sung HK N', 'STATIC_TTF/ChironSungHK-*.ttf', 'EL:250 EL-It:250i L:300 L-It:300i N:350 N-It:350i R:400 R-It:400i M:500 M-It:500i SB:600 SB-It:600i B:700 B-It:700i H:900 H-It:900i'],
+      ['Chiron Sung HK|Chiron Sung HK Text N', 'STATIC_TTF/ChironSungHK-Text-*.ttf', 'EL:250 EL-It:250i L:300 L-It:300i N:350 N-It:350i R:400 R-It:400i M:500 M-It:500i SB:600 SB-It:600i B:700 B-It:700i H:900 H-It:900i'],
+    ]],
+  ]),
+  repo('m130', 'github.com/coz-m/MPLUS_FONTS', ['cjk', 'latin'], 'cjk', 'M+ 1c', [
+    ['coz-m/MPLUS_FONTS', 'cd9c28769d9d017126445283df02c2d427d9f63d', [
+      ['M+ 1c', 'supplements/mplus-TESTFLIGHT-063a/mplus-1c-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700 heavy:800 black:900'],
+      ['M+ 1m', 'supplements/mplus-TESTFLIGHT-063a/mplus-1m-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700'],
+      ['M+ 1mn', 'supplements/mplus-TESTFLIGHT-063a/mplus-1mn-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700'],
+      ['M+ 1p', 'supplements/mplus-TESTFLIGHT-063a/mplus-1p-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700 heavy:800 black:900'],
+      ['M+ 2c', 'supplements/mplus-TESTFLIGHT-063a/mplus-2c-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700 heavy:800 black:900'],
+      ['M+ 2m', 'supplements/mplus-TESTFLIGHT-063a/mplus-2m-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700'],
+      ['M+ 2p', 'supplements/mplus-TESTFLIGHT-063a/mplus-2p-*.ttf', 'thin:100 light:300 regular:400 medium:500 bold:700 heavy:800 black:900'],
+    ]],
+  ]),
+  repo('m131', 'github.com/edihbrandon/RictyDiminished', ['cjk', 'latin'], 'cjk', 'Ricty Diminished', [
+    ['edihbrandon/RictyDiminished', '55dd719ac9a57db3c0022866b783a092d0514037', [
+      ['Ricty Diminished', 'RictyDiminished-*.ttf', 'Regular:400 Oblique:400i Bold:700 BoldOblique:700i'],
+      ['Ricty Diminished Discord', 'RictyDiminishedDiscord-*.ttf', 'Regular:400 Oblique:400i Bold:700 BoldOblique:700i'],
+    ]],
+  ]),
+  repo('m132', 'github.com/fontworks-fonts', ['cjk'], 'cjk', 'DotGothic16', [
+    ['fontworks-fonts/DotGothic16', '14517183ab2f75e8bccafc5a0bff6685d268c687', [
+      ['DotGothic16|ドットゴシック16', 'fonts/ttf/DotGothic16-Regular.ttf*', ':400'],
+    ]],
+    ['fontworks-fonts/Klee', '8b0532731b63ad8a445ca341d8d7d941079b83ab', [
+      ['Klee One|クレー One', 'fonts/ttf/KleeOne-*.ttf', 'Regular:400 SemiBold:600'],
+    ]],
+    ['fontworks-fonts/Rampart', 'ba27f91040709583f83e331680776fbea97d560d', [
+      ['Rampart One|ランパート One', 'fonts/ttf/RampartOne-Regular.ttf*', ':400'],
+    ]],
+    ['fontworks-fonts/Reggae', 'fe9be09d02ad8ba5e71d5ce24efc5249fe77dcfc', [
+      ['Reggae One|レゲエ One', 'fonts/ttf/ReggaeOne-Regular.ttf*', ':400'],
+    ]],
+    ['fontworks-fonts/RocknRoll', '29a2aa8bb7ab10702dee769ee681a9baeeb52ec1', [
+      ['RocknRoll One|ロックンロール One', 'fonts/ttf/RocknRollOne-Regular.ttf*', ':400'],
+    ]],
+    ['fontworks-fonts/Stick', '069a1101e3fd51e60205710157f8b6a996ffea61', [
+      ['Stick|ステッキ', 'fonts/ttf/Stick-Regular.ttf*', ':400'],
+    ]],
+    ['fontworks-fonts/Train', '128b231581676addfe7dacc1a25834dc837c9483', [
+      ['Train One|トレイン One', 'fonts/ttf/TrainOne-Regular.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m133', 'github.com/justfont/open-huninn-font', ['cjk'], 'cjk', 'jf open 粉圓 1.1', [
+    ['justfont/open-huninn-font', 'f240f9071a78298f379bc087cae2010df11cf477', [
+      ['jf open 粉圓 1.1|jf-openhuninn-1.1', 'font/jf-openhuninn-1.1.ttf*', ':400'],
+      ['jf open 粉圓 2.0|jf-openhuninn-2.0', 'font/jf-openhuninn-2.0.ttf*', ':400'],
+      ['jf open 粉圓 2.1|jf-openhuninn-2.1', 'font/jf-openhuninn-2.1.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m134', 'github.com/lxgw', ['cjk', 'latin'], 'cjk', '霞鶩漫黑', [
+    ['lxgw/LxgwMarkerGothic', 'bce22445e60e3e41971c999825dc86f9d1a9ecdf', [
+      ['霞鶩漫黑|LXGW Marker Gothic|霞鹜漫黑', 'fonts/gf/LXGWMarkerGothic-Regular.ttf*', ':400'],
+    ]],
+    ['lxgw/LxgwBright', '749c83a9982cde1ab96229d47f86e70f659b848d', [
+      ['LXGW Bright', 'LXGWBright/LXGWBright-*.ttf', 'Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i'],
+    ]],
+    ['lxgw/LxgwWenkaiGB', 'cdc2da2587f4ae2a82dd321f4cb9072574021b32', [
+      ['LXGW WenKai GB|霞鹜文楷 GB', 'fonts/TTF/LXGWWenKaiGB-*.ttf', 'Light:300 Regular:400 Medium:500'],
+      ['LXGW WenKai Mono GB|霞鹜文楷等宽 GB', 'fonts/TTF/LXGWWenKaiMonoGB-*.ttf', 'Light:300 Regular:400 Medium:500'],
+    ]],
+  ]),
+  repo('m135', 'github.com/max32002', ['cjk'], 'cjk', '內海字體JP', [
+    ['max32002/naikaifont', '7baa43a6adad4a82eab6fd27c9612b316f69d7c9', [
+      ['內海字體JP|瀬戸のぞみ|NaikaiFont-JP|内海フォントJP--Bold|内海フォントJP--ExtraLight', 'jp/NaikaiFont-*.ttf', 'ExtraLight:200 Light:300 Regular:400 SemiBold:600 Bold:700'],
+      ['內海字體|瀬戸のぞみ|NaikaiFont|内海フォント-ExtraLight|内海フォント-Light', 'tw/NaikaiFont-*.ttf', 'ExtraLight:200 Light:300 Regular:400'],
+      ['NaikaiFont', 'tw/NaikaiFont-Regular-Lite.ttf*', ':400'],
+    ]],
+    ['max32002/bakudaifont', 'f1eb195cfd665d95311f2fd720068ef5b1cf6115', [
+      ['莫大毛筆|Bakudai|莫大毛筆フォント|莫大毛筆-Bold|莫大毛筆フォント-Bold', 'tw/Bakudai-*.ttf', 'ExtraLight:200 Light:300 Regular:400 Medium:500 Bold:700'],
+    ]],
+    ['max32002/masafont', '8fa528cc22be3294af172634fc6ef70288d5f776', [
+      ['正風毛筆|MasaFont|正風毛筆-Bold|正風毛筆フォント-Bold|正風毛筆-ExtraLight', 'tw/MasaFont-*.ttf', 'ExtraLight:200 Light:300 Regular:400 Medium:500 Bold:700'],
+    ]],
+    ['max32002/YuPearl', '198ff2ef0d66db4b8903afb24b489c179f989a40', [
+      ['俊羽圓體|YuPearl|YuPearl-ExtraLight|俊羽圓體ExtraLight|YuPearl-Light', 'tw/YuPearl-*.ttf', 'ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600'],
+    ]],
+  ]),
+  repo('m136', 'github.com/itouhiro/PixelMplus', ['cjk'], 'cjk', 'PixelMplus10', [
+    ['itouhiro/PixelMplus', 'd89b95f04eeb95bf98bb09cb9234a2f99d186df5', [
+      ['PixelMplus10', 'PixelMplus10-*.ttf', 'Regular:400 Bold:700'],
+      ['PixelMplus12', 'PixelMplus12-*.ttf', 'Regular:400 Bold:700'],
+    ]],
+  ]),
+  repo('m137', 'github.com/stgiga/UnifontEX', ['cjk', 'latin', 'other'], 'cjk', 'UnifontExMono', [
+    ['stgiga/UnifontEX', 'c926e9a579f5a908149eec1d7b728d1a306d36a9', [
+      ['UnifontExMono', 'UnifontExMono.ttf*', ':500'],
+    ]],
+  ]),
+  repo('m138', 'github.com/orioncactus/pretendard', ['cjk', 'latin'], 'cjk', 'Pretendard GOV', [
+    ['orioncactus/pretendard', '7aeb0698819be2b4097dae8ec8fe6a795e5cf3ae', [
+      ['Pretendard GOV', 'packages/pretendard-gov/dist/public/static/alternative/PretendardGOV-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Pretendard JP', 'packages/pretendard-jp/dist/public/static/alternative/PretendardJP-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Pretendard Std', 'packages/pretendard-std/dist/public/static/alternative/PretendardStd-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Pretendard', 'packages/pretendard/dist/public/static/alternative/Pretendard-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+    ]],
+  ]),
+  repo('m139', 'github.com/sun-typeface/SUIT', ['cjk', 'latin'], 'cjk', 'SUIT', [
+    ['sun-typeface/SUIT', '55118d981336d8fce005eb62888c12c0568ef7b0', [
+      ['SUIT', 'fonts/static/ttf/SUIT-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Heavy:900'],
+    ]],
+  ]),
+  repo('m140', 'github.com/spoqa/spoqa-han-sans', ['cjk'], 'cjk', 'SpoqaHanSans', [
+    ['spoqa/spoqa-han-sans', '6473330babd9f8e486114f1d9a7e7166e2028c51', [
+      ['SpoqaHanSans|SpoqaHanSans-Bold|SpoqaHanSans-Light|SpoqaHanSans-Regular|SpoqaHanSans-Thin', 'Original/SpoqaHanSans/SpoqaHanSans*.ttf', 'Thin:250 Light:300 Regular:400 Bold:700'],
+      ['Spoqa Han Sans Neo', 'Original/SpoqaHanSansNeo/SpoqaHanSansNeo-*tf', 'Thin.t:100 Thin.o:250 Light.t:300 Regular.t:400 Medium.t:500 Bold.t:700'],
+      ['SpoqaHanSansJP|SpoqaHanSansJP-Bold|SpoqaHanSansJP-Light|SpoqaHanSansJP-Regular|SpoqaHanSansJP-Thin', 'Original/SpoqaHanSans_JP/SpoqaHanSansJP*.ttf', 'Thin:250 Light:300 Regular:400 Bold:700'],
+    ]],
+  ]),
+  repo('m141', 'github.com/innks/NanumSquareRound', ['cjk'], 'cjk', 'NanumSquareRound', [
+    ['innks/NanumSquareRound', '1c6bf0ee5e0e17e2552311aac31ba157dcb805e8', [
+      ['NanumSquareRound|나눔스퀘어라운드', 'NanumSquareRound*.ttf', 'L:300 R:400 B:700 EB:800'],
+    ]],
+  ]),
+  repo('m142', 'github.com/naver/d2codingfont', ['cjk', 'latin'], 'cjk', 'D2Coding', [
+    ['naver/d2codingfont', '48d294137e3b65158deef2f5846d2e335e43f92f', [
+      ['D2Coding', 'fonts/ttf/D2Coding-*.ttf', 'Regular:400 Bold:700'],
+      ['D2Coding ligature', 'fonts/ttf/D2Codingligature-*.ttf', 'Regular:400 Bold:700'],
+    ]],
+  ]),
+  repo('m143', 'github.com/wanteddev/wanted-sans', ['cjk', 'latin'], 'cjk', 'Wanted Sans Std', [
+    ['wanteddev/wanted-sans', '02c9b822349c188ada95f9e2d90c2ed18f853235', [
+      ['Wanted Sans Std', 'packages/wanted-sans-std/fonts/ttf/WantedSansStd-*.ttf', 'Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Wanted Sans', 'packages/wanted-sans/fonts/ttf/WantedSans-*.ttf', 'Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+    ]],
+  ]),
+  repo('m144', 'github.com/quiple/galmuri', ['cjk'], 'cjk', 'Galmuri11', [
+    ['quiple/galmuri', '71e1cacf1437a11220307120e63e30bc275312d4', [
+      ['Galmuri11|Galmuri11 Condensed', 'dist/Galmuri11*.ttf', ':400 -Bold:700'],
+      ['Galmuri14', 'dist/Galmuri14.ttf*', ':400'],
+      ['Galmuri7', 'dist/Galmuri7.ttf*', ':400'],
+      ['Galmuri9', 'dist/Galmuri9.ttf*', ':400'],
+      ['GalmuriMono11', 'dist/GalmuriMono11.ttf*', ':400'],
+      ['GalmuriMono7', 'dist/GalmuriMono7.ttf*', ':400'],
+      ['GalmuriMono9', 'dist/GalmuriMono9.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m145', 'github.com/fonts-archive', ['cjk'], 'cjk', 'Gmarket Sans TTF', [
+    ['fonts-archive/GmarketSans', '6e540c26aa0aef8a3316eff984d614647cd7340f', [
+      ['Gmarket Sans TTF|G마켓 산스 TTF', 'GmarketSans*.ttf', 'Light:300 Medium:500 Bold:700'],
+    ]],
+    ['fonts-archive/BMJUA', '416565d4c043f60343eb5625a2f58c458bee4da3', [
+      ['BM JUA_TTF|배달의민족 주아|BM JUA', 'BMJUA.ttf*', ':400'],
+    ]],
+    ['fonts-archive/Cafe24Ssurround', 'e64965ea346934cd6b3f19510703cd429e8e6dc3', [
+      ['Cafe24 Ssurround|카페24 써라운드', 'Cafe24Ssurround.ttf*', ':700'],
+    ]],
+    ['fonts-archive/NanumSquareNeo', '44ddf60f0bd60dcf81fa74d10b99dafa1de988d0', [
+      ['NanumSquare Neo|나눔스퀘어 네오', 'NanumSquareNeo*.ttf', 'L:350 :400 B:700 EB:800 BL:900'],
+    ]],
+    ['fonts-archive/Paperlogy', 'd73efc3cd471a7faf198f39b1783b14da13dd7c4', [
+      ['Paperlogy|페이퍼로지|Paperlogy 1|페이퍼로지 1|Paperlogy 2', 'Paperlogy-*.ttf', '1Thin:250 3Light:300 4Regular:400 5Medium:500 6SemiBold:600 7Bold:700 8ExtraBold:800 9Black:900'],
+    ]],
+  ]),
+  repo('m146', 'github.com/IBM/plex', ['latin', 'arabic', 'cjk', 'hebrew', 'thai', 'cyrillic', 'greek'], 'open', 'IBM Plex Math', [
+    ['IBM/plex', '73100777cf169aeaf7a71a2648dbc936d1defbaf', [
+      ['IBM Plex Math', 'packages/plex-math/fonts/complete/ttf/IBMPlexMath-Regular.ttf*', ':400'],
+      ['IBM Plex Mono|IBM Plex Mono SmBld', 'packages/plex-mono/fonts/complete/ttf/IBMPlexMono-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Text:450 TextItalic:450i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i'],
+      ['IBM Plex Sans Arabic|IBM Plex Sans Arabic SmBld', 'packages/plex-sans-arabic/fonts/complete/ttf/IBMPlexSansArabic-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans Condensed|IBM Plex Sans Cond|IBM Plex Sans Cond SmBld', 'packages/plex-sans-condensed/fonts/complete/ttf/IBMPlexSansCondensed-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Text:450 TextItalic:450i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i'],
+      ['IBM Plex Sans Devanagari|IBM Plex Sans Devanagari SmBld', 'packages/plex-sans-devanagari/fonts/complete/ttf/IBMPlexSansDevanagari-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans Hebrew|IBM Plex Sans Hebrew SmBld', 'packages/plex-sans-hebrew/fonts/complete/ttf/IBMPlexSansHebrew-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans JP|IBM Plex Sans JP SmBld', 'packages/plex-sans-jp/fonts/complete/ttf/hinted/IBMPlexSansJP-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans KR|IBM Plex Sans KR SmBld', 'packages/plex-sans-kr/fonts/complete/ttf/hinted/IBMPlexSansKR-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans SC|IBM Plex Sans SC SmBld', 'packages/plex-sans-sc/fonts/complete/ttf/hinted/IBMPlexSansSC-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans TC|IBM Plex Sans TC SmBld', 'packages/plex-sans-tc/fonts/complete/ttf/hinted/IBMPlexSansTC-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans Thai Looped|IBM Plex Sans Thai Looped SmBld', 'packages/plex-sans-thai-looped/fonts/complete/ttf/IBMPlexSansThaiLooped-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans Thai|IBM Plex Sans Thai SmBld', 'packages/plex-sans-thai/fonts/complete/ttf/IBMPlexSansThai-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Text:450 Medium:500 SemiBold:600 Bold:700'],
+      ['IBM Plex Sans|IBM Plex Sans SmBld', 'packages/plex-sans/fonts/complete/ttf/IBMPlexSans-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Text:450 TextItalic:450i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i'],
+      ['IBM Plex Serif|IBM Plex Serif SmBld', 'packages/plex-serif/fonts/complete/ttf/IBMPlexSerif-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Text:450 TextItalic:450i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m147', 'github.com/source-foundry/Hack', ['latin', 'cyrillic', 'greek'], 'latin', 'Hack', [
+    ['source-foundry/Hack', 'a737c121cabb337fdfe655d8c7304729f351e30f', [
+      ['Hack', 'build/ttf/Hack-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m148', 'github.com/vercel/geist-font', ['latin', 'cyrillic'], 'latin', 'Geist', [
+    ['vercel/geist-font', 'd07fbc10040381664adb11ca590ba9402ee1914c', [
+      ['Geist', 'fonts/Geist/ttf/Geist-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Geist Mono', 'fonts/GeistMono/ttf/GeistMono-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Geist Pixel|Geist Pixel Circle|Geist Pixel Grid|Geist Pixel Line|Geist Pixel Square', 'fonts/GeistPixel/ttf/GeistPixel-Grid.ttf*', ':400'],
+      ['Geist Serif|Geist Serif Heart|Geist Serif Square|Geist Serif Triangle', 'fonts/GeistSerif/ttf/GeistSerif-Heart.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m149', 'github.com/github/hubot-sans', ['latin'], 'latin', 'Hubot Sans', [
+    ['github/hubot-sans', 'd4b2f67cd7686f5907296d3f027112bbc4f69f42', [
+      ['Hubot Sans', 'fonts/ttf/HubotSans-*.ttf', 'ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Hubot Sans Condensed', 'fonts/ttf/HubotSansCondensed-*.ttf', 'ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Hubot Sans Expanded', 'fonts/ttf/HubotSansExpanded-*.ttf', 'ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+    ]],
+  ]),
+  repo('m150', 'github.com/MacPaw/Fixel', ['latin', 'cyrillic'], 'latin', 'Fixel Display', [
+    ['MacPaw/Fixel', '514fd02ea7d70668ed3dd09fb2674ba6f70d61ee', [
+      ['Fixel Display', 'fonts/ttf/FixelDisplay-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+      ['Fixel', 'fonts/ttf/FixelText-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800 Black:900'],
+    ]],
+  ]),
+  repo('m151', 'github.com/indestructible-type', ['latin', 'cyrillic'], 'latin', 'Jost*', [
+    ['indestructible-type/Jost', '35f141c970538f1ed0f235789c19156b3ce2a762', [
+      ['Jost*|Jost* Semi', 'fonts/ttf/Jost-*.ttf', '100-Hairline:100 100-HairlineItalic:100i 200-Thin:200 200-ThinItalic:200i 300-Light:300 300-LightItalic:300i 400-Book:400 400-BookItalic:400i 500-Medium:500 500-MediumItalic:500i 600-Semi:600 600-SemiItalic:600i 700-Bold:700 700-BoldItalic:700i 800-Heavy:800 800-HeavyItalic:800i 900-Black:900 900-BlackItalic:900i'],
+    ]],
+    ['indestructible-type/Besley', '99d5b97fcb863c4a667571ac8f86f745c345d3ab', [
+      ['Besley|Besley Condensed|Besley Narrow', 'fonts/ttf/Besley-*.ttf', 'Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+    ]],
+    ['indestructible-type/Bodoni', '30ce6cdc354ef179a3b72ba0f0e71826e599348c', [
+      ['Bodoni Moda', 'fonts/ttf/BodoniModa-*.ttf', 'Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 Black:900 BlackItalic:900i'],
+    ]],
+  ]),
+  repo('m152', 'github.com/antijingoist/opendyslexic', ['latin'], 'latin', 'OpenDyslexic', [
+    ['antijingoist/opendyslexic', '1824da5c0e41dc3e13ffc7f3a636dcaf695d61b7', [
+      ['OpenDyslexic', 'compiled/*ic.otf', 'OpenDyslexic-Ital:400 opendyslex:800 OpenDyslexic-BoldItal:800i'],
+    ]],
+  ]),
+  repo('m153', 'github.com/cormullion/juliamono', ['latin', 'greek', 'cyrillic'], 'latin', 'JuliaMono', [
+    ['cormullion/juliamono', '5c85612615eb521dde5976b032ac259dd976387c', [
+      ['JuliaMono', 'JuliaMono-*.ttf', 'Light:300 LightItalic:300i Regular:400 RegularItalic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+    ]],
+  ]),
+  repo('m154', 'github.com/evilmartians/mono', ['latin', 'cyrillic'], 'latin', 'Martian Mono', [
+    ['evilmartians/mono', '8babba8a76cabf54543dca3a994d7af85e425f98', [
+      ['Martian Mono', 'fonts/ttf/MartianMono-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800'],
+      ['Martian Mono Condensed', 'fonts/ttf/MartianMonoCondensed-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800'],
+      ['Martian Mono SemiCondensed', 'fonts/ttf/MartianMonoSemiCondensed-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800'],
+      ['Martian Mono SemiExpanded', 'fonts/ttf/MartianMonoSemiExpanded-*.ttf', 'Thin:100 ExtraLight:200 Light:300 Regular:400 Medium:500 SemiBold:600 Bold:700 ExtraBold:800'],
+    ]],
+  ]),
+  repo('m155', 'github.com/iaolo/iA-Fonts', ['latin'], 'latin', 'iA Writer Duo S', [
+    ['iaolo/iA-Fonts', 'c6588670c71e9ac628acc27b72cde4bf12726b7f', [
+      ['iA Writer Duo S', 'iA Writer Duo/Static/iAWriterDuoS-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+      ['iA Writer Mono S', 'iA Writer Mono/Static/iAWriterMonoS-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+      ['iA Writer Quattro S', 'iA Writer Quattro/Static/iAWriterQuattroS-*.ttf', 'Bold:400 Italic:400i'],
+    ]],
+  ]),
+  repo('m156', 'github.com/madmalik/mononoki', ['latin', 'cyrillic'], 'latin', 'mononoki', [
+    ['madmalik/mononoki', '4f329e225dde5e22287c86851ea519047548d17c', [
+      ['mononoki', 'export/mononoki-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m157', 'github.com/blobject/agave', ['latin'], 'latin', 'Agave', [
+    ['blobject/agave', '8c34d424dfeab4aaa39d89204587214d576589a6', [
+      ['Agave', 'dist/Agave-*.ttf', 'Regular:400 Bold:700'],
+    ]],
+  ]),
+  repo('m158', 'github.com/crozynski/comicneue', ['latin'], 'latin', 'Comic Neue Angular', [
+    ['crozynski/comicneue', 'ef5be72411141d01f0b865df8edb47e552c11c3c', [
+      ['Comic Neue Angular', 'Fonts/TTF/ComicNeue-Angular/ComicNeueAngular-*.ttf', 'Light:300 Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+      ['Comic Neue', 'Fonts/TTF/ComicNeue/ComicNeue-*.ttf', 'Light:300 LightItalic:300i Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m159', 'github.com/dtinth/comic-mono-font', ['latin'], 'latin', 'Comic Mono', [
+    ['dtinth/comic-mono-font', '13eb162648d01d61ece424088dbf750ec80a1a62', [
+      ['Comic Mono', 'ComicMono.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m160', 'github.com/0xType/0xProto', ['latin'], 'latin', '0xProto', [
+    ['0xType/0xProto', '5e8498b4b4a456cfe523a0567b0c084df5e084ba', [
+      ['0xProto', 'fonts/0xProto-*.ttf', 'Regular:400 Italic:400i Bold:700'],
+    ]],
+  ]),
+  repo('m161', 'github.com/canonical/Ubuntu-fonts', ['latin', 'cyrillic', 'greek'], 'latin', 'Ubuntu Sans', [
+    ['canonical/Ubuntu-fonts', '9554af00fb9d438a12c916df8451c10dcedc9b7e', [
+      ['Ubuntu Sans', 'fonts/ttf/UbuntuSans-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i'],
+      ['Ubuntu Sans Condensed', 'fonts/ttf/UbuntuSansCondensed-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i'],
+    ]],
+  ]),
+  repo('m162', 'github.com/senotrusov/dejavu-fonts-ttf', ['latin', 'cyrillic', 'greek', 'other'], 'open', 'DejaVu Math TeX Gyre', [
+    ['senotrusov/dejavu-fonts-ttf', '7e18c6655a82ecf7333a888aad881965993decf9', [
+      ['DejaVu Math TeX Gyre', 'ttf/DejaVuMathTeXGyre.ttf*', ':400'],
+      ['DejaVu Sans|DejaVu Sans Condensed', 'ttf/DejaVuSans*.ttf', '-ExtraLight:200 :400 -Oblique:400i -Bold:700 -BoldOblique:700i'],
+      ['DejaVu Sans Mono', 'ttf/DejaVuSansMono*.ttf', ':400 -Oblique:400i -Bold:700 -BoldOblique:700i'],
+      ['DejaVu Serif|DejaVu Serif Condensed', 'ttf/DejaVuSerif*.ttf', ':400 -Italic:400i -Bold:700 -BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m163', 'github.com/lettersoup/Sofia-Sans', ['latin', 'cyrillic', 'greek'], 'latin', 'Sofia Sans Condensed', [
+    ['lettersoup/Sofia-Sans', '9a1f0ba30f0139b011f9e69c9c462728fa5ef725', [
+      ['Sofia Sans Condensed', 'fonts/ttf/Condensed/SofiaSansCondensed-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Sofia Sans Extra Condensed', 'fonts/ttf/Extra-Condensed/SofiaSansExtraCondensed-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Sofia Sans', 'fonts/ttf/Normal/SofiaSans-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+      ['Sofia Sans Semi Condensed', 'fonts/ttf/Semi-Condensed/SofiaSansSemiCondensed-*.ttf', 'Thin:100 ThinItalic:100i ExtraLight:200 ExtraLightItalic:200i Light:300 LightItalic:300i Regular:400 Italic:400i Medium:500 MediumItalic:500i SemiBold:600 SemiBoldItalic:600i Bold:700 BoldItalic:700i ExtraBold:800 ExtraBoldItalic:800i Black:900 BlackItalic:900i'],
+    ]],
+  ]),
+  repo('m164', 'github.com/RedHatOfficial/RedHatFont', ['latin'], 'latin', 'Red Hat Mono', [
+    ['RedHatOfficial/RedHatFont', '6bb1048a6402b0076ea04f42951ec66263cd1437', [
+      ['Red Hat Mono', 'fonts/Mono/RedHatMono/ttf/RedHatMono-*.ttf', 'Light:300 Italic:400 Medium:565 SemiBold:632 Bold:700 BoldItalic:700i'],
+      ['Red Hat Display', 'fonts/Proportional/RedHatDisplay/ttf/RedHatDisplay-*.ttf', 'Light:300 Italic:400 Medium:596 SemiBold:707 Bold:799 BoldItalic:799i ExtraBold:849 Black:900'],
+      ['Red Hat', 'fonts/Proportional/RedHatText/ttf/RedHatText-*.ttf', 'Light:300 Italic:400 Medium:565 SemiBold:632 Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m165', 'github.com/kreativekorp/open-relay', ['latin', 'other'], 'other', 'Alco Sans', [
+    ['kreativekorp/open-relay', '00c15678584f68077a6cccfa382158ccbe365e9c', [
+      ['Alco Sans', 'AlcoSans/AlcoSans.ttf*', ':400'],
+      ['Constructium', 'Constructium/Constructium.ttf*', ':400'],
+      ['Fairfax', 'Fairfax/Fairfax*.ttf', ':500 Italic:500i Bold:700'],
+      ['Fairfax Hax', 'Fairfax/FairfaxHax*.ttf', ':500 Italic:500i Bold:700'],
+      ['Fairfax Pona', 'Fairfax/FairfaxPona.ttf*', ':500'],
+      ['Fairfax Pula', 'Fairfax/FairfaxPula.ttf*', ':500'],
+      ['Fairfax SM', 'Fairfax/FairfaxSM*.ttf', ':500 Italic:500i Bold:700'],
+      ['Fairfax Serif', 'Fairfax/FairfaxSerif.ttf*', ':500'],
+      ['Fairfax Serif Hax', 'Fairfax/FairfaxSerifHax.ttf*', ':500'],
+      ['Fairfax Serif SM', 'Fairfax/FairfaxSerifSM.ttf*', ':500'],
+      ['Fairfax HD', 'FairfaxHD/FairfaxHD.ttf*', ':500'],
+      ['Fairfax Hax HD', 'FairfaxHD/FairfaxHaxHD.ttf*', ':500'],
+      ['Fairfax Pona HD', 'FairfaxHD/FairfaxPonaHD.ttf*', ':500'],
+      ['Fairfax Pula HD', 'FairfaxHD/FairfaxPulaHD.ttf*', ':500'],
+      ['Fairfax SM HD', 'FairfaxHD/FairfaxSMHD.ttf*', ':500'],
+      ['Kreative Square', 'KreativeSquare/KreativeSquare.ttf*', ':500'],
+      ['Kreative Square SM', 'KreativeSquare/KreativeSquareSM.ttf*', ':500'],
+    ]],
+  ]),
+  repo('m166', 'github.com/ctrlcctrlv/TT2020', ['latin', 'cyrillic'], 'latin', 'TT2020Base', [
+    ['ctrlcctrlv/TT2020', '0cf038022b1d541381744a8969a58d55110a0a23', [
+      ['TT2020Base', 'dist/TT2020Base-*.ttf', 'Regular:400 Italic:400i'],
+      ['TT2020 Style B', 'dist/TT2020StyleB-*.ttf', 'Regular:400 Italic:400i'],
+      ['TT2020 Style D', 'dist/TT2020StyleD-*.ttf', 'Regular:400 Italic:400i'],
+      ['TT2020 Style E', 'dist/TT2020StyleE-*.ttf', 'Regular:400 Italic:400i'],
+      ['TT2020 Style F (ASCII)', 'dist/TT2020StyleF-Regular-ASCII.ttf*', ':400'],
+      ['TT2020 Style G (ASCII)', 'dist/TT2020StyleG-Regular-ASCII.ttf*', ':400'],
+    ]],
+  ]),
+  repo('m167', 'github.com/IdreesInc/Monocraft', ['latin', 'cyrillic'], 'latin', 'Monocraft', [
+    ['IdreesInc/Monocraft', 'e498bf70aeb25b4bdcff1e44d878fb2cb4f7c2a9', [
+      ['Monocraft', 'dist/Monocraft-ttf/*.ttf', 'Monocraft:400 weights/Monocraft-Italic:400i weights/Monocraft-Bold:700 weights/Monocraft-Bold-Italic:700i'],
+    ]],
+  ]),
+  repo('m168', 'github.com/skosch/Crimson', ['latin'], 'latin', 'Crimson', [
+    ['skosch/Crimson', '685b5a2478a7213a806e9bbf1e36f6a9e7f5c7ef', [
+      ['Crimson', 'Desktop Fonts/TTF/Crimson-*.ttf', 'Roman:400 Italic:400i Semibold:600 SemiboldItalic:600i Bold:700 BoldItalic:700i'],
+    ]],
+  ]),
+  repo('m169', 'github.com/edwardtufte/et-book', ['latin'], 'latin', 'ETBembo', [
+    ['edwardtufte/et-book', '24d3a3bbfc880095d3df2b9e9d60d05819138e89', [
+      ['ETBembo', 'source/4-ttf/et-book-*e-figures.ttf', 'roman-lin:400 display-italic-old-styl:400i semi-bold-old-styl:600 bold-lin:700'],
+    ]],
+  ]),
+  repo('m170', 'github.com/powerline/fonts', ['latin'], 'latin', 'IBM 3270', [
+    ['powerline/fonts', 'a029626780dd4af32f15a3e708a5b00528c22f1d', [
+      ['IBM 3270', '3270/3270-Regular.ttf*', ':400'],
+      ['IBM 3270 Condensed', '3270/3270Condensed-Regular.ttf*', ':400'],
+      ['IBM 3270 Semi-Condensed', '3270/3270SemiCondensed-Regular.ttf*', ':400'],
+      ['Anonymous Pro for Powerline|Anonymice Powerline', 'AnonymousPro/Anonymice Powerline*.ttf', ':400 ~Italic:400i ~Bold:700 ~Bold~Italic:700i'],
+      ['Arimo for Powerline', 'Arimo/Arimo *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
+      ['CPMono_v07|CPMono_v07 Plain', 'CPMono/CPMono_v07 *.otf', 'ExtraLight:302 Light:303 Plain:305 Bold:307 Black:309'],
+      ['Cousine for Powerline', 'Cousine/Cousine *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
+      ['DejaVu Sans Mono for Powerline', 'DejaVuSansMono/DejaVu Sans Mono *for Powerline.ttf', ':400 Oblique~:400i Bold~:700 Bold~Oblique~:700i'],
+      ['Droid Sans Mono for Powerline', 'DroidSansMono/Droid Sans Mono for Powerline.otf*', ':400'],
+      ['Droid Sans Mono Dotted for Powerline', 'DroidSansMonoDotted/Droid Sans Mono Dotted for Powerline.ttf*', ':400'],
+      ['Droid Sans Mono Slashed for Powerline', 'DroidSansMonoSlashed/Droid Sans Mono Slashed for Powerline.ttf*', ':400'],
+      ['Fira Mono for Powerline', 'FiraMono/FuraMono-* Powerline.otf', 'Regular:400 Medium:500 Bold:700'],
+      ['Go Mono for Powerline', 'GoMono/Go Mono *for Powerline.ttf', ':400 Italic~:400i Bold~:600 Bold~Italic~:600i'],
+      ['Hack', 'Hack/Hack-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+      ['Inconsolata-g for Powerline', 'Inconsolata-g/Inconsolata-g for Powerline.otf*', ':500'],
+      ['Inconsolata for Powerline', 'Inconsolata/Inconsolata *tf', 'for~Powerline.o:500 Bold~for~Powerline.t:700'],
+      ['Inconsolata-dz for Powerline', 'InconsolataDz/Inconsolata-dz for Powerline.otf*', ':500'],
+      ['Liberation Mono for Powerline|Literation Mono Powerline', 'LiberationMono/Literation Mono Powerline*.ttf', ':400 ~Italic:400i ~Bold:700 ~Bold~Italic:700i'],
+      ['Meslo LG L DZ for Powerline', 'Meslo Dotted/Meslo LG L DZ * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['Meslo LG M DZ for Powerline', 'Meslo Dotted/Meslo LG M DZ * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['Meslo LG S DZ for Powerline', 'Meslo Dotted/Meslo LG S DZ * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['Meslo LG L for Powerline', 'Meslo Slashed/Meslo LG L * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['Meslo LG M for Powerline', 'Meslo Slashed/Meslo LG M * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['Meslo LG S for Powerline', 'Meslo Slashed/Meslo LG S * for Powerline.ttf', 'Regular:400 Italic:400i Bold:700 Bold~Italic:700i'],
+      ['monofur for Powerline', 'Monofur/Monofur *for Powerline.ttf', ':400 Italic~:400i Bold~:700'],
+      ['Noto Mono for Powerline', 'NotoMono/Noto Mono for Powerline.ttf*', ':400'],
+      ['NovaMono for Powerline', 'NovaMono/NovaMono for Powerline.ttf*', ':400'],
+      ['ProFont for Powerline', 'ProFont/ProFont *For Powerline.ttf', ':400 Bold~:700'],
+      ['Roboto Mono for Powerline', 'RobotoMono/Roboto Mono *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
+      ['Roboto Mono Light for Powerline', 'RobotoMono/Roboto Mono Light *for Powerline.ttf', ':300 Italic~:300i'],
+      ['Roboto Mono Medium for Powerline', 'RobotoMono/Roboto Mono Medium *for Powerline.ttf', ':500 Italic~:500i'],
+      ['Roboto Mono Thin for Powerline', 'RobotoMono/Roboto Mono Thin *for Powerline.ttf', ':250 Italic~:250i'],
+      ['Source Code Pro for Powerline|Source Code Pro', 'SourceCodePro/Source Code Pro *.otf', 'ExtraLight~for~Powerline:200 Powerline~ExtraLightItalic:200i Light~for~Powerline:300 Powerline~LightItalic:300i for~Powerline:400 Powerline~Italic:400i Medium~for~Powerline:500 Powerline~MediumItalic:500i Semibold~for~Powerline:600 Powerline~SemiboldItalic:600i Bold~for~Powerline:700 Powerline~BoldItalic:700i Black~for~Powerline:900 Powerline~BlackItalic:900i'],
+      ['Space Mono for Powerline', 'SpaceMono/Space Mono *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
+      ['Space Mono', 'SpaceMono/SpaceMono-*.ttf', 'Regular:400 Italic:400i Bold:700 BoldItalic:700i'],
+      ['Symbol Neu for Powerline', 'SymbolNeu/Symbol Neu for Powerline.ttf*', ':400'],
+      ['Tinos for Powerline', 'Tinos/Tinos *for Powerline.ttf', ':400 Italic~:400i Bold~:700 Bold~Italic~:700i'],
+      ['Ubuntu Mono derivative Powerline', 'UbuntuMono/Ubuntu Mono derivative Powerline*.ttf', ':400 ~Italic:400i ~Bold:700 ~Bold~Italic:700i'],
+    ]],
+  ]),
+];
+
 /** The default order (the user may reorder them; a catalogue of split files is still asked last). */
 export const SOURCES: SourceDef[] = [
   // every script: the open catalogue and its routes, then the other open catalogues
-  INDEX_GF, INDEX_GFDL, INDEX_GWFH, CSS_GF, INDEX_EXPO_UNPKG, INDEX_EXPO_JSD, INDEX_EXPO_ESM, ...GF_MIRRORS, CSS_LOLI, CSS_FONTIM, CSS_GCN, CSS_ABY,
+  ...[INDEX_GF, INDEX_GFDL, INDEX_GWFH, CSS_GF, INDEX_EXPO_UNPKG, INDEX_EXPO_JSD, INDEX_EXPO_ESM, ...GF_MIRRORS, CSS_LOLI, CSS_FONTIM, CSS_GCN, CSS_ABY].map((d) => ({ ...d, copyOf: 'gf' })),
   INDEX_LFF, INDEX_NOTO, INDEX_NOTO_RAW, INDEX_BREW, INDEX_NPM_JSD, INDEX_NPM_UNPKG, INDEX_DEBSRC, INDEX_DEBPKG, INDEX_ADOBE_RAW, ...CDNJS,
   // Arabic script
   INDEX_KF, SOURCE_1, GH_ALIF, GH_RASTI, GH_AMIN, GH_FARSIWEB, PAGE_ALFONT, LIST_CLE, INDEX_PAKTYPE, INDEX_KURD, DIRECT_KURDIT, LIST_UKIJ,
@@ -750,5 +1220,7 @@ export const SOURCES: SourceDef[] = [
   PAGE_DF, PAGE_OF, PAGE_FE, PAGE_OW, ...PAGE_SITES, ...CHAIN_SITES,
   // Chinese, Japanese, Korean; other scripts
   INDEX_RELEASES, ...CJK_SOURCES, DIRECT_GNU, ...OTHER_SOURCES,
+  // makers' own repositories, each asked only for what it holds
+  ...REPO_SOURCES,
   CATALOGUE_1,
 ];
